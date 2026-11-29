@@ -272,3 +272,67 @@ def test_group_delete_blocked_by_versions_and_allowed_when_missing(
     with pytest.raises(exceptions.ValidationError):
         groups.staff_delete_group(pdf=pdf, group=group)
     assert PdfAssignmentGroup.objects.filter(pk=group.pk).exists()
+
+
+def test_staff_set_members_heals_missing_group_submission(
+    course: Course,
+    pdf_and_assignment: tuple[PdfAssignment, Assignment],
+    connection: LmsConnection,
+) -> None:
+    """Groups created before Submission rows existed get one on the next
+    membership mutation (idempotent heal)."""
+    pdf, _assignment = pdf_and_assignment
+    _ua, enroll_a = _learner(course, connection, "j", "Jade")
+    doc = groups.staff_create_group(pdf=pdf, member_enrollment_ids=[enroll_a.pk])
+    group = PdfAssignmentGroup.objects.get(pk=doc["group"]["id"])
+    Submission.objects.filter(submission_group=group).delete()
+    assert not Submission.objects.filter(submission_group=group).exists()
+
+    groups.staff_set_members(pdf=pdf, group=group, member_enrollment_ids=[enroll_a.pk])
+    assert Submission.objects.filter(submission_group=group).exists()
+
+
+def test_group_membership_rejects_learner_with_individual_work(
+    course: Course,
+    pdf_and_assignment: tuple[PdfAssignment, Assignment],
+    connection: LmsConnection,
+) -> None:
+    """Exactly-one-accounting (ADR 0073): a learner with individual
+    submission versions cannot join a group on the same assignment."""
+    from config.exceptions import ConflictError
+
+    pdf, _assignment = pdf_and_assignment
+    user_a, enroll_a = _learner(course, connection, "k", "Kate")
+    _ub, enroll_b = _learner(course, connection, "l", "Liam")
+    # enroll_b already has individual submission work on this assignment.
+    individual = Submission.objects.create(
+        assignment=pdf.assignment, enrollment=enroll_b, state=Submission.State.SUBMITTED
+    )
+    SubmissionVersion.objects.create(
+        submission=individual,
+        attempt=1,
+        source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD,
+    )
+    with pytest.raises(ConflictError):
+        groups.learner_add_member(
+            pdf=pdf, enrollment=enroll_a, actor=user_a, target_enrollment_id=enroll_b.pk
+        )
+    with pytest.raises(ConflictError):
+        groups.staff_create_group(pdf=pdf, member_enrollment_ids=[enroll_a.pk, enroll_b.pk])
+    # A version-less individual row does not block.
+    other_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-ind-missing",
+        name="Individual PS",
+        points_possible=Decimal("10"),
+    )
+    individual_pdf = services.create_pdf_assignment(
+        course=course, assignment=other_assignment, group_submissions=True, group_max_size=3
+    )
+    Submission.objects.create(
+        assignment=other_assignment, enrollment=enroll_b, state=Submission.State.MISSING
+    )
+    doc = groups.staff_create_group(
+        pdf=individual_pdf, member_enrollment_ids=[enroll_a.pk, enroll_b.pk]
+    )
+    assert doc["group"] is not None
