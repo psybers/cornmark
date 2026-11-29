@@ -420,3 +420,105 @@ class QuizResponse(models.Model):
 
     def __str__(self) -> str:
         return f"QuizResponse {self.pk} (attempt {self.attempt_id}, question {self.question_id})"
+
+
+class QuizAnswerGrade(models.Model):
+    """One leaf question's grade inside an attempt (Phase 28, PLAN.md §3).
+
+    Keyed by ``(attempt, question)`` so unanswered questions still have a
+    grade row once staff review begins. ``state`` keeps the three distinct
+    outcomes PLAN.md requires: ``ungraded`` (no score yet — never counts
+    as zero), ``graded`` (``points`` set, including a real zero), and
+    ``excluded`` (staff removed the question from this attempt's grading;
+    ``points`` is null and the question leaves both totals).
+
+    ``source`` records who produced the current score: ``auto`` for the
+    Phase 28 grading engine or ``manual`` for a staff override. Manual
+    grades are sticky — autosave/submit recomputation never overwrites
+    them; staff must edit or clear the grade explicitly.
+    ``max_points`` snapshots the leaf's points at first grade write so a
+    later question edit cannot silently rewrite history (question edits
+    are locked once attempts exist anyway).
+    """
+
+    class State(models.TextChoices):
+        UNGRADED = "ungraded", "Ungraded"
+        GRADED = "graded", "Graded"
+        EXCLUDED = "excluded", "Excluded"
+
+    class Source(models.TextChoices):
+        AUTO = "auto", "Auto-graded"
+        MANUAL = "manual", "Manual"
+
+    attempt = models.ForeignKey(QuizAttempt, on_delete=models.CASCADE, related_name="grades")
+    question = models.ForeignKey(QuizQuestion, on_delete=models.CASCADE, related_name="grades")
+    state = models.CharField(max_length=10, choices=State.choices, default=State.UNGRADED)
+    points = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    max_points = models.DecimalField(max_digits=8, decimal_places=2)
+    source = models.CharField(max_length=10, choices=Source.choices, null=True, blank=True)
+    comment = models.TextField(blank=True, default="")
+    graded_by = models.ForeignKey(
+        "accounts.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    revision = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("question__position", "question_id")
+        constraints = (
+            models.UniqueConstraint(fields=("attempt", "question"), name="uniq_quiz_grade"),
+        )
+
+    def __str__(self) -> str:
+        return f"QuizAnswerGrade {self.pk} (attempt {self.attempt_id}, q {self.question_id})"
+
+
+class QuizGradeEntry(models.Model):
+    """Append-only audit of one grade write (Phase 28, PLAN.md §3).
+
+    Same discipline as ``GradingResultEntry``: ``before``/``after`` carry
+    value snapshots; rows are never updated or deleted by application code.
+    """
+
+    grade = models.ForeignKey(QuizAnswerGrade, on_delete=models.CASCADE, related_name="entries")
+    actor = models.ForeignKey(
+        "accounts.User", on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    revision = models.PositiveIntegerField()
+    before = models.JSONField(null=True, blank=True)
+    after = models.JSONField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+
+    def __str__(self) -> str:
+        return f"quiz grade {self.grade_id} rev {self.revision} by {self.actor_id}"
+
+
+class QuizRelease(models.Model):
+    """Course-wide release event for one quiz (Phase 28, ProjectRelease parity).
+
+    Release is permanent-open: once a row exists, learner surfaces may
+    expose per-question scores/feedback as grades are produced. There is
+    no unrelease path; a second release request returns the existing row.
+    """
+
+    quiz = models.OneToOneField(Quiz, on_delete=models.CASCADE, related_name="release")
+    released_at = models.DateTimeField()
+    released_by = models.ForeignKey(
+        "accounts.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"quiz release for {self.quiz_id}"

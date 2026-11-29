@@ -203,10 +203,10 @@
     {
       "id": "learner-home",
       "article": "courses-and-roles",
-      "description": "Learner home page: the 'Your courses' cards shown to a signed-in student with approved course access.",
+      "description": "Learner home page: course tabs and the selected course's coursework shown to a signed-in student with approved course access.",
       "login": "learner",
       "url": "/",
-      "waitFor": { "selector": "ul[aria-label='Your course list']" },
+      "waitFor": { "selector": "[role='tablist']" },
       "file": "learner-home.png"
     },
     {
