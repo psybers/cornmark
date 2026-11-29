@@ -196,8 +196,9 @@ test.describe("PDF assignment workflow", () => {
   }) => {
     await login(page, LEARNER);
 
-    // Discovery: coursework hub card links to the assignment.
-    await page.getByRole("link", { name: /Biology 101/ }).first().click();
+    // Discovery: the learner home page shows per-course tabs whose panels
+    // list coursework cards linking to each assignment.
+    await page.getByRole("tab", { name: /Biology 101/ }).click();
     const card = page.locator("li", { hasText: "Problem Set 1 - PDF" }).first();
     await expect(card.getByText(/25\.00 pts/)).toBeVisible();
     await card.getByRole("link", { name: "Open assignment" }).click();
