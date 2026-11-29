@@ -352,6 +352,96 @@ def test_staff_group_api_flow(
     assert client.get(_staff_group_url(course, pdf)).status_code == 404
 
 
+def test_staff_group_endpoints_ta_allowed(
+    client: Client,
+    course: Course,
+    pdf: PdfAssignment,
+    connection: LmsConnection,
+) -> None:
+    """TAs share the staff group surface (M5 broadening)."""
+    _ua, enroll_a = _learner(course, connection, "ba", "Bea")
+    ta = User.objects.create_user(email="ta@example.com", password="pw")
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    client.force_login(ta)
+    resp = client.get(_staff_group_url(course, pdf))
+    assert resp.status_code == 200
+    resp = client.post(
+        _staff_group_url(course, pdf),
+        {"member_enrollment_ids": [enroll_a.pk]},
+        content_type="application/json",
+    )
+    assert resp.status_code == 201
+
+
+def test_learner_remove_member_of_other_group_404(
+    client: Client,
+    course: Course,
+    pdf: PdfAssignment,
+    connection: LmsConnection,
+) -> None:
+    user_a, _enroll_a = _learner(course, connection, "bb", "Bo")
+    _ub, enroll_b = _learner(course, connection, "bc", "Cy")
+    _uc, enroll_c = _learner(course, connection, "bd", "Di")
+    groups.learner_add_member(
+        pdf=pdf, enrollment=enroll_b, actor=_ub, target_enrollment_id=enroll_c.pk
+    )
+    client.force_login(user_a)
+    # enroll_c belongs to a different group → 404, not a cross-group remove.
+    resp = client.delete(f"{_learner_group_url(course, pdf)}members/{enroll_c.pk}/")
+    assert resp.status_code == 404
+    # enroll_a has no group at all → also 404.
+    resp = client.delete(f"{_learner_group_url(course, pdf)}members/{enroll_b.pk}/")
+    assert resp.status_code == 404
+
+
+def test_staff_group_from_other_pdf_assignment_404(
+    client: Client,
+    course: Course,
+    pdf: PdfAssignment,
+    assignment: Assignment,
+    connection: LmsConnection,
+    owner: User,
+) -> None:
+    other_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-pg2",
+        name="Problem Set 2",
+        points_possible=Decimal("10"),
+    )
+    other_pdf = services.create_pdf_assignment(
+        course=course, assignment=other_assignment, group_submissions=True, group_max_size=3
+    )
+    _ua, enroll_a = _learner(course, connection, "be", "Ed")
+    doc = groups.staff_create_group(pdf=other_pdf, member_enrollment_ids=[enroll_a.pk])
+    other_group_id = doc["group"]["id"]
+    CourseMember.objects.create(course=course, user=owner, role=CourseMember.Role.INSTRUCTOR)
+    client.force_login(owner)
+    # The group exists but belongs to a different pdf assignment.
+    resp = client.put(
+        f"{_staff_group_url(course, pdf)}{other_group_id}/members/",
+        {"member_enrollment_ids": []},
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
+    resp = client.delete(f"{_staff_group_url(course, pdf)}{other_group_id}/")
+    assert resp.status_code == 404
+
+
+def test_staff_delete_group_allowed_when_disabled(
+    course: Course, assignment: Assignment, connection: LmsConnection
+) -> None:
+    """Cleanup deletes stale groups even after group_submissions is off."""
+    pdf = services.create_pdf_assignment(
+        course=course, assignment=assignment, group_submissions=True, group_max_size=3
+    )
+    _ua, enroll_a = _learner(course, connection, "bf", "Fi")
+    doc = groups.staff_create_group(pdf=pdf, member_enrollment_ids=[enroll_a.pk])
+    group = PdfAssignmentGroup.objects.get(pk=doc["group"]["id"])
+    services.update_pdf_assignment(pdf=pdf, group_submissions=False, group_submissions_set=True)
+    groups.staff_delete_group(pdf=pdf, group=group)
+    assert not PdfAssignmentGroup.objects.filter(pk=group.pk).exists()
+
+
 def test_group_api_when_groups_disabled(
     client: Client, course: Course, assignment: Assignment, connection: LmsConnection
 ) -> None:
