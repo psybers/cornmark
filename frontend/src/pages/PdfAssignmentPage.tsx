@@ -72,7 +72,7 @@ export function PdfAssignmentPage() {
     setBusy(true);
     setError(null);
     try {
-      await deletePdfAssignment(courseId, pdf.id);
+      await deletePdfAssignment(courseId, pdf.id, pdf.revision);
       void navigate(`/courses/${courseId}/pdf-assignments`);
     } catch (e) {
       setError(errorDetail(e, "Failed to delete assignment."));
@@ -235,7 +235,10 @@ function PdfAssignmentSettingsForm({
     const maxSize = groupMaxSize.trim() === "" ? null : Number(groupMaxSize);
     if (
       groupSubmissions &&
-      (maxSize === null || !Number.isFinite(maxSize) || maxSize < 2)
+      (maxSize === null ||
+        !Number.isFinite(maxSize) ||
+        !Number.isInteger(maxSize) ||
+        maxSize < 2)
     ) {
       setError("Group max size (at least 2) is required when group submissions are enabled.");
       return;
@@ -352,6 +355,7 @@ function PdfAssignmentSettingsForm({
                 id="pdfs-group-max"
                 type="number"
                 min={2}
+                step={1}
                 value={groupMaxSize}
                 onChange={(e) => {
                   setGroupMaxSize(e.target.value);

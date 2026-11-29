@@ -60,7 +60,11 @@ const GROUPS_DOC = {
   ],
 };
 
-function stubFetch(pdf: unknown = PDF, groups: unknown = GROUPS_DOC) {
+function stubFetch(
+  pdf: unknown = PDF,
+  groups: unknown = GROUPS_DOC,
+  opts: { patchStatus?: number; patchBody?: unknown } = {},
+) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
@@ -77,6 +81,14 @@ function stubFetch(pdf: unknown = PDF, groups: unknown = GROUPS_DOC) {
       return Promise.resolve(jsonResponse(pdf));
     }
     if (url === "/api/v1/courses/1/pdf-assignments/7/" && method === "PATCH") {
+      if (opts.patchStatus && opts.patchStatus >= 400) {
+        return Promise.resolve(
+          jsonResponse(
+            opts.patchBody ?? { code: "conflict", detail: "Stale revision.", request_id: "" },
+            opts.patchStatus,
+          ),
+        );
+      }
       return Promise.resolve(
         jsonResponse({ ...(pdf as object), ...(parsed as object), revision: 3 }),
       );
@@ -86,6 +98,20 @@ function stubFetch(pdf: unknown = PDF, groups: unknown = GROUPS_DOC) {
     }
     if (url === "/api/v1/courses/1/pdf-assignments/7/groups/" && method === "GET") {
       return Promise.resolve(jsonResponse(groups));
+    }
+    if (url === "/api/v1/courses/1/pdf-assignments/7/groups/" && method === "POST") {
+      return Promise.resolve(
+        jsonResponse({ id: 12, members: [{ enrollment_id: 23, name: "Pat Lee" }] }),
+      );
+    }
+    if (
+      url === "/api/v1/courses/1/pdf-assignments/7/groups/11/members/" &&
+      method === "PUT"
+    ) {
+      return Promise.resolve(jsonResponse({ id: 11, members: [] }));
+    }
+    if (url === "/api/v1/courses/1/pdf-assignments/7/groups/11/" && method === "DELETE") {
+      return Promise.resolve(new Response(null, { status: 204 }));
     }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
   });
@@ -185,6 +211,71 @@ describe("PdfAssignmentPage", () => {
         ),
       ).toBe(true),
     );
+    const del = requests.find((r) => r.method === "DELETE");
+    expect(del?.body).toEqual({ expected_revision: 2 });
     expect(await screen.findByText("PDF assignments list")).toBeInTheDocument();
+  });
+
+  it("keeps edited settings when the save conflicts", async () => {
+    stubFetch(PDF, GROUPS_DOC, { patchStatus: 409 });
+    renderPage();
+    await screen.findByText("Lab report");
+    const dueInput = screen.getByLabelText(/Due at/);
+    fireEvent.change(dueInput, { target: { value: "2026-02-13T10:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Stale revision.");
+    expect(dueInput).toHaveValue("2026-02-13T10:00");
+  });
+
+  it("creates a group through the pdf-assignment endpoints", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByText("Lab report");
+    fireEvent.click(await screen.findByRole("button", { name: "New group" }));
+    fireEvent.click(screen.getByLabelText("Pat Lee"));
+    fireEvent.click(screen.getByRole("button", { name: "Save members" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/pdf-assignments/7/groups/" &&
+            r.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    const post = requests.find((r) => r.method === "POST");
+    expect(post?.body).toEqual({ member_enrollment_ids: [23] });
+  });
+
+  it("adds an ungrouped student to a group and deletes a group", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByText("Group #11");
+    fireEvent.change(screen.getByLabelText("Add Pat Lee to a group"), {
+      target: { value: "11" },
+    });
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/pdf-assignments/7/groups/11/members/" &&
+            r.method === "PUT",
+        ),
+      ).toBe(true),
+    );
+    const put = requests.find((r) => r.method === "PUT");
+    expect(put?.body).toEqual({ member_enrollment_ids: [21, 22, 23] });
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/pdf-assignments/7/groups/11/" &&
+            r.method === "DELETE",
+        ),
+      ).toBe(true),
+    );
   });
 });

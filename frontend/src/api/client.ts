@@ -3143,8 +3143,15 @@ export function updatePdfAssignment(
   });
 }
 
-export function deletePdfAssignment(courseId: string, pdfId: number): Promise<void> {
-  return apiFetch<void>(`${pdfAssignmentsBase(courseId)}/${pdfId}/`, { method: "DELETE" });
+export function deletePdfAssignment(
+  courseId: string,
+  pdfId: number,
+  expectedRevision?: number,
+): Promise<void> {
+  return apiFetch<void>(`${pdfAssignmentsBase(courseId)}/${pdfId}/`, {
+    method: "DELETE",
+    body: JSON.stringify({ expected_revision: expectedRevision }),
+  });
 }
 
 /** Staff: all PDF-assignment groups plus the active roster with group_id. */

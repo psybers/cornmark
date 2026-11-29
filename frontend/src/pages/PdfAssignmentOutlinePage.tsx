@@ -19,6 +19,7 @@ export function PdfAssignmentOutlinePage() {
   const pid = Number(pdfId);
   const [pdf, setPdf] = useState<PdfAssignment | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!courseId || Number.isNaN(pid)) return;
@@ -40,10 +41,19 @@ export function PdfAssignmentOutlinePage() {
     return () => {
       cancelled = true;
     };
-  }, [courseId, pid]);
+  }, [courseId, pid, reloadKey]);
 
   if (error) {
-    return <ErrorState detail={error} onRetry={() => window.location.reload()} />;
+    return (
+      <ErrorState
+        detail={error}
+        onRetry={() => {
+          setPdf(null);
+          setError(null);
+          setReloadKey((k) => k + 1);
+        }}
+      />
+    );
   }
   if (!pdf) {
     return <LoadingState label="Loading assignment…" />;

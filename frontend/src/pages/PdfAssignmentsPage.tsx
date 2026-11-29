@@ -202,7 +202,10 @@ function CreatePdfAssignmentForm({
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     const maxSize = groupMaxSize.trim() === "" ? null : Number(groupMaxSize);
-    if (groupSubmissions && (maxSize === null || !Number.isFinite(maxSize))) {
+    if (
+      groupSubmissions &&
+      (maxSize === null || !Number.isFinite(maxSize) || !Number.isInteger(maxSize))
+    ) {
       setError("Group max size is required when group submissions are enabled.");
       return;
     }
@@ -330,6 +333,7 @@ function CreatePdfAssignmentForm({
                 id="pdf-group-max"
                 type="number"
                 min={2}
+                step={1}
                 value={groupMaxSize}
                 onChange={(e) => setGroupMaxSize(e.target.value)}
                 className="mt-1 w-32 rounded border border-slate-300 px-2 py-1.5 text-sm"
