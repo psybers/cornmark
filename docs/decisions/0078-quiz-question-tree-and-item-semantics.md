@@ -1,6 +1,6 @@
 # ADR 0078: Quiz question tree — item semantics, expected-answer config, and edit locking
 
-- Status: Accepted (product decisions confirmed by the user in the M8 scope; implementation verification in progress).
+- Status: Accepted — implemented and verified through the Phase 26 gate (see `docs/PROGRESS.md` P26-GATE entry).
 - Source: PLAN.md §1 (M8), §3 "Quizzes", Phase 26; issue #349.
 - Affected phases: 26–28 (M8 acceptance gates).
 - Supersedes: None.
