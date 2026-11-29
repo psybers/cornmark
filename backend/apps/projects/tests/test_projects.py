@@ -1027,3 +1027,283 @@ def test_language_config_admin_rejects_unknown_name(db: None) -> None:
     assert resp.status_code == 200
     assert "Unknown language" in resp.content.decode()
     assert not ProjectLanguageConfig.objects.filter(name="cobol").exists()
+
+
+# --- duplication ---
+
+
+def _duplicate_url(course: Course) -> str:
+    return f"{_url(course)}duplicate/"
+
+
+def test_duplicate_project_copies_settings_tests_and_criteria(
+    course: Course, assignment: Assignment, owner: User
+) -> None:
+    """The copy carries every draft setting and test/criterion row."""
+    source = services.create_project(
+        course=course,
+        assignment=assignment,
+        open_at=timezone.now(),
+        due_at=timezone.now() + timedelta(days=7),
+        attempt_limit=3,
+        cooldown=timedelta(hours=1),
+        required_packages=["numpy>=1.0"],
+        description="# Brief",
+        group_submissions=True,
+        group_max_size=4,
+    )
+    services.create_test(
+        project=source,
+        name="unit",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=Decimal("4.00"),
+        source="def test_x(): pass",
+        visibility=ProjectTest.Visibility.VISIBLE,
+        revealed_fields=["output"],
+    )
+    services.create_test(
+        project=source,
+        name="cli",
+        kind=ProjectTest.Kind.CLI,
+        points=Decimal("3.00"),
+        cases=[{"args": [], "expected_stdout": "hi"}],
+    )
+    services.create_criterion(project=source, name="style", max_points=Decimal("3.00"))
+    # 4 + 3 + 3 = 10 matches the assignment maximum, so the source can
+    # publish — the copy must still start as an unpublished draft.
+    version = services.publish_project(project=source, actor=owner)
+    assert version.version == 1
+
+    target_course = Course.objects.create(name="Bio 102")
+    target_assignment = Assignment.objects.create(
+        course=target_course,
+        external_assignment_id="ext-p1-copy",
+        name="Project 1 (copy)",
+        points_possible=Decimal("10.00"),
+    )
+    copy = services.duplicate_project(
+        source=source, course=target_course, assignment=target_assignment
+    )
+
+    assert copy.course_id == target_course.id
+    assert copy.state == CodeProject.State.DRAFT
+    assert copy.active_version_id is None
+    assert copy.language == source.language
+    assert copy.open_at == source.open_at
+    assert copy.due_at == source.due_at
+    assert copy.attempt_limit == 3
+    assert copy.cooldown == timedelta(hours=1)
+    assert copy.required_packages == ["numpy>=1.0"]
+    assert copy.description == "# Brief"
+    assert copy.group_submissions is True
+    assert copy.group_max_size == 4
+
+    src_tests = list(source.tests.order_by("position"))
+    dst_tests = list(copy.tests.order_by("position"))
+    assert len(dst_tests) == len(src_tests) == 2
+    for src, dst in zip(src_tests, dst_tests, strict=True):
+        assert dst.name == src.name
+        assert dst.kind == src.kind
+        assert dst.points == src.points
+        assert dst.visibility == src.visibility
+        assert dst.timeout_seconds == src.timeout_seconds
+        assert dst.source == src.source
+        assert dst.cases == src.cases
+        assert dst.target_function == src.target_function
+        assert dst.revealed_fields == src.revealed_fields
+        assert dst.position == src.position
+
+    src_criteria = list(source.manual_criteria.order_by("position"))
+    dst_criteria = list(copy.manual_criteria.order_by("position"))
+    assert len(dst_criteria) == len(src_criteria) == 1
+    assert dst_criteria[0].name == src_criteria[0].name
+    assert dst_criteria[0].max_points == src_criteria[0].max_points
+    # Fresh stable identities — the copy never shares score carry-forward keys.
+    assert dst_criteria[0].stable_key != src_criteria[0].stable_key
+
+    # No history: no versions, attempts, or other submission state.
+    assert ProjectVersion.objects.filter(project=copy).count() == 0
+    assert CodeAttempt.objects.filter(project=copy).count() == 0
+
+
+def test_duplicate_project_via_api_same_and_cross_course(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    """Staff can duplicate within the course or into another course they belong to."""
+    client.force_login(instructor)
+    resp = client.post(
+        _url(course),
+        data=json.dumps({"assignment_id": assignment.id, "attempt_limit": 2}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    source_id = resp.json()["id"]
+    client.post(
+        f"{_detail(course, CodeProject.objects.get(pk=source_id))}tests/",
+        data=json.dumps(
+            {"name": "unit", "kind": "unit_test", "points": "10.00", "source": "x = 1"}
+        ),
+        content_type="application/json",
+    )
+
+    # Same-course duplicate onto a second assignment.
+    second = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-p2",
+        name="Project 2",
+        points_possible=Decimal("10"),
+    )
+    resp = client.post(
+        _duplicate_url(course),
+        data=json.dumps({"source_project_id": source_id, "assignment_id": second.id}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    doc = resp.json()
+    assert doc["state"] == "draft"
+    assert doc["active_version"] is None
+    assert doc["attempt_limit"] == 2
+    assert [t["name"] for t in doc["tests"]] == ["unit"]
+    copy = CodeProject.objects.get(pk=doc["id"])
+    assert copy.course_id == course.id
+    assert ProjectVersion.objects.filter(project=copy).count() == 0
+
+    # Cross-course duplicate into a course the instructor also belongs to.
+    other_course = Course.objects.create(name="Other course")
+    CourseMember.objects.create(
+        course=other_course, user=instructor, role=CourseMember.Role.INSTRUCTOR
+    )
+    other_assignment = Assignment.objects.create(
+        course=other_course,
+        external_assignment_id="o1",
+        name="O Project",
+        points_possible=Decimal("10"),
+    )
+    resp = client.post(
+        _duplicate_url(other_course),
+        data=json.dumps({"source_project_id": source_id, "assignment_id": other_assignment.id}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    assert resp.json()["assignment_name"] == "O Project"
+    assert CodeProject.objects.get(pk=resp.json()["id"]).course_id == other_course.id
+
+
+def test_duplicate_project_requires_membership_on_both_sides(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    ta: User,
+    members: None,
+) -> None:
+    """Non-members get 404 for either side; assignment must be in target."""
+    project = services.create_project(course=course, assignment=assignment)
+    foreign_course = Course.objects.create(name="Foreign")
+    foreign_assignment = Assignment.objects.create(
+        course=foreign_course,
+        external_assignment_id="f1",
+        name="F",
+        points_possible=Decimal("1"),
+    )
+    # The instructor is not a member of foreign_course: both directions 404.
+    client.force_login(instructor)
+    resp = client.post(
+        _duplicate_url(foreign_course),
+        data=json.dumps({"source_project_id": project.id, "assignment_id": foreign_assignment.id}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
+    # Target-side membership is fine but the source project is invisible.
+    outsider_course = Course.objects.create(name="Outsider target")
+    outsider_assignment = Assignment.objects.create(
+        course=outsider_course,
+        external_assignment_id="ot1",
+        name="OT",
+        points_possible=Decimal("1"),
+    )
+    hidden_source_course = Course.objects.create(name="Hidden source")
+    hidden_assignment = Assignment.objects.create(
+        course=hidden_source_course,
+        external_assignment_id="h1",
+        name="H",
+        points_possible=Decimal("1"),
+    )
+    hidden = services.create_project(course=hidden_source_course, assignment=hidden_assignment)
+    CourseMember.objects.create(
+        course=outsider_course, user=instructor, role=CourseMember.Role.INSTRUCTOR
+    )
+    resp = client.post(
+        _duplicate_url(outsider_course),
+        data=json.dumps({"source_project_id": hidden.id, "assignment_id": outsider_assignment.id}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
+
+    # The TA is a member of ``course`` only: cannot pull a project from a
+    # course they don't belong to, and cannot target a foreign course.
+    other_course = Course.objects.create(name="TA foreign target")
+    other_assignment = Assignment.objects.create(
+        course=other_course,
+        external_assignment_id="t1",
+        name="T",
+        points_possible=Decimal("1"),
+    )
+    client.force_login(ta)
+    resp = client.post(
+        _duplicate_url(other_course),
+        data=json.dumps({"source_project_id": project.id, "assignment_id": other_assignment.id}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
+
+    # Assignment ids are course-scoped: a foreign-course assignment 404s.
+    client.force_login(instructor)
+    resp = client.post(
+        _duplicate_url(course),
+        data=json.dumps({"source_project_id": project.id, "assignment_id": foreign_assignment.id}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
+
+
+def test_duplicate_project_ta_can_duplicate(
+    client: Client, course: Course, assignment: Assignment, ta: User, members: None
+) -> None:
+    """TAs hold full project-config rights in this domain, duplication included."""
+    project = services.create_project(course=course, assignment=assignment)
+    services.create_test(
+        project=project,
+        name="unit",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=Decimal("10.00"),
+        source="x = 1",
+    )
+    second = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-p2",
+        name="Project 2",
+        points_possible=Decimal("10"),
+    )
+    client.force_login(ta)
+    resp = client.post(
+        _duplicate_url(course),
+        data=json.dumps({"source_project_id": project.id, "assignment_id": second.id}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    assert [t["name"] for t in resp.json()["tests"]] == ["unit"]
+
+
+def test_duplicate_project_rejects_linked_assignment(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    """Duplicating onto an assignment that already has a project conflicts."""
+    source = services.create_project(course=course, assignment=assignment)
+    client.force_login(instructor)
+    resp = client.post(
+        _duplicate_url(course),
+        data=json.dumps({"source_project_id": source.id, "assignment_id": assignment.id}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 409

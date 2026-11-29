@@ -52,6 +52,7 @@ const ASSIGNMENTS = {
       external_assignment_id: "ext-5",
       // Also exam-linked: the "already a project" reason must win.
       has_template: true,
+      has_code_project: true,
       has_batches: false,
       has_confirmed_matches: false,
       has_grades: false,
@@ -65,6 +66,7 @@ const ASSIGNMENTS = {
       published: true,
       external_assignment_id: "ext-6",
       has_template: false,
+      has_code_project: false,
       has_batches: false,
       has_confirmed_matches: false,
       has_grades: false,
@@ -78,6 +80,7 @@ const ASSIGNMENTS = {
       published: true,
       external_assignment_id: "ext-7",
       has_template: true,
+      has_code_project: false,
       has_batches: false,
       has_confirmed_matches: false,
       has_grades: false,
@@ -111,6 +114,56 @@ const DEFAULT_LANGUAGES = [
   },
 ];
 
+const COURSES = {
+  results: [
+    { ...COURSE, id: "1", name: "Bio 101", role: "instructor" },
+    {
+      id: "2",
+      name: "Bio 102",
+      role: "instructor",
+      has_lms: true,
+      lms_connection: null,
+      lms_time_zone: "America/Denver",
+      last_sync_at: null,
+      last_sync_error: "",
+      last_roster_sync_at: null,
+      sync_stale: false,
+    },
+  ],
+  next: null,
+};
+
+const OTHER_COURSE_PROJECTS = [
+  {
+    ...PROJECT_LIST_ITEM,
+    id: 8,
+    assignment_id: 21,
+    assignment_name: "Project 1 (spring)",
+    state: "published",
+    active_version: { id: 3, version: 1, published_at: "2026-01-01T00:00:00Z", published_by_email: "instructor@example.com" },
+  },
+];
+
+const OTHER_COURSE_ASSIGNMENTS = {
+  results: [
+    {
+      id: "21",
+      name: "Project 1 (fall)",
+      points_possible: "10.00",
+      published: true,
+      external_assignment_id: "ext-21",
+      has_template: false,
+      has_code_project: false,
+      has_batches: false,
+      has_confirmed_matches: false,
+      has_grades: false,
+      unlock_at: null,
+      due_at: null,
+    },
+  ],
+  next: null,
+};
+
 function stubFetch(onPost?: (body: unknown) => Response, languages = DEFAULT_LANGUAGES) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -119,6 +172,21 @@ function stubFetch(onPost?: (body: unknown) => Response, languages = DEFAULT_LAN
     requests.push({ url, method, body: parsed });
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    if (url === "/api/v1/courses/" && method === "GET") {
+      return Promise.resolve(jsonResponse(COURSES));
+    }
+    if (url === "/api/v1/courses/2/code-projects/" && method === "GET") {
+      return Promise.resolve(jsonResponse(OTHER_COURSE_PROJECTS));
+    }
+    if (url === "/api/v1/courses/2/assignments/" && method === "GET") {
+      return Promise.resolve(jsonResponse(OTHER_COURSE_ASSIGNMENTS));
+    }
+    if (url === "/api/v1/courses/1/code-projects/duplicate/" && method === "POST") {
+      return Promise.resolve(jsonResponse({ id: 11 }, 201));
+    }
+    if (url === "/api/v1/courses/2/code-projects/duplicate/" && method === "POST") {
+      return Promise.resolve(jsonResponse({ id: 12 }, 201));
     }
     if (url === "/api/v1/courses/1/" && method === "GET") {
       return Promise.resolve(jsonResponse(COURSE));
@@ -329,5 +397,106 @@ describe("CodeProjectsPage", () => {
     // Course tz is America/Denver: 10:00Z -> 03:00 MST, 23:59Z -> 16:59 MST.
     expect(openInput.value).toBe("2026-02-01T03:00");
     expect(dueInput.value).toBe("2026-02-10T16:59");
+  });
+
+  it("duplicates a project within the same course", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByText("Project 1");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    // Source course defaults to the current course; its projects load.
+    const sourceSelect = (await screen.findByLabelText(/Code project to copy/)) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(sourceSelect.options).some((o) => o.value === "2")).toBe(true),
+    );
+    fireEvent.change(sourceSelect, { target: { value: "2" } });
+    const targetSelect = screen.getByLabelText("Canvas assignment") as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
+    );
+    fireEvent.change(targetSelect, { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate project" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) => r.url === "/api/v1/courses/1/code-projects/duplicate/" && r.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    const post = requests.find((r) => r.url.endsWith("/duplicate/"));
+    expect(post?.body).toEqual({ source_project_id: 2, assignment_id: 6 });
+    expect(await screen.findByText("Project detail")).toBeInTheDocument();
+  });
+
+  it("duplicates a project from another course into the current one", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByText("Project 1");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    const sourceCourse = (await screen.findByLabelText("Source course")) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(sourceCourse.options).some((o) => o.value === "2")).toBe(true),
+    );
+    fireEvent.change(sourceCourse, { target: { value: "2" } });
+    const sourceSelect = (await screen.findByLabelText(/Code project to copy/)) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(sourceSelect.options).some((o) => o.value === "8")).toBe(true),
+    );
+    fireEvent.change(sourceSelect, { target: { value: "8" } });
+    fireEvent.change(screen.getByLabelText("Target course"), { target: { value: "1" } });
+    const targetSelect = screen.getByLabelText("Canvas assignment") as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
+    );
+    fireEvent.change(targetSelect, { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate project" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) => r.url === "/api/v1/courses/1/code-projects/duplicate/" && r.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    const post = requests.find((r) => r.url.endsWith("/duplicate/"));
+    expect(post?.body).toEqual({ source_project_id: 8, assignment_id: 6 });
+  });
+
+  it("duplicates into a different target course and navigates there", async () => {
+    const requests = stubFetch();
+    render(
+      <MemoryRouter initialEntries={["/courses/1/code-projects"]}>
+        <Routes>
+          <Route path="/courses/:courseId/code-projects" element={<CodeProjectsPage />} />
+          <Route
+            path="/courses/:courseId/code-projects/:projectId"
+            element={<div>Project detail</div>}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByText("Project 1");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    const sourceSelect = (await screen.findByLabelText(/Code project to copy/)) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(sourceSelect.options).some((o) => o.value === "2")).toBe(true),
+    );
+    fireEvent.change(sourceSelect, { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Target course"), { target: { value: "2" } });
+    const targetSelect = screen.getByLabelText("Canvas assignment") as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(targetSelect.options).some((o) => o.value === "21")).toBe(true),
+    );
+    fireEvent.change(targetSelect, { target: { value: "21" } });
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate project" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) => r.url === "/api/v1/courses/2/code-projects/duplicate/" && r.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    const post = requests.find((r) => r.url.endsWith("/duplicate/"));
+    expect(post?.body).toEqual({ source_project_id: 2, assignment_id: 21 });
+    expect(await screen.findByText("Project detail")).toBeInTheDocument();
   });
 });
