@@ -169,6 +169,27 @@ describe("CoursesPage", () => {
     await waitFor(() => expect(courseCalls()).toBeGreaterThan(before));
   });
 
+  it("polls quickly while a course sync is in progress", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fetchMock = stubApi({
+      "/api/v1/courses/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [{ ...COURSE, sync_in_progress: true }],
+      },
+    });
+    renderApp("/");
+    await screen.findByRole("link", { name: "Bio 101" });
+    const courseCalls = () =>
+      (fetchMock.mock.calls as unknown as [string][]).filter(
+        ([url]) => url === "/api/v1/courses/",
+      ).length;
+    const before = courseCalls();
+    await vi.advanceTimersByTimeAsync(3_100);
+    await waitFor(() => expect(courseCalls()).toBeGreaterThan(before));
+  });
+
   it("shows empty state when no courses", async () => {
     stubApi({ "/api/v1/courses/": { count: 0, next: null, previous: null, results: [] } });
     renderApp("/");

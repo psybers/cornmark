@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import {
@@ -102,6 +102,7 @@ export function CoursesPage() {
   const [connJobs, setConnJobs] = useState<Record<string, Job>>({});
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const loadingRef = useRef(false);
 
   const refreshConnectionJobs = useCallback(async (connList: Connection[]) => {
     const connEntries = await Promise.all(
@@ -121,6 +122,10 @@ export function CoursesPage() {
   }, []);
 
   const load = useCallback(async () => {
+    // The always-on poll can overlap a slow request; skip rather than
+    // stack duplicate fetches.
+    if (loadingRef.current) return;
+    loadingRef.current = true;
     try {
       const [courseRes, connRes] = await Promise.all([listCourses(), listConnections()]);
       setCourses(courseRes.results);
@@ -129,6 +134,8 @@ export function CoursesPage() {
       void refreshConnectionJobs(connRes.results);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load courses.");
+    } finally {
+      loadingRef.current = false;
     }
   }, [refreshConnectionJobs]);
 
