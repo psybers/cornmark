@@ -3529,6 +3529,7 @@ export type QuizLearnerAttemptEnvelope =
   components["schemas"]["QuizLearnerAttemptEnvelope"];
 export type QuizStaffAttempt = components["schemas"]["QuizStaffAttempt"];
 export type QuizStaffAttemptList = components["schemas"]["QuizStaffAttemptList"];
+export type QuizReleaseState = components["schemas"]["QuizReleaseState"];
 
 /** One response row inside a staff attempt view (no score fields). */
 export interface QuizStaffResponse {
@@ -3543,8 +3544,27 @@ export interface QuizStaffResponse {
   } | null;
 }
 
-export interface QuizStaffAttemptView extends Omit<QuizStaffAttempt, "responses"> {
+export interface QuizStaffGrade {
+  state: "ungraded" | "graded" | "excluded" | string;
+  points: string | null;
+  max_points: string;
+  source: "auto" | "manual" | string | null;
+  comment: string;
+  revision: number;
+}
+
+export interface QuizGradeTotals {
+  earned: string;
+  possible: string;
+  ungraded: number;
+  complete: boolean;
+}
+
+export interface QuizStaffAttemptView
+  extends Omit<QuizStaffAttempt, "responses" | "grades" | "grade_totals"> {
   responses: QuizStaffResponse[];
+  grades: Record<string, QuizStaffGrade>;
+  grade_totals: QuizGradeTotals;
 }
 
 /** Learner-safe question node: no expected answers, points, or keys. */
@@ -3586,8 +3606,19 @@ export interface LearnerQuizSavedResponse {
   file_filename: string | null;
 }
 
-export interface LearnerQuizAttemptView extends Omit<QuizLearnerAttempt, "responses"> {
+export interface LearnerQuizGrade {
+  state: string;
+  points: string | null;
+  max_points: string;
+  comment: string;
+}
+
+export interface LearnerQuizAttemptView
+  extends Omit<QuizLearnerAttempt, "responses" | "grades" | "grade_totals"> {
   responses: Record<string, LearnerQuizSavedResponse>;
+  released: boolean;
+  grades: Record<string, LearnerQuizGrade>;
+  grade_totals: QuizGradeTotals | null;
 }
 
 export interface QuizResponseFileResult {
@@ -3710,6 +3741,37 @@ export function listQuizAttempts(
   return apiFetch<{ attempts: QuizStaffAttemptView[] }>(
     `${quizzesBase(courseId)}/${quizId}/attempts/`,
   );
+}
+
+/** Staff: save one leaf grade (score/comment/exclude) with CAS revision. */
+export function saveQuizAttemptGrade(
+  courseId: string,
+  quizId: number,
+  attemptId: number,
+  questionId: number,
+  body: {
+    points?: string | null;
+    comment?: string;
+    excluded?: boolean;
+    expected_revision?: number;
+  },
+): Promise<QuizStaffGrade> {
+  return apiFetch<QuizStaffGrade>(
+    `${quizzesBase(courseId)}/${quizId}/attempts/${attemptId}/grades/${questionId}/`,
+    { method: "PUT", body: JSON.stringify(body) },
+  );
+}
+
+/** Staff: current grade-release state for a quiz. */
+export function getQuizRelease(courseId: string, quizId: number): Promise<QuizReleaseState> {
+  return apiFetch<QuizReleaseState>(`${quizzesBase(courseId)}/${quizId}/release/`);
+}
+
+/** Staff: finalize grade release (idempotent, permanent-open). */
+export function releaseQuiz(courseId: string, quizId: number): Promise<QuizReleaseState> {
+  return apiFetch<QuizReleaseState>(`${quizzesBase(courseId)}/${quizId}/release/`, {
+    method: "POST",
+  });
 }
 
 /** Same-origin URL for staff review of one learner's file answer. */
