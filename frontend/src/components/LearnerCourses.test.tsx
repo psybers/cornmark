@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -24,11 +25,28 @@ const APPROVED_LINK = {
   created_at: "2026-01-01T00:00:00Z",
 };
 
+const SECOND_APPROVED_LINK = {
+  ...APPROVED_LINK,
+  id: "11",
+  course_id: "c2",
+  course_name: "Chemistry 201",
+  enrollment_id: "4",
+  student_name: "Second Student",
+};
+
+const INACTIVE_APPROVED_LINK = {
+  ...APPROVED_LINK,
+  id: "12",
+  course_id: "c3",
+  course_name: "Inactive Course",
+  enrollment_state: "inactive",
+};
+
 const PENDING_LINK = {
   ...APPROVED_LINK,
   id: "10",
-  course_id: "c2",
-  course_name: "Chemistry 201",
+  course_id: "c4",
+  course_name: "Pending Course",
   status: "pending",
   enrollment_id: null,
   student_name: null,
@@ -47,7 +65,32 @@ const APPROVED_REGISTRATION = {
   created_at: "2026-01-01T00:00:00Z",
 };
 
-function stubFetch(registration: unknown) {
+const BIOLOGY_EXAM = {
+  id: 11,
+  name: "Biology midterm",
+  points_possible: "100.00",
+  due_at: "2099-06-01T23:59:00Z",
+  time_zone: "America/Chicago",
+  grade_released: false,
+};
+
+const CHEMISTRY_EXAM = {
+  ...BIOLOGY_EXAM,
+  id: 12,
+  name: "Chemistry final",
+};
+
+type CourseworkStub = {
+  projects?: unknown;
+  exams?: unknown;
+  pdfs?: unknown;
+  quizzes?: unknown;
+};
+
+function stubFetch(
+  registration: unknown,
+  coursework: Record<string, CourseworkStub> = {},
+) {
   return vi.fn().mockImplementation((url: string) => {
     if (url === "/api/v1/learner/registration/") {
       return Promise.resolve(
@@ -58,6 +101,17 @@ function stubFetch(registration: unknown) {
             )
           : jsonResponse(registration),
       );
+    }
+    const match = url.match(
+      /^\/api\/v1\/learner\/courses\/([^/]+)\/(code-projects|exams|pdf-assignments|quizzes)\/$/,
+    );
+    if (match) {
+      const [, courseId, kind] = match;
+      const stub = coursework[courseId]?.[kind as keyof CourseworkStub];
+      const body =
+        stub ??
+        (kind === "quizzes" ? { quizzes: [] } : []);
+      return Promise.resolve(jsonResponse(body));
     }
     return Promise.resolve(
       jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404),
@@ -70,7 +124,7 @@ afterEach(() => {
 });
 
 describe("LearnerCourses", () => {
-  it("lists approved and pending course links with status badges", async () => {
+  it("shows an approved active course as a tab and pending links as cards", async () => {
     vi.stubGlobal(
       "fetch",
       stubFetch({
@@ -87,27 +141,66 @@ describe("LearnerCourses", () => {
     expect(
       await screen.findByRole("heading", { name: "Your courses" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Biology 101")).toBeInTheDocument();
-    expect(screen.getByText("Approved")).toBeInTheDocument();
-    expect(screen.getByText("Chemistry 201")).toBeInTheDocument();
+    const biologyTab = screen.getByRole("tab", { name: "Biology 101" });
+    expect(biologyTab).toHaveAttribute("aria-selected", "true");
+    expect(
+      screen.queryByRole("tab", { name: "Pending Course" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("Pending")).toBeInTheDocument();
-    // Only the approved, active link is navigable.
+    expect(screen.getByText("Other course links")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Biology 101" }),
-    ).toHaveAttribute("href", "/learner/courses/c1/code-projects");
-    expect(
-      screen.queryByRole("link", { name: "Chemistry 201" }),
+      screen.queryByRole("link", { name: "Biology 101" }),
     ).not.toBeInTheDocument();
   });
 
-  it("shows the roster name and inactive note on approved links", async () => {
+  it("loads coursework for the selected course and switches tabs", async () => {
+    const fetchMock = stubFetch(
+      {
+        ...APPROVED_REGISTRATION,
+        course_links: [APPROVED_LINK, SECOND_APPROVED_LINK],
+      },
+      {
+        c1: { exams: [BIOLOGY_EXAM] },
+        c2: { exams: [CHEMISTRY_EXAM] },
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <MemoryRouter>
+        <LearnerCourses />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Biology midterm" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Chemistry final" }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("tab", { name: "Chemistry 201" }),
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Chemistry final" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Biology midterm" }),
+    ).not.toBeInTheDocument();
+    expect(
+      (fetchMock.mock.calls as unknown as [string][]).filter(
+        ([url]) => url === "/api/v1/learner/courses/c2/exams/",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("supports arrow-key course tab navigation", async () => {
     vi.stubGlobal(
       "fetch",
       stubFetch({
         ...APPROVED_REGISTRATION,
-        course_links: [
-          { ...APPROVED_LINK, enrollment_state: "inactive" },
-        ],
+        course_links: [APPROVED_LINK, SECOND_APPROVED_LINK],
       }),
     );
     render(
@@ -116,12 +209,36 @@ describe("LearnerCourses", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText("Roster Student")).toBeInTheDocument();
+    const biologyTab = await screen.findByRole("tab", {
+      name: "Biology 101",
+    });
+    biologyTab.focus();
+    await userEvent.keyboard("{ArrowRight}");
+
+    const chemistryTab = screen.getByRole("tab", { name: "Chemistry 201" });
+    expect(chemistryTab).toHaveAttribute("aria-selected", "true");
+    expect(chemistryTab).toHaveFocus();
+  });
+
+  it("keeps approved inactive-roster links out of the tabs", async () => {
+    vi.stubGlobal(
+      "fetch",
+      stubFetch({
+        ...APPROVED_REGISTRATION,
+        course_links: [INACTIVE_APPROVED_LINK],
+      }),
+    );
+    render(
+      <MemoryRouter>
+        <LearnerCourses />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Inactive Course")).toBeInTheDocument();
+    expect(screen.getByText("Course links")).toBeInTheDocument();
+    expect(screen.getByText("Approved")).toBeInTheDocument();
     expect(screen.getByText("(roster inactive)")).toBeInTheDocument();
-    // Inactive roster links are not navigable.
-    expect(
-      screen.queryByRole("link", { name: "Biology 101" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
   });
 
   it("badges rejected and revoked links without making them navigable", async () => {
@@ -143,11 +260,12 @@ describe("LearnerCourses", () => {
 
     expect(await screen.findByText("Rejected")).toBeInTheDocument();
     expect(screen.getByText("Revoked")).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Biology 101" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Chemistry 201" }),
+      screen.queryByRole("link", { name: "Pending Course" }),
     ).not.toBeInTheDocument();
   });
 
