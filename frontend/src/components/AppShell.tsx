@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 
 import logoUrl from "../assets/logo.svg";
 import { AccountMenu } from "./AccountMenu";
+import { CourseContextChip } from "./CourseContextChip";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 export function AppShell() {
@@ -61,6 +62,7 @@ export function AppShell() {
             <img src={logoUrl} alt="" className="h-8 w-auto" />
             CornMark
           </NavLink>
+          <CourseContextChip />
           <div className="ml-auto">
             <AccountMenu />
           </div>
