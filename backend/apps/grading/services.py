@@ -2749,6 +2749,10 @@ def exam_grade_release_document(*, assignment: Assignment) -> dict[str, Any]:
         "released_by_email": (
             release.released_by.email if release and release.released_by else None
         ),
+        # Whether this assignment kind supports learner grade release at
+        # all (exam-mapped only) — lets the review UI hide the control
+        # for PDF assignments instead of offering a rejected POST.
+        "supported": is_exam_mapped_assignment(assignment=assignment),
     }
 
 

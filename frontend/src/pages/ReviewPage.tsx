@@ -728,7 +728,9 @@ export function ReviewPage() {
           {/* Learner grade release (ADR 0070): a separate, permanent
               control — independent of Canvas export — that exposes each
               learner's own per-question results, rubric selections, and
-              feedback on the learner exam view. */}
+              feedback on the learner exam view. Hidden for assignment
+              kinds without a release surface (e.g. PDF assignments). */}
+          {release !== null && release.supported !== false && (
           <div className="border-t border-slate-100 pt-3">
             <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
               Learner grade release
@@ -772,6 +774,7 @@ export function ReviewPage() {
               </p>
             )}
           </div>
+          )}
         </section>
       )}
 

@@ -1225,6 +1225,7 @@ class GradeReleaseSerializer(serializers.Serializer[Any]):
     released = serializers.BooleanField(read_only=True)
     released_at = serializers.CharField(read_only=True, allow_null=True)
     released_by_email = serializers.CharField(read_only=True, allow_null=True)
+    supported = serializers.BooleanField(read_only=True)
 
 
 class GradeReleaseView(APIView):
