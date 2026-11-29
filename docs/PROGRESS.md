@@ -3317,3 +3317,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Remaining risks / blockers** — live Canvas export remains an instructor-action-only release blocker exactly as for exams (fake-LMS adapter evidence only; no live Canvas writes performed); group membership changed *between* approval and export is handled by revision invalidation rather than mid-flight locking (accepted ADR 0073 semantics).
 - **Gate status** — Phase 24 gate PASS pending CI green on this PR; M7 complete on merge.
 - **Next task** — M7 closed; next milestone per issue queue (Phase 26+ quiz work in flight).
+
+### Exam template version cards (direct push to `main`, commit `61515b8f`)
+
+- **Change** — `ExamTemplatePage` version dropdown replaced by one collapsible card per exam version in a `md:grid-cols-2` grid (2×2 for four versions), collapsed by default; each card header shows the version label plus applicable-question/marker summary, and the body holds that version's settings (`VersionMetaPanel`, now chrome-free inside the card) and region editor (`VersionEditor`). Creating a version via the wizard auto-expands its new card. Region editors mount only while expanded, so collapsed versions do not fetch page images.
+- **Tests** — `ExamTemplatePage.test.tsx` gained a collapse/expand spec; existing zoom specs expand the card first. `e2e/exam-workflow.spec.ts` expands the version card after template upload before drawing regions.
+- **Verification** — `pnpm typecheck`/`pnpm lint` clean; `vitest run` → 66 files / 560 tests passed. E2E live spec updated but not run locally (requires demo-seeded backend + worker); CI live-workflows legs cover it.
+- **Deploy** — `docker compose up -d --build` after merge to `main`.
