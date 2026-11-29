@@ -3094,6 +3094,15 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Gate status** — Phase 21 gate PASS pending CI green on this PR.
 - **Next task** — Phase 22 per-attempt page selection (#313–#315).
 
+### P22-01 — QuestionPageSelection model, audit, and APIs (branch `feat/p22-01-page-selections`, issue #313)
+
+- **Models** — `QuestionPageSelection` (current ordered 1-based page list per `(SubmissionVersion, leaf Question)`, unique per pair, `updated_by`/`updated_at`) and append-only `PageSelectionEntry` audit (actor, source student/staff, `before`/`after` page snapshots) in `apps/pdfassignments/models.py`, migration `0004`.
+- **Service** — `apps/pdfassignments/selections.py::set_pages`: validates the version belongs to the PDF assignment, the question is a leaf of its outline, pages are 1-based ints deduped order-preserved and bounded by the attempt file's `page_count` (unknown count rejected); student-source writes additionally require the active (newest non-superseded) attempt and an open effective window — superseded attempts and post-deadline writes freeze; staff writes unrestricted. Serialized on the version row; identical rewrites are no-ops (no audit row). `selections_for_version` returns selections in outline order.
+- **APIs** — learner `GET/PUT /api/v1/learner/courses/<cid>/pdf-assignments/<pid>/selections/` (`{question_id, pages}` upsert on the caller's active attempt; document carries `version_id`/`attempt`/`editable`); staff `GET/PUT .../submissions/<sid>/versions/<vid>/selections/` for any attempt (instructor + TA via course membership). Submission version documents now embed `selections` per attempt (staff detail + learner detail).
+- **Contract** — OpenAPI + `schema.d.ts` regenerated; new `SelectionItemSerializer` on version docs.
+- **Tests** — `test_selections.py` (9): dedupe/order + two-write audit + no-op rewrite, page-bound/leaf/unknown-question rejection, student freeze on superseded + closed window vs staff override, submission-state neutrality, learner lifecycle (empty → select → resubmit keeps attempt-1 history, attempt 2 empty), cross-subject 404, deadline `editable:false`, non-member 404s, TA override + audit actor, wrong-submission 404.
+- **Verification** — `pytest apps/pdfassignments tests/test_api_authorization_audit.py` → 82 passed; `ruff check`/`ruff format --check`/`mypy`/`manage.py check` clean; contract artifacts regenerated.
+- **Next task** — P22-02 (#314) learner pickers + staff override UI, then P22-GATE (#315).
 ### Registration email-domain restriction — multi-domain (branch `feat/registration-email-domains`)
 
 - **Change** — the domain restriction now accepts a comma-separated list: env var renamed to `CORNMARK_REGISTRATION_ALLOWED_EMAIL_DOMAINS` (`settings.REGISTRATION_ALLOWED_EMAIL_DOMAINS`, parsed like `CORNMARK_LMS_ALLOWED_HOSTS`; empty list = unrestricted). `submit_registration` rejects when the email domain matches none of the configured values; error message generalized since multiple domains may be listed. `.env.example`/`docs/operations.md` updated.

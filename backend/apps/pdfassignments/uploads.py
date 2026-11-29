@@ -30,7 +30,7 @@ from apps.lms.models import (
     SubmissionVersion,
 )
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
-from apps.pdfassignments import groups
+from apps.pdfassignments import groups, selections
 from apps.pdfassignments.models import PdfAssignment, PdfAssignmentGroup
 from apps.storage import default_store
 
@@ -187,6 +187,9 @@ def _version_document(version: SubmissionVersion) -> dict[str, Any]:
         "submitted_at": version.submitted_at,
         "page_count": files[0]["page_count"] if files else None,
         "files": files,
+        # ADR 0074: per-leaf-question page picks for this attempt
+        # (display metadata only; empty list = whole document).
+        "selections": selections.selections_for_version(version),
     }
 
 
