@@ -378,9 +378,9 @@ describe("CoursesPage", () => {
 describe("CourseExamsPage", () => {
   it("renders the cached assignment table", async () => {
     renderApp("/courses/c1/exams");
-    expect(await screen.findByRole("cell", { name: "Quiz 1" })).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "Quiz 1 Open" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "10.00" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "Published" })).toBeInTheDocument();
+    expect(screen.getByText("Open")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
     const courseNav = screen.getByRole("navigation", { name: "Course sections" });
     expect(within(courseNav).getAllByRole("link").map((link) => link.textContent)).toEqual([
@@ -495,9 +495,9 @@ describe("CourseExamsPage", () => {
     });
     renderApp("/courses/c1/exams");
 
-    expect(await screen.findByRole("cell", { name: "Midterm Exam" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "Canvas outline exam" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "Canvas graded quiz" })).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "Midterm Exam Open" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Canvas outline exam Open" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Canvas graded quiz Open" })).toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: "Build a parser" })).not.toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: "Weekly quiz" })).not.toBeInTheDocument();
   });
@@ -525,7 +525,7 @@ describe("CourseExamsPage", () => {
       },
     });
     renderApp("/courses/c1/exams");
-    await screen.findByRole("cell", { name: "Quiz 1" });
+    await screen.findByRole("cell", { name: "Quiz 1 Open" });
     // Outline, Template, and Batches stay reachable once the template
     // exists; later phases are disabled.
     for (const label of ["Outline", "Template", "Batches"]) {
@@ -714,7 +714,7 @@ describe("CourseExamsPage", () => {
     });
     renderApp("/courses/c1/exams");
 
-    expect(await screen.findByRole("cell", { name: "Quiz 1" })).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "Quiz 1 Open" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New exam" })).not.toBeInTheDocument();
   });
 });
@@ -859,7 +859,7 @@ describe("CourseOverviewPage", () => {
     expect(screen.getByText("Needs review").parentElement).toHaveTextContent("1");
     expect(screen.getByText("Missing IDs").parentElement).toHaveTextContent("1");
 
-    expect(screen.getByRole("cell", { name: "Midterm" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Midterm Open" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Exam" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Code project" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Unmapped" })).toBeInTheDocument();

@@ -9,7 +9,9 @@ import {
 import { CourseTabs } from "../components/CourseTabs";
 import { DuplicateExamDialog } from "../components/DuplicateExamDialog";
 import { PhaseLink } from "../components/PhaseLink";
+import { StatusBadge } from "../components/StatusBadge";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function isExamMapped(assignment: Assignment): boolean {
@@ -153,25 +155,25 @@ export function CourseDetailPage() {
                   Points
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Status
-                </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
                   Exam
                 </th>
               </tr>
             </thead>
             <tbody>
-              {examAssignments.map((a) => (
+              {examAssignments.map((a) => {
+                const ds = deriveDisplayState(a.published, a.unlock_at, a.due_at);
+                return (
                 <tr key={a.id} className="border-b border-slate-100 last:border-0">
-                  <td className="px-4 py-3">{a.name}</td>
-                  <td className="px-4 py-3">{a.points_possible}</td>
                   <td className="px-4 py-3">
-                    {a.published ? (
-                      <span className="text-slate-700">Published</span>
-                    ) : (
-                      <span className="text-slate-500">Unpublished</span>
-                    )}
+                    {a.name}{" "}
+                    <StatusBadge
+                      state={ds === "draft" ? "unpublished" : ds}
+                      className="ml-2"
+                    >
+                      {ds === "draft" ? "Unpublished" : displayStateLabel(ds)}
+                    </StatusBadge>
                   </td>
+                  <td className="px-4 py-3">{a.points_possible}</td>
                   <td className="px-4 py-3">
                     <span className="flex gap-3">
                       <PhaseLink
@@ -221,7 +223,8 @@ export function CourseDetailPage() {
                     </span>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

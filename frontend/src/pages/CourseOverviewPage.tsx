@@ -23,8 +23,10 @@ import {
   type SyncPrompt,
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
+import { StatusBadge } from "../components/StatusBadge";
 import { SyncPromptsPanel } from "../components/SyncPromptsPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { usePageTitle } from "../lib/usePageTitle";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
@@ -485,9 +487,6 @@ export function CourseOverviewPage() {
                     Points
                   </th>
                   <th scope="col" className="px-4 py-3 font-semibold">
-                    LMS status
-                  </th>
-                  <th scope="col" className="px-4 py-3 font-semibold">
                     CornMark mapping
                   </th>
                   <th scope="col" className="px-4 py-3 font-semibold">
@@ -499,17 +498,19 @@ export function CourseOverviewPage() {
                 {assignments.map((a) => {
                   const project = projectByAssignmentId.get(a.id);
                   const mapping = assignmentMapping(a, project);
+                  const ds = deriveDisplayState(a.published, a.unlock_at, a.due_at);
                   return (
                     <tr key={a.id} className="border-b border-slate-100 last:border-0">
-                      <td className="px-4 py-3">{a.name}</td>
-                      <td className="px-4 py-3">{a.points_possible}</td>
                       <td className="px-4 py-3">
-                        {a.published ? (
-                          <span className="text-slate-700">Published</span>
-                        ) : (
-                          <span className="text-slate-500">Unpublished</span>
-                        )}
+                        {a.name}{" "}
+                        <StatusBadge
+                          state={ds === "draft" ? "unpublished" : ds}
+                          className="ml-2"
+                        >
+                          {ds === "draft" ? "Unpublished" : displayStateLabel(ds)}
+                        </StatusBadge>
                       </td>
+                      <td className="px-4 py-3">{a.points_possible}</td>
                       <td className="px-4 py-3">
                         {mapping === "code-project" ? (
                           <span className="text-emerald-700">Code project</span>
