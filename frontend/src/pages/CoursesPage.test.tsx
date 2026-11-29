@@ -808,7 +808,7 @@ describe("CourseOverviewPage", () => {
     ]);
     expect(screen.getByRole("link", { name: "Set up" })).toHaveAttribute(
       "href",
-      "/courses/c1/exams",
+      "/courses/c1/assignments/13/setup",
     );
 
     expect(

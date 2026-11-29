@@ -1,0 +1,167 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
+
+import {
+  getCourse,
+  listAllAssignments,
+  type Assignment,
+  type CourseDetail,
+} from "../api/client";
+import { CourseTabs } from "../components/CourseTabs";
+import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { usePageTitle } from "../lib/usePageTitle";
+
+function isExamMapped(a: Assignment): boolean {
+  return (
+    a.has_template ||
+    a.has_batches ||
+    a.has_confirmed_matches ||
+    a.has_outline ||
+    a.has_grades
+  );
+}
+
+function SetupOption({
+  title,
+  description,
+  to,
+  linkLabel,
+  disabledReason,
+}: {
+  title: string;
+  description: string;
+  to: string;
+  linkLabel: string;
+  disabledReason?: string;
+}) {
+  return (
+    <div className="flex flex-col rounded-lg border border-slate-200 bg-white p-5">
+      <h2 className="font-semibold text-slate-900">{title}</h2>
+      <p className="mt-2 flex-1 text-sm text-slate-600">{description}</p>
+      <div className="mt-4">
+        {disabledReason ? (
+          <p className="text-sm text-slate-500">{disabledReason}</p>
+        ) : (
+          <Link
+            to={to}
+            className="inline-block rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+          >
+            {linkLabel}
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function AssignmentSetupPage() {
+  usePageTitle("Set up assignment");
+  const { courseId, assignmentId } = useParams<{
+    courseId: string;
+    assignmentId: string;
+  }>();
+  const [course, setCourse] = useState<CourseDetail | null>(null);
+  const [assignment, setAssignment] = useState<Assignment | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!courseId || !assignmentId) return;
+    try {
+      const [courseDetail, all] = await Promise.all([
+        getCourse(courseId),
+        listAllAssignments(courseId),
+      ]);
+      setCourse(courseDetail);
+      setAssignment(all.find((a) => a.id === assignmentId) ?? null);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load assignment.");
+    } finally {
+      setLoaded(true);
+    }
+  }, [courseId, assignmentId]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  if (error) {
+    return <ErrorState detail={error} onRetry={() => void load()} />;
+  }
+  if (!loaded || !course) {
+    return <LoadingState label="Loading assignment…" />;
+  }
+  if (!assignment) {
+    return (
+      <EmptyState
+        title="Assignment not found"
+        description="This Canvas assignment is not synced to the course, or it has already been removed."
+      />
+    );
+  }
+
+  const isInstructor = course.role === "instructor";
+  const isStaff = isInstructor || course.role === "ta";
+  const alreadyMapped =
+    isExamMapped(assignment) ||
+    assignment.has_pdf_assignment ||
+    assignment.has_code_project;
+
+  return (
+    <div className="space-y-6">
+      <CourseTabs courseName={course.name} active="overview" />
+
+      <div>
+        <h2 className="text-lg font-semibold">
+          Set up {assignment.name}
+          <span className="ml-2 text-sm font-normal text-slate-500">
+            {assignment.points_possible} pts
+          </span>
+        </h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Choose how students submit work for this Canvas assignment. CornMark
+          links to the existing LMS assignment; it never creates one.
+        </p>
+        {alreadyMapped ? (
+          <p role="status" className="mt-2 text-sm text-amber-700">
+            This assignment already has CornMark grading set up — pick an option
+            below only to review or change it.
+          </p>
+        ) : null}
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <SetupOption
+          title="Exam"
+          description="For in-person paper exams. Upload a blank template, split scanned packets, verify student matches, grade against a rubric matrix, and export scores."
+          to={`/courses/${courseId}/assignments/${assignmentId}/exam-template`}
+          linkLabel="Set up exam"
+          disabledReason={
+            isInstructor
+              ? undefined
+              : "Exam setup is instructor-only."
+          }
+        />
+        <SetupOption
+          title="PDF assignment"
+          description="Students upload a single PDF per attempt (worksheets, problem sets). Optional group submissions; instructors grade each submission against an outline and rubric."
+          to={`/courses/${courseId}/pdf-assignments?new=1&assignment=${assignmentId}`}
+          linkLabel="Set up assignment"
+          disabledReason={
+            isStaff ? undefined : "Assignment setup requires staff access."
+          }
+        />
+        <SetupOption
+          title="Code project"
+          description="Students write and submit code in a chosen language. Automated tests plus manual rubric criteria, with attempt limits and cooldowns."
+          to={`/courses/${courseId}/code-projects?new=1&assignment=${assignmentId}`}
+          linkLabel="Set up project"
+          disabledReason={
+            isStaff ? undefined : "Project setup requires staff access."
+          }
+        />
+      </div>
+    </div>
+  );
+}
