@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router";
 
 import {
   getCourse,
@@ -8,6 +8,7 @@ import {
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
 import { DuplicateExamDialog } from "../components/DuplicateExamDialog";
+import { PhaseLink } from "../components/PhaseLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -315,31 +316,3 @@ function NewExamForm({
   );
 }
 
-function PhaseLink({
-  to,
-  enabled = true,
-  hint,
-  children,
-}: {
-  to: string;
-  enabled?: boolean;
-  hint?: string;
-  children: ReactNode;
-}) {
-  if (!enabled) {
-    return (
-      <span
-        className="cursor-not-allowed text-slate-400"
-        title={hint}
-        aria-disabled="true"
-      >
-        {children}
-      </span>
-    );
-  }
-  return (
-    <Link to={to} className="text-sky-700 hover:underline">
-      {children}
-    </Link>
-  );
-}

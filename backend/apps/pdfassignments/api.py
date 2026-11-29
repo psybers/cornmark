@@ -14,6 +14,7 @@ a stale value returns 409 with the current ``revision``.
 
 from typing import Any, cast
 
+from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
@@ -25,9 +26,9 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
-from apps.lms.models import Assignment
+from apps.lms.models import Assignment, Enrollment, Submission
 from apps.pdfassignments import services
-from apps.pdfassignments.models import PdfAssignment
+from apps.pdfassignments.models import PdfAssignment, PdfAssignmentGroupMember
 
 
 def _course_and_member(request: Request, course_id: str) -> tuple[Course, CourseMember]:
@@ -88,6 +89,9 @@ class PdfAssignmentListItemSerializer(serializers.Serializer[dict[str, Any]]):
     group_submissions = serializers.BooleanField(read_only=True)
     group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
     revision = serializers.IntegerField(read_only=True)
+    published = serializers.BooleanField(read_only=True)
+    submitted_count = serializers.IntegerField(read_only=True)
+    enrolled_count = serializers.IntegerField(read_only=True)
 
 
 class _PdfFieldsMixin(serializers.Serializer[dict[str, Any]]):
@@ -143,7 +147,7 @@ def pdf_document(pdf: PdfAssignment) -> dict[str, Any]:
     }
 
 
-def _list_item(pdf: PdfAssignment) -> dict[str, Any]:
+def _list_item(pdf: PdfAssignment, submitted_count: int, enrolled_count: int) -> dict[str, Any]:
     effective_open, effective_due = _effective(pdf)
     return {
         "id": pdf.id,
@@ -157,7 +161,60 @@ def _list_item(pdf: PdfAssignment) -> dict[str, Any]:
         "group_submissions": pdf.group_submissions,
         "group_max_size": pdf.group_max_size,
         "revision": pdf.revision,
+        "published": pdf.assignment.published,
+        "submitted_count": submitted_count,
+        "enrolled_count": enrolled_count,
     }
+
+
+def _submitted_counts(pdfs: list[PdfAssignment]) -> dict[int, int]:
+    """Submitted-learner coverage per PDF assignment for list rows.
+
+    Mirrors the code-project ``submitted_count`` semantics — learners,
+    not submission subjects: an individual submission covers its
+    enrollment, a group submission covers the group's current active
+    members. Coverage is a set union so a learner reachable through both
+    an individual submission (e.g. an excluded one, which does not block
+    group membership) and a submitted group counts once. Version-less
+    ``missing`` rows are group bookkeeping, not work (the same rule as
+    ``services.assignment_has_submission_work``).
+    """
+    if not pdfs:
+        return {}
+    active_enrollments = set(
+        Enrollment.objects.filter(
+            course_id=pdfs[0].course_id, state=Enrollment.State.ACTIVE
+        ).values_list("pk", flat=True)
+    )
+    has_work = ~Q(state=Submission.State.MISSING) | Q(versions__isnull=False)
+    individual: dict[int, set[int]] = {}
+    submitted_groups: dict[int, set[int]] = {}
+    for assignment_id, enrollment_id, group_id in (
+        Submission.objects.filter(assignment_id__in=[p.assignment_id for p in pdfs])
+        .filter(has_work)
+        .values_list("assignment_id", "enrollment_id", "submission_group_id")
+        .distinct()
+    ):
+        if enrollment_id is not None:
+            individual.setdefault(assignment_id, set()).add(enrollment_id)
+        elif group_id is not None:
+            submitted_groups.setdefault(assignment_id, set()).add(group_id)
+
+    all_group_ids = {g for groups in submitted_groups.values() for g in groups}
+    group_members: dict[int, set[int]] = {}
+    if all_group_ids:
+        for group_id, enrollment_id in PdfAssignmentGroupMember.objects.filter(
+            group_id__in=all_group_ids, enrollment_id__in=active_enrollments
+        ).values_list("group_id", "enrollment_id"):
+            group_members.setdefault(group_id, set()).add(enrollment_id)
+
+    counts: dict[int, int] = {}
+    for pdf in pdfs:
+        covered = set(individual.get(pdf.assignment_id, set())) & active_enrollments
+        for group_id in submitted_groups.get(pdf.assignment_id, set()):
+            covered |= group_members.get(group_id, set())
+        counts[pdf.id] = len(covered)
+    return counts
 
 
 # --- Views ---
@@ -174,7 +231,11 @@ class PdfAssignmentListCreateView(APIView):
         pdfs = list(
             PdfAssignment.objects.filter(course=course).select_related("assignment").order_by("id")
         )
-        return Response([_list_item(p) for p in pdfs])
+        submitted = _submitted_counts(pdfs)
+        enrolled_count = Enrollment.objects.filter(
+            course=course, state=Enrollment.State.ACTIVE
+        ).count()
+        return Response([_list_item(p, submitted.get(p.id, 0), enrolled_count) for p in pdfs])
 
     @extend_schema(request=PdfAssignmentCreateSerializer, responses={201: PdfAssignmentSerializer})
     def post(self, request: Request, course_id: str) -> Response:

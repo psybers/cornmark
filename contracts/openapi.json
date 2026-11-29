@@ -39640,6 +39640,18 @@
                     "revision": {
                         "type": "integer",
                         "readOnly": true
+                    },
+                    "published": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "submitted_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "enrolled_count": {
+                        "type": "integer",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -39648,12 +39660,15 @@
                     "due_at",
                     "effective_due_at",
                     "effective_open_at",
+                    "enrolled_count",
                     "group_max_size",
                     "group_submissions",
                     "id",
                     "open_at",
                     "points_possible",
-                    "revision"
+                    "published",
+                    "revision",
+                    "submitted_count"
                 ]
             },
             "ProjectCreate": {
