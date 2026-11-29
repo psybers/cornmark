@@ -6,12 +6,14 @@ permission matrix, and save/conflict parity with exam versions on PDF
 assignments (PLAN.md Phase 23 gate evidence).
 """
 
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
 from django.test import Client
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.accounts.testutils import approved_learner_link
@@ -441,7 +443,7 @@ def test_grading_save_conflict_and_audit_parity_on_student_upload(
     result = grading_services.create_result(
         version=version, question=leaf, actor=instructor, selected_item_ids=[]
     )
-    assert result.status != ""
+    assert result.status == GradingResult.Status.GRADED
     assert result.revision == 1
     assert GradingResult.objects.filter(version=version, question=leaf).count() == 1
 
@@ -496,6 +498,9 @@ def test_newest_attempt_is_active_without_acknowledgment(
     assert result.version_id == v2.pk
 
 
+# --- queue/progress/matrix + eligibility parity -----------------------------
+
+
 def test_queue_progress_and_matrix_include_student_upload(
     instructor: User,
     course: Course,
@@ -525,7 +530,7 @@ def test_queue_progress_and_matrix_include_student_upload(
     assert row["cells"] == {str(leaf.pk): "ungraded"}
 
 
-def test_excluded_submission_counted_separately_for_pdf_assignment(
+def test_excluded_submission_rejected_and_counted_for_pdf_assignment(
     instructor: User,
     course: Course,
     pdf: PdfAssignment,
@@ -533,23 +538,48 @@ def test_excluded_submission_counted_separately_for_pdf_assignment(
     published: Question,
     version: SubmissionVersion,
 ) -> None:
-    """Submission-level exclusion is assignment-generic: an excluded
-    submission on a PDF assignment is counted separately and never
-    enters the gradable denominator (Phase 23 gate parity)."""
-    conn = LmsConnection.objects.create(
-        owner=instructor, provider="fake", base_url="fake://lms/excl"
+    """Submission-level exclusion is assignment-generic: excluding a
+    PDF-assignment submission rejects grading saves, preserves existing
+    results, counts separately in progress, and reinstates cleanly
+    (Phase 23 gate parity with exam behavior)."""
+    submission = version.submission
+    grading_services.set_submission_exclusion(
+        submission=submission, actor=instructor, excluded=True, reason="duplicate enrollment"
     )
-    student = Student.objects.create(
-        connection=conn, provider_user_id="s-excl", name="Excluded Student"
-    )
-    enrollment = Enrollment.objects.create(course=course, student=student)
-    Submission.objects.create(
-        assignment=pdf.assignment,
-        enrollment=enrollment,
-        state=Submission.State.EXCLUDED,
-    )
+    from config.exceptions import ConflictError
+
+    with pytest.raises(ConflictError, match="excluded"):
+        grading_services.create_result(version=version, question=leaf, actor=instructor)
 
     progress = grading_services.grading_progress(assignment=pdf.assignment)
-    assert progress["eligible_version_count"] == 1
+    assert progress["eligible_version_count"] == 0
     assert progress["submissions"]["excluded"] == 1
-    assert progress["submissions"]["eligible"] == 1
+    assert progress["submissions"]["eligible"] == 0
+
+    # Reinstating restores gradability — results path identical to exams.
+    grading_services.set_submission_exclusion(
+        submission=submission, actor=instructor, excluded=False
+    )
+    result = grading_services.create_result(version=version, question=leaf, actor=instructor)
+    assert result.status == GradingResult.Status.GRADED
+    progress = grading_services.grading_progress(assignment=pdf.assignment)
+    assert progress["eligible_version_count"] == 1
+    assert progress["submissions"]["excluded"] == 0
+
+
+def test_grading_allowed_after_due_date(
+    instructor: User,
+    course: Course,
+    pdf: PdfAssignment,
+    leaf: Question,
+    published: Question,
+    version: SubmissionVersion,
+) -> None:
+    """Staff grading is not window-gated: results save after the
+    effective due time, same as exams (Phase 23 eligibility)."""
+    pdf.due_at = timezone.now() - timedelta(days=1)
+    pdf.save(update_fields=["due_at"])
+    _open, due = pdf.effective_window()
+    assert due is not None and due < timezone.now()
+    result = grading_services.create_result(version=version, question=leaf, actor=instructor)
+    assert result.status == GradingResult.Status.GRADED
