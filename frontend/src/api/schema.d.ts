@@ -4101,6 +4101,7 @@ export interface components {
             readonly group_max_size: number | null;
             readonly revision: number;
             readonly can_delete: boolean;
+            readonly delete_blocker: string | null;
             readonly active_version: components["schemas"]["ProjectVersionRef"] | null;
             readonly tests: components["schemas"]["ProjectTest"][];
             readonly manual_criteria: components["schemas"]["ManualCriterion"][];

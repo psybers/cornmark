@@ -465,6 +465,7 @@ def test_republish_appends_version_and_snapshot_stays_immutable(
 def test_unpublish_and_delete_rules(project: CodeProject, owner: User) -> None:
     _publishable(project)
     services.publish_project(project=project, actor=owner)
+    assert project_document(project)["delete_blocker"] is None
     # Published version history does not block deletion — it cascades.
     services.delete_project(project=project)
     assert not CodeProject.objects.filter(pk=project.pk).exists()
@@ -513,8 +514,11 @@ def test_delete_blocked_by_submissions(project: CodeProject, owner: User, state:
     project.refresh_from_db()
     with pytest.raises(ConflictError, match="submissions"):
         services.delete_project(project=project)
-    # The detail document advertises the block so the UI can hide delete.
-    assert project_document(project)["can_delete"] is False
+    # The detail document advertises the block so the UI can explain why
+    # delete is unavailable.
+    document = project_document(project)
+    assert document["can_delete"] is False
+    assert document["delete_blocker"] == "Projects with submissions cannot be deleted."
 
 
 def test_revision_conflict_raises_409(project: CodeProject) -> None:

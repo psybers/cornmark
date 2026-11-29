@@ -278,7 +278,8 @@ export function CodeProjectPage() {
       setPublishError(errorDetail(e, "Failed to delete project."));
       setBusy(false);
       // A submission may have landed since load — refetch so
-      // ``can_delete`` hides the danger zone instead of 409ing again.
+      // ``can_delete`` disables the button with its reason instead of
+      // 409ing again.
       void load();
     }
   }
@@ -639,12 +640,12 @@ export function CodeProjectPage() {
         )}
       </section>
 
-      {project.can_delete ? (
-        <section aria-labelledby="danger-heading" className="space-y-2">
-          <h2 id="danger-heading" className="text-lg font-semibold">
-            Danger zone
-          </h2>
-          {confirmingDeleteProject ? (
+      <section aria-labelledby="danger-heading" className="space-y-2">
+        <h2 id="danger-heading" className="text-lg font-semibold">
+          Danger zone
+        </h2>
+        {project.can_delete ? (
+          confirmingDeleteProject ? (
             <p className="flex items-center gap-2 text-sm">
               <span className="text-red-700">
                 Delete this project and its published versions? This cannot be
@@ -675,9 +676,23 @@ export function CodeProjectPage() {
             >
               Delete project
             </button>
-          )}
-        </section>
-      ) : null}
+          )
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled
+              title={project.delete_blocker ?? undefined}
+              className="cursor-not-allowed rounded border border-red-300 px-3 py-1.5 text-sm font-medium text-red-300"
+            >
+              Delete project
+            </button>
+            <span className="text-sm text-slate-600">
+              {project.delete_blocker ?? "This project cannot be deleted."}
+            </span>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
