@@ -1216,3 +1216,59 @@ class ProjectRegradeRequestEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.kind} on request {self.request_id}"
+
+
+class ProjectSyncPrompt(models.Model):
+    """A pending Canvas-metadata change awaiting a staff decision (ADR 0075).
+
+    Course metadata sync compares each provider assignment against the
+    stored ``lms.Assignment`` row; when a field that maps to a code-project
+    setting changes, one prompt per ``(project, field)`` is surfaced on the
+    course's code-projects page. ``provider_value`` snapshots the latest
+    provider value last surfaced or decided — a later sync only re-opens a
+    decided prompt when the provider value differs from that snapshot, so a
+    dismissed change is not re-asked until Canvas changes again.
+
+    ``open_at``/``due_at`` prompts offer an explicit "match Canvas" apply;
+    ``points_possible`` is a warning only (Canvas points drive the publish
+    total check, which the instructor resolves on the project page).
+    """
+
+    class Field(models.TextChoices):
+        OPEN_AT = "open_at", _("Open date")
+        DUE_AT = "due_at", _("Due date")
+        POINTS_POSSIBLE = "points_possible", _("Points")
+
+    class Status(models.TextChoices):
+        PENDING = "pending", _("Pending")
+        ACCEPTED = "accepted", _("Accepted")
+        DISMISSED = "dismissed", _("Dismissed")
+
+    project = models.ForeignKey(CodeProject, on_delete=models.CASCADE, related_name="sync_prompts")
+    field = models.CharField(max_length=20, choices=Field.choices)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    # JSON-encoded provider values: ISO-8601 strings for datetimes,
+    # decimal strings for points, null when the provider clears the value.
+    provider_value = models.JSONField(null=True, blank=True)
+    previous_provider_value = models.JSONField(null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("id",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("project", "field"), name="uniq_project_sync_prompt_field"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.field} sync prompt for project {self.project_id} ({self.status})"
