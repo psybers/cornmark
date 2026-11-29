@@ -366,9 +366,12 @@ export function CourseOverviewPage() {
         courseId={courseId ?? ""}
         timeZone={course.lms_time_zone ?? null}
         prompts={syncPrompts}
-        onResolved={(promptId) =>
-          setSyncPrompts((prev) => prev.filter((p) => p.id !== promptId))
-        }
+        onResolved={(promptId) => {
+          setSyncPrompts((prev) => prev.filter((p) => p.id !== promptId));
+          // Refetch so a concurrently in-flight load() can't resurrect the
+          // resolved prompt from a stale response.
+          void load();
+        }}
       />
 
       {(course.description || termYearLabel) && (

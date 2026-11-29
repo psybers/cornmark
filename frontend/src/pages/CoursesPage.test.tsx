@@ -130,10 +130,18 @@ describe("CoursesPage", () => {
   it("shows a Canvas-changes badge on courses with pending sync prompts", async () => {
     stubApi({
       "/api/v1/courses/": {
-        count: 1,
+        count: 2,
         next: null,
         previous: null,
-        results: [{ ...COURSE, pending_sync_prompt_count: 2 }],
+        results: [
+          { ...COURSE, pending_sync_prompt_count: 2 },
+          {
+            ...COURSE,
+            id: "c2",
+            name: "Chemistry 202",
+            pending_sync_prompt_count: 1,
+          },
+        ],
       },
     });
     renderApp("/");
@@ -142,6 +150,9 @@ describe("CoursesPage", () => {
       name: "2 Canvas changes to review",
     });
     expect(badge).toHaveAttribute("href", "/courses/c1");
+    expect(
+      screen.getByRole("link", { name: "1 Canvas change to review" }),
+    ).toHaveAttribute("href", "/courses/c2");
   });
 
   it("shows empty state when no courses", async () => {
