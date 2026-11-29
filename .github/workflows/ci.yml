@@ -203,7 +203,7 @@ jobs:
           - group: b
             specs: e2e/grading-workflow.spec.ts e2e/lms-import-workflow.spec.ts e2e/narrow-viewport.spec.ts e2e/answer-groups.spec.ts
           - group: c
-            specs: e2e/outline-workflow.spec.ts e2e/review-export.spec.ts e2e/rubric-workflow.spec.ts e2e/smoke.spec.ts
+            specs: e2e/outline-workflow.spec.ts e2e/pdf-assignment-workflow.spec.ts e2e/review-export.spec.ts e2e/rubric-workflow.spec.ts e2e/smoke.spec.ts
     services:
       postgres:
         image: postgres:17-alpine
