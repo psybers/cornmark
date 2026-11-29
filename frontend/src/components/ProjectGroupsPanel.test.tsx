@@ -120,6 +120,29 @@ describe("ProjectGroupsPanel", () => {
     expect(select).toBeInTheDocument();
   });
 
+  it("folds a quick-add into an open member editor instead of PUT-ing", async () => {
+    const requests = stubFetch();
+    render(
+      <ProjectGroupsPanel courseId="c1" projectId={7} maxSize={3} onChanged={vi.fn()} />,
+    );
+
+    // Open the editor for group #3 (Cid's group), then quick-add Dana to it.
+    const editButtons = await screen.findAllByRole("button", { name: "Edit members" });
+    await userEvent.click(editButtons[1]);
+    await userEvent.selectOptions(
+      screen.getByLabelText("Add Dana Fourth to a group"),
+      "3",
+    );
+
+    // No immediate PUT — the student joins the open draft roster.
+    expect(
+      requests.filter((r) => r.method === "PUT"),
+    ).toHaveLength(0);
+    expect(
+      screen.getByRole("checkbox", { name: /Dana Fourth/ }),
+    ).toBeChecked();
+  });
+
   it("disables students locked in another group while editing members", async () => {
     stubFetch();
     render(

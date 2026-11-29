@@ -101,6 +101,13 @@ export function ProjectGroupsPanel({
   }
 
   async function addToGroup(student: StaffStudent, groupId: number) {
+    // If this group's member editor is open, fold the student into its
+    // draft instead of PUT-ing now — a later "Save members" replaces the
+    // whole roster and would silently drop a separately-added member.
+    if (editingGroupId === groupId) {
+      setDraftIds((cur) => new Set(cur).add(student.enrollment_id));
+      return;
+    }
     const group = doc?.groups.find((g) => g.id === groupId);
     if (!group) return;
     setBusy(true);
