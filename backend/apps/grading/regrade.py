@@ -331,7 +331,7 @@ def _request_dict(request: ExamRegradeRequest) -> dict[str, Any]:
         "status": request.status,
         "reason": request.reason,
         "resolution_note": request.resolution_note,
-        "student_label": request.submission.enrollment.display_name,
+        "student_label": request.submission.display_name,
         "question": {
             "id": request.question_id,
             "title": request.question.title,

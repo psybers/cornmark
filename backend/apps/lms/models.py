@@ -225,7 +225,13 @@ class Assignment(models.Model):
 
 
 class Submission(models.Model):
-    """Logical per-(assignment, enrollment) submission record (PLAN.md §3)."""
+    """Logical per-(assignment, subject) submission record (PLAN.md §3).
+
+    The subject is exactly one of a roster ``enrollment`` (individual
+    work) or a ``submission_group`` (shared PDF-assignment group work,
+    ADR 0073) — enforced by check constraint and per-kind partial
+    unique constraints.
+    """
 
     class State(models.TextChoices):
         MISSING = "missing", _("Missing")
@@ -233,7 +239,25 @@ class Submission(models.Model):
         EXCLUDED = "excluded", _("Excluded")
 
     assignment = models.ForeignKey(Assignment, on_delete=models.CASCADE, related_name="submissions")
-    enrollment = models.ForeignKey(Enrollment, on_delete=models.CASCADE, related_name="submissions")
+    enrollment = models.ForeignKey(
+        Enrollment,
+        on_delete=models.CASCADE,
+        related_name="submissions",
+        null=True,
+        blank=True,
+    )
+    submission_group = models.ForeignKey(
+        "pdfassignments.PdfAssignmentGroup",
+        on_delete=models.PROTECT,
+        related_name="submissions",
+        null=True,
+        blank=True,
+        help_text=(
+            "Shared group submission subject (M7); exactly one of "
+            "enrollment/submission_group is set. PROTECT keeps group "
+            "rows alive while submissions reference them."
+        ),
+    )
     state = models.CharField(max_length=20, choices=State.choices, default=State.MISSING)
     # Set when import records a newer attempt alongside existing history;
     # the active-attempt acknowledgment flow (P06) owns clearing it.
@@ -268,25 +292,59 @@ class Submission(models.Model):
     class Meta:
         ordering = ("id",)
         constraints = (
+            models.CheckConstraint(
+                condition=(
+                    models.Q(enrollment__isnull=False, submission_group__isnull=True)
+                    | models.Q(enrollment__isnull=True, submission_group__isnull=False)
+                ),
+                name="submission_exactly_one_subject",
+            ),
             models.UniqueConstraint(
-                fields=("assignment", "enrollment"), name="unique_assignment_submission"
+                fields=("assignment", "enrollment"),
+                condition=models.Q(enrollment__isnull=False),
+                name="unique_assignment_enrollment_submission",
+            ),
+            models.UniqueConstraint(
+                fields=("assignment", "submission_group"),
+                condition=models.Q(submission_group__isnull=False),
+                name="unique_assignment_group_submission",
             ),
         )
 
+    @property
+    def display_name(self) -> str:
+        """Staff-facing subject label (ADR 0073).
+
+        Individual submissions show the enrollment's display name
+        (anonymized while the course setting is on); group submissions
+        show a stable ``Group <id>`` label that reveals no member
+        identity under anonymous grading.
+        """
+        if self.enrollment_id is not None and self.enrollment is not None:
+            return self.enrollment.display_name
+        return f"Group {self.submission_group_id}"
+
     def __str__(self) -> str:
-        return f"{self.enrollment.student.name} / {self.assignment.name} ({self.state})"
+        subject = (
+            self.enrollment.student.name
+            if self.enrollment_id is not None and self.enrollment is not None
+            else f"group {self.submission_group_id}"
+        )
+        return f"{subject} / {self.assignment.name} ({self.state})"
 
 
 class SubmissionVersion(models.Model):
     """One immutable attempt of a submission.
 
-    ``source_type`` distinguishes Canvas-imported attempts from uploaded
-    exam packets (Phase 3); only ``canvas`` is produced by the demo seed.
+    ``source_type`` distinguishes Canvas-imported attempts, uploaded
+    exam packets (Phase 3), and direct student PDF uploads (M7);
+    Canvas imports and the demo seed produce ``canvas`` versions.
     """
 
     class SourceType(models.TextChoices):
         CANVAS = "canvas", _("Canvas")
         UPLOADED_EXAM = "uploaded_exam", _("Uploaded exam")
+        STUDENT_UPLOAD = "student_upload", _("Student upload")
 
     submission = models.ForeignKey(Submission, on_delete=models.CASCADE, related_name="versions")
     attempt = models.PositiveIntegerField()
@@ -306,7 +364,10 @@ class SubmissionVersion(models.Model):
     # enrollment; the version row is preserved as history but no longer
     # counts as the submission's active work.
     superseded = models.BooleanField(default=False)
-    provider_submission_id = models.CharField(max_length=255)
+    # CornMark-generated identifier for student uploads (e.g. the
+    # private object key); provider imports keep the provider's id.
+    # Nullable so student_upload versions never fabricate provider ids.
+    provider_submission_id = models.CharField(max_length=255, null=True, blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
     score = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     excused = models.BooleanField(default=False)

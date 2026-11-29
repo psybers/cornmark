@@ -45,6 +45,7 @@ from apps.grading.models import (
 from apps.lms.models import (
     Assignment,
     Enrollment,
+    Student,
     Submission,
     SubmissionFile,
     SubmissionVersion,
@@ -748,7 +749,7 @@ def _sorted_gradable_pairs(
     instructors see in the grading queue.
     """
     pairs = _gradable_versions(submissions)
-    pairs.sort(key=lambda p: (p[0].enrollment.display_name.casefold(), p[0].pk))
+    pairs.sort(key=lambda p: (p[0].display_name.casefold(), p[0].pk))
     return pairs
 
 
@@ -792,7 +793,7 @@ def grading_queue(*, assignment: Assignment) -> dict[str, Any]:
             {
                 "version_id": v.pk,
                 "submission_id": s.pk,
-                "student_name": s.enrollment.display_name,
+                "student_name": s.display_name,
                 "attempt": v.attempt,
                 "graded_question_ids": graded.get(v.pk, []),
                 # ADR 0058: questions absent from the student's exam
@@ -1000,7 +1001,7 @@ def _matrix_row(
                 first_ungraded = qid
     return {
         "submission_id": submission.pk,
-        "student_name": submission.enrollment.display_name,
+        "student_name": submission.display_name,
         "state": submission.state,
         "attempt": display_version.attempt if display_version else None,
         "version_id": display_version.pk if display_version else None,
@@ -1071,7 +1072,7 @@ def grading_matrix(
     )
     submissions = sorted(
         submissions_qs,
-        key=lambda s: (s.enrollment.display_name.casefold(), s.pk),
+        key=lambda s: (s.display_name.casefold(), s.pk),
     )
 
     # Eligibility/display info and summary counts cover the FULL
@@ -1238,7 +1239,7 @@ def next_ungraded(*, assignment: Assignment, question_id: int | None = None) -> 
                     "exhausted": False,
                     "version_id": version.pk,
                     "submission_id": submission.pk,
-                    "student_name": submission.enrollment.display_name,
+                    "student_name": submission.display_name,
                     "attempt": version.attempt,
                     "question_id": question_id,
                     "question_title": leaf_titles[question_id],
@@ -1257,7 +1258,7 @@ def next_ungraded(*, assignment: Assignment, question_id: int | None = None) -> 
                     "exhausted": False,
                     "version_id": version.pk,
                     "submission_id": submission.pk,
-                    "student_name": submission.enrollment.display_name,
+                    "student_name": submission.display_name,
                     "attempt": version.attempt,
                     "question_id": qid,
                     "question_title": leaf_titles[qid],
@@ -1349,10 +1350,13 @@ def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
     leaves = _scored_leaves(assignment)
     leaf_ids = [pk for pk, _t, _p in leaves]
     submissions = list(
-        Submission.objects.filter(assignment=assignment)
-        .select_related("enrollment__student", "enrollment__course")
-        .order_by("enrollment__student__name", "pk")
+        Submission.objects.filter(assignment=assignment).select_related(
+            "enrollment__student", "enrollment__course", "submission_group"
+        )
     )
+    # Roster order by displayed subject name — group submissions sort
+    # under their "Group <id>" label alongside individual students.
+    submissions.sort(key=lambda s: (s.display_name.lower(), s.pk))
 
     counts = {
         "eligible": 0,
@@ -1413,7 +1417,7 @@ def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
         students.append(
             {
                 "submission_id": submission.pk,
-                "student_name": submission.enrollment.display_name,
+                "student_name": submission.display_name,
                 "state": state_label,
                 "scores": {str(qid): per_q.get(qid) for qid in leaf_ids},
                 "total": _q2(total) if total is not None else None,
@@ -1472,7 +1476,7 @@ def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
         Submission.objects.filter(assignment=assignment).select_related(
             "enrollment__student", "enrollment__course"
         ),
-        key=lambda s: (s.enrollment.display_name.lower(), s.pk),
+        key=lambda s: (s.display_name.lower(), s.pk),
     )
     leaf_ids = [str(qid) for qid, _t, _p in leaves]
     for s in submissions:
@@ -1487,7 +1491,7 @@ def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
         else:
             _v, reason = _gradable_info(s)
             cells = [
-                s.enrollment.display_name,
+                s.display_name,
                 reason or s.state,
                 *([""] * len(leaf_ids)),
                 "",
@@ -1781,6 +1785,26 @@ def _enqueue_export(batch: ExportBatch, *, actor: User) -> Any:
     return job
 
 
+def _export_subject_students(submission: Submission) -> list[Student]:
+    """Provider export targets for one submission (ADR 0073).
+
+    Individual submissions resolve to their enrollment's student; group
+    submissions fan out to every current group member — each member's
+    Canvas row receives the shared total.
+    """
+    if submission.enrollment_id is not None:
+        enrollment = submission.enrollment
+        return [enrollment.student] if enrollment is not None else []
+    group = submission.submission_group
+    if group is None:
+        return []
+    return [
+        member.enrollment.student
+        for member in group.members.select_related("enrollment__student")
+        if member.enrollment is not None
+    ]
+
+
 def start_export(*, assignment: Assignment, actor: User) -> ExportBatch:
     """Create an export batch bound to the current approval (P09-04).
 
@@ -1818,9 +1842,9 @@ def start_export(*, assignment: Assignment, actor: User) -> ExportBatch:
         ]
         submissions = {
             s.pk: s
-            for s in Submission.objects.filter(
-                pk__in=[t["submission_id"] for t in targets]
-            ).select_related("enrollment__student", "enrollment__course")
+            for s in Submission.objects.filter(pk__in=[t["submission_id"] for t in targets])
+            .select_related("enrollment__student", "enrollment__course")
+            .prefetch_related("submission_group__members__enrollment__student")
         }
         batch = ExportBatch.objects.create(
             assignment=locked,
@@ -1829,19 +1853,21 @@ def start_export(*, assignment: Assignment, actor: User) -> ExportBatch:
             grading_revision=locked.grading_revision,
             destination=destination,
         )
-        for position, target in enumerate(targets):
+        position = 0
+        for target in targets:
             submission = submissions.get(target["submission_id"])
             if submission is None:
                 continue
-            student = submission.enrollment.student
-            ExportItem.objects.create(
-                batch=batch,
-                submission=submission,
-                position=position,
-                student_name=student.name,
-                provider_user_id=student.provider_user_id,
-                intended_total=Decimal(str(target["total"])),
-            )
+            for student in _export_subject_students(submission):
+                ExportItem.objects.create(
+                    batch=batch,
+                    submission=submission,
+                    position=position,
+                    student_name=student.name,
+                    provider_user_id=student.provider_user_id,
+                    intended_total=Decimal(str(target["total"])),
+                )
+                position += 1
         _enqueue_export(batch, actor=actor)
         return batch
 
@@ -1857,28 +1883,30 @@ def mark_reexport_if_changed(*, assignment: Assignment, submission: Submission) 
     snapshot, so a resolution that nets to the same total marks nothing —
     and a later resolution that reconverges the total clears the mark.
     """
-    student = submission.enrollment.student
-    item = (
-        ExportItem.objects.filter(
-            batch__assignment=assignment,
-            provider_user_id=student.provider_user_id,
-            status=ExportItem.Status.ACCEPTED,
-        )
-        .order_by("-id")
-        .first()
-    )
-    if item is None:
-        return
     dataset = review_dataset(assignment=assignment)
     current = next(
         (s["total"] for s in dataset["students"] if s["submission_id"] == submission.pk),
         None,
     )
     current_total = Decimal(str(current)) if current is not None else None
-    ExportItem.objects.filter(pk=item.pk).update(
-        needs_reexport=current_total != item.intended_total,
-        updated_at=timezone.now(),
-    )
+    # Group submissions fan the shared total out to every member's
+    # Canvas row, so each member's latest accepted item is evaluated.
+    for student in _export_subject_students(submission):
+        item = (
+            ExportItem.objects.filter(
+                batch__assignment=assignment,
+                provider_user_id=student.provider_user_id,
+                status=ExportItem.Status.ACCEPTED,
+            )
+            .order_by("-id")
+            .first()
+        )
+        if item is None:
+            continue
+        ExportItem.objects.filter(pk=item.pk).update(
+            needs_reexport=current_total != item.intended_total,
+            updated_at=timezone.now(),
+        )
 
 
 def start_reexport(*, assignment: Assignment, actor: User) -> ExportBatch:
@@ -1930,22 +1958,22 @@ def start_reexport(*, assignment: Assignment, actor: User) -> ExportBatch:
         ]
         submissions = {
             s.pk: s
-            for s in Submission.objects.filter(
-                pk__in=[t["submission_id"] for t in targets]
-            ).select_related("enrollment__student", "enrollment__course")
+            for s in Submission.objects.filter(pk__in=[t["submission_id"] for t in targets])
+            .select_related("enrollment__student", "enrollment__course")
+            .prefetch_related("submission_group__members__enrollment__student")
         }
-        diverged: list[tuple[dict[str, Any], Submission, Any]] = []
+        diverged: list[tuple[dict[str, Any], Submission, Student]] = []
         for target in targets:
             submission = submissions.get(target["submission_id"])
             if submission is None:
                 continue
-            student = submission.enrollment.student
-            accepted_item = latest_accepted.get(student.provider_user_id)
-            if (
-                accepted_item is not None
-                and Decimal(str(target["total"])) != accepted_item.intended_total
-            ):
-                diverged.append((target, submission, student))
+            for student in _export_subject_students(submission):
+                accepted_item = latest_accepted.get(student.provider_user_id)
+                if (
+                    accepted_item is not None
+                    and Decimal(str(target["total"])) != accepted_item.intended_total
+                ):
+                    diverged.append((target, submission, student))
         if not diverged:
             raise ConflictError("No previously exported totals differ from the approved state.")
 
@@ -2013,13 +2041,14 @@ def _export_item_recheck(export_item: ExportItem) -> str | None:
             break
     if approved_total is None or Decimal(str(approved_total)) != export_item.intended_total:
         return "snapshot_mismatch"
-    # The approved provider target must still be the submission's
-    # student — a roster/identity drift that escaped the revision
-    # guard must never redirect a write.
+    # The approved provider target must still belong to the
+    # submission's subject — a roster/identity drift that escaped the
+    # revision guard must never redirect a write. Group submissions
+    # accept any current member's provider id.
     submission = export_item.submission
     if submission is not None:
-        current = submission.enrollment.student.provider_user_id
-        if current != export_item.provider_user_id:
+        valid_targets = {s.provider_user_id for s in _export_subject_students(submission)}
+        if export_item.provider_user_id not in valid_targets:
             return "target_changed"
     return None
 
@@ -2206,8 +2235,8 @@ def _export_item_display_name(item: ExportItem) -> str:
     ``student_name`` snapshot is the audit record and stays real; it is
     only the fallback when the submission/enrollment was deleted."""
     submission = item.submission
-    if submission is not None and submission.enrollment_id is not None:
-        return submission.enrollment.display_name
+    if submission is not None:
+        return submission.display_name
     return item.student_name
 
 
@@ -2489,7 +2518,7 @@ def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
             "source_type": version.source_type,
             "superseded": version.superseded,
             "excused": version.excused,
-            "student_name": submission.enrollment.display_name,
+            "student_name": submission.display_name,
             "state": submission.state,
         },
         # Leaf question ids applicable on this student's exam version;

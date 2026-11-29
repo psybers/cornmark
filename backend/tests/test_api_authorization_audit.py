@@ -320,6 +320,7 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
         )
         # P19-01 row so the exam regrade-request detail/resolve routes
         # resolve a real record (``request_id``).
+        assert version.submission.enrollment is not None
         regrade_request = ExamRegradeRequest.objects.create(
             assignment=lms_assignment,
             submission=version.submission,
