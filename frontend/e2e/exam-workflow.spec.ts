@@ -130,7 +130,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     // The seeded suggestion points at the wrong student (Casey). The
     // suggestion block is collapsed by default; expand it first.
     await packet1
-      .getByRole("button", { name: /OCR suggestion:.*show/ })
+      .getByRole("button", { name: /OCR suggestion:.*— show/ })
       .click();
     await expect(
       packet1.locator("p", { hasText: "OCR suggestion:" }),
@@ -182,7 +182,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     // which now simply ignores it for grading ---
     const packet2 = cards.nth(1);
     await packet2
-      .getByRole("button", { name: /OCR suggestion:.*show/ })
+      .getByRole("button", { name: /OCR suggestion:.*— show/ })
       .click();
     await expect(
       packet2.locator("p", { hasText: "OCR suggestion:" }),
@@ -191,7 +191,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     // --- Packet 3 (batch B): unresolved → manual roster confirm ---
     const packet3 = cards.nth(2);
     await packet3
-      .getByRole("button", { name: /OCR suggestion:.*show/ })
+      .getByRole("button", { name: /OCR suggestion:.*— show/ })
       .click();
     await expect(
       packet3.locator("p", { hasText: "OCR suggestion:" }),
