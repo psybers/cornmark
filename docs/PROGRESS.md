@@ -3400,3 +3400,12 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification run** — `DJANGO_DEBUG=1 uv run pytest apps/quizzes tests/test_api_authorization_audit.py -q` → 107 passed; `pnpm exec vitest run` on the four quiz specs → 20 passed; contract artifacts current on every constituent PR.
 - **Gate status** — Phase 27 gate PASS pending CI green on this PR.
 - **Next task** — Phase 28 (#357+) auto-grading, manual grading, and grade release; ADR 0081 records attempt/autosave/file semantics.
+
+### PDF assignments table — status, submissions, and section links (branch `feat/pdf-table-columns`)
+
+- **Change** — the Assignments-tab PDF table (`PdfAssignmentsPage`) now mirrors the Exams table layout: the Groups column was replaced by **Status** (Canvas `published` flag), a **Submissions** progress column (`submitted / enrolled`, same `SubmissionProgress` bar as Code Projects), and a **Sections** column with phase links — Outline and Submissions always enabled, Grading gated on the assignment's `has_outline` flag, Review gated on `has_grades` (same signals as the exam table; pdf grading/review reuse the shared `assignments/<id>/grading-matrix` and `/review` routes).
+- **API** — `PdfAssignmentListItem` gained `published`, `submitted_count`, `enrolled_count`. `submitted_count` counts covered *learners*, not submission subjects (code-project parity): an individual submission covers its enrollment, a group submission covers the group's current active members, and version-less `missing` placeholder rows are bookkeeping, not work — the same predicate as `services.assignment_has_submission_work`. `enrolled_count` is the course's active enrollments. OpenAPI + `schema.d.ts` regenerated.
+- **Refactor** — `SubmissionProgress` (was local to `CodeProjectsPage`) and `PhaseLink` (was local to `CourseDetailPage`) extracted to `components/` for reuse.
+- **Tests** — `test_pdf_assignments.py` gains `test_list_reports_published_and_submission_counts` (individual + group coverage, missing-placeholder and inactive-enrollment exclusion, unpublished flag). `PdfAssignmentsPage.test.tsx` fixture/assertions updated for the new columns and disabled phase links.
+- **Verification** — `uv run pytest apps/pdfassignments -q` → 83 passed; `ruff check`/`ruff format`/`mypy apps/pdfassignments` clean; `pnpm typecheck`/`pnpm lint` clean; `pnpm test` → 69 files / 590 tests passed; contract artifacts regenerated (drift check passes once committed).
+- **Not done / next** — none; small follow-up surface only.
