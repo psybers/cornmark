@@ -7,7 +7,7 @@ through the API services so revision counters cannot be bypassed.
 from django.contrib import admin
 from django.http import HttpRequest
 
-from apps.quizzes.models import Quiz
+from apps.quizzes.models import Quiz, QuizQuestion, QuizQuestionMatchItem, QuizQuestionOption
 
 
 class _ReadOnlyAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
@@ -25,3 +25,19 @@ class _ReadOnlyAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 class QuizAdmin(_ReadOnlyAdmin):
     list_display = ("assignment", "course", "state", "revision")
     list_filter = ("course", "state")
+
+
+@admin.register(QuizQuestion)
+class QuizQuestionAdmin(_ReadOnlyAdmin):
+    list_display = ("title", "quiz", "parent", "question_type", "points", "position")
+    list_filter = ("question_type",)
+
+
+@admin.register(QuizQuestionOption)
+class QuizQuestionOptionAdmin(_ReadOnlyAdmin):
+    list_display = ("text", "question", "position", "is_correct")
+
+
+@admin.register(QuizQuestionMatchItem)
+class QuizQuestionMatchItemAdmin(_ReadOnlyAdmin):
+    list_display = ("left", "right", "question", "position")

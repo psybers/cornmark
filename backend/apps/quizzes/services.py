@@ -14,16 +14,20 @@ instructors *and* TAs for this domain per the M5 broadening) is
 enforced at the API layer.
 """
 
+import re
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import exceptions
 
+from apps.assignments.services import MAX_POINTS as _MAX_POINTS
+from apps.assignments.services import POINT_QUANTUM as _POINT_QUANTUM
 from apps.courses.models import Course
 from apps.lms.models import Assignment
-from apps.quizzes.models import Quiz
+from apps.quizzes.models import Quiz, QuizQuestion, QuizQuestionMatchItem, QuizQuestionOption
 from config.exceptions import ConflictError
 
 # Markdown description bound (same as the code-project/PDF descriptions).
@@ -182,3 +186,842 @@ def quiz_window_open(quiz: Quiz, *, now: datetime | None = None) -> bool:
     if open_at is not None and moment < open_at:
         return False
     return not (due_at is not None and moment > due_at)
+
+
+# --- Question tree (Phase 26, PLAN.md §3 "Quizzes") -------------------------
+#
+# Invariants (mirroring the exam outline):
+# - Only leaf nodes carry ``question_type``/``points``; parents group.
+# - Sibling ``position`` values are dense per sibling group; mutations
+#   renumber via park-then-assign under the quiz row lock.
+# - ``expected``/options/match-items are replaced wholesale per leaf and
+#   re-validated against the leaf's type on every write.
+# - A published quiz's question tree is locked until unpublished; once
+#   attempts exist (Phase 27) all question mutations lock permanently —
+#   the attempt check lands with ``QuizAttempt`` in P27-01.
+
+MAX_TITLE_CHARS = 200
+MAX_BODY_CHARS = 20000
+MAX_ITEM_TEXT_CHARS = 500
+MAX_OPTIONS = 100
+MAX_MATCH_ITEMS = 100
+MAX_ACCEPTED_ANSWERS = 50
+MAX_REGEX_CHARS = 500
+
+_TYPES_WITH_OPTIONS = (QuizQuestion.Type.MULTIPLE_CHOICE, QuizQuestion.Type.ORDERING)
+_MANUAL_TYPES = (QuizQuestion.Type.ESSAY, QuizQuestion.Type.FILE_UPLOAD)
+_KEY_ON_ITEMS_TYPES = (*_TYPES_WITH_OPTIONS, QuizQuestion.Type.MATCHING)
+
+_POSITION_OFFSET = 10_000_000
+
+
+def _ensure_config_editable(quiz: Quiz) -> None:
+    """Reject question-tree mutations on a published quiz.
+
+    Publishing validates the whole tree (leaf-point total equals the
+    Canvas ``points_possible``); edits must unpublish first so the
+    published configuration keeps its meaning. Phase 27 adds the
+    permanent lock once learner attempts exist.
+    """
+    if quiz.state == Quiz.State.PUBLISHED:
+        raise ConflictError("Unpublish the quiz before editing its questions.")
+
+
+def _validate_leaf_points(points: Any) -> Decimal:
+    """Leaf points: required, nonnegative, ≤2 decimals, bounded."""
+    if points is None:
+        raise exceptions.ValidationError({"points": "Leaf questions require points."})
+    if isinstance(points, bool):
+        raise exceptions.ValidationError({"points": "Points must be a decimal number."})
+    if isinstance(points, (int, float)):
+        points = Decimal(str(points))
+    if isinstance(points, str):
+        try:
+            points = Decimal(points)
+        except InvalidOperation:
+            raise exceptions.ValidationError(
+                {"points": "Points must be a decimal number."}
+            ) from None
+    if not isinstance(points, Decimal) or not points.is_finite():
+        raise exceptions.ValidationError({"points": "Points must be a decimal number."})
+    if points < 0:
+        raise exceptions.ValidationError({"points": "Points cannot be negative."})
+    if points != points.quantize(_POINT_QUANTUM):
+        raise exceptions.ValidationError({"points": "Points allow at most two decimal places."})
+    if points > _MAX_POINTS:
+        raise exceptions.ValidationError({"points": "Points exceed the supported maximum."})
+    return points.quantize(_POINT_QUANTUM)
+
+
+def _clean_text(value: Any, field: str, max_chars: int, *, required: bool) -> str:
+    if value is None:
+        value = ""
+    if not isinstance(value, str):
+        raise exceptions.ValidationError({field: "Must be text."})
+    value = value.strip() if required else value
+    if required and not value:
+        raise exceptions.ValidationError({field: "This field is required."})
+    if len(value) > max_chars:
+        raise exceptions.ValidationError({field: f"Must be at most {max_chars} characters."})
+    return str(value)
+
+
+def _decimal_string(value: Any, field: str) -> str:
+    if isinstance(value, bool):
+        raise exceptions.ValidationError({field: "Must be a decimal number."})
+    if isinstance(value, (int, float)):
+        value = Decimal(str(value))
+    if isinstance(value, str):
+        try:
+            value = Decimal(value)
+        except InvalidOperation:
+            raise exceptions.ValidationError({field: "Must be a decimal number."}) from None
+    if not isinstance(value, Decimal) or not value.is_finite():
+        raise exceptions.ValidationError({field: "Must be a decimal number."})
+    return str(value)
+
+
+def _validate_expected(question_type: str, expected: Any) -> dict[str, Any] | None:
+    """Validate and normalize the per-type expected-answer document.
+
+    Returns the canonical dict to persist, or ``None`` for manual
+    grading. Unknown keys are rejected so typos cannot silently disable
+    auto-grading.
+    """
+    if expected is None:
+        if question_type == QuizQuestion.Type.TRUE_FALSE:
+            raise exceptions.ValidationError(
+                {"expected": "True/false questions require an expected answer."}
+            )
+        return None
+    if not isinstance(expected, dict):
+        raise exceptions.ValidationError({"expected": "Must be an object."})
+
+    if question_type == QuizQuestion.Type.SHORT_ANSWER:
+        allowed = {"accepted", "strip_spaces", "lowercase", "regex"}
+        unknown = set(expected) - allowed
+        if unknown:
+            raise exceptions.ValidationError(
+                {"expected": f"Unknown keys: {', '.join(sorted(unknown))}."}
+            )
+        accepted_raw = expected.get("accepted") or []
+        if not isinstance(accepted_raw, list) or len(accepted_raw) > MAX_ACCEPTED_ANSWERS:
+            raise exceptions.ValidationError(
+                {"expected": f"'accepted' must be a list of at most {MAX_ACCEPTED_ANSWERS}."}
+            )
+        accepted = [
+            _clean_text(a, "expected.accepted", MAX_ITEM_TEXT_CHARS, required=True)
+            for a in accepted_raw
+        ]
+        regex = expected.get("regex")
+        if regex is not None:
+            if not isinstance(regex, str) or not regex or len(regex) > MAX_REGEX_CHARS:
+                raise exceptions.ValidationError(
+                    {"expected": f"'regex' must be at most {MAX_REGEX_CHARS} characters."}
+                )
+            try:
+                re.compile(regex)
+            except re.error as exc:
+                raise exceptions.ValidationError(
+                    {"expected": f"Invalid regular expression: {exc}."}
+                ) from None
+        if not accepted and regex is None:
+            raise exceptions.ValidationError(
+                {"expected": "Provide at least one accepted answer or a regex."}
+            )
+        return {
+            "accepted": accepted,
+            "strip_spaces": bool(expected.get("strip_spaces", False)),
+            "lowercase": bool(expected.get("lowercase", False)),
+            "regex": regex,
+        }
+
+    if question_type == QuizQuestion.Type.NUMERIC:
+        allowed = {"value", "tolerance"}
+        unknown = set(expected) - allowed
+        if unknown:
+            raise exceptions.ValidationError(
+                {"expected": f"Unknown keys: {', '.join(sorted(unknown))}."}
+            )
+        if "value" not in expected:
+            raise exceptions.ValidationError({"expected": "'value' is required."})
+        value = _decimal_string(expected["value"], "expected.value")
+        tolerance = expected.get("tolerance")
+        tolerance_str = None
+        if tolerance is not None:
+            tolerance_str = _decimal_string(tolerance, "expected.tolerance")
+            if Decimal(tolerance_str) < 0:
+                raise exceptions.ValidationError({"expected": "'tolerance' cannot be negative."})
+        return {"value": value, "tolerance": tolerance_str}
+
+    if question_type == QuizQuestion.Type.TRUE_FALSE:
+        unknown = set(expected) - {"answer"}
+        if unknown:
+            raise exceptions.ValidationError(
+                {"expected": f"Unknown keys: {', '.join(sorted(unknown))}."}
+            )
+        answer = expected.get("answer")
+        if not isinstance(answer, bool):
+            raise exceptions.ValidationError({"expected": "'answer' must be true or false."})
+        return {"answer": answer}
+
+    raise exceptions.ValidationError(
+        {"expected": f"Question type '{question_type}' does not take expected answers."}
+    )
+
+
+def _validate_options_payload(
+    question_type: str, selection_mode: str | None, options: Any
+) -> list[dict[str, Any]] | None:
+    """Validate a replacement option list for choice/ordering leaves."""
+    if question_type not in _TYPES_WITH_OPTIONS:
+        if options:
+            raise exceptions.ValidationError(
+                {"options": f"Question type '{question_type}' does not take options."}
+            )
+        return None
+    if not isinstance(options, list) or not (2 <= len(options) <= MAX_OPTIONS):
+        raise exceptions.ValidationError(
+            {"options": f"Provide between 2 and {MAX_OPTIONS} options."}
+        )
+    clean: list[dict[str, Any]] = []
+    for i, raw in enumerate(options):
+        if not isinstance(raw, dict):
+            raise exceptions.ValidationError({"options": "Each option must be an object."})
+        text = _clean_text(raw.get("text"), "options.text", MAX_ITEM_TEXT_CHARS, required=True)
+        is_correct = raw.get("is_correct", False)
+        if not isinstance(is_correct, bool):
+            raise exceptions.ValidationError({"options": "'is_correct' must be true or false."})
+        clean.append({"position": i, "text": text, "is_correct": is_correct})
+    if question_type == QuizQuestion.Type.ORDERING:
+        if any(o["is_correct"] for o in clean):
+            raise exceptions.ValidationError(
+                {"options": "Ordering correctness is the authored order; 'is_correct' is not used."}
+            )
+    else:
+        correct = sum(1 for o in clean if o["is_correct"])
+        if selection_mode == QuizQuestion.SelectionMode.SINGLE and correct != 1:
+            raise exceptions.ValidationError(
+                {"options": "Select-one questions require exactly one correct option."}
+            )
+        if selection_mode == QuizQuestion.SelectionMode.MULTI and correct < 1:
+            raise exceptions.ValidationError(
+                {"options": "Select-many questions require at least one correct option."}
+            )
+    return clean
+
+
+def _validate_match_items_payload(
+    question_type: str, match_items: Any
+) -> list[dict[str, Any]] | None:
+    """Validate a replacement left→right pair list for matching leaves."""
+    if question_type != QuizQuestion.Type.MATCHING:
+        if match_items:
+            raise exceptions.ValidationError(
+                {"match_items": f"Question type '{question_type}' does not take match items."}
+            )
+        return None
+    if not isinstance(match_items, list) or not (2 <= len(match_items) <= MAX_MATCH_ITEMS):
+        raise exceptions.ValidationError(
+            {"match_items": f"Provide between 2 and {MAX_MATCH_ITEMS} match items."}
+        )
+    clean: list[dict[str, Any]] = []
+    seen_left: set[str] = set()
+    seen_right: set[str] = set()
+    for i, raw in enumerate(match_items):
+        if not isinstance(raw, dict):
+            raise exceptions.ValidationError({"match_items": "Each match item must be an object."})
+        left = _clean_text(raw.get("left"), "match_items.left", MAX_ITEM_TEXT_CHARS, required=True)
+        right = _clean_text(
+            raw.get("right"), "match_items.right", MAX_ITEM_TEXT_CHARS, required=True
+        )
+        if left in seen_left or right in seen_right:
+            raise exceptions.ValidationError(
+                {"match_items": "Left and right values must each be unique."}
+            )
+        seen_left.add(left)
+        seen_right.add(right)
+        clean.append({"position": i, "left": left, "right": right})
+    return clean
+
+
+def _validate_leaf_payload(
+    *,
+    question_type: Any,
+    selection_mode: Any,
+    points: Any,
+    expected: Any,
+    options: Any,
+    match_items: Any,
+) -> dict[str, Any]:
+    """Cross-field validation for a leaf's full type-specific payload."""
+    if question_type not in QuizQuestion.Type.values:
+        raise exceptions.ValidationError({"question_type": "Unknown question type."})
+    clean_points = _validate_leaf_points(points)
+    if question_type == QuizQuestion.Type.MULTIPLE_CHOICE:
+        if selection_mode not in QuizQuestion.SelectionMode.values:
+            raise exceptions.ValidationError(
+                {"selection_mode": "Multiple choice requires 'single' or 'multi'."}
+            )
+    elif selection_mode is not None:
+        raise exceptions.ValidationError(
+            {"selection_mode": "Only multiple choice uses a selection mode."}
+        )
+    if question_type in _MANUAL_TYPES and expected is not None:
+        raise exceptions.ValidationError(
+            {"expected": f"Question type '{question_type}' is always manually graded."}
+        )
+    if question_type in _KEY_ON_ITEMS_TYPES and expected is not None:
+        raise exceptions.ValidationError(
+            {"expected": f"Question type '{question_type}' carries its key on its items."}
+        )
+    clean_expected = (
+        None
+        if question_type in _MANUAL_TYPES or question_type in _KEY_ON_ITEMS_TYPES
+        else _validate_expected(question_type, expected)
+    )
+    return {
+        "points": clean_points,
+        "selection_mode": selection_mode
+        if question_type == QuizQuestion.Type.MULTIPLE_CHOICE
+        else None,
+        "expected": clean_expected,
+        "options": _validate_options_payload(question_type, selection_mode, options),
+        "match_items": _validate_match_items_payload(question_type, match_items),
+    }
+
+
+def _reject_group_leaf_fields(**fields: Any) -> None:
+    for name, value in fields.items():
+        if value not in (None, "", []):
+            raise exceptions.ValidationError({name: "Grouping questions cannot carry leaf fields."})
+
+
+def _load_question_nodes(quiz_id: int) -> dict[int, QuizQuestion]:
+    return {q.id: q for q in QuizQuestion.objects.filter(quiz_id=quiz_id).select_related("parent")}
+
+
+def _question_children_map(nodes: dict[int, QuizQuestion]) -> dict[int | None, list[QuizQuestion]]:
+    children: dict[int | None, list[QuizQuestion]] = {}
+    for node in nodes.values():
+        children.setdefault(node.parent_id, []).append(node)
+    for siblings in children.values():
+        siblings.sort(key=lambda n: (n.position, n.id))
+    return children
+
+
+def _rewrite_question_positions(members: list[QuizQuestion]) -> None:
+    """Park-then-assign dense positions (non-deferrable unique constraints)."""
+    for i, node in enumerate(members):
+        node.position = _POSITION_OFFSET + i
+        node.save(update_fields=["position"])
+    for i, node in enumerate(members):
+        if node.position != i:
+            node.position = i
+            node.save(update_fields=["position"])
+
+
+def _is_within_subtree(nodes: dict[int, QuizQuestion], root_id: int, node_id: int) -> bool:
+    """Whether ``node_id`` is ``root_id`` or sits inside its subtree."""
+    current = nodes.get(node_id)
+    while current is not None:
+        if current.id == root_id:
+            return True
+        if current.parent_id is None:
+            return False
+        current = nodes.get(current.parent_id)
+    return False
+
+
+def _resolve_question_parent(
+    quiz: Quiz,
+    nodes: dict[int, QuizQuestion],
+    parent_id: int | None,
+    *,
+    exclude_id: int | None = None,
+) -> QuizQuestion | None:
+    if parent_id is None:
+        return None
+    parent = nodes.get(parent_id)
+    if parent is None or parent.quiz_id != quiz.id:
+        raise exceptions.ValidationError({"parent_id": "Parent question not found in this quiz."})
+    if exclude_id is not None and _is_within_subtree(nodes, exclude_id, parent_id):
+        raise exceptions.ValidationError(
+            {"parent_id": "A question cannot be nested under itself or its descendants."}
+        )
+    if parent.question_type is not None:
+        raise exceptions.ValidationError(
+            {"parent_id": "Only grouping questions can have sub-questions."}
+        )
+    return parent
+
+
+def _replace_question_items(
+    question: QuizQuestion,
+    options: list[dict[str, Any]] | None,
+    match_items: list[dict[str, Any]] | None,
+) -> None:
+    """Wholesale-replace a leaf's option/match-item children."""
+    if options is not None:
+        question.options.all().delete()
+        QuizQuestionOption.objects.bulk_create(
+            [QuizQuestionOption(question=question, **o) for o in options]
+        )
+    if match_items is not None:
+        question.match_items.all().delete()
+        QuizQuestionMatchItem.objects.bulk_create(
+            [QuizQuestionMatchItem(question=question, **m) for m in match_items]
+        )
+
+
+def _existing_options_payload(node: QuizQuestion) -> list[dict[str, Any]]:
+    return [
+        {"position": o.position, "text": o.text, "is_correct": o.is_correct}
+        for o in node.options.all()
+    ]
+
+
+def _existing_match_items_payload(node: QuizQuestion) -> list[dict[str, Any]]:
+    return [
+        {"position": m.position, "left": m.left, "right": m.right} for m in node.match_items.all()
+    ]
+
+
+def question_document(question: QuizQuestion) -> dict[str, Any]:
+    """Flat API shape for one tree node (depth added by ``questions_document``)."""
+    is_leaf = question.question_type is not None
+    return {
+        "id": question.id,
+        "parent_id": question.parent_id,
+        "position": question.position,
+        "title": question.title,
+        "body": question.body,
+        "kind": "leaf" if is_leaf else "group",
+        "question_type": question.question_type,
+        "selection_mode": question.selection_mode,
+        "points": str(question.points) if question.points is not None else None,
+        "expected": question.expected,
+        "options": [
+            {"id": o.id, "position": o.position, "text": o.text, "is_correct": o.is_correct}
+            for o in question.options.all()
+        ]
+        if is_leaf and question.question_type in _TYPES_WITH_OPTIONS
+        else [],
+        "match_items": [
+            {"id": m.id, "position": m.position, "left": m.left, "right": m.right}
+            for m in question.match_items.all()
+        ]
+        if is_leaf and question.question_type == QuizQuestion.Type.MATCHING
+        else [],
+    }
+
+
+def questions_document(quiz: Quiz) -> list[dict[str, Any]]:
+    """The quiz's questions as a flat depth-first list (outline convention)."""
+    nodes = _load_question_nodes(quiz.id)
+    children_map = _question_children_map(nodes)
+    out: list[dict[str, Any]] = []
+
+    def walk(parent_key: int | None, depth: int) -> None:
+        for node in children_map.get(parent_key, []):
+            out.append({**question_document(node), "depth": depth})
+            walk(node.id, depth + 1)
+
+    walk(None, 0)
+    return out
+
+
+def create_question(
+    *,
+    quiz: Quiz,
+    expected_revision: int | None = None,
+    title: Any = None,
+    body: Any = None,
+    parent_id: int | None = None,
+    position: int | None = None,
+    points: Any = None,
+    question_type: Any = None,
+    selection_mode: Any = None,
+    expected: Any = None,
+    options: Any = None,
+    match_items: Any = None,
+) -> QuizQuestion:
+    """Create a question node (leaf or grouping parent) in the tree."""
+    title = _clean_text(title, "title", MAX_TITLE_CHARS, required=True)
+    body = _clean_text(body, "body", MAX_BODY_CHARS, required=False)
+    is_group = question_type is None or question_type == ""
+    clean: dict[str, Any] = {}
+    if is_group:
+        _reject_group_leaf_fields(
+            points=points,
+            selection_mode=selection_mode,
+            expected=expected,
+            options=options,
+            match_items=match_items,
+        )
+    else:
+        clean = _validate_leaf_payload(
+            question_type=question_type,
+            selection_mode=selection_mode,
+            points=points,
+            expected=expected,
+            options=options,
+            match_items=match_items,
+        )
+    with transaction.atomic():
+        locked = _lock(quiz)
+        _check_revision(locked, expected_revision)
+        _ensure_config_editable(locked)
+        nodes = _load_question_nodes(locked.id)
+        parent = _resolve_question_parent(locked, nodes, parent_id)
+        parent_key = parent.id if parent else None
+        siblings = _question_children_map(nodes).get(parent_key, [])
+        index = len(siblings) if position is None else max(0, min(int(position), len(siblings)))
+        node = QuizQuestion.objects.create(
+            quiz=locked,
+            parent=parent,
+            title=title,
+            body=body,
+            position=_POSITION_OFFSET * 2,
+            question_type=None if is_group else question_type,
+            selection_mode=None if is_group else clean.get("selection_mode"),
+            points=None if is_group else clean["points"],
+            expected=None if is_group else clean.get("expected"),
+        )
+        nodes[node.id] = node
+        _rewrite_question_positions([*siblings[:index], node, *siblings[index:]])
+        if not is_group:
+            _replace_question_items(node, clean.get("options"), clean.get("match_items"))
+        _bump(locked)
+    return node
+
+
+def update_question(
+    *,
+    quiz: Quiz,
+    question: QuizQuestion,
+    expected_revision: int | None = None,
+    title: Any = None,
+    title_set: bool = False,
+    body: Any = None,
+    body_set: bool = False,
+    parent_id: Any = None,
+    parent_set: bool = False,
+    position: Any = None,
+    position_set: bool = False,
+    points: Any = None,
+    points_set: bool = False,
+    question_type: Any = None,
+    question_type_set: bool = False,
+    selection_mode: Any = None,
+    selection_mode_set: bool = False,
+    expected: Any = None,
+    expected_set: bool = False,
+    options: Any = None,
+    options_set: bool = False,
+    match_items: Any = None,
+    match_items_set: bool = False,
+) -> QuizQuestion:
+    """Apply a partial question edit under the quiz row lock.
+
+    Type-bearing fields (``question_type``, ``selection_mode``,
+    ``points``, ``expected``, ``options``, ``match_items``) are validated
+    against the node's *resulting* type: changing type re-validates the
+    carried-over child lists, and converting leaf→group clears all leaf
+    fields while group→leaf requires a full leaf payload.
+    """
+    with transaction.atomic():
+        locked = _lock(quiz)
+        _check_revision(locked, expected_revision)
+        _ensure_config_editable(locked)
+        node = QuizQuestion.objects.select_for_update().get(pk=question.pk, quiz=locked)
+        nodes = _load_question_nodes(locked.id)
+
+        becomes_group = question_type_set and question_type in (None, "")
+        leaf_fields_set = any(
+            flag
+            for flag in (
+                points_set,
+                question_type_set,
+                selection_mode_set,
+                expected_set,
+                options_set,
+                match_items_set,
+            )
+        )
+
+        if becomes_group:
+            if node.question_type is None:
+                raise exceptions.ValidationError(
+                    {"question_type": "This question is already a grouping question."}
+                )
+            _reject_group_leaf_fields(
+                points=points if points_set else None,
+                selection_mode=selection_mode if selection_mode_set else None,
+                expected=expected if expected_set else None,
+                options=options if options_set else None,
+                match_items=match_items if match_items_set else None,
+            )
+        elif leaf_fields_set:
+            # Resolve the resulting leaf payload: provided values win,
+            # otherwise current values carry over and are re-validated.
+            new_type = question_type if question_type_set else node.question_type
+            if new_type is None:
+                # Node stays/becomes a group: only scalar fields allowed.
+                if any(
+                    flag
+                    for flag in (
+                        points_set,
+                        selection_mode_set,
+                        expected_set,
+                        options_set,
+                        match_items_set,
+                    )
+                ):
+                    raise exceptions.ValidationError(
+                        {"question_type": "Grouping questions cannot carry leaf fields."}
+                    )
+            else:
+                old_type = node.question_type
+                old_selection = node.selection_mode
+                new_points = _validate_leaf_points(points) if points_set else node.points
+                if new_points is None:
+                    raise exceptions.ValidationError({"points": "Leaf questions require points."})
+                new_selection = selection_mode if selection_mode_set else node.selection_mode
+                new_expected = expected if expected_set else node.expected
+                new_options = options if options_set else _existing_options_payload(node)
+                new_match_items = (
+                    match_items if match_items_set else _existing_match_items_payload(node)
+                )
+                clean = _validate_leaf_payload(
+                    question_type=new_type,
+                    selection_mode=new_selection,
+                    points=new_points,
+                    expected=new_expected,
+                    options=new_options,
+                    match_items=new_match_items,
+                )
+                node.question_type = new_type
+                node.points = clean["points"]
+                node.selection_mode = clean["selection_mode"]
+                node.expected = clean["expected"]
+                # Rewrite child rows only when the payload actually
+                # changed — carried-over lists must not churn option ids.
+                type_or_selection_changed = (question_type_set and new_type != old_type) or (
+                    selection_mode_set and new_selection != old_selection
+                )
+                replace_options = options_set or (
+                    type_or_selection_changed and new_type in _TYPES_WITH_OPTIONS
+                )
+                replace_match_items = match_items_set or (
+                    type_or_selection_changed and new_type == QuizQuestion.Type.MATCHING
+                )
+                if replace_options:
+                    _replace_question_items(node, clean["options"], None)
+                if replace_match_items:
+                    _replace_question_items(node, None, clean["match_items"])
+        else:
+            clean = None
+
+        if becomes_group:
+            node.question_type = None
+            node.points = None
+            node.selection_mode = None
+            node.expected = None
+            node.options.all().delete()
+            node.match_items.all().delete()
+
+        if title_set:
+            node.title = _clean_text(title, "title", MAX_TITLE_CHARS, required=True)
+        if body_set:
+            node.body = _clean_text(body, "body", MAX_BODY_CHARS, required=False)
+
+        # --- reparent / reorder -------------------------------------------
+        old_parent_key = node.parent_id
+        new_parent_key = old_parent_key
+        parent_changed = False
+        if parent_set:
+            parent = _resolve_question_parent(locked, nodes, parent_id, exclude_id=node.id)
+            new_parent_key = parent.id if parent else None
+            parent_changed = new_parent_key != old_parent_key
+        position_changed = False
+        if position_set:
+            if not isinstance(position, int) or position < 0:
+                raise exceptions.ValidationError({"position": "Must be a nonnegative integer."})
+            position_changed = True
+
+        if parent_changed or position_changed:
+            _move_question_node(nodes, node, new_parent_key, position if position_changed else None)
+
+        node.save()
+        _bump(locked)
+    return node
+
+
+def _move_question_node(
+    nodes: dict[int, QuizQuestion],
+    node: QuizQuestion,
+    new_parent_key: int | None,
+    position: int | None,
+) -> None:
+    """Reparent/reorder ``node`` with collision-free position rewrites.
+
+    The ``(quiz, parent, position)`` unique constraints are
+    non-deferrable, so the node is parked at an offset position *before*
+    its parent changes, then both touched sibling groups are renumbered
+    densely (park-then-assign) — mirroring the outline discipline.
+    """
+    old_key = node.parent_id
+    children_map = _question_children_map(nodes)
+
+    # 1. Park the node's position while it still sits in the old group.
+    node.position = _POSITION_OFFSET * 2
+    node.save(update_fields=["position"])
+
+    # 2. Move it to the new parent (parked position cannot collide).
+    if new_parent_key != old_key:
+        node.parent_id = new_parent_key
+        node.parent = nodes.get(new_parent_key) if new_parent_key is not None else None
+        node.save(update_fields=["parent", "parent_id"])
+
+    # 3. Renumber the old sibling group without the node.
+    old_siblings = [s for s in children_map.get(old_key, []) if s.id != node.id]
+    _rewrite_question_positions(old_siblings)
+
+    # 4. Insert the node into the new sibling group at the requested
+    #    index (append when ``position`` is None) and renumber.
+    new_siblings = [s for s in children_map.get(new_parent_key, []) if s.id != node.id]
+    if position is None:
+        ordered = [*new_siblings, node]
+    else:
+        index = max(0, min(position, len(new_siblings)))
+        ordered = [*new_siblings[:index], node, *new_siblings[index:]]
+    _rewrite_question_positions(ordered)
+
+
+def delete_question(
+    *,
+    quiz: Quiz,
+    question: QuizQuestion,
+    expected_revision: int | None = None,
+    confirm_subtree: bool = False,
+) -> int:
+    """Delete a question node; subtree deletes require ``confirm_subtree``.
+
+    Returns the number of question nodes removed (child option/match
+    rows cascade with them).
+    """
+    with transaction.atomic():
+        locked = _lock(quiz)
+        _check_revision(locked, expected_revision)
+        _ensure_config_editable(locked)
+        node = QuizQuestion.objects.select_for_update().get(pk=question.pk, quiz=locked)
+        subtree_ids = [node.id]
+        if QuizQuestion.objects.filter(parent=node).exists():
+            if not confirm_subtree:
+                raise exceptions.ValidationError(
+                    {"confirm_subtree": "Has sub-questions; confirm subtree delete."}
+                )
+            frontier = [node.id]
+            while frontier:
+                children = list(
+                    QuizQuestion.objects.filter(parent_id__in=frontier).values_list("id", flat=True)
+                )
+                subtree_ids.extend(children)
+                frontier = children
+        QuizQuestion.objects.filter(id__in=subtree_ids).delete()
+        _bump(locked)
+    return len(subtree_ids)
+
+
+def _validate_publishable_tree(quiz: Quiz) -> list[str]:
+    """Return human-readable publish blockers; empty means publishable."""
+    nodes = _load_question_nodes(quiz.id)
+    children_map = _question_children_map(nodes)
+    problems: list[str] = []
+    leaf_total = Decimal("0")
+    leaf_count = 0
+
+    def walk(parent_key: int | None) -> None:
+        nonlocal leaf_total, leaf_count
+        for node in children_map.get(parent_key, []):
+            label = node.title or f"Question {node.id}"
+            if children_map.get(node.id):
+                walk(node.id)
+                continue
+            if node.question_type is None:
+                problems.append(f"'{label}' is an empty group; add questions or delete it.")
+                continue
+            leaf_count += 1
+            if node.points is None:
+                problems.append(f"'{label}' is missing points.")
+            else:
+                leaf_total += node.points
+            qtype = node.question_type
+            options = list(node.options.all())
+            match_items = list(node.match_items.all())
+            if qtype in _TYPES_WITH_OPTIONS:
+                if len(options) < 2:
+                    problems.append(f"'{label}' needs at least two options.")
+                elif qtype == QuizQuestion.Type.MULTIPLE_CHOICE:
+                    correct = sum(1 for o in options if o.is_correct)
+                    if node.selection_mode == QuizQuestion.SelectionMode.SINGLE and correct != 1:
+                        problems.append(f"'{label}' needs exactly one correct option.")
+                    if node.selection_mode == QuizQuestion.SelectionMode.MULTI and correct < 1:
+                        problems.append(f"'{label}' needs at least one correct option.")
+            elif qtype == QuizQuestion.Type.MATCHING:
+                if len(match_items) < 2:
+                    problems.append(f"'{label}' needs at least two match items.")
+                elif len({m.left for m in match_items}) != len(match_items) or len(
+                    {m.right for m in match_items}
+                ) != len(match_items):
+                    problems.append(f"'{label}' match values must be unique.")
+            elif qtype == QuizQuestion.Type.TRUE_FALSE and not (
+                isinstance(node.expected, dict) and "answer" in node.expected
+            ):
+                problems.append(f"'{label}' has no true/false key configured.")
+
+    walk(None)
+    if leaf_count == 0:
+        problems.append("The quiz has no questions.")
+    elif leaf_total != quiz.assignment.points_possible:
+        problems.append(
+            f"Leaf points total {leaf_total} does not equal the Canvas points "
+            f"({quiz.assignment.points_possible})."
+        )
+    return problems
+
+
+def publish_quiz(*, quiz: Quiz, expected_revision: int | None = None) -> Quiz:
+    """Validate the whole tree and mark the quiz published.
+
+    Publish is all-or-nothing: every blocker is reported together.
+    Configuration stays locked while published (``_ensure_config_editable``);
+    unpublish returns to draft while no attempts exist (Phase 27 adds
+    the attempt guard).
+    """
+    with transaction.atomic():
+        locked = _lock(quiz)
+        _check_revision(locked, expected_revision)
+        if locked.state == Quiz.State.PUBLISHED:
+            raise ConflictError("The quiz is already published.")
+        problems = _validate_publishable_tree(locked)
+        if problems:
+            raise exceptions.ValidationError(
+                {"detail": "Cannot publish quiz: " + "; ".join(problems) + "."}
+            )
+        locked.state = Quiz.State.PUBLISHED
+        _bump(locked, ["state"])
+    return locked
+
+
+def unpublish_quiz(*, quiz: Quiz, expected_revision: int | None = None) -> Quiz:
+    """Return a published quiz to draft so its tree can be edited."""
+    with transaction.atomic():
+        locked = _lock(quiz)
+        _check_revision(locked, expected_revision)
+        if locked.state != Quiz.State.PUBLISHED:
+            raise ConflictError("Only a published quiz can be unpublished.")
+        locked.state = Quiz.State.DRAFT
+        _bump(locked, ["state"])
+    return locked
