@@ -41,12 +41,18 @@ from apps.exams.render import RenderError
 from apps.grading import regrade as regrade_services
 from apps.grading import services as grading_services
 from apps.grading.models import ExamGradeRelease, GradingResult
+from apps.jobs.models import Job
 from apps.lms.crypto import LMSCredentialError, decrypt_token
 from apps.lms.models import Assignment, Enrollment, Submission, SubmissionFile, SubmissionVersion
 from apps.pdfassignments.models import PdfAssignment
 from apps.projects.models import CodeProject, ProjectSyncPrompt
 from apps.storage import UnsafeObjectKeyError, default_store
 from config.exceptions import ConflictError
+
+# Course-scoped job kinds that make homepage polling worthwhile: they
+# update sync state and can create sync prompts. Mirrors the overview
+# page's SYNC_KINDS.
+_COURSE_SYNC_JOB_KINDS = ("lms.course_metadata", "lms.roster_sync")
 
 
 class CourseSerializer(serializers.ModelSerializer[Course]):
@@ -81,6 +87,7 @@ class CourseSerializer(serializers.ModelSerializer[Course]):
             "last_roster_sync_at",
             "sync_stale",
             "pending_sync_prompt_count",
+            "sync_in_progress",
         ]
         read_only_fields: ClassVar[list[str]] = fields
 
@@ -88,6 +95,7 @@ class CourseSerializer(serializers.ModelSerializer[Course]):
     lms_connection = serializers.SerializerMethodField()
     sync_stale = serializers.SerializerMethodField()
     pending_sync_prompt_count = serializers.SerializerMethodField()
+    sync_in_progress = serializers.SerializerMethodField()
 
     def get_has_lms(self, obj: Course) -> bool:
         return obj.lms_connection_id is not None
@@ -113,6 +121,19 @@ class CourseSerializer(serializers.ModelSerializer[Course]):
         return ProjectSyncPrompt.objects.filter(
             project__course=obj, status=ProjectSyncPrompt.Status.PENDING
         ).count()
+
+    def get_sync_in_progress(self, obj: Course) -> bool:
+        # The list view annotates this; detail/other callers fall back to
+        # a single exists query. Course syncs are what surface prompts, so
+        # the homepage polls fast while this is true.
+        annotated = getattr(obj, "_sync_in_progress", None)
+        if isinstance(annotated, bool):
+            return annotated
+        return Job.objects.filter(
+            course=obj,
+            kind__in=_COURSE_SYNC_JOB_KINDS,
+            status__in=Job.ACTIVE_STATUSES,
+        ).exists()
 
     def get_role(self, obj: Course) -> str | None:
         membership = self.context.get("membership")
@@ -202,7 +223,14 @@ class CourseListView(ListAPIView[Course]):
                     "code_projects__sync_prompts",
                     filter=Q(code_projects__sync_prompts__status=ProjectSyncPrompt.Status.PENDING),
                     distinct=True,
-                )
+                ),
+                _sync_in_progress=Exists(
+                    Job.objects.filter(
+                        course=OuterRef("pk"),
+                        kind__in=_COURSE_SYNC_JOB_KINDS,
+                        status__in=Job.ACTIVE_STATUSES,
+                    )
+                ),
             )
         )
 
