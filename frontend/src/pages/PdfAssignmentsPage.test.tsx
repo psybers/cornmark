@@ -161,7 +161,8 @@ describe("PdfAssignmentsPage", () => {
     renderPage();
     expect(await screen.findByText("Lab report")).toBeInTheDocument();
     expect(screen.getByText("25.00")).toBeInTheDocument();
-    expect(screen.getByText("Published")).toBeInTheDocument();
+    // Fixture's effective due date is in the past, so the badge shows Closed.
+    expect(screen.getByText("Closed")).toBeInTheDocument();
     expect(screen.getByText("2 / 5")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Outline" }),

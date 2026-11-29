@@ -15,6 +15,7 @@ import { PhaseLink } from "../components/PhaseLink";
 import { StatusBadge } from "../components/StatusBadge";
 import { SubmissionProgress } from "../components/SubmissionProgress";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -141,7 +142,7 @@ export function PdfAssignmentsPage() {
                   Points
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Status
+                  State
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
                   Open / Due
@@ -157,6 +158,9 @@ export function PdfAssignmentsPage() {
             <tbody>
               {assignments.map((p) => {
                 const canvasAssignment = assignmentById.get(p.assignment_id);
+                const open = p.open_at ?? p.effective_open_at;
+                const due = p.due_at ?? p.effective_due_at;
+                const ds = deriveDisplayState(p.published, open, due);
                 return (
                   <tr key={p.id} className="border-b border-slate-100 last:border-0">
                     <td className="px-4 py-3">
@@ -169,16 +173,12 @@ export function PdfAssignmentsPage() {
                     </td>
                     <td className="px-4 py-3">{p.points_possible}</td>
                     <td className="px-4 py-3">
-                      <StatusBadge state={p.published ? "published" : "unpublished"}>
-                        {p.published ? "Published" : "Unpublished"}
+                      <StatusBadge state={ds === "draft" ? "unpublished" : ds}>
+                        {ds === "draft" ? "Unpublished" : displayStateLabel(ds)}
                       </StatusBadge>
                     </td>
                     <td className="px-4 py-3 text-slate-600">
-                      {(() => {
-                        const open = p.open_at ?? p.effective_open_at;
-                        const due = p.due_at ?? p.effective_due_at;
-                        return `${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`;
-                      })()}
+                      {`${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`}
                     </td>
                     <td className="px-4 py-3">
                       <span className="flex gap-3">
