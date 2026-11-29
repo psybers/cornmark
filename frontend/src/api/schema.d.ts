@@ -4639,6 +4639,7 @@ export interface components {
             readonly released: boolean;
             readonly released_at: string | null;
             readonly released_by_email: string | null;
+            readonly supported: boolean;
         };
         /** @description A finalized group with members and their current results. */
         GradingGroup: {

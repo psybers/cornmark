@@ -154,6 +154,13 @@ describe("PdfAssignmentPage", () => {
       "href",
       "/courses/1/pdf-assignments/7/submissions",
     );
+    expect(screen.getByRole("link", { name: "Grading →" })).toHaveAttribute(
+      "href",
+      "/courses/1/assignments/5/grading-matrix",
+    );
+    expect(
+      screen.getByRole("link", { name: "Review & export →" }),
+    ).toHaveAttribute("href", "/courses/1/assignments/5/review");
     // Groups panel loads the staff groups document.
     expect(await screen.findByText("Group #11")).toBeInTheDocument();
     expect(screen.getByText("Pat Lee")).toBeInTheDocument();
