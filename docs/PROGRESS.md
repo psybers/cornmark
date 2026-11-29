@@ -3209,3 +3209,8 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `apps/quizzes/tests/test_quizzes.py` (23): creation guards for every in-use assignment kind, foreign-course rejection, schedule/description validation, effective-window override/inherit, revision CAS, window boundaries, API permission matrix incl. learner-without-membership 404s.
 - **Verification** — `uv run pytest apps/quizzes` → 23 passed; `apps/pdfassignments` → 81 passed; `apps/projects/tests/test_projects.py + test_sync_prompts.py` → 64 passed; `ruff check`/`ruff format --check`/strict `mypy` clean; `manage.py check` clean (via makemigrations run); `pnpm typecheck` clean on regenerated `schema.d.ts`.
 - **Not done / next** — P25-02 (#346) quiz Canvas-metadata sync prompts (`QuizSyncPrompt` model, `lms.sync` hook, prompt list/resolve API); P25-03 (#347) Quizzes tab + list UI; P25-GATE (#348).
+
+### Verify-matches OCR suggestion block collapsed by default (branch `ocr-collapse`)
+
+- **Change** — `VerifyMatchesPage` packet cards now show a one-line "OCR suggestion: <status> → <name> — show" toggle instead of the full violet suggestion panel; expanding reveals the existing block (reasons, staleness note, OCR-text detail toggle) plus a "Hide suggestion" collapse control.
+- **Verification** — `pnpm typecheck`/`pnpm lint` clean; `pnpm vitest run src/pages/VerifyMatchesPage.test.tsx` → 2 passed.
