@@ -12,7 +12,7 @@ from typing import Any, BinaryIO, ClassVar, cast
 
 from django.conf import settings
 from django.db import IntegrityError, models
-from django.db.models import Exists, OuterRef, Prefetch, Q, QuerySet
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q, QuerySet
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseBase
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -44,7 +44,7 @@ from apps.grading.models import ExamGradeRelease, GradingResult
 from apps.lms.crypto import LMSCredentialError, decrypt_token
 from apps.lms.models import Assignment, Enrollment, Submission, SubmissionFile, SubmissionVersion
 from apps.pdfassignments.models import PdfAssignment
-from apps.projects.models import CodeProject
+from apps.projects.models import CodeProject, ProjectSyncPrompt
 from apps.storage import UnsafeObjectKeyError, default_store
 from config.exceptions import ConflictError
 
@@ -80,12 +80,14 @@ class CourseSerializer(serializers.ModelSerializer[Course]):
             "last_sync_error",
             "last_roster_sync_at",
             "sync_stale",
+            "pending_sync_prompt_count",
         ]
         read_only_fields: ClassVar[list[str]] = fields
 
     has_lms = serializers.SerializerMethodField()
     lms_connection = serializers.SerializerMethodField()
     sync_stale = serializers.SerializerMethodField()
+    pending_sync_prompt_count = serializers.SerializerMethodField()
 
     def get_has_lms(self, obj: Course) -> bool:
         return obj.lms_connection_id is not None
@@ -101,6 +103,16 @@ class CourseSerializer(serializers.ModelSerializer[Course]):
         return timezone.now() - obj.last_sync_at > timedelta(
             seconds=settings.LMS_SYNC_STALE_SECONDS
         )
+
+    def get_pending_sync_prompt_count(self, obj: Course) -> int:
+        # The list view annotates this; detail/other callers fall back to
+        # a single count query.
+        annotated = getattr(obj, "_pending_sync_prompt_count", None)
+        if isinstance(annotated, int):
+            return annotated
+        return ProjectSyncPrompt.objects.filter(
+            project__course=obj, status=ProjectSyncPrompt.Status.PENDING
+        ).count()
 
     def get_role(self, obj: Course) -> str | None:
         membership = self.context.get("membership")
@@ -176,11 +188,21 @@ class CourseListView(ListAPIView[Course]):
 
     def get_queryset(self) -> QuerySet[Course]:
         user = cast(User, self.request.user)
-        return services.courses_for_user(user).prefetch_related(
-            Prefetch(
-                "members",
-                queryset=CourseMember.objects.filter(user=user),
-                to_attr="my_memberships",
+        return (
+            services.courses_for_user(user)
+            .prefetch_related(
+                Prefetch(
+                    "members",
+                    queryset=CourseMember.objects.filter(user=user),
+                    to_attr="my_memberships",
+                )
+            )
+            .annotate(
+                _pending_sync_prompt_count=Count(
+                    "code_projects__sync_prompts",
+                    filter=Q(code_projects__sync_prompts__status=ProjectSyncPrompt.Status.PENDING),
+                    distinct=True,
+                )
             )
         )
 

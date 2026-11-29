@@ -3105,3 +3105,12 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `AssignmentSetupPage.test.tsx` (3): option links/permissions for instructor vs TA, missing assignment. `CoursesPage.test.tsx` overview "Set up" href updated. `PdfAssignmentsPage.test.tsx`/`CodeProjectsPage.test.tsx` each gained a query-param preselection spec.
 - **Verification** — `pnpm typecheck`/`pnpm lint` clean; `pnpm vitest run` on the four touched specs → 44 passed.
 - **Next task** — land per worktree workflow, then `docker compose up -d --build` on `main` (frontend assets changed).
+
+### Sync-prompt warnings on course overview + staff homepage (branch `feat/sync-prompts-more-surfaces`)
+
+- **Change** — ADR 0075 prompts now surface beyond the Code Projects page: `CourseOverviewPage` renders the same `SyncPromptsPanel` (prompts fetched with the page's other course data; 404 → no panel), and the staff course list (`CoursesPage` cards on `HomePage`) shows an amber "N Canvas changes to review" badge per course linking to the overview. `CourseSerializer` gained read-only `pending_sync_prompt_count`, annotated in `CourseListView` (`Count` over `code_projects__sync_prompts` filtered to pending, `distinct`) with a single-count fallback for detail/other callers.
+- **Contract** — `contracts/openapi.json` + `schema.d.ts` regenerated (`pending_sync_prompt_count` on the course document).
+- **Tests** — `test_courses_api.py` +1 (list + detail report pending-only count; dismissed excluded). `CoursesPage.test.tsx` +2 (badge renders with correct href/count; overview lists prompts with per-change actions) and the shared stub gained the prompts endpoint for overview-route tests.
+- **Docs** — PLAN.md sync bullet and ADR 0075 surface description updated.
+- **Verification** — `pytest apps/courses/tests/test_courses_api.py` → 16 passed; `pnpm vitest run CoursesPage/HomePage/App` → 38 passed; `pnpm typecheck`/`lint` clean; `ruff check`/`format --check`/`mypy` clean; drift artifacts regenerated. Full `apps/courses` run: 95 passed + 1 teardown error caused by a concurrent session dropping the shared `test_cornmark` database mid-run (environmental, unrelated).
+- **Next task** — land per worktree workflow (PR/review/CI/merge), pull `main`, `docker compose up -d --build` (frontend assets + API change).
