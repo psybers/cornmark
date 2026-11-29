@@ -60,8 +60,11 @@ them.
 - `QuizRelease` + `POST/GET .../quizzes/<id>/release/` — staff-only,
   idempotent.
 - Learner attempt document gains `released`, `grades`, and
-  `grade_totals` — populated only when a `QuizRelease` row exists;
-  staff attempt documents always carry `grades`/`grade_totals`.
+  `grade_totals` — populated only when a `QuizRelease` row exists
+  **and** the attempt is `submitted`; staff attempt documents always
+  carry `grades`/`grade_totals`. The submitted-only gate prevents a
+  live correctness oracle: an in-progress learner would otherwise see
+  auto-scores refresh on every autosave after an early release.
 - Auto-grading hooks: `save_response`, `save_response_file`,
   `clear_response_file`, and `submit_attempt` (full recompute).
 
