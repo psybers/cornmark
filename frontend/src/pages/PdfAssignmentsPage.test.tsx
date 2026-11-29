@@ -230,6 +230,16 @@ describe("PdfAssignmentsPage", () => {
     );
   });
 
+  it("does not preselect an already-mapped assignment via query params", async () => {
+    stubFetch(undefined, []);
+    renderPage("/courses/1/pdf-assignments?new=1&assignment=7");
+    await screen.findByText("No PDF assignments yet");
+    const select = (await screen.findByLabelText(
+      /Canvas assignment/,
+    )) as HTMLSelectElement;
+    expect(select.value).toBe("");
+  });
+
   it("disables assignments already used by exams, projects, or PDF profiles", async () => {
     stubFetch();
     renderPage();

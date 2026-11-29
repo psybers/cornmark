@@ -309,7 +309,16 @@ function CreateProjectForm({
   onCancel,
   onCreated,
 }: CreateProjectFormProps) {
-  const initial = assignments.find((a) => a.id === initialAssignmentId);
+  const candidate = assignments.find((a) => a.id === initialAssignmentId);
+  // Only preselect an assignment whose option would be enabled; a mapped
+  // assignment must not submit into a guaranteed backend conflict.
+  const initial =
+    candidate &&
+    !linkedAssignmentIds.has(Number(candidate.id)) &&
+    !candidate.has_template &&
+    !candidate.has_pdf_assignment
+      ? candidate
+      : undefined;
   const [assignmentId, setAssignmentId] = useState(initial?.id ?? "");
   const [language, setLanguage] = useState("");
   const [openAt, setOpenAt] = useState(() =>

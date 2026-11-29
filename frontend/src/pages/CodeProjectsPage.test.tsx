@@ -460,6 +460,16 @@ describe("CodeProjectsPage", () => {
     );
   });
 
+  it("does not preselect an already-mapped assignment via query params", async () => {
+    stubFetch();
+    renderPage("/courses/1/code-projects?new=1&assignment=7");
+    await screen.findByText("Project 1");
+    const select = (await screen.findByLabelText(
+      /Canvas assignment/,
+    )) as HTMLSelectElement;
+    expect(select.value).toBe("");
+  });
+
   it("duplicates a project within the same course", async () => {
     const requests = stubFetch();
     renderPage();
