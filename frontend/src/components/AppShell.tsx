@@ -84,10 +84,7 @@ export function AppShell() {
         <Outlet />
       </main>
       <footer className="border-t border-slate-200 bg-white px-4 py-4 text-center text-sm text-slate-500">
-        CornMark — exam &amp; code project grading ·{" "}
-        <NavLink to="/help" className="text-sky-700 hover:underline">
-          Help
-        </NavLink>
+        CornMark — exam &amp; code project grading
       </footer>
     </div>
   );
