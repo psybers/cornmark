@@ -58,8 +58,9 @@ test.describe("exam regrade request workflow", () => {
 
     // --- Learner files the dispute on the seeded released exam. ---
     await login(page, LEARNER);
-    await page.getByRole("link", { name: "Biology 202" }).click();
-    await expect(page).toHaveURL(/\/learner\/courses\/\d+\/code-projects/);
+    // The learner home page lists approved courses as tabs; the selected
+    // tab's panel shows that course's coursework inline.
+    await page.getByRole("tab", { name: "Biology 202" }).click();
 
     const examCard = page
       .locator("li")
