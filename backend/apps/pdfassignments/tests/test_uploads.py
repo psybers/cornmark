@@ -1,0 +1,387 @@
+"""P20-04 learner PDF upload/submission-history tests (ADR 0073).
+
+Covers intake validation, effective-window enforcement, resubmission
+chains with last-submission-wins, idempotent replay, group-vs-
+individual subject routing, and the learner/staff API authorization
+matrix.
+"""
+
+from datetime import timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+from django.test import Client
+from django.utils import timezone
+from rest_framework import exceptions
+
+from apps.accounts.models import User
+from apps.accounts.testutils import approved_learner_link
+from apps.courses.models import Course, CourseMember
+from apps.grading.services import active_version
+from apps.lms.fixtures import EXAM_PDF_3PAGE
+from apps.lms.models import (
+    Assignment,
+    Enrollment,
+    LmsConnection,
+    Student,
+    Submission,
+    SubmissionFile,
+    SubmissionVersion,
+)
+from apps.pdfassignments import groups, services, uploads
+from apps.pdfassignments.models import PdfAssignment
+from apps.storage import default_store
+
+BASE = "/api/v1/courses/{course}/pdf-assignments"
+LEARNER_BASE = "/api/v1/learner/courses/{course}/pdf-assignments"
+
+
+@pytest.fixture
+def private_root(tmp_path: Path, settings: Any) -> Path:
+    root = tmp_path / "private"
+    settings.PRIVATE_FILE_ROOT = root
+    return root
+
+
+@pytest.fixture
+def owner(db: None) -> User:
+    return User.objects.create_user(email="owner@example.com", password="pw")
+
+
+@pytest.fixture
+def course(db: None) -> Course:
+    return Course.objects.create(name="Bio 101")
+
+
+@pytest.fixture
+def connection(db: None) -> LmsConnection:
+    return LmsConnection.objects.create(
+        owner=User.objects.create_user(email="conn@example.com", password="pw"),
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://uploads.fake.invalid",
+    )
+
+
+@pytest.fixture
+def assignment(course: Course) -> Assignment:
+    return Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-up1",
+        name="Problem Set 1",
+        points_possible=Decimal("10"),
+    )
+
+
+@pytest.fixture
+def pdf(course: Course, assignment: Assignment) -> PdfAssignment:
+    return services.create_pdf_assignment(course=course, assignment=assignment)
+
+
+def _learner(
+    course: Course, connection: LmsConnection, tag: str, name: str
+) -> tuple[User, Enrollment]:
+    student = Student.objects.create(connection=connection, provider_user_id=f"s-{tag}", name=name)
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    user = User.objects.create_user(email=f"{tag}@example.com", password="pw")
+    approved_learner_link(user=user, enrollment=enrollment, name=name)
+    return user, enrollment
+
+
+def _staff(course: Course, user: User, role: str = CourseMember.Role.INSTRUCTOR) -> None:
+    CourseMember.objects.create(course=course, user=user, role=role)
+
+
+def _learner_list_url(course: Course) -> str:
+    return f"{LEARNER_BASE.format(course=course.pk)}/"
+
+
+def _learner_detail_url(course: Course, pdf: PdfAssignment) -> str:
+    return f"{LEARNER_BASE.format(course=course.pk)}/{pdf.pk}/"
+
+
+def _learner_submission_url(course: Course, pdf: PdfAssignment) -> str:
+    return f"{_learner_detail_url(course, pdf)}submission/"
+
+
+def _staff_submissions_url(course: Course, pdf: PdfAssignment) -> str:
+    return f"{BASE.format(course=course.pk)}/{pdf.pk}/submissions/"
+
+
+# --- service: intake ---
+
+
+def test_submit_creates_submission_version_and_file(
+    private_root: Path, course: Course, pdf: PdfAssignment, connection: LmsConnection
+) -> None:
+    _user, enrollment = _learner(course, connection, "a", "Alice")
+    version, created = uploads.submit_pdf(
+        pdf=pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE, filename="ps1.pdf"
+    )
+    assert created is True
+    submission = Submission.objects.get(assignment=pdf.assignment, enrollment=enrollment)
+    assert submission.state == Submission.State.SUBMITTED
+    assert version.submission_id == submission.pk
+    assert version.source_type == SubmissionVersion.SourceType.STUDENT_UPLOAD
+    assert version.attempt == 1
+    assert version.provider_submission_id is not None
+    assert submission.pending_replacement is False
+    f = SubmissionFile.objects.get(version=version)
+    assert f.status == SubmissionFile.Status.IMPORTED
+    assert f.page_count == 3
+    assert f.sha256 is not None
+    assert f.object_key is not None
+    assert default_store.open(f.object_key).read() == EXAM_PDF_3PAGE
+    assert active_version(submission) == version
+
+
+def test_resubmit_chains_attempts_and_newest_is_active(
+    private_root: Path, course: Course, pdf: PdfAssignment, connection: LmsConnection
+) -> None:
+    _user, enrollment = _learner(course, connection, "b", "Bob")
+    v1, _ = uploads.submit_pdf(
+        pdf=pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE, filename="a.pdf"
+    )
+    v2, created = uploads.submit_pdf(
+        pdf=pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE + b"%extra", filename="b.pdf"
+    )
+    assert created is True
+    assert v2.attempt == 2
+    submission = Submission.objects.get(assignment=pdf.assignment, enrollment=enrollment)
+    assert submission.versions.count() == 2
+    assert active_version(submission) == v2
+    assert v1.pk != v2.pk
+
+
+def test_identical_reupload_is_idempotent_replay(
+    private_root: Path, course: Course, pdf: PdfAssignment, connection: LmsConnection
+) -> None:
+    _user, enrollment = _learner(course, connection, "c", "Cara")
+    v1, _ = uploads.submit_pdf(
+        pdf=pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE, filename="a.pdf"
+    )
+    v2, created = uploads.submit_pdf(
+        pdf=pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE, filename="a.pdf"
+    )
+    assert created is False
+    assert v2.pk == v1.pk
+    submission = Submission.objects.get(assignment=pdf.assignment, enrollment=enrollment)
+    assert submission.versions.count() == 1
+
+
+def test_upload_window_enforced(
+    private_root: Path, course: Course, assignment: Assignment, connection: LmsConnection
+) -> None:
+    _user, enrollment = _learner(course, connection, "d", "Dan")
+    future_pdf = services.create_pdf_assignment(
+        course=course,
+        assignment=assignment,
+        open_at=timezone.now() + timedelta(days=1),
+    )
+    # Same assignment cannot host two profiles; use a second assignment.
+    other = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-up2",
+        name="PS 2",
+        points_possible=Decimal("10"),
+    )
+    past_pdf = services.create_pdf_assignment(
+        course=course,
+        assignment=other,
+        due_at=timezone.now() - timedelta(hours=1),
+    )
+    with pytest.raises(exceptions.ValidationError):
+        uploads.submit_pdf(
+            pdf=future_pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE, filename="x.pdf"
+        )
+    with pytest.raises(exceptions.ValidationError):
+        uploads.submit_pdf(
+            pdf=past_pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE, filename="x.pdf"
+        )
+    assert not Submission.objects.filter(assignment__in=[assignment, other]).exists()
+
+
+def test_invalid_pdf_rejected(
+    private_root: Path, course: Course, pdf: PdfAssignment, connection: LmsConnection
+) -> None:
+    _user, enrollment = _learner(course, connection, "e", "Eve")
+    with pytest.raises(exceptions.ValidationError):
+        uploads.submit_pdf(
+            pdf=pdf, enrollment=enrollment, data=b"not a pdf at all", filename="x.pdf"
+        )
+    assert not Submission.objects.filter(assignment=pdf.assignment).exists()
+
+
+def test_excluded_submission_rejects_upload(
+    private_root: Path, course: Course, pdf: PdfAssignment, connection: LmsConnection
+) -> None:
+    _user, enrollment = _learner(course, connection, "f", "Finn")
+    uploads.submit_pdf(pdf=pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE, filename="a.pdf")
+    submission = Submission.objects.get(assignment=pdf.assignment, enrollment=enrollment)
+    submission.state = Submission.State.EXCLUDED
+    submission.excluded_reason = "integrity hold"
+    submission.save(update_fields=["state", "excluded_reason"])
+    with pytest.raises(exceptions.ValidationError):
+        uploads.submit_pdf(
+            pdf=pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE + b"2", filename="b.pdf"
+        )
+
+
+def test_group_members_share_one_submission(
+    private_root: Path, course: Course, connection: LmsConnection
+) -> None:
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-upg",
+        name="Group PS",
+        points_possible=Decimal("10"),
+    )
+    pdf = services.create_pdf_assignment(
+        course=course, assignment=assignment, group_submissions=True, group_max_size=3
+    )
+    _user_a, enroll_a = _learner(course, connection, "g", "Gus")
+    _ub, enroll_b = _learner(course, connection, "h", "Hal")
+    groups.staff_create_group(pdf=pdf, member_enrollment_ids=[enroll_a.pk, enroll_b.pk])
+
+    v1, _ = uploads.submit_pdf(pdf=pdf, enrollment=enroll_a, data=EXAM_PDF_3PAGE, filename="g1.pdf")
+    v2, _ = uploads.submit_pdf(
+        pdf=pdf, enrollment=enroll_b, data=EXAM_PDF_3PAGE + b"%rev", filename="g2.pdf"
+    )
+    submission = Submission.objects.get(assignment=pdf.assignment)
+    assert submission.enrollment_id is None
+    assert submission.submission_group_id is not None
+    assert v1.submission_id == submission.pk and v2.submission_id == submission.pk
+    assert v2.attempt == 2
+    # The ungrouped roster learner still gets an individual subject.
+    _uc, enroll_c = _learner(course, connection, "i", "Ivy")
+    v3, _ = uploads.submit_pdf(pdf=pdf, enrollment=enroll_c, data=EXAM_PDF_3PAGE, filename="i.pdf")
+    assert v3.submission.enrollment_id == enroll_c.pk
+    assert Submission.objects.filter(assignment=pdf.assignment).count() == 2
+
+
+# --- API: learner + staff ---
+
+
+def test_learner_list_detail_and_upload_flow(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    pdf: PdfAssignment,
+    connection: LmsConnection,
+) -> None:
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    user, _enrollment = _learner(course, connection, "j", "June")
+    client.force_login(user)
+    resp = client.get(_learner_list_url(course))
+    assert resp.status_code == 200
+    rows = resp.json()
+    assert len(rows) == 1
+    assert rows[0]["id"] == pdf.pk
+    assert rows[0]["submission"] is None
+    assert rows[0]["can_upload"] is True
+
+    resp = client.get(_learner_detail_url(course, pdf))
+    assert resp.status_code == 200
+    assert resp.json()["name"] == "Problem Set 1"
+
+    upload = SimpleUploadedFile("ps1.pdf", EXAM_PDF_3PAGE, content_type="application/pdf")
+    resp = client.post(_learner_submission_url(course, pdf), {"file": upload})
+    assert resp.status_code == 201, resp.content
+    body = resp.json()
+    assert body["attempt_count"] == 1
+    assert body["versions"][0]["attempt"] == 1
+
+    # Idempotent replay through the API.
+    upload2 = SimpleUploadedFile("ps1.pdf", EXAM_PDF_3PAGE, content_type="application/pdf")
+    resp = client.post(_learner_submission_url(course, pdf), {"file": upload2})
+    assert resp.status_code == 200
+    assert resp.json()["attempt_count"] == 1
+
+    resp = client.get(_learner_submission_url(course, pdf))
+    assert resp.status_code == 200
+    assert resp.json()["attempt_count"] == 1
+
+
+def test_learner_upload_rejects_non_pdf_and_missing_file(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    pdf: PdfAssignment,
+    connection: LmsConnection,
+) -> None:
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    user, _enrollment = _learner(course, connection, "k", "Kyle")
+    client.force_login(user)
+    resp = client.post(_learner_submission_url(course, pdf), {})
+    assert resp.status_code == 400
+    bad = SimpleUploadedFile("x.pdf", b"definitely not pdf", content_type="application/pdf")
+    resp = client.post(_learner_submission_url(course, pdf), {"file": bad})
+    assert resp.status_code == 400
+    assert not Submission.objects.filter(assignment=pdf.assignment).exists()
+
+
+def test_staff_submissions_list_detail_and_file_download(
+    client: Client,
+    private_root: Path,
+    owner: User,
+    course: Course,
+    pdf: PdfAssignment,
+    connection: LmsConnection,
+) -> None:
+    _staff(course, owner)
+    _user, enrollment = _learner(course, connection, "l", "Lena")
+    uploads.submit_pdf(pdf=pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE, filename="ps.pdf")
+    client.force_login(owner)
+    resp = client.get(_staff_submissions_url(course, pdf))
+    assert resp.status_code == 200
+    rows = resp.json()
+    assert len(rows) == 1
+    assert rows[0]["display_name"] == enrollment.student.name
+    assert rows[0]["attempt_count"] == 1
+
+    submission_id = rows[0]["id"]
+    resp = client.get(f"{_staff_submissions_url(course, pdf)}{submission_id}/")
+    assert resp.status_code == 200
+    detail = resp.json()
+    assert detail["display_name"] == enrollment.student.name
+    file_id = detail["versions"][0]["files"][0]["id"]
+    resp = client.get(f"/api/v1/courses/{course.pk}/submission-files/{file_id}/")
+    assert resp.status_code == 200
+    assert b"".join(cast(Any, resp).streaming_content) == EXAM_PDF_3PAGE
+
+
+def test_api_authorization_matrix(
+    client: Client,
+    private_root: Path,
+    owner: User,
+    course: Course,
+    pdf: PdfAssignment,
+    connection: LmsConnection,
+) -> None:
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    user, _enrollment = _learner(course, connection, "m", "Moe")
+    outsider = User.objects.create_user(email="out@example.com", password="pw")
+    staff_only = User.objects.create_user(email="staff@example.com", password="pw")
+    _staff(course, staff_only, role=CourseMember.Role.TA)
+    upload = SimpleUploadedFile("ps.pdf", EXAM_PDF_3PAGE, content_type="application/pdf")
+
+    # Unauthenticated → login redirect/403.
+    resp = client.post(_learner_submission_url(course, pdf), {"file": upload})
+    assert resp.status_code in (401, 403)
+    # Outsider (no learner link, no membership) → 404.
+    client.force_login(outsider)
+    assert client.get(_learner_list_url(course)).status_code == 404
+    assert client.post(_learner_submission_url(course, pdf), {"file": upload}).status_code == 404
+    # Staff without learner link → 404 on learner routes.
+    client.force_login(staff_only)
+    assert client.get(_learner_list_url(course)).status_code == 404
+    # Staff (TA) can read staff submissions but not upload as learner.
+    assert client.get(_staff_submissions_url(course, pdf)).status_code == 200
+    assert client.post(_learner_submission_url(course, pdf), {"file": upload}).status_code == 404
+    # Learner gets 404 on staff routes.
+    client.force_login(user)
+    assert client.get(_staff_submissions_url(course, pdf)).status_code == 404
