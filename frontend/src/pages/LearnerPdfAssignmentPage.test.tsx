@@ -45,6 +45,10 @@ const DETAIL = {
         files: [
           { id: 71, filename: "report.pdf", size_bytes: 204800, page_count: 4 },
         ],
+        selections: [
+          { question_id: 21, title: "Problem 1", points: "10.00", pages: [] },
+          { question_id: 22, title: "Problem 2", points: "15.00", pages: [] },
+        ],
       },
     ],
   },
@@ -64,14 +68,26 @@ const GROUP_DOC = {
   candidates: [{ enrollment_id: 53, name: "Pat Lee" }],
 };
 
+const SELECTIONS_DOC = {
+  version_id: 61,
+  attempt: 1,
+  editable: true,
+  selections: [
+    { question_id: 21, title: "Problem 1", points: "10.00", pages: [] },
+    { question_id: 22, title: "Problem 2", points: "15.00", pages: [2, 3] },
+  ],
+};
+
 function stubFetch({
   detail = DETAIL,
   group = GROUP_DOC,
+  selections = SELECTIONS_DOC,
   uploadStatus = 201,
   groupStatus = 200,
 }: {
   detail?: unknown;
   group?: unknown;
+  selections?: unknown;
   uploadStatus?: number;
   groupStatus?: number;
 } = {}) {
@@ -110,6 +126,27 @@ function stubFetch({
         );
       }
       return Promise.resolve(jsonResponse({ detail: "nf" }, 404));
+    }
+    if (url === "/api/v1/learner/courses/1/pdf-assignments/7/selections/") {
+      if (method === "PUT") {
+        const body = requests[requests.length - 1]?.body as {
+          question_id: number;
+          pages: number[];
+        };
+        return Promise.resolve(
+          jsonResponse({
+            ...SELECTIONS_DOC,
+            selections: SELECTIONS_DOC.selections.map((s) =>
+              s.question_id === body.question_id ? { ...s, pages: body.pages } : s,
+            ),
+          }),
+        );
+      }
+      return Promise.resolve(
+        selections === null
+          ? jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404)
+          : jsonResponse(selections),
+      );
     }
     if (url === "/api/v1/learner/courses/1/pdf-assignments/7/group/") {
       return Promise.resolve(
@@ -293,5 +330,65 @@ describe("LearnerPdfAssignmentPage", () => {
     renderPage();
     expect(await screen.findByText(/deadline passed/)).toBeInTheDocument();
     expect(screen.queryByText("latest — graded")).not.toBeInTheDocument();
+  });
+
+  it("renders page pickers and saves a leaf question's pages", async () => {
+    const requests = stubFetch();
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { name: "Page selections" }),
+    ).toBeInTheDocument();
+    // Problem 1 starts on "Whole document"; narrowing to page 1 enables save.
+    const p1 = screen.getByRole("group", { name: "Pages for Problem 1" });
+    await userEvent.click(
+      p1.querySelector('input[type="checkbox"]') as HTMLElement,
+    );
+    const saveButtons = screen.getAllByRole("button", { name: "Save selection" });
+    // Only the edited question is dirty.
+    expect(saveButtons[0]).toBeEnabled();
+    expect(saveButtons[1]).toBeDisabled();
+    await userEvent.click(saveButtons[0]);
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/learner/courses/1/pdf-assignments/7/selections/" &&
+            r.method === "PUT" &&
+            (r.body as { question_id: number; pages: number[] }).question_id === 21 &&
+            (r.body as { pages: number[] }).pages.join() === "1",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("shows frozen selections read-only when the document is not editable", async () => {
+    stubFetch({
+      selections: { ...SELECTIONS_DOC, editable: false },
+    });
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { name: "Page selections" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Selections are frozen/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Save selection" }),
+    ).not.toBeInTheDocument();
+    const p1 = screen.getByRole("group", { name: "Pages for Problem 1" });
+    expect(
+      p1.querySelector('input[type="checkbox"]'),
+    ).toBeDisabled();
+  });
+
+  it("hides pickers when there is no active attempt", async () => {
+    stubFetch({ selections: null });
+    renderPage();
+    await screen.findByRole("heading", { name: "Lab report" });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", { name: "Page selections" }),
+      ).not.toBeInTheDocument(),
+    );
   });
 });

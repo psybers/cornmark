@@ -13,6 +13,7 @@ import {
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { FilePicker } from "../components/FilePicker";
 import { LearnerPdfGroupSection } from "../components/LearnerPdfGroupSection";
+import { LearnerPdfSelectionsSection } from "../components/LearnerPdfSelectionsSection";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -145,6 +146,15 @@ export function LearnerPdfAssignmentPage() {
         enabled={pdf.group_submissions}
         onChanged={() => void load()}
       />
+
+      {versions.length > 0 ? (
+        <LearnerPdfSelectionsSection
+          key={versions[0]?.id ?? "none"}
+          courseId={courseId}
+          pdfId={pid}
+          pageCount={versions[0]?.page_count ?? null}
+        />
+      ) : null}
 
       <section
         aria-labelledby="pdf-submit-heading"
