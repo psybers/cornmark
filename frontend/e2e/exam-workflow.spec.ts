@@ -127,7 +127,11 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     // --- Packet 1 (batch A): OCR suggestion review + incorrect match ---
     const packet1 = cards.nth(0);
 
-    // The seeded suggestion points at the wrong student (Casey).
+    // The seeded suggestion points at the wrong student (Casey). The
+    // suggestion block is collapsed by default; expand it first.
+    await packet1
+      .getByRole("button", { name: /OCR suggestion:.*show/ })
+      .click();
     await expect(
       packet1.locator("p", { hasText: "OCR suggestion:" }),
     ).toContainText("suggested");
@@ -177,12 +181,18 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     // --- Packet 2 (batch A): ambiguous suggestion — left unconfirmed,
     // which now simply ignores it for grading ---
     const packet2 = cards.nth(1);
+    await packet2
+      .getByRole("button", { name: /OCR suggestion:.*show/ })
+      .click();
     await expect(
       packet2.locator("p", { hasText: "OCR suggestion:" }),
     ).toContainText("ambiguous");
 
     // --- Packet 3 (batch B): unresolved → manual roster confirm ---
     const packet3 = cards.nth(2);
+    await packet3
+      .getByRole("button", { name: /OCR suggestion:.*show/ })
+      .click();
     await expect(
       packet3.locator("p", { hasText: "OCR suggestion:" }),
     ).toContainText("unresolved");
