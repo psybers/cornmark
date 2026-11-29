@@ -51,7 +51,7 @@ function ProjectStateCell({ project }: { project: CodeProjectListItem }) {
     ds === "published"
       ? `Published${project.active_version ? ` (v${project.active_version.version})` : ""}`
       : displayStateLabel(ds);
-  return <StatusBadge state={ds}>{label}</StatusBadge>;
+  return <StatusBadge state={ds} className="ml-2">{label}</StatusBadge>;
 }
 
 export function CodeProjectsPage() {
@@ -206,9 +206,6 @@ export function CodeProjectsPage() {
                   Points
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  State
-                </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
                   Open / Due
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
@@ -229,11 +226,9 @@ export function CodeProjectsPage() {
                     >
                       {p.assignment_name}
                     </Link>
-                  </td>
-                  <td className="px-4 py-3">{p.points_possible}</td>
-                  <td className="px-4 py-3">
                     <ProjectStateCell project={p} />
                   </td>
+                  <td className="px-4 py-3">{p.points_possible}</td>
                   <td className="px-4 py-3 text-slate-600">
                     {p.open_at ? formatDateTimeInTimeZone(p.open_at, lmsTimeZone) : "—"}
                     {" / "}

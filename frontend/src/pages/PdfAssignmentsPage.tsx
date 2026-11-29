@@ -142,9 +142,6 @@ export function PdfAssignmentsPage() {
                   Points
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  State
-                </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
                   Open / Due
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
@@ -170,13 +167,14 @@ export function PdfAssignmentsPage() {
                       >
                         {p.assignment_name}
                       </Link>
-                    </td>
-                    <td className="px-4 py-3">{p.points_possible}</td>
-                    <td className="px-4 py-3">
-                      <StatusBadge state={ds === "draft" ? "unpublished" : ds}>
+                      <StatusBadge
+                        state={ds === "draft" ? "unpublished" : ds}
+                        className="ml-2"
+                      >
                         {ds === "draft" ? "Unpublished" : displayStateLabel(ds)}
                       </StatusBadge>
                     </td>
+                    <td className="px-4 py-3">{p.points_possible}</td>
                     <td className="px-4 py-3 text-slate-600">
                       {`${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`}
                     </td>
