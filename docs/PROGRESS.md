@@ -3225,4 +3225,4 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **API client** — `client.ts` quiz list/detail/create/update/delete + quiz-sync-prompt list/resolve functions typed against the regenerated schema.
 - **Tests** — `QuizzesPage.test.tsx` (list empty/populated, create flow with disabled mapped assignments), `QuizPage.test.tsx` (detail render, settings save, delete), `CoursesPage.test.tsx` tab-order expectation updated.
 - **Verification** — `pnpm vitest run` → 546 passed; `pnpm typecheck`/`pnpm lint` clean; backend `pytest` (courses + quizzes) → 96 passed; `ruff check`/`ruff format` clean; contract artifacts regenerated.
-- **Not done / next** — Phase 26 question authoring (#349+); P25-GATE (#348) remains open until Phase 25 fully lands.
+- **Not done / next** — Phase 26 question authoring (#349+); P25-GATE (#348) remains open until Phase 25 fully lands. Review follow-up: consuming `has_quiz` in the course-overview mapping column and other create forms (code project, PDF assignment, exam setup) is deferred to P25-GATE — backend guards already reject quiz-mapped assignments, so this is UX-only.
