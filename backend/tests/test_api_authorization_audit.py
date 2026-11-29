@@ -50,6 +50,7 @@ from apps.lms.models import (
     SubmissionFile,
     SubmissionVersion,
 )
+from apps.pdfassignments.models import PdfAssignment
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
@@ -321,6 +322,15 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
             question=question,
             reason="audit",
         )
+        # P20-01 row so the pdf-assignment routes resolve a real record
+        # (``pdf_id``); it needs its own unmapped LMS assignment.
+        pdf_assignment = Assignment.objects.create(
+            course=lms_course,
+            external_assignment_id="audit-pdf-assignment",
+            name="Audit PDF Assignment",
+            points_possible=1,
+        )
+        pdf_row = PdfAssignment.objects.create(course=lms_course, assignment=pdf_assignment)
 
         def params(course: Course, assignment: Assignment) -> dict[str, str]:
             member = CourseMember.objects.filter(course=course).order_by("pk").first()
@@ -356,6 +366,7 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "group_id": str(answer_group.pk),
                 "enrollment_id": str(enrollment.pk),
                 "extension_id": str(extension.pk),
+                "pdf_id": str(pdf_row.pk),
             }
 
         yield {

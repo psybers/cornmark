@@ -212,6 +212,8 @@ def create_template(*, assignment: Assignment, actor: Any, pdf_bytes: bytes) -> 
     require_roster_synced(assignment.course)
     if hasattr(assignment, "exam_template"):
         raise exceptions.ValidationError("This assignment already has an exam template.")
+    if hasattr(assignment, "pdf_assignment"):
+        raise exceptions.ValidationError("This assignment already has a PDF assignment.")
     try:
         page_count = validate_pdf_bytes(pdf_bytes)
     except PdfValidationError as exc:
@@ -2868,6 +2870,7 @@ def duplicate_exam(
     if (
         Question.objects.filter(assignment=target_assignment).exists()
         or hasattr(target_assignment, "exam_template")
+        or hasattr(target_assignment, "pdf_assignment")
         or OutlinePublication.objects.filter(assignment=target_assignment).exists()
         or GradingResult.objects.filter(version__submission__assignment=target_assignment).exists()
     ):
@@ -2885,6 +2888,7 @@ def duplicate_exam(
     # concurrently would otherwise surface as an IntegrityError.
     if (
         ExamTemplate.objects.filter(assignment=target_assignment).exists()
+        or hasattr(target_assignment, "pdf_assignment")
         or OutlinePublication.objects.filter(assignment=target_assignment).exists()
         or GradingResult.objects.filter(version__submission__assignment=target_assignment).exists()
     ):
