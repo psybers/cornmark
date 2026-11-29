@@ -99,7 +99,8 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0079](0079-multiple-marker-texts-per-exam-version.md) | Multiple accepted marker texts per exam version | Accepted |
 | [0080](0080-quiz-images-private-storage-and-serving.md) | Quiz images — private storage, upload validation, and serving authorization | Accepted |
 | [0081](0081-quiz-attempts-autosave-and-file-answers.md) | Quiz attempts, autosave, and private file answers | Accepted |
-| [0082](0082-quiz-grading-semantics-and-release.md) | Quiz auto-grading semantics, manual overrides, and grade release | Accepted |
+| [0082](0082-upload-time-scan-version-detection.md) | Upload-time scan version detection with held batches | Accepted |
+| [0083](0083-quiz-grading-semantics-and-release.md) | Quiz auto-grading semantics, manual overrides, and grade release | Accepted |
 
 ## Pending decisions
 
