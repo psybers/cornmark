@@ -10,7 +10,7 @@ import { expect, test, type Page } from "@playwright/test";
  *
  * Covers the PLAN.md Phase 3 gate UI flow: review crops and OCR
  * suggestions, override an incorrect match, manually resolve unmatched
- * packets (confirm + exclude), collision rejection, and verification
+ * packets (confirm + unconfirm), collision rejection, and verification
  * completion.
  *
  * The second test uploads a scan batch whose split runs through the real
@@ -127,7 +127,11 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     // --- Packet 1 (batch A): OCR suggestion review + incorrect match ---
     const packet1 = cards.nth(0);
 
-    // The seeded suggestion points at the wrong student (Casey).
+    // The seeded suggestion points at the wrong student (Casey). The
+    // suggestion block is collapsed by default; expand it first.
+    await packet1
+      .getByRole("button", { name: /OCR suggestion:.*— show/ })
+      .click();
     await expect(
       packet1.locator("p", { hasText: "OCR suggestion:" }),
     ).toContainText("suggested");
@@ -177,12 +181,18 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     // --- Packet 2 (batch A): ambiguous suggestion — left unconfirmed,
     // which now simply ignores it for grading ---
     const packet2 = cards.nth(1);
+    await packet2
+      .getByRole("button", { name: /OCR suggestion:.*— show/ })
+      .click();
     await expect(
       packet2.locator("p", { hasText: "OCR suggestion:" }),
     ).toContainText("ambiguous");
 
     // --- Packet 3 (batch B): unresolved → manual roster confirm ---
     const packet3 = cards.nth(2);
+    await packet3
+      .getByRole("button", { name: /OCR suggestion:.*— show/ })
+      .click();
     await expect(
       packet3.locator("p", { hasText: "OCR suggestion:" }),
     ).toContainText("unresolved");
@@ -197,7 +207,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
       packet3.locator("p", { hasText: "Matched to:" }),
     ).toContainText("Drew Missing");
 
-    // --- Packet 4 (batch B): pending OCR, collision, then exclude ---
+    // --- Packet 4 (batch B): pending OCR, collision, then unconfirmed ---
     const packet4 = cards.nth(3);
     // Confirming the same student twice is rejected (unique confirmed
     // packet per enrollment).
@@ -352,7 +362,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
       .filter({ has: page.getByRole("heading", { name: /Packet \d/ }) });
     await expect(cards).toHaveCount(2);
 
-    // Confirm packet 1 to the only course-2 enrollee, exclude packet 2.
+    // Confirm packet 1 to the only course-2 enrollee; packet 2 stays unconfirmed.
     const packet1 = cards.nth(0);
     await packet1.getByLabel("Search roster").fill("Blake");
     await packet1.getByRole("button", { name: "Search", exact: true }).click();

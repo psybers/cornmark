@@ -4621,7 +4621,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-match-bulk/": {
             "post": {
                 "operationId": "courses_assignments_exam_match_bulk_create",
-                "description": "POST apply confirm/exclude/unconfirm actions to an exact reviewed set.",
+                "description": "POST apply confirm/unconfirm actions to an exact reviewed set.",
                 "parameters": [
                     {
                         "in": "path",
@@ -4900,7 +4900,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-packets/": {
             "get": {
                 "operationId": "courses_assignments_exam_packets_list",
-                "description": "All candidate packets for an assignment's uploaded exams.\n\nFilters: ``status`` (candidate/confirmed/excluded), ``batch`` (id),\n``q`` (confirmed student name search). Paginated via DRF defaults.",
+                "description": "All candidate packets for an assignment's uploaded exams.\n\nFilters: ``status`` (candidate/confirmed), ``batch`` (id),\n``q`` (confirmed student name search). Paginated via DRF defaults.",
                 "parameters": [
                     {
                         "in": "path",
@@ -5250,158 +5250,6 @@
                         }
                     },
                     "500": {
-                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-packets/{packet_id}/exclude/": {
-            "post": {
-                "operationId": "courses_assignments_exam_packets_exclude_create",
-                "description": "POST exclude a packet with a recorded reason.",
-                "parameters": [
-                    {
-                        "in": "path",
-                        "name": "assignment_id",
-                        "schema": {
-                            "type": "integer"
-                        },
-                        "required": true
-                    },
-                    {
-                        "in": "path",
-                        "name": "course_id",
-                        "schema": {
-                            "type": "string"
-                        },
-                        "required": true
-                    },
-                    {
-                        "in": "path",
-                        "name": "packet_id",
-                        "schema": {
-                            "type": "integer"
-                        },
-                        "required": true
-                    }
-                ],
-                "tags": [
-                    "courses"
-                ],
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/PacketExclude"
-                            }
-                        },
-                        "application/x-www-form-urlencoded": {
-                            "schema": {
-                                "$ref": "#/components/schemas/PacketExclude"
-                            }
-                        },
-                        "multipart/form-data": {
-                            "schema": {
-                                "$ref": "#/components/schemas/PacketExclude"
-                            }
-                        }
-                    },
-                    "required": true
-                },
-                "security": [
-                    {
-                        "sessionCookieAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ExamPacketMatch"
-                                }
-                            }
-                        },
-                        "description": ""
-                    },
-                    "401": {
-                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
-                    },
-                    "429": {
-                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
-                    },
-                    "413": {
                         "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
                         "content": {
                             "application/json": {
@@ -31301,19 +31149,14 @@
                     "action": {
                         "enum": [
                             "confirm",
-                            "exclude",
                             "unconfirm"
                         ],
                         "type": "string",
-                        "description": "* `confirm` - confirm\n* `exclude` - exclude\n* `unconfirm` - unconfirm",
-                        "x-spec-enum-id": "fcf9e5e4291ea387"
+                        "description": "* `confirm` - confirm\n* `unconfirm` - unconfirm",
+                        "x-spec-enum-id": "35485b63520454e8"
                     },
                     "enrollment_id": {
                         "type": "integer"
-                    },
-                    "reason": {
-                        "type": "string",
-                        "maxLength": 500
                     },
                     "expected_match_version": {
                         "type": "integer"
@@ -32071,12 +31914,11 @@
                     "status": {
                         "enum": [
                             "candidate",
-                            "confirmed",
-                            "excluded"
+                            "confirmed"
                         ],
                         "type": "string",
-                        "description": "* `candidate` - Candidate\n* `confirmed` - Confirmed\n* `excluded` - Excluded",
-                        "x-spec-enum-id": "4abf92cd5a0469a9",
+                        "description": "* `candidate` - Candidate\n* `confirmed` - Confirmed",
+                        "x-spec-enum-id": "c993124422aa92cf",
                         "readOnly": true
                     },
                     "student_name": {
@@ -32137,12 +31979,11 @@
                     "status": {
                         "enum": [
                             "candidate",
-                            "confirmed",
-                            "excluded"
+                            "confirmed"
                         ],
                         "type": "string",
-                        "description": "* `candidate` - Candidate\n* `confirmed` - Confirmed\n* `excluded` - Excluded",
-                        "x-spec-enum-id": "4abf92cd5a0469a9",
+                        "description": "* `candidate` - Candidate\n* `confirmed` - Confirmed",
+                        "x-spec-enum-id": "c993124422aa92cf",
                         "readOnly": true
                     },
                     "enrollment_id": {
@@ -32179,10 +32020,6 @@
                         "readOnly": true,
                         "nullable": true
                     },
-                    "excluded_reason": {
-                        "type": "string",
-                        "readOnly": true
-                    },
                     "match_version": {
                         "type": "integer",
                         "readOnly": true
@@ -32198,7 +32035,6 @@
                     "confirmed_at",
                     "created_at",
                     "enrollment_id",
-                    "excluded_reason",
                     "id",
                     "match_history",
                     "match_version",
@@ -32272,9 +32108,6 @@
                     "confirmed": {
                         "type": "integer"
                     },
-                    "excluded": {
-                        "type": "integer"
-                    },
                     "all_candidates_resolved": {
                         "type": "boolean"
                     },
@@ -32287,7 +32120,6 @@
                     "candidate",
                     "complete",
                     "confirmed",
-                    "excluded",
                     "total"
                 ]
             },
@@ -35743,21 +35575,6 @@
                 },
                 "required": [
                     "enrollment_id"
-                ]
-            },
-            "PacketExclude": {
-                "type": "object",
-                "properties": {
-                    "reason": {
-                        "type": "string",
-                        "maxLength": 500
-                    },
-                    "expected_match_version": {
-                        "type": "integer"
-                    }
-                },
-                "required": [
-                    "reason"
                 ]
             },
             "PacketUnconfirm": {

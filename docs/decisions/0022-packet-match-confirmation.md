@@ -8,7 +8,10 @@
 - Affected phases: 3 (task 3B UI groundwork, gate); phases 6/9 consume
   the confirmed submissions for grading/export.
 - Supersedes: None.
-- Superseded by: None.
+- Superseded by: partially [ADR 0077](0077-remove-packet-exclusion.md) —
+  the `excluded` packet status, exclusion reason fields, exclude
+  endpoint/bulk action, and exclusion UI were removed; the
+  confirmation/collision/audit model stands.
 
 ## Context and problem
 

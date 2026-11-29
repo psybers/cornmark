@@ -1,13 +1,13 @@
 """Verify Matches services (P03-04).
 
 Owns the instructor verification invariants: a packet is confirmed to a
-course enrollment or explicitly excluded with a reason; confirmation
-transactionally creates/updates the Submission, a SubmissionVersion
-(``source_type=uploaded_exam``, packet provenance), and the imported
-SubmissionFile pointing at the packet PDF. Two confirmed packets can
-never map to the same enrollment on one assignment — the partial
-unique constraint backs the service-level check. Unconfirmed packets
-produce no submission work, so they stay ineligible for grading.
+course enrollment, transactionally creating/updating the Submission, a
+SubmissionVersion (``source_type=uploaded_exam``, packet provenance),
+and the imported SubmissionFile pointing at the packet PDF. Two
+confirmed packets can never map to the same enrollment on one
+assignment — the partial unique constraint backs the service-level
+check. Unconfirmed packets produce no submission work, so they stay
+ineligible for grading.
 """
 
 import logging
@@ -82,7 +82,7 @@ def _sync_submission_state(submission: Submission) -> None:
 def _supersede_packet_versions(packet: ExamPacket) -> None:
     """Mark any existing versions created from ``packet`` as superseded
     and resync their submissions — used when the packet moves or is
-    excluded so old enrollments don't keep phantom active work."""
+    unconfirmed so old enrollments don't keep phantom active work."""
     for version in (
         SubmissionVersion.objects.select_for_update()
         .filter(exam_packet=packet, superseded=False)
@@ -202,9 +202,6 @@ def confirm_packet(
             locked.enrollment = enrollment
             locked.confirmed_by = actor
             locked.confirmed_at = timezone.now()
-            locked.excluded_reason = ""
-            locked.excluded_by = None
-            locked.excluded_at = None
             locked.match_version += 1
             _append_history(
                 locked,
@@ -230,50 +227,6 @@ def confirm_packet(
         ) from exc
 
 
-def exclude_packet(
-    *,
-    packet: ExamPacket,
-    actor: Any,
-    reason: str,
-    expected_match_version: int | None = None,
-) -> ExamPacket:
-    """Exclude ``packet`` from matching with a recorded reason.
-
-    Excluded packets produce no submission work. A previously confirmed
-    packet's versions are superseded and its submission resynced.
-    """
-    reason = (reason or "").strip()
-    if not reason:
-        raise MatchError("A reason is required to exclude a packet.")
-    if len(reason) > 500:
-        raise MatchError("Exclusion reason is too long.")
-    with transaction.atomic():
-        # Assignment row first — same global lock order as grading
-        # saves and identity correction (P06-04), and required for the
-        # results-revision bump below.
-        assignment = Assignment.objects.select_for_update().get(pk=packet.assignment_id)
-        locked = ExamPacket.objects.select_for_update().get(pk=packet.pk)
-        _check_match_version(locked, expected_match_version)
-        if locked.status == PacketStatus.EXCLUDED and locked.excluded_reason == reason:
-            return locked
-        _supersede_packet_versions(locked)
-        locked.status = PacketStatus.EXCLUDED
-        locked.enrollment = None
-        locked.excluded_reason = reason
-        locked.excluded_by = actor
-        locked.excluded_at = timezone.now()
-        locked.match_version += 1
-        _append_history(locked, "exclude", actor, reason=reason)
-        locked.save()
-        # Excluding a confirmed packet supersedes its versions and
-        # removes their results from the active submission — an attempt
-        # change that must invalidate review/export snapshots.
-        assignment.grading_revision += 1
-        assignment.save(update_fields=["grading_revision"])
-        _mark_grouping_stale(assignment, "packet_membership")
-    return locked
-
-
 def unconfirm_packet(
     *,
     packet: ExamPacket,
@@ -283,10 +236,9 @@ def unconfirm_packet(
     """Return a confirmed packet to candidate status.
 
     The submission version created at confirmation is superseded (it
-    remains as history, exactly as exclude does) and its submission
-    resynced; the packet keeps its OCR suggestion so it can be
-    re-confirmed or matched manually. Only CONFIRMED packets can be
-    unconfirmed — candidates and excluded packets are already
+    remains as history) and its submission resynced; the packet keeps
+    its OCR suggestion so it can be re-confirmed or matched manually.
+    Only CONFIRMED packets can be unconfirmed — candidates are already
     unresolved.
     """
     with transaction.atomic():
@@ -324,10 +276,10 @@ def bulk_apply_matches(
     items: list[dict[str, Any]],
     actor: Any,
 ) -> dict[str, Any]:
-    """Apply confirm/exclude/unconfirm actions to an exact reviewed set.
+    """Apply confirm/unconfirm actions to an exact reviewed set.
 
-    Each item: ``{packet_id, action: "confirm"|"exclude"|"unconfirm",
-    enrollment_id?, reason?, expected_match_version?}``. Per-item
+    Each item: ``{packet_id, action: "confirm"|"unconfirm",
+    enrollment_id?, expected_match_version?}``. Per-item
     failures (stale revision, collision, invalid enrollment) are
     collected — a bad item never blocks the rest — and reported back
     for the UI.
@@ -369,13 +321,6 @@ def bulk_apply_matches(
                     packet=packet,
                     enrollment=enrollment,
                     actor=actor,
-                    expected_match_version=expected,
-                )
-            elif action == "exclude":
-                exclude_packet(
-                    packet=packet,
-                    actor=actor,
-                    reason=item.get("reason") or "",
                     expected_match_version=expected,
                 )
             elif action == "unconfirm":

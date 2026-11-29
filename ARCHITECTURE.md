@@ -94,7 +94,7 @@ Persist sync/download progress and errors. Repeated jobs must not duplicate cour
 5. Process private identity crops with a local OCR adapter. A unique institutional-ID match is stronger evidence than a name suggestion; ambiguous/conflicting evidence stays unresolved. OCR failure retains the manual path.
 6. Verify Matches shows every candidate across batches, including confirmed and unmatched packets. Instructor confirmation/override links the packet to a course enrollment and creates a submission version transactionally. Bulk confirmation checks the exact candidate set and current revisions.
 
-Unconfirmed packets cannot be graded/exported. Confirmed packets may be graded while other packets await matching, but any unresolved/unverified/conflicting candidate blocks assignment-wide review approval and export until confirmed or explicitly excluded with a recorded reason. New batches reopen verification and invalidate review/export eligibility.
+Unconfirmed packets cannot be graded/exported and are ignored for grading — they produce no submission and do not block review approval or export. Confirmed packets may be graded while other packets await matching; only scan batches still queued/processing or failed mid-split block assignment-wide review approval and export until their matches resolve (ADR 0077). New batches reopen verification and invalidate review/export eligibility.
 
 A post-grading identity correction requires instructor impact review, explicit confirmation, audit, and conflict checks. Scores and history follow the corrected packet; another student's active work cannot be overwritten. Invalidate review/export snapshots atomically. How to repair an already completed remote export remains open below.
 
