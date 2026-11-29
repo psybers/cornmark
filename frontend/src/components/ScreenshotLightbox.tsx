@@ -5,16 +5,31 @@
  * The thumbnail renders inside a button that shows a centered zoom badge
  * on hover/focus. Clicking opens a full-window dialog with the image at
  * readable size; Escape, the close button, or a click on the dark backdrop
- * (not the image itself) dismisses it. Open and close are animated with
- * opacity/scale transitions — the dialog stays mounted for the close
- * transition before unmounting.
+ * (not the image itself) dismisses it.
+ *
+ * The preview animates as a zoom: on open the image starts at the
+ * thumbnail's on-screen box and expands to its final centered size, and
+ * on close it shrinks back into the thumbnail before unmounting. The
+ * thumbnail's bounding box is captured at click time and passed to the
+ * dialog as `originRect`; body scroll is locked while open so the box
+ * stays valid for the close animation.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps } from "react";
 
 /** Matches the close transition duration below. */
 const CLOSE_MS = 180;
+const ZOOM_MS = 200;
+const EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+/** Viewport-space rectangle of the thumbnail the zoom originates from. */
+export interface OriginRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
 
 function ZoomIcon() {
   return (
@@ -51,21 +66,71 @@ function CloseIcon() {
   );
 }
 
+/**
+ * Transform that maps the image's laid-out box onto the thumbnail box:
+ * uniform-per-axis scale about the element center plus the center delta.
+ * Returns null when either box has no measurable size (e.g. jsdom).
+ */
+function thumbnailTransform(
+  img: { left: number; top: number; width: number; height: number },
+  thumb: OriginRect,
+): string | null {
+  if (!img.width || !img.height || !thumb.width || !thumb.height) return null;
+  const sx = thumb.width / img.width;
+  const sy = thumb.height / img.height;
+  const dx = thumb.left + thumb.width / 2 - (img.left + img.width / 2);
+  const dy = thumb.top + thumb.height / 2 - (img.top + img.height / 2);
+  return `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+}
+
 interface LightboxProps {
   src: string;
   alt: string;
+  /** Thumbnail box captured when the zoom was triggered. */
+  originRect: OriginRect | null;
   /** True while the close transition plays; the parent unmounts after it. */
   closing: boolean;
   onClose: () => void;
 }
 
-function ScreenshotLightbox({ src, alt, closing, onClose }: LightboxProps) {
+function ScreenshotLightbox({
+  src,
+  alt,
+  originRect,
+  closing,
+  onClose,
+}: LightboxProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
   const [entered, setEntered] = useState(false);
+  const [animate, setAnimate] = useState(false);
+  const [thumbTransform, setThumbTransform] = useState<string | null>(null);
+  const reduceMotion = useRef(false);
+
+  useLayoutEffect(() => {
+    reduceMotion.current =
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    const img = imgRef.current;
+    if (img && originRect) {
+      const transform = thumbnailTransform(
+        img.getBoundingClientRect(),
+        originRect,
+      );
+      if (transform) setThumbTransform(transform);
+    }
+    // Double rAF: let one frame paint at the thumbnail box before
+    // transitioning to the final layout, otherwise the open zoom is skipped.
+    const raf = requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        setEntered(true);
+        if (!reduceMotion.current) setAnimate(true);
+      }),
+    );
+    return () => cancelAnimationFrame(raf);
+  }, [originRect]);
 
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null;
-    const raf = requestAnimationFrame(() => setEntered(true));
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         onClose();
@@ -101,14 +166,24 @@ function ScreenshotLightbox({ src, alt, closing, onClose }: LightboxProps) {
     document.body.style.overflow = "hidden";
     dialogRef.current?.focus();
     return () => {
-      cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = previousOverflow;
       previousFocus?.focus?.();
     };
   }, [onClose]);
 
+  // While entering or leaving, the image sits at the thumbnail box; once
+  // entered it rests at its natural layout position (transform: none).
+  const atThumbnail = thumbTransform !== null && (!entered || closing);
   const visible = entered && !closing;
+  const imgStyle = {
+    transform: atThumbnail ? thumbTransform : "none",
+    opacity: visible ? 1 : 0,
+    transition: animate
+      ? `transform ${ZOOM_MS}ms ${EASING}, opacity ${ZOOM_MS}ms ease-out`
+      : "none",
+  };
+
   return (
     <div
       ref={dialogRef}
@@ -132,11 +207,11 @@ function ScreenshotLightbox({ src, alt, closing, onClose }: LightboxProps) {
         <CloseIcon />
       </button>
       <img
+        ref={imgRef}
         src={src}
         alt=""
-        className={`max-h-full max-w-full rounded-lg object-contain shadow-2xl transition-all duration-200 ease-out motion-reduce:transition-none ${
-          visible ? "scale-100 opacity-100" : "scale-95 opacity-0"
-        }`}
+        style={imgStyle}
+        className="max-h-full max-w-full rounded-lg object-contain shadow-2xl"
       />
     </div>
   );
@@ -155,6 +230,8 @@ export function ZoomableImage({
   ...imgProps
 }: ZoomableImageProps) {
   const [state, setState] = useState<"closed" | "open" | "closing">("closed");
+  const [originRect, setOriginRect] = useState<OriginRect | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (state !== "closing") return;
@@ -166,6 +243,21 @@ export function ZoomableImage({
     setState((current) => (current === "open" ? "closing" : current));
   }, []);
 
+  const open = useCallback(() => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    setOriginRect(
+      rect
+        ? {
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            height: rect.height,
+          }
+        : null,
+    );
+    setState("open");
+  }, []);
+
   if (typeof src !== "string" || src === "") {
     return <img src={src} alt={alt} className={className} {...imgProps} />;
   }
@@ -173,8 +265,9 @@ export function ZoomableImage({
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
-        onClick={() => setState("open")}
+        onClick={open}
         aria-label={alt ? `Enlarge image: ${alt}` : "Enlarge image"}
         className={`group relative inline-block max-w-full cursor-zoom-in rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${buttonClassName ?? ""}`}
       >
@@ -182,7 +275,7 @@ export function ZoomableImage({
           src={src}
           alt={alt}
           loading="lazy"
-          className={`block max-w-full transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none ${className ?? ""}`}
+          className={`block max-w-full ${className ?? ""}`}
           {...imgProps}
         />
         <span
@@ -198,6 +291,7 @@ export function ZoomableImage({
         <ScreenshotLightbox
           src={src}
           alt={alt}
+          originRect={originRect}
           closing={state === "closing"}
           onClose={close}
         />
