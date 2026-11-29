@@ -255,9 +255,9 @@ function stubFetch(
   return requests;
 }
 
-function renderPage() {
+function renderPage(path = "/courses/1/code-projects") {
   return render(
-    <MemoryRouter initialEntries={["/courses/1/code-projects"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/courses/:courseId/code-projects" element={<CodeProjectsPage />} />
         <Route path="/courses/:courseId/code-projects/:projectId" element={<div>Project detail</div>} />
@@ -441,6 +441,33 @@ describe("CodeProjectsPage", () => {
     // Course tz is America/Denver: 10:00Z -> 03:00 MST, 23:59Z -> 16:59 MST.
     expect(openInput.value).toBe("2026-02-01T03:00");
     expect(dueInput.value).toBe("2026-02-10T16:59");
+  });
+
+  it("opens the create form with the assignment preselected via query params", async () => {
+    stubFetch();
+    renderPage("/courses/1/code-projects?new=1&assignment=6");
+    await screen.findByText("Project 1");
+    const select = (await screen.findByLabelText(
+      /Canvas assignment/,
+    )) as HTMLSelectElement;
+    expect(select.value).toBe("6");
+    // Canvas dates are prefilled in the course timezone like a manual pick.
+    expect((screen.getByLabelText(/Opens at/) as HTMLInputElement).value).toBe(
+      "2026-02-01T03:00",
+    );
+    expect((screen.getByLabelText(/Due at/) as HTMLInputElement).value).toBe(
+      "2026-02-10T16:59",
+    );
+  });
+
+  it("does not preselect an already-mapped assignment via query params", async () => {
+    stubFetch();
+    renderPage("/courses/1/code-projects?new=1&assignment=7");
+    await screen.findByText("Project 1");
+    const select = (await screen.findByLabelText(
+      /Canvas assignment/,
+    )) as HTMLSelectElement;
+    expect(select.value).toBe("");
   });
 
   it("duplicates a project within the same course", async () => {

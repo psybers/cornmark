@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -81,8 +81,12 @@ export function CodeProjectsPage() {
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [languages, setLanguages] = useState<CodeLanguage[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [showCreate, setShowCreate] = useState(false);
+  const [searchParams] = useSearchParams();
+  const [showCreate, setShowCreate] = useState(
+    () => searchParams.get("new") === "1",
+  );
   const [showDuplicate, setShowDuplicate] = useState(false);
+  const initialAssignmentId = searchParams.get("assignment") ?? undefined;
 
   const load = useCallback(async () => {
     if (!courseId) return;
@@ -169,13 +173,14 @@ export function CodeProjectsPage() {
         </p>
       ) : null}
 
-      {showCreate && courseId ? (
+      {showCreate && isStaff && courseId ? (
         <CreateProjectForm
           courseId={courseId}
           assignments={assignments}
           languages={languages}
           linkedAssignmentIds={linkedAssignmentIds}
           timeZone={lmsTimeZone}
+          initialAssignmentId={initialAssignmentId}
           onCancel={() => setShowCreate(false)}
           onCreated={(project) => {
             setShowCreate(false);
@@ -289,6 +294,7 @@ interface CreateProjectFormProps {
   languages: CodeLanguage[];
   linkedAssignmentIds: Set<number>;
   timeZone: string | null;
+  initialAssignmentId?: string;
   onCancel: () => void;
   onCreated: (project: { id: number }) => void;
 }
@@ -299,13 +305,28 @@ function CreateProjectForm({
   languages,
   linkedAssignmentIds,
   timeZone,
+  initialAssignmentId,
   onCancel,
   onCreated,
 }: CreateProjectFormProps) {
-  const [assignmentId, setAssignmentId] = useState("");
+  const candidate = assignments.find((a) => a.id === initialAssignmentId);
+  // Only preselect an assignment whose option would be enabled; a mapped
+  // assignment must not submit into a guaranteed backend conflict.
+  const initial =
+    candidate &&
+    !linkedAssignmentIds.has(Number(candidate.id)) &&
+    !candidate.has_template &&
+    !candidate.has_pdf_assignment
+      ? candidate
+      : undefined;
+  const [assignmentId, setAssignmentId] = useState(initial?.id ?? "");
   const [language, setLanguage] = useState("");
-  const [openAt, setOpenAt] = useState("");
-  const [dueAt, setDueAt] = useState("");
+  const [openAt, setOpenAt] = useState(() =>
+    initial?.unlock_at ? formatInTimeZone(initial.unlock_at, timeZone) : "",
+  );
+  const [dueAt, setDueAt] = useState(() =>
+    initial?.due_at ? formatInTimeZone(initial.due_at, timeZone) : "",
+  );
   const [attemptLimit, setAttemptLimit] = useState("");
   const [cooldownSeconds, setCooldownSeconds] = useState("");
   const [packages, setPackages] = useState("");

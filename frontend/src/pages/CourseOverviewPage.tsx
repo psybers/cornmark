@@ -532,7 +532,7 @@ export function CourseOverviewPage() {
                           </Link>
                         ) : (
                           <Link
-                            to={`/courses/${courseId}/exams`}
+                            to={`/courses/${courseId}/assignments/${a.id}/setup`}
                             className="text-sky-700 hover:underline"
                           >
                             Set up

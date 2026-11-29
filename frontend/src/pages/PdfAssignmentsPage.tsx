@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -37,7 +37,11 @@ export function PdfAssignmentsPage() {
   const [role, setRole] = useState<string | null>(null);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showCreate, setShowCreate] = useState(false);
+  const [searchParams] = useSearchParams();
+  const [showCreate, setShowCreate] = useState(
+    () => searchParams.get("new") === "1",
+  );
+  const initialAssignmentId = searchParams.get("assignment") ?? undefined;
 
   const load = useCallback(async () => {
     if (!courseId) return;
@@ -97,12 +101,13 @@ export function PdfAssignmentsPage() {
         </p>
       ) : null}
 
-      {showCreate && courseId ? (
+      {showCreate && isStaff && courseId ? (
         <CreatePdfAssignmentForm
           courseId={courseId}
           assignments={canvasAssignments}
           linkedAssignmentIds={linkedAssignmentIds}
           timeZone={lmsTimeZone}
+          initialAssignmentId={initialAssignmentId}
           onCancel={() => setShowCreate(false)}
           onCreated={(pdf) => {
             setShowCreate(false);
@@ -178,6 +183,7 @@ interface CreatePdfAssignmentFormProps {
   assignments: Assignment[];
   linkedAssignmentIds: Set<number>;
   timeZone: string | null;
+  initialAssignmentId?: string;
   onCancel: () => void;
   onCreated: (pdf: { id: number }) => void;
 }
@@ -187,12 +193,34 @@ function CreatePdfAssignmentForm({
   assignments,
   linkedAssignmentIds,
   timeZone,
+  initialAssignmentId,
   onCancel,
   onCreated,
 }: CreatePdfAssignmentFormProps) {
-  const [assignmentId, setAssignmentId] = useState("");
-  const [openAt, setOpenAt] = useState("");
-  const [dueAt, setDueAt] = useState("");
+  const candidate = assignments.find((a) => a.id === initialAssignmentId);
+  // Only preselect an assignment whose option would be enabled; a mapped
+  // assignment must not submit into a guaranteed backend conflict.
+  const initial =
+    candidate &&
+    !linkedAssignmentIds.has(Number(candidate.id)) &&
+    !candidate.has_pdf_assignment &&
+    !candidate.has_code_project &&
+    !(
+      candidate.has_template ||
+      candidate.has_batches ||
+      candidate.has_confirmed_matches ||
+      candidate.has_outline ||
+      candidate.has_grades
+    )
+      ? candidate
+      : undefined;
+  const [assignmentId, setAssignmentId] = useState(initial?.id ?? "");
+  const [openAt, setOpenAt] = useState(() =>
+    initial?.unlock_at ? formatInTimeZone(initial.unlock_at, timeZone) : "",
+  );
+  const [dueAt, setDueAt] = useState(() =>
+    initial?.due_at ? formatInTimeZone(initial.due_at, timeZone) : "",
+  );
   const [groupSubmissions, setGroupSubmissions] = useState(false);
   const [groupMaxSize, setGroupMaxSize] = useState("");
   const [description, setDescription] = useState("");
