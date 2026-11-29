@@ -99,11 +99,13 @@ function stubFetch({
   projects = [PROJECT],
   exams = [EXAM],
   pdfs = [] as unknown[],
+  quizzes = { quizzes: [] } as unknown,
   failFirstProjects = false,
 }: {
   projects?: unknown[] | null;
   exams?: unknown[] | null;
   pdfs?: unknown[] | null;
+  quizzes?: unknown;
   failFirstProjects?: boolean;
 } = {}) {
   let projectsCalls = 0;
@@ -120,6 +122,9 @@ function stubFetch({
     }
     if (url === "/api/v1/learner/courses/1/pdf-assignments/") {
       return Promise.resolve(jsonResponse(pdfs ?? []));
+    }
+    if (url === "/api/v1/learner/courses/1/quizzes/") {
+      return Promise.resolve(jsonResponse(quizzes));
     }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
   });
@@ -227,6 +232,34 @@ describe("LearnerCodeProjectsPage", () => {
     expect(
       within(card).getByRole("link", { name: "Open assignment" }),
     ).toHaveAttribute("href", "/learner/courses/1/pdf-assignments/21");
+  });
+
+  it("lists published quizzes with window and attempt status", async () => {
+    stubFetch({
+      quizzes: {
+        quizzes: [
+          {
+            id: 31,
+            title: "Cell biology quiz",
+            description: "",
+            state: "published",
+            points_possible: "15.00",
+            opens_at: null,
+            due_at: "2099-06-01T23:59:00Z",
+            attempt_state: "in_progress",
+          },
+        ],
+      },
+    });
+    renderPage();
+    const card = (await screen.findByRole("heading", { name: "Cell biology quiz" })).closest(
+      "li",
+    ) as HTMLElement;
+    expect(within(card).getByText(/15\.00 pts/)).toBeInTheDocument();
+    expect(within(card).getByText(/In progress/)).toBeInTheDocument();
+    expect(
+      within(card).getByRole("link", { name: "Open quiz" }),
+    ).toHaveAttribute("href", "/learner/courses/1/quizzes/31");
   });
 
   it("shows the empty state when there is no coursework", async () => {
