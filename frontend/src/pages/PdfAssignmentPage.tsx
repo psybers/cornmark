@@ -128,6 +128,12 @@ export function PdfAssignmentPage() {
           >
             Submissions →
           </Link>
+          <Link
+            to={`/courses/${courseId}/assignments/${pdf.assignment_id}/grading-matrix`}
+            className="text-sky-700 hover:underline"
+          >
+            Grading →
+          </Link>
         </nav>
       </div>
 

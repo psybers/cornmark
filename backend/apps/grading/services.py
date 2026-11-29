@@ -2511,6 +2511,13 @@ def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
         for regions in question_regions.values():
             regions.sort(key=lambda r: r["page"])
     applicable = _exam_version_applicable_ids(version)
+    # Per-attempt question page selections (P23-01, ADR 0074): only PDF
+    # assignments have them; other assignment kinds get an empty list.
+    page_selections: list[dict[str, Any]] = []
+    if getattr(assignment, "pdf_assignment", None) is not None:
+        from apps.pdfassignments import selections as pdf_selections
+
+        page_selections = pdf_selections.selections_for_version(version)
     return {
         "version": {
             "id": version.pk,
@@ -2532,6 +2539,7 @@ def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
         # scan render (per-view toggle) via the packet page endpoint.
         "packet_id": packet_id,
         "packet_page_count": packet_page_count,
+        "page_selections": page_selections,
         "results": [
             {"question_id": q.pk, "status": statuses.get(q.pk)}
             for q in leaves.order_by("position", "id")
