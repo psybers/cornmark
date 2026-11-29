@@ -8,7 +8,11 @@ transitions cannot be bypassed.
 from django.contrib import admin
 from django.http import HttpRequest
 
-from apps.pdfassignments.models import PdfAssignment
+from apps.pdfassignments.models import (
+    PdfAssignment,
+    PdfAssignmentGroup,
+    PdfAssignmentGroupMember,
+)
 
 
 class _ReadOnlyAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
@@ -26,3 +30,15 @@ class _ReadOnlyAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 class PdfAssignmentAdmin(_ReadOnlyAdmin):
     list_display = ("assignment", "course", "group_submissions", "revision")
     list_filter = ("course", "group_submissions")
+
+
+@admin.register(PdfAssignmentGroup)
+class PdfAssignmentGroupAdmin(_ReadOnlyAdmin):
+    list_display = ("pk", "pdf_assignment", "created_at")
+    list_filter = ("pdf_assignment__course",)
+
+
+@admin.register(PdfAssignmentGroupMember)
+class PdfAssignmentGroupMemberAdmin(_ReadOnlyAdmin):
+    list_display = ("enrollment", "group", "pdf_assignment", "created_at")
+    list_filter = ("pdf_assignment__course",)
