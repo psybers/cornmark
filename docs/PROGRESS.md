@@ -3181,3 +3181,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — local live run against `cornmark_e2e` (reset_demo + runserver :8001 + vite): `CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/pdf-assignment-workflow.spec.ts --workers=1` → 3 passed; `pnpm lint`/`tsc` clean on the spec.
 - **Gate status** — Phase 22 gate PASS pending CI green on this PR.
 - **Next task** — Phase 23 grading workspace for `student_upload` versions (#316–#318).
+
+### Registration/join forms surface all field errors at once (branch `fix/registration-field-errors`)
+
+- **Bug** — a student registering with both a weak password and a disallowed email domain saw only the password error, then the email error on resubmission. Two causes: browser-native constraint validation (`type="email"`, `minLength`, `required`) blocked submit on the first invalid field, and the allowed-domain check ran in `submit_registration` *after* serializer validation, so it could never share a 400 with password errors.
+- **Change** — the domain check moved into `registration_email_domain_error()` in `apps/accounts/services.py` (service still enforces it as a backstop); `StudentRegistrationCreateSerializer.validate_email` now calls it so DRF collects the email error alongside password/name errors in one `field_errors` response — this also covers `POST /join/<token>/` which reuses the serializer. `RegisterPage` and the anonymous `JoinCoursePage` form set `noValidate` so the API's combined errors are what renders (per-field `role="alert"` lists / banner unchanged).
+- **Tests** — `test_registration_api.py` +1 (weak password + disallowed domain → single 400 with both `field_errors` keys); `RegisterPage.test.tsx` +1 (both field errors render with `aria-invalid`, form has `novalidate`).
+- **Verification** — `pytest apps/accounts/tests/test_registration_api.py apps/courses/tests/test_student_registrations.py` → 46 passed; `pnpm vitest run src/pages/RegisterPage.test.tsx` → 8 passed; `pnpm typecheck`/`pnpm lint` clean; `ruff check`/`ruff format --check`/`mypy` clean.
+- **Next task** — land per worktree workflow (PR/review/CI/merge), pull `main`, `docker compose up -d --build` (frontend assets + backend image changed).

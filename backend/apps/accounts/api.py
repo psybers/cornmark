@@ -180,6 +180,15 @@ class StudentRegistrationCreateSerializer(serializers.Serializer[Any]):
     name = serializers.CharField(max_length=255)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
 
+    def validate_email(self, value: str) -> str:
+        # Runs during serializer validation so a disallowed domain is
+        # reported in the same 400 as any other field errors (e.g. a weak
+        # password) instead of surfacing only on a later submission.
+        domain_error = registration_services.registration_email_domain_error(value)
+        if domain_error is not None:
+            raise serializers.ValidationError(domain_error)
+        return value
+
     def validate_password(self, value: str) -> str:
         try:
             password_validation.validate_password(value)

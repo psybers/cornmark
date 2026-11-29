@@ -147,6 +147,44 @@ describe("RegisterPage", () => {
     );
   });
 
+  it("shows every field error from one response at once", async () => {
+    stubRegistrationFetch(() =>
+      jsonResponse(
+        {
+          code: "validation_error",
+          detail: "Invalid input.",
+          field_errors: {
+            email: ["Only email addresses at the allowed domain (@example.edu) may register."],
+            password: ["This password is too common."],
+          },
+          request_id: "r5",
+        },
+        400,
+      ),
+    );
+    renderRegister();
+    // Native constraint validation is disabled so the API's combined
+    // field errors are what the user sees.
+    expect(screen.getByRole("button", { name: "Register" }).closest("form")).toHaveAttribute(
+      "novalidate",
+    );
+    fillForm({ password: "password123", confirm: "password123" });
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+
+    expect(
+      await screen.findByText(/Only email addresses at the allowed domain/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("This password is too common.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Email address")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(screen.getByLabelText("Password", { exact: true })).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+  });
+
   it("clears a field error when the field is edited", async () => {
     stubRegistrationFetch(() =>
       jsonResponse(

@@ -253,7 +253,9 @@ export function JoinCoursePage() {
           </button>
         </div>
       ) : (
-        <form onSubmit={onRegisterSubmit} className="mt-6 space-y-4">
+        <form onSubmit={onRegisterSubmit} noValidate className="mt-6 space-y-4">
+          {/* noValidate: let the API return every field error at once
+              instead of the browser blocking submit on one field. */}
           <div>
             <label
               htmlFor="join-email"
