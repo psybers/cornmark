@@ -3227,13 +3227,6 @@ export type LearnerPdfAssignmentDetail =
   components["schemas"]["LearnerPdfAssignmentDetail"];
 export type LearnerPdfSubmission = components["schemas"]["LearnerSubmission"];
 export type LearnerPdfGroupDocument = components["schemas"]["LearnerGroupDocument"];
-export type LearnerPdfSubmissionSummary = {
-  id: number;
-  state: string;
-  attempt_count: number;
-  last_attempt_at: string | null;
-  subject: { [key: string]: unknown };
-};
 
 function learnerPdfAssignmentsBase(courseId: string): string {
   return `/api/v1/learner/courses/${courseId}/pdf-assignments`;
@@ -3256,16 +3249,6 @@ export function getLearnerPdfAssignment(
 ): Promise<LearnerPdfAssignmentDetail> {
   return apiFetch<LearnerPdfAssignmentDetail>(
     `${learnerPdfAssignmentsBase(courseId)}/${pdfId}/`,
-  );
-}
-
-/** Learner: own submission summary + full attempt history (404 when none). */
-export function getLearnerPdfSubmission(
-  courseId: string,
-  pdfId: number,
-): Promise<LearnerPdfSubmission> {
-  return apiFetch<LearnerPdfSubmission>(
-    `${learnerPdfAssignmentsBase(courseId)}/${pdfId}/submission/`,
   );
 }
 

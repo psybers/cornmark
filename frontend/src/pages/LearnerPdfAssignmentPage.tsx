@@ -39,11 +39,12 @@ function asSubmissionDetail(raw: unknown): LearnerPdfSubmission | null {
 
 function uploadClosedReason(pdf: LearnerPdfAssignmentDetail): string | null {
   const now = Date.now();
+  const timeZone = pdf.time_zone ?? null;
   if (pdf.effective_open_at && Date.parse(pdf.effective_open_at) > now) {
-    return `Opens ${formatDateTimeInTimeZone(pdf.effective_open_at, null)}.`;
+    return `Opens ${formatDateTimeInTimeZone(pdf.effective_open_at, timeZone)}.`;
   }
   if (pdf.effective_due_at && Date.parse(pdf.effective_due_at) < now) {
-    return `The deadline passed ${formatDateTimeInTimeZone(pdf.effective_due_at, null)}.`;
+    return `The deadline passed ${formatDateTimeInTimeZone(pdf.effective_due_at, timeZone)}.`;
   }
   const sub = asSubmissionDetail(pdf.submission_detail);
   if (sub?.state === "excluded") {
@@ -68,7 +69,7 @@ export function LearnerPdfAssignmentPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!courseId || Number.isNaN(pid)) return;
+    if (!courseId || !Number.isInteger(pid)) return;
     try {
       setPdf(await getLearnerPdfAssignment(courseId, pid));
       setError(null);
@@ -83,7 +84,7 @@ export function LearnerPdfAssignmentPage() {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!file || !courseId || Number.isNaN(pid)) return;
+    if (!file || !courseId || !Number.isInteger(pid)) return;
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -109,6 +110,7 @@ export function LearnerPdfAssignmentPage() {
 
   const submission = asSubmissionDetail(pdf.submission_detail);
   const versions: SubmissionVersion[] = submission?.versions ?? [];
+  const timeZone = pdf.time_zone ?? null;
 
   return (
     <div className="space-y-6">
@@ -123,10 +125,10 @@ export function LearnerPdfAssignmentPage() {
         <p className="mt-1 text-sm text-slate-600">
           {pdf.points_possible} pts
           {pdf.effective_open_at
-            ? ` · opens ${formatDateTimeInTimeZone(pdf.effective_open_at, null)}`
+            ? ` · opens ${formatDateTimeInTimeZone(pdf.effective_open_at, timeZone)}`
             : ""}
           {pdf.effective_due_at
-            ? ` · due ${formatDateTimeInTimeZone(pdf.effective_due_at, null)}`
+            ? ` · due ${formatDateTimeInTimeZone(pdf.effective_due_at, timeZone)}`
             : ""}
         </p>
       </div>
@@ -141,6 +143,7 @@ export function LearnerPdfAssignmentPage() {
         courseId={courseId}
         pdfId={pid}
         enabled={pdf.group_submissions}
+        onChanged={() => void load()}
       />
 
       <section
@@ -211,7 +214,7 @@ export function LearnerPdfAssignmentPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium">
                     Attempt {v.attempt}
-                    {v.attempt === versions[0]?.attempt ? (
+                    {v.id === versions[0]?.id && submission?.state !== "excluded" ? (
                       <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-medium text-emerald-800">
                         latest — graded
                       </span>
@@ -219,7 +222,7 @@ export function LearnerPdfAssignmentPage() {
                   </span>
                   <span className="text-xs text-slate-500">
                     {v.submitted_at
-                      ? formatDateTimeInTimeZone(v.submitted_at, null)
+                      ? formatDateTimeInTimeZone(v.submitted_at, timeZone)
                       : "—"}
                     {v.page_count !== null ? ` · ${v.page_count} pages` : ""}
                   </span>

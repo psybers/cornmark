@@ -178,7 +178,7 @@ export function LearnerCodeProjectsPage() {
             kind: "pdf",
             title: p.name,
             dueAt: p.effective_due_at,
-            timeZone: null,
+            timeZone: p.time_zone ?? null,
             released: false,
             pdf: p,
           }),

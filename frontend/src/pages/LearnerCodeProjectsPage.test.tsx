@@ -76,6 +76,7 @@ const PDF_ASSIGNMENT = {
   effective_due_at: "2099-03-01T23:59:00Z",
   group_submissions: false,
   group_max_size: null,
+  time_zone: "America/Chicago",
   submission: {
     id: 41,
     state: "submitted",

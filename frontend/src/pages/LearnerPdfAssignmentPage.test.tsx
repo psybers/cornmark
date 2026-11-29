@@ -22,6 +22,7 @@ const DETAIL = {
   effective_due_at: "2099-03-01T23:59:00Z",
   group_submissions: true,
   group_max_size: 3,
+  time_zone: "America/Chicago",
   submission: {
     id: 41,
     state: "submitted",
@@ -67,10 +68,12 @@ function stubFetch({
   detail = DETAIL,
   group = GROUP_DOC,
   uploadStatus = 201,
+  groupStatus = 200,
 }: {
   detail?: unknown;
   group?: unknown;
   uploadStatus?: number;
+  groupStatus?: number;
 } = {}) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -93,12 +96,27 @@ function stubFetch({
     }
     if (url === "/api/v1/learner/courses/1/pdf-assignments/7/submission/") {
       if (method === "POST") {
-        return Promise.resolve(jsonResponse({ id: 41, state: "submitted" }, uploadStatus));
+        return Promise.resolve(
+          jsonResponse(
+            uploadStatus >= 400
+              ? {
+                  code: "validation_error",
+                  detail: "File is not a valid PDF.",
+                  request_id: "",
+                }
+              : { id: 41, state: "submitted" },
+            uploadStatus,
+          ),
+        );
       }
       return Promise.resolve(jsonResponse({ detail: "nf" }, 404));
     }
     if (url === "/api/v1/learner/courses/1/pdf-assignments/7/group/") {
-      return Promise.resolve(jsonResponse(group));
+      return Promise.resolve(
+        groupStatus >= 400
+          ? jsonResponse({ detail: "nf" }, groupStatus)
+          : jsonResponse(group),
+      );
     }
     if (url === "/api/v1/learner/courses/1/pdf-assignments/7/group/members/") {
       return Promise.resolve(jsonResponse(group));
@@ -214,5 +232,66 @@ describe("LearnerPdfAssignmentPage", () => {
     );
     const post = requests.find((r) => r.method === "POST" && r.url.includes("/group/"));
     expect(post?.body).toEqual({ enrollment_id: 53 });
+    // Membership changes re-resolve the submission subject group-first,
+    // so the page must refetch the assignment document.
+    await waitFor(() =>
+      expect(
+        requests.filter(
+          (r) =>
+            r.url === "/api/v1/learner/courses/1/pdf-assignments/7/" &&
+            r.method === "GET",
+        ).length,
+      ).toBeGreaterThanOrEqual(2),
+    );
+  });
+
+  it("keeps the selected file and shows the error when upload fails", async () => {
+    stubFetch({ uploadStatus: 400 });
+    renderPage();
+    await screen.findByRole("heading", { name: "Lab report" });
+    const input = screen.getByLabelText("Choose PDF file");
+    const file = new File(["not a pdf"], "bad.pdf", { type: "application/pdf" });
+    await userEvent.upload(input, file);
+    await userEvent.click(screen.getByRole("button", { name: "Upload PDF" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("not a valid PDF");
+    // The picked file stays selected so the student can retry.
+    expect(screen.getByText("bad.pdf")).toBeInTheDocument();
+  });
+
+  it("hides the group section when the learner group endpoint 404s", async () => {
+    const requests = stubFetch({ groupStatus: 404 });
+    renderPage();
+    await screen.findByRole("heading", { name: "Lab report" });
+    // Wait until the group fetch has actually resolved before asserting.
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/learner/courses/1/pdf-assignments/7/group/" &&
+            r.method === "GET",
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Your group" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("explains a passed deadline and drops the graded badge when excluded", async () => {
+    stubFetch({
+      detail: {
+        ...DETAIL,
+        can_upload: false,
+        effective_due_at: "2020-01-01T00:00:00Z",
+        submission_detail: {
+          ...(DETAIL.submission_detail as object),
+          state: "excluded",
+        },
+      },
+      group: { enabled: false, group_max_size: null, enrollment_id: 51, group: null, candidates: [] },
+    });
+    renderPage();
+    expect(await screen.findByText(/deadline passed/)).toBeInTheDocument();
+    expect(screen.queryByText("latest — graded")).not.toBeInTheDocument();
   });
 });

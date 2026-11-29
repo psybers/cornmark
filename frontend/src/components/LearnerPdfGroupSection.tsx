@@ -30,10 +30,15 @@ export function LearnerPdfGroupSection({
   courseId,
   pdfId,
   enabled,
+  onChanged,
 }: {
   courseId: string;
   pdfId: number;
   enabled: boolean;
+  /** Called after a successful membership mutation — the submission
+   * subject resolves group-first, so attempt history/availability
+   * must be refetched (same contract as the code-project section). */
+  onChanged?: () => void;
 }) {
   const [doc, setDoc] = useState<LearnerPdfGroupDocument | null>(null);
   const [candidateId, setCandidateId] = useState("");
@@ -69,6 +74,7 @@ export function LearnerPdfGroupSection({
     try {
       setDoc(await addLearnerPdfGroupMember(courseId, pdfId, enrollmentId));
       setCandidateId("");
+      onChanged?.();
     } catch (e) {
       setError(errorDetail(e, "Failed to add member."));
       void load();
@@ -83,6 +89,7 @@ export function LearnerPdfGroupSection({
     try {
       setDoc(await removeLearnerPdfGroupMember(courseId, pdfId, enrollmentId));
       setConfirmRemoveId(null);
+      onChanged?.();
     } catch (e) {
       setError(errorDetail(e, "Failed to remove member."));
       setConfirmRemoveId(null);
