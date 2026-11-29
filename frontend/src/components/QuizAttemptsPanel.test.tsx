@@ -157,6 +157,36 @@ describe("QuizAttemptsPanel", () => {
     expect(await screen.findByText("No attempts yet")).toBeInTheDocument();
   });
 
+  it("reviews nested questions in authored document order", async () => {
+    // Sibling-scoped positions repeat across groups; the review must
+    // follow the depth-first document order, not a position re-sort.
+    const nestedDoc = {
+      revision: 1,
+      questions: [
+        { id: 10, parent_id: null, position: 0, depth: 0, title: "Group A", body: "", kind: "group", question_type: null, selection_mode: null, points: null, expected: null, options: [], match_items: [] },
+        { id: 20, parent_id: 10, position: 0, depth: 1, title: "Child One", body: "", kind: "leaf", question_type: "short_answer", selection_mode: null, points: "1.00", expected: null, options: [], match_items: [] },
+        { id: 11, parent_id: null, position: 1, depth: 0, title: "Group B", body: "", kind: "group", question_type: null, selection_mode: null, points: null, expected: null, options: [], match_items: [] },
+        { id: 15, parent_id: 11, position: 0, depth: 1, title: "Child Two", body: "", kind: "leaf", question_type: "short_answer", selection_mode: null, points: "1.00", expected: null, options: [], match_items: [] },
+      ],
+    };
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url === "/api/v1/courses/1/quizzes/5/attempts/") {
+        return Promise.resolve(jsonResponse({ attempts: [ATTEMPT] }));
+      }
+      if (url === "/api/v1/courses/1/quizzes/5/questions/") {
+        return Promise.resolve(jsonResponse(nestedDoc));
+      }
+      return Promise.resolve(jsonResponse({ code: "nf" }, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPanel();
+
+    await userEvent.click(await screen.findByRole("button", { name: /Review responses/i }));
+    const one = await screen.findByText("Child One");
+    const two = screen.getByText("Child Two");
+    expect(one.compareDocumentPosition(two) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("shows unanswered questions as empty", async () => {
     stubFetch([
       {
