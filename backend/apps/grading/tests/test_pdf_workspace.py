@@ -494,3 +494,62 @@ def test_newest_attempt_is_active_without_acknowledgment(
         grading_services.create_result(version=v1, question=leaf, actor=instructor)
     result = grading_services.create_result(version=v2, question=leaf, actor=instructor)
     assert result.version_id == v2.pk
+
+
+def test_queue_progress_and_matrix_include_student_upload(
+    instructor: User,
+    course: Course,
+    pdf: PdfAssignment,
+    leaf: Question,
+    published: Question,
+    version: SubmissionVersion,
+) -> None:
+    """Queue, progress, and matrix treat ``student_upload`` versions
+    like exam versions (Phase 23 gate: workspace navigation parity)."""
+    queue = grading_services.grading_queue(assignment=pdf.assignment)
+    assert [e["version_id"] for e in queue["versions"]] == [version.pk]
+    assert queue["versions"][0]["graded_question_ids"] == []
+    # Not an exam version → no applicability restriction (ADR 0058).
+    assert queue["versions"][0]["applicable_question_ids"] is None
+
+    progress = grading_services.grading_progress(assignment=pdf.assignment)
+    assert progress["eligible_version_count"] == 1
+    assert progress["leaf_question_count"] == 1
+    assert progress["total_cells"] == 1
+    assert progress["ungraded_count"] == 1
+
+    matrix = grading_services.grading_matrix(assignment=pdf.assignment)
+    assert matrix["count"] == 1
+    row = matrix["results"][0]
+    assert row["gradable"] is True
+    assert row["cells"] == {str(leaf.pk): "ungraded"}
+
+
+def test_excluded_submission_counted_separately_for_pdf_assignment(
+    instructor: User,
+    course: Course,
+    pdf: PdfAssignment,
+    leaf: Question,
+    published: Question,
+    version: SubmissionVersion,
+) -> None:
+    """Submission-level exclusion is assignment-generic: an excluded
+    submission on a PDF assignment is counted separately and never
+    enters the gradable denominator (Phase 23 gate parity)."""
+    conn = LmsConnection.objects.create(
+        owner=instructor, provider="fake", base_url="fake://lms/excl"
+    )
+    student = Student.objects.create(
+        connection=conn, provider_user_id="s-excl", name="Excluded Student"
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    Submission.objects.create(
+        assignment=pdf.assignment,
+        enrollment=enrollment,
+        state=Submission.State.EXCLUDED,
+    )
+
+    progress = grading_services.grading_progress(assignment=pdf.assignment)
+    assert progress["eligible_version_count"] == 1
+    assert progress["submissions"]["excluded"] == 1
+    assert progress["submissions"]["eligible"] == 1
