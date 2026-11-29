@@ -72,7 +72,13 @@ def test_release_state_starts_unreleased(
 ) -> None:
     client.force_login(instructor)
     doc = client.get(_url(course, assignment)).json()
-    assert doc == {"released": False, "released_at": None, "released_by_email": None}
+    assert doc == {
+        "released": False,
+        "released_at": None,
+        "released_by_email": None,
+        # No exam signals on this fixture assignment → release unsupported.
+        "supported": False,
+    }
 
 
 @pytest.mark.django_db

@@ -32439,12 +32439,17 @@
                         "type": "string",
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "supported": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "released",
                     "released_at",
-                    "released_by_email"
+                    "released_by_email",
+                    "supported"
                 ]
             },
             "GradingGroup": {

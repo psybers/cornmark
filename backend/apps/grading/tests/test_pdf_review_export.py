@@ -152,7 +152,7 @@ def subjects(
     v_grp, _ = uploads.submit_pdf(
         pdf=pdf,
         enrollment=enroll_b,
-        data=lms_fixtures.EXAM_PDF_3PAGE + b"%grp",
+        data=lms_fixtures.EXAM_PDF_3PAGE,
         filename="g.pdf",
     )
     assert v_grp.submission_id == group_sub.pk
@@ -261,7 +261,12 @@ def test_review_csv_lists_both_subjects(pdf: PdfAssignment, subjects: dict[str, 
     csv_text = services.review_csv(assignment=pdf.assignment, dataset=dataset)
     lines = csv_text.strip().splitlines()
     assert len(lines) == 3  # header + individual + group
-    assert f"Group {subjects['group'].submission_group_id}" in csv_text
+    group_label = f"Group {subjects['group'].submission_group_id}"
+    assert group_label in csv_text
+    # The group row must not leak member identities (ADR 0073).
+    assert "Ben" not in csv_text and "Cora" not in csv_text
+    group_row = next(line for line in lines if group_label in line)
+    assert group_row.rstrip().endswith(",6.00")
     assert subjects["individual"].display_name in csv_text
 
 
@@ -357,3 +362,76 @@ def test_export_reconciliation_recovers_uncertain_group_write(
     services.reconcile_export(assignment=pdf.assignment, batch_id=batch.pk)
     group_item.refresh_from_db()
     assert group_item.status == ExportItem.Status.ACCEPTED
+
+
+def test_missing_group_work_is_never_zeroed_on_export(
+    members: None,
+    instructor: User,
+    course: Course,
+    pdf: PdfAssignment,
+    subjects: dict[str, Any],
+) -> None:
+    """A group that never uploaded produces no export items — its
+    members' Canvas rows are never silently zeroed (PLAN.md §3)."""
+    enroll_e = _enrollment(course, instructor, "Eli")
+    enroll_f = _enrollment(course, instructor, "Fay")
+    groups.staff_create_group(pdf=pdf, member_enrollment_ids=[enroll_e.pk, enroll_f.pk])
+
+    dataset = services.review_dataset(assignment=pdf.assignment)
+    # The empty group's submission counts as missing, never eligible.
+    assert dataset["counts"]["missing"] == 1
+    assert dataset["counts"]["eligible"] == 2
+    assert dataset["complete_count"] == 2
+
+    services.approve_review(assignment=pdf.assignment, actor=instructor)
+    batch = services.start_export(assignment=pdf.assignment, actor=instructor)
+    pids = {enroll_e.student.provider_user_id, enroll_f.student.provider_user_id}
+    assert not ExportItem.objects.filter(batch=batch, provider_user_id__in=pids).exists()
+
+
+def test_membership_change_invalidates_review_approval(
+    members: None,
+    instructor: User,
+    course: Course,
+    pdf: PdfAssignment,
+    subjects: dict[str, Any],
+) -> None:
+    """ADR 0073: a roster change after approval must invalidate it —
+    otherwise export fan-out would silently re-scope to the new roster."""
+    services.approve_review(assignment=pdf.assignment, actor=instructor)
+    pdf.assignment.refresh_from_db()
+    assert services.review_approval_state(assignment=pdf.assignment)["approval_current"]
+
+    group = pdf.submission_groups.get()
+    enroll_d = _enrollment(course, instructor, "Dee")
+    groups.staff_set_members(
+        pdf=pdf,
+        group=group,
+        member_enrollment_ids=[m.enrollment_id for m in group.members.all()] + [enroll_d.pk],
+    )
+
+    pdf.assignment.refresh_from_db()
+    state = services.review_approval_state(assignment=pdf.assignment)
+    assert state["approval"] is not None
+    assert state["approval_current"] is False
+    from config.exceptions import ConflictError
+
+    with pytest.raises(ConflictError, match="approval is missing or stale"):
+        services.start_export(assignment=pdf.assignment, actor=instructor)
+
+
+def test_grade_release_reports_unsupported_for_pdf_assignments(
+    client: Client,
+    members: None,
+    instructor: User,
+    course: Course,
+    pdf: PdfAssignment,
+) -> None:
+    """The review UI hides the release control when ``supported`` is false."""
+    client.force_login(instructor)
+    resp = client.get(
+        f"/api/v1/courses/{course.pk}/assignments/{pdf.assignment_id}/grading/release/"
+    )
+    assert resp.status_code == 200
+    assert resp.json()["supported"] is False
+    assert resp.json()["released"] is False
