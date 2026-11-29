@@ -66,6 +66,10 @@ async function bio101CourseId(page: Page): Promise<number> {
 
 test.describe("PDF assignment workflow", () => {
   test.skip(!LIVE, "requires CORNMARK_E2E_LIVE=1 and a seeded demo backend");
+  // Tests 2-3 depend on state created by test 1 (published assignment) and
+  // test 2 (group + uploads); serial mode skips dependents on failure
+  // instead of cascading.
+  test.describe.configure({ mode: "serial" });
 
   test("staff creates, configures, publishes the outline, and reviews submissions", async ({
     page,

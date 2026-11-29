@@ -58,8 +58,12 @@ def test_courses_assignments_and_roster(adapter: FakeLMSAdapter) -> None:
     }
 
     assignments = _all_pages(adapter.list_assignments, course_id=fixtures.COURSE_ID)
-    assert [a.provider_assignment_id for a in assignments] == [fixtures.ASSIGNMENT_ID]
-    assert assignments[0].points_possible == Decimal("100.0")
+    assert {a.provider_assignment_id for a in assignments} == {
+        fixtures.ASSIGNMENT_ID,
+        fixtures.PDF_ASSIGNMENT_ID,
+    }
+    exam = next(a for a in assignments if a.provider_assignment_id == fixtures.ASSIGNMENT_ID)
+    assert exam.points_possible == Decimal("100.0")
 
     roster = _all_pages(adapter.list_roster, course_id=fixtures.COURSE_ID)
     learner_ids = {u.provider_user_id for u in roster if u.role == "student"}
