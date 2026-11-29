@@ -1293,12 +1293,11 @@ describe("GradingPage", () => {
     renderApp("/courses/c1/assignments/7/grading/11?question=2");
     await screen.findByText(/Stu Dent/);
     await user.click(
-      screen.getByRole("button", { name: "Page selections" }),
+      await screen.findByRole("button", { name: "Page selections" }),
     );
-    const dialog = screen.getByRole("dialog", {
+    const dialog = await screen.findByRole("dialog", {
       name: "Question page selections",
     });
-    expect(dialog).toBeInTheDocument();
     // Question 1 currently [2,3]: swap p2 for p1 → saves [1,3].
     const picker = within(dialog).getByRole("group", {
       name: "Pages for Question 1",
