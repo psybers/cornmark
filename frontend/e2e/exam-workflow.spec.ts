@@ -10,7 +10,7 @@ import { expect, test, type Page } from "@playwright/test";
  *
  * Covers the PLAN.md Phase 3 gate UI flow: review crops and OCR
  * suggestions, override an incorrect match, manually resolve unmatched
- * packets (confirm + exclude), collision rejection, and verification
+ * packets (confirm + unconfirm), collision rejection, and verification
  * completion.
  *
  * The second test uploads a scan batch whose split runs through the real
@@ -197,7 +197,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
       packet3.locator("p", { hasText: "Matched to:" }),
     ).toContainText("Drew Missing");
 
-    // --- Packet 4 (batch B): pending OCR, collision, then exclude ---
+    // --- Packet 4 (batch B): pending OCR, collision, then unconfirmed ---
     const packet4 = cards.nth(3);
     // Confirming the same student twice is rejected (unique confirmed
     // packet per enrollment).
@@ -352,7 +352,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
       .filter({ has: page.getByRole("heading", { name: /Packet \d/ }) });
     await expect(cards).toHaveCount(2);
 
-    // Confirm packet 1 to the only course-2 enrollee, exclude packet 2.
+    // Confirm packet 1 to the only course-2 enrollee; packet 2 stays unconfirmed.
     const packet1 = cards.nth(0);
     await packet1.getByLabel("Search roster").fill("Blake");
     await packet1.getByRole("button", { name: "Search", exact: true }).click();
