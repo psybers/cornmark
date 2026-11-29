@@ -46,6 +46,7 @@ from apps.lms.crypto import LMSCredentialError, decrypt_token
 from apps.lms.models import Assignment, Enrollment, Submission, SubmissionFile, SubmissionVersion
 from apps.pdfassignments.models import PdfAssignment
 from apps.projects.models import CodeProject, ProjectSyncPrompt
+from apps.quizzes.models import Quiz
 from apps.storage import UnsafeObjectKeyError, default_store
 from config.exceptions import ConflictError
 
@@ -259,6 +260,7 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
     has_grades = serializers.BooleanField(read_only=True)
     has_code_project = serializers.BooleanField(read_only=True)
     has_pdf_assignment = serializers.BooleanField(read_only=True)
+    has_quiz = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Assignment
@@ -277,6 +279,7 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
             "has_grades",
             "has_code_project",
             "has_pdf_assignment",
+            "has_quiz",
         ]
         read_only_fields: ClassVar[list[str]] = fields
 
@@ -360,6 +363,7 @@ def _assignment_exam_annotations() -> dict[str, Any]:
         ),
         "has_code_project": Exists(CodeProject.objects.filter(assignment=OuterRef("pk"))),
         "has_pdf_assignment": Exists(PdfAssignment.objects.filter(assignment=OuterRef("pk"))),
+        "has_quiz": Exists(Quiz.objects.filter(assignment=OuterRef("pk"))),
     }
 
 
@@ -931,7 +935,12 @@ class LearnerExamListView(APIView):
         assignments = list(
             Assignment.objects.filter(course=course)
             .annotate(**_assignment_exam_annotations())
-            .filter(exam_mapped & ~Q(has_code_project=True) & ~Q(has_pdf_assignment=True))
+            .filter(
+                exam_mapped
+                & ~Q(has_code_project=True)
+                & ~Q(has_pdf_assignment=True)
+                & ~Q(has_quiz=True)
+            )
             .order_by("due_at", "name", "id")
         )
         released_ids: set[int] = set()
@@ -975,7 +984,12 @@ def _learner_exam_context(
     assignment = (
         Assignment.objects.filter(course=course, pk=assignment_id)
         .annotate(**_assignment_exam_annotations())
-        .filter(exam_mapped & ~Q(has_code_project=True) & ~Q(has_pdf_assignment=True))
+        .filter(
+            exam_mapped
+            & ~Q(has_code_project=True)
+            & ~Q(has_pdf_assignment=True)
+            & ~Q(has_quiz=True)
+        )
         .first()
     )
     if assignment is None:

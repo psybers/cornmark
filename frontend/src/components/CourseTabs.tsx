@@ -6,6 +6,7 @@ export type CourseTab =
   | "overview"
   | "exams"
   | "assignments"
+  | "quizzes"
   | "code-projects"
   | "extensions"
   | "roster"
@@ -18,6 +19,11 @@ const TABS: { key: CourseTab; label: string; path: (courseId: string) => string 
     key: "assignments",
     label: "Assignments",
     path: (id) => `/courses/${id}/pdf-assignments`,
+  },
+  {
+    key: "quizzes",
+    label: "Quizzes",
+    path: (id) => `/courses/${id}/quizzes`,
   },
   {
     key: "code-projects",
