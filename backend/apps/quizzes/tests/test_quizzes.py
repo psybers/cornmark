@@ -142,6 +142,61 @@ def test_create_rejects_long_description(course: Course, assignment: Assignment)
         services.create_quiz(course=course, assignment=assignment, description="x" * 20001)
 
 
+def test_outline_mutations_rejected_on_quiz_assignment(
+    course: Course, assignment: Assignment, quiz: Quiz
+) -> None:
+    """Quiz questions live in the quizzes app; the exam outline is off-limits."""
+    from apps.assignments import services as outline_services
+
+    with pytest.raises(ConflictError):
+        outline_services.create_question(assignment=assignment, title="Q1", points=Decimal("5"))
+    with pytest.raises(ConflictError):
+        outline_services.publish_outline(
+            assignment=assignment,
+            actor=User.objects.create_user(email="actor@example.com", password="pw"),
+        )
+
+
+def test_submission_import_skips_quiz_assignments(
+    course: Course, assignment: Assignment, quiz: Quiz
+) -> None:
+    """Canvas submission import must not create items for quiz assignments."""
+    from apps.lms.sync import _submission_import_item_keys
+
+    canvas_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-canvas",
+        name="Canvas work",
+        points_possible=Decimal("10"),
+    )
+    keys = _submission_import_item_keys(course, None)
+    assert f"assignment:{canvas_assignment.pk}" in keys
+    assert all(str(assignment.pk) not in key for key in keys)
+
+
+def test_patch_clears_schedule_overrides(
+    course: Course, members: None, instructor: User, quiz: Quiz
+) -> None:
+    client = _client(instructor)
+    open_at = timezone.now() + timedelta(days=1)
+    response = client.patch(
+        _detail(course, quiz),
+        {"open_at": open_at.isoformat(), "expected_revision": 0},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    # Explicit null clears the override back to Canvas inheritance.
+    response = client.patch(
+        _detail(course, quiz),
+        {"open_at": None, "expected_revision": 1},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    quiz.refresh_from_db()
+    assert quiz.open_at is None
+    assert quiz.revision == 2
+
+
 def test_effective_window_override_and_inherit(course: Course, assignment: Assignment) -> None:
     open_at = timezone.now() + timedelta(days=1)
     due_at = open_at + timedelta(days=7)
@@ -296,9 +351,20 @@ def test_outsider_gets_404_on_detail(course: Course, outsider: User, quiz: Quiz)
     )
 
 
-def test_learner_without_membership_gets_404(course: Course, quiz: Quiz) -> None:
+def test_learner_with_approved_link_gets_404(db: None, course: Course, quiz: Quiz) -> None:
     # Approved learners hold no CourseMember row (ADR 0038/0045); staff
-    # quiz endpoints must not leak to them.
+    # quiz endpoints must not leak to them even with course access.
+    from apps.accounts.testutils import approved_learner_link
+    from apps.lms.models import Enrollment, LmsConnection, Student
+
+    connection = LmsConnection.objects.create(
+        owner=User.objects.create_user(email="owner2@example.com", password="pw"),
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://z.fake.invalid",
+    )
+    student = Student.objects.create(connection=connection, provider_user_id="s1", name="S1")
+    enrollment = Enrollment.objects.create(course=course, student=student)
     learner = User.objects.create_user(email="learner@example.com", password="pw")
+    approved_learner_link(user=learner, enrollment=enrollment)
     assert _client(learner).get(_url(course)).status_code == 404
     assert _client(learner).get(_detail(course, quiz)).status_code == 404

@@ -6102,7 +6102,12 @@ export interface components {
             /** Format: date-time */
             readonly effective_due_at: string | null;
             readonly description: string;
-            readonly state: string;
+            /**
+             * @description * `draft` - Draft
+             *     * `published` - Published
+             * @enum {string}
+             */
+            readonly state: "draft" | "published";
             readonly revision: number;
             readonly can_delete: boolean;
         };
@@ -6129,7 +6134,12 @@ export interface components {
             readonly effective_open_at: string | null;
             /** Format: date-time */
             readonly effective_due_at: string | null;
-            readonly state: string;
+            /**
+             * @description * `draft` - Draft
+             *     * `published` - Published
+             * @enum {string}
+             */
+            readonly state: "draft" | "published";
             readonly revision: number;
         };
         /** @description Uniform acceptance body — identical for new and duplicate emails. */

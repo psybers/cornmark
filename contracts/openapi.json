@@ -37736,7 +37736,13 @@
                         "readOnly": true
                     },
                     "state": {
+                        "enum": [
+                            "draft",
+                            "published"
+                        ],
                         "type": "string",
+                        "description": "* `draft` - Draft\n* `published` - Published",
+                        "x-spec-enum-id": "68a4bf21925d9818",
                         "readOnly": true
                     },
                     "revision": {
@@ -37839,7 +37845,13 @@
                         "nullable": true
                     },
                     "state": {
+                        "enum": [
+                            "draft",
+                            "published"
+                        ],
                         "type": "string",
+                        "description": "* `draft` - Draft\n* `published` - Published",
+                        "x-spec-enum-id": "68a4bf21925d9818",
                         "readOnly": true
                     },
                     "revision": {

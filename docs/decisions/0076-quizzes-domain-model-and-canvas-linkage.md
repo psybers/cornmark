@@ -21,7 +21,7 @@ CornMark needed a course workflow where instructors author online quizzes of typ
 
 ## Decision
 
-- `Quiz` is a OneToOne profile on `lms.Assignment` within a course, carrying `open_at`/`due_at` overrides (null = inherit Canvas `unlock_at`/`due_at`), a Markdown `description`, a `state` (draft/published), and `revision`/`results_revision` counters. An `lms.Assignment` used by an exam, code project, PDF assignment, or quiz cannot carry a second profile; all four creation paths check the others.
+- `Quiz` is a OneToOne profile on `lms.Assignment` within a course, carrying `open_at`/`due_at` overrides (null = inherit Canvas `unlock_at`/`due_at`), a Markdown `description`, a `state` (draft/published), and `revision`/`results_revision` counters. An `lms.Assignment` used by an exam, code project, PDF assignment, or quiz cannot carry a second profile; every profile-claiming path (exam template creation and copy, code-project creation, PDF-assignment creation, quiz creation) checks the others.
 - Quizzes never read or write Canvas quiz/question content; course metadata sync refreshes the assignment row and quiz display fields use the effective synced/override values.
 - `QuizSyncPrompt` (Phase 25-02) mirrors ADR 0075: one pending prompt per `(quiz, field)` for `open_at`/`due_at`/`points_possible` changes on quiz-linked assignments; accept clears the schedule override ("match Canvas"), dismiss records the decision, and a later provider change re-opens the prompt only when the value differs from the last surfaced/decided snapshot.
 - Question trees, attempts, responses, grading, release, images, and export are separate later-phase concerns (ADRs in Phases 26–28); this ADR fixes only the profile/linkage/sync boundary.
@@ -32,7 +32,7 @@ The profile pattern is the repository's established answer to "CornMark feature 
 
 ## Consequences and tradeoffs
 
-- Cross-feature guards now span five profile kinds; each new profile must update the others' `_assignment_in_use`/existence checks (done for exam template creation/copy, code-project creation, PDF-assignment creation, and quiz creation in P25-01).
+- Cross-feature guards now span four profile models (`ExamTemplate`, `CodeProject`, `PdfAssignment`, `Quiz`) plus outline/submission signals; each profile-claiming path must update the others' `_assignment_in_use`/existence checks. Quiz creation enforces the full matrix in P25-01; the exam/code/PDF paths gained quiz checks, while pre-existing asymmetries among the older profiles (e.g. project/template creation not rejecting every signal) are unchanged legacy behavior tracked for a future cleanup.
 - Schedule overrides mean a quiz can diverge from Canvas dates; sync prompts only matter while an override is set — an unset override already tracks Canvas, so no prompt is needed. Documented here so Phase 25-02 does not re-derive it.
 - `Quiz.state`/`published` semantics are placeholders until Phase 26 publish validation (leaf-point total must equal `points_possible`); nothing can publish an empty quiz.
 - Learner surfaces are deferred to Phase 27; until then quiz endpoints are staff-only (course membership required).
