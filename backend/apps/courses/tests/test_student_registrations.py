@@ -223,6 +223,24 @@ def test_invite_info_returns_course_name_and_mode(csrf_client: Client, course: C
     assert body["approval_mode"] == "auto"
 
 
+@pytest.mark.django_db
+def test_join_rejects_email_outside_allowed_domain(csrf_client: Client, course: Course) -> None:
+    """The anonymous join path shares the registration domain rule."""
+    _invite, token = _make_invite(course)
+    with override_settings(REGISTRATION_ALLOWED_EMAIL_DOMAIN="example.edu"):
+        response = _send(
+            csrf_client,
+            "POST",
+            _join_url(token),
+            {"email": "student@other.edu", "name": "A", "password": PASSWORD},
+        )
+        assert response.status_code == 400
+        assert _json(response)["code"] == "validation_error"
+        assert "email" in _json(response)["field_errors"]
+        assert not StudentRegistration.objects.filter(email="student@other.edu").exists()
+        assert not CourseJoinRequest.objects.exists()
+
+
 # --- instructor queue --------------------------------------------------------
 
 

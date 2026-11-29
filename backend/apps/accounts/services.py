@@ -9,6 +9,7 @@ only approved join requests can be revoked, and every transition is
 serialized on the relevant row and audited.
 """
 
+from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import IntegrityError, transaction
 from django.db.models import Q
@@ -74,6 +75,11 @@ def submit_registration(
     else's registration.
     """
     normalized = normalize_email_address(email)
+    allowed_domain = settings.REGISTRATION_ALLOWED_EMAIL_DOMAIN.strip().lower()
+    if allowed_domain and normalized.rsplit("@", 1)[-1].lower() != allowed_domain:
+        raise exceptions.ValidationError(
+            {"email": f"Only @{allowed_domain} email addresses may register."}
+        )
     existing = _open_registration(normalized)
     if existing is not None:
         if existing_password is not None and not check_password(
