@@ -12,7 +12,7 @@ Two scopes share this module:
   and create/replace/delete memberships — the correction path for
   mis-formed or abandoned groups.
 
-Membership mutations bump ``PdfAssignment.revision`` (group-aware
+Membership mutations bump ``PdfAssignment.results_revision`` (group-aware
 submission/review fan-out depends on current members) and serialize on
 the ``PdfAssignment`` row lock shared with submission intake.
 """

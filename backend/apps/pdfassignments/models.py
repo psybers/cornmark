@@ -26,10 +26,13 @@ class PdfAssignment(models.Model):
     way to express "no window" when Canvas supplies one — clearing an
     override returns to the provider value.
 
-    ``revision`` is a monotonic counter bumped by every mutation;
-    API mutations may supply ``expected_revision`` for
+    ``revision`` is a monotonic counter bumped by every config
+    mutation; API mutations may supply ``expected_revision`` for
     compare-and-swap conflict detection (same pattern as
-    ``CodeProject.revision``).
+    ``CodeProject.revision``). ``results_revision`` is a separate
+    counter bumped by membership and grading-relevant changes so
+    review/export currency checks are not invalidated by routine
+    config edits (same split as ``CodeProject.results_revision``).
     """
 
     course = models.ForeignKey(
@@ -83,6 +86,7 @@ class PdfAssignment(models.Model):
         help_text=("Markdown description shown to approved learners on the assignment page."),
     )
     revision = models.PositiveIntegerField(default=0)
+    results_revision = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
