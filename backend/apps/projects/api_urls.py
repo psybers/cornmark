@@ -8,6 +8,7 @@ from apps.projects.api import (
     CriterionDetailView,
     CriterionReorderView,
     ProjectDetailView,
+    ProjectDuplicateView,
     ProjectListCreateView,
     ProjectPublishView,
     ProjectVersionDetailView,
@@ -86,6 +87,11 @@ urlpatterns = [
         "courses/<str:course_id>/code-projects/",
         ProjectListCreateView.as_view(),
         name="code-project-list",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/duplicate/",
+        ProjectDuplicateView.as_view(),
+        name="code-project-duplicate",
     ),
     path(
         "courses/<str:course_id>/code-languages/",

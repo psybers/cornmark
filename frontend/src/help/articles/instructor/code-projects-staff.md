@@ -11,6 +11,8 @@ Instructors and TAs create code projects linked to an existing Canvas assignment
 
 Publishing creates an immutable project-version snapshot and automatically regrades retained attempts; manual scores carry forward for unchanged criteria. Unpublishing keeps version history, and deletion is only available while the project has no retained submission history.
 
+The **Duplicate** button copies any existing project's settings — schedule, limits, packages, description, group rules, language, tests, and manual criteria — into a new draft project on a Canvas assignment you choose, in any course you belong to. Submissions, grades, and version history are never copied; points may need rebalancing before the copy can publish.
+
 ![Code projects list](images/code-projects.png)
 
 ## Tests and criteria

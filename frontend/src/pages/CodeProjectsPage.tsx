@@ -13,6 +13,7 @@ import {
   type CodeProjectListItem,
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
+import { DuplicateProjectDialog } from "../components/DuplicateProjectDialog";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { getLanguageUi } from "../lib/languages";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
@@ -77,6 +78,7 @@ export function CodeProjectsPage() {
   const [languages, setLanguages] = useState<CodeLanguage[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [showDuplicate, setShowDuplicate] = useState(false);
 
   const load = useCallback(async () => {
     if (!courseId) return;
@@ -121,14 +123,23 @@ export function CodeProjectsPage() {
           Code projects linked to existing Canvas assignments. Instructors and TAs can
           configure tests, criteria, and publishing.
         </p>
-        {isStaff && !showCreate ? (
-          <button
-            type="button"
-            onClick={() => setShowCreate(true)}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-          >
-            New project
-          </button>
+        {isStaff && !showCreate && !showDuplicate ? (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCreate(true)}
+              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+            >
+              New project
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowDuplicate(true)}
+              className="rounded border border-sky-700 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50"
+            >
+              Duplicate
+            </button>
+          </div>
         ) : null}
       </div>
 
@@ -149,6 +160,17 @@ export function CodeProjectsPage() {
           onCreated={(project) => {
             setShowCreate(false);
             void navigate(`/courses/${courseId}/code-projects/${project.id}`);
+          }}
+        />
+      ) : null}
+
+      {showDuplicate && courseId ? (
+        <DuplicateProjectDialog
+          currentCourseId={courseId}
+          onCancel={() => setShowDuplicate(false)}
+          onDuplicated={(project, targetCourseId) => {
+            setShowDuplicate(false);
+            void navigate(`/courses/${targetCourseId}/code-projects/${project.id}`);
           }}
         />
       ) : null}

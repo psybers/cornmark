@@ -233,6 +233,18 @@ class ProjectUpdateSerializer(_ProjectFieldsMixin):
     pass
 
 
+class ProjectDuplicateSerializer(serializers.Serializer[dict[str, Any]]):
+    """Duplicate an existing project's settings into this course.
+
+    ``source_project_id`` may belong to any course the requester is a
+    member of (including this one); ``assignment_id`` must be an
+    existing, unlinked assignment in the *target* course.
+    """
+
+    source_project_id = serializers.IntegerField(min_value=1)
+    assignment_id = serializers.IntegerField(min_value=1)
+
+
 class RevisionOnlySerializer(serializers.Serializer[dict[str, Any]]):
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
@@ -442,6 +454,35 @@ class ProjectListCreateView(APIView):
             group_submissions=bool(data.get("group_submissions") or False),
             group_max_size=data.get("group_max_size"),
         )
+        project = services.project_for(course, project.id)
+        return Response(project_document(project), status=status.HTTP_201_CREATED)
+
+
+class ProjectDuplicateView(APIView):
+    """POST clones another project's settings/tests into this course.
+
+    The requester must be a member of both the target course (the URL)
+    and the source project's course; non-membership on either side is a
+    404 like every other project endpoint. Only draft configuration is
+    copied — never versions, attempts, scores, or history.
+    """
+
+    serializer_class = CodeProjectSerializer
+
+    @extend_schema(request=ProjectDuplicateSerializer, responses={201: CodeProjectSerializer})
+    def post(self, request: Request, course_id: str) -> Response:
+        course, _membership = _course_and_member(request, course_id)
+        serializer = ProjectDuplicateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        source = get_object_or_404(
+            CodeProject.objects.select_related("course"),
+            pk=data["source_project_id"],
+        )
+        if course_services.membership_for(cast(User, request.user), source.course) is None:
+            raise Http404
+        assignment = get_object_or_404(Assignment, pk=data["assignment_id"], course=course)
+        project = services.duplicate_project(source=source, course=course, assignment=assignment)
         project = services.project_for(course, project.id)
         return Response(project_document(project), status=status.HTTP_201_CREATED)
 

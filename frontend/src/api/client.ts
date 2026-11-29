@@ -1852,6 +1852,20 @@ export function createCodeProject(
   });
 }
 
+export type ProjectDuplicateBody = components["schemas"]["ProjectDuplicate"];
+
+/** Clone another project's settings/tests into a new draft project on
+ * `courseId` (the target course). */
+export function duplicateCodeProject(
+  courseId: string,
+  body: ProjectDuplicateBody,
+): Promise<CodeProject> {
+  return apiFetch<CodeProject>(`${projectsBase(courseId)}/duplicate/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 export function updateCodeProject(
   courseId: string,
   projectId: number,

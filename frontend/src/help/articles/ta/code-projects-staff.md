@@ -7,7 +7,7 @@ order: 20
 
 ## Projects and tests
 
-Staff — instructors and TAs — can create and edit code projects (language, schedule, attempt settings, group submissions), author tests and manual criteria, and publish or unpublish versions. Publishing creates an immutable snapshot and automatically regrades retained attempts; manual scores carry forward for unchanged criteria. Open a project's **Submissions & review** page to see attempts, per-test automated results, and manual criteria.
+Staff — instructors and TAs — can create and edit code projects (language, schedule, attempt settings, group submissions), author tests and manual criteria, and publish or unpublish versions. The **Duplicate** button clones any project's settings and tests into a new draft on a chosen assignment in any course you belong to — submissions and history are never copied. Publishing creates an immutable snapshot and automatically regrades retained attempts; manual scores carry forward for unchanged criteria. Open a project's **Submissions & review** page to see attempts, per-test automated results, and manual criteria.
 
 Two areas stay instructor-only: the course **Extensions** tab (extra attempts / later due dates — viewable but not editable by TAs), and review approval, Canvas export, and grade re-export.
 
