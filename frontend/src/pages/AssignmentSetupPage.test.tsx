@@ -1,0 +1,134 @@
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import App from "../App";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const COURSE = {
+  id: "c1",
+  name: "Bio 101",
+  role: "instructor",
+  has_lms: true,
+  lms_connection: null,
+  last_sync_at: null,
+  last_sync_error: "",
+  sync_stale: false,
+};
+
+const ASSIGNMENT = {
+  id: "13",
+  name: "Quiz 1",
+  points_possible: "10.00",
+  published: true,
+  external_assignment_id: "ext-13",
+  unlock_at: null,
+  due_at: null,
+  has_template: false,
+  has_batches: false,
+  has_confirmed_matches: false,
+  has_outline: false,
+  has_grades: false,
+  has_code_project: false,
+  has_pdf_assignment: false,
+};
+
+function stubApi(overrides: Record<string, unknown> = {}) {
+  const routes: Record<string, unknown> = {
+    "/api/v1/auth/me/": {
+      id: 1,
+      email: "instructor@example.edu",
+      first_name: "Ada",
+      last_name: "Instructor",
+    },
+    "/api/v1/courses/": { count: 1, next: null, previous: null, results: [COURSE] },
+    "/api/v1/courses/c1/": { ...COURSE },
+    "/api/v1/courses/c1/assignments/": {
+      count: 1,
+      next: null,
+      previous: null,
+      results: [ASSIGNMENT],
+    },
+    ...overrides,
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      const key = Object.keys(routes)
+        .sort((a, b) => b.length - a.length)
+        .find((k) => url === k || url.startsWith(`${k}?`) || url.startsWith(`${k}/`));
+      const body = key
+        ? routes[key]
+        : { detail: "not found", code: "not_found", request_id: "t" };
+      return Promise.resolve(jsonResponse(body));
+    }),
+  );
+}
+
+function renderApp(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("AssignmentSetupPage", () => {
+  it("offers exam, PDF assignment, and code project setup for the assignment", async () => {
+    stubApi();
+    renderApp("/courses/c1/assignments/13/setup");
+
+    expect(
+      await screen.findByRole("heading", { name: /Set up Quiz 1/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Set up exam" })).toHaveAttribute(
+      "href",
+      "/courses/c1/assignments/13/exam-template",
+    );
+    expect(
+      screen.getByRole("link", { name: "Set up assignment" }),
+    ).toHaveAttribute(
+      "href",
+      "/courses/c1/pdf-assignments?new=1&assignment=13",
+    );
+    expect(screen.getByRole("link", { name: "Set up project" })).toHaveAttribute(
+      "href",
+      "/courses/c1/code-projects?new=1&assignment=13",
+    );
+  });
+
+  it("disables the exam option for non-instructors", async () => {
+    stubApi({ "/api/v1/courses/c1/": { ...COURSE, role: "ta" } });
+    renderApp("/courses/c1/assignments/13/setup");
+
+    expect(await screen.findByText("Exam setup is instructor-only.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set up exam" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Set up assignment" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Set up project" })).toBeInTheDocument();
+  });
+
+  it("shows an empty state when the assignment is not synced", async () => {
+    stubApi({
+      "/api/v1/courses/c1/assignments/": {
+        count: 0,
+        next: null,
+        previous: null,
+        results: [],
+      },
+    });
+    renderApp("/courses/c1/assignments/99/setup");
+
+    expect(await screen.findByText("Assignment not found")).toBeInTheDocument();
+  });
+});

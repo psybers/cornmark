@@ -3097,3 +3097,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `test_registration_api.py` message assertions added to the single- and multi-domain rejection tests.
 - **Verification** — `pytest apps/accounts/tests/test_registration_api.py apps/courses/tests/test_student_registrations.py` → 45 passed (with `CORNMARK_REGISTRATION_ALLOWED_EMAIL_DOMAINS` set in `.env`, confirming isolation); `ruff check`/`ruff format --check`/`mypy` clean.
 - **Next task** — land per worktree workflow, pull `main`, `docker compose up -d --build` (backend image changed).
+
+### Assignment-type picker for unmapped Canvas assignments (branch `assignment-setup-page`)
+
+- **Scope** — user request: the course overview "Set up" action for unmapped LMS assignments went straight to the Exams tab; it should instead offer a choice between exam, PDF assignment, and code project with a short explanation of each.
+- **Frontend** — new `AssignmentSetupPage` at `/courses/:courseId/assignments/:assignmentId/setup`: loads the course and synced assignment, shows name/points, and renders three option cards — Exam (blank template → scan split → match → rubric matrix → export; instructor-only), PDF assignment (single PDF upload per attempt, optional groups), and Code project (language sandbox, automated tests + manual criteria, attempt limits). Exam links directly to the assignment's `exam-template` step; PDF/code links go to their list pages with `?new=1&assignment=<id>`, which now auto-open the create form with that Canvas assignment preselected (dates prefilled in the course timezone, same as a manual pick). Already-mapped assignments show a notice; unknown ids show an empty state.
+- **Tests** — `AssignmentSetupPage.test.tsx` (3): option links/permissions for instructor vs TA, missing assignment. `CoursesPage.test.tsx` overview "Set up" href updated. `PdfAssignmentsPage.test.tsx`/`CodeProjectsPage.test.tsx` each gained a query-param preselection spec.
+- **Verification** — `pnpm typecheck`/`pnpm lint` clean; `pnpm vitest run` on the four touched specs → 44 passed.
+- **Next task** — land per worktree workflow, then `docker compose up -d --build` on `main` (frontend assets changed).
