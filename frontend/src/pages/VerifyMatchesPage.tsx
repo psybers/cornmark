@@ -641,6 +641,7 @@ function PacketCard({
 }) {
   const [crops, setCrops] = useState<IdentityCrop[] | null>(null);
   const [showPages, setShowPages] = useState(false);
+  const [showOcr, setShowOcr] = useState(false);
   const [ocrDetail, setOcrDetail] = useState<PacketMatchSuggestion | null>(null);
   const [ocrDetailLoading, setOcrDetailLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -760,7 +761,25 @@ function PacketCard({
         </p>
       ) : null}
 
-      {packet.suggestion?.status ? (
+      {packet.suggestion?.status && !showOcr ? (
+        <button
+          type="button"
+          onClick={() => setShowOcr(true)}
+          aria-expanded={false}
+          className="mt-2 text-sm text-violet-700 hover:underline"
+        >
+          OCR suggestion: {packet.suggestion.status}
+          {packet.suggestion.basis
+            ? ` (${packet.suggestion.basis}-based)`
+            : ""}
+          {packet.suggested_student_name
+            ? ` → ${packet.suggested_student_name}`
+            : ""}{" "}
+          — show
+        </button>
+      ) : null}
+
+      {packet.suggestion?.status && showOcr ? (
         <div className="mt-2 rounded border border-violet-200 bg-violet-50 p-2 text-sm">
           <p>
             <span className="font-medium">OCR suggestion:</span>{" "}
@@ -796,6 +815,15 @@ function PacketCard({
             </p>
           ) : null}
           <p className="mt-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setShowOcr(false)}
+              aria-expanded={true}
+              className="text-violet-700 hover:underline"
+            >
+              Hide suggestion
+            </button>
+            {" · "}
             <button
               type="button"
               onClick={() => void toggleOcrDetail()}
