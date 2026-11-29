@@ -262,6 +262,74 @@ describe("LearnerCodeProjectsPage", () => {
     ).toHaveAttribute("href", "/learner/courses/1/quizzes/31");
   });
 
+  it("lists not-yet-open items without an open action", async () => {
+    const future = "2099-01-01T00:00:00Z";
+    stubFetch({
+      projects: [{ ...PROJECT, open_at: future }],
+      pdfs: [{ ...PDF_ASSIGNMENT, effective_open_at: future }],
+      quizzes: {
+        quizzes: [
+          {
+            id: 31,
+            title: "Cell biology quiz",
+            description: "",
+            state: "published",
+            points_possible: "15.00",
+            opens_at: future,
+            due_at: "2099-06-01T23:59:00Z",
+            attempt_state: "not_started",
+          },
+        ],
+      },
+    });
+    renderPage();
+    for (const title of ["Build a parser", "Lab report", "Cell biology quiz"]) {
+      const card = (await screen.findByRole("heading", { name: title })).closest(
+        "li",
+      ) as HTMLElement;
+      expect(
+        within(card).queryByRole("link", { name: /^Open / }),
+      ).not.toBeInTheDocument();
+      expect(within(card).getByText(/Opens /)).toBeInTheDocument();
+    }
+  });
+
+  it("labels past open dates as currently open and keeps the action", async () => {
+    const past = "2020-01-01T00:00:00Z";
+    stubFetch({
+      projects: [{ ...PROJECT, open_at: past }],
+      pdfs: [{ ...PDF_ASSIGNMENT, effective_open_at: past }],
+      quizzes: {
+        quizzes: [
+          {
+            id: 31,
+            title: "Cell biology quiz",
+            description: "",
+            state: "published",
+            points_possible: "15.00",
+            opens_at: past,
+            due_at: "2099-06-01T23:59:00Z",
+            attempt_state: "in_progress",
+          },
+        ],
+      },
+    });
+    renderPage();
+    for (const [title, action] of [
+      ["Build a parser", "Open project"],
+      ["Lab report", "Open assignment"],
+      ["Cell biology quiz", "Open quiz"],
+    ] as const) {
+      const card = (await screen.findByRole("heading", { name: title })).closest(
+        "li",
+      ) as HTMLElement;
+      expect(within(card).getByText(/Currently open/)).toBeInTheDocument();
+      expect(
+        within(card).getByRole("link", { name: action }),
+      ).toBeInTheDocument();
+    }
+  });
+
   it("shows the empty state when there is no coursework", async () => {
     stubFetch({ projects: [], exams: [] });
     renderPage();

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 
 import {
@@ -27,6 +28,7 @@ type CourseworkItem = {
   kind: "project" | "exam" | "pdf" | "quiz";
   title: string;
   dueAt: string | null;
+  opensAt: string | null;
   timeZone: string | null;
   released: boolean;
   project?: LearnerProject;
@@ -53,7 +55,13 @@ function byDueDesc(a: CourseworkItem, b: CourseworkItem): number {
   );
 }
 
-function itemDetails(item: CourseworkItem): string[] {
+function openLabel(opensAt: string, timeZone: string | null, now: number) {
+  return Date.parse(opensAt) > now
+    ? `Opens ${formatDateTimeInTimeZone(opensAt, timeZone)}`
+    : "Currently open";
+}
+
+function itemDetails(item: CourseworkItem, now: number): string[] {
   const parts: string[] = [];
   if (item.dueAt) {
     parts.push(`Due ${formatDateTimeInTimeZone(item.dueAt, item.timeZone)}`);
@@ -63,7 +71,7 @@ function itemDetails(item: CourseworkItem): string[] {
   if (item.project) {
     const p = item.project;
     if (p.open_at) {
-      parts.unshift(`Opens ${formatDateTimeInTimeZone(p.open_at, item.timeZone)}`);
+      parts.unshift(openLabel(p.open_at, item.timeZone, now));
     }
     parts.push(
       p.attempt_limit === null
@@ -81,7 +89,7 @@ function itemDetails(item: CourseworkItem): string[] {
     parts.push(`${p.points_possible} pts`);
     if (p.effective_open_at) {
       parts.unshift(
-        `Opens ${formatDateTimeInTimeZone(p.effective_open_at, item.timeZone)}`,
+        openLabel(p.effective_open_at, item.timeZone, now),
       );
     }
     const attemptCount =
@@ -96,9 +104,7 @@ function itemDetails(item: CourseworkItem): string[] {
     const q = item.quiz;
     parts.push(`${q.points_possible} pts`);
     if (q.opens_at) {
-      parts.unshift(
-        `Opens ${formatDateTimeInTimeZone(q.opens_at, item.timeZone)}`,
-      );
+      parts.unshift(openLabel(q.opens_at, item.timeZone, now));
     }
     parts.push(
       q.attempt_state === "submitted"
@@ -111,43 +117,68 @@ function itemDetails(item: CourseworkItem): string[] {
   return parts;
 }
 
-function CourseworkCard({ item, courseId }: { item: CourseworkItem; courseId: string }) {
+function CourseworkCard({
+  item,
+  courseId,
+  now,
+}: {
+  item: CourseworkItem;
+  courseId: string;
+  now: number;
+}) {
+  // Items scheduled to open later stay listed but get no action link —
+  // the destination pages enforce the same window server-side.
+  const notYetOpen = item.opensAt !== null && Date.parse(item.opensAt) > now;
+  const actionClass =
+    "rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800";
+  let action: ReactNode = null;
+  if (item.kind === "project" && item.project) {
+    action = (
+      <Link
+        to={`/learner/courses/${courseId}/code-projects/${item.project.id}`}
+        className={actionClass}
+      >
+        Open project
+      </Link>
+    );
+  } else if (item.kind === "pdf" && item.pdf) {
+    action = (
+      <Link
+        to={`/learner/courses/${courseId}/pdf-assignments/${item.pdf.id}`}
+        className={actionClass}
+      >
+        Open assignment
+      </Link>
+    );
+  } else if (item.kind === "quiz" && item.quiz) {
+    action = (
+      <Link
+        to={`/learner/courses/${courseId}/quizzes/${item.quiz.id}`}
+        className={actionClass}
+      >
+        Open quiz
+      </Link>
+    );
+  } else if (item.exam && item.exam.grade_released) {
+    action = (
+      <Link
+        to={`/learner/courses/${courseId}/exams/${item.exam.id}`}
+        className={actionClass}
+      >
+        View exam
+      </Link>
+    );
+  }
   return (
     <li className="rounded-lg border border-slate-200 bg-white p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-lg font-semibold">{item.title}</h3>
-          <p className="text-sm text-slate-600">{itemDetails(item).join(" · ")}</p>
+          <p className="text-sm text-slate-600">
+            {itemDetails(item, now).join(" · ")}
+          </p>
         </div>
-        {item.kind === "project" && item.project ? (
-          <Link
-            to={`/learner/courses/${courseId}/code-projects/${item.project.id}`}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-          >
-            Open project
-          </Link>
-        ) : item.kind === "pdf" && item.pdf ? (
-          <Link
-            to={`/learner/courses/${courseId}/pdf-assignments/${item.pdf.id}`}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-          >
-            Open assignment
-          </Link>
-        ) : item.kind === "quiz" && item.quiz ? (
-          <Link
-            to={`/learner/courses/${courseId}/quizzes/${item.quiz.id}`}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-          >
-            Open quiz
-          </Link>
-        ) : item.exam && item.exam.grade_released ? (
-          <Link
-            to={`/learner/courses/${courseId}/exams/${item.exam.id}`}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-          >
-            View exam
-          </Link>
-        ) : null}
+        {notYetOpen ? null : action}
       </div>
     </li>
   );
@@ -158,11 +189,13 @@ function CourseworkSection({
   description,
   items,
   courseId,
+  now,
 }: {
   title: string;
   description: string;
   items: CourseworkItem[];
   courseId: string;
+  now: number;
 }) {
   if (items.length === 0) return null;
   return (
@@ -173,7 +206,12 @@ function CourseworkSection({
       </div>
       <ul className="space-y-3">
         {items.map((item) => (
-          <CourseworkCard key={item.key} item={item} courseId={courseId} />
+          <CourseworkCard
+            key={item.key}
+            item={item}
+            courseId={courseId}
+            now={now}
+          />
         ))}
       </ul>
     </section>
@@ -207,6 +245,7 @@ export function LearnerCodeProjectsPage() {
             kind: "pdf",
             title: p.name,
             dueAt: p.effective_due_at,
+            opensAt: p.effective_open_at,
             timeZone: p.time_zone ?? null,
             released: false,
             pdf: p,
@@ -220,6 +259,7 @@ export function LearnerCodeProjectsPage() {
               kind: "project",
               title: p.assignment_name,
               dueAt: p.due_at,
+              opensAt: p.open_at,
               timeZone: p.time_zone,
               released: p.released === true,
               project: p,
@@ -231,6 +271,7 @@ export function LearnerCodeProjectsPage() {
             kind: "exam",
             title: e.name,
             dueAt: e.due_at,
+            opensAt: null,
             timeZone: e.time_zone,
             released: e.grade_released,
             exam: e,
@@ -242,6 +283,7 @@ export function LearnerCodeProjectsPage() {
             kind: "quiz",
             title: q.title,
             dueAt: q.due_at,
+            opensAt: q.opens_at,
             timeZone: null,
             released: false,
             quiz: q,
@@ -313,18 +355,21 @@ export function LearnerCodeProjectsPage() {
             description="Quizzes, projects, and PDF assignments that are not yet past due."
             items={upcoming}
             courseId={courseId ?? ""}
+            now={now}
           />
           <CourseworkSection
             title="Grades released"
             description="Exams and past-due projects whose grade has been released to you."
             items={graded}
             courseId={courseId ?? ""}
+            now={now}
           />
           <CourseworkSection
             title="Grades pending"
             description="Exams, quizzes, PDF assignments, and past-due projects whose grade has not been released yet."
             items={pending}
             courseId={courseId ?? ""}
+            now={now}
           />
         </>
       )}
