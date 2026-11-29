@@ -93,6 +93,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0073](0073-direct-upload-pdf-assignments.md) | Direct-upload PDF assignments — domain model, group submissions, learner access | Accepted (product decisions; implementation not started) |
 | [0074](0074-question-page-selection.md) | Per-attempt question page selection for PDF assignments | Accepted (product decision; implementation not started) |
 | [0075](0075-canvas-metadata-change-prompts.md) | Canvas-metadata change prompts for code projects | Accepted |
+| [0076](0076-quizzes-domain-model-and-canvas-linkage.md) | Quizzes — domain model, Canvas linkage, and metadata sync prompts | Accepted |
 
 ## Pending decisions
 

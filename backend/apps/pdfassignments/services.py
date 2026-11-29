@@ -97,6 +97,7 @@ def _assignment_in_use(assignment: Assignment) -> bool:
         or assignment.outline_questions.exists()
         or assignment.submissions.exists()
         or CodeProject.objects.filter(assignment=assignment).exists()
+        or hasattr(assignment, "quiz")
     )
 
 

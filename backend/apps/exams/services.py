@@ -214,6 +214,8 @@ def create_template(*, assignment: Assignment, actor: Any, pdf_bytes: bytes) -> 
         raise exceptions.ValidationError("This assignment already has an exam template.")
     if hasattr(assignment, "pdf_assignment"):
         raise exceptions.ValidationError("This assignment already has a PDF assignment.")
+    if hasattr(assignment, "quiz"):
+        raise exceptions.ValidationError("This assignment already has a quiz.")
     try:
         page_count = validate_pdf_bytes(pdf_bytes)
     except PdfValidationError as exc:
@@ -2871,6 +2873,7 @@ def duplicate_exam(
         Question.objects.filter(assignment=target_assignment).exists()
         or hasattr(target_assignment, "exam_template")
         or hasattr(target_assignment, "pdf_assignment")
+        or hasattr(target_assignment, "quiz")
         or OutlinePublication.objects.filter(assignment=target_assignment).exists()
         or GradingResult.objects.filter(version__submission__assignment=target_assignment).exists()
     ):
@@ -2889,6 +2892,7 @@ def duplicate_exam(
     if (
         ExamTemplate.objects.filter(assignment=target_assignment).exists()
         or hasattr(target_assignment, "pdf_assignment")
+        or hasattr(target_assignment, "quiz")
         or OutlinePublication.objects.filter(assignment=target_assignment).exists()
         or GradingResult.objects.filter(version__submission__assignment=target_assignment).exists()
     ):

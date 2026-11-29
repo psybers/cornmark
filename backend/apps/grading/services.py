@@ -2709,6 +2709,12 @@ def is_exam_mapped_assignment(*, assignment: Assignment) -> bool:
     # learner grade-release surface — they are not exam-mapped.
     if PdfAssignment.objects.filter(assignment=assignment).exists():
         return False
+    from apps.quizzes.models import Quiz
+
+    # Quizzes (M8) grade through their own attempt/release flow and have
+    # no exam-grading signals on the assignment.
+    if Quiz.objects.filter(assignment=assignment).exists():
+        return False
     return (
         ExamTemplate.objects.filter(assignment=assignment).exists()
         or ScanBatch.objects.filter(
