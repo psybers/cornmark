@@ -301,8 +301,8 @@ export function LearnerCodeProjectsPage() {
     void Promise.resolve().then(load);
   }, [load]);
 
-  // Refresh the "now" used for past-due grouping so items move sections
-  // when a due boundary passes while the page stays open.
+  // Refresh the "now" used for open/past-due grouping so items move
+  // sections when an open or due boundary passes while the page stays open.
   useEffect(() => {
     const update = () => setNow(Date.now());
     update();
@@ -322,13 +322,21 @@ export function LearnerCodeProjectsPage() {
   }
   const isPastDue = (item: CourseworkItem) =>
     item.dueAt !== null && Date.parse(item.dueAt) <= now;
-  // Exams have no learner-meaningful due date, so they never sit in
-  // Upcoming — they group by grade-release state like settled projects.
+  const notYetOpen = (item: CourseworkItem) =>
+    item.opensAt !== null && Date.parse(item.opensAt) > now;
+  // Exams have no learner-meaningful due date, so they never sit in the
+  // open/upcoming sections — they group by grade-release state like
+  // settled projects.
   const isSettled = (item: CourseworkItem) =>
     item.kind === "exam" || isPastDue(item);
-  const upcoming = items.filter((i) => !isSettled(i)).sort(byDueAsc);
-  const graded = items.filter((i) => isSettled(i) && i.released).sort(byDueDesc);
+  const openNow = items
+    .filter((i) => !isSettled(i) && !notYetOpen(i))
+    .sort(byDueAsc);
+  const upcoming = items
+    .filter((i) => !isSettled(i) && notYetOpen(i))
+    .sort(byDueAsc);
   const pending = items.filter((i) => isSettled(i) && !i.released).sort(byDueDesc);
+  const graded = items.filter((i) => isSettled(i) && i.released).sort(byDueDesc);
 
   return (
     <div className="space-y-8">
@@ -339,8 +347,9 @@ export function LearnerCodeProjectsPage() {
         </div>
         <p className="mt-1 text-sm text-slate-600">
           Exams, quizzes, PDF assignments, and code projects for your course.
-          Upcoming lists work that is not yet past due; exams and past-due
-          items are split by whether your grade has been released.
+          Open items are ready to work on; upcoming items are visible but
+          not yet open; finished work is split by whether your grade has
+          been released.
         </p>
       </div>
       {items.length === 0 ? (
@@ -351,16 +360,16 @@ export function LearnerCodeProjectsPage() {
       ) : (
         <>
           <CourseworkSection
-            title="Upcoming"
-            description="Quizzes, projects, and PDF assignments that are not yet past due."
-            items={upcoming}
+            title="Currently open"
+            description="Quizzes, projects, and PDF assignments you can work on now."
+            items={openNow}
             courseId={courseId ?? ""}
             now={now}
           />
           <CourseworkSection
-            title="Grades released"
-            description="Exams and past-due projects whose grade has been released to you."
-            items={graded}
+            title="Upcoming"
+            description="Quizzes, projects, and PDF assignments that are published but not yet open."
+            items={upcoming}
             courseId={courseId ?? ""}
             now={now}
           />
@@ -368,6 +377,13 @@ export function LearnerCodeProjectsPage() {
             title="Grades pending"
             description="Exams, quizzes, PDF assignments, and past-due projects whose grade has not been released yet."
             items={pending}
+            courseId={courseId ?? ""}
+            now={now}
+          />
+          <CourseworkSection
+            title="Grades released"
+            description="Exams and past-due projects whose grade has been released to you."
+            items={graded}
             courseId={courseId ?? ""}
             now={now}
           />

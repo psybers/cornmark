@@ -150,13 +150,19 @@ afterEach(() => {
 });
 
 describe("LearnerCodeProjectsPage", () => {
-  it("lists upcoming projects and groups exams by release state", async () => {
+  it("lists open projects and groups exams by release state", async () => {
     stubFetch();
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Build a parser" })).toBeInTheDocument();
-    expect(screen.getByText(/2 of 3 attempts remaining/)).toBeInTheDocument();
-    // Exams never sit in Upcoming — even with a future due date they group
-    // under Grades pending until the instructor releases them.
+    const openSection = (
+      await screen.findByRole("heading", { name: "Currently open" })
+    ).closest("section") as HTMLElement;
+    const projectCard = within(openSection)
+      .getByRole("heading", { name: "Build a parser" })
+      .closest("li") as HTMLElement;
+    expect(within(projectCard).getByText(/2 of 3 attempts remaining/)).toBeInTheDocument();
+    // Exams never sit in the open/upcoming sections — even with a future
+    // due date they group under Grades pending until the instructor
+    // releases them.
     const pending = screen.getByRole("heading", { name: "Grades pending" });
     const pendingSection = pending.closest("section") as HTMLElement;
     const examCard = within(pendingSection)
@@ -166,7 +172,9 @@ describe("LearnerCodeProjectsPage", () => {
       within(examCard).queryByRole("link", { name: "View exam" }),
     ).not.toBeInTheDocument();
 
-    const projectLink = screen.getByRole("link", { name: "Open project" });
+    const projectLink = within(projectCard).getByRole("link", {
+      name: "Open project",
+    });
     expect(projectLink).toHaveAttribute("href", "/learner/courses/1/code-projects/7");
     // Unreleased exams show no exam action at all (ADR 0070).
     expect(
@@ -262,7 +270,7 @@ describe("LearnerCodeProjectsPage", () => {
     ).toHaveAttribute("href", "/learner/courses/1/quizzes/31");
   });
 
-  it("lists not-yet-open items without an open action", async () => {
+  it("lists not-yet-open items under Upcoming without an open action", async () => {
     const future = "2099-01-01T00:00:00Z";
     stubFetch({
       projects: [{ ...PROJECT, open_at: future }],
@@ -283,10 +291,13 @@ describe("LearnerCodeProjectsPage", () => {
       },
     });
     renderPage();
+    const upcoming = (
+      await screen.findByRole("heading", { name: "Upcoming" })
+    ).closest("section") as HTMLElement;
     for (const title of ["Build a parser", "Lab report", "Cell biology quiz"]) {
-      const card = (await screen.findByRole("heading", { name: title })).closest(
-        "li",
-      ) as HTMLElement;
+      const card = within(upcoming)
+        .getByRole("heading", { name: title })
+        .closest("li") as HTMLElement;
       expect(
         within(card).queryByRole("link", { name: /^Open / }),
       ).not.toBeInTheDocument();
@@ -315,14 +326,17 @@ describe("LearnerCodeProjectsPage", () => {
       },
     });
     renderPage();
+    const openSection = (
+      await screen.findByRole("heading", { name: "Currently open" })
+    ).closest("section") as HTMLElement;
     for (const [title, action] of [
       ["Build a parser", "Open project"],
       ["Lab report", "Open assignment"],
       ["Cell biology quiz", "Open quiz"],
     ] as const) {
-      const card = (await screen.findByRole("heading", { name: title })).closest(
-        "li",
-      ) as HTMLElement;
+      const card = within(openSection)
+        .getByRole("heading", { name: title })
+        .closest("li") as HTMLElement;
       expect(within(card).getByText(/Currently open/)).toBeInTheDocument();
       expect(
         within(card).getByRole("link", { name: action }),
