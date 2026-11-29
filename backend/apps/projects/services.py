@@ -207,6 +207,67 @@ def create_project(
         raise ConflictError("This assignment already has a code project.") from exc
 
 
+def duplicate_project(
+    *,
+    source: CodeProject,
+    course: Course,
+    assignment: Assignment,
+) -> CodeProject:
+    """Clone a project's draft configuration into a new project.
+
+    Copies the live settings (schedule, limits, packages, description,
+    group rules, language) plus every draft ``ProjectTest`` and
+    ``ManualCriterion`` row — including tests, per the feature request.
+    Manual criteria get fresh ``stable_key`` identities: they belong to
+    the new project's own version history, not the source's. Nothing
+    else carries over: the copy is always an unpublished draft with no
+    ``ProjectVersion`` rows, attempts, scores, groups, extensions, or
+    review/export state.
+    """
+    with transaction.atomic():
+        project = create_project(
+            course=course,
+            assignment=assignment,
+            language=source.language,
+            open_at=source.open_at,
+            due_at=source.due_at,
+            attempt_limit=source.attempt_limit,
+            cooldown=source.cooldown,
+            required_packages=source.required_packages,
+            description=source.description,
+            group_submissions=source.group_submissions,
+            group_max_size=source.group_max_size,
+        )
+        tests = [
+            ProjectTest(
+                project=project,
+                name=t.name,
+                kind=t.kind,
+                points=t.points,
+                visibility=t.visibility,
+                timeout_seconds=t.timeout_seconds,
+                source=t.source,
+                cases=t.cases,
+                target_function=t.target_function,
+                revealed_fields=t.revealed_fields,
+                position=t.position,
+            )
+            for t in source.tests.all()
+        ]
+        ProjectTest.objects.bulk_create(tests)
+        criteria = [
+            ManualCriterion(
+                project=project,
+                name=c.name,
+                max_points=c.max_points,
+                position=c.position,
+            )
+            for c in source.manual_criteria.all()
+        ]
+        ManualCriterion.objects.bulk_create(criteria)
+    return project
+
+
 def update_project(
     *,
     project: CodeProject,
