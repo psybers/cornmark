@@ -3277,7 +3277,6 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — `uv run pytest apps/exams/tests/test_versions.py` → 15 passed (incl. new multi-marker normalize/match and PATCH coverage); `apps/grading/tests/test_version_applicability.py` → 6 passed; `ruff check`/`ruff format` clean; `mypy apps/exams` clean; `manage.py check` clean; OpenAPI + `schema.d.ts` regenerated (`scripts/check-api-drift.sh` diff is the intended contract change). Frontend: `pnpm typecheck` clean, ESLint clean on touched files, `vitest run ExamTemplatePage.test.tsx` → 5 passed.
 - **Note** — local pytest required `DATABASE_URL` built from the running `cornmark-db-1` container's `POSTGRES_PASSWORD` (worktree `.env` password does not match the live container).
 
-<<<<<<< HEAD
 ### P25-GATE — Phase 25 acceptance verification (branch `feat/p25-gate-verification`, issue #348)
 
 - **Scope verified** — Phase 25 (quiz domain/linking, Canvas-metadata sync prompts, Quizzes tab/list/detail UI) landed via #364, #365, #366; question-tree backend (#368, P26-01) is Phase 26 scope but its endpoints are covered by the same permission matrix.
