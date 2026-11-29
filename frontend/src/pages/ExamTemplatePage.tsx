@@ -324,7 +324,7 @@ function TemplateEditor({
       </div>
 
       {canEdit && versions.length > 0 ? (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid items-start gap-4 md:grid-cols-2">
           {versions.map((v) => (
             <VersionCard
               key={v.id}
