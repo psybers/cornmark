@@ -7,7 +7,13 @@ through the API services so revision counters cannot be bypassed.
 from django.contrib import admin
 from django.http import HttpRequest
 
-from apps.quizzes.models import Quiz, QuizQuestion, QuizQuestionMatchItem, QuizQuestionOption
+from apps.quizzes.models import (
+    Quiz,
+    QuizImage,
+    QuizQuestion,
+    QuizQuestionMatchItem,
+    QuizQuestionOption,
+)
 
 
 class _ReadOnlyAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
@@ -41,3 +47,9 @@ class QuizQuestionOptionAdmin(_ReadOnlyAdmin):
 @admin.register(QuizQuestionMatchItem)
 class QuizQuestionMatchItemAdmin(_ReadOnlyAdmin):
     list_display = ("left", "right", "question", "position")
+
+
+@admin.register(QuizImage)
+class QuizImageAdmin(_ReadOnlyAdmin):
+    list_display = ("pk", "quiz", "content_type", "size_bytes", "created_at")
+    list_filter = ("content_type",)
