@@ -1,6 +1,6 @@
 # ADR 0074: Per-attempt question page selection for PDF assignments
 
-- Status: Accepted (product decision confirmed by the user; implementation not yet verified).
+- Status: Accepted — implemented and verified through the Phase 22–23 gates (see `docs/PROGRESS.md` P22-GATE/P23-GATE entries); Phase 24 e2e evidence in P24-01.
 - Source: PLAN.md §3 "Direct-upload PDF assignments", Phase 22.
 - Affected phases: 22–23 (M7).
 - Supersedes: None.
