@@ -355,6 +355,8 @@ def attempt_usage_by_project(
     same consuming rule and submission scope (group vs individual) as
     ``check_eligibility`` so the UI cannot disagree with enforcement.
     """
+    if not projects:
+        return {}
     from apps.projects.models import ProjectGroupMember
 
     memberships = {

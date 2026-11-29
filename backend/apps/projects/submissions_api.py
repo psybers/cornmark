@@ -465,7 +465,11 @@ class LearnerProjectListView(APIView):
         if enrollment is None:
             raise Http404
         projects = list(
-            CodeProject.objects.filter(course=course)
+            CodeProject.objects.filter(
+                course=course,
+                state=CodeProject.State.PUBLISHED,
+                active_version__isnull=False,
+            )
             .select_related("assignment", "active_version", "course")
             .order_by("id")
         )

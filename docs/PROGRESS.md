@@ -3131,3 +3131,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Change** — `config.exceptions.exception_handler` now wraps non-list `field_errors` values in a list, so the envelope always matches the schema. Registration domain tests updated to assert list values; new `test_api_contract.py` case covers the normalization.
 - **Verification** — `pytest tests/test_api_contract.py apps/accounts/tests/test_registration_api.py apps/courses/tests/test_student_registrations.py` → 56 passed; `ruff check`/`ruff format`/`mypy` clean.
 - **Next task** — land per worktree workflow, pull `main`, `docker compose up -d --build` (backend image changed).
+
+### Learner coursework hides unpublished code projects (branch `fix/student-published-projects`)
+
+- **Change** — `GET /api/v1/learner/courses/{id}/code-projects/` now returns only projects with `state="published"` and an active `ProjectVersion`; draft and publish-then-unpublished projects no longer reach the student coursework list. The coursework page also filters `published` defensively, and direct unpublished project links render an unavailable state instead of loading forever. `attempt_usage_by_project` now returns `{}` for an empty project set so a course with only drafts does not scan all attempts.
+- **Tests** — `test_submissions.py`: draft/unpublished exclusion plus draft-only empty-list coverage; the Markdown-description test no longer expects draft rows. Frontend: coursework unpublished filter and project-detail unavailable state.
+- **Verification** — `set -a; . ../.env; set +a; uv run pytest apps/projects/tests/test_submissions.py apps/projects/tests/test_extensions.py -q` → 116 passed; `uv run pytest apps/projects/tests/test_submissions.py -k 'learner_project' -q` → 5 passed; `ruff check`/`ruff format --check`/`mypy` clean on touched backend files; `pnpm test` → 63 files / 531 tests passed; `pnpm lint`/`pnpm typecheck` clean; `./scripts/check-api-drift.sh` → artifacts up to date (existing serializer-name warnings only).
+- **Next task** — land per worktree workflow (PR/review/CI/merge), pull `main`, `docker compose up -d --build` (frontend assets changed).

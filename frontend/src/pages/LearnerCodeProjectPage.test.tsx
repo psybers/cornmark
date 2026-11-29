@@ -95,6 +95,7 @@ interface StubOptions {
   resultsStatus?: number;
   results?: unknown;
   project?: Record<string, unknown>;
+  projects?: unknown[];
   files?: unknown;
   groupDoc?: unknown;
 }
@@ -102,6 +103,7 @@ interface StubOptions {
 function stubFetch(opts: StubOptions = {}) {
   const attempts = opts.attempts ?? [ATTEMPT];
   const project = opts.project ?? PROJECT;
+  const projects = opts.projects ?? [project];
   const files = opts.files ?? FILES;
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -111,7 +113,7 @@ function stubFetch(opts: StubOptions = {}) {
     const method = init?.method ?? "GET";
     requests.push({ url, method, body: init?.body });
     if (url === "/api/v1/learner/courses/1/code-projects/") {
-      return Promise.resolve(jsonResponse([project]));
+      return Promise.resolve(jsonResponse(projects));
     }
     if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/" && method === "GET") {
       return Promise.resolve(jsonResponse(attempts));
@@ -223,6 +225,18 @@ afterEach(() => {
 });
 
 describe("LearnerCodeProjectPage", () => {
+  it("shows an unavailable state when the project is not learner-visible", async () => {
+    stubFetch({ projects: [], attempts: [] });
+    renderPage();
+    expect(await screen.findByText("Project unavailable")).toBeInTheDocument();
+    expect(
+      screen.getByText("This project is not published or is not available to you."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Back to coursework" }),
+    ).toHaveAttribute("href", "/learner/courses/1/code-projects");
+  });
+
   it("renders project, attempts, and loads released results on selection", async () => {
     stubFetch();
     renderPage();

@@ -1470,20 +1470,56 @@ def test_learner_project_includes_markdown_description(
     row = next(p for p in resp.json() if p["id"] == project.id)
     assert row["description"] == "# Brief\n\nImplement `fizzbuzz`."
 
-    # A never-published project's description stays staff-side.
-    other_assignment = Assignment.objects.create(
+
+def test_learner_project_list_excludes_unpublished_projects(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+) -> None:
+    """Draft and unpublished projects are not student-visible coursework."""
+    user, _e = learner
+    published = _published_project(course, assignment, owner)
+    unpublished_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-unpublished",
+        name="Unpublished project",
+        points_possible=Decimal("10"),
+    )
+    unpublished = _published_project(course, unpublished_assignment, owner)
+    services.unpublish_project(project=unpublished)
+    draft_assignment = Assignment.objects.create(
         course=course,
         external_assignment_id="ext-draft",
         name="Draft project",
         points_possible=Decimal("5"),
     )
-    draft = services.create_project(
-        course=course, assignment=other_assignment, description="staff notes"
-    )
+    draft = services.create_project(course=course, assignment=draft_assignment)
+
+    client.force_login(user)
     resp = client.get(f"{LEARNER_BASE.format(course=course.pk)}/")
-    row = next(p for p in resp.json() if p["id"] == draft.id)
-    assert row["published"] is False
-    assert row["description"] == ""
+    assert resp.status_code == 200
+    project_ids = {p["id"] for p in resp.json()}
+    assert published.id in project_ids
+    assert unpublished.id not in project_ids
+    assert draft.id not in project_ids
+
+
+def test_learner_project_list_empty_when_only_drafts_exist(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    learner: Any,
+) -> None:
+    user, _e = learner
+    services.create_project(course=course, assignment=assignment)
+    client.force_login(user)
+    resp = client.get(f"{LEARNER_BASE.format(course=course.pk)}/")
+    assert resp.status_code == 200
+    assert resp.json() == []
 
 
 def test_learner_api_rejects_non_learner_and_guests(
