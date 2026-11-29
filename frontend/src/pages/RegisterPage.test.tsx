@@ -139,8 +139,11 @@ describe("RegisterPage", () => {
     fillForm({ password: "password123", confirm: "password123" });
     fireEvent.click(screen.getByRole("button", { name: "Register" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "password: This password is too common.",
+    const passwordInput = screen.getByLabelText("Password", { exact: true });
+    expect(await screen.findByText("This password is too common.")).toBeInTheDocument();
+    expect(passwordInput).toHaveAttribute("aria-invalid", "true");
+    expect(passwordInput).toHaveAccessibleDescription(
+      "This password is too common.",
     );
   });
 
@@ -150,9 +153,9 @@ describe("RegisterPage", () => {
     fillForm({ confirm: "different-passphrase" });
     fireEvent.click(screen.getByRole("button", { name: "Register" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Passwords do not match.",
-    );
+    const confirmInput = screen.getByLabelText("Confirm password");
+    expect(await screen.findByText("Passwords do not match.")).toBeInTheDocument();
+    expect(confirmInput).toHaveAttribute("aria-invalid", "true");
     const post = (fetchMock.mock.calls as unknown as [string, RequestInit?][]).find(
       ([url]) => url === "/api/v1/registrations/",
     );

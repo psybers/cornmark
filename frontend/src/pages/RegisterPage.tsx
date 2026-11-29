@@ -6,16 +6,34 @@ import { ApiError, submitStudentRegistration } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
 import { usePageTitle } from "../lib/usePageTitle";
 
-function errorDetail(err: unknown): string {
-  if (err instanceof ApiError) {
-    const fieldErrors = err.fieldErrors
-      ? Object.entries(err.fieldErrors)
-          .map(([field, messages]) => `${field}: ${messages.join(" ")}`)
-          .join("; ")
-      : "";
-    return fieldErrors ? `${err.message} (${fieldErrors})` : err.message;
-  }
-  return "Registration failed. Please try again.";
+const FIELD_IDS = ["email", "name", "password", "confirm-password"] as const;
+type FieldId = (typeof FIELD_IDS)[number];
+
+function FieldErrors({ id, messages }: { id: FieldId; messages?: string[] }) {
+  if (!messages?.length) return null;
+  return (
+    <ul
+      id={`${id}-error`}
+      role="alert"
+      className="mt-1 space-y-0.5 text-sm text-red-700"
+    >
+      {messages.map((message) => (
+        <li key={message}>{message}</li>
+      ))}
+    </ul>
+  );
+}
+
+function fieldErrorProps(
+  id: FieldId,
+  fieldErrors: Partial<Record<FieldId, string[]>>,
+) {
+  const messages = fieldErrors[id];
+  if (!messages?.length) return {};
+  return {
+    "aria-invalid": true,
+    "aria-describedby": `${id}-error`,
+  } as const;
 }
 
 export function RegisterPage() {
@@ -25,6 +43,9 @@ export function RegisterPage() {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<FieldId, string[]>>
+  >({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -32,8 +53,9 @@ export function RegisterPage() {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setFieldErrors({});
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      setFieldErrors({ "confirm-password": ["Passwords do not match."] });
       return;
     }
     setSubmitting(true);
@@ -47,7 +69,25 @@ export function RegisterPage() {
       setConfirmPassword("");
     } catch (err) {
       // Input is preserved: controlled state is left untouched on error.
-      setError(errorDetail(err));
+      if (err instanceof ApiError && err.fieldErrors) {
+        const known: Partial<Record<FieldId, string[]>> = {};
+        const unknown: string[] = [];
+        for (const [field, messages] of Object.entries(err.fieldErrors)) {
+          if ((FIELD_IDS as readonly string[]).includes(field)) {
+            known[field as FieldId] = messages;
+          } else {
+            unknown.push(`${field}: ${messages.join(" ")}`);
+          }
+        }
+        setFieldErrors(known);
+        if (unknown.length > 0) {
+          setError(`${err.message} (${unknown.join("; ")})`);
+        }
+      } else if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Registration failed. Please try again.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -99,8 +139,10 @@ export function RegisterPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            {...fieldErrorProps("email", fieldErrors)}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
+          <FieldErrors id="email" messages={fieldErrors.email} />
         </div>
         <div>
           <label htmlFor="name" className="block text-sm font-medium text-slate-700">
@@ -115,8 +157,10 @@ export function RegisterPage() {
             maxLength={255}
             value={name}
             onChange={(e) => setName(e.target.value)}
+            {...fieldErrorProps("name", fieldErrors)}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
+          <FieldErrors id="name" messages={fieldErrors.name} />
           <p className="mt-1 text-xs text-slate-500">
             The name your instructor will verify against the course roster.
           </p>
@@ -134,8 +178,10 @@ export function RegisterPage() {
             minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            {...fieldErrorProps("password", fieldErrors)}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
+          <FieldErrors id="password" messages={fieldErrors.password} />
         </div>
         <div>
           <label
@@ -153,7 +199,12 @@ export function RegisterPage() {
             minLength={8}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
+            {...fieldErrorProps("confirm-password", fieldErrors)}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+          />
+          <FieldErrors
+            id="confirm-password"
+            messages={fieldErrors["confirm-password"]}
           />
         </div>
         {error ? (
