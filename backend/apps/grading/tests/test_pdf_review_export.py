@@ -352,8 +352,17 @@ def test_export_reconciliation_recovers_uncertain_group_write(
     rec = _Recorder(behavior=_ambiguous)
     monkeypatch.setattr("apps.lms.registry.adapter_for_connection", lambda conn: rec)
     _run_batch(batch)
-    group_item.refresh_from_db()
-    assert group_item.status == ExportItem.Status.UNCERTAIN
+    member_items = {
+        i.provider_user_id: i
+        for i in ExportItem.objects.filter(batch=batch, provider_user_id__in=subjects["member_ids"])
+    }
+    assert len(member_items) == 2
+    # Partial state: the ambiguous member is UNCERTAIN while the other
+    # member's identical write already landed ACCEPTED.
+    assert member_items[pid].status == ExportItem.Status.UNCERTAIN
+    other_pid = next(p for p in subjects["member_ids"] if p != pid)
+    assert member_items[other_pid].status == ExportItem.Status.ACCEPTED
+    group_item = member_items[pid]
 
     # Remote now reports the write landed; reconciliation accepts it.
     remote = _Recorder()
