@@ -158,10 +158,11 @@ def update_quiz(
 
 
 def delete_quiz(*, quiz: Quiz, expected_revision: int | None = None) -> None:
-    """Delete a profile that has no learner work.
+    """Delete a quiz profile and its whole question tree.
 
-    Question/attempt existence checks land with those models in
-    Phases 26-27; the revision guard and row lock are in place now.
+    Questions cascade with the quiz; learner attempts (Phase 27) will
+    add their own existence guard here. The revision guard and row lock
+    are in place now.
     """
     with transaction.atomic():
         locked = _lock(quiz)
@@ -211,6 +212,11 @@ MAX_REGEX_CHARS = 500
 _TYPES_WITH_OPTIONS = (QuizQuestion.Type.MULTIPLE_CHOICE, QuizQuestion.Type.ORDERING)
 _MANUAL_TYPES = (QuizQuestion.Type.ESSAY, QuizQuestion.Type.FILE_UPLOAD)
 _KEY_ON_ITEMS_TYPES = (*_TYPES_WITH_OPTIONS, QuizQuestion.Type.MATCHING)
+_EXPECTED_TYPES = (
+    QuizQuestion.Type.SHORT_ANSWER,
+    QuizQuestion.Type.NUMERIC,
+    QuizQuestion.Type.TRUE_FALSE,
+)
 
 _POSITION_OFFSET = 10_000_000
 
@@ -246,11 +252,15 @@ def _validate_leaf_points(points: Any) -> Decimal:
         raise exceptions.ValidationError({"points": "Points must be a decimal number."})
     if points < 0:
         raise exceptions.ValidationError({"points": "Points cannot be negative."})
-    if points != points.quantize(_POINT_QUANTUM):
-        raise exceptions.ValidationError({"points": "Points allow at most two decimal places."})
     if points > _MAX_POINTS:
         raise exceptions.ValidationError({"points": "Points exceed the supported maximum."})
-    return points.quantize(_POINT_QUANTUM)
+    try:
+        quantized = points.quantize(_POINT_QUANTUM)
+    except InvalidOperation:
+        raise exceptions.ValidationError({"points": "Points must be a decimal number."}) from None
+    if points != quantized:
+        raise exceptions.ValidationError({"points": "Points allow at most two decimal places."})
+    return quantized
 
 
 def _clean_text(value: Any, field: str, max_chars: int, *, required: bool) -> str:
@@ -329,10 +339,17 @@ def _validate_expected(question_type: str, expected: Any) -> dict[str, Any] | No
             raise exceptions.ValidationError(
                 {"expected": "Provide at least one accepted answer or a regex."}
             )
+
+        def _flag(name: str) -> bool:
+            value = expected.get(name, False)
+            if not isinstance(value, bool):
+                raise exceptions.ValidationError({"expected": f"'{name}' must be true or false."})
+            return value
+
         return {
             "accepted": accepted,
-            "strip_spaces": bool(expected.get("strip_spaces", False)),
-            "lowercase": bool(expected.get("lowercase", False)),
+            "strip_spaces": _flag("strip_spaces"),
+            "lowercase": _flag("lowercase"),
             "regex": regex,
         }
 
@@ -736,6 +753,8 @@ def update_question(
         _ensure_config_editable(locked)
         node = QuizQuestion.objects.select_for_update().get(pk=question.pk, quiz=locked)
         nodes = _load_question_nodes(locked.id)
+        children_map = _question_children_map(nodes)
+        has_children = bool(children_map.get(node.id))
 
         becomes_group = question_type_set and question_type in (None, "")
         leaf_fields_set = any(
@@ -782,16 +801,52 @@ def update_question(
                         {"question_type": "Grouping questions cannot carry leaf fields."}
                     )
             else:
+                if has_children:
+                    raise exceptions.ValidationError(
+                        {
+                            "question_type": (
+                                "A question with sub-questions cannot become a leaf; "
+                                "move or delete its children first."
+                            )
+                        }
+                    )
                 old_type = node.question_type
-                old_selection = node.selection_mode
                 new_points = _validate_leaf_points(points) if points_set else node.points
                 if new_points is None:
                     raise exceptions.ValidationError({"points": "Leaf questions require points."})
-                new_selection = selection_mode if selection_mode_set else node.selection_mode
-                new_expected = expected if expected_set else node.expected
-                new_options = options if options_set else _existing_options_payload(node)
+                # Carried-over fields only survive when the resulting type
+                # uses them; type changes clear the rest (explicit values
+                # still win and are re-validated, so a bad carry-over like
+                # an MC key on an essay is impossible).
+                new_selection = (
+                    selection_mode
+                    if selection_mode_set
+                    else (
+                        node.selection_mode
+                        if new_type == QuizQuestion.Type.MULTIPLE_CHOICE
+                        else None
+                    )
+                )
+                new_expected = (
+                    expected
+                    if expected_set
+                    else (node.expected if new_type in _EXPECTED_TYPES else None)
+                )
+                new_options = (
+                    options
+                    if options_set
+                    else (
+                        _existing_options_payload(node) if new_type in _TYPES_WITH_OPTIONS else []
+                    )
+                )
                 new_match_items = (
-                    match_items if match_items_set else _existing_match_items_payload(node)
+                    match_items
+                    if match_items_set
+                    else (
+                        _existing_match_items_payload(node)
+                        if new_type == QuizQuestion.Type.MATCHING
+                        else []
+                    )
                 )
                 clean = _validate_leaf_payload(
                     question_type=new_type,
@@ -805,21 +860,19 @@ def update_question(
                 node.points = clean["points"]
                 node.selection_mode = clean["selection_mode"]
                 node.expected = clean["expected"]
-                # Rewrite child rows only when the payload actually
-                # changed — carried-over lists must not churn option ids.
-                type_or_selection_changed = (question_type_set and new_type != old_type) or (
-                    selection_mode_set and new_selection != old_selection
-                )
-                replace_options = options_set or (
-                    type_or_selection_changed and new_type in _TYPES_WITH_OPTIONS
-                )
-                replace_match_items = match_items_set or (
-                    type_or_selection_changed and new_type == QuizQuestion.Type.MATCHING
-                )
-                if replace_options:
-                    _replace_question_items(node, clean["options"], None)
-                if replace_match_items:
-                    _replace_question_items(node, None, clean["match_items"])
+                # Rewrite child rows on type change (sets or clears each
+                # collection) or when the client sent a replacement list —
+                # carried-over lists must not churn option ids.
+                type_changed = question_type_set and new_type != old_type
+                if type_changed:
+                    _replace_question_items(
+                        node, clean["options"] or [], clean["match_items"] or []
+                    )
+                else:
+                    if options_set:
+                        _replace_question_items(node, clean["options"] or [], None)
+                    if match_items_set:
+                        _replace_question_items(node, None, clean["match_items"] or [])
         else:
             clean = None
 
@@ -916,6 +969,8 @@ def delete_question(
         _check_revision(locked, expected_revision)
         _ensure_config_editable(locked)
         node = QuizQuestion.objects.select_for_update().get(pk=question.pk, quiz=locked)
+        nodes = _load_question_nodes(locked.id)
+        old_parent_key = node.parent_id
         subtree_ids = [node.id]
         if QuizQuestion.objects.filter(parent=node).exists():
             if not confirm_subtree:
@@ -930,58 +985,74 @@ def delete_question(
                 subtree_ids.extend(children)
                 frontier = children
         QuizQuestion.objects.filter(id__in=subtree_ids).delete()
+        # Keep the former sibling group's positions dense (outline parity).
+        remaining = sorted(
+            (
+                n
+                for n in nodes.values()
+                if n.parent_id == old_parent_key and n.id not in subtree_ids
+            ),
+            key=lambda n: (n.position, n.id),
+        )
+        _rewrite_question_positions(remaining)
         _bump(locked)
     return len(subtree_ids)
 
 
 def _validate_publishable_tree(quiz: Quiz) -> list[str]:
-    """Return human-readable publish blockers; empty means publishable."""
+    """Return human-readable publish blockers; empty means publishable.
+
+    Re-validates every persisted leaf through ``_validate_leaf_payload``
+    (not just the hand-picked publish rules) so corrupt or legacy rows
+    cannot slip through, and flags any node unreachable from the root —
+    bad parent links and cycles are publish blockers, not silent skips.
+    """
     nodes = _load_question_nodes(quiz.id)
     children_map = _question_children_map(nodes)
     problems: list[str] = []
     leaf_total = Decimal("0")
     leaf_count = 0
+    visited: set[int] = set()
 
     def walk(parent_key: int | None) -> None:
         nonlocal leaf_total, leaf_count
         for node in children_map.get(parent_key, []):
+            visited.add(node.id)
             label = node.title or f"Question {node.id}"
             if children_map.get(node.id):
+                if node.question_type is not None:
+                    problems.append(f"'{label}' has sub-questions and cannot carry leaf fields.")
                 walk(node.id)
                 continue
             if node.question_type is None:
                 problems.append(f"'{label}' is an empty group; add questions or delete it.")
                 continue
             leaf_count += 1
-            if node.points is None:
-                problems.append(f"'{label}' is missing points.")
-            else:
+            if node.points is not None:
                 leaf_total += node.points
-            qtype = node.question_type
-            options = list(node.options.all())
-            match_items = list(node.match_items.all())
-            if qtype in _TYPES_WITH_OPTIONS:
-                if len(options) < 2:
-                    problems.append(f"'{label}' needs at least two options.")
-                elif qtype == QuizQuestion.Type.MULTIPLE_CHOICE:
-                    correct = sum(1 for o in options if o.is_correct)
-                    if node.selection_mode == QuizQuestion.SelectionMode.SINGLE and correct != 1:
-                        problems.append(f"'{label}' needs exactly one correct option.")
-                    if node.selection_mode == QuizQuestion.SelectionMode.MULTI and correct < 1:
-                        problems.append(f"'{label}' needs at least one correct option.")
-            elif qtype == QuizQuestion.Type.MATCHING:
-                if len(match_items) < 2:
-                    problems.append(f"'{label}' needs at least two match items.")
-                elif len({m.left for m in match_items}) != len(match_items) or len(
-                    {m.right for m in match_items}
-                ) != len(match_items):
-                    problems.append(f"'{label}' match values must be unique.")
-            elif qtype == QuizQuestion.Type.TRUE_FALSE and not (
-                isinstance(node.expected, dict) and "answer" in node.expected
-            ):
-                problems.append(f"'{label}' has no true/false key configured.")
+            try:
+                _validate_leaf_payload(
+                    question_type=node.question_type,
+                    selection_mode=node.selection_mode,
+                    points=node.points,
+                    expected=node.expected,
+                    options=_existing_options_payload(node),
+                    match_items=_existing_match_items_payload(node),
+                )
+            except exceptions.ValidationError as exc:
+                detail = exc.detail
+                groups = detail.values() if isinstance(detail, dict) else [detail]
+                for group in groups:
+                    messages = group if isinstance(group, list) else [group]
+                    for message in messages:
+                        problems.append(f"'{label}': {message}")
 
     walk(None)
+    for node in nodes.values():
+        if node.id not in visited:
+            problems.append(
+                f"Question {node.id} ('{node.title}') is not reachable from the quiz root."
+            )
     if leaf_count == 0:
         problems.append("The quiz has no questions.")
     elif leaf_total != quiz.assignment.points_possible:

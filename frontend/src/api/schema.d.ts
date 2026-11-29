@@ -5743,6 +5743,37 @@ export interface components {
             parent_id?: number | null;
             position?: number;
         };
+        /** @description Shared question-node input fields (service layer re-validates). */
+        PatchedQuizQuestionUpdate: {
+            title?: string;
+            body?: string;
+            parent_id?: number | null;
+            position?: number;
+            /** Format: decimal */
+            points?: string | null;
+            /**
+             * @description * `short_answer` - Short answer
+             *     * `essay` - Essay
+             *     * `numeric` - Numeric
+             *     * `file_upload` - File upload
+             *     * `multiple_choice` - Multiple choice
+             *     * `ordering` - Ordering
+             *     * `matching` - Matching
+             *     * `true_false` - True/False
+             * @enum {string|null}
+             */
+            question_type?: "short_answer" | "essay" | "numeric" | "file_upload" | "multiple_choice" | "ordering" | "matching" | "true_false" | null;
+            /**
+             * @description * `single` - Select one
+             *     * `multi` - Select many
+             * @enum {string|null}
+             */
+            selection_mode?: "single" | "multi" | null;
+            expected?: unknown;
+            options?: components["schemas"]["QuizQuestionOptionIn"][];
+            match_items?: components["schemas"]["QuizQuestionMatchItemIn"][];
+            expected_revision?: number;
+        };
         /** @description Shared profile-config input fields. */
         PatchedQuizUpdate: {
             /** Format: date-time */
@@ -6225,6 +6256,41 @@ export interface components {
             readonly state: "draft" | "published";
             readonly revision: number;
         };
+        /** @description Shared question-node input fields (service layer re-validates). */
+        QuizQuestionCreate: {
+            title: string;
+            body?: string;
+            parent_id?: number | null;
+            position?: number;
+            /** Format: decimal */
+            points?: string | null;
+            /**
+             * @description * `short_answer` - Short answer
+             *     * `essay` - Essay
+             *     * `numeric` - Numeric
+             *     * `file_upload` - File upload
+             *     * `multiple_choice` - Multiple choice
+             *     * `ordering` - Ordering
+             *     * `matching` - Matching
+             *     * `true_false` - True/False
+             * @enum {string|null}
+             */
+            question_type?: "short_answer" | "essay" | "numeric" | "file_upload" | "multiple_choice" | "ordering" | "matching" | "true_false" | null;
+            /**
+             * @description * `single` - Select one
+             *     * `multi` - Select many
+             * @enum {string|null}
+             */
+            selection_mode?: "single" | "multi" | null;
+            expected?: unknown;
+            options?: components["schemas"]["QuizQuestionOptionIn"][];
+            match_items?: components["schemas"]["QuizQuestionMatchItemIn"][];
+            expected_revision?: number;
+        };
+        QuizQuestionMatchItemIn: {
+            left: string;
+            right: string;
+        };
         QuizQuestionMatchItemOut: {
             readonly id: number;
             readonly position: number;
@@ -6267,6 +6333,11 @@ export interface components {
             readonly expected: unknown;
             readonly options: components["schemas"]["QuizQuestionOptionOut"][];
             readonly match_items: components["schemas"]["QuizQuestionMatchItemOut"][];
+        };
+        QuizQuestionOptionIn: {
+            text: string;
+            /** @default false */
+            is_correct: boolean;
         };
         QuizQuestionOptionOut: {
             readonly id: number;
@@ -24335,9 +24406,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Quiz"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
@@ -24493,9 +24562,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["QuestionCreate"];
-                "application/x-www-form-urlencoded": components["schemas"]["QuestionCreate"];
-                "multipart/form-data": components["schemas"]["QuestionCreate"];
+                "application/json": components["schemas"]["QuizQuestionCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["QuizQuestionCreate"];
+                "multipart/form-data": components["schemas"]["QuizQuestionCreate"];
             };
         };
         responses: {
@@ -24583,7 +24652,12 @@ export interface operations {
     };
     courses_quizzes_questions_destroy: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Set true to confirm deleting the node's whole subtree; required when the node has descendants. */
+                confirm_subtree?: boolean;
+                /** @description Compare-and-swap revision guard; 409 on mismatch. */
+                expected_revision?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -24594,12 +24668,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["QuestionsDocument"];
+                };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
@@ -24688,9 +24763,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["PatchedQuestionUpdate"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedQuestionUpdate"];
-                "multipart/form-data": components["schemas"]["PatchedQuestionUpdate"];
+                "application/json": components["schemas"]["PatchedQuizQuestionUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedQuizQuestionUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedQuizQuestionUpdate"];
             };
         };
         responses: {
@@ -24799,9 +24874,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Quiz"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */

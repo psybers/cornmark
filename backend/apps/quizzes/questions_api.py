@@ -7,19 +7,23 @@ conflict detection; the quiz row lock serializes tree edits. Question
 lists are returned as a flat depth-first document (same convention as
 the exam outline API) so the editor always sees the post-mutation
 tree plus the bumped revision.
+
+Serializer names are quiz-prefixed: drf-spectacular dedupes schema
+components by class name, and the exam outline API already owns the
+unprefixed ``Question*Serializer`` names.
 """
 
 from typing import Any, cast
 
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.quizzes import services
-from apps.quizzes.api import RevisionOnlySerializer, _quiz, quiz_document
+from apps.quizzes.api import QuizSerializer, RevisionOnlySerializer, _quiz, quiz_document
 from apps.quizzes.models import Quiz, QuizQuestion
 
 
@@ -64,37 +68,26 @@ class QuestionsDocumentSerializer(serializers.Serializer[dict[str, Any]]):
     revision = serializers.IntegerField(read_only=True)
 
 
-class QuestionCreateSerializer(serializers.Serializer[dict[str, Any]]):
-    title = serializers.CharField(max_length=200)
-    body = serializers.CharField(allow_blank=True, required=False, default="")
-    parent_id = serializers.IntegerField(allow_null=True, required=False, default=None)
-    position = serializers.IntegerField(min_value=0, required=False, default=None)
-    points = serializers.JSONField(required=False, allow_null=True, default=None)
-    question_type = serializers.ChoiceField(
-        choices=QuizQuestion.Type.choices, required=False, allow_null=True, default=None
-    )
-    selection_mode = serializers.ChoiceField(
-        choices=QuizQuestion.SelectionMode.choices,
-        required=False,
-        allow_null=True,
-        default=None,
-    )
-    expected = serializers.JSONField(required=False, allow_null=True, default=None)
-    options = serializers.ListField(
-        child=serializers.DictField(), required=False, allow_empty=True, default=list
-    )
-    match_items = serializers.ListField(
-        child=serializers.DictField(), required=False, allow_empty=True, default=list
-    )
-    expected_revision = serializers.IntegerField(min_value=0, required=False)
+class QuizQuestionOptionInSerializer(serializers.Serializer[dict[str, Any]]):
+    text = serializers.CharField()
+    is_correct = serializers.BooleanField(required=False, default=False)
 
 
-class QuestionUpdateSerializer(serializers.Serializer[dict[str, Any]]):
+class QuizQuestionMatchItemInSerializer(serializers.Serializer[dict[str, Any]]):
+    left = serializers.CharField()
+    right = serializers.CharField()
+
+
+class _QuizQuestionFieldsMixin(serializers.Serializer[dict[str, Any]]):
+    """Shared question-node input fields (service layer re-validates)."""
+
     title = serializers.CharField(max_length=200, required=False)
     body = serializers.CharField(allow_blank=True, required=False)
     parent_id = serializers.IntegerField(allow_null=True, required=False)
     position = serializers.IntegerField(min_value=0, required=False)
-    points = serializers.JSONField(required=False, allow_null=True)
+    points = serializers.DecimalField(
+        max_digits=8, decimal_places=2, allow_null=True, required=False
+    )
     question_type = serializers.ChoiceField(
         choices=QuizQuestion.Type.choices, required=False, allow_null=True
     )
@@ -103,16 +96,24 @@ class QuestionUpdateSerializer(serializers.Serializer[dict[str, Any]]):
     )
     expected = serializers.JSONField(required=False, allow_null=True)
     options = serializers.ListField(
-        child=serializers.DictField(), required=False, allow_empty=False
+        child=QuizQuestionOptionInSerializer(),
+        required=False,
+        allow_empty=True,
     )
     match_items = serializers.ListField(
-        child=serializers.DictField(), required=False, allow_empty=False
+        child=QuizQuestionMatchItemInSerializer(),
+        required=False,
+        allow_empty=True,
     )
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
 
-class QuestionDeleteSerializer(RevisionOnlySerializer):
-    confirm_subtree = serializers.BooleanField(required=False, default=False)
+class QuizQuestionCreateSerializer(_QuizQuestionFieldsMixin):
+    title = serializers.CharField(max_length=200)
+
+
+class QuizQuestionUpdateSerializer(_QuizQuestionFieldsMixin):
+    pass
 
 
 def _questions_response(quiz: Quiz, status_code: int = status.HTTP_200_OK) -> Response:
@@ -133,10 +134,12 @@ class QuizQuestionsView(APIView):
         _course, quiz, _membership = _quiz(request, course_id, quiz_id)
         return _questions_response(quiz)
 
-    @extend_schema(request=QuestionCreateSerializer, responses={201: QuestionsDocumentSerializer})
+    @extend_schema(
+        request=QuizQuestionCreateSerializer, responses={201: QuestionsDocumentSerializer}
+    )
     def post(self, request: Request, course_id: str, quiz_id: int) -> Response:
         _course, quiz, _membership = _quiz(request, course_id, quiz_id)
-        serializer = QuestionCreateSerializer(data=request.data)
+        serializer = QuizQuestionCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = cast(dict[str, Any], serializer.validated_data)
         services.create_question(
@@ -159,13 +162,15 @@ class QuizQuestionsView(APIView):
 class QuizQuestionDetailView(APIView):
     """PATCH/DELETE one question node (staff)."""
 
-    @extend_schema(request=QuestionUpdateSerializer, responses={200: QuestionsDocumentSerializer})
+    @extend_schema(
+        request=QuizQuestionUpdateSerializer, responses={200: QuestionsDocumentSerializer}
+    )
     def patch(
         self, request: Request, course_id: str, quiz_id: int, quiz_question_id: int
     ) -> Response:
         _course, quiz, _membership = _quiz(request, course_id, quiz_id)
         question = get_object_or_404(QuizQuestion, pk=quiz_question_id, quiz=quiz)
-        serializer = QuestionUpdateSerializer(data=request.data, partial=True)
+        serializer = QuizQuestionUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         data = cast(dict[str, Any], serializer.validated_data)
         services.update_question(
@@ -195,28 +200,54 @@ class QuizQuestionDetailView(APIView):
         )
         return _questions_response(quiz)
 
-    @extend_schema(request=QuestionDeleteSerializer, responses={204: None})
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="expected_revision",
+                type=int,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Compare-and-swap revision guard; 409 on mismatch.",
+            ),
+            OpenApiParameter(
+                name="confirm_subtree",
+                type=bool,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Set true to confirm deleting the node's whole "
+                    "subtree; required when the node has descendants."
+                ),
+            ),
+        ],
+        responses={200: QuestionsDocumentSerializer},
+    )
     def delete(
         self, request: Request, course_id: str, quiz_id: int, quiz_question_id: int
     ) -> Response:
         _course, quiz, _membership = _quiz(request, course_id, quiz_id)
         question = get_object_or_404(QuizQuestion, pk=quiz_question_id, quiz=quiz)
-        serializer = QuestionDeleteSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = cast(dict[str, Any], serializer.validated_data)
+        raw_revision = request.query_params.get("expected_revision")
+        try:
+            expected_revision = int(raw_revision) if raw_revision not in (None, "") else None
+        except ValueError:
+            raise serializers.ValidationError(
+                {"expected_revision": "Must be an integer."}
+            ) from None
+        confirm = request.query_params.get("confirm_subtree") in ("true", "1")
         services.delete_question(
             quiz=quiz,
             question=question,
-            expected_revision=data.get("expected_revision"),
-            confirm_subtree=bool(data.get("confirm_subtree")),
+            expected_revision=expected_revision,
+            confirm_subtree=confirm,
         )
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return _questions_response(quiz)
 
 
 class QuizPublishView(APIView):
     """POST publishes the quiz after whole-tree validation (staff)."""
 
-    @extend_schema(request=RevisionOnlySerializer, responses={200: dict})
+    @extend_schema(request=RevisionOnlySerializer, responses={200: QuizSerializer})
     def post(self, request: Request, course_id: str, quiz_id: int) -> Response:
         _course, quiz, _membership = _quiz(request, course_id, quiz_id)
         serializer = RevisionOnlySerializer(data=request.data)
@@ -229,7 +260,7 @@ class QuizPublishView(APIView):
 class QuizUnpublishView(APIView):
     """POST returns a published quiz to draft (staff)."""
 
-    @extend_schema(request=RevisionOnlySerializer, responses={200: dict})
+    @extend_schema(request=RevisionOnlySerializer, responses={200: QuizSerializer})
     def post(self, request: Request, course_id: str, quiz_id: int) -> Response:
         _course, quiz, _membership = _quiz(request, course_id, quiz_id)
         serializer = RevisionOnlySerializer(data=request.data)
