@@ -1,0 +1,249 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { PdfAssignmentsPage } from "./PdfAssignmentsPage";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const COURSE = {
+  id: "1",
+  name: "Bio 101",
+  role: "instructor",
+  has_lms: true,
+  lms_connection: null,
+  lms_time_zone: "America/Denver",
+  last_sync_at: null,
+  last_sync_error: "",
+  last_roster_sync_at: null,
+  sync_stale: false,
+};
+
+const PDF_LIST_ITEM = {
+  id: 7,
+  assignment_id: 5,
+  assignment_name: "Lab report",
+  points_possible: "25.00",
+  open_at: null,
+  due_at: null,
+  effective_open_at: null,
+  effective_due_at: "2026-03-01T06:59:00Z",
+  group_submissions: true,
+  group_max_size: 3,
+  revision: 2,
+};
+
+const ASSIGNMENTS = {
+  results: [
+    {
+      id: "5",
+      name: "Lab report",
+      points_possible: "25.00",
+      published: true,
+      external_assignment_id: "ext-5",
+      has_template: false,
+      has_code_project: false,
+      has_pdf_assignment: true,
+      has_batches: false,
+      has_confirmed_matches: false,
+      has_grades: false,
+      unlock_at: "2026-02-01T10:00:00Z",
+      due_at: "2026-02-10T23:59:00Z",
+    },
+    {
+      id: "6",
+      name: "Problem set",
+      points_possible: "20.00",
+      published: true,
+      external_assignment_id: "ext-6",
+      has_template: false,
+      has_code_project: false,
+      has_pdf_assignment: false,
+      has_batches: false,
+      has_confirmed_matches: false,
+      has_grades: false,
+      unlock_at: "2026-02-01T10:00:00Z",
+      due_at: "2026-02-10T23:59:00Z",
+    },
+    {
+      id: "7",
+      name: "Midterm Exam",
+      points_possible: "50.00",
+      published: true,
+      external_assignment_id: "ext-7",
+      has_template: true,
+      has_code_project: false,
+      has_pdf_assignment: false,
+      has_batches: false,
+      has_confirmed_matches: false,
+      has_grades: false,
+      unlock_at: null,
+      due_at: null,
+    },
+    {
+      id: "8",
+      name: "Project 1",
+      points_possible: "10.00",
+      published: true,
+      external_assignment_id: "ext-8",
+      has_template: false,
+      has_code_project: true,
+      has_pdf_assignment: false,
+      has_batches: false,
+      has_confirmed_matches: false,
+      has_grades: false,
+      unlock_at: null,
+      due_at: null,
+    },
+  ],
+  next: null,
+};
+
+function stubFetch(onPost?: (body: unknown) => Response, pdfs: unknown[] = [PDF_LIST_ITEM]) {
+  const requests: { url: string; method: string; body: unknown }[] = [];
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    const parsed =
+      init?.body && typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+    requests.push({ url, method, body: parsed });
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    if (url === "/api/v1/courses/1/" && method === "GET") {
+      return Promise.resolve(jsonResponse(COURSE));
+    }
+    if (url === "/api/v1/courses/1/pdf-assignments/" && method === "GET") {
+      return Promise.resolve(jsonResponse(pdfs));
+    }
+    if (url === "/api/v1/courses/1/pdf-assignments/" && method === "POST") {
+      return Promise.resolve(
+        onPost ? onPost(parsed) : jsonResponse({ id: 9 }, 201),
+      );
+    }
+    if (url === "/api/v1/courses/1/assignments/" && method === "GET") {
+      return Promise.resolve(jsonResponse(ASSIGNMENTS));
+    }
+    return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return requests;
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={["/courses/1/pdf-assignments"]}>
+      <Routes>
+        <Route path="/courses/:courseId/pdf-assignments" element={<PdfAssignmentsPage />} />
+        <Route
+          path="/courses/:courseId/pdf-assignments/:pdfId"
+          element={<div>PDF assignment detail</div>}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("PdfAssignmentsPage", () => {
+  it("lists PDF assignments with the Assignments tab active", async () => {
+    stubFetch();
+    renderPage();
+    expect(await screen.findByText("Lab report")).toBeInTheDocument();
+    expect(screen.getByText("25.00")).toBeInTheDocument();
+    expect(screen.getByText("Yes (max 3)")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
+      "href",
+      "/courses/1/pdf-assignments",
+    );
+    expect(screen.getByRole("link", { name: "Exams" })).toHaveAttribute(
+      "href",
+      "/courses/1/exams",
+    );
+  });
+
+  it("creates a PDF assignment linked to an existing Canvas assignment", async () => {
+    const requests = stubFetch((body) => jsonResponse({ id: 9, ...(body as object) }, 201), []);
+    renderPage();
+    await screen.findByText("No PDF assignments yet");
+    fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
+    fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
+      target: { value: "6" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Group submissions" }));
+    fireEvent.change(screen.getByLabelText("Max group size"), { target: { value: "4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create assignment" }));
+    await waitFor(() =>
+      expect(
+        requests.some((r) => r.url.endsWith("/pdf-assignments/") && r.method === "POST"),
+      ).toBe(true),
+    );
+    const post = requests.find((r) => r.method === "POST");
+    expect(post?.body).toMatchObject({
+      assignment_id: 6,
+      group_submissions: true,
+      group_max_size: 4,
+    });
+    expect(await screen.findByText("PDF assignment detail")).toBeInTheDocument();
+  });
+
+  it("prefills open/due dates from the selected Canvas assignment", async () => {
+    stubFetch(undefined, []);
+    renderPage();
+    await screen.findByText("No PDF assignments yet");
+    fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
+    const openInput = screen.getByLabelText(/Opens at/) as HTMLInputElement;
+    const dueInput = screen.getByLabelText(/Due at/) as HTMLInputElement;
+    fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
+      target: { value: "6" },
+    });
+    // Course tz America/Denver: 10:00Z -> 03:00 MST, 23:59Z -> 16:59 MST.
+    expect(openInput.value).toBe("2026-02-01T03:00");
+    expect(dueInput.value).toBe("2026-02-10T16:59");
+  });
+
+  it("disables assignments already used by exams, projects, or PDF profiles", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByText("Lab report");
+    fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
+    const select = screen.getByLabelText(/Canvas assignment/) as HTMLSelectElement;
+    const byId = (v: string) => Array.from(select.options).find((o) => o.value === v);
+    expect(byId("5")?.disabled).toBe(true);
+    expect(byId("5")?.textContent).toContain("already a PDF assignment");
+    expect(byId("7")?.disabled).toBe(true);
+    expect(byId("7")?.textContent).toContain("already an exam");
+    expect(byId("8")?.disabled).toBe(true);
+    expect(byId("8")?.textContent).toContain("already a project");
+    expect(byId("6")?.disabled).toBe(false);
+  });
+
+  it("requires a max group size when group submissions are enabled", async () => {
+    const requests = stubFetch(undefined, []);
+    renderPage();
+    await screen.findByText("No PDF assignments yet");
+    fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
+    fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
+      target: { value: "6" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Group submissions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create assignment" }));
+    expect(
+      await screen.findByText(/Group max size is required/),
+    ).toBeInTheDocument();
+    expect(
+      requests.some((r) => r.url.endsWith("/pdf-assignments/") && r.method === "POST"),
+    ).toBe(false);
+  });
+});

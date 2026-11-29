@@ -139,7 +139,7 @@ def pdf_document(pdf: PdfAssignment) -> dict[str, Any]:
         "group_max_size": pdf.group_max_size,
         "description": pdf.description,
         "revision": pdf.revision,
-        "can_delete": not pdf.assignment.submissions.exists(),
+        "can_delete": not services.assignment_has_submission_work(pdf.assignment),
     }
 
 

@@ -59,7 +59,10 @@ export function CourseDetailPage() {
     return <LoadingState label="Loading assignments…" />;
   }
 
-  const examAssignments = assignments.filter(isExamMapped);
+  // PDF assignments (M7) can carry an outline but are never exams.
+  const examAssignments = assignments.filter(
+    (a) => isExamMapped(a) && !a.has_pdf_assignment,
+  );
 
   return (
     <div className="space-y-6">
@@ -238,7 +241,7 @@ function NewExamForm({
   const [assignmentId, setAssignmentId] = useState("");
   const assignmentSelectRef = useRef<HTMLSelectElement>(null);
   const eligibleAssignments = assignments.filter(
-    (a) => !isExamMapped(a) && !a.has_code_project,
+    (a) => !isExamMapped(a) && !a.has_code_project && !a.has_pdf_assignment,
   );
 
   useEffect(() => {
@@ -282,9 +285,9 @@ function NewExamForm({
           ))}
         </select>
         <p id="new-exam-assignment-hint" className="mt-1 text-xs text-slate-500">
-          Only Canvas assignments that are not already exams or code projects
-          are listed. Exams link to an existing LMS assignment; CornMark never
-          creates assignments.
+          Only Canvas assignments that are not already exams, code projects, or
+          PDF assignments are listed. Exams link to an existing LMS assignment;
+          CornMark never creates assignments.
         </p>
         {eligibleAssignments.length === 0 ? (
           <p className="mt-1 text-xs text-amber-700">

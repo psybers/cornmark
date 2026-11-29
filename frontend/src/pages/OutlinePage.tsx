@@ -473,10 +473,25 @@ function TreeView({
   );
 }
 
-export function OutlinePage() {
+/** Chrome overrides for non-exam consumers (PDF assignments, M7). */
+export interface OutlineChrome {
+  backTo: string;
+  backLabel: string;
+  helpSlug?: string;
+  /** Hide the exam-template link when null/undefined under a chrome override. */
+  templateTo?: string | null;
+}
+
+export function OutlinePage({
+  chrome,
+  assignmentId: assignmentIdProp,
+}: {
+  chrome?: OutlineChrome;
+  assignmentId?: number;
+} = {}) {
   usePageTitle("Outline");
   const { courseId, assignmentId } = useParams<{ courseId: string; assignmentId: string }>();
-  const aid = Number(assignmentId);
+  const aid = assignmentIdProp ?? Number(assignmentId);
 
   const [outline, setOutline] = useState<Outline | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
@@ -657,20 +672,20 @@ export function OutlinePage() {
       <div>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <Link
-              to={`/courses/${courseId}/exams`}
-              className="text-sm text-sky-700 hover:underline"
-            >
-              ← Exams
+            <Link to={chrome?.backTo ?? `/courses/${courseId}/exams`} className="text-sm text-sky-700 hover:underline">
+              {chrome?.backLabel ?? "← Exams"}
             </Link>
             <div className="flex items-center gap-2">
               <h1 className="mt-1 text-2xl font-semibold text-slate-900">Outline</h1>
-              <HelpLink slug="exam-template-outline" />
+              {(() => {
+                const slug = chrome ? chrome.helpSlug : "exam-template-outline";
+                return slug ? <HelpLink slug={slug} /> : null;
+              })()}
             </div>
           </div>
-          {isInstructor ? (
+          {isInstructor && (chrome ? chrome.templateTo != null : true) ? (
             <Link
-              to={`/courses/${courseId}/assignments/${aid}/exam-template`}
+              to={chrome?.templateTo ?? `/courses/${courseId}/assignments/${aid}/exam-template`}
               className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700"
             >
               Template →

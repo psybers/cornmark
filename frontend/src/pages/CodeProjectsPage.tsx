@@ -414,7 +414,14 @@ function CreateProjectForm({
             {assignments.map((a) => {
               const linked = linkedAssignmentIds.has(Number(a.id));
               const exam = a.has_template;
-              const reason = linked ? "already a project" : exam ? "already an exam" : null;
+              const pdf = a.has_pdf_assignment;
+              const reason = linked
+                ? "already a project"
+                : exam
+                  ? "already an exam"
+                  : pdf
+                    ? "already a PDF assignment"
+                    : null;
               return (
                 <option key={a.id} value={a.id} disabled={reason !== null}>
                   {a.name} ({a.points_possible} pts){reason ? ` — ${reason}` : ""}

@@ -38,6 +38,7 @@ function missingIds(e: RosterEnrollment): string[] {
 
 function assignmentMapping(a: Assignment, project: CodeProjectListItem | undefined) {
   if (project || a.has_code_project) return "code-project" as const;
+  if (a.has_pdf_assignment) return "pdf-assignment" as const;
   if (
     a.has_template ||
     a.has_batches ||
@@ -490,6 +491,8 @@ export function CourseOverviewPage() {
                       <td className="px-4 py-3">
                         {mapping === "code-project" ? (
                           <span className="text-emerald-700">Code project</span>
+                        ) : mapping === "pdf-assignment" ? (
+                          <span className="text-violet-700">PDF assignment</span>
                         ) : mapping === "exam" ? (
                           <span className="text-sky-700">Exam</span>
                         ) : (
@@ -513,6 +516,13 @@ export function CourseOverviewPage() {
                               Open projects
                             </Link>
                           )
+                        ) : mapping === "pdf-assignment" ? (
+                          <Link
+                            to={`/courses/${courseId}/pdf-assignments`}
+                            className="text-sky-700 hover:underline"
+                          >
+                            Open assignments
+                          </Link>
                         ) : mapping === "exam" ? (
                           <Link
                             to={`/courses/${courseId}/assignments/${a.id}/grading-matrix`}

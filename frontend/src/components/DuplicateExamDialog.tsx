@@ -114,7 +114,9 @@ export function DuplicateExamDialog({
     };
   }, [targetCourseId]);
 
-  const sourceExams = (sourceAssignments ?? []).filter(isExamMapped);
+  const sourceExams = (sourceAssignments ?? []).filter(
+    (a) => isExamMapped(a) && !a.has_pdf_assignment,
+  );
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -254,7 +256,14 @@ export function DuplicateExamDialog({
             {(assignments ?? []).map((a) => {
               const mapped = isExamMapped(a);
               const project = a.has_code_project;
-              const reason = mapped ? "already an exam" : project ? "already a project" : null;
+              const pdf = a.has_pdf_assignment;
+              const reason = mapped
+                ? "already an exam"
+                : project
+                  ? "already a project"
+                  : pdf
+                    ? "already a PDF assignment"
+                    : null;
               return (
                 <option key={a.id} value={a.id} disabled={reason !== null}>
                   {a.name} ({a.points_possible} pts){reason ? ` — ${reason}` : ""}

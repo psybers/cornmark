@@ -5,6 +5,7 @@ import { HelpLink } from "./HelpLink";
 export type CourseTab =
   | "overview"
   | "exams"
+  | "assignments"
   | "code-projects"
   | "extensions"
   | "roster"
@@ -13,6 +14,11 @@ export type CourseTab =
 const TABS: { key: CourseTab; label: string; path: (courseId: string) => string }[] = [
   { key: "overview", label: "Overview", path: (id) => `/courses/${id}` },
   { key: "exams", label: "Exams", path: (id) => `/courses/${id}/exams` },
+  {
+    key: "assignments",
+    label: "Assignments",
+    path: (id) => `/courses/${id}/pdf-assignments`,
+  },
   {
     key: "code-projects",
     label: "Code projects",

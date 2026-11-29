@@ -17,7 +17,7 @@ from rest_framework import exceptions
 from apps.accounts.models import User
 from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
-from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
+from apps.lms.models import Assignment, Enrollment, LmsConnection, Student, Submission
 from apps.pdfassignments import groups, services
 from apps.pdfassignments.models import (
     PdfAssignment,
@@ -220,6 +220,22 @@ def test_staff_create_set_delete_group(
     assert [m["enrollment_id"] for m in doc["group"]["members"]] == [enroll_a.pk]
     groups.staff_delete_group(pdf=pdf, group=PdfAssignmentGroup.objects.get(pk=group_id))
     assert not PdfAssignmentGroup.objects.filter(pk=group_id).exists()
+
+
+def test_placeholder_group_submission_does_not_block_pdf_delete(
+    course: Course, pdf: PdfAssignment, assignment: Assignment, connection: LmsConnection
+) -> None:
+    """Group creation writes a version-less ``missing`` Submission row;
+    that bookkeeping must not pin the profile or break the group cascade."""
+    _ua, enroll_a = _learner(course, connection, "w", "Wren")
+    groups.staff_create_group(pdf=pdf, member_enrollment_ids=[enroll_a.pk])
+    placeholder = assignment.submissions.get()
+    assert placeholder.state == "missing" and placeholder.versions.count() == 0
+    services.delete_pdf_assignment(pdf=pdf)
+    assert not PdfAssignment.objects.filter(pk=pdf.pk).exists()
+    assert not Submission.objects.filter(pk=placeholder.pk).exists()
+    assignment.refresh_from_db()
+    assert assignment.ingestion_mode == "canvas_submissions"
 
 
 def test_staff_set_members_rejects_conflicts_and_oversize(

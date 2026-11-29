@@ -23,7 +23,7 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.courses.models import Course
-from apps.lms.models import Assignment
+from apps.lms.models import Assignment, Submission
 from apps.pdfassignments.models import PdfAssignment
 from config.exceptions import ConflictError
 
@@ -97,6 +97,21 @@ def _assignment_in_use(assignment: Assignment) -> bool:
         or assignment.outline_questions.exists()
         or assignment.submissions.exists()
         or CodeProject.objects.filter(assignment=assignment).exists()
+    )
+
+
+def assignment_has_submission_work(assignment: Assignment) -> bool:
+    """Whether the assignment carries real submission history.
+
+    Group membership creates placeholder ``Submission`` rows in the
+    ``missing`` state with no versions; those are bookkeeping, not
+    graded history, and must not pin the profile. Anything submitted
+    or excluded — or holding versions — counts as work.
+    """
+    submissions = assignment.submissions.all()
+    return (
+        submissions.exclude(state=Submission.State.MISSING).exists()
+        or submissions.filter(versions__isnull=False).exists()
     )
 
 
@@ -204,8 +219,11 @@ def delete_pdf_assignment(*, pdf: PdfAssignment, expected_revision: int | None =
     with transaction.atomic():
         locked = _lock(pdf)
         _check_revision(locked, expected_revision)
-        if locked.assignment.submissions.exists():
+        if assignment_has_submission_work(locked.assignment):
             raise ConflictError("PDF assignments with submissions cannot be deleted.")
+        # Placeholder group rows (missing state, no versions) would
+        # otherwise PROTECT-block the group cascade below.
+        locked.assignment.submissions.filter(state=Submission.State.MISSING).delete()
         assignment_id = locked.assignment_id
         locked.delete()
         Assignment.objects.filter(pk=assignment_id).update(ingestion_mode="canvas_submissions")
