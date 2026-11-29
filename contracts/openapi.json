@@ -30126,6 +30126,10 @@
                     "sync_stale": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "pending_sync_prompt_count": {
+                        "type": "integer",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -30138,6 +30142,7 @@
                     "lms_connection",
                     "lms_time_zone",
                     "name",
+                    "pending_sync_prompt_count",
                     "role",
                     "sync_stale",
                     "term",
