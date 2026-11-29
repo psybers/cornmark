@@ -5245,9 +5245,6 @@ export interface components {
             /** Format: date-time */
             readonly finished_at: string | null;
         };
-        LearnerAttemptEnvelope: {
-            readonly attempt: components["schemas"]["LearnerAttempt"] | null;
-        };
         /**
          * @description Learner-scope view of one course join request (any status).
          *
@@ -6456,6 +6453,39 @@ export interface components {
         QuizImageList: {
             readonly images: components["schemas"]["QuizImage"][];
         };
+        QuizLearnerAttempt: {
+            readonly id: number;
+            readonly state: string;
+            /** Format: date-time */
+            readonly submitted_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly writable: boolean;
+            /** Format: date-time */
+            readonly opens_at: string | null;
+            /** Format: date-time */
+            readonly due_at: string | null;
+            readonly responses: {
+                [key: string]: unknown;
+            };
+        };
+        QuizLearnerAttemptEnvelope: {
+            readonly attempt: components["schemas"]["QuizLearnerAttempt"] | null;
+        };
+        QuizLearnerDetail: {
+            readonly id: number;
+            readonly title: string;
+            readonly description: string;
+            readonly state: string;
+            readonly points_possible: string;
+            /** Format: date-time */
+            readonly opens_at: string | null;
+            /** Format: date-time */
+            readonly due_at: string | null;
+            readonly questions: {
+                [key: string]: unknown;
+            }[];
+        };
         QuizListItem: {
             readonly id: number;
             readonly assignment_id: number;
@@ -6565,6 +6595,27 @@ export interface components {
             readonly position: number;
             readonly text: string;
             readonly is_correct: boolean;
+        };
+        QuizResponseSave: {
+            payload: {
+                [key: string]: unknown;
+            };
+            expected_revision?: number;
+        };
+        QuizStaffAttempt: {
+            readonly id: number;
+            readonly state: string;
+            /** Format: date-time */
+            readonly submitted_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly enrollment_id: number;
+            readonly student_name: string;
+            readonly anon_id: string;
+            readonly responses: unknown[];
+        };
+        QuizStaffAttemptList: {
+            readonly attempts: components["schemas"]["QuizStaffAttempt"][];
         };
         QuizSyncPrompt: {
             readonly id: number;
@@ -6684,12 +6735,6 @@ export interface components {
         /** @description Permutation of existing row ids in the desired display order. */
         Reorder: {
             ids: number[];
-            expected_revision?: number;
-        };
-        ResponseSave: {
-            payload: {
-                [key: string]: unknown;
-            };
             expected_revision?: number;
         };
         /** @description One append-only audit entry for a grading result (P08-03). */
@@ -7055,9 +7100,6 @@ export interface components {
             /** Format: date-time */
             readonly finished_at: string | null;
             readonly runs: components["schemas"]["TestRun"][];
-        };
-        StaffAttemptList: {
-            readonly attempts: components["schemas"]["StaffAttempt"][];
         };
         StaffAttemptResults: {
             readonly attempt_id: number;
@@ -24630,7 +24672,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StaffAttemptList"];
+                    "application/json": components["schemas"]["QuizStaffAttemptList"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
@@ -28588,9 +28630,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["QuizLearnerDetail"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
@@ -28657,7 +28697,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LearnerAttemptEnvelope"];
+                    "application/json": components["schemas"]["QuizLearnerAttemptEnvelope"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
@@ -28724,7 +28764,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LearnerAttemptEnvelope"];
+                    "application/json": components["schemas"]["QuizLearnerAttemptEnvelope"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
@@ -28814,9 +28854,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ResponseSave"];
-                "application/x-www-form-urlencoded": components["schemas"]["ResponseSave"];
-                "multipart/form-data": components["schemas"]["ResponseSave"];
+                "application/json": components["schemas"]["QuizResponseSave"];
+                "application/x-www-form-urlencoded": components["schemas"]["QuizResponseSave"];
+                "multipart/form-data": components["schemas"]["QuizResponseSave"];
             };
         };
         responses: {
@@ -28825,7 +28865,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LearnerAttemptEnvelope"];
+                    "application/json": components["schemas"]["QuizLearnerAttemptEnvelope"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
@@ -29188,7 +29228,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LearnerAttemptEnvelope"];
+                    "application/json": components["schemas"]["QuizLearnerAttemptEnvelope"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */

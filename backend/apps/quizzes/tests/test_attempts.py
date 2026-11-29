@@ -3,6 +3,7 @@
 import json
 from datetime import timedelta
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -402,3 +403,164 @@ def test_attempt_bumps_results_revision(course: Course, members: None, quiz: Qui
     _client(user).post(_quiz_url(course, quiz, "attempt/"))
     quiz.refresh_from_db()
     assert quiz.results_revision == before + 1
+
+
+# --- per-type payload validation --------------------------------------------
+
+
+def _typed_quiz(course: Course) -> tuple[Quiz, dict[str, QuizQuestion]]:
+    """Published quiz with one leaf of every payload-carrying type."""
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-q-types",
+        name="Typed quiz",
+        points_possible=Decimal("10"),
+    )
+    quiz = services.create_quiz(course=course, assignment=assignment)
+    questions = {
+        "numeric": services.create_question(
+            quiz=quiz,
+            title="Num",
+            points="2",
+            question_type=QuizQuestion.Type.NUMERIC,
+        ),
+        "tf": services.create_question(
+            quiz=quiz,
+            title="TF",
+            points="2",
+            question_type=QuizQuestion.Type.TRUE_FALSE,
+            expected={"answer": True},
+        ),
+        "mc_single": services.create_question(
+            quiz=quiz,
+            title="MC1",
+            points="2",
+            question_type=QuizQuestion.Type.MULTIPLE_CHOICE,
+            selection_mode=QuizQuestion.SelectionMode.SINGLE,
+            options=[{"text": "A", "is_correct": True}, {"text": "B"}],
+        ),
+        "mc_multi": services.create_question(
+            quiz=quiz,
+            title="MC2",
+            points="2",
+            question_type=QuizQuestion.Type.MULTIPLE_CHOICE,
+            selection_mode=QuizQuestion.SelectionMode.MULTI,
+            options=[
+                {"text": "A", "is_correct": True},
+                {"text": "B", "is_correct": True},
+                {"text": "C"},
+            ],
+        ),
+        "ordering": services.create_question(
+            quiz=quiz,
+            title="Ord",
+            points="1",
+            question_type=QuizQuestion.Type.ORDERING,
+            options=[{"text": "1st"}, {"text": "2nd"}, {"text": "3rd"}],
+        ),
+        "matching": services.create_question(
+            quiz=quiz,
+            title="Match",
+            points="1",
+            question_type=QuizQuestion.Type.MATCHING,
+            match_items=[
+                {"left": "L1", "right": "R1"},
+                {"left": "L2", "right": "R2"},
+            ],
+        ),
+    }
+    services.publish_quiz(quiz=quiz)
+    quiz.refresh_from_db()
+    return quiz, questions
+
+
+def test_payload_validation_per_type(course: Course, members: None) -> None:
+    quiz, q = _typed_quiz(course)
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+
+    def put(qid: int, payload: Any) -> Any:
+        return client.put(
+            _resp_url(course, quiz, qid),
+            data=json.dumps({"payload": payload}),
+            content_type="application/json",
+        )
+
+    # numeric: decimal string normalized; junk rejected.
+    assert put(q["numeric"].id, {"value": "3.14"}).status_code == 200
+    assert put(q["numeric"].id, {"value": "abc"}).status_code == 400
+    # true/false: strict bool.
+    assert put(q["tf"].id, {"answer": True}).status_code == 200
+    assert put(q["tf"].id, {"answer": "true"}).status_code == 400
+    # MC select-one: exactly one valid option id.
+    opt_a = q["mc_single"].options.get(text="A")
+    opt_b = q["mc_single"].options.get(text="B")
+    assert put(q["mc_single"].id, {"option_ids": [opt_a.id]}).status_code == 200
+    assert put(q["mc_single"].id, {"option_ids": [opt_a.id, opt_b.id]}).status_code == 400
+    # MC select-many: subset of valid ids allowed.
+    m_opts = list(q["mc_multi"].options.order_by("position"))
+    assert put(q["mc_multi"].id, {"option_ids": [m_opts[0].id, m_opts[1].id]}).status_code == 200
+    assert put(q["mc_multi"].id, {"option_ids": [99999]}).status_code == 400
+    # ordering: full permutation required.
+    o_opts = list(q["ordering"].options.order_by("position"))
+    assert put(q["ordering"].id, {"option_ids": [o.id for o in o_opts]}).status_code == 200
+    assert put(q["ordering"].id, {"option_ids": [o_opts[0].id]}).status_code == 400
+    # matching: every left mapped to a valid right.
+    items = list(q["matching"].match_items.order_by("position"))
+    good = {str(items[0].id): "R1", str(items[1].id): "R2"}
+    assert put(q["matching"].id, {"matches": good}).status_code == 200
+    assert put(q["matching"].id, {"matches": {str(items[0].id): "R1"}}).status_code == 400
+    bad = {str(items[0].id): "bogus", str(items[1].id): "R2"}
+    assert put(q["matching"].id, {"matches": bad}).status_code == 400
+
+
+def test_ordering_options_do_not_leak_key(course: Course, members: None, monkeypatch: Any) -> None:
+    """Ordering authored order is the answer key — the learner document
+    must shuffle options and drop position/is_correct (review H1)."""
+    quiz, q = _typed_quiz(course)
+    authored_ids = [o.id for o in q["ordering"].options.order_by("position")]
+
+    class _Reverse:
+        @staticmethod
+        def shuffle(seq: list[Any]) -> None:
+            seq.reverse()
+
+    monkeypatch.setattr("apps.quizzes.attempts.random.SystemRandom", lambda: _Reverse)
+    user, _e = _learner(course)
+    resp = _client(user).get(_quiz_url(course, quiz))
+    node = next(n for n in resp.json()["questions"] if n["id"] == q["ordering"].id)
+    emitted = node["options"]
+    assert [o["id"] for o in emitted] == list(reversed(authored_ids))
+    for opt in emitted:
+        assert set(opt) == {"id", "text"}
+
+
+# --- freeze / delete guards ---------------------------------------------------
+
+
+def test_file_upload_rejected_after_deadline(course: Course, members: None, quiz: Quiz) -> None:
+    question = _file_question(quiz)
+    services.publish_quiz(quiz=quiz)
+    quiz.refresh_from_db()
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    quiz.due_at = timezone.now() - timedelta(minutes=1)
+    quiz.save()
+    resp = client.post(
+        _resp_url(course, quiz, question.pk) + "file/",
+        {"file": SimpleUploadedFile("ans.pdf", PDF_BYTES, "application/pdf")},
+    )
+    assert resp.status_code == 409
+
+
+def test_delete_quiz_blocked_once_attempt_exists(course: Course, members: None, quiz: Quiz) -> None:
+    _publish(quiz)
+    user, _e = _learner(course)
+    _client(user).post(_quiz_url(course, quiz, "attempt/"))
+    from config.exceptions import ConflictError
+
+    with pytest.raises(ConflictError):
+        services.delete_quiz(quiz=quiz)
+    assert Quiz.objects.filter(pk=quiz.pk).exists()

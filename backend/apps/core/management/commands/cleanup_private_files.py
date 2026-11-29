@@ -34,7 +34,7 @@ from apps.exams.models import ExamPacket, IdentityRead, ScanBatch, TemplateRevis
 from apps.jobs.models import Job
 from apps.lms.models import SubmissionFile
 from apps.projects.models import CodeAttempt, TestRun
-from apps.quizzes.models import QuizImage
+from apps.quizzes.models import QuizImage, QuizResponse
 from apps.storage import BackupInProgressError, default_store
 
 
@@ -52,8 +52,10 @@ def _referenced_object_keys() -> set[str]:
         # these the sweep would delete them as "orphans".
         (CodeAttempt.objects.all(), "archive_object_key"),
         (TestRun.objects.all(), "output_object_key"),
-        # M8 quiz images embedded in question Markdown (ADR 0079).
+        # M8 quiz images embedded in question Markdown (ADR 0080) and
+        # quiz answer files referenced by learner responses (ADR 0081).
         (QuizImage.objects.all(), "object_key"),
+        (QuizResponse.objects.all(), "file_object_key"),
     ):
         keys.update(k for k in qs.values_list(field, flat=True) if k)
     return keys
