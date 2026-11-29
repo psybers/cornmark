@@ -3367,3 +3367,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `LearnerQuizPage.test.tsx` (4): start→autosave PUT payload, autosave failure preserves input, submitted read-only view, submit-after-confirm; `LearnerCodeProjectsPage.test.tsx` quiz listing spec + quizzes endpoint in the fetch stub.
 - **Verification** — `vitest run` on both specs → 11 passed; `tsc --noEmit`/ESLint clean on touched files.
 - **Not done / next** — P27-03 (#355): staff attempt review UI; stacked on `feat/p27-01-quiz-attempts` (PR #381) for the attempt API + contract types.
+
+### P27-03 — Staff attempts/responses read view (branch `feat/p27-03-staff-attempt-review`, issue #355)
+
+- **Change** — new `components/QuizAttemptsPanel.tsx` mounted on `QuizPage` for staff: lists every `QuizAttempt` (student name + anon id, in-progress/submitted state, submitted time) with an expandable per-attempt review rendering each leaf response by type — text/essay (Markdown), numeric, T/F, MC/ordering option-id lists resolved to option text (ordering as a numbered permutation), matching left→right pairs, and file answers as authenticated download links with size. Groups are skipped; unanswered questions show "No answer". Explicit "Scores are hidden until grades are released (Phase 28)" note; no score fields exist in the payload. `client.ts` gained `QuizStaffResponse`/`QuizStaffAttemptView` local types and `listQuizAttempts` now returns the typed envelope.
+- **Tests** — `QuizAttemptsPanel.test.tsx` (3): attempt list + expanded review across text/ordering/file types with download href, empty state, unanswered rendering.
+- **Verification** — `vitest run` → 3 passed; `tsc --noEmit`/ESLint clean on touched files.
+- **Not done / next** — P27-GATE (#356); Phase 28 adds auto-grading + release on top of these rows. Stacked on `feat/p27-02-learner-quiz-ui` (PR #382).
