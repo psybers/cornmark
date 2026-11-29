@@ -54,22 +54,28 @@ function displayState(
   return "open";
 }
 
+const STATE_BADGE_CLASS: Record<string, string> = {
+  draft: "border-slate-300 bg-slate-100 text-slate-600",
+  published: "border-emerald-300 bg-emerald-50 text-emerald-800",
+  open: "border-teal-300 bg-teal-50 text-teal-800",
+  closed: "border-slate-300 bg-slate-50 text-slate-500",
+};
+
 function ProjectStateCell({ project }: { project: CodeProjectListItem }) {
   const ds = displayState(project, new Date());
-  if (ds === "published") {
-    return (
-      <span className="text-emerald-700">
-        Published{project.active_version ? ` (v${project.active_version.version})` : ""}
-      </span>
-    );
-  }
-  if (ds === "open") {
-    return <span className="text-sky-700">Open</span>;
-  }
-  if (ds === "closed") {
-    return <span className="text-slate-500">Closed</span>;
-  }
-  return <span className="text-slate-500">Draft</span>;
+  const label =
+    ds === "published"
+      ? `Published${project.active_version ? ` (v${project.active_version.version})` : ""}`
+      : ds.charAt(0).toUpperCase() + ds.slice(1);
+  return (
+    <span
+      className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${
+        STATE_BADGE_CLASS[ds] ?? STATE_BADGE_CLASS.draft
+      }`}
+    >
+      {label}
+    </span>
+  );
 }
 
 export function CodeProjectsPage() {
