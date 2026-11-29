@@ -3530,6 +3530,23 @@ export type QuizLearnerAttemptEnvelope =
 export type QuizStaffAttempt = components["schemas"]["QuizStaffAttempt"];
 export type QuizStaffAttemptList = components["schemas"]["QuizStaffAttemptList"];
 
+/** One response row inside a staff attempt view (no score fields). */
+export interface QuizStaffResponse {
+  question_id: number;
+  revision: number;
+  payload: Record<string, unknown>;
+  file: {
+    filename: string | null;
+    content_type: string | null;
+    size: number | null;
+    url: string;
+  } | null;
+}
+
+export interface QuizStaffAttemptView extends Omit<QuizStaffAttempt, "responses"> {
+  responses: QuizStaffResponse[];
+}
+
 /** Learner-safe question node: no expected answers, points, or keys. */
 export interface LearnerQuizQuestionOption {
   id: number;
@@ -3689,8 +3706,8 @@ export function learnerQuizResponseFileUrl(
 export function listQuizAttempts(
   courseId: string,
   quizId: number,
-): Promise<QuizStaffAttemptList> {
-  return apiFetch<QuizStaffAttemptList>(
+): Promise<{ attempts: QuizStaffAttemptView[] }> {
+  return apiFetch<{ attempts: QuizStaffAttemptView[] }>(
     `${quizzesBase(courseId)}/${quizId}/attempts/`,
   );
 }
