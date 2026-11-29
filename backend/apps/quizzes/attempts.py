@@ -24,12 +24,13 @@ question document).
 from __future__ import annotations
 
 import contextlib
+import random
 import uuid
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import exceptions
 
@@ -115,7 +116,7 @@ def get_or_create_attempt(*, quiz: Quiz, enrollment_id: int) -> tuple[QuizAttemp
             attempt = QuizAttempt.objects.create(quiz=locked, enrollment_id=enrollment_id)
             locked.results_revision += 1
             locked.save(update_fields=["results_revision", "updated_at"])
-    except Exception:
+    except IntegrityError:
         # Unique-constraint race: another request created it first.
         existing = attempt_for(quiz, enrollment_id)
         if existing is not None:
@@ -331,24 +332,35 @@ def save_response_file(
         f"quiz-answer-files/{quiz.course_id}/{quiz.id}/{attempt.id}/{question.id}/"
         f"{uuid.uuid4().hex}.{ext}"
     )
-    default_store.put(object_key, data)
     with transaction.atomic():
+        # Lock + writability check BEFORE storing bytes so rejected
+        # writes (deadline, submitted) never orphan objects.
         locked_attempt = QuizAttempt.objects.select_for_update().get(pk=attempt.pk)
         locked_quiz = quiz_services._lock(quiz)
         _ensure_writable(locked_quiz, locked_attempt)
-        response, _created = QuizResponse.objects.update_or_create(
+        prior_key = (
+            QuizResponse.objects.filter(attempt=locked_attempt, question=question)
+            .values_list("file_object_key", flat=True)
+            .first()
+        )
+        default_store.put(object_key, data)
+        response, created = QuizResponse.objects.update_or_create(
             attempt=locked_attempt,
             question=question,
             defaults={
                 "payload": {},
                 "file_object_key": object_key,
-                "file_content_type": content_type or "application/octet-stream",
+                "file_content_type": (content_type or "application/octet-stream")[:64],
                 "file_filename": (filename or "")[:255],
                 "file_size": len(data),
             },
         )
-        response.revision += 1
+        if not created:
+            response.revision += 1
         response.save(update_fields=["revision", "updated_at"])
+        if prior_key and prior_key != object_key:
+            with contextlib.suppress(FileNotFoundError, UnsafeObjectKeyError):
+                default_store.delete(prior_key)
         locked_quiz.results_revision += 1
         locked_quiz.save(update_fields=["results_revision", "updated_at"])
     return response
@@ -430,10 +442,13 @@ def learner_questions_document(quiz: Quiz) -> list[dict[str, Any]]:
             node["match_rights"] = sorted({m["right"] for m in items})
         else:
             node.pop("match_items", None)
-            node["options"] = [
-                {"id": o["id"], "position": o["position"], "text": o["text"]}
-                for o in node["options"]
-            ]
+            options = [{"id": o["id"], "text": o["text"]} for o in node["options"]]
+            if node["question_type"] == "ordering":
+                # Authored order IS the key for ordering questions —
+                # shuffle per request and drop position so neither the
+                # array order nor the rank leaks the correct sequence.
+                random.SystemRandom().shuffle(options)
+            node["options"] = options
         out.append(node)
     return out
 

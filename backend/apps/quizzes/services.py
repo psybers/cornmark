@@ -166,13 +166,15 @@ def update_quiz(
 def delete_quiz(*, quiz: Quiz, expected_revision: int | None = None) -> None:
     """Delete a quiz profile and its whole question tree.
 
-    Questions cascade with the quiz; learner attempts (Phase 27) will
-    add their own existence guard here. The revision guard and row lock
-    are in place now.
+    Questions cascade with the quiz. Deletion is blocked once learner
+    attempts exist — they are retained academic records (Phase 27,
+    ADR 0081), matching the unpublish guard.
     """
     with transaction.atomic():
         locked = _lock(quiz)
         _check_revision(locked, expected_revision)
+        if QuizAttempt.objects.filter(quiz=locked).exists():
+            raise ConflictError("This quiz has learner attempts and can no longer be deleted.")
         locked.delete()
 
 

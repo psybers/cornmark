@@ -184,3 +184,51 @@ def test_cleanup_holds_lock_through_deletion(
     assert not any(lock_free_during_delete)  # lock held throughout
     assert _backup_lock_free()  # released after the sweep
     assert not default_store.exists("oldorphans/old.pdf")
+
+
+@pytest.mark.django_db
+def test_cleanup_protects_quiz_answer_files(private_root: Path) -> None:
+    """M8 quiz answer files referenced by QuizResponse rows are retained
+    academic data — the sweep must not treat them as orphans (P27-01)."""
+    from apps.quizzes.models import Quiz, QuizAttempt, QuizQuestion, QuizResponse
+
+    course = Course.objects.create(name="Bio 101")
+    connection = LmsConnection.objects.create(
+        owner=User.objects.create_user(email="conn2@example.com", password="pw"),
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://course2.fake.invalid",
+    )
+    student = Student.objects.create(connection=connection, provider_user_id="s2", name="Learner")
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-q1",
+        name="Quiz 1",
+        points_possible=Decimal("10"),
+    )
+    quiz = Quiz.objects.create(course=course, assignment=assignment)
+    question = QuizQuestion.objects.create(
+        quiz=quiz,
+        title="Upload",
+        points=Decimal("10"),
+        question_type=QuizQuestion.Type.FILE_UPLOAD,
+    )
+    attempt = QuizAttempt.objects.create(quiz=quiz, enrollment=enrollment)
+    key = f"quiz-answer-files/{course.pk}/{quiz.pk}/{attempt.pk}/{question.pk}/ans.pdf"
+    QuizResponse.objects.create(
+        attempt=attempt,
+        question=question,
+        file_object_key=key,
+        file_content_type="application/pdf",
+        file_filename="ans.pdf",
+        file_size=4,
+    )
+    _put(key, b"%PDF")
+    _put("quiz-answer-files/orphan.bin")
+    _age(key, 30 * 24 * 3600)
+    _age("quiz-answer-files/orphan.bin", 30 * 24 * 3600)
+
+    call_command("cleanup_private_files", min_age_hours=1, commit=True)
+
+    assert default_store.exists(key)
+    assert not default_store.exists("quiz-answer-files/orphan.bin")

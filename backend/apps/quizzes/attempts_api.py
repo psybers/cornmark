@@ -22,7 +22,7 @@ from apps.courses import services as course_services
 from apps.courses.models import Course
 from apps.quizzes import attempts
 from apps.quizzes.api import _quiz
-from apps.quizzes.models import Quiz, QuizAttempt
+from apps.quizzes.models import Quiz, QuizAttempt, QuizResponse
 
 _UPLOAD_FRAMING_ALLOWANCE = 64 * 1024
 
@@ -50,20 +50,12 @@ class LearnerQuizListSerializer(serializers.Serializer[dict[str, Any]]):
     quizzes = LearnerQuizSummarySerializer(many=True, read_only=True)
 
 
-class ResponseSaveSerializer(serializers.Serializer[dict[str, Any]]):
+class QuizResponseSaveSerializer(serializers.Serializer[dict[str, Any]]):
     payload = serializers.DictField(required=True)
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
 
-class AttemptResponseSerializer(serializers.Serializer[dict[str, Any]]):
-    question_id = serializers.IntegerField(read_only=True)
-    revision = serializers.IntegerField(read_only=True)
-    payload = serializers.DictField(read_only=True)
-    has_file = serializers.BooleanField(read_only=True)
-    file_filename = serializers.CharField(read_only=True, allow_null=True)
-
-
-class LearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
+class QuizLearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.IntegerField(read_only=True)
     state = serializers.CharField(read_only=True)
     submitted_at = serializers.DateTimeField(read_only=True, allow_null=True)
@@ -74,11 +66,22 @@ class LearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     responses = serializers.DictField(read_only=True)
 
 
-class LearnerAttemptEnvelopeSerializer(serializers.Serializer[dict[str, Any]]):
-    attempt = LearnerAttemptSerializer(read_only=True, allow_null=True)
+class QuizLearnerAttemptEnvelopeSerializer(serializers.Serializer[dict[str, Any]]):
+    attempt = QuizLearnerAttemptSerializer(read_only=True, allow_null=True)
 
 
-class StaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
+class QuizLearnerDetailSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    title = serializers.CharField(read_only=True)
+    description = serializers.CharField(read_only=True)
+    state = serializers.CharField(read_only=True)
+    points_possible = serializers.CharField(read_only=True)
+    opens_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    due_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    questions = serializers.ListField(child=serializers.DictField(), read_only=True)
+
+
+class QuizStaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.IntegerField(read_only=True)
     state = serializers.CharField(read_only=True)
     submitted_at = serializers.DateTimeField(read_only=True, allow_null=True)
@@ -89,8 +92,8 @@ class StaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     responses = serializers.ListField(read_only=True)
 
 
-class StaffAttemptListSerializer(serializers.Serializer[dict[str, Any]]):
-    attempts = StaffAttemptSerializer(many=True, read_only=True)
+class QuizStaffAttemptListSerializer(serializers.Serializer[dict[str, Any]]):
+    attempts = QuizStaffAttemptSerializer(many=True, read_only=True)
 
 
 # --- scope helpers ---------------------------------------------------------
@@ -140,6 +143,25 @@ def _reject_oversized_upload_request(request: Request) -> None:
         raise serializers.ValidationError(
             {"file": f"Upload exceeds the {attempts.MAX_FILE_UPLOAD_BYTES}-byte limit."}
         )
+
+
+def _safe_download_filename(name: str | None) -> str:
+    """Basename safe for a quoted Content-Disposition value."""
+    base = (name or "answer").replace("\\", "/").rsplit("/", 1)[-1]
+    cleaned = "".join(c for c in base if c not in '"\r\n\\') or "_"
+    return (cleaned or "answer")[:200]
+
+
+def _file_response(response: QuizResponse, data: bytes) -> HttpResponse:
+    http_response = HttpResponse(
+        data, content_type=response.file_content_type or "application/octet-stream"
+    )
+    http_response["Content-Disposition"] = (
+        f'attachment; filename="{_safe_download_filename(response.file_filename)}"'
+    )
+    http_response["Cache-Control"] = "private, no-store"
+    http_response["X-Content-Type-Options"] = "nosniff"
+    return http_response
 
 
 def _read_upload_bounded(upload: Any) -> bytes:
@@ -193,7 +215,7 @@ class LearnerQuizListView(APIView):
 class LearnerQuizDetailView(APIView):
     """GET learner-safe quiz detail + question tree (no answers/keys)."""
 
-    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(responses={200: QuizLearnerDetailSerializer})
     def get(self, request: Request, course_id: str, quiz_id: int) -> Response:
         _course, quiz, _enrollment = _learner_scope(request, course_id, quiz_id)
         open_at, due_at = quiz.effective_window()
@@ -214,13 +236,13 @@ class LearnerQuizDetailView(APIView):
 class LearnerAttemptView(APIView):
     """GET the caller's attempt (or null); POST starts one."""
 
-    @extend_schema(responses={200: LearnerAttemptEnvelopeSerializer})
+    @extend_schema(responses={200: QuizLearnerAttemptEnvelopeSerializer})
     def get(self, request: Request, course_id: str, quiz_id: int) -> Response:
         _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
         attempt = attempts.attempt_for(quiz, enrollment.id)
         return Response(attempts.learner_attempt_document(quiz, attempt))
 
-    @extend_schema(request=None, responses={200: LearnerAttemptEnvelopeSerializer})
+    @extend_schema(request=None, responses={200: QuizLearnerAttemptEnvelopeSerializer})
     def post(self, request: Request, course_id: str, quiz_id: int) -> Response:
         _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
         attempt, _created = attempts.get_or_create_attempt(quiz=quiz, enrollment_id=enrollment.id)
@@ -230,7 +252,7 @@ class LearnerAttemptView(APIView):
 class LearnerAttemptSubmitView(APIView):
     """POST finalizes the caller's attempt."""
 
-    @extend_schema(request=None, responses={200: LearnerAttemptEnvelopeSerializer})
+    @extend_schema(request=None, responses={200: QuizLearnerAttemptEnvelopeSerializer})
     def post(self, request: Request, course_id: str, quiz_id: int) -> Response:
         _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
         attempt = _attempt_or_404(quiz, enrollment.id)
@@ -243,12 +265,12 @@ class LearnerResponseView(APIView):
     """PUT autosaves one leaf response (JSON payload + CAS revision)."""
 
     @extend_schema(
-        request=ResponseSaveSerializer, responses={200: LearnerAttemptEnvelopeSerializer}
+        request=QuizResponseSaveSerializer, responses={200: QuizLearnerAttemptEnvelopeSerializer}
     )
     def put(self, request: Request, course_id: str, quiz_id: int, question_id: int) -> Response:
         _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
         attempt = _attempt_or_404(quiz, enrollment.id)
-        serializer = ResponseSaveSerializer(data=request.data)
+        serializer = QuizResponseSaveSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         attempts.save_response(
@@ -316,15 +338,7 @@ class LearnerResponseFileDownloadView(APIView):
         _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
         attempt = _attempt_or_404(quiz, enrollment.id)
         response, data = attempts.answer_file_for(attempt, question_id)
-        http_response = HttpResponse(
-            data, content_type=response.file_content_type or "application/octet-stream"
-        )
-        http_response["Content-Disposition"] = (
-            f'attachment; filename="{(response.file_filename or "answer")[:200]}"'
-        )
-        http_response["Cache-Control"] = "private, no-store"
-        http_response["X-Content-Type-Options"] = "nosniff"
-        return http_response
+        return _file_response(response, data)
 
 
 # --- staff views -----------------------------------------------------------
@@ -333,7 +347,7 @@ class LearnerResponseFileDownloadView(APIView):
 class StaffAttemptListView(APIView):
     """GET all attempts for a quiz (staff; no scores pre-release)."""
 
-    @extend_schema(responses={200: StaffAttemptListSerializer})
+    @extend_schema(responses={200: QuizStaffAttemptListSerializer})
     def get(self, request: Request, course_id: str, quiz_id: int) -> Response:
         _course, quiz, _membership = _staff_quiz(request, course_id, quiz_id)
         attempts_qs = (
@@ -359,12 +373,4 @@ class StaffAttemptFileView(APIView):
         _course, quiz, _membership = _staff_quiz(request, course_id, quiz_id)
         attempt = get_object_or_404(QuizAttempt, pk=attempt_id, quiz=quiz)
         response, data = attempts.answer_file_for(attempt, question_id)
-        http_response = HttpResponse(
-            data, content_type=response.file_content_type or "application/octet-stream"
-        )
-        http_response["Content-Disposition"] = (
-            f'attachment; filename="{(response.file_filename or "answer")[:200]}"'
-        )
-        http_response["Cache-Control"] = "private, no-store"
-        http_response["X-Content-Type-Options"] = "nosniff"
-        return http_response
+        return _file_response(response, data)

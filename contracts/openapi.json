@@ -24765,7 +24765,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/StaffAttemptList"
+                                    "$ref": "#/components/schemas/QuizStaffAttemptList"
                                 }
                             }
                         },
@@ -30360,8 +30360,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "additionalProperties": {}
+                                    "$ref": "#/components/schemas/QuizLearnerDetail"
                                 }
                             }
                         },
@@ -30455,7 +30454,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/LearnerAttemptEnvelope"
+                                    "$ref": "#/components/schemas/QuizLearnerAttemptEnvelope"
                                 }
                             }
                         },
@@ -30547,7 +30546,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/LearnerAttemptEnvelope"
+                                    "$ref": "#/components/schemas/QuizLearnerAttemptEnvelope"
                                 }
                             }
                         },
@@ -30673,17 +30672,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/ResponseSave"
+                                "$ref": "#/components/schemas/QuizResponseSave"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/ResponseSave"
+                                "$ref": "#/components/schemas/QuizResponseSave"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/ResponseSave"
+                                "$ref": "#/components/schemas/QuizResponseSave"
                             }
                         }
                     },
@@ -30699,7 +30698,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/LearnerAttemptEnvelope"
+                                    "$ref": "#/components/schemas/QuizLearnerAttemptEnvelope"
                                 }
                             }
                         },
@@ -31208,7 +31207,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/LearnerAttemptEnvelope"
+                                    "$ref": "#/components/schemas/QuizLearnerAttemptEnvelope"
                                 }
                             }
                         },
@@ -36453,23 +36452,6 @@
                     "submitted_by_name"
                 ]
             },
-            "LearnerAttemptEnvelope": {
-                "type": "object",
-                "properties": {
-                    "attempt": {
-                        "allOf": [
-                            {
-                                "$ref": "#/components/schemas/LearnerAttempt"
-                            }
-                        ],
-                        "readOnly": true,
-                        "nullable": true
-                    }
-                },
-                "required": [
-                    "attempt"
-                ]
-            },
             "LearnerCourseLink": {
                 "type": "object",
                 "description": "Learner-scope view of one course join request (any status).\n\nApproved links carry the roster enrollment summary; pending,\nrejected, and revoked requests show the course they target so the\nlearner can see where they stand per course.",
@@ -40634,6 +40616,133 @@
                     "images"
                 ]
             },
+            "QuizLearnerAttempt": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "state": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "submitted_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "writable": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "opens_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "due_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "responses": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "due_at",
+                    "id",
+                    "opens_at",
+                    "responses",
+                    "state",
+                    "submitted_at",
+                    "writable"
+                ]
+            },
+            "QuizLearnerAttemptEnvelope": {
+                "type": "object",
+                "properties": {
+                    "attempt": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/QuizLearnerAttempt"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "attempt"
+                ]
+            },
+            "QuizLearnerDetail": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "title": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "description": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "state": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "points_possible": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "opens_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "due_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "questions": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": {}
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "description",
+                    "due_at",
+                    "id",
+                    "opens_at",
+                    "points_possible",
+                    "questions",
+                    "state",
+                    "title"
+                ]
+            },
             "QuizListItem": {
                 "type": "object",
                 "properties": {
@@ -40973,6 +41082,88 @@
                     "is_correct",
                     "position",
                     "text"
+                ]
+            },
+            "QuizResponseSave": {
+                "type": "object",
+                "properties": {
+                    "payload": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    },
+                    "expected_revision": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                },
+                "required": [
+                    "payload"
+                ]
+            },
+            "QuizStaffAttempt": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "state": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "submitted_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "enrollment_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "student_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "anon_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "responses": {
+                        "type": "array",
+                        "items": {},
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "anon_id",
+                    "created_at",
+                    "enrollment_id",
+                    "id",
+                    "responses",
+                    "state",
+                    "student_name",
+                    "submitted_at"
+                ]
+            },
+            "QuizStaffAttemptList": {
+                "type": "object",
+                "properties": {
+                    "attempts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/QuizStaffAttempt"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "attempts"
                 ]
             },
             "QuizSyncPrompt": {
@@ -41384,22 +41575,6 @@
                 },
                 "required": [
                     "ids"
-                ]
-            },
-            "ResponseSave": {
-                "type": "object",
-                "properties": {
-                    "payload": {
-                        "type": "object",
-                        "additionalProperties": {}
-                    },
-                    "expected_revision": {
-                        "type": "integer",
-                        "minimum": 0
-                    }
-                },
-                "required": [
-                    "payload"
                 ]
             },
             "ResultHistoryEntry": {
@@ -42780,21 +42955,6 @@
                     "student_name",
                     "submitted_at",
                     "submitted_by_email"
-                ]
-            },
-            "StaffAttemptList": {
-                "type": "object",
-                "properties": {
-                    "attempts": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/StaffAttempt"
-                        },
-                        "readOnly": true
-                    }
-                },
-                "required": [
-                    "attempts"
                 ]
             },
             "StaffAttemptResults": {
