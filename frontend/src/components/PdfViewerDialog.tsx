@@ -140,8 +140,13 @@ export function PdfViewerDialog({
       }
     };
     document.addEventListener("keydown", onTab, true);
+    // Lock page scroll so wheel events over the backdrop (or past the
+    // end of the PDF pane) can't move the page underneath the dialog.
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onTab, true);
+      document.body.style.overflow = previousOverflow;
       opener?.focus();
     };
   }, []);

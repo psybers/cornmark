@@ -162,6 +162,15 @@ describe("PdfViewerDialog", () => {
     expect(second.onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("locks page scroll while open and restores it on close", async () => {
+    document.body.style.overflow = "";
+    const { unmount } = renderViewer();
+    await screen.findByTestId("pdf-document");
+    expect(document.body.style.overflow).toBe("hidden");
+    unmount();
+    expect(document.body.style.overflow).toBe("");
+  });
+
   it("shows an inline error when the PDF fails to load", async () => {
     pdfMock.failUrls.add("/broken.pdf");
     renderViewer({ url: "/broken.pdf" });
