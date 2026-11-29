@@ -61,6 +61,7 @@ def test_courses_assignments_and_roster(adapter: FakeLMSAdapter) -> None:
     assert {a.provider_assignment_id for a in assignments} == {
         fixtures.ASSIGNMENT_ID,
         fixtures.PDF_ASSIGNMENT_ID,
+        fixtures.PDF2_ASSIGNMENT_ID,
     }
     exam = next(a for a in assignments if a.provider_assignment_id == fixtures.ASSIGNMENT_ID)
     assert exam.points_possible == Decimal("100.0")
