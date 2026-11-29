@@ -1,0 +1,566 @@
+"""P27-01 quiz attempt/response tests: windows, freeze, autosave, files."""
+
+import json
+from datetime import timedelta
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client
+from django.utils import timezone
+
+from apps.accounts.models import User
+from apps.accounts.testutils import approved_learner_link
+from apps.courses.models import Course, CourseMember
+from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
+from apps.quizzes import services
+from apps.quizzes.models import Quiz, QuizAttempt, QuizQuestion
+
+BASE = "/api/v1/courses/{course}/quizzes"
+LEARNER = "/api/v1/learner/courses/{course}/quizzes"
+
+PDF_BYTES = b"%PDF-1.4 fake" + b"\x00" * 32
+EXE_BYTES = b"MZ" + b"\x00" * 32
+
+
+@pytest.fixture
+def owner(db: None) -> User:
+    return User.objects.create_user(email="owner@example.com", password="pw")
+
+
+@pytest.fixture
+def course(db: None) -> Course:
+    return Course.objects.create(name="Bio 101")
+
+
+@pytest.fixture
+def quiz(course: Course) -> Quiz:
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-q-att",
+        name="Quiz 1",
+        points_possible=Decimal("10"),
+    )
+    return services.create_quiz(course=course, assignment=assignment)
+
+
+@pytest.fixture
+def instructor(db: None) -> User:
+    return User.objects.create_user(email="instructor@example.com", password="pw")
+
+
+@pytest.fixture
+def members(course: Course, instructor: User) -> None:
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+
+
+def _publish(quiz: Quiz) -> Quiz:
+    services.create_question(
+        quiz=quiz,
+        title="Define osmosis",
+        points="10",
+        question_type=QuizQuestion.Type.SHORT_ANSWER,
+        expected={"accepted": ["water"]},
+    )
+    services.publish_quiz(quiz=quiz)
+    quiz.refresh_from_db()  # publish mutated a locked copy; keep fixture fresh
+    return quiz
+
+
+def _learner(course: Course, email: str = "learner@example.com") -> tuple[User, Enrollment]:
+    connection = LmsConnection.objects.create(
+        owner=User.objects.create_user(email=f"conn-{email}", password="pw"),
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://z.fake.invalid",
+    )
+    student = Student.objects.create(connection=connection, provider_user_id="s1", name="S1")
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    user = User.objects.create_user(email=email, password="pw")
+    approved_learner_link(user=user, enrollment=enrollment)
+    return user, enrollment
+
+
+def _client(user: User) -> Client:
+    client = Client()
+    client.force_login(user)
+    return client
+
+
+def _quiz_url(course: Course, quiz: Quiz, suffix: str = "") -> str:
+    return f"{LEARNER.format(course=course.pk)}/{quiz.pk}/{suffix}"
+
+
+def _staff_url(course: Course, quiz: Quiz, suffix: str = "") -> str:
+    return f"{BASE.format(course=course.pk)}/{quiz.pk}/{suffix}"
+
+
+def _resp_url(course: Course, quiz: Quiz, question_id: int) -> str:
+    return _quiz_url(course, quiz, f"attempt/responses/{question_id}/")
+
+
+# --- discovery + detail ----------------------------------------------------
+
+
+def test_learner_quiz_list_only_published(course: Course, members: None, quiz: Quiz) -> None:
+    user, _e = _learner(course)
+    client = _client(user)
+    resp = client.get(f"/api/v1/learner/courses/{course.pk}/quizzes/")
+    assert resp.status_code == 200
+    assert resp.json()["quizzes"] == []
+    _publish(quiz)
+    resp = client.get(f"/api/v1/learner/courses/{course.pk}/quizzes/")
+    assert [q["id"] for q in resp.json()["quizzes"]] == [quiz.pk]
+
+
+def test_learner_detail_hides_answers_and_points(course: Course, members: None, quiz: Quiz) -> None:
+    _publish(quiz)
+    user, _e = _learner(course)
+    resp = _client(user).get(_quiz_url(course, quiz))
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["questions"], "expected question tree"
+    for node in body["questions"]:
+        assert node["expected"] is None
+        assert node["points"] is None
+        for opt in node.get("options", []):
+            assert "is_correct" not in opt
+
+
+def test_learner_detail_404_for_draft_and_outsider(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    _publish(quiz)
+    outsider = User.objects.create_user(email="out@example.com", password="pw")
+    client = _client(outsider)
+    assert client.get(_quiz_url(course, quiz)).status_code == 404
+    draft = services.create_quiz(
+        course=course,
+        assignment=Assignment.objects.create(
+            course=course, external_assignment_id="ext-q2", name="Q2", points_possible=Decimal("5")
+        ),
+    )
+    user, _e = _learner(course)
+    assert _client(user).get(_quiz_url(course, draft)).status_code == 404
+
+
+# --- attempt lifecycle -----------------------------------------------------
+
+
+def test_attempt_create_get_and_submit(course: Course, members: None, quiz: Quiz) -> None:
+    _publish(quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+    resp = client.get(_quiz_url(course, quiz, "attempt/"))
+    assert resp.json()["attempt"] is None
+    resp = client.post(_quiz_url(course, quiz, "attempt/"))
+    assert resp.status_code == 200
+    attempt = resp.json()["attempt"]
+    assert attempt["state"] == "in_progress"
+    assert attempt["writable"] is True
+    # Idempotent: second POST returns the same attempt.
+    resp2 = client.post(_quiz_url(course, quiz, "attempt/"))
+    assert resp2.json()["attempt"]["id"] == attempt["id"]
+    resp3 = client.post(_quiz_url(course, quiz, "attempt/submit/"))
+    assert resp3.json()["attempt"]["state"] == "submitted"
+    assert resp3.json()["attempt"]["writable"] is False
+    assert QuizAttempt.objects.count() == 1
+
+
+def test_attempt_blocked_before_open(course: Course, members: None, quiz: Quiz) -> None:
+    _publish(quiz)
+    quiz.open_at = timezone.now() + timedelta(days=1)
+    quiz.save()
+    user, _e = _learner(course)
+    resp = _client(user).post(_quiz_url(course, quiz, "attempt/"))
+    assert resp.status_code == 409
+
+
+def test_attempt_blocked_after_due(course: Course, members: None, quiz: Quiz) -> None:
+    _publish(quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    quiz.due_at = timezone.now() - timedelta(minutes=1)
+    quiz.save()
+    question = QuizQuestion.objects.get(quiz=quiz)
+    resp = client.put(
+        _resp_url(course, quiz, question.pk),
+        data=json.dumps({"payload": {"text": "water"}}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+    resp = client.post(_quiz_url(course, quiz, "attempt/submit/"))
+    assert resp.status_code == 409
+
+
+# --- autosave --------------------------------------------------------------
+
+
+def test_autosave_per_type_and_cas(course: Course, members: None, quiz: Quiz) -> None:
+    _publish(quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    question = QuizQuestion.objects.get(quiz=quiz)
+    url = _resp_url(course, quiz, question.pk)
+    # First save creates the response.
+    resp = client.put(
+        url, data=json.dumps({"payload": {"text": "water"}}), content_type="application/json"
+    )
+    assert resp.status_code == 200
+    saved = resp.json()["attempt"]["responses"][str(question.pk)]
+    assert saved["payload"] == {"text": "water"}
+    assert saved["revision"] == 0
+    # CAS: stale revision conflicts; correct revision saves.
+    resp = client.put(
+        url,
+        data=json.dumps({"payload": {"text": "h2o"}, "expected_revision": 0}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    resp = client.put(
+        url,
+        data=json.dumps({"payload": {"text": "bad"}, "expected_revision": 0}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+    # Invalid payload rejected.
+    resp = client.put(
+        url, data=json.dumps({"payload": {"text": 5}}), content_type="application/json"
+    )
+    assert resp.status_code == 400
+
+
+def test_autosave_rejects_group_and_foreign_question(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    group = services.create_question(quiz=quiz, title="Section", points=None)
+    leaf = services.create_question(
+        quiz=quiz,
+        title="Q",
+        points="10",
+        parent_id=group.id,
+        question_type=QuizQuestion.Type.SHORT_ANSWER,
+        expected={"accepted": ["x"]},
+    )
+    services.publish_quiz(quiz=quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    resp = client.put(
+        _resp_url(course, quiz, group.id),
+        data=json.dumps({"payload": {"text": "x"}}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
+    # A question id from another quiz 404s.
+    other = services.create_quiz(
+        course=course,
+        assignment=Assignment.objects.create(
+            course=course, external_assignment_id="e3", name="Q3", points_possible=Decimal("5")
+        ),
+    )
+    foreign = services.create_question(
+        quiz=other,
+        title="F",
+        points="5",
+        question_type=QuizQuestion.Type.SHORT_ANSWER,
+        expected={"accepted": ["x"]},
+    )
+    resp = client.put(
+        _resp_url(course, quiz, foreign.id),
+        data=json.dumps({"payload": {"text": "x"}}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
+    assert leaf is not None
+
+
+def test_submitted_attempt_is_frozen(course: Course, members: None, quiz: Quiz) -> None:
+    _publish(quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    client.post(_quiz_url(course, quiz, "attempt/submit/"))
+    question = QuizQuestion.objects.get(quiz=quiz)
+    resp = client.put(
+        _resp_url(course, quiz, question.pk),
+        data=json.dumps({"payload": {"text": "late"}}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+
+
+# --- file upload ------------------------------------------------------------
+
+
+def _file_question(quiz: Quiz) -> QuizQuestion:
+    return services.create_question(
+        quiz=quiz,
+        title="Upload",
+        points="10",
+        question_type=QuizQuestion.Type.FILE_UPLOAD,
+    )
+
+
+def test_file_upload_and_download(course: Course, members: None, quiz: Quiz) -> None:
+    question = _file_question(quiz)
+    services.publish_quiz(quiz=quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    url = _resp_url(course, quiz, question.pk) + "file/"
+    # Wrong type rejected.
+    resp = client.post(
+        url, {"file": SimpleUploadedFile("x.exe", EXE_BYTES, "application/octet-stream")}
+    )
+    assert resp.status_code == 400
+    # PDF accepted.
+    resp = client.post(url, {"file": SimpleUploadedFile("ans.pdf", PDF_BYTES, "application/pdf")})
+    assert resp.status_code == 200
+    assert resp.json()["has_file"] is True
+    dl = client.get(url + "download/")
+    assert dl.status_code == 200
+    assert dl.content == PDF_BYTES
+    # Staff can read the same file.
+    staff = _client(User.objects.get(email="instructor@example.com"))
+    attempt = QuizAttempt.objects.get()
+    staff_url = _staff_url(course, quiz, f"attempts/{attempt.id}/responses/{question.id}/file/")
+    resp = staff.get(staff_url)
+    assert resp.status_code == 200
+    # Clear.
+    resp = client.delete(url)
+    assert resp.status_code == 200
+    assert resp.json()["has_file"] is False
+    assert client.get(url + "download/").status_code == 404
+
+
+def test_file_answer_is_private_to_owner_and_staff(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    question = _file_question(quiz)
+    services.publish_quiz(quiz=quiz)
+    user, _e = _learner(course)
+    other, _e2 = _learner(course, email="other@example.com")
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    client.post(
+        _resp_url(course, quiz, question.pk) + "file/",
+        {"file": SimpleUploadedFile("ans.pdf", PDF_BYTES, "application/pdf")},
+    )
+    # Other learner has no attempt -> 404 on download.
+    other_client = _client(other)
+    other_client.post(_quiz_url(course, quiz, "attempt/"))
+    assert (
+        other_client.get(_resp_url(course, quiz, question.pk) + "file/download/").status_code == 404
+    )
+
+
+# --- staff attempts ----------------------------------------------------------
+
+
+def test_staff_attempt_list_no_scores(course: Course, members: None, quiz: Quiz) -> None:
+    _publish(quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    question = QuizQuestion.objects.get(quiz=quiz)
+    client.put(
+        _resp_url(course, quiz, question.pk),
+        data=json.dumps({"payload": {"text": "water"}}),
+        content_type="application/json",
+    )
+    staff = _client(User.objects.get(email="instructor@example.com"))
+    resp = staff.get(_staff_url(course, quiz, "attempts/"))
+    assert resp.status_code == 200
+    body = resp.json()["attempts"]
+    assert len(body) == 1
+    assert body[0]["state"] == "in_progress"
+    assert "score" not in json.dumps(body).lower()
+    # Outsider staff-less user gets 404.
+    outsider = User.objects.create_user(email="out2@example.com", password="pw")
+    assert _client(outsider).get(_staff_url(course, quiz, "attempts/")).status_code == 404
+
+
+def test_unpublish_blocked_once_attempt_exists(course: Course, members: None, quiz: Quiz) -> None:
+    _publish(quiz)
+    user, _e = _learner(course)
+    _client(user).post(_quiz_url(course, quiz, "attempt/"))
+    from config.exceptions import ConflictError
+
+    with pytest.raises(ConflictError):
+        services.unpublish_quiz(quiz=quiz)
+
+
+# --- misc invariants ---------------------------------------------------------
+
+
+def test_attempt_bumps_results_revision(course: Course, members: None, quiz: Quiz) -> None:
+    _publish(quiz)
+    before = quiz.results_revision
+    user, _e = _learner(course)
+    _client(user).post(_quiz_url(course, quiz, "attempt/"))
+    quiz.refresh_from_db()
+    assert quiz.results_revision == before + 1
+
+
+# --- per-type payload validation --------------------------------------------
+
+
+def _typed_quiz(course: Course) -> tuple[Quiz, dict[str, QuizQuestion]]:
+    """Published quiz with one leaf of every payload-carrying type."""
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-q-types",
+        name="Typed quiz",
+        points_possible=Decimal("10"),
+    )
+    quiz = services.create_quiz(course=course, assignment=assignment)
+    questions = {
+        "numeric": services.create_question(
+            quiz=quiz,
+            title="Num",
+            points="2",
+            question_type=QuizQuestion.Type.NUMERIC,
+        ),
+        "tf": services.create_question(
+            quiz=quiz,
+            title="TF",
+            points="2",
+            question_type=QuizQuestion.Type.TRUE_FALSE,
+            expected={"answer": True},
+        ),
+        "mc_single": services.create_question(
+            quiz=quiz,
+            title="MC1",
+            points="2",
+            question_type=QuizQuestion.Type.MULTIPLE_CHOICE,
+            selection_mode=QuizQuestion.SelectionMode.SINGLE,
+            options=[{"text": "A", "is_correct": True}, {"text": "B"}],
+        ),
+        "mc_multi": services.create_question(
+            quiz=quiz,
+            title="MC2",
+            points="2",
+            question_type=QuizQuestion.Type.MULTIPLE_CHOICE,
+            selection_mode=QuizQuestion.SelectionMode.MULTI,
+            options=[
+                {"text": "A", "is_correct": True},
+                {"text": "B", "is_correct": True},
+                {"text": "C"},
+            ],
+        ),
+        "ordering": services.create_question(
+            quiz=quiz,
+            title="Ord",
+            points="1",
+            question_type=QuizQuestion.Type.ORDERING,
+            options=[{"text": "1st"}, {"text": "2nd"}, {"text": "3rd"}],
+        ),
+        "matching": services.create_question(
+            quiz=quiz,
+            title="Match",
+            points="1",
+            question_type=QuizQuestion.Type.MATCHING,
+            match_items=[
+                {"left": "L1", "right": "R1"},
+                {"left": "L2", "right": "R2"},
+            ],
+        ),
+    }
+    services.publish_quiz(quiz=quiz)
+    quiz.refresh_from_db()
+    return quiz, questions
+
+
+def test_payload_validation_per_type(course: Course, members: None) -> None:
+    quiz, q = _typed_quiz(course)
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+
+    def put(qid: int, payload: Any) -> Any:
+        return client.put(
+            _resp_url(course, quiz, qid),
+            data=json.dumps({"payload": payload}),
+            content_type="application/json",
+        )
+
+    # numeric: decimal string normalized; junk rejected.
+    assert put(q["numeric"].id, {"value": "3.14"}).status_code == 200
+    assert put(q["numeric"].id, {"value": "abc"}).status_code == 400
+    # true/false: strict bool.
+    assert put(q["tf"].id, {"answer": True}).status_code == 200
+    assert put(q["tf"].id, {"answer": "true"}).status_code == 400
+    # MC select-one: exactly one valid option id.
+    opt_a = q["mc_single"].options.get(text="A")
+    opt_b = q["mc_single"].options.get(text="B")
+    assert put(q["mc_single"].id, {"option_ids": [opt_a.id]}).status_code == 200
+    assert put(q["mc_single"].id, {"option_ids": [opt_a.id, opt_b.id]}).status_code == 400
+    # MC select-many: subset of valid ids allowed.
+    m_opts = list(q["mc_multi"].options.order_by("position"))
+    assert put(q["mc_multi"].id, {"option_ids": [m_opts[0].id, m_opts[1].id]}).status_code == 200
+    assert put(q["mc_multi"].id, {"option_ids": [99999]}).status_code == 400
+    # ordering: full permutation required.
+    o_opts = list(q["ordering"].options.order_by("position"))
+    assert put(q["ordering"].id, {"option_ids": [o.id for o in o_opts]}).status_code == 200
+    assert put(q["ordering"].id, {"option_ids": [o_opts[0].id]}).status_code == 400
+    # matching: every left mapped to a valid right.
+    items = list(q["matching"].match_items.order_by("position"))
+    good = {str(items[0].id): "R1", str(items[1].id): "R2"}
+    assert put(q["matching"].id, {"matches": good}).status_code == 200
+    assert put(q["matching"].id, {"matches": {str(items[0].id): "R1"}}).status_code == 400
+    bad = {str(items[0].id): "bogus", str(items[1].id): "R2"}
+    assert put(q["matching"].id, {"matches": bad}).status_code == 400
+
+
+def test_ordering_options_do_not_leak_key(course: Course, members: None, monkeypatch: Any) -> None:
+    """Ordering authored order is the answer key — the learner document
+    must shuffle options and drop position/is_correct (review H1)."""
+    quiz, q = _typed_quiz(course)
+    authored_ids = [o.id for o in q["ordering"].options.order_by("position")]
+
+    class _Reverse:
+        @staticmethod
+        def shuffle(seq: list[Any]) -> None:
+            seq.reverse()
+
+    monkeypatch.setattr("apps.quizzes.attempts.random.SystemRandom", lambda: _Reverse)
+    user, _e = _learner(course)
+    resp = _client(user).get(_quiz_url(course, quiz))
+    node = next(n for n in resp.json()["questions"] if n["id"] == q["ordering"].id)
+    emitted = node["options"]
+    assert [o["id"] for o in emitted] == list(reversed(authored_ids))
+    for opt in emitted:
+        assert set(opt) == {"id", "text"}
+
+
+# --- freeze / delete guards ---------------------------------------------------
+
+
+def test_file_upload_rejected_after_deadline(course: Course, members: None, quiz: Quiz) -> None:
+    question = _file_question(quiz)
+    services.publish_quiz(quiz=quiz)
+    quiz.refresh_from_db()
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    quiz.due_at = timezone.now() - timedelta(minutes=1)
+    quiz.save()
+    resp = client.post(
+        _resp_url(course, quiz, question.pk) + "file/",
+        {"file": SimpleUploadedFile("ans.pdf", PDF_BYTES, "application/pdf")},
+    )
+    assert resp.status_code == 409
+
+
+def test_delete_quiz_blocked_once_attempt_exists(course: Course, members: None, quiz: Quiz) -> None:
+    _publish(quiz)
+    user, _e = _learner(course)
+    _client(user).post(_quiz_url(course, quiz, "attempt/"))
+    from config.exceptions import ConflictError
+
+    with pytest.raises(ConflictError):
+        services.delete_quiz(quiz=quiz)
+    assert Quiz.objects.filter(pk=quiz.pk).exists()

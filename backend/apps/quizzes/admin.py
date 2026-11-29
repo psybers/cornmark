@@ -9,10 +9,12 @@ from django.http import HttpRequest
 
 from apps.quizzes.models import (
     Quiz,
+    QuizAttempt,
     QuizImage,
     QuizQuestion,
     QuizQuestionMatchItem,
     QuizQuestionOption,
+    QuizResponse,
 )
 
 
@@ -53,3 +55,14 @@ class QuizQuestionMatchItemAdmin(_ReadOnlyAdmin):
 class QuizImageAdmin(_ReadOnlyAdmin):
     list_display = ("pk", "quiz", "content_type", "size_bytes", "created_at")
     list_filter = ("content_type",)
+
+
+@admin.register(QuizAttempt)
+class QuizAttemptAdmin(_ReadOnlyAdmin):
+    list_display = ("quiz", "enrollment", "state", "submitted_at", "created_at")
+    list_filter = ("state",)
+
+
+@admin.register(QuizResponse)
+class QuizResponseAdmin(_ReadOnlyAdmin):
+    list_display = ("attempt", "question", "revision", "updated_at")

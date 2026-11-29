@@ -3,6 +3,17 @@
 from django.urls import path
 
 from apps.quizzes.api import QuizDetailView, QuizListCreateView
+from apps.quizzes.attempts_api import (
+    LearnerAttemptSubmitView,
+    LearnerAttemptView,
+    LearnerQuizDetailView,
+    LearnerQuizListView,
+    LearnerResponseFileDownloadView,
+    LearnerResponseFileView,
+    LearnerResponseView,
+    StaffAttemptFileView,
+    StaffAttemptListView,
+)
 from apps.quizzes.images_api import QuizImageDetailView, QuizImagesView
 from apps.quizzes.questions_api import (
     QuizPublishView,
@@ -68,5 +79,51 @@ urlpatterns = [
         "courses/<str:course_id>/quizzes/<int:quiz_id>/",
         QuizDetailView.as_view(),
         name="quiz-detail",
+    ),
+    # Phase 27: learner quiz-taking + staff attempt review (no scores).
+    path(
+        "learner/courses/<str:course_id>/quizzes/",
+        LearnerQuizListView.as_view(),
+        name="learner-quiz-list",
+    ),
+    path(
+        "learner/courses/<str:course_id>/quizzes/<int:quiz_id>/",
+        LearnerQuizDetailView.as_view(),
+        name="learner-quiz-detail",
+    ),
+    path(
+        "learner/courses/<str:course_id>/quizzes/<int:quiz_id>/attempt/",
+        LearnerAttemptView.as_view(),
+        name="learner-quiz-attempt",
+    ),
+    path(
+        "learner/courses/<str:course_id>/quizzes/<int:quiz_id>/attempt/submit/",
+        LearnerAttemptSubmitView.as_view(),
+        name="learner-quiz-attempt-submit",
+    ),
+    path(
+        "learner/courses/<str:course_id>/quizzes/<int:quiz_id>/attempt/responses/<int:question_id>/",
+        LearnerResponseView.as_view(),
+        name="learner-quiz-response",
+    ),
+    path(
+        "learner/courses/<str:course_id>/quizzes/<int:quiz_id>/attempt/responses/<int:question_id>/file/",
+        LearnerResponseFileView.as_view(),
+        name="learner-quiz-response-file",
+    ),
+    path(
+        "learner/courses/<str:course_id>/quizzes/<int:quiz_id>/attempt/responses/<int:question_id>/file/download/",
+        LearnerResponseFileDownloadView.as_view(),
+        name="learner-quiz-response-file-download",
+    ),
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/attempts/",
+        StaffAttemptListView.as_view(),
+        name="quiz-attempt-list",
+    ),
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/attempts/<int:attempt_id>/responses/<int:question_id>/file/",
+        StaffAttemptFileView.as_view(),
+        name="quiz-attempt-response-file",
     ),
 ]
