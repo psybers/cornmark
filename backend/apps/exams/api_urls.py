@@ -4,6 +4,7 @@ from django.urls import path
 
 from apps.exams.api import (
     CropPreviewView,
+    ExamDuplicateView,
     ExamMatchBulkView,
     ExamOcrRunView,
     ExamPacketConfirmView,
@@ -32,6 +33,11 @@ from apps.exams.api import (
 )
 
 urlpatterns = [
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-duplicate/",
+        ExamDuplicateView.as_view(),
+        name="exam-duplicate",
+    ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-template/",
         ExamTemplateDetailView.as_view(),
