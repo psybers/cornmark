@@ -71,8 +71,11 @@ def _ensure_unpublished(assignment: Assignment) -> None:
     """Reject draft edits while grading setup is published.
 
     Unpublish first (allowed until grading exists — the grading-aware
-    guard is P05-03/P06 scope, ADR 0026).
+    guard is P05-03/P06 scope, ADR 0026). Quiz-linked assignments carry
+    their own question model (M8) and never use the exam outline.
     """
+    if hasattr(assignment, "quiz"):
+        raise ConflictError("Quiz assignments do not use the exam outline.")
     if OutlinePublication.objects.filter(assignment=assignment).exists():
         raise ConflictError("Unpublish the grading setup before editing the outline.")
 
@@ -691,6 +694,8 @@ def publish_outline(*, assignment: Assignment, actor: User) -> OutlinePublicatio
     with transaction.atomic():
         _lock_assignment(assignment)
         assignment.refresh_from_db()
+        if hasattr(assignment, "quiz"):
+            raise ConflictError("Quiz assignments do not use the exam outline.")
         if _grading_started(assignment):
             raise ConflictError("Grading has begun; the published configuration is locked.")
         _flat, summary = outline_document(assignment)

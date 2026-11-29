@@ -64,6 +64,7 @@ from apps.projects.models import (
     SourceAnnotation,
     TestRun,
 )
+from apps.quizzes.models import Quiz
 from apps.storage import default_store
 
 API_PREFIX = "/api/v1/"
@@ -338,6 +339,15 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
             points_possible=1,
         )
         pdf_row = PdfAssignment.objects.create(course=lms_course, assignment=pdf_assignment)
+        # Quiz row (M8) so the quiz detail route resolves a real record;
+        # it needs its own unmapped LMS assignment like the PDF row.
+        quiz_assignment = Assignment.objects.create(
+            course=lms_course,
+            external_assignment_id="audit-quiz-assignment",
+            name="Audit Quiz",
+            points_possible=1,
+        )
+        quiz_row = Quiz.objects.create(course=lms_course, assignment=quiz_assignment)
 
         def params(course: Course, assignment: Assignment) -> dict[str, str]:
             member = CourseMember.objects.filter(course=course).order_by("pk").first()
@@ -375,6 +385,7 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "enrollment_id": str(enrollment.pk),
                 "extension_id": str(extension.pk),
                 "pdf_id": str(pdf_row.pk),
+                "quiz_id": str(quiz_row.pk),
             }
 
         yield {

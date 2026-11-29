@@ -469,9 +469,11 @@ def _submission_import_item_keys(
     assert course is not None
     return [
         f"{_ASSIGNMENT_ITEM_PREFIX}{a.pk}"
-        for a in Assignment.objects.filter(
-            course=course, ingestion_mode="canvas_submissions"
-        ).order_by("pk")
+        for a in Assignment.objects.filter(course=course, ingestion_mode="canvas_submissions")
+        # Quiz-linked assignments (M8) collect answers through the quiz
+        # flow, never through Canvas submission import.
+        .exclude(quiz__isnull=False)
+        .order_by("pk")
     ]
 
 
@@ -700,6 +702,16 @@ def sync_submission_import(item: JobItem, job: Job) -> None:
     errors: list[str] = []
     failed_submissions: set[int] = set()
     with transaction.atomic():
+        # Re-check eligibility under the assignment lock: a quiz profile
+        # may have been created after the job's item keys were computed.
+        from apps.quizzes.models import Quiz
+
+        locked_assignment = Assignment.objects.select_for_update().get(pk=assignment.pk)
+        if (
+            locked_assignment.ingestion_mode != "canvas_submissions"
+            or Quiz.objects.filter(assignment=locked_assignment).exists()
+        ):
+            return
         for provider_submission in provider_submissions:
             _ensure_not_cancelled(job)
             _import_provider_submission(

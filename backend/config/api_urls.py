@@ -22,6 +22,7 @@ from apps.jobs.api_urls import urlpatterns as job_urlpatterns
 from apps.lms.api_urls import urlpatterns as lms_urlpatterns
 from apps.pdfassignments.api_urls import urlpatterns as pdfassignment_urlpatterns
 from apps.projects.api_urls import urlpatterns as project_urlpatterns
+from apps.quizzes.api_urls import urlpatterns as quiz_urlpatterns
 from config.views import HealthView
 
 urlpatterns = [
@@ -54,6 +55,7 @@ urlpatterns = [
     *job_urlpatterns,
     *project_urlpatterns,
     *pdfassignment_urlpatterns,
+    *quiz_urlpatterns,
     path(
         "schema/",
         SpectacularAPIView.as_view(permission_classes=[IsAuthenticated]),
