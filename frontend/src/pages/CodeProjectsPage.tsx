@@ -16,6 +16,7 @@ import {
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
 import { DuplicateProjectDialog } from "../components/DuplicateProjectDialog";
+import { StatusBadge } from "../components/StatusBadge";
 import { SubmissionProgress } from "../components/SubmissionProgress";
 import { SyncPromptsPanel } from "../components/SyncPromptsPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -54,28 +55,13 @@ function displayState(
   return "open";
 }
 
-const STATE_BADGE_CLASS: Record<string, string> = {
-  draft: "border-slate-300 bg-slate-100 text-slate-600",
-  published: "border-emerald-300 bg-emerald-50 text-emerald-800",
-  open: "border-teal-300 bg-teal-50 text-teal-800",
-  closed: "border-slate-300 bg-slate-50 text-slate-500",
-};
-
 function ProjectStateCell({ project }: { project: CodeProjectListItem }) {
   const ds = displayState(project, new Date());
   const label =
     ds === "published"
       ? `Published${project.active_version ? ` (v${project.active_version.version})` : ""}`
       : ds.charAt(0).toUpperCase() + ds.slice(1);
-  return (
-    <span
-      className={`inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium ${
-        STATE_BADGE_CLASS[ds] ?? STATE_BADGE_CLASS.draft
-      }`}
-    >
-      {label}
-    </span>
-  );
+  return <StatusBadge state={ds}>{label}</StatusBadge>;
 }
 
 export function CodeProjectsPage() {

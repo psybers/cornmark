@@ -12,6 +12,7 @@ import {
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
 import { PhaseLink } from "../components/PhaseLink";
+import { StatusBadge } from "../components/StatusBadge";
 import { SubmissionProgress } from "../components/SubmissionProgress";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
@@ -168,11 +169,9 @@ export function PdfAssignmentsPage() {
                     </td>
                     <td className="px-4 py-3">{p.points_possible}</td>
                     <td className="px-4 py-3">
-                      {p.published ? (
-                        <span className="text-slate-700">Published</span>
-                      ) : (
-                        <span className="text-slate-500">Unpublished</span>
-                      )}
+                      <StatusBadge state={p.published ? "published" : "unpublished"}>
+                        {p.published ? "Published" : "Unpublished"}
+                      </StatusBadge>
                     </td>
                     <td className="px-4 py-3 text-slate-600">
                       {(() => {
