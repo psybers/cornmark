@@ -84,7 +84,11 @@ Optional production settings (defaults already secure when
 `DJANGO_CSRF_COOKIE_SECURE` (both default on), `DJANGO_SECURE_SSL_REDIRECT`
 (default on), `DJANGO_SECURE_HSTS_SECONDS` (default 1 year; `0` disables),
 `DJANGO_SESSION_COOKIE_AGE` (24 h), `DJANGO_LOGIN_THROTTLE_RATE`
-(`10/min`).
+(`10/min`), `DJANGO_REGISTRATION_THROTTLE_RATE` (`10/min`),
+`CORNMARK_REGISTRATION_ALLOWED_EMAIL_DOMAIN` (empty = any domain; when
+set, student self-registration and anonymous invite joins are limited
+to that exact domain — note the demo seed requires it unset or
+`demo.cornmark.com`).
 
 **Never commit `.env`.** The reference Compose file disables the
 secure-cookie/SSL defaults (`DJANGO_SESSION_COOKIE_SECURE=0`,
