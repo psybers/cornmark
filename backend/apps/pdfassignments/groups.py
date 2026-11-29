@@ -27,7 +27,7 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
-from apps.lms.models import Enrollment
+from apps.lms.models import Enrollment, Submission
 from apps.pdfassignments.models import (
     PdfAssignment,
     PdfAssignmentGroup,
@@ -66,6 +66,12 @@ def _bump(pdf: PdfAssignment) -> None:
     PdfAssignment.objects.filter(pk=pdf.pk).update(
         results_revision=F("results_revision") + 1, updated_at=timezone.now()
     )
+
+
+def _ensure_group_submission(pdf: PdfAssignment, group: PdfAssignmentGroup) -> None:
+    """Every group gets a ``Submission`` row (subject = group) so missing
+    group work is accounted in review exactly like individual work."""
+    Submission.objects.get_or_create(assignment=pdf.assignment, submission_group=group)
 
 
 def _member_enrollments(group: PdfAssignmentGroup) -> list[Enrollment]:
@@ -233,6 +239,7 @@ def learner_add_member(
             PdfAssignmentGroupMember.objects.create(
                 group=group, pdf_assignment=locked, enrollment=target
             )
+            _ensure_group_submission(locked, group)
         else:
             _check_member_addable(locked, target, current_group=caller_group)
             PdfAssignmentGroupMember.objects.create(
@@ -280,6 +287,7 @@ def staff_create_group(
         _require_enabled(locked)
         group = PdfAssignmentGroup.objects.create(pdf_assignment=locked, created_by=actor)
         _set_members_locked(locked, group, member_enrollment_ids)
+        _ensure_group_submission(locked, group)
         _bump(locked)
     return {"group": group_document(group, for_staff=True)}
 
@@ -351,14 +359,26 @@ def staff_delete_group(*, pdf: PdfAssignment, group: PdfAssignmentGroup) -> None
     attributable, so staff empty the roster instead. Unlike the other
     mutations this stays available after ``group_submissions`` is
     switched off — deleting stale groups is cleanup, not group
-    management. The submissions-reference guard arrives with the
-    ``Submission.submission_group`` FK in P20-03.
+    management.
     """
     with transaction.atomic():
         locked = _lock_pdf(pdf)
         locked_group = PdfAssignmentGroup.objects.select_for_update().get(
             pk=group.pk, pdf_assignment=locked
         )
+        submission = Submission.objects.filter(submission_group=locked_group).first()
+        if submission is not None and submission.versions.exists():
+            raise exceptions.ValidationError(
+                {
+                    "detail": (
+                        "Groups with submissions cannot be deleted; empty the member list instead."
+                    )
+                }
+            )
+        if submission is not None:
+            # Only a never-uploaded (missing) submission row exists —
+            # removing it returns members to individual accounting.
+            submission.delete()
         locked_group.members.all().delete()
         locked_group.delete()
         _bump(locked)
