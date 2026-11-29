@@ -1,0 +1,305 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+
+import {
+  ApiError,
+  deleteQuiz,
+  getCourse,
+  getQuiz,
+  updateQuiz,
+  type Quiz,
+} from "../api/client";
+import { CourseTabs } from "../components/CourseTabs";
+import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
+import { MarkdownField } from "../components/MarkdownField";
+import { ErrorState, LoadingState } from "../components/states";
+import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
+import { usePageTitle } from "../lib/usePageTitle";
+
+function errorDetail(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) {
+    const fieldErrors = e.fieldErrors
+      ? Object.entries(e.fieldErrors)
+          .map(([field, msgs]) => `${field}: ${msgs.join(" ")}`)
+          .join("; ")
+      : "";
+    return fieldErrors ? `${e.message} (${fieldErrors})` : e.message;
+  }
+  return e instanceof Error ? e.message : fallback;
+}
+
+const inputClass = "mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm";
+const labelClass = "block text-sm font-medium";
+
+const STATE_LABELS: Record<string, string> = {
+  draft: "Draft",
+  published: "Published",
+};
+
+export function QuizPage() {
+  usePageTitle("Quiz");
+  const { courseId: courseIdParam, quizId } = useParams<{
+    courseId: string;
+    quizId: string;
+  }>();
+  const courseId = courseIdParam ?? "";
+  const qid = Number(quizId ?? "");
+  const navigate = useNavigate();
+
+  const [quiz, setQuiz] = useState<Quiz | null>(null);
+  const [courseName, setCourseName] = useState("");
+  const [isStaff, setIsStaff] = useState(false);
+  const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!courseId) return;
+    if (Number.isNaN(qid)) {
+      setError("Quiz not found.");
+      return;
+    }
+    try {
+      const [q, c] = await Promise.all([getQuiz(courseId, qid), getCourse(courseId)]);
+      setQuiz(q);
+      setCourseName(c.name);
+      setIsStaff(c.role === "instructor" || c.role === "ta");
+      setLmsTimeZone(c.lms_time_zone ?? null);
+      setError(null);
+    } catch (e) {
+      setError(errorDetail(e, "Failed to load quiz."));
+    }
+  }, [courseId, qid]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  async function handleDelete() {
+    if (!quiz) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteQuiz(courseId, quiz.id, { expected_revision: quiz.revision });
+      void navigate(`/courses/${courseId}/quizzes`);
+    } catch (e) {
+      setError(errorDetail(e, "Failed to delete quiz."));
+      setBusy(false);
+      setConfirmingDelete(false);
+    }
+  }
+
+  if (error && !quiz) {
+    return <ErrorState detail={error} onRetry={() => void load()} />;
+  }
+  if (!quiz) {
+    return <LoadingState label="Loading quiz…" />;
+  }
+
+  return (
+    <div className="space-y-6">
+      <CourseTabs courseName={courseName} active="quizzes" />
+      <div>
+        <Link
+          to={`/courses/${courseId}/quizzes`}
+          className="text-sm text-sky-700 hover:underline"
+        >
+          ← Quizzes
+        </Link>
+        <div className="mt-1 flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-semibold text-slate-900">
+            {quiz.assignment_name}
+          </h1>
+          <span className="text-sm text-slate-500">{quiz.points_possible} pts</span>
+          <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+            {STATE_LABELS[quiz.state] ?? quiz.state}
+          </span>
+        </div>
+        <p className="mt-1 text-sm text-slate-600">
+          Opens{" "}
+          {quiz.effective_open_at
+            ? formatDateTimeInTimeZone(quiz.effective_open_at, lmsTimeZone)
+            : "anytime"}
+          {" · due "}
+          {quiz.effective_due_at
+            ? formatDateTimeInTimeZone(quiz.effective_due_at, lmsTimeZone)
+            : "no deadline"}
+          {quiz.open_at || quiz.due_at ? " (overrides set)" : ""}
+        </p>
+      </div>
+
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+
+      {isStaff ? (
+        <QuizSettingsForm
+          courseId={courseId}
+          quiz={quiz}
+          timeZone={lmsTimeZone}
+          onSaved={setQuiz}
+        />
+      ) : (
+        <AnnotationMarkdown text={quiz.description} />
+      )}
+
+      {isStaff ? (
+        <section className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+          <h2 className="text-sm font-semibold text-slate-800">Questions</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Question authoring arrives with the quiz editor in a later phase.
+          </p>
+        </section>
+      ) : null}
+
+      {isStaff && quiz.can_delete ? (
+        <section className="rounded-lg border border-red-200 bg-red-50 p-4">
+          <h2 className="text-sm font-semibold text-red-800">Danger zone</h2>
+          {confirmingDelete ? (
+            <div className="mt-2 flex items-center gap-3">
+              <span className="text-sm text-red-800">
+                Delete this quiz? Its questions and responses are removed.
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleDelete()}
+                className="rounded bg-red-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50"
+              >
+                Confirm delete
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(false)}
+                className="text-sm text-slate-600 hover:underline"
+              >
+                Keep
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmingDelete(true)}
+              className="mt-2 rounded border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100"
+            >
+              Delete quiz
+            </button>
+          )}
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+function QuizSettingsForm({
+  courseId,
+  quiz,
+  timeZone,
+  onSaved,
+}: {
+  courseId: string;
+  quiz: Quiz;
+  timeZone: string | null;
+  onSaved: (quiz: Quiz) => void;
+}) {
+  const [openAt, setOpenAt] = useState(
+    quiz.open_at ? formatInTimeZone(quiz.open_at, timeZone) : "",
+  );
+  const [dueAt, setDueAt] = useState(
+    quiz.due_at ? formatInTimeZone(quiz.due_at, timeZone) : "",
+  );
+  const [description, setDescription] = useState(quiz.description);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [savedTick, setSavedTick] = useState(false);
+
+  // Fields initialize from the loaded document and stay local afterwards:
+  // a stale expected_revision returns 409 with input preserved rather than
+  // silently discarding edits (PLAN.md §3 conflict rule).
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await updateQuiz(courseId, quiz.id, {
+        open_at: parseInTimeZone(openAt, timeZone),
+        due_at: parseInTimeZone(dueAt, timeZone),
+        description,
+        expected_revision: quiz.revision,
+      });
+      onSaved(updated);
+      setSavedTick(true);
+    } catch (e) {
+      setError(errorDetail(e, "Failed to save quiz settings."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(e) => void handleSubmit(e)}
+      className="space-y-4 rounded-lg border border-slate-200 bg-white p-6"
+      aria-label="Quiz settings"
+    >
+      <h2 className="text-lg font-semibold">Settings</h2>
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      {savedTick ? (
+        <p role="status" className="text-sm text-green-700">
+          Settings saved.
+        </p>
+      ) : null}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="quiz-settings-open" className={labelClass}>
+            Opens at override (blank = Canvas)
+          </label>
+          <input
+            id="quiz-settings-open"
+            type="datetime-local"
+            value={openAt}
+            onChange={(e) => { setSavedTick(false); setOpenAt(e.target.value); }}
+            className={inputClass}
+          />
+        </div>
+        <div>
+          <label htmlFor="quiz-settings-due" className={labelClass}>
+            Due at override (blank = Canvas)
+          </label>
+          <input
+            id="quiz-settings-due"
+            type="datetime-local"
+            value={dueAt}
+            onChange={(e) => { setSavedTick(false); setDueAt(e.target.value); }}
+            className={inputClass}
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <label htmlFor="quiz-settings-description" className={labelClass}>
+            Description (Markdown, shown to students)
+          </label>
+          <MarkdownField
+            id="quiz-settings-description"
+            value={description}
+            onChange={(v) => { setSavedTick(false); setDescription(v); }}
+            rows={5}
+          />
+        </div>
+      </div>
+      <button
+        type="submit"
+        disabled={busy}
+        className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+      >
+        {busy ? "Saving…" : "Save settings"}
+      </button>
+    </form>
+  );
+}

@@ -387,6 +387,7 @@ describe("CourseExamsPage", () => {
       "Overview",
       "Exams",
       "Assignments",
+      "Quizzes",
       "Code projects",
       "Extensions",
       "Roster",
