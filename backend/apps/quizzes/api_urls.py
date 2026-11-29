@@ -14,6 +14,7 @@ from apps.quizzes.attempts_api import (
     StaffAttemptFileView,
     StaffAttemptListView,
 )
+from apps.quizzes.grading_api import QuizAttemptGradeView, QuizReleaseView
 from apps.quizzes.images_api import QuizImageDetailView, QuizImagesView
 from apps.quizzes.questions_api import (
     QuizPublishView,
@@ -125,5 +126,16 @@ urlpatterns = [
         "courses/<str:course_id>/quizzes/<int:quiz_id>/attempts/<int:attempt_id>/responses/<int:question_id>/file/",
         StaffAttemptFileView.as_view(),
         name="quiz-attempt-response-file",
+    ),
+    # Phase 28: manual grades + release (staff only).
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/attempts/<int:attempt_id>/grades/<int:question_id>/",
+        QuizAttemptGradeView.as_view(),
+        name="quiz-attempt-grade",
+    ),
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/release/",
+        QuizReleaseView.as_view(),
+        name="quiz-release",
     ),
 ]

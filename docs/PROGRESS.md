@@ -3408,6 +3408,16 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Gate status** — Phase 27 gate PASS pending CI green on this PR.
 - **Next task** — Phase 28 (#357+) auto-grading, manual grading, and grade release; ADR 0081 records attempt/autosave/file semantics.
 
+### P28-01 — Auto-grading engine, grades, audit, release backend (branch `feat/p28-01-quiz-grading`, issue #357)
+
+- **Change** — new `apps/quizzes/grading.py`: pure-`Decimal` `auto_score` per leaf type (short-answer normalize→accepted/`re.fullmatch` regex, numeric tolerance, T/F exact, MC `max(0,hits-misses)/correct` partial, ordering position-fraction, matching pair-fraction; essay/file_upload and keyless leaves → manual). `recompute_grade` maintains `QuizAnswerGrade` rows per `(attempt, question)` on every response save/clear and a full recompute inside `submit_attempt`; `source="manual"` grades are sticky against autosave. `set_manual_grade` gives staff score/comment/exclude with `expected_revision` CAS, bounds vs. leaf points, and append-only `QuizGradeEntry` audit. `grade_totals` keeps ungraded ≠ zero ≠ excluded distinct. `release_quiz`/`release_for` implement the permanent-open `QuizRelease` event (ProjectRelease parity, idempotent).
+- **Models/migration** — `QuizAnswerGrade` (state ungraded/graded/excluded, points, max_points snapshot, source, comment, graded_by, CAS revision), `QuizGradeEntry` (before/after audit), `QuizRelease` (quiz OneToOne); migration `0006`.
+- **API** — `attempts.py` documents now carry grades: learner attempt gains `released`/`grades`/`grade_totals` populated only post-release (pre-release payload verified score-free); staff attempt list gains per-question `grades` + `grade_totals` always. New `grading_api.py`: `PUT .../attempts/<aid>/grades/<qid>/` (staff manual grade, CAS) and `GET/POST .../quizzes/<id>/release/` (staff, idempotent).
+- **ADR** — `docs/decisions/0083-quiz-grading-semantics-and-release.md` records partial-credit formulas, manual-stickiness, missing/zero/excluded semantics, release model, and the `re` timeout tradeoff.
+- **Tests** — `apps/quizzes/tests/test_grading.py` (13): per-type auto-score units, autosave/submit grade creation, manual CAS 409 + bounds + audit count, manual-survives-autosave, release gating both directions, learner 404 on staff grade/release routes, totals semantics.
+- **Verification** — `DJANGO_DEBUG=1 uv run pytest apps/quizzes tests/test_api_authorization_audit.py -q` → 120 passed; ruff + mypy clean; contract artifacts regenerated (`spectacular` + `api:types`).
+- **Not done / next** — P28-02 (#358) staff grading UI + release controls and learner post-release score view; P28-GATE (#359).
+
 ### Code-projects table state column (direct push to `main`)
 
 - **Change** — `CodeProjectsPage` state column now shows four states: `Draft` for unpublished projects; for published projects the display derives from `open_at`/`due_at` against now — `Published (vN)` while before the open date, `Open` inside the window (or with no dates), `Closed` after the due date. Mirrors learner submission-window rules in `apps/projects/submissions.py`.

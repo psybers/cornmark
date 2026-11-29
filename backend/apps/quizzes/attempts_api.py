@@ -2,8 +2,9 @@
 
 Learner routes (``learner/courses/<id>/quizzes/...``) resolve the
 caller's roster-linked approved ``Enrollment`` — everyone else gets
-404. Staff routes reuse the quiz membership check. No response payload
-contains expected answers, correctness flags, points, or scores.
+404. Staff routes reuse the quiz membership check. Learner payloads
+never contain expected answers, correctness flags, points, or scores
+(pre-release); staff attempt payloads carry grades per Phase 28.
 """
 
 from typing import Any, cast
@@ -64,6 +65,9 @@ class QuizLearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     opens_at = serializers.DateTimeField(read_only=True, allow_null=True)
     due_at = serializers.DateTimeField(read_only=True, allow_null=True)
     responses = serializers.DictField(read_only=True)
+    released = serializers.BooleanField(read_only=True)
+    grades = serializers.DictField(read_only=True)
+    grade_totals = serializers.DictField(read_only=True, allow_null=True)
 
 
 class QuizLearnerAttemptEnvelopeSerializer(serializers.Serializer[dict[str, Any]]):
@@ -90,6 +94,8 @@ class QuizStaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     student_name = serializers.CharField(read_only=True)
     anon_id = serializers.CharField(read_only=True)
     responses = serializers.ListField(read_only=True)
+    grades = serializers.DictField(read_only=True)
+    grade_totals = serializers.DictField(read_only=True)
 
 
 class QuizStaffAttemptListSerializer(serializers.Serializer[dict[str, Any]]):
@@ -353,7 +359,7 @@ class StaffAttemptListView(APIView):
         attempts_qs = (
             QuizAttempt.objects.filter(quiz=quiz)
             .select_related("enrollment__student")
-            .prefetch_related("responses__question")
+            .prefetch_related("responses__question", "grades__question")
         )
         return Response({"attempts": [attempts.staff_attempt_document(a) for a in attempts_qs]})
 
