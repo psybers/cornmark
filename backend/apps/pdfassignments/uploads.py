@@ -30,7 +30,7 @@ from apps.lms.models import (
     SubmissionVersion,
 )
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
-from apps.pdfassignments import groups
+from apps.pdfassignments import groups, selections
 from apps.pdfassignments.models import PdfAssignment, PdfAssignmentGroup
 from apps.storage import default_store
 
@@ -83,6 +83,11 @@ def _latest_version(submission: Submission) -> SubmissionVersion | None:
     # uploads never set it, but keep the same non-superseded semantics
     # as ``grading.services.active_version`` for safety.
     return submission.versions.filter(superseded=False).order_by("-attempt", "-id").first()
+
+
+def active_attempt_version(submission: Submission) -> SubmissionVersion | None:
+    """Public alias of ``_latest_version`` for sibling modules."""
+    return _latest_version(submission)
 
 
 def _sha256_of_latest(submission: Submission) -> str | None:
@@ -171,7 +176,9 @@ def submit_pdf(
 # --- Read documents -------------------------------------------------------
 
 
-def _version_document(version: SubmissionVersion) -> dict[str, Any]:
+def _version_document(
+    version: SubmissionVersion, selection_state: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     files = [
         {
             "id": f.pk,
@@ -187,6 +194,13 @@ def _version_document(version: SubmissionVersion) -> dict[str, Any]:
         "submitted_at": version.submitted_at,
         "page_count": files[0]["page_count"] if files else None,
         "files": files,
+        # ADR 0074: per-leaf-question page picks for this attempt
+        # (display metadata only; empty pages = whole document).
+        "selections": (
+            selection_state
+            if selection_state is not None
+            else selections.selections_for_version(version)
+        ),
     }
 
 
@@ -199,12 +213,17 @@ def subject_dict(submission: Submission) -> dict[str, Any]:
 def submission_document(submission: Submission) -> dict[str, Any]:
     """Submission + full attempt history (staff and owner-learner shape)."""
     versions = list(submission.versions.prefetch_related("files").order_by("-attempt", "-id"))
+    # One outline load + one selection query for the whole history
+    # (selections are per-attempt, ADR 0074).
+    selection_map = selections.selection_states_for_versions(versions)
     return {
         "id": submission.pk,
         "state": submission.state,
         "subject": subject_dict(submission),
         "attempt_count": len(versions),
-        "versions": [_version_document(v) for v in versions],
+        "versions": [
+            _version_document(v, selection_state=selection_map.get(v.pk, [])) for v in versions
+        ],
     }
 
 

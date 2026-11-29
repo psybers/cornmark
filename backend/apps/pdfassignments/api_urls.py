@@ -14,6 +14,10 @@ from apps.pdfassignments.groups_api import (
     StaffPdfGroupListCreateView,
     StaffPdfGroupMembersView,
 )
+from apps.pdfassignments.selections_api import (
+    LearnerPdfSelectionsView,
+    StaffPdfVersionSelectionsView,
+)
 from apps.pdfassignments.submissions_api import (
     LearnerPdfAssignmentDetailView,
     LearnerPdfAssignmentListView,
@@ -71,6 +75,12 @@ urlpatterns = [
         LearnerPdfSubmissionFileView.as_view(),
         name="learner-pdf-submission-file",
     ),
+    # P22-01 (ADR 0074): per-attempt question page selections.
+    path(
+        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/selections/",
+        LearnerPdfSelectionsView.as_view(),
+        name="learner-pdf-selections",
+    ),
     # P20-04: staff submission list/detail (files stream via submission-files).
     path(
         "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/submissions/",
@@ -81,6 +91,11 @@ urlpatterns = [
         "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/submissions/<int:submission_id>/",
         StaffPdfSubmissionDetailView.as_view(),
         name="pdf-assignment-submission-detail",
+    ),
+    path(
+        "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/submissions/<int:submission_id>/versions/<int:version_id>/selections/",
+        StaffPdfVersionSelectionsView.as_view(),
+        name="pdf-assignment-version-selections",
     ),
     # ADR 0064 parity: learner group state + membership management.
     path(

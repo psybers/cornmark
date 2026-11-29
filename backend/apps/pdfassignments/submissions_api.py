@@ -103,12 +103,20 @@ class SubmissionVersionFileSerializer(serializers.Serializer[dict[str, Any]]):
     page_count = serializers.IntegerField(allow_null=True, read_only=True)
 
 
+class SelectionItemSerializer(serializers.Serializer[dict[str, Any]]):
+    question_id = serializers.IntegerField(read_only=True)
+    title = serializers.CharField(read_only=True)
+    points = serializers.CharField(allow_null=True, read_only=True)
+    pages = serializers.ListField(child=serializers.IntegerField(), read_only=True)
+
+
 class SubmissionVersionSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.IntegerField(read_only=True)
     attempt = serializers.IntegerField(read_only=True)
     submitted_at = serializers.DateTimeField(allow_null=True, read_only=True)
     page_count = serializers.IntegerField(allow_null=True, read_only=True)
     files = SubmissionVersionFileSerializer(many=True, read_only=True)
+    selections = SelectionItemSerializer(many=True, read_only=True)
 
 
 class LearnerSubmissionSerializer(serializers.Serializer[dict[str, Any]]):
