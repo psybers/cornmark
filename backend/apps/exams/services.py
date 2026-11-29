@@ -847,6 +847,40 @@ def suggest_batch_version(*, template: ExamTemplate, pdf_bytes: bytes) -> dict[s
     }
 
 
+def detect_batch_version(
+    *, template: ExamTemplate, pdf_bytes: bytes
+) -> tuple[TemplateVersion | None, dict[str, Any]]:
+    """Resolve the upload-time version suggestion to a batch decision.
+
+    Returns ``(version, detection)``: ``version`` is set only for a
+    unique marker match; otherwise the batch is held for instructor
+    selection (ADR 0082). ``detection`` is the small persisted/API
+    summary — candidate OCR details stay in ``suggest_batch_version``.
+    """
+    result = suggest_batch_version(template=template, pdf_bytes=pdf_bytes)
+    suggestion = result.get("suggestion")
+    if suggestion:
+        version = template.versions.filter(pk=suggestion.get("version_id")).first()
+        if version is not None:
+            return version, {
+                "status": "detected",
+                "version_id": version.pk,
+                "label": version.label,
+                "read": str(suggestion.get("read") or "")[:120],
+                "detail": f"Detected version {version.label}.",
+            }
+    ambiguous = bool(result.get("ambiguous"))
+    return None, {
+        "status": "ambiguous" if ambiguous else "not_detected",
+        "version_id": None,
+        "label": "",
+        "read": "",
+        "detail": (
+            "Version detection was ambiguous." if ambiguous else "No version marker matched."
+        ),
+    }
+
+
 @transaction.atomic
 def set_batch_version(*, batch: ScanBatch, version: TemplateVersion, actor: Any) -> ScanBatch:
     """(Re)assign a batch's exam version before splitting produces packets.
@@ -871,10 +905,36 @@ def set_batch_version(*, batch: ScanBatch, version: TemplateVersion, actor: Any)
     revision = version.current_revision
     if revision is None:
         raise TemplateError("Template version has no current revision.")
+    if batch.page_count % revision.page_count != 0:
+        raise TemplateError(
+            f"Batch has {batch.page_count} pages, which is not a multiple of the "
+            f"version's {revision.page_count} pages; incomplete packets are rejected."
+        )
+    if ScanBatch.objects.filter(version=version, sha256=batch.sha256).exclude(pk=batch.pk).exists():
+        raise TemplateError("An identical batch already exists for this version.")
+    detection = dict(batch.version_detection or {})
+    detection.update(
+        {
+            "status": "manual",
+            "version_id": version.pk,
+            "label": version.label,
+            "detail": f"Version set to {version.label}.",
+        }
+    )
     batch.version = version
     batch.packet_size = revision.page_count
     batch.split_revision = revision
-    batch.save(update_fields=["version", "packet_size", "split_revision"])
+    batch.version_hold = False
+    batch.version_detection = detection
+    batch.save(
+        update_fields=[
+            "version",
+            "packet_size",
+            "split_revision",
+            "version_hold",
+            "version_detection",
+        ]
+    )
     return batch
 
 
@@ -1121,34 +1181,71 @@ def create_scan_batch(
     pdf_bytes: bytes,
     filename: str = "",
     version: TemplateVersion | None = None,
+    hold_for_version: bool = False,
+    version_detection: dict[str, Any] | None = None,
+    hold_on_version_mismatch: bool = False,
 ) -> tuple[ScanBatch, bool]:
     """Validate, store, and queue a scan batch for packet splitting.
 
     ``version`` is the exam form the batch's packets belong to (ADR
-    0058); it defaults to the template's primary version. Returns
+    0058); it defaults to the template's primary version. ``hold_for_version``
+    stores an unversioned batch for instructor selection when marker
+    detection cannot pick one version (ADR 0082). Returns
     ``(batch, created)``; ``created=False`` means an identical upload
-    (same sha256 for the same version) already exists and is returned
-    unchanged — re-uploads never duplicate batches or packets.
-    Non-divisible batches (page count not a multiple of the version's
-    page count) are rejected before any row is written.
+    already exists and is returned unchanged — re-uploads never
+    duplicate batches or packets. Non-divisible batches are rejected
+    once a version is known; ``hold_on_version_mismatch`` lets an
+    upload-time *detected* version fall back to the held flow instead
+    of rejecting when its packet size does not divide the scan. Held
+    batches validate divisibility when ``set_batch_version`` pins one.
     """
-    if version is None:
-        version = default_version(template)
-    if version is None or version.template_id != template.pk:
-        raise TemplateError("Scan batch requires a template version of this exam.")
+    resolved_version = version
+    if hold_for_version:
+        if resolved_version is not None:
+            raise TemplateError("A held scan batch cannot pin a version.")
+    elif resolved_version is None:
+        resolved_version = default_version(template)
     try:
         page_count = validate_pdf_bytes(pdf_bytes)
     except PdfValidationError as exc:
         raise TemplateError(str(exc)) from exc
-    current_revision = version.current_revision
-    packet_size = current_revision.page_count if current_revision else 0
-    if packet_size <= 0:
-        raise TemplateError("Template version has no current revision.")
-    if page_count % packet_size != 0:
-        raise TemplateError(
-            f"Batch has {page_count} pages, which is not a multiple of the "
-            f"version's {packet_size} pages; incomplete packets are rejected."
-        )
+
+    packet_size: int | None = None
+    split_revision: TemplateRevision | None = None
+    if not hold_for_version:
+        if resolved_version is None or resolved_version.template_id != template.pk:
+            raise TemplateError("Scan batch requires a template version of this exam.")
+        current_revision = resolved_version.current_revision
+        packet_size = current_revision.page_count if current_revision else 0
+        if packet_size <= 0:
+            raise TemplateError("Template version has no current revision.")
+        if page_count % packet_size != 0:
+            detail = (
+                f"Batch has {page_count} pages, which is not a multiple of the "
+                f"version's {packet_size} pages; incomplete packets are rejected."
+            )
+            if not hold_on_version_mismatch:
+                raise TemplateError(detail)
+            detection = dict(version_detection or {})
+            detection.update(
+                {
+                    "status": "incompatible",
+                    "version_id": resolved_version.pk,
+                    "label": resolved_version.label,
+                    "detail": (
+                        f"Detected version {resolved_version.label}, but the batch has "
+                        f"{page_count} pages, which is not a multiple of the version's "
+                        f"{packet_size} pages."
+                    ),
+                }
+            )
+            version_detection = detection
+            hold_for_version = True
+            resolved_version = None
+            packet_size = None
+            split_revision = None
+        else:
+            split_revision = current_revision
     try:
         page_dimensions = template_page_dimensions(pdf_bytes)
     except Exception as exc:
@@ -1157,7 +1254,12 @@ def create_scan_batch(
         raise TemplateError("Batch page geometry is inconsistent.")
 
     digest = hashlib.sha256(pdf_bytes).hexdigest()
-    existing = ScanBatch.objects.filter(version=version, sha256=digest).first()
+    if hold_for_version:
+        existing = ScanBatch.objects.filter(
+            template=template, sha256=digest, version_hold=True
+        ).first()
+    else:
+        existing = ScanBatch.objects.filter(version=resolved_version, sha256=digest).first()
     if existing is not None:
         return existing, False
 
@@ -1165,7 +1267,7 @@ def create_scan_batch(
     default_store.put(object_key, pdf_bytes)
     batch = ScanBatch.objects.create(
         template=template,
-        version=version,
+        version=resolved_version,
         uploaded_by=actor,
         object_key=object_key,
         sha256=digest,
@@ -1174,7 +1276,9 @@ def create_scan_batch(
         page_dimensions=page_dimensions,
         status=BatchStatus.QUEUED,
         packet_size=packet_size,
-        split_revision=current_revision,
+        split_revision=split_revision,
+        version_hold=hold_for_version,
+        version_detection=version_detection or {},
     )
     # A new batch reopens match verification and invalidates any review
     # approval/export preview bound to the prior grading revision
@@ -1192,7 +1296,9 @@ def _batch_split_item_keys(course: Any, lms_connection: Any) -> list[str]:
     return [
         str(pk)
         for pk in ScanBatch.objects.filter(
-            template__assignment__course=course, status=BatchStatus.QUEUED
+            template__assignment__course=course,
+            status=BatchStatus.QUEUED,
+            version_hold=False,
         ).values_list("pk", flat=True)
     ]
 
@@ -1234,8 +1340,11 @@ def enqueue_batch_split(batch: ScanBatch, *, actor: Any) -> Job:
     item whether it was resolved as QUEUED or appended explicitly as a
     FAILED retry. If the job went terminal between calls, a fresh
     ``create_job`` picks up every still-QUEUED batch and we ensure this
-    batch's item there too.
+    batch's item there too. Batches held for version selection are
+    never enqueued (ADR 0082).
     """
+    if batch.version_hold:
+        raise TemplateError("Batch is waiting for a version selection.")
     course = batch.template.assignment.course
     # Each attempt runs in one transaction so a freshly created job's
     # resolver items, the ensured batch item, and the post-commit
@@ -1283,7 +1392,7 @@ def split_scan_batch(item: JobItem, job: Job) -> None:
             .filter(pk=batch_id)
             .first()
         )
-        if batch is None or batch.status == BatchStatus.READY:
+        if batch is None or batch.status == BatchStatus.READY or batch.version_hold:
             return
         template = batch.template
         # packet_size is pinned at upload; the fallback covers rows
@@ -2697,7 +2806,9 @@ def _batch_needs_page_warm(batch: ScanBatch) -> bool:
 
 def _missing_page_warm_keys(course: Any, *, assignment: Assignment | None = None) -> list[str]:
     """Job item keys (``batch:{pk}``/``packet:{pk}``) with unwarmed pages."""
-    batch_qs = ScanBatch.objects.filter(template__assignment__course=course).select_related(
+    batch_qs = ScanBatch.objects.filter(
+        template__assignment__course=course, version_hold=False
+    ).select_related(
         "version__current_revision",
         "template__current_revision",
         "template__assignment__course",
