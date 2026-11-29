@@ -3090,3 +3090,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `test_registration_api.py` +1 (multiple configured domains, mixed case); existing domain tests updated to the list setting.
 - **Verification** — `pytest apps/accounts/tests/test_registration_api.py apps/courses/tests/test_student_registrations.py` → 45 passed; `ruff check`/`ruff format --check`/`mypy` clean.
 - **Next task** — land per worktree workflow, pull `main`, `docker compose up -d --build` (backend image changed).
+
+### Registration domain error message + test isolation (branch `feat/registration-domain-error-msg`)
+
+- **Change** — the domain-restriction 400 now names the configured domains: singular "Only email addresses at the allowed domain (@x.edu) may register." vs plural "(@x.edu, @y.edu)" for multiple entries (sorted, lowercased). Also added an autouse `conftest.py` fixture resetting `REGISTRATION_ALLOWED_EMAIL_DOMAINS` to `[]` per test — a developer `.env` with the restriction set previously broke the whole suite (fixture `@example.com` addresses rejected).
+- **Tests** — `test_registration_api.py` message assertions added to the single- and multi-domain rejection tests.
+- **Verification** — `pytest apps/accounts/tests/test_registration_api.py apps/courses/tests/test_student_registrations.py` → 45 passed (with `CORNMARK_REGISTRATION_ALLOWED_EMAIL_DOMAINS` set in `.env`, confirming isolation); `ruff check`/`ruff format --check`/`mypy` clean.
+- **Next task** — land per worktree workflow, pull `main`, `docker compose up -d --build` (backend image changed).
