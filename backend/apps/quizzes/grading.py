@@ -1,0 +1,403 @@
+"""Quiz auto-grading + manual grade services (P28-01, PLAN.md Phase 28).
+
+Auto-grading is pure-Python ``Decimal`` scoring against the authored
+``expected`` config / option keys — no Celery, no external calls:
+
+- ``short_answer``: normalize the learner text per the question's
+  ``strip_spaces``/``lowercase`` flags, then match any accepted answer
+  (same normalization) or the optional regex via ``re.fullmatch``.
+- ``numeric``: ``abs(value - expected.value) <= tolerance`` (default 0).
+- ``true_false``: exact boolean match.
+- ``multiple_choice``: partial credit —
+  ``points * max(0, correct_selected - incorrect_selected) / total_correct``,
+  so the exact correct set scores full and each wrong pick cancels one
+  correct pick (select-one degenerates to all-or-nothing).
+- ``ordering``: fraction of positions matching the authored sequence.
+- ``matching``: fraction of left→right pairs correct.
+- ``essay``/``file_upload`` and any leaf without usable expected config
+  return ``None`` → manual grading only.
+
+All fractions quantize half-up to two decimals. ``auto_score`` returns
+``None`` for manual-only questions; a missing/unanswered auto-gradable
+response scores a real zero (the learner had their window).
+
+Grade rows are per ``(attempt, question)`` and distinguish ``ungraded``
+(never zero), ``graded`` (including zero), and ``excluded``. Auto
+recomputation is sticky-safe: it never overwrites a ``manual`` grade —
+staff own those until they edit or clear them. Every write appends a
+``QuizGradeEntry`` audit row and bumps ``Quiz.results_revision``.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+
+from django.db import transaction
+from django.utils import timezone
+from rest_framework import exceptions
+
+from apps.accounts.models import User
+from apps.quizzes import services as quiz_services
+from apps.quizzes.models import (
+    Quiz,
+    QuizAnswerGrade,
+    QuizAttempt,
+    QuizGradeEntry,
+    QuizQuestion,
+    QuizRelease,
+    QuizResponse,
+)
+from config.exceptions import ConflictError
+
+_POINTS_QUANTUM = Decimal("0.01")
+_AUTO_TYPES = {
+    QuizQuestion.Type.SHORT_ANSWER,
+    QuizQuestion.Type.NUMERIC,
+    QuizQuestion.Type.TRUE_FALSE,
+    QuizQuestion.Type.MULTIPLE_CHOICE,
+    QuizQuestion.Type.ORDERING,
+    QuizQuestion.Type.MATCHING,
+}
+_MANUAL_TYPES = {QuizQuestion.Type.ESSAY, QuizQuestion.Type.FILE_UPLOAD}
+
+
+def _now() -> datetime:
+    return timezone.now()
+
+
+def _q2(value: Decimal) -> Decimal:
+    return value.quantize(_POINTS_QUANTUM, rounding=ROUND_HALF_UP)
+
+
+def _fraction(points: Decimal, numerator: int, denominator: int) -> Decimal:
+    if denominator <= 0:
+        return Decimal("0.00")
+    return _q2(points * Decimal(numerator) / Decimal(denominator))
+
+
+def _normalize_text(text: str, *, strip_spaces: bool, lowercase: bool) -> str:
+    if strip_spaces:
+        text = "".join(text.split())
+    if lowercase:
+        text = text.lower()
+    return text
+
+
+def _short_answer_score(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
+    expected = question.expected or {}
+    accepted = expected.get("accepted") or []
+    pattern = expected.get("regex")
+    if not accepted and not pattern:
+        return None  # no key configured → manual
+    answer = payload.get("text")
+    if not isinstance(answer, str):
+        return Decimal("0.00")
+    strip = bool(expected.get("strip_spaces"))
+    lower = bool(expected.get("lowercase"))
+    norm = _normalize_text(answer, strip_spaces=strip, lowercase=lower)
+    for raw in accepted:
+        if _normalize_text(str(raw), strip_spaces=strip, lowercase=lower) == norm:
+            return _q2(question.points or Decimal("0"))
+    if pattern:
+        try:
+            if re.fullmatch(pattern, norm):
+                return _q2(question.points or Decimal("0"))
+        except re.error:
+            pass  # invalid regex cannot have been authored; treat as non-match
+    return Decimal("0.00")
+
+
+def _numeric_score(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
+    expected = question.expected or {}
+    if "value" not in expected:
+        return None
+    try:
+        given = Decimal(str(payload.get("value")))
+        want = Decimal(str(expected["value"]))
+        tol = Decimal(str(expected.get("tolerance") or "0"))
+    except Exception:
+        return Decimal("0.00")
+    if abs(given - want) <= tol:
+        return _q2(question.points or Decimal("0"))
+    return Decimal("0.00")
+
+
+def _true_false_score(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
+    expected = question.expected or {}
+    if "answer" not in expected:
+        return None
+    return (
+        _q2(question.points or Decimal("0"))
+        if payload.get("answer") is expected["answer"]
+        else Decimal("0.00")
+    )
+
+
+def _choice_score(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
+    points = question.points or Decimal("0")
+    selected = set(payload.get("option_ids") or [])
+    options = list(question.options.all())
+    if question.question_type == QuizQuestion.Type.ORDERING:
+        # Authored order (position) is the key; payload order is the
+        # learner's permutation.
+        correct_order = [o.id for o in options]
+        submitted = [i for i in (payload.get("option_ids") or [])]
+        hits = sum(1 for a, b in zip(correct_order, submitted, strict=False) if a == b)
+        return _fraction(points, hits, len(correct_order))
+    correct = {o.id for o in options if o.is_correct}
+    if not correct:
+        return None
+    hits = len(selected & correct)
+    misses = len(selected - correct)
+    return _fraction(points, max(0, hits - misses), len(correct))
+
+
+def _matching_score(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
+    points = question.points or Decimal("0")
+    items = list(question.match_items.all())
+    if not items:
+        return None
+    matches = payload.get("matches") or {}
+    hits = sum(1 for m in items if matches.get(str(m.id)) == m.right)
+    return _fraction(points, hits, len(items))
+
+
+def auto_score(question: QuizQuestion, payload: dict[str, Any] | None) -> Decimal | None:
+    """Score one leaf response; ``None`` means manual grading required.
+
+    ``payload=None`` (no response row) scores a real zero for
+    auto-gradable types and ``None`` for manual types.
+    """
+    qtype = question.question_type
+    if qtype in _MANUAL_TYPES or qtype not in _AUTO_TYPES:
+        return None
+    if payload is None:
+        return Decimal("0.00")
+    if qtype == QuizQuestion.Type.SHORT_ANSWER:
+        return _short_answer_score(question, payload)
+    if qtype == QuizQuestion.Type.NUMERIC:
+        return _numeric_score(question, payload)
+    if qtype == QuizQuestion.Type.TRUE_FALSE:
+        return _true_false_score(question, payload)
+    if qtype in (QuizQuestion.Type.MULTIPLE_CHOICE, QuizQuestion.Type.ORDERING):
+        return _choice_score(question, payload)
+    if qtype == QuizQuestion.Type.MATCHING:
+        return _matching_score(question, payload)
+    return None
+
+
+def _grade_snapshot(grade: QuizAnswerGrade | None) -> dict[str, Any] | None:
+    if grade is None:
+        return None
+    return {
+        "state": grade.state,
+        "points": str(grade.points) if grade.points is not None else None,
+        "max_points": str(grade.max_points),
+        "source": grade.source,
+        "comment": grade.comment,
+        "revision": grade.revision,
+    }
+
+
+def _response_for(attempt: QuizAttempt, question: QuizQuestion) -> QuizResponse | None:
+    return QuizResponse.objects.filter(attempt=attempt, question=question).first()
+
+
+def _leaf_questions(quiz: Quiz) -> Any:
+    return (
+        QuizQuestion.objects.filter(quiz=quiz, question_type__isnull=False)
+        .prefetch_related("options", "match_items")
+        .order_by("position", "id")
+    )
+
+
+def recompute_grade(
+    *,
+    attempt: QuizAttempt,
+    question: QuizQuestion,
+    actor: User | None = None,
+) -> QuizAnswerGrade:
+    """Create/update the auto grade for one leaf; manual grades are sticky.
+
+    Call inside the caller's transaction with the attempt row locked.
+    Manual-source grades are returned untouched; ungraded manual-type
+    leaves get an ``ungraded`` row so staff see the pending state.
+    """
+    grade, created = QuizAnswerGrade.objects.get_or_create(
+        attempt=attempt,
+        question=question,
+        defaults={
+            "max_points": question.points or Decimal("0"),
+            "state": QuizAnswerGrade.State.UNGRADED,
+        },
+    )
+    if not created and grade.max_points != (question.points or Decimal("0")):
+        grade.max_points = question.points or Decimal("0")
+        grade.save(update_fields=["max_points", "updated_at"])
+    if grade.source == QuizAnswerGrade.Source.MANUAL:
+        return grade  # staff-owned; autosave/submit never overwrites
+    response = _response_for(attempt, question)
+    payload = response.payload if response is not None else None
+    score = auto_score(question, payload)
+    if score is None:
+        new_state = QuizAnswerGrade.State.UNGRADED
+        new_points = None
+        new_source = None
+    else:
+        new_state = QuizAnswerGrade.State.GRADED
+        new_points = score
+        new_source = QuizAnswerGrade.Source.AUTO
+    before = _grade_snapshot(grade)
+    if grade.state == new_state and grade.points == new_points and grade.source == new_source:
+        return grade
+    grade.state = new_state
+    grade.points = new_points
+    grade.source = new_source
+    grade.revision += 1
+    grade.save(update_fields=["state", "points", "source", "revision", "updated_at"])
+    QuizGradeEntry.objects.create(
+        grade=grade,
+        actor=actor,
+        revision=grade.revision,
+        before=before,
+        after=_grade_snapshot(grade),
+    )
+    return grade
+
+
+def recompute_attempt_grades(*, attempt: QuizAttempt, actor: User | None = None) -> None:
+    """Recompute auto grades for every leaf of the attempt's quiz."""
+    quiz = attempt.quiz
+    for question in _leaf_questions(quiz):
+        recompute_grade(attempt=attempt, question=question, actor=actor)
+
+
+def set_manual_grade(
+    *,
+    quiz: Quiz,
+    attempt: QuizAttempt,
+    question: QuizQuestion,
+    points: Decimal | None,
+    comment: str,
+    excluded: bool,
+    expected_revision: int | None,
+    actor: User,
+) -> QuizAnswerGrade:
+    """Staff score/comment/exclude with CAS + audit (Phase 28).
+
+    ``points=None`` + ``excluded=False`` clears back to ``ungraded``
+    (still manual-sourced so autosave cannot refill it until staff act).
+    """
+    _ensure_leaf(quiz, question)
+    if attempt.quiz_id != quiz.id:
+        raise exceptions.NotFound("Attempt not found.")
+    if excluded:
+        new_state = QuizAnswerGrade.State.EXCLUDED
+        new_points = None
+    elif points is None:
+        new_state = QuizAnswerGrade.State.UNGRADED
+        new_points = None
+    else:
+        new_state = QuizAnswerGrade.State.GRADED
+        new_points = _q2(points)
+        max_points = question.points or Decimal("0")
+        if new_points < 0 or new_points > max_points:
+            raise exceptions.ValidationError({"points": f"Must be between 0 and {max_points}."})
+    clean_comment = (comment or "")[:5000]
+    with transaction.atomic():
+        locked_quiz = quiz_services._lock(quiz)
+        locked_attempt = QuizAttempt.objects.select_for_update().get(pk=attempt.pk)
+        grade, _created = QuizAnswerGrade.objects.get_or_create(
+            attempt=locked_attempt,
+            question=question,
+            defaults={
+                "max_points": question.points or Decimal("0"),
+                "state": QuizAnswerGrade.State.UNGRADED,
+            },
+        )
+        if expected_revision is not None and expected_revision != grade.revision:
+            raise ConflictError(
+                "The grade changed since it was loaded; reload and retry.",
+                payload={"revision": grade.revision},
+            )
+        before = _grade_snapshot(grade)
+        grade.state = new_state
+        grade.points = new_points
+        grade.source = QuizAnswerGrade.Source.MANUAL
+        grade.comment = clean_comment
+        grade.graded_by = actor
+        grade.revision += 1
+        grade.save(
+            update_fields=[
+                "state",
+                "points",
+                "source",
+                "comment",
+                "graded_by",
+                "revision",
+                "updated_at",
+            ]
+        )
+        QuizGradeEntry.objects.create(
+            grade=grade,
+            actor=actor,
+            revision=grade.revision,
+            before=before,
+            after=_grade_snapshot(grade),
+        )
+        locked_quiz.results_revision += 1
+        locked_quiz.save(update_fields=["results_revision", "updated_at"])
+    return grade
+
+
+def _ensure_leaf(quiz: Quiz, question: QuizQuestion) -> None:
+    if question.quiz_id != quiz.id or question.question_type is None:
+        raise exceptions.NotFound("Question not found.")
+
+
+def grade_totals(attempt: QuizAttempt) -> dict[str, Any]:
+    """Earned/possible totals; ungraded leaves are incomplete, not zero."""
+    grades = list(QuizAnswerGrade.objects.filter(attempt=attempt).select_related("question"))
+    earned = Decimal("0")
+    possible = Decimal("0")
+    ungraded = 0
+    for g in grades:
+        if g.state == QuizAnswerGrade.State.EXCLUDED:
+            continue
+        possible += g.max_points
+        if g.state == QuizAnswerGrade.State.GRADED and g.points is not None:
+            earned += g.points
+        else:
+            ungraded += 1
+    # Leaves with no grade row at all are also ungraded.
+    graded_question_ids = {g.question_id for g in grades}
+    missing = (
+        QuizQuestion.objects.filter(quiz=attempt.quiz, question_type__isnull=False)
+        .exclude(id__in=graded_question_ids)
+        .count()
+    )
+    return {
+        "earned": str(_q2(earned)),
+        "possible": str(_q2(possible)),
+        "ungraded": ungraded + missing,
+        "complete": ungraded + missing == 0,
+    }
+
+
+def release_for(quiz: Quiz) -> QuizRelease | None:
+    return QuizRelease.objects.filter(quiz=quiz).first()
+
+
+def release_quiz(*, quiz: Quiz, actor: User) -> QuizRelease:
+    """Finalize grade release course-wide (idempotent, permanent-open)."""
+    with transaction.atomic():
+        locked = quiz_services._lock(quiz)
+        release = QuizRelease.objects.filter(quiz=locked).first()
+        if release is None:
+            release = QuizRelease.objects.create(quiz=locked, released_at=_now(), released_by=actor)
+            locked.results_revision += 1
+            locked.save(update_fields=["results_revision", "updated_at"])
+    return release
