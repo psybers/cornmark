@@ -358,8 +358,14 @@ def _assignment_exam_annotations() -> dict[str, Any]:
         # Any outline node means exam grading setup has started, including
         # Canvas-submission exams that never get a scan template.
         "has_outline": Exists(Question.objects.filter(assignment=OuterRef("pk"))),
+        # Only results on the live attempt count: superseded versions
+        # keep their rows as audit history after batches are deleted or
+        # identities corrected, and must not re-enable Review.
         "has_grades": Exists(
-            GradingResult.objects.filter(version__submission__assignment=OuterRef("pk"))
+            GradingResult.objects.filter(
+                version__submission__assignment=OuterRef("pk"),
+                version__superseded=False,
+            )
         ),
         "has_code_project": Exists(CodeProject.objects.filter(assignment=OuterRef("pk"))),
         "has_pdf_assignment": Exists(PdfAssignment.objects.filter(assignment=OuterRef("pk"))),
