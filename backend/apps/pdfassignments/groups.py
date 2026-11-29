@@ -27,7 +27,7 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
-from apps.lms.models import Enrollment, Submission
+from apps.lms.models import Assignment, Enrollment, Submission
 from apps.pdfassignments.models import (
     PdfAssignment,
     PdfAssignmentGroup,
@@ -62,9 +62,18 @@ def _lock_pdf(pdf: PdfAssignment) -> PdfAssignment:
 
 
 def _bump(pdf: PdfAssignment) -> None:
-    """Membership changes alter submission grouping → bump results revision."""
+    """Membership changes alter submission grouping AND export fan-out.
+
+    ``results_revision`` tracks the change for pdf-scoped consumers;
+    ``Assignment.grading_revision`` additionally invalidates review
+    approval/export currency so an approved snapshot can never silently
+    re-scope its group fan-out to a changed roster (ADR 0073).
+    """
     PdfAssignment.objects.filter(pk=pdf.pk).update(
         results_revision=F("results_revision") + 1, updated_at=timezone.now()
+    )
+    Assignment.objects.filter(pk=pdf.assignment_id).update(
+        grading_revision=F("grading_revision") + 1
     )
 
 
