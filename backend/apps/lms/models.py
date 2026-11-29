@@ -191,6 +191,7 @@ class Assignment(models.Model):
         choices=(
             ("canvas_submissions", _("Canvas submissions")),
             ("uploaded_scans", _("Uploaded scans")),
+            ("student_uploads", _("Student PDF uploads")),
         ),
         default="canvas_submissions",
     )

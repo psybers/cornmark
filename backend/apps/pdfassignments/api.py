@@ -1,0 +1,238 @@
+"""PDF-assignment API (P20-01).
+
+Every endpoint requires course membership; non-members — including
+approved learners, who hold no ``CourseMember`` row (ADR 0038/0045) —
+get the same 404 as unrelated users. This domain deliberately grants
+instructors *and* TAs configuration rights (the M5 broadening,
+ADR 0073); exam setup/membership/export permissions are unchanged.
+Learner-facing PDF-assignment surfaces arrive in later phases.
+
+Mutations return the fresh document so the editor never reconciles a
+partial response. ``expected_revision`` is a compare-and-swap guard:
+a stale value returns 409 with the current ``revision``.
+"""
+
+from typing import Any, cast
+
+from django.http import Http404
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers, status
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.models import User
+from apps.courses import services as course_services
+from apps.courses.models import Course, CourseMember
+from apps.lms.models import Assignment
+from apps.pdfassignments import services
+from apps.pdfassignments.models import PdfAssignment
+
+
+def _course_and_member(request: Request, course_id: str) -> tuple[Course, CourseMember]:
+    try:
+        pk = int(course_id)
+    except ValueError:
+        raise Http404 from None
+    course = get_object_or_404(Course, pk=pk)
+    membership = course_services.membership_for(cast(User, request.user), course)
+    if membership is None:
+        raise Http404
+    return course, membership
+
+
+def _pdf(
+    request: Request, course_id: str, pdf_id: int
+) -> tuple[Course, PdfAssignment, CourseMember]:
+    course, membership = _course_and_member(request, course_id)
+    pdf = get_object_or_404(
+        PdfAssignment.objects.select_related("assignment", "course"),
+        pk=pdf_id,
+        course=course,
+    )
+    return course, pdf, membership
+
+
+# --- Serializers ---
+
+
+class PdfAssignmentSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    assignment_id = serializers.IntegerField(read_only=True)
+    assignment_name = serializers.CharField(read_only=True)
+    external_assignment_id = serializers.CharField(read_only=True)
+    points_possible = serializers.CharField(read_only=True)
+    canvas_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    canvas_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    open_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    effective_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    effective_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    group_submissions = serializers.BooleanField(read_only=True)
+    group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
+    description = serializers.CharField(read_only=True)
+    revision = serializers.IntegerField(read_only=True)
+    can_delete = serializers.BooleanField(read_only=True)
+
+
+class PdfAssignmentListItemSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    assignment_id = serializers.IntegerField(read_only=True)
+    assignment_name = serializers.CharField(read_only=True)
+    points_possible = serializers.CharField(read_only=True)
+    open_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    effective_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    effective_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    group_submissions = serializers.BooleanField(read_only=True)
+    group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
+    revision = serializers.IntegerField(read_only=True)
+
+
+class _PdfFieldsMixin(serializers.Serializer[dict[str, Any]]):
+    """Shared profile-config input fields."""
+
+    open_at = serializers.DateTimeField(allow_null=True, required=False)
+    due_at = serializers.DateTimeField(allow_null=True, required=False)
+    group_submissions = serializers.BooleanField(required=False)
+    group_max_size = serializers.IntegerField(min_value=2, allow_null=True, required=False)
+    description = serializers.CharField(allow_blank=True, required=False)
+    expected_revision = serializers.IntegerField(min_value=0, required=False)
+
+
+class PdfAssignmentCreateSerializer(_PdfFieldsMixin):
+    assignment_id = serializers.IntegerField()
+
+
+class PdfAssignmentUpdateSerializer(_PdfFieldsMixin):
+    pass
+
+
+class RevisionOnlySerializer(serializers.Serializer[dict[str, Any]]):
+    expected_revision = serializers.IntegerField(min_value=0, required=False)
+
+
+# --- Document builders ---
+
+
+def _effective(pdf: PdfAssignment) -> tuple[Any, Any]:
+    return pdf.effective_window()
+
+
+def pdf_document(pdf: PdfAssignment) -> dict[str, Any]:
+    """Full staff document: config, effective window, delete guard."""
+    effective_open, effective_due = _effective(pdf)
+    return {
+        "id": pdf.id,
+        "assignment_id": pdf.assignment_id,
+        "assignment_name": pdf.assignment.name,
+        "external_assignment_id": pdf.assignment.external_assignment_id,
+        "points_possible": str(pdf.assignment.points_possible),
+        "canvas_open_at": pdf.assignment.unlock_at,
+        "canvas_due_at": pdf.assignment.due_at,
+        "open_at": pdf.open_at,
+        "due_at": pdf.due_at,
+        "effective_open_at": effective_open,
+        "effective_due_at": effective_due,
+        "group_submissions": pdf.group_submissions,
+        "group_max_size": pdf.group_max_size,
+        "description": pdf.description,
+        "revision": pdf.revision,
+        "can_delete": not pdf.assignment.submissions.exists(),
+    }
+
+
+def _list_item(pdf: PdfAssignment) -> dict[str, Any]:
+    effective_open, effective_due = _effective(pdf)
+    return {
+        "id": pdf.id,
+        "assignment_id": pdf.assignment_id,
+        "assignment_name": pdf.assignment.name,
+        "points_possible": str(pdf.assignment.points_possible),
+        "open_at": pdf.open_at,
+        "due_at": pdf.due_at,
+        "effective_open_at": effective_open,
+        "effective_due_at": effective_due,
+        "group_submissions": pdf.group_submissions,
+        "group_max_size": pdf.group_max_size,
+        "revision": pdf.revision,
+    }
+
+
+# --- Views ---
+
+
+class PdfAssignmentListCreateView(APIView):
+    """GET lists a course's PDF assignments; POST creates one (staff)."""
+
+    serializer_class = PdfAssignmentSerializer
+
+    @extend_schema(responses={200: PdfAssignmentListItemSerializer(many=True)})
+    def get(self, request: Request, course_id: str) -> Response:
+        course, _membership = _course_and_member(request, course_id)
+        pdfs = list(
+            PdfAssignment.objects.filter(course=course).select_related("assignment").order_by("id")
+        )
+        return Response([_list_item(p) for p in pdfs])
+
+    @extend_schema(request=PdfAssignmentCreateSerializer, responses={201: PdfAssignmentSerializer})
+    def post(self, request: Request, course_id: str) -> Response:
+        course, _membership = _course_and_member(request, course_id)
+        serializer = PdfAssignmentCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        assignment = get_object_or_404(Assignment, pk=data["assignment_id"], course=course)
+        pdf = services.create_pdf_assignment(
+            course=course,
+            assignment=assignment,
+            open_at=data.get("open_at"),
+            due_at=data.get("due_at"),
+            group_submissions=bool(data.get("group_submissions") or False),
+            group_max_size=data.get("group_max_size"),
+            description=data.get("description"),
+        )
+        pdf = services.pdf_for(course, pdf.id)
+        return Response(pdf_document(pdf), status=status.HTTP_201_CREATED)
+
+
+class PdfAssignmentDetailView(APIView):
+    """GET/PATCH/DELETE one PDF assignment (staff)."""
+
+    serializer_class = PdfAssignmentSerializer
+
+    @extend_schema(responses={200: PdfAssignmentSerializer})
+    def get(self, request: Request, course_id: str, pdf_id: int) -> Response:
+        _course, pdf, _membership = _pdf(request, course_id, pdf_id)
+        return Response(pdf_document(pdf))
+
+    @extend_schema(request=PdfAssignmentUpdateSerializer, responses={200: PdfAssignmentSerializer})
+    def patch(self, request: Request, course_id: str, pdf_id: int) -> Response:
+        _course, pdf, _membership = _pdf(request, course_id, pdf_id)
+        serializer = PdfAssignmentUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.update_pdf_assignment(
+            pdf=pdf,
+            expected_revision=data.get("expected_revision"),
+            open_at=data.get("open_at"),
+            open_at_set="open_at" in data,
+            due_at=data.get("due_at"),
+            due_at_set="due_at" in data,
+            group_submissions=data.get("group_submissions"),
+            group_submissions_set="group_submissions" in data,
+            group_max_size=data.get("group_max_size"),
+            group_max_size_set="group_max_size" in data,
+            description=data.get("description"),
+            description_set="description" in data,
+        )
+        return Response(pdf_document(services.pdf_for(pdf.course, pdf.id)))
+
+    @extend_schema(request=RevisionOnlySerializer, responses={204: None})
+    def delete(self, request: Request, course_id: str, pdf_id: int) -> Response:
+        _course, pdf, _membership = _pdf(request, course_id, pdf_id)
+        serializer = RevisionOnlySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.delete_pdf_assignment(pdf=pdf, expected_revision=data.get("expected_revision"))
+        return Response(status=status.HTTP_204_NO_CONTENT)

@@ -91,6 +91,7 @@ INSTALLED_APPS = [
     "apps.grading",
     "apps.grouping",
     "apps.projects",
+    "apps.pdfassignments",
     "apps.runner",
 ]
 

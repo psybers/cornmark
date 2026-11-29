@@ -1,0 +1,114 @@
+"""Direct-upload PDF assignment domain models (P20-01, PLAN.md M7).
+
+A ``PdfAssignment`` is a thin profile on ``lms.Assignment`` — the same
+linked-Canvas-assignment pattern as ``CodeProject`` — carrying the
+assignment-specific settings PDF submissions need: optional open/due
+overrides resolved against the Canvas cached window, optional group
+submissions, and a staff-authored description. The outline/rubric
+configuration, grading, review, and export machinery is reused
+unchanged from the exam pipeline (ADR 0073).
+
+``PdfAssignmentGroup``/``PdfAssignmentGroupMember`` arrive in P20-02
+and mirror the ADR 0064 code-project group rules scoped to this
+assignment.
+"""
+
+from datetime import datetime
+
+from django.db import models
+from django.db.models import Q
+
+
+class PdfAssignment(models.Model):
+    """One PDF assignment per linked LMS assignment, scoped to a course.
+
+    ``open_at``/``due_at`` are *overrides*: null means inherit the
+    Canvas assignment's cached ``unlock_at``/``due_at``. There is no
+    way to express "no window" when Canvas supplies one — clearing an
+    override returns to the provider value.
+
+    ``revision`` is a monotonic counter bumped by every mutation;
+    API mutations may supply ``expected_revision`` for
+    compare-and-swap conflict detection (same pattern as
+    ``CodeProject.revision``).
+    """
+
+    course = models.ForeignKey(
+        "courses.Course", on_delete=models.CASCADE, related_name="pdf_assignments"
+    )
+    # PDF assignments link to an *existing* Canvas assignment (PLAN.md
+    # §3); the one-to-one also guarantees a single profile per LMS
+    # assignment.
+    assignment = models.OneToOneField(
+        "lms.Assignment",
+        on_delete=models.CASCADE,
+        related_name="pdf_assignment",
+        help_text="Existing LMS assignment this profile grades into; never created here.",
+    )
+    open_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Optional availability override; null inherits the Canvas "
+            "assignment's unlock_at. Submissions before the effective "
+            "open are rejected."
+        ),
+    )
+    due_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Optional deadline override; null inherits the Canvas "
+            "assignment's due_at. Uploads after the effective due are "
+            "rejected; grading/review/export are never blocked by it."
+        ),
+    )
+    group_submissions = models.BooleanField(
+        default=False,
+        help_text=(
+            "Allow learners to form submission groups; a group "
+            "submission is shared by all members (ADR 0064 parity)."
+        ),
+    )
+    group_max_size = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Maximum members per group (including the submitting "
+            "learner); required (>= 2) while group_submissions is enabled."
+        ),
+    )
+    description = models.TextField(
+        blank=True,
+        default="",
+        help_text=("Markdown description shown to approved learners on the assignment page."),
+    )
+    revision = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("id",)
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(open_at__isnull=True)
+                | Q(due_at__isnull=True)
+                | Q(due_at__gt=models.F("open_at")),
+                name="pdfassignment_due_after_open",
+            ),
+            models.CheckConstraint(
+                condition=Q(group_submissions=False)
+                | (Q(group_max_size__isnull=False) & Q(group_max_size__gte=2)),
+                name="pdfassignment_group_size_when_enabled",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.assignment.name} PDF assignment ({self.course.name})"
+
+    def effective_window(self) -> tuple[datetime | None, datetime | None]:
+        """Resolved (open_at, due_at): override when set, else Canvas cache."""
+        return (
+            self.open_at if self.open_at is not None else self.assignment.unlock_at,
+            self.due_at if self.due_at is not None else self.assignment.due_at,
+        )
