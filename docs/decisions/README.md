@@ -96,6 +96,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0076](0076-quizzes-domain-model-and-canvas-linkage.md) | Quizzes — domain model, Canvas linkage, and metadata sync prompts | Accepted |
 | [0077](0077-remove-packet-exclusion.md) | Remove packet-level exclusion; unconfirmed candidates are ignored | Accepted (implemented) |
 | [0078](0078-quiz-question-tree-and-item-semantics.md) | Quiz question tree — item semantics, expected-answer config, and edit locking | Accepted |
+| [0079](0079-quiz-images-private-storage-and-serving.md) | Quiz images — private storage, upload validation, and serving authorization | Accepted |
 
 ## Pending decisions
 

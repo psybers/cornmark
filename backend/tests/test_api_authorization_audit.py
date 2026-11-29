@@ -64,7 +64,7 @@ from apps.projects.models import (
     SourceAnnotation,
     TestRun,
 )
-from apps.quizzes.models import Quiz, QuizQuestion
+from apps.quizzes.models import Quiz, QuizImage, QuizQuestion
 from apps.storage import default_store
 
 API_PREFIX = "/api/v1/"
@@ -354,6 +354,13 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
             points=1,
             question_type=QuizQuestion.Type.ESSAY,
         )
+        quiz_image = QuizImage.objects.create(
+            quiz=quiz_row,
+            object_key=f"quiz-images/{lms_course.pk}/{quiz_row.pk}/audit.png",
+            content_type="image/png",
+            size_bytes=1,
+            sha256="0" * 64,
+        )
 
         def params(course: Course, assignment: Assignment) -> dict[str, str]:
             member = CourseMember.objects.filter(course=course).order_by("pk").first()
@@ -393,6 +400,7 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "pdf_id": str(pdf_row.pk),
                 "quiz_id": str(quiz_row.pk),
                 "quiz_question_id": str(quiz_question.pk),
+                "image_id": str(quiz_image.pk),
             }
 
         yield {

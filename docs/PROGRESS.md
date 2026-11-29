@@ -3263,3 +3263,13 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `CourseContextChip.test.tsx` (6 specs): staff deep-link name + overview target, learner coursework target via registration links, hidden on both landing pages, generic-label fallback on lookup failure, absent outside course routes.
 - **Verification** — `pnpm exec vitest run` → 64 files / 552 tests passed; `pnpm typecheck`/`pnpm lint` clean; PR CI green (incl. live e2e groups a–c).
 - **Next task** — rebuild frontend assets after merge (`docker compose up -d --build`).
+
+### P26-02 — Private quiz images (branch `feat/p26-02-quiz-images`, issue #350)
+
+- **Change** — `QuizImage` model + migration `0004_quizimage` (`object_key`, verified `content_type`, `size_bytes`, `sha256`, `filename`, `created_by`; immutable content-addressed bytes in the private store under `quiz-images/<course>/<quiz>/<uuid>.<ext>`). `apps/quizzes/images.py` validates uploads: 5 MiB cap, PNG/JPEG/GIF/WebP allowlist, magic-byte signature verification. `images_api.py`: `GET/POST .../quizzes/<id>/images/` (staff-only upload; list returns serving URLs) and `GET/DELETE .../images/<image_id>/` — serving is staff-any-member or approved learner with roster enrollment *only while the quiz is published*; DELETE is staff-only and refused while any question body references the image.
+- **Storage/cleanup** — bytes via `apps.storage.local.default_store`; serve responses are `Cache-Control: private` + `X-Content-Type-Options: nosniff`; `cleanup_private_files` now counts `QuizImage.object_key` as referenced. Admin registers `QuizImage` read-only.
+- **ADR** — [0079](decisions/0079-quiz-images-private-storage-and-serving.md): private-store + per-quiz upload scope, publish-gated learner serving, raster-only allowlist, no revision bump (images are outside the question-document CAS surface).
+- **API** — upload is multipart with bounded read + Content-Length pre-check (`_reject_oversized_upload_request` pattern from submission uploads); contract artifacts regenerated.
+- **Tests** — `apps/quizzes/tests/test_images.py` (7): upload/list, bad type/signature/text/oversize rejection, staff-only upload, staff + published-learner serving, draft-published learner gating, outsider/missing 404s, delete unreferenced vs. referenced-by-body guard. Authorization-audit fixture gained a `quiz_image` route row.
+- **Verification** — `uv run pytest apps/quizzes tests/test_api_authorization_audit.py` → 84 passed; `ruff check`/`ruff format`/strict `mypy` (329 files)/`manage.py check` clean; contract artifacts regenerated.
+- **Not done / next** — P26-03 (#351) question-tree editor UI (Markdown body + image insertion); P26-GATE (#352).
