@@ -3479,22 +3479,22 @@ export function deleteQuizQuestion(
 export function publishQuiz(
   courseId: string,
   quizId: number,
-  expectedRevision?: number,
+  expectedRevision: number,
 ): Promise<Quiz> {
   return apiFetch<Quiz>(`${quizzesBase(courseId)}/${quizId}/publish/`, {
     method: "POST",
-    body: JSON.stringify({ expected_revision: expectedRevision ?? null }),
+    body: JSON.stringify({ expected_revision: expectedRevision }),
   });
 }
 
 export function unpublishQuiz(
   courseId: string,
   quizId: number,
-  expectedRevision?: number,
+  expectedRevision: number,
 ): Promise<Quiz> {
   return apiFetch<Quiz>(`${quizzesBase(courseId)}/${quizId}/unpublish/`, {
     method: "POST",
-    body: JSON.stringify({ expected_revision: expectedRevision ?? null }),
+    body: JSON.stringify({ expected_revision: expectedRevision }),
   });
 }
 

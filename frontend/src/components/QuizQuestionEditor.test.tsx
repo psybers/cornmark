@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -130,7 +131,7 @@ describe("QuizQuestionEditor", () => {
     });
     renderEditor();
     await screen.findByText("Define osmosis");
-    fireEvent.click(screen.getAllByRole("button", { name: "+ Question" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "+ Question" }));
     await waitFor(() => {
       const post = requests.find(
         (r) => r.url === "/api/v1/courses/1/quizzes/7/questions/" && r.method === "POST",
@@ -138,6 +139,7 @@ describe("QuizQuestionEditor", () => {
       expect(post?.body).toMatchObject({
         title: "New question",
         question_type: "short_answer",
+        points: "1.00",
         expected_revision: 3,
       });
     });
@@ -149,7 +151,7 @@ describe("QuizQuestionEditor", () => {
     });
     renderEditor();
     await screen.findByText("Define osmosis");
-    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
     const accepted = await screen.findByLabelText("Accepted answers");
     expect(accepted).toHaveValue("diffusion of water");
     fireEvent.change(accepted, { target: { value: "diffusion of water\nosmosis" } });
@@ -177,7 +179,7 @@ describe("QuizQuestionEditor", () => {
     });
     renderEditor();
     await screen.findByText("Define osmosis");
-    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
     fireEvent.change(await screen.findByLabelText("Question kind"), {
       target: { value: "multiple_choice" },
     });
@@ -248,7 +250,7 @@ describe("QuizQuestionEditor", () => {
     renderEditor();
     await screen.findByText("Define osmosis");
     fireEvent.click(screen.getByRole("button", { name: "Delete Define osmosis" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm delete Define osmosis" }));
     await waitFor(() => {
       const del = requests.find(
         (r) => r.url.startsWith("/api/v1/courses/1/quizzes/7/questions/11/") && r.method === "DELETE",
@@ -263,6 +265,132 @@ describe("QuizQuestionEditor", () => {
     await screen.findByText("Define osmosis");
     expect(screen.queryByRole("button", { name: "Publish quiz" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Unpublish" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Edit / })).not.toBeInTheDocument();
+  });
+
+  it("moves a question within its siblings via position PATCH", async () => {
+    const requests = stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/11/": () => jsonResponse(doc(), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Move Define osmosis down" }));
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/quizzes/7/questions/11/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({ position: 1, expected_revision: 3 });
+    });
+  });
+
+  it("indents a question only under a preceding group", async () => {
+    stubFetch();
+    const first = renderEditor();
+    await screen.findByText("Define osmosis");
+    // LEAF has no previous sibling; CHILD is the first child of its group,
+    // so neither can indent.
+    expect(
+      screen.getByRole("button", { name: "Indent Define osmosis under previous sibling" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Indent Child question under previous sibling" }),
+    ).toBeDisabled();
+    first.unmount();
+    // A leaf following a group at the same level can indent under it.
+    const doc2 = doc([
+      GROUP,
+      { ...LEAF, id: 14, title: "After group", position: 1 },
+    ]);
+    const requests2 = stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/": () => jsonResponse(doc2, 200),
+    });
+    renderEditor();
+    await screen.findByText("After group");
+    const indentBtn = screen.getByRole("button", {
+      name: "Indent After group under previous sibling",
+    });
+    expect(indentBtn).toBeEnabled();
+    fireEvent.click(indentBtn);
+    await waitFor(() => {
+      const patch = requests2.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/quizzes/7/questions/14/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({ parent_id: 12, expected_revision: 3 });
+    });
+  });
+
+  it("hides child-creation controls on leaf nodes", async () => {
+    stubFetch();
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    expect(
+      screen.queryByRole("button", { name: "Add question under Define osmosis" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add question under Section B" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps CAS revisions in sync across publish then unpublish", async () => {
+    const requests = stubFetch({
+      "/api/v1/courses/1/quizzes/7/publish/": () =>
+        jsonResponse({ ...QUIZ, state: "published", revision: 4 }, 200),
+      "/api/v1/courses/1/quizzes/7/unpublish/": () =>
+        jsonResponse({ ...QUIZ, state: "draft", revision: 5 }, 200),
+    });
+    // Mirror QuizPage: quiz state lives in the parent and flows back down.
+    function Harness() {
+      const [q, setQ] = useState(QUIZ);
+      return <QuizQuestionEditor courseId="1" quiz={q} onQuizChange={setQ} />;
+    }
+    render(<Harness />);
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Publish quiz" }));
+    await screen.findByRole("button", { name: "Unpublish" });
+    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
+    await waitFor(() => {
+      const unpublish = requests.find((r) => r.url.endsWith("/unpublish/"));
+      expect(unpublish?.body).toMatchObject({ expected_revision: 4 });
+    });
+  });
+
+  it("strips is_correct when converting multiple choice to ordering", async () => {
+    const mcLeaf = {
+      ...LEAF,
+      question_type: "multiple_choice",
+      selection_mode: "single",
+      options: [
+        { id: 1, position: 0, text: "A", is_correct: true },
+        { id: 2, position: 1, text: "B", is_correct: false },
+      ],
+    };
+    const requests = stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/": () => jsonResponse(doc([mcLeaf]), 200),
+      "/api/v1/courses/1/quizzes/7/questions/11/": () => jsonResponse(doc([mcLeaf]), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
+    fireEvent.change(await screen.findByLabelText("Question kind"), {
+      target: { value: "ordering" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save question" }));
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/quizzes/7/questions/11/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({
+        question_type: "ordering",
+        selection_mode: null,
+        expected: null,
+        options: [
+          { text: "A", is_correct: false },
+          { text: "B", is_correct: false },
+        ],
+      });
+    });
   });
 });
