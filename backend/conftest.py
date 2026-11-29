@@ -23,6 +23,20 @@ def _secret_encryption_key() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
+def _registration_domains_unrestricted() -> Iterator[None]:
+    """Default tests to unrestricted registration domains.
+
+    ``CORNMARK_REGISTRATION_ALLOWED_EMAIL_DOMAINS`` in a developer's
+    ``.env`` would otherwise reject the fixture ``@example.com``
+    addresses; domain-restriction tests opt in via ``override_settings``.
+    """
+    original = settings.REGISTRATION_ALLOWED_EMAIL_DOMAINS
+    settings.REGISTRATION_ALLOWED_EMAIL_DOMAINS = []
+    yield
+    settings.REGISTRATION_ALLOWED_EMAIL_DOMAINS = original
+
+
+@pytest.fixture(autouse=True)
 def _clear_caches() -> Iterator[None]:
     """Isolate throttle/session caches between tests.
 
