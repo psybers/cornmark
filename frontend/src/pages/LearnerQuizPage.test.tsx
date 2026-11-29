@@ -176,7 +176,7 @@ describe("LearnerQuizPage", () => {
     await userEvent.type(box, "mitochondria");
 
     await waitFor(
-      () => expect(screen.getAllByText("Save failed — will retry").length).toBeGreaterThan(0),
+      () => expect(screen.getAllByText("Save failed — edit the answer to retry").length).toBeGreaterThan(0),
       { timeout: 4000 },
     );
     expect(box).toHaveValue("mitochondria");
@@ -218,5 +218,63 @@ describe("LearnerQuizPage", () => {
       expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/attempt/submit/"))).toBe(true);
     });
     expect(await screen.findByText(/Submitted/)).toBeInTheDocument();
+  });
+
+  it("shows a conflict notice with reload when a save hits 409", async () => {
+    stubFetch({ attempt: attemptDoc(), putStatus: 409 });
+    renderPage();
+
+    const box = await screen.findByRole("textbox", { name: "Define osmosis" });
+    await userEvent.type(box, "x");
+
+    expect(
+      await screen.findByText(/Changed elsewhere/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "reload" })).toBeInTheDocument();
+  });
+
+  it("flushes a pending autosave before submitting", async () => {
+    const calls = stubFetch({ attempt: attemptDoc() });
+    renderPage();
+
+    const box = await screen.findByRole("textbox", { name: "Define osmosis" });
+    await userEvent.type(box, "salt");
+    await userEvent.click(await screen.findByRole("button", { name: "Submit quiz" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Yes, submit" }));
+
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/attempt/submit/"))).toBe(true);
+    });
+    const putIdx = calls.findIndex(
+      (c) => c.method === "PUT" && c.url.includes("/responses/11/"),
+    );
+    const submitIdx = calls.findIndex(
+      (c) => c.method === "POST" && c.url.endsWith("/attempt/submit/"),
+    );
+    expect(putIdx).toBeGreaterThanOrEqual(0);
+    expect(submitIdx).toBeGreaterThan(putIdx);
+  });
+
+  it("locks an in-progress attempt read-only past the deadline", async () => {
+    stubFetch({
+      attempt: attemptDoc({
+        writable: false,
+        due_at: "2000-01-01T00:00:00Z",
+        responses: {
+          "11": {
+            question_id: 11,
+            revision: 0,
+            payload: { text: "water" },
+            has_file: false,
+            file_filename: null,
+          },
+        },
+      }),
+    });
+    renderPage();
+
+    expect(await screen.findByText(/deadline has passed/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Define osmosis" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Submit quiz" })).not.toBeInTheDocument();
   });
 });

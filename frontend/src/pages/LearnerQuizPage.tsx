@@ -22,7 +22,22 @@ import { usePageTitle } from "../lib/usePageTitle";
 
 const AUTOSAVE_DELAY_MS = 800;
 
-type SaveStatus = "idle" | "saving" | "saved" | "error" | "conflict";
+type SaveStatus = "idle" | "saving" | "saved" | "error" | "conflict" | "incomplete";
+
+/** Merge two attempt snapshots, keeping the higher revision per response. */
+function mergeAttempts(
+  prev: LearnerQuizAttemptView,
+  next: LearnerQuizAttemptView,
+): LearnerQuizAttemptView {
+  const responses = { ...prev.responses };
+  for (const [qid, r] of Object.entries(next.responses)) {
+    const existing = responses[qid];
+    if (!existing || r.revision >= existing.revision) {
+      responses[qid] = r;
+    }
+  }
+  return { ...next, responses };
+}
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -358,16 +373,33 @@ function QuestionBody({
 
 function SaveBadge({ status }: { status: SaveStatus }) {
   if (status === "idle") return null;
+  const cls =
+    status === "error" || status === "conflict" || status === "incomplete"
+      ? "text-amber-700"
+      : "text-slate-500";
+  if (status === "conflict") {
+    return (
+      <p className={`text-xs ${cls}`}>
+        Changed elsewhere —{" "}
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="underline"
+        >
+          reload
+        </button>{" "}
+        to continue (unsaved edits in other questions will be lost)
+      </p>
+    );
+  }
   const text =
     status === "saving"
       ? "Saving…"
       : status === "saved"
         ? "Saved"
-        : status === "conflict"
-          ? "Changed elsewhere — reload to continue"
-          : "Save failed — will retry";
-  const cls =
-    status === "error" || status === "conflict" ? "text-red-700" : "text-slate-500";
+        : status === "incomplete"
+          ? "Incomplete — previous saved answer kept"
+          : "Save failed — edit the answer to retry";
   return <p className={`text-xs ${cls}`}>{text}</p>;
 }
 
@@ -396,9 +428,17 @@ export function LearnerQuizPage() {
     attempt: null,
     drafts: {},
   });
+  // Per-question in-flight save chains — debounced timers for different
+  // questions overlap, and each PUT returns a whole-attempt snapshot, so
+  // saves are serialized per question and snapshots merged by revision.
+  const inFlight = useRef<Record<number, Promise<void>>>({});
 
   const load = useCallback(async () => {
-    if (!courseId || Number.isNaN(qid)) return;
+    if (!courseId || Number.isNaN(qid)) {
+      setError("Invalid quiz link.");
+      setAttemptLoaded(true);
+      return;
+    }
     try {
       const [quiz, att] = await Promise.all([
         getLearnerQuiz(courseId, qid),
@@ -445,18 +485,20 @@ export function LearnerQuizPage() {
     setStatuses((prev) => ({ ...prev, [qidKey]: s }));
   }, []);
 
-  const saveNow = useCallback(
+  const doSave = useCallback(
     async (node: LearnerQuizQuestionNode) => {
       const { attempt: att, drafts: currentDrafts } = latest.current;
       if (!att || !att.writable) return;
       const draft = currentDrafts[node.id];
       if (!draft) return;
       const payload = payloadFromDraft(node, draft);
+      const saved = att.responses[String(node.id)];
       if (payload === null) {
-        setStatus(node.id, "idle");
+        // Incomplete drafts cannot be cleared server-side — keep the
+        // last saved answer and say so instead of silently diverging.
+        setStatus(node.id, saved ? "incomplete" : "idle");
         return;
       }
-      const saved = att.responses[String(node.id)];
       // Skip no-op saves (payload identical to last saved).
       if (saved && JSON.stringify(saved.payload) === JSON.stringify(payload)) {
         setStatus(node.id, "saved");
@@ -472,8 +514,11 @@ export function LearnerQuizPage() {
           saved?.revision,
         );
         if (res.attempt) {
-          setAttempt(res.attempt);
-          latest.current.attempt = res.attempt;
+          const merged = latest.current.attempt
+            ? mergeAttempts(latest.current.attempt, res.attempt)
+            : res.attempt;
+          setAttempt(merged);
+          latest.current.attempt = merged;
         }
         setStatus(node.id, "saved");
       } catch (e) {
@@ -481,6 +526,20 @@ export function LearnerQuizPage() {
       }
     },
     [cid, qid, setStatus],
+  );
+
+  // Serialize saves per question: each PUT returns a whole-attempt
+  // snapshot, so overlapping saves for the same question could send a
+  // stale CAS revision.
+  const saveNow = useCallback(
+    (node: LearnerQuizQuestionNode): Promise<void> => {
+      const job = (inFlight.current[node.id] ?? Promise.resolve()).then(() =>
+        doSave(node),
+      );
+      inFlight.current[node.id] = job;
+      return job;
+    },
+    [doSave],
   );
 
   const onDraft = useCallback(
@@ -534,6 +593,8 @@ export function LearnerQuizPage() {
           }
         }
         setDrafts((prev) => ({ ...prev, ...savedDrafts }));
+        latest.current.attempt = res.attempt;
+        setError(null);
       }
     } catch (e) {
       setError(errorDetail(e, "Could not start the quiz."));
@@ -543,15 +604,22 @@ export function LearnerQuizPage() {
   const onSubmit = useCallback(async () => {
     setSubmitBusy(true);
     try {
-      // Flush pending autosaves first so the last edits are captured.
+      // Flush pending autosaves AND in-flight saves so the last
+      // edits are captured before the attempt freezes.
       for (const [key, t] of Object.entries(timers.current)) {
         clearTimeout(t);
+        delete timers.current[Number(key)];
         const node = detail?.questions.find((n) => n.id === Number(key));
         if (node) await saveNow(node);
       }
+      await Promise.allSettled(Object.values(inFlight.current));
       const res = await submitLearnerQuizAttempt(cid, qid);
-      if (res.attempt) setAttempt(res.attempt);
+      if (res.attempt) {
+        setAttempt(res.attempt);
+        latest.current.attempt = res.attempt;
+      }
       setConfirmSubmit(false);
+      setError(null);
     } catch (e) {
       setError(errorDetail(e, "Could not submit the quiz."));
     } finally {
@@ -587,10 +655,18 @@ export function LearnerQuizPage() {
           <p className="mt-1 text-sm text-slate-600">
             {attempt.state === "submitted"
               ? `Submitted ${attempt.submitted_at ? fmtDateTime(attempt.submitted_at) : ""}`
-              : "In progress — answers save automatically."}
+              : writable
+                ? "In progress — answers save automatically."
+                : "In progress — the deadline has passed; answers are locked."}
           </p>
         ) : null}
       </div>
+
+      {error ? (
+        <p role="alert" className="rounded border border-red-300 bg-red-50 px-4 py-2 text-sm text-red-800">
+          {error}
+        </p>
+      ) : null}
 
       {attempt === null ? (
         <div className="rounded-lg border border-slate-200 bg-white p-5">
