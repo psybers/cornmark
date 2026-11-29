@@ -1,4 +1,4 @@
-"""PDF-assignment API routes (P20-01/P20-02)."""
+"""PDF-assignment API routes (P20-01–P20-04)."""
 
 from django.urls import path
 
@@ -13,6 +13,13 @@ from apps.pdfassignments.groups_api import (
     StaffPdfGroupDetailView,
     StaffPdfGroupListCreateView,
     StaffPdfGroupMembersView,
+)
+from apps.pdfassignments.submissions_api import (
+    LearnerPdfAssignmentDetailView,
+    LearnerPdfAssignmentListView,
+    LearnerPdfSubmissionView,
+    StaffPdfSubmissionDetailView,
+    StaffPdfSubmissionListView,
 )
 
 urlpatterns = [
@@ -41,6 +48,33 @@ urlpatterns = [
         "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/groups/<int:group_id>/members/",
         StaffPdfGroupMembersView.as_view(),
         name="pdf-assignment-group-members",
+    ),
+    # P20-04: learner assignment list/detail + submission upload/history.
+    path(
+        "learner/courses/<str:course_id>/pdf-assignments/",
+        LearnerPdfAssignmentListView.as_view(),
+        name="learner-pdf-assignment-list",
+    ),
+    path(
+        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/",
+        LearnerPdfAssignmentDetailView.as_view(),
+        name="learner-pdf-assignment-detail",
+    ),
+    path(
+        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/submission/",
+        LearnerPdfSubmissionView.as_view(),
+        name="learner-pdf-submission",
+    ),
+    # P20-04: staff submission list/detail (files stream via submission-files).
+    path(
+        "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/submissions/",
+        StaffPdfSubmissionListView.as_view(),
+        name="pdf-assignment-submission-list",
+    ),
+    path(
+        "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/submissions/<int:submission_id>/",
+        StaffPdfSubmissionDetailView.as_view(),
+        name="pdf-assignment-submission-detail",
     ),
     # ADR 0064 parity: learner group state + membership management.
     path(
