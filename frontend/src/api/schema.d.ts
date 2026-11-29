@@ -956,7 +956,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description PATCH a version's label / expected marker text. */
+        /** @description PATCH a version's label / expected marker texts. */
         patch: operations["courses_assignments_exam_template_versions_partial_update"];
         trace?: never;
     };
@@ -7028,7 +7028,7 @@ export interface components {
             readonly position: number;
             readonly revision: number;
             applicable_questions?: unknown;
-            marker_text?: string;
+            marker_texts?: string[];
             readonly has_marker: boolean;
             readonly current_revision: components["schemas"]["Revision"];
             /** Format: date-time */
