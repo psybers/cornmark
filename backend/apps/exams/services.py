@@ -2805,11 +2805,15 @@ def warm_scan_pages(item: JobItem, job: Job) -> None:
 register_job_kind(KIND_PAGE_WARM, warm_scan_pages, item_keys=_page_warm_item_keys, queue="heavy")
 
 
-def _remap_regions(regions: Any, id_map: dict[int, int]) -> list[dict[str, Any]]:
+def _remap_regions(
+    regions: Any, id_map: dict[int, int], leaf_ids: set[int]
+) -> list[dict[str, Any]]:
     """Rewrite question-region references onto copied question IDs.
 
-    Question regions pointing at a question that was not copied are
-    dropped rather than left pointing at another assignment's outline.
+    Question regions pointing at a question that was not copied — or
+    that is no longer a leaf on the target — are dropped rather than
+    left pointing at another assignment's outline or failing
+    validation.
     """
     out: list[dict[str, Any]] = []
     for region in regions or []:
@@ -2821,7 +2825,7 @@ def _remap_regions(regions: Any, id_map: dict[int, int]) -> list[dict[str, Any]]
                 new_id = id_map.get(int(str(remapped.get("question_id"))))
             except (TypeError, ValueError):
                 new_id = None
-            if new_id is None:
+            if new_id is None or new_id not in leaf_ids:
                 continue
             remapped["question_id"] = new_id
         out.append(remapped)
@@ -2875,6 +2879,17 @@ def duplicate_exam(
     id_map = outline_services.duplicate_outline(
         source_assignment=source_assignment, target_assignment=target_assignment
     )
+    # The assignment row locks taken by duplicate_outline are still held
+    # (this transaction has not committed), so re-check the remaining
+    # target-clean conditions now — a template/publication created
+    # concurrently would otherwise surface as an IntegrityError.
+    if (
+        ExamTemplate.objects.filter(assignment=target_assignment).exists()
+        or OutlinePublication.objects.filter(assignment=target_assignment).exists()
+        or GradingResult.objects.filter(version__submission__assignment=target_assignment).exists()
+    ):
+        raise ConflictError("Target assignment is already set up as an exam.")
+    leaf_ids = set(_leaf_question_ids(target_assignment))
 
     template_copied = False
     versions_copied = 0
@@ -2884,23 +2899,27 @@ def duplicate_exam(
             source_template.versions.select_related("current_revision").order_by("position", "id")
         )
         for src_version in source_versions:
+            applicable: list[int] = []
+            for raw_q in src_version.applicable_questions or []:
+                try:
+                    qid = int(raw_q)
+                except (TypeError, ValueError):
+                    continue
+                if qid in id_map:
+                    applicable.append(id_map[qid])
             version = TemplateVersion.objects.create(
                 template=template,
                 label=src_version.label,
                 position=src_version.position,
                 marker_text=src_version.marker_text,
-                applicable_questions=[
-                    id_map[int(q)]
-                    for q in (src_version.applicable_questions or [])
-                    if int(q) in id_map
-                ],
+                applicable_questions=applicable,
                 created_by=actor,
             )
             src_rev = src_version.current_revision
             if src_rev is not None:
                 pdf_bytes = default_store.open(src_rev.object_key).read()
                 regions = _validate_regions(
-                    _remap_regions(src_rev.regions, id_map),
+                    _remap_regions(src_rev.regions, id_map, leaf_ids),
                     src_rev.page_count,
                     target_assignment,
                 )

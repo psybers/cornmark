@@ -1366,7 +1366,13 @@ def duplicate_outline(
                     manual_base=src.manual_base,
                     allow_negative=src.allow_negative,
                     allow_over_max=src.allow_over_max,
-                    rubric_defaults_inherited=src.rubric_defaults_inherited,
+                    # The flag means the fields still hold *the course's*
+                    # defaults; across courses the copied values are the
+                    # source course's defaults, so the copy counts as
+                    # explicit configuration on the target.
+                    rubric_defaults_inherited=(
+                        src.rubric_defaults_inherited and source.course_id == target.course_id
+                    ),
                     position=src.position,
                 )
 
