@@ -357,7 +357,7 @@ def test_correction_target_graded_work_requires_acknowledgement(
     enr_b = _enrollment(student_b, course)
     _confirm(packets[0], enr_a, instructor)
     # Bob already has his own graded attempt (e.g. a second packet later
-    # excluded, or LMS-imported work).
+    # unconfirmed, or LMS-imported work).
     bob_sub = _submission_for(assignment, enr_b)
     bob_sub.state = Submission.State.SUBMITTED
     bob_sub.save(update_fields=["state"])
@@ -416,7 +416,7 @@ def test_correction_stale_match_version_conflicts(
 
 
 @pytest.mark.django_db
-def test_ordinary_reassign_blocked_after_grading_but_exclude_allowed(
+def test_ordinary_reassign_blocked_after_grading_but_unconfirm_allowed(
     packets: list[ExamPacket],
     student_a: Student,
     student_b: Student,
@@ -436,11 +436,11 @@ def test_ordinary_reassign_blocked_after_grading_but_exclude_allowed(
     # Ordinary reassignment is blocked; the correction flow is the path.
     with pytest.raises(ConflictError, match="identity-correction"):
         matching.confirm_packet(packet=packets[0], enrollment=enr_b, actor=instructor)
-    # Same-student re-confirm stays idempotent; exclude still works.
+    # Same-student re-confirm stays idempotent; unconfirm still works.
     matching.confirm_packet(packet=packets[0], enrollment=enr_a, actor=instructor)
-    matching.exclude_packet(packet=packets[0], actor=instructor, reason="wrong scan")
+    matching.unconfirm_packet(packet=packets[0], actor=instructor)
     packets[0].refresh_from_db()
-    assert packets[0].status == PacketStatus.EXCLUDED
+    assert packets[0].status == PacketStatus.CANDIDATE
 
 
 @pytest.mark.django_db
@@ -464,13 +464,14 @@ def test_match_mutations_bump_grading_revision(
     rev_after_save = assignment.grading_revision
     assert rev_after_save >= 1
 
-    # Excluding the graded packet supersedes its version — the results
-    # set changes, so the revision must bump atomically.
-    matching.exclude_packet(packet=packets[0], actor=instructor, reason="wrong scan")
+    # Unconfirming the graded packet supersedes its version — the
+    # results set changes, so the revision must bump atomically.
+    matching.unconfirm_packet(packet=packets[0], actor=instructor)
     assignment.refresh_from_db()
     assert assignment.grading_revision == rev_after_save + 1
-    # Idempotent re-exclude is a no-op and must not bump again.
-    matching.exclude_packet(packet=packets[0], actor=instructor, reason="wrong scan")
+    # Unconfirming a candidate is rejected and must not bump again.
+    with pytest.raises(matching.MatchError):
+        matching.unconfirm_packet(packet=packets[0], actor=instructor)
     assignment.refresh_from_db()
     assert assignment.grading_revision == rev_after_save + 1
 
