@@ -12,16 +12,18 @@ const FALLBACK_CLASS = "border-slate-300 bg-slate-100 text-slate-600";
 
 export function StatusBadge({
   state,
+  className = "",
   children,
 }: {
   state: string;
+  className?: string;
   children: ReactNode;
 }) {
   return (
     <span
       className={`inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium ${
         BADGE_CLASS[state] ?? FALLBACK_CLASS
-      }`}
+      } ${className}`}
     >
       {children}
     </span>
