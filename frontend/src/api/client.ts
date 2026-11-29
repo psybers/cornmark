@@ -3219,3 +3219,107 @@ export function getPdfAssignmentSubmission(
 export function submissionFileUrl(courseId: string, fileId: number): string {
   return `/api/v1/courses/${courseId}/submission-files/${fileId}/`;
 }
+
+// --- Learner PDF assignments (M7, ADR 0073) ------------------------------------
+
+export type LearnerPdfAssignment = components["schemas"]["LearnerPdfAssignment"];
+export type LearnerPdfAssignmentDetail =
+  components["schemas"]["LearnerPdfAssignmentDetail"];
+export type LearnerPdfSubmission = components["schemas"]["LearnerSubmission"];
+export type LearnerPdfGroupDocument = components["schemas"]["LearnerGroupDocument"];
+export type LearnerPdfSubmissionSummary = {
+  id: number;
+  state: string;
+  attempt_count: number;
+  last_attempt_at: string | null;
+  subject: { [key: string]: unknown };
+};
+
+function learnerPdfAssignmentsBase(courseId: string): string {
+  return `/api/v1/learner/courses/${courseId}/pdf-assignments`;
+}
+
+function learnerPdfGroupBase(courseId: string, pdfId: number): string {
+  return `${learnerPdfAssignmentsBase(courseId)}/${pdfId}/group`;
+}
+
+/** Learner: course PDF assignments with own submission status. */
+export function listLearnerPdfAssignments(
+  courseId: string,
+): Promise<LearnerPdfAssignment[]> {
+  return apiFetch<LearnerPdfAssignment[]>(`${learnerPdfAssignmentsBase(courseId)}/`);
+}
+
+export function getLearnerPdfAssignment(
+  courseId: string,
+  pdfId: number,
+): Promise<LearnerPdfAssignmentDetail> {
+  return apiFetch<LearnerPdfAssignmentDetail>(
+    `${learnerPdfAssignmentsBase(courseId)}/${pdfId}/`,
+  );
+}
+
+/** Learner: own submission summary + full attempt history (404 when none). */
+export function getLearnerPdfSubmission(
+  courseId: string,
+  pdfId: number,
+): Promise<LearnerPdfSubmission> {
+  return apiFetch<LearnerPdfSubmission>(
+    `${learnerPdfAssignmentsBase(courseId)}/${pdfId}/submission/`,
+  );
+}
+
+/** Learner: upload a PDF attempt (multipart); 201 new / 200 identical replay. */
+export function uploadLearnerPdfSubmission(
+  courseId: string,
+  pdfId: number,
+  file: File,
+): Promise<LearnerPdfSubmission> {
+  const form = new FormData();
+  form.append("file", file);
+  return apiFetch<LearnerPdfSubmission>(
+    `${learnerPdfAssignmentsBase(courseId)}/${pdfId}/submission/`,
+    { method: "POST", body: form },
+  );
+}
+
+/** Learner: group state + add-member candidates (404 when groups off). */
+export function getLearnerPdfGroup(
+  courseId: string,
+  pdfId: number,
+): Promise<LearnerPdfGroupDocument> {
+  return apiFetch<LearnerPdfGroupDocument>(`${learnerPdfGroupBase(courseId, pdfId)}/`);
+}
+
+/** Learner: add a roster student to the caller's group (auto-creates it). */
+export function addLearnerPdfGroupMember(
+  courseId: string,
+  pdfId: number,
+  enrollmentId: number,
+): Promise<LearnerPdfGroupDocument> {
+  return apiFetch<LearnerPdfGroupDocument>(
+    `${learnerPdfGroupBase(courseId, pdfId)}/members/`,
+    { method: "POST", body: JSON.stringify({ enrollment_id: enrollmentId }) },
+  );
+}
+
+/** Learner: remove another member (no self-removal) from the caller's group. */
+export function removeLearnerPdfGroupMember(
+  courseId: string,
+  pdfId: number,
+  enrollmentId: number,
+): Promise<LearnerPdfGroupDocument> {
+  return apiFetch<LearnerPdfGroupDocument>(
+    `${learnerPdfGroupBase(courseId, pdfId)}/members/${enrollmentId}/`,
+    { method: "DELETE" },
+  );
+}
+
+/** Learner: authenticated stream URL for one file of own submission. */
+export function learnerPdfSubmissionFileUrl(
+  courseId: string,
+  pdfId: number,
+  fileId: number,
+): string {
+  return `${learnerPdfAssignmentsBase(courseId)}/${pdfId}/submission/files/${fileId}/`;
+}

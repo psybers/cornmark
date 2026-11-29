@@ -1,0 +1,251 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link, useParams } from "react-router";
+
+import {
+  ApiError,
+  getLearnerPdfAssignment,
+  learnerPdfSubmissionFileUrl,
+  uploadLearnerPdfSubmission,
+  type LearnerPdfAssignmentDetail,
+  type LearnerPdfSubmission,
+  type SubmissionVersion,
+} from "../api/client";
+import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
+import { FilePicker } from "../components/FilePicker";
+import { LearnerPdfGroupSection } from "../components/LearnerPdfGroupSection";
+import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { usePageTitle } from "../lib/usePageTitle";
+
+function errorDetail(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) {
+    const fieldErrors = e.fieldErrors
+      ? Object.entries(e.fieldErrors)
+          .map(([field, msgs]) => `${field}: ${msgs.join(" ")}`)
+          .join("; ")
+      : "";
+    return fieldErrors ? `${e.message} (${fieldErrors})` : e.message;
+  }
+  return e instanceof Error ? e.message : fallback;
+}
+
+/** submission_detail is a loosely-typed dict in the contract; the backend
+ * shape is the learner submission document (versions newest-first). */
+function asSubmissionDetail(raw: unknown): LearnerPdfSubmission | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const doc = raw as LearnerPdfSubmission;
+  return Array.isArray(doc.versions) ? doc : null;
+}
+
+function uploadClosedReason(pdf: LearnerPdfAssignmentDetail): string | null {
+  const now = Date.now();
+  if (pdf.effective_open_at && Date.parse(pdf.effective_open_at) > now) {
+    return `Opens ${formatDateTimeInTimeZone(pdf.effective_open_at, null)}.`;
+  }
+  if (pdf.effective_due_at && Date.parse(pdf.effective_due_at) < now) {
+    return `The deadline passed ${formatDateTimeInTimeZone(pdf.effective_due_at, null)}.`;
+  }
+  const sub = asSubmissionDetail(pdf.submission_detail);
+  if (sub?.state === "excluded") {
+    return "This submission was excluded by the course staff.";
+  }
+  return "Uploads are currently closed.";
+}
+
+export function LearnerPdfAssignmentPage() {
+  usePageTitle("PDF assignment");
+  const { courseId = "", pdfId = "" } = useParams<{
+    courseId: string;
+    pdfId: string;
+  }>();
+  const pid = Number(pdfId);
+
+  const [pdf, setPdf] = useState<LearnerPdfAssignmentDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [fileName, setFileName] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!courseId || Number.isNaN(pid)) return;
+    try {
+      setPdf(await getLearnerPdfAssignment(courseId, pid));
+      setError(null);
+    } catch (e) {
+      setError(errorDetail(e, "Failed to load assignment."));
+    }
+  }, [courseId, pid]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!file || !courseId || Number.isNaN(pid)) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      await uploadLearnerPdfSubmission(courseId, pid, file);
+      // Clear the picker only on success — a failed upload keeps the
+      // selected file so the student can fix and retry without re-picking.
+      setFile(null);
+      setFileName("");
+      await load();
+    } catch (e) {
+      setSubmitError(errorDetail(e, "Upload failed."));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (error && !pdf) {
+    return <ErrorState detail={error} onRetry={() => void load()} />;
+  }
+  if (!pdf) {
+    return <LoadingState label="Loading assignment…" />;
+  }
+
+  const submission = asSubmissionDetail(pdf.submission_detail);
+  const versions: SubmissionVersion[] = submission?.versions ?? [];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <Link
+          to={`/learner/courses/${courseId}/code-projects`}
+          className="text-sm text-sky-700 hover:underline"
+        >
+          ← Coursework
+        </Link>
+        <h1 className="mt-1 text-2xl font-bold">{pdf.name}</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          {pdf.points_possible} pts
+          {pdf.effective_open_at
+            ? ` · opens ${formatDateTimeInTimeZone(pdf.effective_open_at, null)}`
+            : ""}
+          {pdf.effective_due_at
+            ? ` · due ${formatDateTimeInTimeZone(pdf.effective_due_at, null)}`
+            : ""}
+        </p>
+      </div>
+
+      {pdf.description.trim() ? (
+        <div className="max-w-3xl rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm">
+          <AnnotationMarkdown text={pdf.description} />
+        </div>
+      ) : null}
+
+      <LearnerPdfGroupSection
+        courseId={courseId}
+        pdfId={pid}
+        enabled={pdf.group_submissions}
+      />
+
+      <section
+        aria-labelledby="pdf-submit-heading"
+        className="rounded-lg border border-slate-200 bg-white p-6"
+      >
+        <h2 id="pdf-submit-heading" className="text-lg font-semibold">
+          Submit your work
+        </h2>
+        {pdf.can_upload ? (
+          <>
+            <p className="mt-1 text-sm text-slate-600">
+              Upload a single PDF. You can resubmit as often as you like until the
+              deadline — the newest upload is the one that gets graded, and every
+              attempt is kept in your history.
+            </p>
+            <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
+              <FilePicker
+                accept=".pdf,application/pdf"
+                ariaLabel="Choose PDF file"
+                label="Choose PDF"
+                disabled={submitting}
+                fileName={fileName}
+                onChange={(files) => {
+                  setFile(files[0] ?? null);
+                  setFileName(files[0]?.name ?? "");
+                }}
+              />
+              {submitError ? (
+                <p role="alert" className="text-sm text-red-700">
+                  {submitError}
+                </p>
+              ) : null}
+              <button
+                type="submit"
+                disabled={submitting || !file}
+                className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                {submitting ? "Uploading…" : "Upload PDF"}
+              </button>
+            </form>
+          </>
+        ) : (
+          <p className="mt-1 text-sm text-slate-600">
+            {uploadClosedReason(pdf)}
+          </p>
+        )}
+      </section>
+
+      <section aria-labelledby="pdf-attempts-heading">
+        <h2 id="pdf-attempts-heading" className="text-lg font-semibold">
+          Your attempts
+        </h2>
+        {versions.length === 0 ? (
+          <div className="mt-3">
+            <EmptyState
+              title="No submissions yet"
+              description="Your uploaded PDFs and their history will appear here."
+            />
+          </div>
+        ) : (
+          <ol className="mt-3 space-y-2">
+            {versions.map((v) => (
+              <li
+                key={v.id}
+                className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium">
+                    Attempt {v.attempt}
+                    {v.attempt === versions[0]?.attempt ? (
+                      <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-medium text-emerald-800">
+                        latest — graded
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="text-xs text-slate-500">
+                    {v.submitted_at
+                      ? formatDateTimeInTimeZone(v.submitted_at, null)
+                      : "—"}
+                    {v.page_count !== null ? ` · ${v.page_count} pages` : ""}
+                  </span>
+                </div>
+                <ul className="mt-1 space-y-0.5">
+                  {v.files.map((f) => (
+                    <li key={f.id}>
+                      <a
+                        href={learnerPdfSubmissionFileUrl(courseId, pid, f.id)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-sky-700 hover:underline"
+                      >
+                        {f.filename}
+                      </a>
+                      <span className="ml-2 text-xs text-slate-500">
+                        {(f.size_bytes / 1024).toFixed(1)} KB
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+    </div>
+  );
+}
