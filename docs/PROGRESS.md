@@ -3210,12 +3210,20 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — `uv run pytest apps/quizzes` → 23 passed; `apps/pdfassignments` → 81 passed; `apps/projects/tests/test_projects.py + test_sync_prompts.py` → 64 passed; `ruff check`/`ruff format --check`/strict `mypy` clean; `manage.py check` clean (via makemigrations run); `pnpm typecheck` clean on regenerated `schema.d.ts`.
 - **Not done / next** — P25-02 (#346) quiz Canvas-metadata sync prompts (`QuizSyncPrompt` model, `lms.sync` hook, prompt list/resolve API); P25-03 (#347) Quizzes tab + list UI; P25-GATE (#348).
 
+### P25-02 — Quiz Canvas-metadata sync prompts (branch `feat/p25-02-quiz-sync-prompts`, issue #346)
+
+- **Change** — `QuizSyncPrompt` model (per `(quiz, field)` pending prompt, ADR 0075 mirror per ADR 0076) plus `apps/quizzes/sync_prompts.py` and `sync_prompts_api.py`: `GET /api/v1/courses/<id>/quiz-sync-prompts/` and `POST .../<prompt_id>/resolve/` (`accept`/`dismiss`). `apps.lms.sync.sync_course_metadata` now calls the quiz recorder after the code-project recorder inside the same per-assignment transaction.
+- **Quiz semantics** — date prompts (`unlock_at`/`due_at`) are created only while the quiz carries an override (an unset override already inherits Canvas, so there is nothing to decide); `accept` clears the override so the effective window tracks Canvas again; `points_possible` prompts are warning-only (accept rejected — quiz points live on leaf questions, Phase 26). Remember-decision rule identical to ADR 0075: a resolved prompt re-opens only when the provider value differs from the last surfaced/decided snapshot.
+- **Tests** — `apps/quizzes/tests/test_sync_prompts.py` (14): prompt creation/encoding, no-quiz and no-override skips, dismiss/re-open/unchanged semantics, accept-clears-override for both date fields, points-accept rejection, double-resolve conflict, invalid action, API list/resolve + membership 404s.
+- **Verification** — `uv run pytest apps/quizzes` → 37 passed; `apps/lms/tests/test_sync.py` → 31 passed; `ruff check`/`ruff format --check`/strict `mypy` clean; contract artifacts regenerated.
+- **Not done / next** — P25-03 (#347) Quizzes tab + list UI; P25-GATE (#348).
+
 ### Verify-matches OCR suggestion block collapsed by default (branch `ocr-collapse`)
 
 - **Change** — `VerifyMatchesPage` packet cards now show a one-line "OCR suggestion: <status> → <name> — show" toggle instead of the full violet suggestion panel; expanding reveals the existing block (reasons, staleness note, OCR-text detail toggle) plus a "Hide suggestion" collapse control.
 - **Verification** — `pnpm typecheck`/`pnpm lint` clean; `pnpm vitest run src/pages/VerifyMatchesPage.test.tsx` → 2 passed.
 
-## Remove packet-level exclusion; unconfirmed candidates are ignored (branch `drop-packet-exclude`)
+### Remove packet-level exclusion; unconfirmed candidates are ignored (branch `drop-packet-exclude`)
 
 - **Change** — full removal of the `excluded` `ExamPacket` state per user direction (the 2026-11-23 UI removal in `45f9418` plus the ignore-instead-of-block semantics in `4e5988c` left it API-only). `PacketStatus` is now `candidate | confirmed`; `excluded_reason`/`excluded_by`/`excluded_at` fields, `matching.exclude_packet`, `POST .../exam-packets/<id>/exclude/`, the `exclude` bulk action (bulk accepts `confirm`/`unconfirm`), the `excluded` verification-rollup count, `excludeExamPacket` in the TS client, and the Verify Matches Excluded filter/banner/card display are all gone. Migration `exams.0008` converts any `status="excluded"` rows to `candidate` before dropping the fields; append-only `match_history` keeps historical `exclude` entries. Submission-level exclusion (`Submission.State.EXCLUDED`, reinstate flow) is unrelated and unchanged. `all_candidates_resolved` now means every packet confirmed; `complete` is unchanged (≥1 confirmed + no unresolved scan batch).
 - **Docs** — PLAN.md confirmed-decisions row updated (was stale since `4e5988c`); ARCHITECTURE.md uploaded-exams paragraph updated; ADR [0077](decisions/0077-remove-packet-exclusion.md) records the removal and partially supersedes the exclusion parts of ADRs 0022/0024 (index + headers linked).
@@ -3228,5 +3236,5 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - **Change** — new `components/CourseContextChip.tsx` rendered in `AppShell` between the CornMark home link and the account menu. On any `/courses/:courseId/…` route it shows a pill linking to `/courses/:courseId` (course overview); on `/learner/courses/:courseId/…` it links to `/learner/courses/:courseId/code-projects` (the learner coursework landing — learners have no staff overview page). The chip is hidden on the landing page itself, shows a generic "Course" label until the name resolves (or if the lookup fails), and resolves the name via `getCourse` for staff routes or `getLearnerRegistration().course_links` for learner routes (learners cannot call the staff course-detail endpoint). Name state is keyed by route kind + course id so a previous course's name never leaks while the next loads.
 - **Tests** — `CourseContextChip.test.tsx` (6 specs): staff deep-link name + overview target, learner coursework target via registration links, hidden on both landing pages, generic-label fallback on lookup failure, absent outside course routes.
-- **Verification** — `pnpm exec vitest run` → 64 files / 552 tests passed; `pnpm typecheck`/`pnpm lint` clean.
-- **Next task** — land per worktree workflow; rebuild frontend assets (`docker compose up -d --build`, `pnpm build` served by the stack) after merge.
+- **Verification** — `pnpm exec vitest run` → 64 files / 552 tests passed; `pnpm typecheck`/`pnpm lint` clean; PR CI green (incl. live e2e groups a–c).
+- **Next task** — rebuild frontend assets after merge (`docker compose up -d --build`).
