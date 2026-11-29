@@ -868,6 +868,7 @@ class ScanBatchListCreateView(APIView):
         version = None
         version_detection: dict[str, Any] | None = None
         hold_for_version = False
+        version_from_detection = False
         raw_version = cast(dict[str, Any], request.data).get("version_id")
         if raw_version not in (None, ""):
             try:
@@ -895,6 +896,7 @@ class ScanBatchListCreateView(APIView):
                 }
             if detected_version is not None:
                 version = detected_version
+                version_from_detection = True
             else:
                 hold_for_version = True
         try:
@@ -906,6 +908,7 @@ class ScanBatchListCreateView(APIView):
                 version=version,
                 hold_for_version=hold_for_version,
                 version_detection=version_detection,
+                hold_on_version_mismatch=version_from_detection,
             )
         except services.TemplateError as exc:
             raise exceptions.ValidationError({"file": exc.detail}) from exc

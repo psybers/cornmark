@@ -479,6 +479,50 @@ def test_held_scan_batch_validates_version_fit_on_choice(
         services.set_batch_version(batch=batch, version=_version(template), actor=instructor)
 
 
+def test_detected_version_mismatch_holds_when_allowed(
+    template: ExamTemplate, instructor: User
+) -> None:
+    version_a = _version(template)
+    _give_marker(version_a, instructor)
+    version_b, _ = services.create_version_from_pdf(
+        template=template,
+        actor=instructor,
+        pdf_bytes=SCAN_5PAGE,
+        source_version_id=version_a.pk,
+        copy_mode="index",
+        marker_texts=["Version B"],
+    )
+    detection = {
+        "status": "detected",
+        "version_id": version_b.pk,
+        "label": "B",
+        "read": "Version B",
+        "detail": "Detected version B.",
+    }
+    batch, created = services.create_scan_batch(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        version=version_b,
+        version_detection=detection,
+        hold_on_version_mismatch=True,
+    )
+    assert created
+    assert batch.version_id is None
+    assert batch.version_hold is True
+    assert batch.version_detection["status"] == "incompatible"
+    assert batch.version_detection["version_id"] == version_b.pk
+    assert "not a multiple" in batch.version_detection["detail"]
+
+    with pytest.raises(services.TemplateError, match="not a multiple"):
+        services.create_scan_batch(
+            template=template,
+            actor=instructor,
+            pdf_bytes=PDF_BYTES,
+            version=version_b,
+        )
+
+
 def test_update_version_meta_replaces_marker_texts(
     template: ExamTemplate, instructor: User
 ) -> None:
@@ -773,6 +817,65 @@ def test_api_batch_upload_holds_ambiguous_detection_until_version_choice(
     batch.refresh_from_db()
     assert batch.packet_size == version_a.current_revision.page_count  # type: ignore[union-attr]
     assert batch.version_detection["status"] == "manual"
+    assert JobItem.objects.filter(key=str(batch.pk)).exists()
+
+
+def test_api_batch_upload_holds_incompatible_detected_version(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    template: ExamTemplate,
+    private_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.force_login(instructor)
+    version_a = _version(template)
+    _give_marker(version_a, instructor)
+    version_b, _ = services.create_version_from_pdf(
+        template=template,
+        actor=instructor,
+        pdf_bytes=SCAN_5PAGE,
+        source_version_id=version_a.pk,
+        copy_mode="index",
+        marker_texts=["Version B"],
+    )
+    monkeypatch.setattr(
+        services,
+        "detect_batch_version",
+        lambda **kwargs: (
+            version_b,
+            {
+                "status": "detected",
+                "version_id": version_b.pk,
+                "label": "B",
+                "read": "Version B",
+                "detail": "Detected version B.",
+            },
+        ),
+    )
+    upload = SimpleUploadedFile("scan.pdf", PDF_BYTES, content_type="application/pdf")
+    resp = client.post(_batches_url(course, assignment), data={"file": upload})
+    assert resp.status_code == 201, resp.json()
+    body = resp.json()
+    assert body["version"] is None
+    assert body["version_hold"] is True
+    assert body["version_detection"]["status"] == "incompatible"
+    assert body["version_detection"]["version_id"] == version_b.pk
+    assert "not a multiple" in body["version_detection"]["detail"]
+    batch = ScanBatch.objects.get()
+    assert batch.status == BatchStatus.QUEUED
+    assert not JobItem.objects.filter(key=str(batch.pk)).exists()
+
+    put = client.put(
+        f"{_batches_url(course, assignment)}{batch.pk}/version/",
+        data={"version_id": str(version_a.pk)},
+        content_type="application/json",
+    )
+    assert put.status_code == 200, put.json()
+    assert put.json()["version"] == version_a.pk
+    assert put.json()["version_hold"] is False
     assert JobItem.objects.filter(key=str(batch.pk)).exists()
 
 
