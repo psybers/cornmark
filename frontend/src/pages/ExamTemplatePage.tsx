@@ -306,7 +306,9 @@ function TemplateEditor({
             {version.applicable_questions
               ? `${(version.applicable_questions as number[]).length} applicable questions`
               : ""}
-            {version.marker_text ? ` · marker “${version.marker_text}”` : ""}
+            {(version.marker_texts as string[] | undefined)?.length
+              ? ` · marker “${(version.marker_texts as string[]).join("”, “")}”`
+              : ""}
           </span>
         ) : null}
         {canEdit && versions.length > 0 ? (
@@ -373,7 +375,9 @@ function VersionMetaPanel({
   onChanged: () => void;
 }) {
   const [label, setLabel] = useState(version.label);
-  const [markerText, setMarkerText] = useState(version.marker_text ?? "");
+  const [markerText, setMarkerText] = useState(
+    ((version.marker_texts as string[] | undefined) ?? []).join(", "),
+  );
   const [leafQuestions, setLeafQuestions] = useState<OutlineQuestion[]>([]);
   const [selected, setSelected] = useState<Set<number>>(
     () => new Set((version.applicable_questions as number[] | undefined) ?? []),
@@ -405,7 +409,10 @@ function VersionMetaPanel({
     try {
       await updateTemplateVersion(courseId, aid, version.id, {
         label: label.trim() || undefined,
-        markerText,
+        markerTexts: markerText
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
         expectedRevision: version.revision,
       });
       setSaved(true);
@@ -451,12 +458,12 @@ function VersionMetaPanel({
           />
         </label>
         <label>
-          Expected marker text{" "}
+          Expected marker texts{" "}
           <input
             value={markerText}
             onChange={(e) => setMarkerText(e.target.value)}
-            placeholder="e.g. Version B"
-            className="w-40 rounded border border-slate-300 px-2 py-1"
+            placeholder="e.g. Version A, Version C"
+            className="w-56 rounded border border-slate-300 px-2 py-1"
           />
         </label>
         <button
@@ -470,9 +477,11 @@ function VersionMetaPanel({
         {saved ? <span className="text-xs text-emerald-700">Saved.</span> : null}
       </div>
       <p className="text-xs text-slate-500">
-        The marker region (marked below, kind “marker”) plus this text let
-        CornMark suggest the version when a scan batch is uploaded. Markers
-        are required once the exam has more than one version.
+        The marker region (marked below, kind “marker”) plus these texts
+        let CornMark suggest the version when a scan batch is uploaded —
+        list every printed variant (e.g. “Version A, Version C”) when
+        identical forms share this version. Markers are required once the
+        exam has more than one version.
       </p>
       {leafQuestions.length > 0 ? (
         <fieldset>
@@ -579,13 +588,17 @@ function NewVersionDialog({
     setError(null);
     setWarnings([]);
     try {
+      const markerTexts = markerText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
       let result;
       if (mode === "reorder") {
         result = await createReorderedTemplateVersion(courseId, aid, {
           sourceVersionId: sourceId,
           pageOrder: order,
           label: label.trim() || undefined,
-          markerText,
+          markerTexts,
         });
       } else {
         if (!file) throw new Error("Choose a PDF file.");
@@ -604,7 +617,7 @@ function NewVersionDialog({
           sourceVersionId: needsSource ? sourceId : undefined,
           pageOrder,
           label: label.trim() || undefined,
-          markerText,
+          markerTexts,
         });
       }
       setWarnings(result.warnings ?? []);
@@ -737,19 +750,21 @@ function NewVersionDialog({
               />
             </label>
             <label>
-              Expected marker text{" "}
+              Expected marker texts{" "}
               <input
                 value={markerText}
                 onChange={(e) => setMarkerText(e.target.value)}
-                placeholder="e.g. Version B"
-                className="ml-1 w-40 rounded border border-slate-300 px-2 py-1"
+                placeholder="e.g. Version A, Version C"
+                className="ml-1 w-48 rounded border border-slate-300 px-2 py-1"
               />
             </label>
           </div>
           <p className="text-xs text-slate-500">
-            Marker text is required once the exam has multiple versions — it
-            is OCR-matched against the marker region when scans are uploaded.
-            Draw the marker region on the new version's page afterwards.
+            Marker texts are required once the exam has multiple versions —
+            comma-separate every printed variant when identical forms share
+            this version. They are OCR-matched against the marker region
+            when scans are uploaded. Draw the marker region on the new
+            version's page afterwards.
           </p>
 
           {warnings.length > 0 ? (
