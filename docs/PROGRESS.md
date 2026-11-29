@@ -3003,3 +3003,9 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — documentation-only change; no code/tests run. Markdown reviewed against PLAN.md/ADR conventions.
 - **Next task** — GH milestone + dependency-ordered issues for Phases 20–24, then implement Phase 20 issue-by-issue with PRs and subagent reviews.
 
+### Registration email-domain restriction (branch `feat/registration-email-domain`)
+
+- **Change** — new optional env setting `CORNMARK_REGISTRATION_ALLOWED_EMAIL_DOMAIN` (`settings.REGISTRATION_ALLOWED_EMAIL_DOMAIN`, empty = unrestricted). When set, `accounts.services.submit_registration` rejects any self-asserted email whose domain — the part after the last `@` — does not exactly match the configured value, case-insensitive, with a 400 `validation_error` on the `email` field. The check runs before the idempotent-duplicate lookup, so it also covers the anonymous invite-join path (`POST /api/v1/invites/<token>/join/`) and pre-existing open registrations once the domain no longer matches. Staff account creation is unaffected (superadmin-only). Documented in `.env.example`.
+- **Tests** — `test_registration_api.py` +4 (reject outside domain, case-insensitive allow, exact-not-suffix incl. subdomain/lookalike, restriction applies to existing open registration); `test_student_registrations.py` +1 (anonymous invite join rejected outside domain).
+- **Verification** — `pytest apps/accounts/tests/test_registration_api.py apps/courses/tests/test_student_registrations.py` → 44 passed; `ruff check`/`ruff format`/`mypy` clean.
+- **Next task** — land per worktree workflow, pull `main`, `docker compose up -d --build` (backend image changed).
