@@ -65,6 +65,9 @@ class QuizLearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     opens_at = serializers.DateTimeField(read_only=True, allow_null=True)
     due_at = serializers.DateTimeField(read_only=True, allow_null=True)
     responses = serializers.DictField(read_only=True)
+    released = serializers.BooleanField(read_only=True)
+    grades = serializers.DictField(read_only=True)
+    grade_totals = serializers.DictField(read_only=True, allow_null=True)
 
 
 class QuizLearnerAttemptEnvelopeSerializer(serializers.Serializer[dict[str, Any]]):
@@ -91,6 +94,8 @@ class QuizStaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     student_name = serializers.CharField(read_only=True)
     anon_id = serializers.CharField(read_only=True)
     responses = serializers.ListField(read_only=True)
+    grades = serializers.DictField(read_only=True)
+    grade_totals = serializers.DictField(read_only=True)
 
 
 class QuizStaffAttemptListSerializer(serializers.Serializer[dict[str, Any]]):

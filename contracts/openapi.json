@@ -41095,13 +41095,31 @@
                         "type": "object",
                         "additionalProperties": {},
                         "readOnly": true
+                    },
+                    "released": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "grades": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
+                    },
+                    "grade_totals": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
                     "created_at",
                     "due_at",
+                    "grade_totals",
+                    "grades",
                     "id",
                     "opens_at",
+                    "released",
                     "responses",
                     "state",
                     "submitted_at",
@@ -41600,12 +41618,24 @@
                         "type": "array",
                         "items": {},
                         "readOnly": true
+                    },
+                    "grades": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
+                    },
+                    "grade_totals": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "anon_id",
                     "created_at",
                     "enrollment_id",
+                    "grade_totals",
+                    "grades",
                     "id",
                     "responses",
                     "state",
