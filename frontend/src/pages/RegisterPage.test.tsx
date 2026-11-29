@@ -139,8 +139,62 @@ describe("RegisterPage", () => {
     fillForm({ password: "password123", confirm: "password123" });
     fireEvent.click(screen.getByRole("button", { name: "Register" }));
 
+    const passwordInput = screen.getByLabelText("Password", { exact: true });
+    expect(await screen.findByText("This password is too common.")).toBeInTheDocument();
+    expect(passwordInput).toHaveAttribute("aria-invalid", "true");
+    expect(passwordInput).toHaveAccessibleDescription(
+      "This password is too common.",
+    );
+  });
+
+  it("clears a field error when the field is edited", async () => {
+    stubRegistrationFetch(() =>
+      jsonResponse(
+        {
+          code: "validation_error",
+          detail: "Invalid input.",
+          field_errors: { email: ["Enter a valid email address."] },
+          request_id: "r3",
+        },
+        400,
+      ),
+    );
+    renderRegister();
+    fillForm();
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+
+    expect(
+      await screen.findByText("Enter a valid email address."),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "fixed@example.com" },
+    });
+    expect(
+      screen.queryByText("Enter a valid email address."),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Email address")).not.toHaveAttribute(
+      "aria-invalid",
+    );
+  });
+
+  it("falls back to the banner for field keys with no matching input", async () => {
+    stubRegistrationFetch(() =>
+      jsonResponse(
+        {
+          code: "validation_error",
+          detail: "Invalid input.",
+          field_errors: { non_field_errors: ["Something went wrong."] },
+          request_id: "r4",
+        },
+        400,
+      ),
+    );
+    renderRegister();
+    fillForm();
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "password: This password is too common.",
+      "Invalid input. (non_field_errors: Something went wrong.)",
     );
   });
 
@@ -150,9 +204,9 @@ describe("RegisterPage", () => {
     fillForm({ confirm: "different-passphrase" });
     fireEvent.click(screen.getByRole("button", { name: "Register" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Passwords do not match.",
-    );
+    const confirmInput = screen.getByLabelText("Confirm password");
+    expect(await screen.findByText("Passwords do not match.")).toBeInTheDocument();
+    expect(confirmInput).toHaveAttribute("aria-invalid", "true");
     const post = (fetchMock.mock.calls as unknown as [string, RequestInit?][]).find(
       ([url]) => url === "/api/v1/registrations/",
     );

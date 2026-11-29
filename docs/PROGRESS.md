@@ -3140,6 +3140,13 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — `pytest apps/courses/tests/test_courses_api.py` → 17 passed; `pnpm vitest run CoursesPage.test.tsx` → 24 passed; `pnpm typecheck`/`lint` clean; `ruff check`/`format --check`/`mypy` clean; `manage.py check` clean; drift artifacts regenerated.
 - **Next task** — land per worktree workflow (PR/review/CI/merge), pull `main`, `docker compose up -d --build` (frontend assets + API change).
 
+### Inline field errors on the register page (branch `feat/register-field-errors`)
+
+- **Change** — `RegisterPage` now renders `field_errors` entries next to their inputs instead of flattening everything into the bottom banner. Each errored input gets `aria-invalid` + `aria-describedby` pointing at a per-field `role="alert"` list; the client-side password-mismatch check now targets the confirm-password field. Non-field envelope keys and non-field errors still surface in the bottom alert.
+- **Tests** — `RegisterPage.test.tsx` updated: field-error spec asserts the message, `aria-invalid`, and accessible description on the password input; mismatch spec asserts the same on confirm-password.
+- **Verification** — `pnpm vitest run src/pages/RegisterPage.test.tsx` → 7 passed (added clear-on-edit and unknown-key banner fallback specs); `pnpm typecheck`/`pnpm lint` clean.
+- **Next task** — land per worktree workflow (PR/review/CI/merge), pull `main`, `docker compose up -d --build` (frontend assets changed).
+
 ### Learner coursework hides unpublished code projects (branch `fix/student-published-projects`)
 
 - **Change** — `GET /api/v1/learner/courses/{id}/code-projects/` now returns only projects with `state="published"` and an active `ProjectVersion`; draft and publish-then-unpublished projects no longer reach the student coursework list. The coursework page also filters `published` defensively, and direct unpublished project links render an unavailable state instead of loading forever. `attempt_usage_by_project` now returns `{}` for an empty project set so a course with only drafts does not scan all attempts.
