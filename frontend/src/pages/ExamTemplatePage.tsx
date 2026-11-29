@@ -608,6 +608,25 @@ function nextVersionLabel(versions: TemplateVersion[]): string {
   }
 }
 
+/** Parse the permutation-mode input: 1-based source page numbers listed
+ * in the new version's page order → the API's 0-based ``page_order``. */
+export function parsePagePermutation(text: string, pageCount: number): number[] {
+  const tokens = text.split(",").map((s) => s.trim()).filter(Boolean);
+  const pages = tokens.map(Number);
+  if (tokens.length === 0 || pages.some((n) => !Number.isInteger(n))) {
+    throw new Error(
+      "Enter the page permutation (comma-separated source page numbers, 1-based).",
+    );
+  }
+  if (pages.some((n) => n < 1 || n > pageCount)) {
+    throw new Error(`Source page numbers must be between 1 and ${pageCount}.`);
+  }
+  if (new Set(pages).size !== pages.length) {
+    throw new Error("Source page numbers must not repeat.");
+  }
+  return pages.map((n) => n - 1);
+}
+
 /** Tri-modal version-creation wizard (ADR 0058): pure page reorder
  * (auto-remapped regions), upload + copy regions (by page index or by a
  * declared page permutation), or upload blank. */
@@ -652,6 +671,9 @@ function NewVersionDialog({
     const v = versions.find((x) => x.id === id);
     const n = v?.current_revision?.page_count ?? 0;
     setOrder(Array.from({ length: n }, (_, i) => i));
+    setPermText("");
+    setError(null);
+    setWarnings([]);
   }
 
   const needsFile = mode !== "reorder";
@@ -686,21 +708,7 @@ function NewVersionDialog({
         if (!file) throw new Error("Choose a PDF file.");
         let pageOrder: number[] | undefined;
         if (mode === "permutation") {
-          const pages = permText
-            .split(",")
-            .map((s) => Number(s.trim()))
-            .filter((n) => Number.isInteger(n));
-          if (pages.length === 0) {
-            throw new Error(
-              "Enter the page permutation (comma-separated source page numbers, 1-based).",
-            );
-          }
-          if (pages.some((n) => n < 1 || n > sourcePageCount)) {
-            throw new Error(
-              `Source page numbers must be between 1 and ${sourcePageCount}.`,
-            );
-          }
-          pageOrder = pages.map((n) => n - 1);
+          pageOrder = parsePagePermutation(permText, sourcePageCount);
         }
         result = await createUploadedTemplateVersion(courseId, aid, file, {
           mode,

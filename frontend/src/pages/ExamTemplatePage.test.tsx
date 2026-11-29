@@ -9,6 +9,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 
 import { appRoutes } from "../App";
+import { parsePagePermutation } from "./ExamTemplatePage";
 
 // react-pdf/pdf.js cannot run in jsdom; other routed pages import it
 // through App, so mock it the same way ScanBatchesPage.test does.
@@ -261,5 +262,20 @@ describe("NewVersionDialog page order", () => {
     expect(dialog).toHaveTextContent(
       /comma-separated source page numbers, 1-based/,
     );
+  });
+});
+
+describe("parsePagePermutation", () => {
+  it("converts 1-based source page numbers to the 0-based API order", () => {
+    expect(parsePagePermutation("3,1,2", 3)).toEqual([2, 0, 1]);
+    expect(parsePagePermutation(" 2 , 1 ", 2)).toEqual([1, 0]);
+  });
+
+  it("rejects empty, non-numeric, out-of-range, and repeated pages", () => {
+    expect(() => parsePagePermutation("", 3)).toThrow(/page permutation/);
+    expect(() => parsePagePermutation("1,x,2", 3)).toThrow(/page permutation/);
+    expect(() => parsePagePermutation("0,1,2", 3)).toThrow(/between 1 and 3/);
+    expect(() => parsePagePermutation("1,2,4", 3)).toThrow(/between 1 and 3/);
+    expect(() => parsePagePermutation("1,2,2", 3)).toThrow(/must not repeat/);
   });
 });
