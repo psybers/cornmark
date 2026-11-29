@@ -206,12 +206,14 @@ export function VerifyMatchesPage() {
               to a roster student — unconfirmed packets cannot be graded.
             </p>
           </div>
-          <Link
-            to={`/courses/${courseId}/assignments/${aid}/grading-matrix`}
-            className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700"
-          >
-            Grading →
-          </Link>
+          {verification && verification.confirmed > 0 ? (
+            <Link
+              to={`/courses/${courseId}/assignments/${aid}/grading-matrix`}
+              className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700"
+            >
+              Grading →
+            </Link>
+          ) : null}
         </div>
       </div>
 
