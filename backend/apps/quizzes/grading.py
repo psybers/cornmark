@@ -131,7 +131,7 @@ def _true_false_score(question: QuizQuestion, payload: dict[str, Any]) -> Decima
         return None
     return (
         _q2(question.points or Decimal("0"))
-        if payload.get("answer") is expected["answer"]
+        if payload.get("answer") == expected["answer"]
         else Decimal("0.00")
     )
 
@@ -281,6 +281,7 @@ def set_manual_grade(
     attempt: QuizAttempt,
     question: QuizQuestion,
     points: Decimal | None,
+    points_provided: bool,
     comment: str,
     excluded: bool,
     expected_revision: int | None,
@@ -288,28 +289,20 @@ def set_manual_grade(
 ) -> QuizAnswerGrade:
     """Staff score/comment/exclude with CAS + audit (Phase 28).
 
-    ``points=None`` + ``excluded=False`` clears back to ``ungraded``
-    (still manual-sourced so autosave cannot refill it until staff act).
+    ``points`` semantics: absent (``points_provided=False``) preserves an
+    existing graded score so comment-only edits cannot wipe it; explicit
+    ``null`` clears back to ``ungraded`` (still manual-sourced so
+    autosave cannot refill it until staff act); a value sets the score.
     """
     _ensure_leaf(quiz, question)
     if attempt.quiz_id != quiz.id:
         raise exceptions.NotFound("Attempt not found.")
-    if excluded:
-        new_state = QuizAnswerGrade.State.EXCLUDED
-        new_points = None
-    elif points is None:
-        new_state = QuizAnswerGrade.State.UNGRADED
-        new_points = None
-    else:
-        new_state = QuizAnswerGrade.State.GRADED
-        new_points = _q2(points)
-        max_points = question.points or Decimal("0")
-        if new_points < 0 or new_points > max_points:
-            raise exceptions.ValidationError({"points": f"Must be between 0 and {max_points}."})
     clean_comment = (comment or "")[:5000]
     with transaction.atomic():
-        locked_quiz = quiz_services._lock(quiz)
+        # Lock attempt before quiz — same order as every learner write
+        # path (save_response/submit_attempt) to avoid deadlock cycles.
         locked_attempt = QuizAttempt.objects.select_for_update().get(pk=attempt.pk)
+        locked_quiz = quiz_services._lock(quiz)
         grade, _created = QuizAnswerGrade.objects.get_or_create(
             attempt=locked_attempt,
             question=question,
@@ -318,6 +311,26 @@ def set_manual_grade(
                 "state": QuizAnswerGrade.State.UNGRADED,
             },
         )
+        if excluded:
+            new_state = QuizAnswerGrade.State.EXCLUDED
+            new_points = None
+        elif not points_provided:
+            # Comment-only edit: keep an existing graded score; anything
+            # else stays/becomes ungraded.
+            if grade.state == QuizAnswerGrade.State.GRADED and grade.points is not None:
+                new_state = QuizAnswerGrade.State(grade.state)
+                new_points = grade.points
+            else:
+                new_state, new_points = QuizAnswerGrade.State.UNGRADED, None
+        elif points is None:
+            new_state = QuizAnswerGrade.State.UNGRADED
+            new_points = None
+        else:
+            new_state = QuizAnswerGrade.State.GRADED
+            new_points = _q2(points)
+            max_points = question.points or Decimal("0")
+            if new_points < 0 or new_points > max_points:
+                raise exceptions.ValidationError({"points": f"Must be between 0 and {max_points}."})
         if expected_revision is not None and expected_revision != grade.revision:
             raise ConflictError(
                 "The grade changed since it was loaded; reload and retry.",

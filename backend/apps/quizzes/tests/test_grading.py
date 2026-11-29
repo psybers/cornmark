@@ -381,6 +381,41 @@ def test_manual_grade_cas_and_audit(
     assert QuizGradeEntry.objects.filter(grade=grade).count() == 2
 
 
+def test_comment_only_grade_edit_preserves_score(
+    course: Course, quiz: Quiz, instructor: User, members: None, learner: tuple[User, Enrollment]
+) -> None:
+    _published_quiz_with(quiz, [{"title": "Essay", "points": "10", "question_type": "essay"}])
+    _client_l, _attempt_doc = _start_attempt(course, quiz, learner)
+    staff = _client(instructor)
+    attempt = QuizAttempt.objects.get(quiz=quiz)
+    q = QuizQuestion.objects.get(quiz=quiz)
+    url = _grade_url(course, quiz, attempt.id, q.id)
+    staff.put(
+        url,
+        data=json.dumps({"points": "8", "expected_revision": 0}),
+        content_type="application/json",
+    )
+    # Comment-only PUT (no points key) must keep the score.
+    resp = staff.put(
+        url,
+        data=json.dumps({"comment": "Well argued", "expected_revision": 1}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    grade = QuizAnswerGrade.objects.get(attempt=attempt, question=q)
+    assert grade.state == "graded" and grade.points == Decimal("8.00")
+    assert grade.comment == "Well argued"
+    # Explicit null clears to ungraded.
+    resp = staff.put(
+        url,
+        data=json.dumps({"points": None, "expected_revision": 2}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    grade.refresh_from_db()
+    assert grade.state == "ungraded" and grade.points is None
+
+
 def test_manual_grade_survives_autosave(
     course: Course, quiz: Quiz, instructor: User, members: None, learner: tuple[User, Enrollment]
 ) -> None:

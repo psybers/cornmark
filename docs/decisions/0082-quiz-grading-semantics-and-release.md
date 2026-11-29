@@ -54,7 +54,9 @@ them.
 - `QuizGradeEntry` — append-only audit (`before`/`after` snapshots),
   same discipline as `GradingResultEntry`.
 - `set_manual_grade` — staff score/comment/exclude with
-  `expected_revision` CAS, bounds-checked against leaf points.
+  `expected_revision` CAS, bounds-checked against leaf points. An
+  absent `points` key preserves an existing graded score (comment-only
+  edits cannot wipe it); explicit `null` clears to `ungraded`.
 - `QuizRelease` + `POST/GET .../quizzes/<id>/release/` — staff-only,
   idempotent.
 - Learner attempt document gains `released`, `grades`, and
@@ -73,9 +75,8 @@ them.
   29 export inherits these totals unchanged.
 - Grade rows are created lazily on first recompute/manual write;
   `grade_totals` treats missing rows as ungraded leaves.
-- `matching` right-values may repeat across pairs (validated
-  membership-only); correctness is per-pair so duplicates score
-  independently.
+- `matching` left and right values are unique per question
+  (`services.py` enforces both); correctness is per-pair.
 
 ## Verification
 

@@ -71,6 +71,7 @@ class QuizAttemptGradeView(APIView):
             attempt=attempt,
             question=question,
             points=points,
+            points_provided="points" in data,
             comment=data.get("comment", ""),
             excluded=bool(data.get("excluded")),
             expected_revision=data.get("expected_revision"),
