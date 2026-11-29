@@ -29,7 +29,6 @@ from apps.exams.identity import correct_packet_identity, preview_identity_correc
 from apps.exams.matching import (
     bulk_apply_matches,
     confirm_packet,
-    exclude_packet,
     unconfirm_packet,
 )
 from apps.exams.models import (
@@ -1073,8 +1072,8 @@ class ExamPacketMatchSerializer(serializers.ModelSerializer[ExamPacket]):
     # The OCR suggestion evidence blob (status/basis/reasons/engine
     # provenance) computed by P03-05; empty until a run completes.
     suggestion = serializers.JSONField(read_only=True)
-    # Append-only match audit trail (confirm/override/exclude actions
-    # with actor, timestamp, and prior state) recorded by P03-04/P03-06.
+    # Append-only match audit trail (confirm/unconfirm actions with
+    # actor, timestamp, and prior state) recorded by P03-04/P03-06.
     match_history = serializers.JSONField(read_only=True)
     suggestion_stale = serializers.SerializerMethodField()
     version_label = serializers.SerializerMethodField()
@@ -1097,7 +1096,6 @@ class ExamPacketMatchSerializer(serializers.ModelSerializer[ExamPacket]):
             "suggestion_stale",
             "match_history",
             "confirmed_at",
-            "excluded_reason",
             "match_version",
             "created_at",
         ]
@@ -1123,10 +1121,9 @@ class ExamVerificationSerializer(serializers.Serializer[Any]):
     total = serializers.IntegerField()
     candidate = serializers.IntegerField()
     confirmed = serializers.IntegerField()
-    excluded = serializers.IntegerField()
-    # Every candidate resolved (confirmed or excluded) — a weaker signal
-    # than workflow completion; kept distinct so an all-excluded or
-    # empty assignment does not look "complete".
+    # Every packet confirmed — a weaker signal than workflow
+    # completion; kept distinct so an empty assignment does not look
+    # "complete".
     all_candidates_resolved = serializers.BooleanField()
     # Grading can proceed: at least one confirmed student packet and no
     # scan batch still queued/processing or failed mid-split.
@@ -1139,16 +1136,10 @@ class PacketConfirmSerializer(serializers.Serializer[Any]):
     expected_match_version = serializers.IntegerField(required=False)
 
 
-class PacketExcludeSerializer(serializers.Serializer[Any]):
-    reason = serializers.CharField(max_length=500)
-    expected_match_version = serializers.IntegerField(required=False)
-
-
 class BulkMatchItemSerializer(serializers.Serializer[Any]):
     packet_id = serializers.IntegerField()
-    action = serializers.ChoiceField(choices=["confirm", "exclude", "unconfirm"])
+    action = serializers.ChoiceField(choices=["confirm", "unconfirm"])
     enrollment_id = serializers.IntegerField(required=False)
-    reason = serializers.CharField(max_length=500, required=False, allow_blank=True)
     expected_match_version = serializers.IntegerField(required=False)
 
 
@@ -1159,7 +1150,7 @@ class BulkMatchSerializer(serializers.Serializer[Any]):
 class ExamPacketListView(generics.ListAPIView[ExamPacket]):
     """All candidate packets for an assignment's uploaded exams.
 
-    Filters: ``status`` (candidate/confirmed/excluded), ``batch`` (id),
+    Filters: ``status`` (candidate/confirmed), ``batch`` (id),
     ``q`` (confirmed student name search). Paginated via DRF defaults.
     """
 
@@ -1229,7 +1220,6 @@ class ExamVerificationView(APIView):
             total=Count("pk"),
             candidate=Count("pk", filter=Q(status=PacketStatus.CANDIDATE)),
             confirmed=Count("pk", filter=Q(status=PacketStatus.CONFIRMED)),
-            excluded=Count("pk", filter=Q(status=PacketStatus.EXCLUDED)),
         )
         body = {
             **counts,
@@ -1290,30 +1280,6 @@ class ExamPacketConfirmView(APIView):
         return Response(ExamPacketMatchSerializer(packet).data)
 
 
-class ExamPacketExcludeView(APIView):
-    """POST exclude a packet with a recorded reason."""
-
-    @extend_schema(request=PacketExcludeSerializer, responses={200: ExamPacketMatchSerializer})
-    def post(
-        self,
-        request: Request,
-        course_id: str,
-        assignment_id: int,
-        packet_id: int,
-    ) -> Response:
-        packet = _packet_for_assignment(request, course_id, assignment_id, packet_id)
-        serializer = PacketExcludeSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        packet = exclude_packet(
-            packet=packet,
-            actor=request.user,
-            reason=serializer.validated_data["reason"],
-            expected_match_version=serializer.validated_data.get("expected_match_version"),
-        )
-        packet.refresh_from_db()
-        return Response(ExamPacketMatchSerializer(packet).data)
-
-
 class PacketUnconfirmSerializer(serializers.Serializer[Any]):
     expected_match_version = serializers.IntegerField(required=False)
 
@@ -1342,7 +1308,7 @@ class ExamPacketUnconfirmView(APIView):
 
 
 class ExamMatchBulkView(APIView):
-    """POST apply confirm/exclude/unconfirm actions to an exact reviewed set."""
+    """POST apply confirm/unconfirm actions to an exact reviewed set."""
 
     @extend_schema(request=BulkMatchSerializer, responses={200: OpenApiTypes.OBJECT})
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:

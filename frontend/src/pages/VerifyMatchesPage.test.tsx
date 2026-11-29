@@ -66,7 +66,6 @@ const PACKET = {
   suggestion_stale: false,
   match_history: [],
   confirmed_at: null,
-  excluded_reason: "",
   match_version: 1,
   created_at: "2026-01-01T00:00:00Z",
 };
@@ -75,7 +74,6 @@ const VERIFICATION = {
   total: 1,
   candidate: 1,
   confirmed: 0,
-  excluded: 0,
   all_candidates_resolved: false,
   complete: false,
 };
