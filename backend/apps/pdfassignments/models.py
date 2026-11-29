@@ -8,9 +8,8 @@ submissions, and a staff-authored description. The outline/rubric
 configuration, grading, review, and export machinery is reused
 unchanged from the exam pipeline (ADR 0073).
 
-``PdfAssignmentGroup``/``PdfAssignmentGroupMember`` arrive in P20-02
-and mirror the ADR 0064 code-project group rules scoped to this
-assignment.
+``PdfAssignmentGroup``/``PdfAssignmentGroupMember`` mirror the ADR 0064
+code-project group rules scoped to this assignment (P20-02).
 """
 
 from datetime import datetime
@@ -27,10 +26,13 @@ class PdfAssignment(models.Model):
     way to express "no window" when Canvas supplies one — clearing an
     override returns to the provider value.
 
-    ``revision`` is a monotonic counter bumped by every mutation;
-    API mutations may supply ``expected_revision`` for
+    ``revision`` is a monotonic counter bumped by every config
+    mutation; API mutations may supply ``expected_revision`` for
     compare-and-swap conflict detection (same pattern as
-    ``CodeProject.revision``).
+    ``CodeProject.revision``). ``results_revision`` is a separate
+    counter bumped by membership and grading-relevant changes so
+    review/export currency checks are not invalidated by routine
+    config edits (same split as ``CodeProject.results_revision``).
     """
 
     course = models.ForeignKey(
@@ -84,6 +86,7 @@ class PdfAssignment(models.Model):
         help_text=("Markdown description shown to approved learners on the assignment page."),
     )
     revision = models.PositiveIntegerField(default=0)
+    results_revision = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -112,3 +115,72 @@ class PdfAssignment(models.Model):
             self.open_at if self.open_at is not None else self.assignment.unlock_at,
             self.due_at if self.due_at is not None else self.assignment.due_at,
         )
+
+
+class PdfAssignmentGroup(models.Model):
+    """One learner-formed submission group within a PDF assignment.
+
+    Groups are per-assignment (ADR 0064 parity): a learner may belong to
+    a different group in each assignment. Membership lives in
+    ``PdfAssignmentGroupMember`` and may change at any time — submission
+    versions pin their ``submission_group`` reference, so a group's
+    submission history follows the group, not the current roster.
+    Groups are never hard-deleted once submissions reference them;
+    emptying the last member leaves the row so those submissions stay
+    attributed.
+    """
+
+    pdf_assignment = models.ForeignKey(
+        PdfAssignment, on_delete=models.CASCADE, related_name="submission_groups"
+    )
+    created_by = models.ForeignKey(
+        "accounts.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+
+    def __str__(self) -> str:
+        return f"group {self.pk} ({self.pdf_assignment_id})"
+
+
+class PdfAssignmentGroupMember(models.Model):
+    """One roster enrollment's membership in a ``PdfAssignmentGroup``.
+
+    ``pdf_assignment`` is denormalized from ``group.pdf_assignment`` so
+    the ``(pdf_assignment, enrollment)`` uniqueness — a learner belongs
+    to at most one group per assignment — is a plain database
+    constraint; services always set it from the group's assignment.
+    Members are roster ``Enrollment`` rows, not login users: learners
+    without an approved registration may be added but cannot sign in
+    to see group work.
+    """
+
+    group = models.ForeignKey(PdfAssignmentGroup, on_delete=models.CASCADE, related_name="members")
+    pdf_assignment = models.ForeignKey(
+        PdfAssignment, on_delete=models.CASCADE, related_name="group_memberships"
+    )
+    enrollment = models.ForeignKey(
+        "lms.Enrollment",
+        on_delete=models.CASCADE,
+        related_name="pdf_assignment_group_memberships",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+        constraints = (
+            models.UniqueConstraint(fields=("group", "enrollment"), name="uniq_pdf_group_member"),
+            models.UniqueConstraint(
+                fields=("pdf_assignment", "enrollment"), name="uniq_pdf_assignment_group_member"
+            ),
+        )
+        indexes = (models.Index(fields=("pdf_assignment", "enrollment")),)
+
+    def __str__(self) -> str:
+        return f"{self.enrollment_id} in group {self.group_id}"
