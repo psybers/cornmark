@@ -7,6 +7,7 @@ import {
   getProjectGroups,
   setProjectGroupMembers,
   type StaffGroupsDocument,
+  type StaffStudent,
 } from "../api/client";
 import { LoadingState } from "./states";
 
@@ -99,6 +100,32 @@ export function ProjectGroupsPanel({
     }
   }
 
+  async function addToGroup(student: StaffStudent, groupId: number) {
+    // If this group's member editor is open, fold the student into its
+    // draft instead of PUT-ing now — a later "Save members" replaces the
+    // whole roster and would silently drop a separately-added member.
+    if (editingGroupId === groupId) {
+      setDraftIds((cur) => new Set(cur).add(student.enrollment_id));
+      return;
+    }
+    const group = doc?.groups.find((g) => g.id === groupId);
+    if (!group) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await setProjectGroupMembers(courseId, projectId, groupId, [
+        ...group.members.map((m) => m.enrollment_id),
+        student.enrollment_id,
+      ]);
+      await load();
+      onChanged();
+    } catch (e) {
+      setError(errorDetail(e, "Failed to add student to group."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove(groupId: number) {
     setBusy(true);
     setError(null);
@@ -127,6 +154,7 @@ export function ProjectGroupsPanel({
 
   const overLimit =
     maxSize !== null && editingGroupId !== null && draftIds.size > maxSize;
+  const ungrouped = doc.students.filter((s) => s.group_id === null);
 
   return (
     <div className="mt-3 space-y-3">
@@ -196,6 +224,7 @@ export function ProjectGroupsPanel({
               {editingGroupId === g.id ? (
                 <MemberPicker
                   students={doc.students}
+                  currentGroupId={g.id}
                   selected={draftIds}
                   maxSize={maxSize}
                   onToggle={toggleDraft}
@@ -230,6 +259,56 @@ export function ProjectGroupsPanel({
           New group
         </button>
       )}
+      {ungrouped.length > 0 ? (
+        <div className="rounded border border-slate-200 px-3 py-2">
+          <h3 className="text-sm font-medium">
+            Not in a group ({ungrouped.length})
+          </h3>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Students who haven't joined a group yet — for example when a
+            teammate forgot to add them.
+          </p>
+          {doc.groups.length === 0 ? (
+            <p className="mt-2 text-xs text-slate-500">
+              Create a group first, then add students here.
+            </p>
+          ) : (
+            <ul className="mt-2 space-y-1">
+              {ungrouped.map((s) => (
+                <li
+                  key={s.enrollment_id}
+                  className="flex flex-wrap items-center justify-between gap-2 text-sm"
+                >
+                  <span>{s.name}</span>
+                  <select
+                    aria-label={`Add ${s.name} to a group`}
+                    value=""
+                    disabled={busy}
+                    onChange={(e) => {
+                      const groupId = Number(e.target.value);
+                      if (groupId) void addToGroup(s, groupId);
+                    }}
+                    className="rounded border border-slate-300 px-2 py-1 text-xs disabled:opacity-50"
+                  >
+                    <option value="">Add to group…</option>
+                    {doc.groups.map((g) => {
+                      const full =
+                        maxSize !== null && g.members.length >= maxSize;
+                      return (
+                        <option key={g.id} value={g.id} disabled={full}>
+                          Group #{g.id} ({g.members.length}
+                          {maxSize !== null ? `/${maxSize}` : ""})
+                          {full ? " — full" : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
       {overLimit ? (
         <p role="alert" className="text-xs text-red-700">
           Groups are limited to {maxSize} members.
@@ -245,6 +324,7 @@ export function ProjectGroupsPanel({
 
 function MemberPicker({
   students,
+  currentGroupId = null,
   selected,
   maxSize,
   onToggle,
@@ -253,6 +333,7 @@ function MemberPicker({
   busy,
 }: {
   students: { enrollment_id: number; name: string; group_id: number | null }[];
+  currentGroupId?: number | null;
   selected: Set<number>;
   maxSize: number | null;
   onToggle: (enrollmentId: number) => void;
@@ -267,22 +348,35 @@ function MemberPicker({
         <p className="text-xs text-slate-500">No eligible students.</p>
       ) : (
         <ul className="grid max-h-48 gap-1 overflow-y-auto sm:grid-cols-2">
-          {students.map((s) => (
-            <li key={s.enrollment_id}>
-              <label className="flex items-center gap-2 text-xs">
-                <input
-                  type="checkbox"
-                  checked={selected.has(s.enrollment_id)}
-                  onChange={() => onToggle(s.enrollment_id)}
-                  disabled={busy}
-                />
-                {s.name}
-                {s.group_id !== null ? (
-                  <span className="text-slate-400">(group #{s.group_id})</span>
-                ) : null}
-              </label>
-            </li>
-          ))}
+          {students.map((s) => {
+            // A student locked into another group can't move here —
+            // staff must empty that group first (the API rejects it).
+            const lockedElsewhere =
+              s.group_id !== null && s.group_id !== currentGroupId;
+            return (
+              <li key={s.enrollment_id}>
+                <label
+                  className={`flex items-center gap-2 text-xs ${
+                    lockedElsewhere ? "text-slate-400" : ""
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selected.has(s.enrollment_id)}
+                    onChange={() => onToggle(s.enrollment_id)}
+                    disabled={busy || lockedElsewhere}
+                  />
+                  {s.name}
+                  {s.group_id !== null ? (
+                    <span className="text-slate-400">
+                      (group #{s.group_id}
+                      {lockedElsewhere ? " — remove there first" : ""})
+                    </span>
+                  ) : null}
+                </label>
+              </li>
+            );
+          })}
         </ul>
       )}
       <div className="flex items-center gap-2">
