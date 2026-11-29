@@ -10,6 +10,7 @@ import {
   type Quiz,
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
+import { QuizAttemptsPanel } from "../components/QuizAttemptsPanel";
 import { QuizQuestionEditor } from "../components/QuizQuestionEditor";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { MarkdownField } from "../components/MarkdownField";
@@ -149,6 +150,10 @@ export function QuizPage() {
 
       {isStaff ? (
         <QuizQuestionEditor courseId={courseId} quiz={quiz} onQuizChange={setQuiz} />
+      ) : null}
+
+      {isStaff ? (
+        <QuizAttemptsPanel courseId={courseId} quizId={quiz.id} timeZone={lmsTimeZone} />
       ) : null}
 
       {isStaff && quiz.can_delete ? (
