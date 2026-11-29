@@ -231,7 +231,7 @@ class ScanBatch(models.Model):
         related_name="+",
     )
     # Marker detection can leave a batch without a confirmed version
-    # (ADR 0081). Held batches keep ``version``/``packet_size`` null and
+    # (ADR 0082). Held batches keep ``version``/``packet_size`` null and
     # are excluded from split jobs until ``set_batch_version`` pins one.
     version_hold = models.BooleanField(default=False)
     version_detection = models.JSONField(default=dict, blank=True)

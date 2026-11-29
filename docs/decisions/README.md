@@ -98,7 +98,8 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0078](0078-quiz-question-tree-and-item-semantics.md) | Quiz question tree — item semantics, expected-answer config, and edit locking | Accepted |
 | [0079](0079-multiple-marker-texts-per-exam-version.md) | Multiple accepted marker texts per exam version | Accepted |
 | [0080](0080-quiz-images-private-storage-and-serving.md) | Quiz images — private storage, upload validation, and serving authorization | Accepted |
-| [0081](0081-upload-time-scan-version-detection.md) | Upload-time scan version detection with held batches | Accepted |
+| [0081](0081-quiz-attempts-autosave-and-file-answers.md) | Quiz attempts, autosave, and private file answers | Accepted |
+| [0082](0082-upload-time-scan-version-detection.md) | Upload-time scan version detection with held batches | Accepted |
 
 ## Pending decisions
 
