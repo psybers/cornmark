@@ -213,9 +213,6 @@ export function CodeProjectsPage() {
                   Assignment
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Points
-                </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
                   State
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
@@ -243,7 +240,6 @@ export function CodeProjectsPage() {
                       {p.assignment_name}
                     </Link>
                   </td>
-                  <td className="px-4 py-3">{p.points_possible}</td>
                   <td className="px-4 py-3">
                     <ProjectStateCell project={p} />
                   </td>
