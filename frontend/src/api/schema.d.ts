@@ -6979,7 +6979,9 @@ export interface components {
             readonly packet_count: number;
             readonly job_id: number | null;
             readonly version: number | null;
-            readonly version_label: string;
+            readonly version_label: string | null;
+            readonly version_hold: boolean;
+            readonly version_detection: unknown;
             readonly original_filename: string;
             readonly page_count: number;
             /**
@@ -6999,7 +7001,9 @@ export interface components {
             readonly packet_count: number;
             readonly job_id: number | null;
             readonly version: number | null;
-            readonly version_label: string;
+            readonly version_label: string | null;
+            readonly version_hold: boolean;
+            readonly version_detection: unknown;
             readonly original_filename: string;
             readonly page_count: number;
             readonly packet_size: number | null;
@@ -9898,6 +9902,7 @@ export interface operations {
                 "multipart/form-data": {
                     /** Format: binary */
                     file: string;
+                    version_id?: number;
                 };
             };
         };
