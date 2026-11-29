@@ -1,23 +1,29 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Phase 21/22 gate browser evidence for PDF assignments (P21-GATE,
- * P22-GATE): the staff create → configure → outline/publish →
+ * Phase 21–24 gate browser evidence for PDF assignments (P21-GATE,
+ * P22-GATE, P24-01): the staff create → configure → outline/publish →
  * view-submissions path; the learner discover → group → upload →
- * resubmit → page-selection path; and the staff review with a page-
- * selection override. Requires the demo dataset seeded with
- * CORNMARK_DEMO_MODE=1 — it contains "Problem Set 1 - PDF", an unclaimed
- * Canvas assignment in Biology 101 (full roster, so learners have
- * classmates to group with).
+ * resubmit → page-selection path; the staff review with a page-
+ * selection override; and the Phase 24 lifecycle — invite-approval join,
+ * grading every attempt, review approval, a past-due override, and
+ * post-deadline grading + re-approval + export. Requires the demo
+ * dataset seeded with CORNMARK_DEMO_MODE=1 — it contains "Problem Set 1
+ * - PDF", an unclaimed Canvas assignment in Biology 101 (full roster,
+ * so learners have classmates to group with), and the demo-seeded
+ * "Problem Set 2 - PDF" with pre-existing group/individual work.
  *
  * Tests run in order against one seeded database: the staff test creates
  * and publishes the assignment, the learner test uploads through it, and
- * the final staff test reviews the resulting group submission.
+ * later tests grade, close the deadline, and export the results. The
+ * export test needs a running Celery worker + RabbitMQ (the demo stack
+ * provides both), not just runserver.
  *
  * Run:
  *   cd backend && DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo
  *   cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver
  *   cd frontend && CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/pdf-assignment-workflow.spec.ts
+ * Note: live specs share the 10/min login throttle — keep --workers=1.
  */
 
 const LIVE = Boolean(process.env.CORNMARK_E2E_LIVE);
@@ -75,6 +81,8 @@ test.describe("PDF assignment workflow", () => {
   test("staff creates, configures, publishes the outline, and reviews submissions", async ({
     page,
   }) => {
+    // First test absorbs cold Vite compiles + first page loads in CI.
+    test.slow();
     await login(page, INSTRUCTOR);
     const courseId = await bio101CourseId(page);
 
@@ -82,7 +90,12 @@ test.describe("PDF assignment workflow", () => {
     await expect(
       page.getByRole("link", { name: "Assignments" }).first(),
     ).toHaveAttribute("aria-current", "page");
-    await expect(page.getByText("No PDF assignments yet")).toBeVisible();
+    // P24-01: the demo seed populates "Problem Set 2 - PDF" (outline,
+    // group + individual uploads, selections, grades); "Problem Set 1
+    // - PDF" stays unclaimed for this create flow.
+    await expect(
+      page.getByRole("link", { name: "Problem Set 2 - PDF" }),
+    ).toBeVisible();
 
     // Create: pick the spare Canvas assignment; already-used ones are
     // disabled with reasons (exam/project/PDF exclusivity).
@@ -292,5 +305,346 @@ test.describe("PDF assignment workflow", () => {
     await expect(attempt2.getByText("Saved.")).toBeVisible();
     await expect(staffPicker.getByLabel("p1")).toBeChecked();
     await expect(staffPicker.getByLabel("p2")).not.toBeChecked();
+  });
+
+  test("new registrant joins via invite approval and uploads individually", async ({
+    page,
+    browser,
+  }) => {
+    await login(page, INSTRUCTOR);
+    const courseId = await bio101CourseId(page);
+
+    // Staff invite token (create one if the course has none).
+    let inviteRes = await page.request.get(
+      `/api/v1/courses/${courseId}/invite/`,
+    );
+    if (inviteRes.status() === 404) {
+      inviteRes = await apiPost(page, `/api/v1/courses/${courseId}/invite/`, {});
+    }
+    expect([200, 201]).toContain(inviteRes.status());
+    const invite = (await inviteRes.json()) as { token: string };
+    expect(invite.token, "course invite token").toBeTruthy();
+
+    // Anonymous join: registration + join request in one call. A fresh
+    // browser context keeps the instructor session out of it.
+    const anon = await browser.newContext({
+      baseURL: test.info().project.use.baseURL,
+    });
+    try {
+      const csrfRes = await anon.request.get("/api/v1/auth/csrf/");
+      const { csrf_token } = (await csrfRes.json()) as { csrf_token: string };
+      const joinRes = await anon.request.post(
+        `/api/v1/invites/${invite.token}/join/`,
+        {
+          data: {
+            email: "new.student@demo.cornmark.com",
+            name: "New Student",
+            password: "cornmark-demo",
+          },
+          headers: { "X-CSRFToken": csrf_token },
+        },
+      );
+      expect(joinRes.status(), "anonymous join request").toBe(201);
+      expect(
+        ((await joinRes.json()) as { status: string }).status,
+      ).toBe("pending");
+    } finally {
+      await anon.close();
+    }
+
+    // Staff approves the pending request into a roster enrollment
+    // (Frank Files — provider-side only, no login yet).
+    const regsRes = await page.request.get(
+      `/api/v1/courses/${courseId}/registrations/`,
+    );
+    expect(regsRes.status()).toBe(200);
+    const regs = (await regsRes.json()) as {
+      results: { id: string; email: string; status: string }[];
+    };
+    const pending = regs.results.find(
+      (r) =>
+        r.email === "new.student@demo.cornmark.com" && r.status === "pending",
+    );
+    expect(pending, "pending join request for new.student").toBeTruthy();
+
+    const rosterRes = await page.request.get(
+      `/api/v1/courses/${courseId}/roster/`,
+    );
+    expect(rosterRes.status()).toBe(200);
+    const rosterBody = (await rosterRes.json()) as {
+      results?: { id: string; student_name: string }[];
+    };
+    const frank = (rosterBody.results ?? []).find(
+      (r) => r.student_name === "Frank Files",
+    );
+    expect(frank, "Frank Files roster enrollment").toBeTruthy();
+    const approveRes = await apiPost(
+      page,
+      `/api/v1/courses/${courseId}/registrations/${pending!.id}/approve/`,
+      { enrollment_id: Number(frank!.id) },
+    );
+    expect(approveRes.status(), "approve join request").toBe(200);
+
+    // The approved learner logs in, finds the assignment, and uploads
+    // individually (no group).
+    const pdfsRes = await page.request.get(
+      `/api/v1/courses/${courseId}/pdf-assignments/`,
+    );
+    const pdfs = (await pdfsRes.json()) as {
+      id: number;
+      assignment_name: string;
+    }[];
+    const ps1 = pdfs.find((p) => p.assignment_name === "Problem Set 1 - PDF");
+    expect(ps1, "created PDF assignment").toBeTruthy();
+
+    const learner = await browser.newContext({
+      baseURL: test.info().project.use.baseURL,
+    });
+    try {
+      const learnerPage = await learner.newPage();
+      await login(learnerPage, {
+        email: "new.student@demo.cornmark.com",
+        password: "cornmark-demo",
+      });
+      await learnerPage.goto(
+        `/learner/courses/${courseId}/pdf-assignments/${ps1!.id}`,
+      );
+      await expect(
+        learnerPage.getByRole("heading", { name: "Problem Set 1 - PDF" }),
+      ).toBeVisible();
+      await learnerPage
+        .locator('input[type="file"]')
+        .setInputFiles("e2e/fixtures/exam-blank-1page.pdf");
+      await learnerPage
+        .getByRole("button", { name: "Upload PDF" })
+        .click();
+      await expect(learnerPage.getByText("Attempt 1")).toBeVisible();
+      await expect(
+        learnerPage.getByText("latest — graded"),
+      ).toHaveCount(1);
+    } finally {
+      await learner.close();
+    }
+  });
+
+  test("staff grades every attempt, approves review, and closes the deadline", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await login(page, INSTRUCTOR);
+    const courseId = await bio101CourseId(page);
+
+    const pdfsRes = await page.request.get(
+      `/api/v1/courses/${courseId}/pdf-assignments/`,
+    );
+    const pdfs = (await pdfsRes.json()) as {
+      id: number;
+      assignment_id: number;
+      assignment_name: string;
+    }[];
+    const pdf = pdfs.find((p) => p.assignment_name === "Problem Set 1 - PDF");
+    expect(pdf, "created PDF assignment").toBeTruthy();
+    const assignmentId = pdf!.assignment_id;
+    const b = (p: string) =>
+      `/api/v1/courses/${courseId}/assignments/${assignmentId}${p}`;
+
+    // Grade every gradable version on the single leaf (group attempt
+    // and new-registrant attempt).
+    const outlineRes = await page.request.get(`${b("/outline/")}`);
+    const outline = (await outlineRes.json()) as {
+      questions: { id: number; descendant_count: number }[];
+    };
+    const leafIds = outline.questions
+      .filter((q) => q.descendant_count === 0)
+      .map((q) => q.id);
+    expect(leafIds).toHaveLength(1);
+    const rubricRes = await page.request.get(
+      `${b(`/outline/questions/${leafIds[0]}/rubric/`)}`,
+    );
+    const rubric = (await rubricRes.json()) as {
+      entries: { id: number; kind: string; points: string | null }[];
+    };
+    const item = rubric.entries.find((e) => e.kind === "item");
+    expect(item, "rubric item").toBeTruthy();
+
+    const queueRes = await page.request.get(`${b("/grading/queue/")}`);
+    expect(queueRes.status()).toBe(200);
+    const versions = (
+      (await queueRes.json()) as {
+        versions: { version_id: number; student_name: string }[];
+      }
+    ).versions;
+    // Group subject + new registrant = 2 gradable versions.
+    expect(versions.length, "gradable versions").toBe(2);
+    for (const v of versions) {
+      const res = await apiPost(page, `${b("/grading/results/")}`, {
+        expected_revision: 0,
+        submission_version_id: v.version_id,
+        question_id: leafIds[0],
+        selected_item_ids: [item!.id],
+      });
+      expect(res.status(), `grade ${v.student_name}`).toBe(201);
+    }
+
+    // Review: totals reflect both subjects; approve the snapshot.
+    await page.goto(
+      `/courses/${courseId}/assignments/${assignmentId}/review`,
+    );
+    await expect(
+      page.getByRole("heading", { name: "Review totals" }),
+    ).toBeVisible();
+    const approveButton = page.getByRole("button", {
+      name: "Approve current review",
+    });
+    if (await approveButton.isVisible()) {
+      await approveButton.click();
+    }
+    await expect(page.getByText(/Approved at revision \d+/)).toBeVisible();
+
+    // Deadline edge: staff moves the due override into the past.
+    const past = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const patchRes = await page.request.patch(
+      `/api/v1/courses/${courseId}/pdf-assignments/${pdf!.id}/`,
+      {
+        headers: { "X-CSRFToken": await csrf(page) },
+        data: { due_at: past },
+      },
+    );
+    expect(patchRes.status(), "set past due override").toBe(200);
+  });
+
+  test("learner sees the closed deadline and cannot resubmit", async ({
+    page,
+  }) => {
+    await login(page, LEARNER);
+    // Learners have no staff course list; resolve the course through
+    // their registration's course links.
+    const regRes = await page.request.get("/api/v1/learner/registration/");
+    expect(regRes.status()).toBe(200);
+    const reg = (await regRes.json()) as {
+      course_links: { course_id: string; course_name: string }[];
+    };
+    const link = reg.course_links.find((l) =>
+      l.course_name.includes("Biology 101"),
+    );
+    expect(link, "approved Biology 101 link").toBeTruthy();
+    const courseId = link!.course_id;
+    const pdfsRes = await page.request.get(
+      `/api/v1/learner/courses/${courseId}/pdf-assignments/`,
+    );
+    const pdfs = (await pdfsRes.json()) as {
+      id: number;
+      name: string;
+    }[];
+    const ps1 = pdfs.find((p) => p.name === "Problem Set 1 - PDF");
+    expect(ps1, "created PDF assignment").toBeTruthy();
+
+    await page.goto(
+      `/learner/courses/${courseId}/pdf-assignments/${ps1!.id}`,
+    );
+    await expect(
+      page.getByRole("heading", { name: "Problem Set 1 - PDF" }),
+    ).toBeVisible();
+    await expect(page.getByText(/deadline passed/)).toBeVisible();
+
+    // The upload control is withdrawn once the deadline passes
+    // (``can_upload`` false); server-side rejection is covered by
+    // ``test_upload_window_enforced``.
+    await expect(page.locator('input[type="file"]')).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Upload PDF" }),
+    ).toHaveCount(0);
+  });
+
+  test("grading still saves after the deadline and export completes", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await login(page, INSTRUCTOR);
+    const courseId = await bio101CourseId(page);
+
+    const pdfsRes = await page.request.get(
+      `/api/v1/courses/${courseId}/pdf-assignments/`,
+    );
+    const pdfs = (await pdfsRes.json()) as {
+      id: number;
+      assignment_id: number;
+      assignment_name: string;
+    }[];
+    const pdf = pdfs.find((p) => p.assignment_name === "Problem Set 1 - PDF");
+    const assignmentId = pdf!.assignment_id;
+    const b = (p: string) =>
+      `/api/v1/courses/${courseId}/assignments/${assignmentId}${p}`;
+
+    // Post-due grading is allowed (staff grading is never window-gated):
+    // update one existing result with a comment.
+    const outlineRes = await page.request.get(`${b("/outline/")}`);
+    const outline = (await outlineRes.json()) as {
+      questions: { id: number; descendant_count: number }[];
+    };
+    const leafId = outline.questions.find(
+      (q) => q.descendant_count === 0,
+    )!.id;
+    const queueRes = await page.request.get(`${b("/grading/queue/")}`);
+    const versions = (
+      (await queueRes.json()) as {
+        versions: { version_id: number }[];
+      }
+    ).versions;
+    let patched = false;
+    for (const v of versions) {
+      const lookup = await page.request.get(
+        `${b(`/grading/versions/${v.version_id}/results/`)}?question_id=${leafId}`,
+      );
+      if (lookup.status() !== 200) continue;
+      const doc = (await lookup.json()) as { id: number; revision: number };
+      const updRes = await page.request.patch(
+        `${b(`/grading/results/${doc.id}/`)}`,
+        {
+          headers: { "X-CSRFToken": await csrf(page) },
+          data: {
+            expected_revision: doc.revision,
+            comment: "post-deadline review note",
+          },
+        },
+      );
+      expect(updRes.status(), "post-deadline grade update").toBe(200);
+      patched = true;
+      break;
+    }
+    expect(patched, "found a graded result to update").toBe(true);
+
+    // The post-deadline edit bumped grading_revision, so the earlier
+    // approval is stale — re-approve the current review before export.
+    await page.goto(
+      `/courses/${courseId}/assignments/${assignmentId}/review`,
+    );
+    await expect(
+      page.getByRole("heading", { name: "Review totals" }),
+    ).toBeVisible();
+    const reapprove = page.getByRole("button", {
+      name: "Approve current review",
+    });
+    if (await reapprove.isVisible()) {
+      await reapprove.click();
+    }
+    await expect(page.getByText(/Approved at revision \d+/)).toBeVisible();
+
+    // Export the approved totals through the UI — not blocked by the
+    // deadline; one item per group member plus the individual.
+    const exportSection = page
+      .locator("div")
+      .filter({ has: page.getByRole("heading", { name: "Grade export" }) })
+      .last();
+    const priorBatchCount = await exportSection.locator("li").count();
+    await page
+      .getByRole("button", { name: "Export approved totals" })
+      .click();
+    await expect(exportSection.locator("li")).toHaveCount(priorBatchCount + 1);
+    const newestBatch = exportSection.locator("li").first();
+    await expect(newestBatch.getByText("Succeeded")).toBeVisible({
+      timeout: 90_000,
+    });
+    await expect(newestBatch.getByText("3 accepted")).toBeVisible();
   });
 });
