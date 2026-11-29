@@ -1,0 +1,485 @@
+"""Quiz attempt/response services (P27-01, PLAN.md Phase 27).
+
+Learner-side invariants:
+
+- One ``QuizAttempt`` per ``(quiz, enrollment)``; the enrollment is the
+  roster-linked approved identity resolved by the API layer.
+- Attempts are created only while the quiz is published and the
+  effective window is open; autosave/submit are rejected once the
+  effective due time has passed (deadline freeze) or the attempt is
+  submitted.
+- Responses exist only for leaf questions of the same quiz; payloads
+  are validated per ``question_type`` against the authored options /
+  match items so a learner cannot submit ids from another question.
+- ``file_upload`` answers store bytes in the private object store
+  under ``quiz-answer-files/<attempt>/<question>/<uuid>`` and are
+  served only through the authenticated staff/owner routes.
+
+No grading happens here — responses are drafts until Phase 28 adds
+scores; nothing in these payloads may expose ``expected`` or
+``is_correct`` to learners (the API layer serializes a learner-safe
+question document).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import uuid
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from django.db import transaction
+from django.utils import timezone
+from rest_framework import exceptions
+
+from apps.quizzes import services as quiz_services
+from apps.quizzes.models import Quiz, QuizAttempt, QuizQuestion, QuizResponse
+from apps.storage import UnsafeObjectKeyError, default_store
+from config.exceptions import ConflictError
+
+MAX_TEXT_ANSWER_CHARS = 20000
+MAX_ESSAY_CHARS = 50000
+MAX_FILE_UPLOAD_BYTES = 10 * 1024 * 1024
+_FILE_UPLOAD_EXTENSIONS = {
+    "pdf",
+    "png",
+    "jpg",
+    "jpeg",
+    "gif",
+    "webp",
+    "csv",
+    "txt",
+    "md",
+    "docx",
+    "xlsx",
+    "pptx",
+}
+_FILE_MAGIC = {
+    "pdf": (b"%PDF",),
+    "png": (b"\x89PNG",),
+    "jpg": (b"\xff\xd8\xff",),
+    "jpeg": (b"\xff\xd8\xff",),
+    "gif": (b"GIF8",),
+}
+
+_FILE_TYPES = ("file_upload",)
+_TEXT_TYPES = ("short_answer", "essay")
+_NUMERIC_TYPES = ("numeric",)
+_BOOL_TYPES = ("true_false",)
+_OPTION_TYPES = ("multiple_choice", "ordering")
+_MATCH_TYPES = ("matching",)
+
+
+def attempt_for(quiz: Quiz, enrollment_id: int) -> QuizAttempt | None:
+    return QuizAttempt.objects.filter(quiz=quiz, enrollment_id=enrollment_id).first()
+
+
+def _now() -> datetime:
+    return timezone.now()
+
+
+def _ensure_quiz_takeable(quiz: Quiz, *, require_open: bool) -> None:
+    """Published + (optionally) past the effective open; callers 404 drafts."""
+    if quiz.state != Quiz.State.PUBLISHED:
+        raise ConflictError("This quiz is not open for attempts.")
+    open_at, _due = quiz.effective_window()
+    if require_open and open_at is not None and _now() < open_at:
+        raise ConflictError("This quiz has not opened yet.")
+
+
+def _ensure_writable(quiz: Quiz, attempt: QuizAttempt) -> None:
+    """Deadline freeze + submission freeze for autosave/submit."""
+    if attempt.state == QuizAttempt.State.SUBMITTED:
+        raise ConflictError("This attempt has already been submitted.")
+    _open_at, due = quiz.effective_window()
+    if due is not None and _now() > due:
+        raise ConflictError("The deadline has passed; answers are frozen.")
+
+
+def get_or_create_attempt(*, quiz: Quiz, enrollment_id: int) -> tuple[QuizAttempt, bool]:
+    """Return the learner's attempt, creating an in-progress one if needed.
+
+    Creation requires the published state and an open window; a second
+    call returns the existing row (the unique constraint is the backstop
+    for races — a loser retries as a read).
+    """
+    _ensure_quiz_takeable(quiz, require_open=True)
+    existing = attempt_for(quiz, enrollment_id)
+    if existing is not None:
+        return existing, False
+    try:
+        with transaction.atomic():
+            locked = quiz_services._lock(quiz)
+            _ensure_quiz_takeable(locked, require_open=True)
+            attempt = QuizAttempt.objects.create(quiz=locked, enrollment_id=enrollment_id)
+            locked.results_revision += 1
+            locked.save(update_fields=["results_revision", "updated_at"])
+    except Exception:
+        # Unique-constraint race: another request created it first.
+        existing = attempt_for(quiz, enrollment_id)
+        if existing is not None:
+            return existing, False
+        raise
+    return attempt, True
+
+
+def submit_attempt(*, quiz: Quiz, attempt: QuizAttempt) -> QuizAttempt:
+    """Finalize the attempt; frozen afterwards. Rejects after the deadline."""
+    _ensure_quiz_takeable(quiz, require_open=False)
+    with transaction.atomic():
+        locked_attempt = QuizAttempt.objects.select_for_update().get(pk=attempt.pk)
+        locked_quiz = quiz_services._lock(quiz)
+        _ensure_writable(locked_quiz, locked_attempt)
+        if locked_attempt.state == QuizAttempt.State.SUBMITTED:
+            return locked_attempt
+        locked_attempt.state = QuizAttempt.State.SUBMITTED
+        locked_attempt.submitted_at = _now()
+        locked_attempt.save(update_fields=["state", "submitted_at", "updated_at"])
+        locked_quiz.results_revision += 1
+        locked_quiz.save(update_fields=["results_revision", "updated_at"])
+    return locked_attempt
+
+
+def _leaf_question(quiz: Quiz, question_id: int) -> QuizQuestion:
+    question = (
+        QuizQuestion.objects.filter(quiz=quiz, pk=question_id)
+        .prefetch_related("options", "match_items")
+        .first()
+    )
+    if question is None or question.question_type is None:
+        raise exceptions.NotFound("Question not found.")
+    return question
+
+
+def _decimal_string(value: Any, field: str) -> str:
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        raise exceptions.ValidationError({field: "Must be a decimal number."})
+    try:
+        dec = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        raise exceptions.ValidationError({field: "Must be a decimal number."}) from None
+    if not dec.is_finite():
+        raise exceptions.ValidationError({field: "Must be a decimal number."})
+    return str(dec)
+
+
+def _validate_payload(question: QuizQuestion, payload: Any) -> dict[str, Any]:
+    """Validate + normalize one response payload for its question type."""
+    if not isinstance(payload, dict):
+        raise exceptions.ValidationError({"payload": "Must be an object."})
+    qtype = question.question_type
+    if qtype in _TEXT_TYPES:
+        allowed = {"text"}
+        if set(payload) - allowed:
+            raise exceptions.ValidationError({"payload": "Unknown keys."})
+        text = payload.get("text")
+        limit = MAX_ESSAY_CHARS if qtype == "essay" else MAX_TEXT_ANSWER_CHARS
+        if not isinstance(text, str) or len(text) > limit:
+            raise exceptions.ValidationError(
+                {"payload": {"text": f"Must be a string of at most {limit} characters."}}
+            )
+        return {"text": text}
+    if qtype in _NUMERIC_TYPES:
+        if set(payload) - {"value"}:
+            raise exceptions.ValidationError({"payload": "Unknown keys."})
+        if "value" not in payload or payload["value"] in (None, ""):
+            raise exceptions.ValidationError({"payload": {"value": "A decimal value is required."}})
+        return {"value": _decimal_string(payload["value"], "payload.value")}
+    if qtype in _BOOL_TYPES:
+        if set(payload) - {"answer"}:
+            raise exceptions.ValidationError({"payload": "Unknown keys."})
+        answer = payload.get("answer")
+        if not isinstance(answer, bool):
+            raise exceptions.ValidationError({"payload": {"answer": "Must be true or false."}})
+        return {"answer": answer}
+    if qtype in _OPTION_TYPES:
+        if set(payload) - {"option_ids"}:
+            raise exceptions.ValidationError({"payload": "Unknown keys."})
+        raw_ids = payload.get("option_ids")
+        valid_ids = {o.id for o in question.options.all()}
+        if (
+            not isinstance(raw_ids, list)
+            or not raw_ids
+            or any(not isinstance(i, int) or isinstance(i, bool) for i in raw_ids)
+            or any(i not in valid_ids for i in raw_ids)
+        ):
+            raise exceptions.ValidationError(
+                {"payload": {"option_ids": "Must be option ids belonging to this question."}}
+            )
+        ids = list(dict.fromkeys(raw_ids))
+        if qtype == "multiple_choice" and question.selection_mode == "single" and len(ids) != 1:
+            raise exceptions.ValidationError(
+                {"payload": {"option_ids": "Select-one questions take exactly one option."}}
+            )
+        if qtype == "ordering" and sorted(ids) != sorted(valid_ids):
+            raise exceptions.ValidationError(
+                {"payload": {"option_ids": "Ordering requires every option exactly once."}}
+            )
+        return {"option_ids": ids}
+    if qtype in _MATCH_TYPES:
+        if set(payload) - {"matches"}:
+            raise exceptions.ValidationError({"payload": "Unknown keys."})
+        matches = payload.get("matches")
+        items = {m.id: m for m in question.match_items.all()}
+        right_values = {m.right for m in items.values()}
+        if not isinstance(matches, dict) or set(matches) != {str(i) for i in items}:
+            raise exceptions.ValidationError(
+                {"payload": {"matches": "Must map every match item to a right-hand value."}}
+            )
+        clean: dict[str, str] = {}
+        for item_id, right in matches.items():
+            if not isinstance(right, str) or right not in right_values:
+                raise exceptions.ValidationError(
+                    {"payload": {"matches": "Each match must be one of the right-hand values."}}
+                )
+            clean[str(int(item_id))] = right
+        return {"matches": clean}
+    raise exceptions.ValidationError({"payload": "Unsupported question type."})
+
+
+def save_response(
+    *,
+    quiz: Quiz,
+    attempt: QuizAttempt,
+    question_id: int,
+    payload: Any,
+    expected_revision: int | None,
+) -> QuizResponse:
+    """Autosave one leaf response with per-response CAS."""
+    _ensure_quiz_takeable(quiz, require_open=False)
+    question = _leaf_question(quiz, question_id)
+    if question.question_type in _FILE_TYPES:
+        raise exceptions.ValidationError(
+            {"payload": "File-upload answers use the file upload endpoint."}
+        )
+    clean = _validate_payload(question, payload)
+    with transaction.atomic():
+        locked_attempt = QuizAttempt.objects.select_for_update().get(pk=attempt.pk)
+        locked_quiz = quiz_services._lock(quiz)
+        _ensure_writable(locked_quiz, locked_attempt)
+        response = QuizResponse.objects.filter(attempt=locked_attempt, question=question).first()
+        if response is None:
+            if expected_revision not in (None, 0):
+                raise ConflictError("The response changed since it was loaded; reload and retry.")
+            response = QuizResponse.objects.create(
+                attempt=locked_attempt, question=question, payload=clean
+            )
+        else:
+            if expected_revision is not None and expected_revision != response.revision:
+                raise ConflictError(
+                    "The response changed since it was loaded; reload and retry.",
+                    payload={"revision": response.revision},
+                )
+            response.payload = clean
+            response.revision += 1
+            response.save(update_fields=["payload", "revision", "updated_at"])
+        locked_quiz.results_revision += 1
+        locked_quiz.save(update_fields=["results_revision", "updated_at"])
+    return response
+
+
+def _file_extension(filename: str, content_type: str) -> str:
+    name = (filename or "").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    if "." in name:
+        ext = name.rsplit(".", 1)[-1].lower()
+        if ext in _FILE_UPLOAD_EXTENSIONS:
+            return ext
+    if content_type == "application/pdf":
+        return "pdf"
+    ct_map = {
+        "image/png": "png",
+        "image/jpeg": "jpg",
+        "image/gif": "gif",
+        "image/webp": "webp",
+        "text/csv": "csv",
+        "text/plain": "txt",
+    }
+    return ct_map.get(content_type, "")
+
+
+def save_response_file(
+    *,
+    quiz: Quiz,
+    attempt: QuizAttempt,
+    question_id: int,
+    data: bytes,
+    filename: str,
+    content_type: str,
+) -> QuizResponse:
+    """Store a file-upload answer in private storage and link the response."""
+    _ensure_quiz_takeable(quiz, require_open=False)
+    if len(data) > MAX_FILE_UPLOAD_BYTES:
+        raise exceptions.ValidationError(
+            {"file": f"File exceeds the {MAX_FILE_UPLOAD_BYTES}-byte limit."}
+        )
+    question = _leaf_question(quiz, question_id)
+    if question.question_type != "file_upload":
+        raise exceptions.ValidationError({"file": "This question does not accept file uploads."})
+    ext = _file_extension(filename, content_type)
+    if not ext:
+        raise exceptions.ValidationError(
+            {"file": "Unsupported file type. Allowed: PDF, images, CSV, text, Office docs."}
+        )
+    # Verify magic bytes for binary formats; text-like types pass through.
+    if ext in _FILE_MAGIC:
+        if not data.startswith(_FILE_MAGIC[ext]):
+            raise exceptions.ValidationError({"file": "File content does not match its type."})
+    elif ext == "pdf" and not data.startswith(b"%PDF"):
+        raise exceptions.ValidationError({"file": "File content does not match its type."})
+    object_key = (
+        f"quiz-answer-files/{quiz.course_id}/{quiz.id}/{attempt.id}/{question.id}/"
+        f"{uuid.uuid4().hex}.{ext}"
+    )
+    default_store.put(object_key, data)
+    with transaction.atomic():
+        locked_attempt = QuizAttempt.objects.select_for_update().get(pk=attempt.pk)
+        locked_quiz = quiz_services._lock(quiz)
+        _ensure_writable(locked_quiz, locked_attempt)
+        response, _created = QuizResponse.objects.update_or_create(
+            attempt=locked_attempt,
+            question=question,
+            defaults={
+                "payload": {},
+                "file_object_key": object_key,
+                "file_content_type": content_type or "application/octet-stream",
+                "file_filename": (filename or "")[:255],
+                "file_size": len(data),
+            },
+        )
+        response.revision += 1
+        response.save(update_fields=["revision", "updated_at"])
+        locked_quiz.results_revision += 1
+        locked_quiz.save(update_fields=["results_revision", "updated_at"])
+    return response
+
+
+def clear_response_file(*, quiz: Quiz, attempt: QuizAttempt, question_id: int) -> QuizResponse:
+    """Remove a stored file answer (keeps the response row, clears the file)."""
+    _ensure_quiz_takeable(quiz, require_open=False)
+    question = _leaf_question(quiz, question_id)
+    with transaction.atomic():
+        locked_attempt = QuizAttempt.objects.select_for_update().get(pk=attempt.pk)
+        locked_quiz = quiz_services._lock(quiz)
+        _ensure_writable(locked_quiz, locked_attempt)
+        response = QuizResponse.objects.filter(attempt=locked_attempt, question=question).first()
+        if response is None or response.file_object_key is None:
+            raise exceptions.NotFound("No file answer for this question.")
+        key = response.file_object_key
+        response.payload = {}
+        response.file_object_key = None
+        response.file_content_type = None
+        response.file_filename = None
+        response.file_size = None
+        response.revision += 1
+        response.save()
+        with contextlib.suppress(FileNotFoundError, UnsafeObjectKeyError):
+            default_store.delete(key)
+        locked_quiz.results_revision += 1
+        locked_quiz.save(update_fields=["results_revision", "updated_at"])
+    return response
+
+
+def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[str, Any]:
+    """Learner-safe attempt view: no expected answers or correctness."""
+    if attempt is None:
+        return {"attempt": None}
+    open_at, due_at = quiz.effective_window()
+    now = _now()
+    writable = attempt.state == QuizAttempt.State.IN_PROGRESS and (due_at is None or now <= due_at)
+    responses = {
+        r.question_id: {
+            "question_id": r.question_id,
+            "revision": r.revision,
+            "payload": r.payload,
+            "has_file": r.file_object_key is not None,
+            "file_filename": r.file_filename,
+        }
+        for r in attempt.responses.select_related("question")
+    }
+    return {
+        "attempt": {
+            "id": attempt.id,
+            "state": attempt.state,
+            "submitted_at": attempt.submitted_at,
+            "created_at": attempt.created_at,
+            "writable": writable,
+            "opens_at": open_at,
+            "due_at": due_at,
+            "responses": responses,
+        }
+    }
+
+
+def learner_questions_document(quiz: Quiz) -> list[dict[str, Any]]:
+    """Question tree for learners: strips expected answers and keys.
+
+    Multiple-choice/ordering options lose ``is_correct``; matching items
+    are split into unpaired left/right lists so the correct pairing is
+    not derivable from the payload.
+    """
+    doc = quiz_services.questions_document(quiz)
+    out: list[dict[str, Any]] = []
+    for node in doc:
+        node = dict(node)
+        node["expected"] = None
+        node["points"] = None  # points are grading data; hidden pre-release
+        if node["question_type"] == "matching":
+            items = node.pop("match_items")
+            node["match_lefts"] = [{"id": m["id"], "text": m["left"]} for m in items]
+            node["match_rights"] = sorted({m["right"] for m in items})
+        else:
+            node.pop("match_items", None)
+            node["options"] = [
+                {"id": o["id"], "position": o["position"], "text": o["text"]}
+                for o in node["options"]
+            ]
+        out.append(node)
+    return out
+
+
+def staff_attempt_document(attempt: QuizAttempt) -> dict[str, Any]:
+    """Staff view of one attempt — payloads and files, never scores."""
+    enrollment = attempt.enrollment
+    student = getattr(enrollment, "student", None)
+    return {
+        "id": attempt.id,
+        "state": attempt.state,
+        "submitted_at": attempt.submitted_at,
+        "created_at": attempt.created_at,
+        "enrollment_id": enrollment.id,
+        "student_name": student.name if student else "",
+        "anon_id": enrollment.anon_id or "",
+        "responses": [
+            {
+                "question_id": r.question_id,
+                "revision": r.revision,
+                "payload": r.payload,
+                "file": (
+                    {
+                        "filename": r.file_filename,
+                        "content_type": r.file_content_type,
+                        "size": r.file_size,
+                        "url": f"/api/v1/courses/{attempt.quiz.course_id}/quizzes/"
+                        f"{attempt.quiz_id}/attempts/{attempt.id}/responses/"
+                        f"{r.question_id}/file/",
+                    }
+                    if r.file_object_key
+                    else None
+                ),
+            }
+            for r in attempt.responses.select_related("question").order_by("question__position")
+        ],
+    }
+
+
+def answer_file_for(attempt: QuizAttempt, question_id: int) -> tuple[QuizResponse, bytes]:
+    """Load stored answer bytes for an authorized caller (staff or owner)."""
+    response = QuizResponse.objects.filter(attempt=attempt, question_id=question_id).first()
+    if response is None or response.file_object_key is None:
+        raise exceptions.NotFound("No file answer for this question.")
+    try:
+        data = default_store.open(response.file_object_key).read()
+    except (FileNotFoundError, UnsafeObjectKeyError) as exc:
+        raise exceptions.NotFound("Stored file is missing.") from exc
+    return response, data

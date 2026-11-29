@@ -27,7 +27,13 @@ from apps.assignments.services import MAX_POINTS as _MAX_POINTS
 from apps.assignments.services import POINT_QUANTUM as _POINT_QUANTUM
 from apps.courses.models import Course
 from apps.lms.models import Assignment
-from apps.quizzes.models import Quiz, QuizQuestion, QuizQuestionMatchItem, QuizQuestionOption
+from apps.quizzes.models import (
+    Quiz,
+    QuizAttempt,
+    QuizQuestion,
+    QuizQuestionMatchItem,
+    QuizQuestionOption,
+)
 from config.exceptions import ConflictError
 
 # Markdown description bound (same as the code-project/PDF descriptions).
@@ -1087,12 +1093,19 @@ def publish_quiz(*, quiz: Quiz, expected_revision: int | None = None) -> Quiz:
 
 
 def unpublish_quiz(*, quiz: Quiz, expected_revision: int | None = None) -> Quiz:
-    """Return a published quiz to draft so its tree can be edited."""
+    """Return a published quiz to draft so its tree can be edited.
+
+    Blocked once learner attempts exist — published questions are part
+    of the attempt contract, so config edits after takeoff are not
+    allowed (Phase 27).
+    """
     with transaction.atomic():
         locked = _lock(quiz)
         _check_revision(locked, expected_revision)
         if locked.state != Quiz.State.PUBLISHED:
             raise ConflictError("Only a published quiz can be unpublished.")
+        if QuizAttempt.objects.filter(quiz=locked).exists():
+            raise ConflictError("This quiz has learner attempts and can no longer be unpublished.")
         locked.state = Quiz.State.DRAFT
         _bump(locked, ["state"])
     return locked
