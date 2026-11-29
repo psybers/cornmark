@@ -3305,6 +3305,7 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — `uv run pytest apps/quizzes tests/test_api_authorization_audit.py` → 89 passed; `ruff check`/`ruff format`/strict `mypy`/`manage.py check` clean; contract artifacts regenerated.
 - **Review fixes** — referenced-image check widened from same-quiz `QuizQuestion.body` to any question body or `Quiz.description` (unscoped, since the serving URL is absolute) and moved inside a `select_for_update` quiz-row lock to close the check-then-delete race with concurrent question edits.
 - **Not done / next** — P26-03 (#351) question-tree editor UI (Markdown body + image insertion); P26-GATE (#352).
+
 ### P24-GATE — Phase 24 acceptance verification (branch `docs/p24-gate`, issue #320)
 
 - **Scope verified** — Phase 24 (PDF-assignment verification/operational gate) per PLAN.md: end-to-end workflows through the real stack, authorization/adversarial pass, private-PDF access, real-PostgreSQL concurrency, RabbitMQ/Celery job-kind check, and docs/ADR status.
@@ -3331,3 +3332,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `ExamTemplatePage.test.tsx` collapse spec now asserts the settings panel is hidden until expand (editor visible throughout); e2e spec reverted to its prior flow.
 - **Verification** — `pnpm typecheck`/`pnpm lint` clean; `vitest run ExamTemplatePage.test.tsx` → 6 passed.
 - **Deploy** — `docker compose up -d --build` after merge to `main`.
+
+### Clearer add-version page-order mapping (branch `feature/version-order-ui`)
+
+- **Change** — `NewVersionDialog` reorder rows now read `{source label} [source page ▾] → {new label} {position}` instead of `{position}←[index]`, with a one-line hint ("For each page of B, pick the page of A it copies"). The version label field is pre-filled with the next auto label (frontend mirror of `_next_version_label`) and treated as required. The "permutation" mode's comma-separated input is now 1-based source page numbers (converted to the API's 0-based `page_order`, range-checked) instead of 0-based indices.
+- **Tests** — `ExamTemplatePage.test.tsx` gains a `NewVersionDialog page order` block (3 specs): label pre-fill + row format + hint, required-label guard, 1-based permutation hint.
+- **Verification** — `pnpm vitest run src/pages/ExamTemplatePage.test.tsx` → 8 passed; `pnpm typecheck`/ESLint clean on touched files.
+- **Not done / next** — land per worktree workflow; frontend-only change (no contract/backend impact).

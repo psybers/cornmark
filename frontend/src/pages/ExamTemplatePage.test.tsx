@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   createMemoryRouter,
@@ -205,5 +205,61 @@ describe("ExamTemplatePage zoom", () => {
       new WheelEvent("wheel", { deltaX: 10, deltaY: 20, bubbles: true }),
     );
     expect(screen.getByText("100%")).toBeInTheDocument();
+  });
+});
+
+describe("NewVersionDialog page order", () => {
+  async function openDialog() {
+    stubApi();
+    const user = userEvent.setup();
+    await renderTemplatePage();
+    await user.click(screen.getByRole("button", { name: "Add version" }));
+    return {
+      user,
+      dialog: await screen.findByRole("dialog", { name: "Add exam version" }),
+    };
+  }
+
+  it("pre-fills the next label and shows source→new page mapping", async () => {
+    const { dialog } = await openDialog();
+
+    // Version A exists, so the suggested label is B and it is pre-filled.
+    expect(within(dialog).getByLabelText("Label")).toHaveValue("B");
+    // Two source pages → two mapping rows reading "A [src] → B n".
+    expect(
+      within(dialog).getByLabelText("B page 1 source page"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByLabelText("B page 2 source page"),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("→ B 1")).toBeInTheDocument();
+    expect(within(dialog).getByText("→ B 2")).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      /For each page of B, pick the page of A/,
+    );
+  });
+
+  it("requires a label before creating a version", async () => {
+    const { user, dialog } = await openDialog();
+
+    await user.clear(within(dialog).getByLabelText("Label"));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Create version" }),
+    );
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Enter a version label.",
+    );
+  });
+
+  it("describes the permutation input as 1-based source page numbers", async () => {
+    const { user, dialog } = await openDialog();
+
+    await user.selectOptions(
+      within(dialog).getByLabelText(/How does this version differ/),
+      "permutation",
+    );
+    expect(dialog).toHaveTextContent(
+      /comma-separated source page numbers, 1-based/,
+    );
   });
 });
