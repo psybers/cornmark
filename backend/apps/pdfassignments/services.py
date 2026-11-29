@@ -1,0 +1,227 @@
+"""PDF-assignment services (P20-01, PLAN.md M7 / ADR 0073).
+
+Owns the ``PdfAssignment`` lifecycle: creation validates the linked
+LMS assignment is free of any other CornMark grading feature (exam
+template/outline/submissions, code project, or another PDF
+assignment), marks the assignment's ``ingestion_mode`` as
+``student_uploads``, and resolves the effective open/due window
+(override else Canvas cached ``unlock_at``/``due_at``).
+
+Every mutation serializes on the ``PdfAssignment`` row lock and bumps
+``revision``; callers may pass ``expected_revision`` for
+compare-and-swap conflict detection — the same pattern as
+``apps.projects.services``. Authorization (course membership;
+instructors *and* TAs for this domain per the M5 broadening) is
+enforced at the API layer.
+"""
+
+from datetime import datetime
+from typing import Any
+
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+from rest_framework import exceptions
+
+from apps.courses.models import Course
+from apps.lms.models import Assignment
+from apps.pdfassignments.models import PdfAssignment
+from config.exceptions import ConflictError
+
+# Markdown description bound (same as the code-project description).
+MAX_DESCRIPTION_CHARS = 20000
+
+
+def _lock(pdf: PdfAssignment) -> PdfAssignment:
+    return PdfAssignment.objects.select_for_update().get(pk=pdf.pk)
+
+
+def _check_revision(pdf: PdfAssignment, expected_revision: int | None) -> None:
+    if expected_revision is not None and expected_revision != pdf.revision:
+        raise ConflictError(
+            "The assignment changed since it was loaded; reload and retry.",
+            payload={"revision": pdf.revision},
+        )
+
+
+def _bump(pdf: PdfAssignment, fields: list[str] | None = None) -> None:
+    pdf.revision += 1
+    pdf.save(update_fields=[*(fields or []), "revision", "updated_at"])
+
+
+def _validate_schedule(open_at: Any, due_at: Any) -> None:
+    if open_at is not None and due_at is not None and due_at <= open_at:
+        raise exceptions.ValidationError({"due_at": "Due date must be after the open date."})
+
+
+def _validate_description(value: Any) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise exceptions.ValidationError({"description": "Must be text."})
+    if len(value) > MAX_DESCRIPTION_CHARS:
+        raise exceptions.ValidationError(
+            {"description": f"Must be at most {MAX_DESCRIPTION_CHARS} characters."}
+        )
+    return value
+
+
+def _validate_group_settings(
+    group_submissions: bool, group_max_size: int | None
+) -> tuple[bool, int | None]:
+    """Group submissions require an explicit max size of at least 2."""
+    if group_submissions:
+        if group_max_size is None:
+            raise exceptions.ValidationError(
+                {"group_max_size": "Required when group submissions are enabled."}
+            )
+        if group_max_size < 2:
+            raise exceptions.ValidationError(
+                {"group_max_size": "Must be at least 2 for group submissions."}
+            )
+    return group_submissions, group_max_size
+
+
+def _assignment_in_use(assignment: Assignment) -> bool:
+    """Whether the LMS assignment already carries another CornMark feature.
+
+    Mirrors the staff ``exam_mapped``/project signals: an exam template,
+    any outline question, any submission, a code project, or the
+    ``uploaded_scans`` ingestion mode all mean the assignment is taken.
+    """
+    from apps.exams.models import ExamTemplate
+    from apps.projects.models import CodeProject
+
+    return (
+        assignment.ingestion_mode == "uploaded_scans"
+        or ExamTemplate.objects.filter(assignment=assignment).exists()
+        or assignment.outline_questions.exists()
+        or assignment.submissions.exists()
+        or CodeProject.objects.filter(assignment=assignment).exists()
+    )
+
+
+def create_pdf_assignment(
+    *,
+    course: Course,
+    assignment: Assignment,
+    open_at: Any = None,
+    due_at: Any = None,
+    group_submissions: bool = False,
+    group_max_size: int | None = None,
+    description: Any = None,
+) -> PdfAssignment:
+    """Create a PDF-assignment profile linked to an existing course assignment."""
+    _validate_schedule(open_at, due_at)
+    description = _validate_description(description)
+    group_submissions, group_max_size = _validate_group_settings(group_submissions, group_max_size)
+    if assignment.course_id != course.id:
+        raise exceptions.ValidationError({"assignment_id": "Assignment not found in this course."})
+    if _assignment_in_use(assignment):
+        raise ConflictError("This assignment is already used by another CornMark feature.")
+    try:
+        with transaction.atomic():
+            pdf = PdfAssignment.objects.create(
+                course=course,
+                assignment=assignment,
+                open_at=open_at,
+                due_at=due_at,
+                group_submissions=group_submissions,
+                group_max_size=group_max_size,
+                description=description,
+            )
+            # The ingestion mode marks the assignment as student-upload
+            # work; it is reverted if the profile is deleted before any
+            # submission exists.
+            Assignment.objects.filter(pk=assignment.pk).update(ingestion_mode="student_uploads")
+            assignment.ingestion_mode = "student_uploads"
+            return pdf
+    except IntegrityError as exc:
+        # The exists() race: the assignment OneToOne is the authoritative guard.
+        raise ConflictError("This assignment already has a PDF assignment.") from exc
+
+
+def update_pdf_assignment(
+    *,
+    pdf: PdfAssignment,
+    expected_revision: int | None = None,
+    open_at: Any = None,
+    open_at_set: bool = False,
+    due_at: Any = None,
+    due_at_set: bool = False,
+    group_submissions: bool | None = None,
+    group_submissions_set: bool = False,
+    group_max_size: int | None = None,
+    group_max_size_set: bool = False,
+    description: Any = None,
+    description_set: bool = False,
+) -> PdfAssignment:
+    """Apply a partial profile edit under the row lock."""
+    with transaction.atomic():
+        locked = _lock(pdf)
+        _check_revision(locked, expected_revision)
+        if open_at_set or due_at_set:
+            _validate_schedule(
+                open_at if open_at_set else locked.open_at,
+                due_at if due_at_set else locked.due_at,
+            )
+        eff_group_submissions = (
+            bool(group_submissions) if group_submissions_set else locked.group_submissions
+        )
+        eff_group_max_size = group_max_size if group_max_size_set else locked.group_max_size
+        _validate_group_settings(eff_group_submissions, eff_group_max_size)
+        fields: list[str] = []
+        if open_at_set:
+            locked.open_at = open_at
+            fields.append("open_at")
+        if due_at_set:
+            locked.due_at = due_at
+            fields.append("due_at")
+        if group_submissions_set:
+            locked.group_submissions = bool(eff_group_submissions)
+            fields.append("group_submissions")
+        if group_max_size_set:
+            locked.group_max_size = eff_group_max_size
+            fields.append("group_max_size")
+        if description_set:
+            locked.description = _validate_description(description)
+            fields.append("description")
+        _bump(locked, fields)
+        return locked
+
+
+def delete_pdf_assignment(*, pdf: PdfAssignment, expected_revision: int | None = None) -> None:
+    """Delete a profile that has no submissions.
+
+    Refuses once any ``Submission`` exists — those pin grading history.
+    The outline/rubric draft is left in place (it belongs to the LMS
+    assignment, not the profile) and the ingestion mode reverts to
+    ``canvas_submissions`` so the assignment no longer advertises
+    student uploads.
+    """
+    with transaction.atomic():
+        locked = _lock(pdf)
+        _check_revision(locked, expected_revision)
+        if locked.assignment.submissions.exists():
+            raise ConflictError("PDF assignments with submissions cannot be deleted.")
+        assignment_id = locked.assignment_id
+        locked.delete()
+        Assignment.objects.filter(pk=assignment_id).update(ingestion_mode="canvas_submissions")
+
+
+def pdf_for(course: Course, pdf_id: int) -> PdfAssignment:
+    """Course-scoped fetch used by later-phase services."""
+    return PdfAssignment.objects.select_related("assignment", "course").get(
+        pk=pdf_id, course=course
+    )
+
+
+def submission_window_open(pdf: PdfAssignment, *, now: datetime | None = None) -> bool:
+    """Whether the effective window currently accepts uploads.
+
+    ``now`` is injectable for tests; defaults to the current time.
+    """
+    open_at, due_at = pdf.effective_window()
+    moment = now if now is not None else timezone.now()
+    if open_at is not None and moment < open_at:
+        return False
+    return not (due_at is not None and moment >= due_at)
