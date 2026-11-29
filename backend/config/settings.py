@@ -445,12 +445,16 @@ CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS = _env_int(
 
 # Student self-registration (M5, ADR 0038): when set, only email
 # addresses whose domain — the part after the last "@" — exactly matches
-# this value (case-insensitive) may submit a registration or join via an
-# invite. Empty disables the restriction. Applies only when a
-# registration is (re)submitted — already-approved learner accounts may
-# still join additional courses via invites, and staff accounts are
-# created by the superadmin regardless of domain.
-REGISTRATION_ALLOWED_EMAIL_DOMAIN = _env_str("CORNMARK_REGISTRATION_ALLOWED_EMAIL_DOMAIN", "")
+# one of these comma-separated values (case-insensitive) may submit a
+# registration or join via an invite. Empty disables the restriction.
+# Applies only when a registration is (re)submitted — already-approved
+# learner accounts may still join additional courses via invites, and
+# staff accounts are created by the superadmin regardless of domain.
+REGISTRATION_ALLOWED_EMAIL_DOMAINS = [
+    domain.strip().lower()
+    for domain in os.environ.get("CORNMARK_REGISTRATION_ALLOWED_EMAIL_DOMAINS", "").split(",")
+    if domain.strip()
+]
 
 # Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
 # and marks the deployment as offline-only. Off by default; must never be
