@@ -484,7 +484,7 @@ function BatchDetail({
         ink={ink}
         onChanged={onChanged}
       />
-      <div className="mt-2 grid gap-3 sm:grid-cols-2">
+      <div className="mt-2 grid items-start gap-3 sm:grid-cols-2">
         {detail.packets.map((p) => (
           <PacketCard
             key={p.id}
