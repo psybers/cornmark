@@ -68,7 +68,7 @@ class QuizSerializer(serializers.Serializer[dict[str, Any]]):
     effective_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
     effective_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     description = serializers.CharField(read_only=True)
-    state = serializers.CharField(read_only=True)
+    state = serializers.ChoiceField(choices=Quiz.State.choices, read_only=True)
     revision = serializers.IntegerField(read_only=True)
     can_delete = serializers.BooleanField(read_only=True)
 
@@ -82,7 +82,7 @@ class QuizListItemSerializer(serializers.Serializer[dict[str, Any]]):
     due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     effective_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
     effective_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
-    state = serializers.CharField(read_only=True)
+    state = serializers.ChoiceField(choices=Quiz.State.choices, read_only=True)
     revision = serializers.IntegerField(read_only=True)
 
 
