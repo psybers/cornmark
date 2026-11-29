@@ -195,6 +195,7 @@ function stubFetch(
   syncPrompts: unknown[] = [],
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
+  const remainingPrompts = [...syncPrompts];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const parsed = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : undefined;
@@ -235,13 +236,18 @@ function stubFetch(
       return Promise.resolve(jsonResponse(ASSIGNMENTS));
     }
     if (url === "/api/v1/courses/1/code-project-sync-prompts/" && method === "GET") {
-      return Promise.resolve(jsonResponse(syncPrompts));
+      return Promise.resolve(jsonResponse([...remainingPrompts]));
     }
+    const resolvePrompt = (promptId: number, response: unknown) => {
+      const idx = remainingPrompts.findIndex((p) => (p as { id: number }).id === promptId);
+      if (idx >= 0) remainingPrompts.splice(idx, 1);
+      return Promise.resolve(jsonResponse(response));
+    };
     if (url === "/api/v1/courses/1/code-project-sync-prompts/31/resolve/" && method === "POST") {
-      return Promise.resolve(jsonResponse(SYNC_PROMPTS[0]));
+      return resolvePrompt(31, SYNC_PROMPTS[0]);
     }
     if (url === "/api/v1/courses/1/code-project-sync-prompts/32/resolve/" && method === "POST") {
-      return Promise.resolve(jsonResponse(SYNC_PROMPTS[1]));
+      return resolvePrompt(32, SYNC_PROMPTS[1]);
     }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
   });

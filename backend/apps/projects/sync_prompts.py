@@ -49,7 +49,8 @@ def _encode(field: str, value: Any) -> Any:
     if value is None:
         return None
     if field in _DATE_FIELDS:
-        assert isinstance(value, datetime)
+        if not isinstance(value, datetime):
+            raise ValueError(f"Expected datetime for {field}, got {type(value).__name__}.")
         return value.isoformat()
     if isinstance(value, Decimal):
         # DecimalField stores two places; normalize so provider and stored
@@ -61,7 +62,8 @@ def _encode(field: str, value: Any) -> Any:
 def _decode_datetime(raw: Any) -> datetime | None:
     if raw is None:
         return None
-    assert isinstance(raw, str)
+    if not isinstance(raw, str):
+        raise ValueError(f"Expected ISO datetime string, got {type(raw).__name__}.")
     return datetime.fromisoformat(raw)
 
 
@@ -118,10 +120,12 @@ def record_assignment_changes(
             continue
         # Re-open only when the provider value moved again since the last
         # surfaced/decided snapshot; an unchanged value keeps the recorded
-        # decision (dismissed/accepted stay closed).
+        # decision (dismissed/accepted stay closed). The provider_value
+        # predicate guards against a concurrent resolve flipping the row
+        # between our read and this write.
         if prompt.provider_value == new_value:
             continue
-        ProjectSyncPrompt.objects.filter(pk=prompt.pk).update(
+        ProjectSyncPrompt.objects.filter(pk=prompt.pk, provider_value=prompt.provider_value).update(
             previous_provider_value=prompt.provider_value,
             provider_value=new_value,
             status=ProjectSyncPrompt.Status.PENDING,
