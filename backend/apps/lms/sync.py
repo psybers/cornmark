@@ -63,6 +63,7 @@ from apps.lms.models import (
 )
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.lms.registry import adapter_for_connection
+from apps.projects.sync_prompts import record_assignment_changes
 from apps.storage import default_store
 
 KIND_COURSE = "lms.course_metadata"
@@ -142,7 +143,23 @@ def sync_course_metadata(item: JobItem, job: Job) -> None:
         for provider_assignment in result.items:
             try:
                 ensure_point_precision(provider_assignment.points_possible)
-                Assignment.objects.update_or_create(
+                # Capture pre-update values so code-project sync prompts can
+                # tell which provider fields actually changed (ADR 0075).
+                existing = Assignment.objects.filter(
+                    course=course,
+                    external_assignment_id=provider_assignment.provider_assignment_id,
+                ).first()
+                changed: dict[str, Any] = {}
+                if existing is not None:
+                    for attr, provider_value in (
+                        ("points_possible", provider_assignment.points_possible),
+                        ("unlock_at", provider_assignment.unlock_at),
+                        ("due_at", provider_assignment.due_at),
+                    ):
+                        previous = getattr(existing, attr)
+                        if previous != provider_value:
+                            changed[attr] = previous
+                assignment, _created = Assignment.objects.update_or_create(
                     course=course,
                     external_assignment_id=provider_assignment.provider_assignment_id,
                     defaults={
@@ -153,6 +170,12 @@ def sync_course_metadata(item: JobItem, job: Job) -> None:
                         "due_at": provider_assignment.due_at,
                     },
                 )
+                if changed:
+                    record_assignment_changes(
+                        assignment=assignment,
+                        provider_assignment=provider_assignment,
+                        changed_fields=changed,
+                    )
             except Exception as exc:  # per-record failure is data, not crash
                 errors.append(sanitize_error(exc))
         if result.next_page is None:

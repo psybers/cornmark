@@ -7,13 +7,16 @@ import {
   getCourse,
   listAllAssignments,
   listCodeLanguages,
+  listCodeProjectSyncPrompts,
   listCodeProjects,
   type Assignment,
   type CodeLanguage,
   type CodeProjectListItem,
+  type SyncPrompt,
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
 import { DuplicateProjectDialog } from "../components/DuplicateProjectDialog";
+import { SyncPromptsPanel } from "../components/SyncPromptsPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { getLanguageUi } from "../lib/languages";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
@@ -72,6 +75,7 @@ export function CodeProjectsPage() {
   const navigate = useNavigate();
   const [projects, setProjects] = useState<CodeProjectListItem[] | null>(null);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [syncPrompts, setSyncPrompts] = useState<SyncPrompt[]>([]);
   const [courseName, setCourseName] = useState("");
   const [role, setRole] = useState<string | null>(null);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
@@ -83,15 +87,17 @@ export function CodeProjectsPage() {
   const load = useCallback(async () => {
     if (!courseId) return;
     try {
-      const [course, p, a, langs] = await Promise.all([
+      const [course, p, a, langs, prompts] = await Promise.all([
         getCourse(courseId),
         listCodeProjects(courseId),
         listAllAssignments(courseId),
         listCodeLanguages(courseId),
+        listCodeProjectSyncPrompts(courseId),
       ]);
       setProjects(p);
       setAssignments(a);
       setLanguages(langs);
+      setSyncPrompts(prompts);
       setCourseName(course.name);
       setRole(course.role);
       setLmsTimeZone(course.lms_time_zone ?? null);
@@ -142,6 +148,17 @@ export function CodeProjectsPage() {
           </div>
         ) : null}
       </div>
+
+      {isStaff && syncPrompts.length > 0 && courseId ? (
+        <SyncPromptsPanel
+          courseId={courseId}
+          timeZone={lmsTimeZone}
+          prompts={syncPrompts}
+          onResolved={(promptId) =>
+            setSyncPrompts((prev) => prev.filter((p) => p.id !== promptId))
+          }
+        />
+      ) : null}
 
       {error ? (
         <p role="alert" className="text-sm text-red-700">

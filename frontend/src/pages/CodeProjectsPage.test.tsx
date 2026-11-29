@@ -164,7 +164,36 @@ const OTHER_COURSE_ASSIGNMENTS = {
   next: null,
 };
 
-function stubFetch(onPost?: (body: unknown) => Response, languages = DEFAULT_LANGUAGES) {
+const SYNC_PROMPTS = [
+  {
+    id: 31,
+    project_id: 2,
+    assignment_id: 5,
+    assignment_name: "Project 1",
+    field: "due_at",
+    provider_value: "2026-03-08T12:00:00+00:00",
+    previous_provider_value: "2026-03-01T12:00:00+00:00",
+    project_value: null,
+    created_at: "2026-03-01T00:00:00Z",
+  },
+  {
+    id: 32,
+    project_id: 2,
+    assignment_id: 5,
+    assignment_name: "Project 1",
+    field: "points_possible",
+    provider_value: "20.00",
+    previous_provider_value: "10.00",
+    project_value: null,
+    created_at: "2026-03-01T00:00:00Z",
+  },
+];
+
+function stubFetch(
+  onPost?: (body: unknown) => Response,
+  languages = DEFAULT_LANGUAGES,
+  syncPrompts: unknown[] = [],
+) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
@@ -204,6 +233,15 @@ function stubFetch(onPost?: (body: unknown) => Response, languages = DEFAULT_LAN
     }
     if (url === "/api/v1/courses/1/assignments/" && method === "GET") {
       return Promise.resolve(jsonResponse(ASSIGNMENTS));
+    }
+    if (url === "/api/v1/courses/1/code-project-sync-prompts/" && method === "GET") {
+      return Promise.resolve(jsonResponse(syncPrompts));
+    }
+    if (url === "/api/v1/courses/1/code-project-sync-prompts/31/resolve/" && method === "POST") {
+      return Promise.resolve(jsonResponse(SYNC_PROMPTS[0]));
+    }
+    if (url === "/api/v1/courses/1/code-project-sync-prompts/32/resolve/" && method === "POST") {
+      return Promise.resolve(jsonResponse(SYNC_PROMPTS[1]));
     }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
   });
@@ -498,5 +536,50 @@ describe("CodeProjectsPage", () => {
     const post = requests.find((r) => r.url.endsWith("/duplicate/"));
     expect(post?.body).toEqual({ source_project_id: 2, assignment_id: 21 });
     expect(await screen.findByText("Project detail")).toBeInTheDocument();
+  });
+
+  it("shows Canvas change prompts and resolves each per change", async () => {
+    const requests = stubFetch(undefined, DEFAULT_LANGUAGES, SYNC_PROMPTS);
+    renderPage();
+    expect(await screen.findByText("Canvas changes to review")).toBeInTheDocument();
+    // Date prompt offers accept/keep; points prompt warns + links.
+    expect(screen.getByText(/Due date changed in Canvas/)).toBeInTheDocument();
+    expect(screen.getByText(/Points changed in Canvas/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open project" })).toHaveAttribute(
+      "href",
+      "/courses/1/code-projects/2",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Use Canvas due date" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/code-project-sync-prompts/31/resolve/" &&
+            r.method === "POST" &&
+            (r.body as { action?: string })?.action === "accept",
+        ),
+      ).toBe(true),
+    );
+    // Resolved prompt leaves the panel; the points warning remains.
+    await waitFor(() =>
+      expect(screen.queryByText(/Due date changed in Canvas/)).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText(/Points changed in Canvas/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/code-project-sync-prompts/32/resolve/" &&
+            r.method === "POST" &&
+            (r.body as { action?: string })?.action === "dismiss",
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Canvas changes to review")).not.toBeInTheDocument(),
+    );
   });
 });
