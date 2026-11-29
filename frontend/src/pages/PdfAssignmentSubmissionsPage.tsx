@@ -1,0 +1,156 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
+
+import {
+  ApiError,
+  getCourse,
+  getPdfAssignment,
+  listPdfAssignmentSubmissions,
+  type PdfAssignment,
+  type StaffSubmissionListItem,
+} from "../api/client";
+import { CourseTabs } from "../components/CourseTabs";
+import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { usePageTitle } from "../lib/usePageTitle";
+
+function errorDetail(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) {
+    const fieldErrors = e.fieldErrors
+      ? Object.entries(e.fieldErrors)
+          .map(([field, msgs]) => `${field}: ${msgs.join(" ")}`)
+          .join("; ")
+      : "";
+    return fieldErrors ? `${e.message} (${fieldErrors})` : e.message;
+  }
+  return e instanceof Error ? e.message : fallback;
+}
+
+function subjectKind(subject: { [key: string]: unknown }): string {
+  return subject.kind === "group" ? "Group" : "Individual";
+}
+
+export function PdfAssignmentSubmissionsPage() {
+  usePageTitle("Submissions");
+  const { courseId: courseIdParam, pdfId } = useParams<{
+    courseId: string;
+    pdfId: string;
+  }>();
+  const courseId = courseIdParam ?? "";
+  const pid = Number(pdfId ?? "");
+
+  const [pdf, setPdf] = useState<PdfAssignment | null>(null);
+  const [submissions, setSubmissions] = useState<StaffSubmissionListItem[] | null>(null);
+  const [courseName, setCourseName] = useState("");
+  const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!courseId || Number.isNaN(pid)) return;
+    try {
+      const [p, s, c] = await Promise.all([
+        getPdfAssignment(courseId, pid),
+        listPdfAssignmentSubmissions(courseId, pid),
+        getCourse(courseId),
+      ]);
+      setPdf(p);
+      setSubmissions(s);
+      setCourseName(c.name);
+      setLmsTimeZone(c.lms_time_zone ?? null);
+      setError(null);
+    } catch (e) {
+      setError(errorDetail(e, "Failed to load submissions."));
+    }
+  }, [courseId, pid]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  if (error && (!pdf || !submissions)) {
+    return <ErrorState detail={error} onRetry={() => void load()} />;
+  }
+  if (!pdf || !submissions) {
+    return <LoadingState label="Loading submissions…" />;
+  }
+
+  return (
+    <div className="space-y-6">
+      <CourseTabs courseName={courseName} active="assignments" />
+      <div>
+        <Link
+          to={`/courses/${courseId}/pdf-assignments/${pdf.id}`}
+          className="text-sm text-sky-700 hover:underline"
+        >
+          ← {pdf.assignment_name}
+        </Link>
+        <h1 className="mt-1 text-2xl font-semibold text-slate-900">
+          Submissions — {pdf.assignment_name}
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Every submission subject: individual learners and shared groups. The
+          newest attempt is the one that gets graded.
+        </p>
+      </div>
+
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+
+      {submissions.length === 0 ? (
+        <EmptyState
+          title="No submissions yet"
+          description="Submissions appear here once learners upload a PDF."
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50">
+              <tr>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Student / group
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Subject
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  State
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Attempts
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Last attempt
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {submissions.map((s) => (
+                <tr key={s.id} className="border-b border-slate-100 last:border-0">
+                  <td className="px-4 py-3">
+                    <Link
+                      to={`/courses/${courseId}/pdf-assignments/${pdf.id}/submissions/${s.id}`}
+                      className="text-sky-700 hover:underline"
+                    >
+                      {s.display_name}
+                    </Link>
+                  </td>
+                  <td className="px-4 py-3 text-slate-600">{subjectKind(s.subject)}</td>
+                  <td className="px-4 py-3 text-slate-600">{s.state}</td>
+                  <td className="px-4 py-3">{s.attempt_count}</td>
+                  <td className="px-4 py-3 text-slate-600">
+                    {s.last_attempt_at
+                      ? formatDateTimeInTimeZone(s.last_attempt_at, lmsTimeZone)
+                      : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

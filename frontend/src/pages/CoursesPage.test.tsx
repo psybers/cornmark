@@ -322,6 +322,7 @@ describe("CourseExamsPage", () => {
     expect(within(courseNav).getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Overview",
       "Exams",
+      "Assignments",
       "Code projects",
       "Extensions",
       "Roster",

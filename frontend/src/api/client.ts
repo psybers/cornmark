@@ -3097,3 +3097,118 @@ export function startProjectReexport(
     { method: "POST", body: JSON.stringify({}) },
   );
 }
+
+// --- PDF assignments (M7, ADR 0073) -------------------------------------------
+
+export type PdfAssignment = components["schemas"]["PdfAssignment"];
+export type PdfAssignmentListItem = components["schemas"]["PdfAssignmentListItem"];
+export type PdfAssignmentCreateBody = components["schemas"]["PdfAssignmentCreate"];
+export type PdfAssignmentUpdateBody = components["schemas"]["PatchedPdfAssignmentUpdate"];
+export type StaffSubmissionListItem = components["schemas"]["StaffSubmissionListItem"];
+export type SubmissionDocument = components["schemas"]["SubmissionDocument"];
+export type SubmissionVersion = components["schemas"]["SubmissionVersion"];
+export type SubmissionVersionFile = components["schemas"]["SubmissionVersionFile"];
+
+function pdfAssignmentsBase(courseId: string): string {
+  return `/api/v1/courses/${courseId}/pdf-assignments`;
+}
+
+/** Staff: every PDF assignment profile in the course. */
+export function listPdfAssignments(courseId: string): Promise<PdfAssignmentListItem[]> {
+  return apiFetch<PdfAssignmentListItem[]>(`${pdfAssignmentsBase(courseId)}/`);
+}
+
+export function getPdfAssignment(courseId: string, pdfId: number): Promise<PdfAssignment> {
+  return apiFetch<PdfAssignment>(`${pdfAssignmentsBase(courseId)}/${pdfId}/`);
+}
+
+export function createPdfAssignment(
+  courseId: string,
+  body: PdfAssignmentCreateBody,
+): Promise<PdfAssignment> {
+  return apiFetch<PdfAssignment>(`${pdfAssignmentsBase(courseId)}/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updatePdfAssignment(
+  courseId: string,
+  pdfId: number,
+  body: PdfAssignmentUpdateBody,
+): Promise<PdfAssignment> {
+  return apiFetch<PdfAssignment>(`${pdfAssignmentsBase(courseId)}/${pdfId}/`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function deletePdfAssignment(courseId: string, pdfId: number): Promise<void> {
+  return apiFetch<void>(`${pdfAssignmentsBase(courseId)}/${pdfId}/`, { method: "DELETE" });
+}
+
+/** Staff: all PDF-assignment groups plus the active roster with group_id. */
+export function getPdfAssignmentGroups(
+  courseId: string,
+  pdfId: number,
+): Promise<StaffGroupsDocument> {
+  return apiFetch<StaffGroupsDocument>(`${pdfAssignmentsBase(courseId)}/${pdfId}/groups/`);
+}
+
+export function createPdfAssignmentGroup(
+  courseId: string,
+  pdfId: number,
+  memberEnrollmentIds: number[],
+): Promise<LearnerGroup> {
+  return apiFetch<LearnerGroup>(`${pdfAssignmentsBase(courseId)}/${pdfId}/groups/`, {
+    method: "POST",
+    body: JSON.stringify({ member_enrollment_ids: memberEnrollmentIds }),
+  });
+}
+
+export function setPdfAssignmentGroupMembers(
+  courseId: string,
+  pdfId: number,
+  groupId: number,
+  memberEnrollmentIds: number[],
+): Promise<LearnerGroup> {
+  return apiFetch<LearnerGroup>(
+    `${pdfAssignmentsBase(courseId)}/${pdfId}/groups/${groupId}/members/`,
+    { method: "PUT", body: JSON.stringify({ member_enrollment_ids: memberEnrollmentIds }) },
+  );
+}
+
+export function deletePdfAssignmentGroup(
+  courseId: string,
+  pdfId: number,
+  groupId: number,
+): Promise<void> {
+  return apiFetch<void>(`${pdfAssignmentsBase(courseId)}/${pdfId}/groups/${groupId}/`, {
+    method: "DELETE",
+  });
+}
+
+/** Staff: every submission subject (individual + group) on the assignment. */
+export function listPdfAssignmentSubmissions(
+  courseId: string,
+  pdfId: number,
+): Promise<StaffSubmissionListItem[]> {
+  return apiFetch<StaffSubmissionListItem[]>(
+    `${pdfAssignmentsBase(courseId)}/${pdfId}/submissions/`,
+  );
+}
+
+export function getPdfAssignmentSubmission(
+  courseId: string,
+  pdfId: number,
+  submissionId: number,
+): Promise<SubmissionDocument> {
+  return apiFetch<SubmissionDocument>(
+    `${pdfAssignmentsBase(courseId)}/${pdfId}/submissions/${submissionId}/`,
+  );
+}
+
+/** Authenticated private-file stream URL for a submission file (ADR 0018). */
+export function submissionFileUrl(courseId: string, fileId: number): string {
+  return `/api/v1/courses/${courseId}/submission-files/${fileId}/`;
+}

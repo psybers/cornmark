@@ -16,6 +16,11 @@ import { GradingPage } from "./pages/GradingPage";
 import { HelpArticlePage } from "./pages/HelpArticlePage";
 import { HelpPage } from "./pages/HelpPage";
 import { OutlinePage } from "./pages/OutlinePage";
+import { PdfAssignmentOutlinePage } from "./pages/PdfAssignmentOutlinePage";
+import { PdfAssignmentPage } from "./pages/PdfAssignmentPage";
+import { PdfAssignmentSubmissionPage } from "./pages/PdfAssignmentSubmissionPage";
+import { PdfAssignmentSubmissionsPage } from "./pages/PdfAssignmentSubmissionsPage";
+import { PdfAssignmentsPage } from "./pages/PdfAssignmentsPage";
 import { ScanBatchesPage } from "./pages/ScanBatchesPage";
 import { VerifyMatchesPage } from "./pages/VerifyMatchesPage";
 
@@ -36,6 +41,23 @@ export const appRoutes = (
     <Route index element={<HomePage />} />
     <Route path="courses/:courseId" element={<CourseOverviewPage />} />
     <Route path="courses/:courseId/exams" element={<CourseDetailPage />} />
+    <Route path="courses/:courseId/pdf-assignments" element={<PdfAssignmentsPage />} />
+    <Route
+      path="courses/:courseId/pdf-assignments/:pdfId"
+      element={<PdfAssignmentPage />}
+    />
+    <Route
+      path="courses/:courseId/pdf-assignments/:pdfId/outline"
+      element={<PdfAssignmentOutlinePage />}
+    />
+    <Route
+      path="courses/:courseId/pdf-assignments/:pdfId/submissions"
+      element={<PdfAssignmentSubmissionsPage />}
+    />
+    <Route
+      path="courses/:courseId/pdf-assignments/:pdfId/submissions/:submissionId"
+      element={<PdfAssignmentSubmissionPage />}
+    />
     <Route path="courses/:courseId/roster" element={<RosterPage />} />
     <Route path="courses/:courseId/settings" element={<CourseSettingsPage />} />
     <Route path="courses/:courseId/code-projects" element={<CodeProjectsPage />} />
