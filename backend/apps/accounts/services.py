@@ -56,6 +56,23 @@ def open_registration_for_user(user: User) -> StudentRegistration | None:
     ).first()
 
 
+def registration_email_domain_error(email: str) -> str | None:
+    """Return the allowlist rejection message for an email, or ``None``.
+
+    Shared by serializer field validation (so the error is collected with
+    other field errors in a single 400) and the service-layer check.
+    """
+    normalized = normalize_email_address(email)
+    allowed_domains = sorted(
+        {domain.lower() for domain in settings.REGISTRATION_ALLOWED_EMAIL_DOMAINS}
+    )
+    if allowed_domains and normalized.rsplit("@", 1)[-1].lower() not in allowed_domains:
+        listed = ", ".join(f"@{domain}" for domain in allowed_domains)
+        noun = "domain" if len(allowed_domains) == 1 else "domains"
+        return f"Only email addresses at the allowed {noun} ({listed}) may register."
+    return None
+
+
 def submit_registration(
     *, email: str, name: str, password: str, existing_password: str | None = None
 ) -> StudentRegistration:
@@ -75,15 +92,9 @@ def submit_registration(
     else's registration.
     """
     normalized = normalize_email_address(email)
-    allowed_domains = sorted(
-        {domain.lower() for domain in settings.REGISTRATION_ALLOWED_EMAIL_DOMAINS}
-    )
-    if allowed_domains and normalized.rsplit("@", 1)[-1].lower() not in allowed_domains:
-        listed = ", ".join(f"@{domain}" for domain in allowed_domains)
-        noun = "domain" if len(allowed_domains) == 1 else "domains"
-        raise exceptions.ValidationError(
-            {"email": f"Only email addresses at the allowed {noun} ({listed}) may register."}
-        )
+    domain_error = registration_email_domain_error(normalized)
+    if domain_error is not None:
+        raise exceptions.ValidationError({"email": domain_error})
     existing = _open_registration(normalized)
     if existing is not None:
         if existing_password is not None and not check_password(
