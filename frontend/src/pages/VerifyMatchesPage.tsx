@@ -476,7 +476,7 @@ export function VerifyMatchesPage() {
         </div>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         {packets.map((p) => (
           <PacketCard
             key={p.id}
