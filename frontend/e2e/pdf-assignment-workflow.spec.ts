@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Phase 21 gate browser evidence for PDF assignments (P21-GATE): the staff
- * create → configure → outline/publish → view-submissions path and the
- * learner discover → group → upload → resubmit path, plus keyboard checks
- * on the new surfaces. Requires the demo dataset seeded with
+ * Phase 21/22 gate browser evidence for PDF assignments (P21-GATE,
+ * P22-GATE): the staff create → configure → outline/publish →
+ * view-submissions path; the learner discover → group → upload →
+ * resubmit → page-selection path; and the staff review with a page-
+ * selection override. Requires the demo dataset seeded with
  * CORNMARK_DEMO_MODE=1 — it contains "Problem Set 1 - PDF", an unclaimed
  * Canvas assignment in Biology 101 (full roster, so learners have
  * classmates to group with).
@@ -227,6 +228,24 @@ test.describe("PDF assignment workflow", () => {
     await page.getByRole("button", { name: "Upload PDF" }).click();
     await expect(page.getByText("Attempt 2")).toBeVisible();
     await expect(page.getByText("latest — graded")).toHaveCount(1);
+
+    // P22-GATE: page selections on the active attempt (attempt 2 is a
+    // 2-page PDF). Pick page 2 for the leaf question and save.
+    const selections = page.locator("section", {
+      has: page.getByRole("heading", { name: "Page selections" }),
+    });
+    await expect(
+      selections.locator("fieldset", { hasText: "Problem 1" }),
+    ).toBeVisible();
+    const picker = selections.getByRole("group", {
+      name: "Pages for Problem 1",
+    });
+    await picker.getByLabel("p2").check();
+    await selections
+      .getByRole("button", { name: "Save selection" })
+      .click();
+    await expect(selections.getByText("Saved.")).toBeVisible();
+    await expect(picker.getByLabel("p2")).toBeChecked();
   });
 
   test("staff reviews the group submission with both attempts", async ({
@@ -255,5 +274,23 @@ test.describe("PDF assignment workflow", () => {
     await expect(
       page.getByRole("button", { name: "exam-scan-2page.pdf" }),
     ).toBeVisible();
+
+    // P22-GATE: staff sees the learner's page selection on the active
+    // attempt and overrides it (attempt 2: p2 → p1 only).
+    const attempt2 = page
+      .locator("li")
+      .filter({ has: page.getByRole("heading", { name: /Attempt 2/ }) });
+    const staffPicker = attempt2.getByRole("group", {
+      name: "Pages for Problem 1",
+    });
+    await expect(staffPicker.getByLabel("p2")).toBeChecked();
+    await staffPicker.getByLabel("p2").uncheck();
+    await staffPicker.getByLabel("p1").check();
+    await attempt2
+      .getByRole("button", { name: "Save selection" })
+      .click();
+    await expect(attempt2.getByText("Saved.")).toBeVisible();
+    await expect(staffPicker.getByLabel("p1")).toBeChecked();
+    await expect(staffPicker.getByLabel("p2")).not.toBeChecked();
   });
 });

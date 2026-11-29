@@ -3173,3 +3173,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Review fixes** — staff `onSave` now syncs the version's embedded `selections` into submission state (prevents a later reload resyncing the editor to stale data); stable `EMPTY_SELECTIONS` constant avoids a resync loop when `selections` is absent; learner section surfaces non-404 load failures with a retry; dropped unused `getPdfVersionSelections`; doc comment corrected (GET returns 200/null doc, not 404).
 - **Verification** — `pnpm exec tsc --noEmit`/`eslint` clean; `pnpm exec vitest run` → 63 files / 538 tests passed (+ frozen-state spec).
 - **Next task** — P22-GATE (#315) Phase 22 acceptance verification.
+
+### P22-GATE — Phase 22 acceptance verification (branch `feat/p22-gate`, issue #315)
+
+- **E2E spec** — extended `frontend/e2e/pdf-assignment-workflow.spec.ts` (already in CI `e2e-live` group c, serial): the learner test now picks page 2 for "Problem 1" on the active attempt after resubmitting and saves via the picker; the staff test asserts the learner's selection is visible on attempt 2 and overrides it to page 1 only, verifying the saved state.
+- **Gate evidence mapping** — per-attempt scoping/audit/deadline freeze: `test_selections.py` (12 tests incl. superseded-attempt freeze, deadline freeze, group-member shared-attempt edit, audit survival across question deletion); page-bound/leaf validation: same file; score-neutrality: `test_selections_do_not_touch_submission_state` proves selection writes leave submission/version score fields untouched (selections are never read by grading/review/export — display metadata only, ADR 0074); permission tests: learner self-scope vs staff override vs non-member 404s in `test_selections.py` + `test_api_authorization_audit.py`; frontend picker/override coverage: `LearnerPdfAssignmentPage.test.tsx` + `PdfAssignmentSubmissionsPage.test.tsx` (538 Vitest) plus the live spec above.
+- **Verification** — local live run against `cornmark_e2e` (reset_demo + runserver :8001 + vite): `CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/pdf-assignment-workflow.spec.ts --workers=1` → 3 passed; `pnpm lint`/`tsc` clean on the spec.
+- **Gate status** — Phase 22 gate PASS pending CI green on this PR.
+- **Next task** — Phase 23 grading workspace for `student_upload` versions (#316–#318).
