@@ -13,7 +13,7 @@ order: 21
 
 ## Coursework list
 
-Your course page groups coursework into four sections:
+The coursework panel groups items into four sections:
 
 - **Currently open** — quizzes, projects, and PDF assignments you can work on now.
 - **Upcoming** — published items whose open date is still in the future; they are listed but have no open button until then.
