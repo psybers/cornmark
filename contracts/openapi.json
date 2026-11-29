@@ -3563,6 +3563,9 @@
                                     "file": {
                                         "type": "string",
                                         "format": "binary"
+                                    },
+                                    "version_id": {
+                                        "type": "integer"
                                     }
                                 },
                                 "required": [
@@ -40945,6 +40948,14 @@
                     },
                     "version_label": {
                         "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "version_hold": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "version_detection": {
                         "readOnly": true
                     },
                     "original_filename": {
@@ -40987,6 +40998,8 @@
                     "page_count",
                     "status",
                     "version",
+                    "version_detection",
+                    "version_hold",
                     "version_label"
                 ]
             },
@@ -41013,6 +41026,14 @@
                     },
                     "version_label": {
                         "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "version_hold": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "version_detection": {
                         "readOnly": true
                     },
                     "original_filename": {
@@ -41082,6 +41103,8 @@
                     "page_order_version",
                     "status",
                     "version",
+                    "version_detection",
+                    "version_hold",
                     "version_label"
                 ]
             },
