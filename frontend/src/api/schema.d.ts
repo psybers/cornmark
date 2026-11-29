@@ -5159,12 +5159,6 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
         };
-        LearnerSelectionsDocument: {
-            readonly version_id: number | null;
-            readonly attempt: number | null;
-            readonly editable: boolean;
-            readonly selections: components["schemas"]["SelectionItem"][];
-        };
         LearnerSubmission: {
             readonly id: number;
             readonly state: string;
@@ -5346,9 +5340,16 @@ export interface components {
         PageOrder: {
             page_map: number[];
         };
+        /** @description Reject unknown keys instead of silently dropping them. */
         PageSelectionWrite: {
             question_id: number;
             pages: number[];
+        };
+        PageSelectionsDocument: {
+            readonly version_id: number | null;
+            readonly attempt: number | null;
+            readonly editable: boolean;
+            readonly selections: components["schemas"]["SelectionItem"][];
         };
         PaginatedAssignmentList: {
             /** @example 123 */
@@ -23267,7 +23268,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LearnerSelectionsDocument"];
+                    "application/json": components["schemas"]["PageSelectionsDocument"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
@@ -23342,7 +23343,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LearnerSelectionsDocument"];
+                    "application/json": components["schemas"]["PageSelectionsDocument"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
@@ -25891,7 +25892,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LearnerSelectionsDocument"];
+                    "application/json": components["schemas"]["PageSelectionsDocument"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
@@ -25964,7 +25965,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LearnerSelectionsDocument"];
+                    "application/json": components["schemas"]["PageSelectionsDocument"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */

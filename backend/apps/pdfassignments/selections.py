@@ -5,8 +5,13 @@ leaf question; staff may override at any time. Selections are display
 metadata only — no scoring, review, statistics, or export path reads
 them, and every page of the PDF remains reachable regardless.
 
-Writes are serialized on the ``SubmissionVersion`` row and always
-append a ``PageSelectionEntry`` audit row in the same transaction.
+Writes are serialized on the ``PdfAssignment`` row (the same lock
+``submit_pdf`` and group mutations take) and then the
+``SubmissionVersion`` row, and always append a ``PageSelectionEntry``
+audit row in the same transaction. Student writes re-resolve the
+caller's submission subject *inside* the lock so a concurrent upload,
+membership change, or deadline update cannot slip a write onto a
+just-frozen attempt.
 """
 
 from typing import Any
@@ -17,7 +22,7 @@ from rest_framework import exceptions
 
 from apps.assignments.models import Question
 from apps.assignments.services import leaf_questions_in_outline_order
-from apps.lms.models import SubmissionFile, SubmissionVersion
+from apps.lms.models import Enrollment, SubmissionFile, SubmissionVersion
 from apps.pdfassignments import services as pdf_services
 from apps.pdfassignments.models import (
     PageSelectionEntry,
@@ -36,11 +41,11 @@ def _version_page_count(version: SubmissionVersion) -> int | None:
     return file.page_count if file is not None else None
 
 
-def _leaf_question(pdf: PdfAssignment, question_id: int) -> Question:
-    """The outline leaf question being selected, scoped to this assignment."""
-    question = Question.objects.filter(pk=question_id, assignment=pdf.assignment).first()
+def _leaf_question(assignment_id: int, question_id: int) -> Question:
+    """The outline leaf question being selected, scoped to the assignment."""
+    question = Question.objects.filter(pk=question_id, assignment_id=assignment_id).first()
     if question is None:
-        raise LookupError(f"question {question_id} not in assignment {pdf.assignment_id}")
+        raise LookupError(f"question {question_id} not in assignment {assignment_id}")
     if Question.objects.filter(parent=question).exists():
         raise ValueError(f"question {question_id} is not a leaf")
     return question
@@ -64,7 +69,9 @@ def _normalize_pages(pages: Any, *, page_count: int) -> list[int]:
 
 
 def _active_version(version: SubmissionVersion) -> SubmissionVersion | None:
-    return version.submission.versions.filter(superseded=False).order_by("-attempt", "-id").first()
+    from apps.pdfassignments import uploads  # local: uploads imports this module
+
+    return uploads.active_attempt_version(version.submission)
 
 
 def set_pages(
@@ -75,81 +82,125 @@ def set_pages(
     pages: Any,
     actor: Any,
     source: str,
+    enrollment: Enrollment | None = None,
 ) -> QuestionPageSelection:
     """Create/update the selection for (version, leaf question) + audit.
 
-    ``source`` is ``PageSelectionEntry.Source.STUDENT`` or ``STAFF``.
+    ``source`` is ``PageSelectionEntry.Source.STUDENT`` or ``STAFF``;
+    student writes require ``enrollment`` (the caller's roster row) so
+    the submission subject can be re-resolved under the pdf lock.
     Student writes additionally require ``version`` to be the subject's
-    active attempt and the effective window to still be open (ADR 0074:
-    selections freeze on superseded attempts and at the deadline); staff
-    writes are unrestricted. All validation failures raise
-    ``exceptions.ValidationError``/``ValueError``/``LookupError`` for
-    the API layer to map.
+    active attempt, the submission not excluded, and the effective
+    window still open (ADR 0074: selections freeze on superseded
+    attempts, exclusion, and at the deadline); staff writes are
+    unrestricted. Validation failures raise
+    ``exceptions.ValidationError``/``LookupError`` for the API layer.
     """
+    if source not in PageSelectionEntry.Source.values:
+        raise ValueError(f"unknown selection source {source!r}")
     if version.submission.assignment_id != pdf.assignment_id:
         raise LookupError("version does not belong to this PDF assignment")
-    # Fresh row: the window check must see the latest open/due overrides.
-    pdf = PdfAssignment.objects.get(pk=pdf.pk)
-    if source == PageSelectionEntry.Source.STUDENT:
-        if _active_version(version) != version:
-            raise exceptions.ValidationError(
-                {"detail": "Page selections can only change on the newest attempt."}
-            )
-        if not pdf_services.submission_window_open(pdf):
-            raise exceptions.ValidationError({"detail": "The page-selection deadline has passed."})
-    page_count = _version_page_count(version)
-    if page_count is None:
-        raise exceptions.ValidationError({"detail": "Attempt page count is unknown."})
-    try:
-        clean = _normalize_pages(pages, page_count=page_count)
-    except ValueError as exc:
-        raise exceptions.ValidationError({"pages": str(exc)}) from exc
-    try:
-        question = _leaf_question(pdf, question_id)
-    except LookupError as exc:
-        raise exceptions.ValidationError({"question_id": "Unknown outline question."}) from exc
-    except ValueError as exc:
-        raise exceptions.ValidationError({"question_id": str(exc)}) from exc
 
     with transaction.atomic():
-        locked = SubmissionVersion.objects.select_for_update().get(pk=version.pk)
-        selection, _created = QuestionPageSelection.objects.get_or_create(
-            version=locked, question=question
+        # Same lock order as uploads/groups: pdf row first, then the
+        # version row — freezes, membership changes, and new attempts
+        # all serialize here.
+        locked_pdf = PdfAssignment.objects.select_for_update().get(pk=pdf.pk)
+        locked_version = SubmissionVersion.objects.select_for_update().get(pk=version.pk)
+
+        if source == PageSelectionEntry.Source.STUDENT:
+            if enrollment is None:
+                raise exceptions.ValidationError({"detail": "Learner scope required."})
+            from apps.pdfassignments import uploads  # local: uploads imports this module
+
+            subject = uploads.learner_submission_for(locked_pdf, enrollment)
+            if subject is None or locked_version.submission_id != subject.pk:
+                raise exceptions.ValidationError(
+                    {"detail": "Page selections can only change on your own newest attempt."}
+                )
+            if _active_version(locked_version) != locked_version:
+                raise exceptions.ValidationError(
+                    {"detail": "Page selections can only change on the newest attempt."}
+                )
+            if locked_version.submission.state == locked_version.submission.State.EXCLUDED:
+                raise exceptions.ValidationError(
+                    {"detail": "This submission was excluded by the course staff."}
+                )
+            if not pdf_services.submission_window_open(locked_pdf):
+                raise exceptions.ValidationError(
+                    {"detail": "The page-selection deadline has passed."}
+                )
+
+        page_count = _version_page_count(locked_version)
+        if page_count is None:
+            raise exceptions.ValidationError({"detail": "Attempt page count is unknown."})
+        try:
+            clean = _normalize_pages(pages, page_count=page_count)
+        except ValueError as exc:
+            raise exceptions.ValidationError({"pages": str(exc)}) from exc
+        try:
+            question = _leaf_question(locked_pdf.assignment_id, question_id)
+        except LookupError as exc:
+            raise exceptions.ValidationError({"question_id": "Unknown outline question."}) from exc
+        except ValueError as exc:
+            raise exceptions.ValidationError({"question_id": str(exc)}) from exc
+
+        selection, created = QuestionPageSelection.objects.get_or_create(
+            version=locked_version, question=question
         )
-        before = list(selection.pages)
-        if before == clean:
+        before = None if created else list(selection.pages)
+        if not created and before == clean:
             return selection
         selection.pages = clean
         selection.updated_by = actor
         selection.updated_at = timezone.now()
         selection.save(update_fields=["pages", "updated_by", "updated_at"])
         PageSelectionEntry.objects.create(
-            version=locked,
-            question=question,
+            version=locked_version,
+            question_id=question.pk,
+            question_title=question.title,
             actor=actor,
             source=source,
-            before=before or None,
+            before=before,
             after=clean,
         )
     return selection
 
 
-def selections_for_version(version: SubmissionVersion) -> list[dict[str, Any]]:
-    """All selections on one attempt in outline order, for read surfaces."""
-    by_question = {
-        row.question_id: row
-        for row in QuestionPageSelection.objects.filter(version=version).select_related("question")
+def _selection_item(question: Question, pages: list[int]) -> dict[str, Any]:
+    return {
+        "question_id": question.id,
+        "title": question.title,
+        "points": str(question.points) if question.points is not None else None,
+        "pages": pages,
     }
-    if not by_question:
-        return []
-    ordered_ids = [q.id for q in leaf_questions_in_outline_order(version.submission.assignment_id)]
-    return [
-        {
-            "question_id": row.question_id,
-            "title": row.question.title,
-            "points": str(row.question.points) if row.question.points is not None else None,
-            "pages": list(row.pages),
-        }
-        for qid in ordered_ids
-        if (row := by_question.get(qid)) is not None
-    ]
+
+
+def selection_states_for_versions(
+    versions: list[SubmissionVersion],
+) -> dict[int, list[dict[str, Any]]]:
+    """Every leaf question's selection state per attempt, in outline order.
+
+    Absence of a ``QuestionPageSelection`` row means "whole document"
+    (``pages: []``); the list always covers all current leaf questions
+    so picker UIs need no second lookup.
+    """
+    versions = list(versions)
+    if not versions:
+        return {}
+    questions = leaf_questions_in_outline_order(versions[0].submission.assignment_id)
+    rows = QuestionPageSelection.objects.filter(version__in=versions).only(
+        "version_id", "question_id", "pages"
+    )
+    by_version: dict[int, dict[int, list[int]]] = {}
+    for row in rows:
+        by_version.setdefault(row.version_id, {})[row.question_id] = list(row.pages)
+    return {
+        v.pk: [_selection_item(q, by_version.get(v.pk, {}).get(q.id, [])) for q in questions]
+        for v in versions
+    }
+
+
+def selections_for_version(version: SubmissionVersion) -> list[dict[str, Any]]:
+    """All leaf questions' selection state on one attempt (see above)."""
+    return selection_states_for_versions([version]).get(version.pk, [])

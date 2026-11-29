@@ -23707,7 +23707,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/LearnerSelectionsDocument"
+                                    "$ref": "#/components/schemas/PageSelectionsDocument"
                                 }
                             }
                         },
@@ -23835,7 +23835,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/LearnerSelectionsDocument"
+                                    "$ref": "#/components/schemas/PageSelectionsDocument"
                                 }
                             }
                         },
@@ -27411,7 +27411,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/LearnerSelectionsDocument"
+                                    "$ref": "#/components/schemas/PageSelectionsDocument"
                                 }
                             }
                         },
@@ -27523,7 +27523,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/LearnerSelectionsDocument"
+                                    "$ref": "#/components/schemas/PageSelectionsDocument"
                                 }
                             }
                         },
@@ -34044,38 +34044,6 @@
                     "status"
                 ]
             },
-            "LearnerSelectionsDocument": {
-                "type": "object",
-                "properties": {
-                    "version_id": {
-                        "type": "integer",
-                        "readOnly": true,
-                        "nullable": true
-                    },
-                    "attempt": {
-                        "type": "integer",
-                        "readOnly": true,
-                        "nullable": true
-                    },
-                    "editable": {
-                        "type": "boolean",
-                        "readOnly": true
-                    },
-                    "selections": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/SelectionItem"
-                        },
-                        "readOnly": true
-                    }
-                },
-                "required": [
-                    "attempt",
-                    "editable",
-                    "selections",
-                    "version_id"
-                ]
-            },
             "LearnerSubmission": {
                 "type": "object",
                 "properties": {
@@ -34809,6 +34777,7 @@
             },
             "PageSelectionWrite": {
                 "type": "object",
+                "description": "Reject unknown keys instead of silently dropping them.",
                 "properties": {
                     "question_id": {
                         "type": "integer",
@@ -34825,6 +34794,38 @@
                 "required": [
                     "pages",
                     "question_id"
+                ]
+            },
+            "PageSelectionsDocument": {
+                "type": "object",
+                "properties": {
+                    "version_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "attempt": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "editable": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "selections": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SelectionItem"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "attempt",
+                    "editable",
+                    "selections",
+                    "version_id"
                 ]
             },
             "PaginatedAssignmentList": {

@@ -153,7 +153,7 @@ def test_set_pages_dedupes_preserves_order_and_audits(
     )
     assert sel.pages == [3, 1, 2]
 
-    entry = PageSelectionEntry.objects.get(version=version, question=leaf)
+    entry = PageSelectionEntry.objects.get(version=version, question_id=leaf.pk)
     assert entry.before is None
     assert entry.after == [3, 1, 2]
     assert entry.source == "staff"
@@ -168,7 +168,9 @@ def test_set_pages_dedupes_preserves_order_and_audits(
         actor=actor,
         source=PageSelectionEntry.Source.STAFF,
     )
-    entries = list(PageSelectionEntry.objects.filter(version=version, question=leaf).order_by("id"))
+    entries = list(
+        PageSelectionEntry.objects.filter(version=version, question_id=leaf.pk).order_by("id")
+    )
     assert len(entries) == 2
     assert entries[1].before == [3, 1, 2]
     assert entries[1].after == [2]
@@ -182,7 +184,7 @@ def test_set_pages_dedupes_preserves_order_and_audits(
         actor=actor,
         source=PageSelectionEntry.Source.STAFF,
     )
-    assert PageSelectionEntry.objects.filter(version=version, question=leaf).count() == 2
+    assert PageSelectionEntry.objects.filter(version=version, question_id=leaf.pk).count() == 2
 
 
 def test_set_pages_validates_bounds_and_leaf(
@@ -247,6 +249,7 @@ def test_student_source_rejects_superseded_and_closed_window(
             pages=[1],
             actor=user,
             source=PageSelectionEntry.Source.STUDENT,
+            enrollment=enrollment,
         )
     # Staff can still override the frozen attempt.
     selections.set_pages(
@@ -271,6 +274,7 @@ def test_student_source_rejects_superseded_and_closed_window(
             pages=[2],
             actor=user,
             source=PageSelectionEntry.Source.STUDENT,
+            enrollment=enrollment,
         )
     selections.set_pages(
         pdf=pdf,
@@ -308,6 +312,7 @@ def test_selections_do_not_touch_submission_state(
         pages=[1, 2],
         actor=None,
         source=PageSelectionEntry.Source.STUDENT,
+        enrollment=enrollment,
     )
     submission.refresh_from_db()
     version.refresh_from_db()
@@ -374,7 +379,9 @@ def test_learner_selections_lifecycle(
     resp = client.get(url)
     body = resp.json()
     assert body["attempt"] == 2
-    assert body["selections"] == []
+    assert body["selections"] == [
+        {"question_id": leaf.pk, "title": "Problem 1", "points": "10.00", "pages": []}
+    ]
     # Attempt 1's selection is preserved as history (staff view proves it).
     staff = User.objects.create_user(email="inst@example.com", password="pw")
     _staff(course, staff)
@@ -468,14 +475,16 @@ def test_staff_override_any_attempt_with_audit(
     assert resp.status_code == 200
     assert resp.json()["selections"][0]["pages"] == [1, 3]
 
-    entry = PageSelectionEntry.objects.get(version=v1, question=leaf)
+    entry = PageSelectionEntry.objects.get(version=v1, question_id=leaf.pk)
     assert entry.source == "staff"
     assert entry.actor_id == ta.pk
 
     # Staff read of the active attempt too.
     resp = client.get(_staff_url(course, pdf, submission, v2))
     assert resp.status_code == 200
-    assert resp.json()["selections"] == []
+    assert resp.json()["selections"] == [
+        {"question_id": leaf.pk, "title": "Problem 1", "points": "10.00", "pages": []}
+    ]
 
     # A version from a different submission subject 404s.
     other = Assignment.objects.create(
@@ -514,3 +523,105 @@ def test_staff_routes_hide_from_non_members(
         ).status_code
         == 404
     )
+
+
+def test_explicit_empty_selection_is_audited(
+    private_root: Path,
+    course: Course,
+    pdf: PdfAssignment,
+    leaf: Question,
+    connection: LmsConnection,
+) -> None:
+    _user, enrollment = _learner(course, connection, "l", "Lou")
+    actor = User.objects.create_user(email="staff3@example.com", password="pw")
+    version = _upload(pdf, enrollment)
+
+    # First write of [] creates the row AND an audit entry (explicit
+    # "whole document" is a real choice, distinct from no row).
+    selections.set_pages(
+        pdf=pdf,
+        version=version,
+        question_id=leaf.pk,
+        pages=[],
+        actor=actor,
+        source=PageSelectionEntry.Source.STAFF,
+    )
+    sel = QuestionPageSelection.objects.get(version=version, question=leaf)
+    assert sel.pages == []
+    entry = PageSelectionEntry.objects.get(version=version, question_id=leaf.pk)
+    assert entry.before is None
+    assert entry.after == []
+
+    # Select then clear: audit preserves the previous non-empty pages.
+    selections.set_pages(
+        pdf=pdf, version=version, question_id=leaf.pk, pages=[1, 2], actor=actor, source="staff"
+    )
+    selections.set_pages(
+        pdf=pdf, version=version, question_id=leaf.pk, pages=[], actor=actor, source="staff"
+    )
+    entries = list(
+        PageSelectionEntry.objects.filter(version=version, question_id=leaf.pk).order_by("id")
+    )
+    assert [e.before for e in entries] == [None, [], [1, 2]]
+    assert [e.after for e in entries] == [[], [1, 2], []]
+
+
+def test_audit_survives_question_deletion(
+    private_root: Path,
+    course: Course,
+    pdf: PdfAssignment,
+    leaf: Question,
+    connection: LmsConnection,
+) -> None:
+    """Outline cleanup must not erase the append-only audit (ADR 0074)."""
+    from apps.assignments import services as assignment_services
+
+    _user, enrollment = _learner(course, connection, "m", "Meg")
+    actor = User.objects.create_user(email="staff4@example.com", password="pw")
+    version = _upload(pdf, enrollment)
+    selections.set_pages(
+        pdf=pdf, version=version, question_id=leaf.pk, pages=[1], actor=actor, source="staff"
+    )
+    assignment_services.delete_question(question=leaf)
+    entry = PageSelectionEntry.objects.get(version=version, question_id=leaf.pk)
+    assert entry.question_title == "Problem 1"
+    assert entry.after == [1]
+    # The current-state row cascades with its question; the audit does not.
+    assert not QuestionPageSelection.objects.filter(version=version).exists()
+
+
+def test_group_member_edits_shared_attempt(
+    private_root: Path,
+    course: Course,
+    pdf: PdfAssignment,
+    leaf: Question,
+    connection: LmsConnection,
+) -> None:
+    """Any current group member may select on the shared active attempt."""
+    from apps.pdfassignments import groups
+
+    grouped = services.update_pdf_assignment(
+        pdf=pdf,
+        group_submissions=True,
+        group_submissions_set=True,
+        group_max_size=3,
+        group_max_size_set=True,
+    )
+    _ua, enroll_a = _learner(course, connection, "n", "Nia")
+    user_b, enroll_b = _learner(course, connection, "o", "Omar")
+    groups.staff_create_group(pdf=grouped, member_enrollment_ids=[enroll_a.pk, enroll_b.pk])
+    version = _upload(grouped, enroll_a)
+
+    selections.set_pages(
+        pdf=grouped,
+        version=version,
+        question_id=leaf.pk,
+        pages=[2],
+        actor=user_b,
+        source=PageSelectionEntry.Source.STUDENT,
+        enrollment=enroll_b,
+    )
+    assert QuestionPageSelection.objects.get(version=version, question=leaf).pages == [2]
+    entry = PageSelectionEntry.objects.get(version=version, question_id=leaf.pk)
+    assert entry.source == "student"
+    assert entry.actor_id == user_b.pk

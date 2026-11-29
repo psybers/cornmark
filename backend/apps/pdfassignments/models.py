@@ -234,6 +234,11 @@ class PageSelectionEntry(models.Model):
     null on first selection); ``source`` distinguishes the learner
     writer from the staff override. Rows are never updated or deleted
     by application code.
+
+    The question is recorded as an immutable id + title snapshot rather
+    than a foreign key: outline edits may delete leaf questions, and the
+    audit trail must survive that (the current-state
+    ``QuestionPageSelection`` may cascade with its question).
     """
 
     class Source(models.TextChoices):
@@ -243,9 +248,8 @@ class PageSelectionEntry(models.Model):
     version = models.ForeignKey(
         "lms.SubmissionVersion", on_delete=models.CASCADE, related_name="page_selection_entries"
     )
-    question = models.ForeignKey(
-        "assignments.Question", on_delete=models.CASCADE, related_name="page_selection_entries"
-    )
+    question_id = models.PositiveIntegerField()
+    question_title = models.CharField(max_length=200)
     actor = models.ForeignKey(
         "accounts.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
@@ -256,6 +260,7 @@ class PageSelectionEntry(models.Model):
 
     class Meta:
         ordering = ("id",)
+        indexes = (models.Index(fields=("version", "question_id")),)
 
     def __str__(self) -> str:
         return f"selection entry v{self.version_id} q{self.question_id} by {self.actor_id}"
