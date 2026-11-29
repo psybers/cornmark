@@ -46,6 +46,11 @@ EXPORT_RETRY_URL = EXPORT_URL + "{batch}/retry/"
 EXPORT_RECONCILE_URL = EXPORT_URL + "{batch}/reconcile/"
 
 
+def _provider_id(submission: Submission) -> str:
+    assert submission.enrollment is not None
+    return submission.enrollment.student.provider_user_id
+
+
 @pytest.fixture(autouse=True)
 def _reset_fake_grade_store() -> None:
     reset_grade_store()
@@ -383,7 +388,7 @@ def test_export_writes_approved_totals_only(
     assert len(items) == 1
     assert items[0].student_name == "Amy"
     assert items[0].intended_total == Decimal("8.00")
-    assert items[0].provider_user_id == sub_amy.enrollment.student.provider_user_id
+    assert items[0].provider_user_id == _provider_id(sub_amy)
 
     _run_batch(batch)
 
@@ -391,7 +396,7 @@ def test_export_writes_approved_totals_only(
     call = recorder.calls[0]
     assert call["course_id"] == "c-ap"
     assert call["assignment_id"] == "ext-ap1"
-    assert call["user_id"] == sub_amy.enrollment.student.provider_user_id
+    assert call["user_id"] == _provider_id(sub_amy)
     assert call["grade"] == Decimal("8.00")
     assert call["comment"] is None  # never send comments by default
 
@@ -637,8 +642,8 @@ def test_uncertain_and_failed_outcomes_are_recorded(
     _grade(v3, leaf, instructor, "6.00")
 
     errors = {
-        _s1.enrollment.student.provider_user_id: LMSAmbiguousError("timeout"),
-        _s2.enrollment.student.provider_user_id: LMSProviderError("bad request"),
+        _provider_id(_s1): LMSAmbiguousError("timeout"),
+        _provider_id(_s2): LMSProviderError("bad request"),
         # Cid succeeds.
     }
 
@@ -672,7 +677,7 @@ def test_uncertain_and_failed_outcomes_are_recorded(
         "Cid": ExportItem.Status.ACCEPTED,
     }
     # Only the successful write reached the provider.
-    assert [c["user_id"] for c in rec.calls] == [_s3.enrollment.student.provider_user_id]
+    assert [c["user_id"] for c in rec.calls] == [_provider_id(_s3)]
     detail = client.get(_detail_url(course, assignment, batch.pk)).json()
     assert detail["status"] == "partial"
     assert detail["outcome_counts"]["uncertain"] == 1
@@ -808,7 +813,7 @@ def test_retry_resends_only_failed_items(
     _grade(v2, leaf, instructor, "7.00")
     _s3, v3 = _submission(assignment, course, instructor, name="Cid")
     _grade(v3, leaf, instructor, "6.00")
-    bob_id = _s2.enrollment.student.provider_user_id
+    bob_id = _provider_id(_s2)
 
     class _FlakyOnce(_Recorder):
         def __init__(self) -> None:
@@ -926,7 +931,7 @@ def test_reconcile_matching_remote_score_marks_accepted(
     """ADR 0035: read-back match → accepted, with no second remote write."""
     _s1, v1 = _submission(assignment, course, instructor, name="Amy")
     _grade(v1, leaf, instructor, "8.00")
-    amy_id = _s1.enrollment.student.provider_user_id
+    amy_id = _provider_id(_s1)
 
     class _Ambiguous(_Recorder):
         def update_grade(self, *args: Any, **kwargs: Any) -> None:
@@ -968,7 +973,7 @@ def test_reconcile_mismatch_marks_failed_then_retry(
     """ADR 0035: definite remote mismatch → failed → eligible for retry."""
     _s1, v1 = _submission(assignment, course, instructor, name="Amy")
     _grade(v1, leaf, instructor, "8.00")
-    amy_id = _s1.enrollment.student.provider_user_id
+    amy_id = _provider_id(_s1)
 
     writes = {"ambiguous": True}
 
@@ -1192,7 +1197,7 @@ def test_export_targets_canvas_ids_for_imported_and_uploaded_submissions(
     _run_batch(batch)
 
     targets = {c["user_id"]: c for c in recorder.calls}
-    assert targets[sub_imported.enrollment.student.provider_user_id]["grade"] == Decimal("8.00")
+    assert targets[_provider_id(sub_imported)]["grade"] == Decimal("8.00")
     assert targets["u-scan"]["grade"] == Decimal("9.00")
     for call in recorder.calls:
         assert call["course_id"] == "c-ap"
@@ -1243,7 +1248,7 @@ def test_reconcile_refuses_changed_destination(
     """
     _s1, v1 = _submission(assignment, course, instructor, name="Amy")
     _grade(v1, leaf, instructor, "8.00")
-    amy_id = _s1.enrollment.student.provider_user_id
+    amy_id = _provider_id(_s1)
 
     class _Ambiguous(_Recorder):
         def update_grade(self, *args: Any, **kwargs: Any) -> None:
@@ -1341,6 +1346,7 @@ def _exam_request(
 ) -> Any:
     from apps.grading.models import ExamRegradeRequest
 
+    assert submission.enrollment is not None
     return ExamRegradeRequest.objects.create(
         assignment=assignment,
         submission=submission,
@@ -1499,7 +1505,7 @@ def test_reexport_is_instructor_only_and_scoped_to_marked_students(
     reexport = ExportBatch.objects.get(pk=body["id"])
     assert reexport.items.count() == 1
     new_item = reexport.items.get()
-    assert new_item.provider_user_id == sub_amy.enrollment.student.provider_user_id
+    assert new_item.provider_user_id == _provider_id(sub_amy)
     assert new_item.intended_total == Decimal("9.00")
 
     _run_batch(reexport)
@@ -1507,7 +1513,7 @@ def test_reexport_is_instructor_only_and_scoped_to_marked_students(
     assert new_item.status == ExportItem.Status.ACCEPTED
     # Exactly one new write — Bob was not re-exported.
     assert len(recorder.calls) == 3
-    assert recorder.calls[-1]["user_id"] == sub_amy.enrollment.student.provider_user_id
+    assert recorder.calls[-1]["user_id"] == _provider_id(sub_amy)
     assert recorder.calls[-1]["grade"] == Decimal("9.00")
     # The accepted re-export cleared the stale mark.
     old = ExportItem.objects.get(batch=batch, submission=sub_amy)

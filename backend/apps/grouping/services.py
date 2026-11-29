@@ -2298,7 +2298,7 @@ def _grading_group_payload(
             {
                 "submission_version_id": member.submission_version_id,
                 "submission_id": member.submission_version.submission_id,
-                "student_name": (member.submission_version.submission.enrollment.display_name),
+                "student_name": member.submission_version.submission.display_name,
                 "result": result_docs.get(member.submission_version_id),
             }
             for member in members
