@@ -295,27 +295,6 @@ function TemplateEditor({
 
   return (
     <div className="space-y-4">
-      {canEdit && versions.length > 0 ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          {versions.map((v) => (
-            <VersionCard
-              key={v.id}
-              version={v}
-              open={openIds.has(v.id)}
-              onToggle={() => toggleVersion(v.id)}
-            >
-              <VersionMetaPanel
-                key={v.id}
-                courseId={courseId}
-                aid={aid}
-                version={v}
-                onChanged={onChanged}
-              />
-            </VersionCard>
-          ))}
-        </div>
-      ) : null}
-
       <div className="flex flex-wrap items-center gap-3">
         <label className="text-sm text-slate-600">
           Exam version{" "}
@@ -343,6 +322,27 @@ function TemplateEditor({
           </button>
         ) : null}
       </div>
+
+      {canEdit && versions.length > 0 ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          {versions.map((v) => (
+            <VersionCard
+              key={v.id}
+              version={v}
+              open={openIds.has(v.id)}
+              onToggle={() => toggleVersion(v.id)}
+            >
+              <VersionMetaPanel
+                key={v.id}
+                courseId={courseId}
+                aid={aid}
+                version={v}
+                onChanged={onChanged}
+              />
+            </VersionCard>
+          ))}
+        </div>
+      ) : null}
 
       {version ? (
         <VersionEditor
