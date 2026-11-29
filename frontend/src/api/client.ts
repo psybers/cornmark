@@ -3347,3 +3347,73 @@ export function putPdfVersionSelection(
     { method: "PUT", body: JSON.stringify({ question_id: questionId, pages }) },
   );
 }
+
+// --- Quizzes (M8, ADR 0076) ----------------------------------------------------
+
+export type Quiz = components["schemas"]["Quiz"];
+export type QuizListItem = components["schemas"]["QuizListItem"];
+export type QuizCreateBody = components["schemas"]["QuizCreate"];
+export type QuizUpdateBody = components["schemas"]["PatchedQuizUpdate"];
+export type QuizSyncPrompt = components["schemas"]["QuizSyncPrompt"];
+export type QuizSyncPromptResolveBody = components["schemas"]["QuizSyncPromptResolve"];
+
+function quizzesBase(courseId: string): string {
+  return `/api/v1/courses/${courseId}/quizzes`;
+}
+
+/** Staff: every quiz profile in the course. */
+export function listQuizzes(courseId: string): Promise<QuizListItem[]> {
+  return apiFetch<QuizListItem[]>(`${quizzesBase(courseId)}/`);
+}
+
+export function getQuiz(courseId: string, quizId: number): Promise<Quiz> {
+  return apiFetch<Quiz>(`${quizzesBase(courseId)}/${quizId}/`);
+}
+
+export function createQuiz(courseId: string, body: QuizCreateBody): Promise<Quiz> {
+  return apiFetch<Quiz>(`${quizzesBase(courseId)}/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateQuiz(
+  courseId: string,
+  quizId: number,
+  body: QuizUpdateBody,
+): Promise<Quiz> {
+  return apiFetch<Quiz>(`${quizzesBase(courseId)}/${quizId}/`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteQuiz(
+  courseId: string,
+  quizId: number,
+  body: { expected_revision?: number },
+): Promise<void> {
+  return apiFetch<void>(`${quizzesBase(courseId)}/${quizId}/`, {
+    method: "DELETE",
+    body: JSON.stringify(body),
+  });
+}
+
+/** Staff: pending Canvas-metadata change prompts for quizzes (ADR 0076). */
+export function listQuizSyncPrompts(courseId: string): Promise<QuizSyncPrompt[]> {
+  return apiFetch<QuizSyncPrompt[]>(`/api/v1/courses/${courseId}/quiz-sync-prompts/`);
+}
+
+export function resolveQuizSyncPrompt(
+  courseId: string,
+  promptId: number,
+  action: QuizSyncPromptResolveBody["action"],
+): Promise<QuizSyncPrompt> {
+  return apiFetch<QuizSyncPrompt>(
+    `/api/v1/courses/${courseId}/quiz-sync-prompts/${promptId}/resolve/`,
+    {
+      method: "POST",
+      body: JSON.stringify({ action }),
+    },
+  );
+}

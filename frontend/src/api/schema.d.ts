@@ -4128,6 +4128,7 @@ export interface components {
             readonly has_grades: boolean;
             readonly has_code_project: boolean;
             readonly has_pdf_assignment: boolean;
+            readonly has_quiz: boolean;
         };
         /** @description Runner sandbox debug record (staff-only; may contain code output). */
         AttemptDebug: {

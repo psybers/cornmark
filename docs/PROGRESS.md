@@ -3209,6 +3209,7 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `apps/quizzes/tests/test_quizzes.py` (23): creation guards for every in-use assignment kind, foreign-course rejection, schedule/description validation, effective-window override/inherit, revision CAS, window boundaries, API permission matrix incl. learner-without-membership 404s.
 - **Verification** — `uv run pytest apps/quizzes` → 23 passed; `apps/pdfassignments` → 81 passed; `apps/projects/tests/test_projects.py + test_sync_prompts.py` → 64 passed; `ruff check`/`ruff format --check`/strict `mypy` clean; `manage.py check` clean (via makemigrations run); `pnpm typecheck` clean on regenerated `schema.d.ts`.
 - **Not done / next** — P25-02 (#346) quiz Canvas-metadata sync prompts (`QuizSyncPrompt` model, `lms.sync` hook, prompt list/resolve API); P25-03 (#347) Quizzes tab + list UI; P25-GATE (#348).
+- **Review follow-up (same branch)** — exam-outline mutations now reject quiz-linked assignments (`_ensure_unpublished`/`publish_outline` guards), quiz-linked assignments are excluded from Canvas submission-import item keys and re-checked under the assignment lock in the worker, `is_exam_mapped_assignment` excludes quizzes, `Quiz.state` serializes as a contract enum, and regression tests cover override clearing, outline guards, and import exclusion.
 
 ### P25-02 — Quiz Canvas-metadata sync prompts (branch `feat/p25-02-quiz-sync-prompts`, issue #346)
 
@@ -3218,6 +3219,13 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — `uv run pytest apps/quizzes` → 37 passed; `apps/lms/tests/test_sync.py` → 31 passed; `ruff check`/`ruff format --check`/strict `mypy` clean; contract artifacts regenerated.
 - **Not done / next** — P25-03 (#347) Quizzes tab + list UI; P25-GATE (#348).
 
+### P25-03 — Quizzes tab, list, and detail pages (branch `feat/p25-03-quizzes-tab`, issue #347)
+
+- **Change** — `CourseTabs` gains a "Quizzes" tab after "Assignments"; routes `/courses/<id>/quizzes` (list + create-from-assignment form) and `/courses/<id>/quizzes/<quiz_id>` (detail: schedule/settings form with effective-window display, questions placeholder, danger-zone delete). `QuizSyncPromptsPanel` surfaces pending quiz sync prompts on the list page with accept/dismiss. `AssignmentSerializer`/`_assignment_exam_annotations` now expose `has_quiz` so the create form can disable assignments already carrying a profile; learner exam-list predicates exclude quiz-mapped assignments.
+- **API client** — `client.ts` quiz list/detail/create/update/delete + quiz-sync-prompt list/resolve functions typed against the regenerated schema.
+- **Tests** — `QuizzesPage.test.tsx` (list empty/populated, create flow with disabled mapped assignments), `QuizPage.test.tsx` (detail render, settings save, delete), `CoursesPage.test.tsx` tab-order expectation updated.
+- **Verification** — `pnpm vitest run` → 546 passed; `pnpm typecheck`/`pnpm lint` clean; backend `pytest` (courses + quizzes) → 96 passed; `ruff check`/`ruff format` clean; contract artifacts regenerated.
+- **Not done / next** — Phase 26 question authoring (#349+); P25-GATE (#348) remains open until Phase 25 fully lands. Review follow-up: consuming `has_quiz` in the course-overview mapping column and other create forms (code project, PDF assignment, exam setup) is deferred to P25-GATE — backend guards already reject quiz-mapped assignments, so this is UX-only.
 ### Verify-matches OCR suggestion block collapsed by default (branch `ocr-collapse`)
 
 - **Change** — `VerifyMatchesPage` packet cards now show a one-line "OCR suggestion: <status> → <name> — show" toggle instead of the full violet suggestion panel; expanding reveals the existing block (reasons, staleness note, OCR-text detail toggle) plus a "Hide suggestion" collapse control.

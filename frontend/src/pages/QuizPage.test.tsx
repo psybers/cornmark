@@ -1,0 +1,115 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { QuizPage } from "./QuizPage";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const COURSE = {
+  id: "1",
+  name: "Bio 101",
+  role: "instructor",
+  has_lms: true,
+  lms_connection: null,
+  lms_time_zone: "America/Denver",
+  last_sync_at: null,
+  last_sync_error: "",
+  last_roster_sync_at: null,
+  sync_stale: false,
+};
+
+const QUIZ = {
+  id: 7,
+  assignment_id: 5,
+  assignment_name: "Chapter 3 quiz",
+  external_assignment_id: "ext-5",
+  points_possible: "20.00",
+  canvas_open_at: null,
+  canvas_due_at: "2026-03-01T06:59:00Z",
+  open_at: null,
+  due_at: null,
+  effective_open_at: null,
+  effective_due_at: "2026-03-01T06:59:00Z",
+  description: "Answer all questions.",
+  state: "draft",
+  revision: 2,
+  can_delete: true,
+};
+
+function stubFetch() {
+  const requests: { url: string; method: string; body: unknown }[] = [];
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    const parsed =
+      init?.body && typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+    requests.push({ url, method, body: parsed });
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    if (url === "/api/v1/courses/1/" && method === "GET") {
+      return Promise.resolve(jsonResponse(COURSE));
+    }
+    if (url === "/api/v1/courses/1/quizzes/7/" && method === "GET") {
+      return Promise.resolve(jsonResponse(QUIZ));
+    }
+    if (url === "/api/v1/courses/1/quizzes/7/" && method === "PATCH") {
+      return Promise.resolve(jsonResponse({ ...QUIZ, revision: 3, description: "New desc" }));
+    }
+    return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return requests;
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={["/courses/1/quizzes/7"]}>
+      <Routes>
+        <Route path="/courses/:courseId/quizzes/:quizId" element={<QuizPage />} />
+        <Route path="/courses/:courseId/quizzes" element={<div>Quizzes list</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("QuizPage", () => {
+  it("renders the quiz document and settings form", async () => {
+    stubFetch();
+    renderPage();
+    expect(await screen.findByText("Chapter 3 quiz")).toBeInTheDocument();
+    expect(screen.getByText("20.00 pts")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save settings" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Quizzes" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("saves settings with the current revision", async () => {
+    const requests = stubFetch();
+    renderPage();
+    const desc = await screen.findByLabelText(/Description/);
+    fireEvent.change(desc, { target: { value: "New desc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) => r.url === "/api/v1/courses/1/quizzes/7/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({
+        description: "New desc",
+        expected_revision: 2,
+      });
+    });
+    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+  });
+});

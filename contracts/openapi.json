@@ -30920,6 +30920,10 @@
                     "has_pdf_assignment": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "has_quiz": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -30931,6 +30935,7 @@
                     "has_grades",
                     "has_outline",
                     "has_pdf_assignment",
+                    "has_quiz",
                     "has_template",
                     "id",
                     "name",
