@@ -174,6 +174,51 @@ describe("QuizQuestionEditor", () => {
     });
   });
 
+  it("defaults strip-spaces/lowercase on for unconfigured short answers", async () => {
+    const manualLeaf = { ...LEAF, expected: null };
+    const requests = stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/": () => jsonResponse(doc([manualLeaf]), 200),
+      "/api/v1/courses/1/quizzes/7/questions/11/": () => jsonResponse(doc([manualLeaf]), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
+    fireEvent.click(await screen.findByLabelText("Auto-grade with accepted answers"));
+    const strip = screen.getByLabelText("Strip spaces");
+    const lower = screen.getByLabelText("Lowercase");
+    expect(strip).toBeChecked();
+    expect(lower).toBeChecked();
+    fireEvent.click(lower);
+    fireEvent.change(screen.getByLabelText("Accepted answers"), {
+      target: { value: "osmosis" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save question" }));
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/quizzes/7/questions/11/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({
+        expected: { strip_spaces: true, lowercase: false },
+      });
+    });
+  });
+
+  it("keeps explicit false normalization flags unchecked", async () => {
+    const strictLeaf = {
+      ...LEAF,
+      expected: { accepted: ["osmosis"], strip_spaces: false, lowercase: false, regex: null },
+    };
+    stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/": () => jsonResponse(doc([strictLeaf]), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
+    expect(await screen.findByLabelText("Strip spaces")).not.toBeChecked();
+    expect(screen.getByLabelText("Lowercase")).not.toBeChecked();
+  });
+
   it("switches a leaf to multiple choice and sends options", async () => {
     const requests = stubFetch({
       "/api/v1/courses/1/quizzes/7/questions/11/": () => jsonResponse(doc(), 200),

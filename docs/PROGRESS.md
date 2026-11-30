@@ -3549,3 +3549,8 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Change** — `QuizQuestionEditor` only: a successful leaf "Save question" now closes the edit form (`setEditingId(null)` on PATCH success); published quizzes show a **View** button per question opening the same edit form in read-only mode — a `<fieldset disabled>` freezes all nested controls (inputs, selects, MarkdownField toolbar, options/match editors) and only a **Close** button renders (no Save/Cancel).
 - **Tests** — `QuizQuestionEditor.test.tsx` gains read-only published-view coverage (disabled fields, no Save, Close dismisses) and save-closes-form coverage; published-lock test unchanged.
 - **Verification** — `pnpm exec vitest run src/components/QuizQuestionEditor.test.tsx` → 16 passed; `pnpm typecheck`/`pnpm lint` clean.
+
+### Quiz editor — short-answer normalization defaults (branch `feat/sa-normalize-defaults`)
+
+- **Change** — `ShortAnswerExpected` now defaults **Strip spaces** and **Lowercase** to checked for new/unconfigured short-answer questions (`value?.flag !== false`), so authors get normalized matching out of the box and can still uncheck either. Saved questions with explicit `false` flags are unchanged.
+- **Tests** — `QuizQuestionEditor.test.tsx` gains default-on + explicit-false coverage; 18 passed. `pnpm typecheck`/`pnpm lint` clean.
