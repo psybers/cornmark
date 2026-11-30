@@ -4424,6 +4424,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications/preferences/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read/update the caller's notification email toggles. */
+        get: operations["notifications_preferences_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Read/update the caller's notification email toggles. */
+        patch: operations["notifications_preferences_partial_update"];
+        trace?: never;
+    };
     "/api/v1/registrations/": {
         parameters: {
             query?: never;
@@ -6075,6 +6093,15 @@ export interface components {
             readonly position: number;
             readonly total: number;
         };
+        /** @description All six toggles; PATCH sends ``partial=True`` so subsets validate. */
+        NotificationPreferences: {
+            staff_join_request: boolean;
+            staff_regrade_request: boolean;
+            staff_grade_release: boolean;
+            learner_assignment_open: boolean;
+            learner_grade_release: boolean;
+            learner_regrade_request: boolean;
+        };
         Outline: {
             readonly questions: components["schemas"]["OutlineQuestion"][];
             readonly summary: components["schemas"]["OutlineSummary"];
@@ -6331,6 +6358,15 @@ export interface components {
             extra_attempts?: number | null;
             /** Format: date-time */
             extended_due_at?: string | null;
+        };
+        /** @description All six toggles; PATCH sends ``partial=True`` so subsets validate. */
+        PatchedNotificationPreferences: {
+            staff_join_request?: boolean;
+            staff_regrade_request?: boolean;
+            staff_grade_release?: boolean;
+            learner_assignment_open?: boolean;
+            learner_grade_release?: boolean;
+            learner_regrade_request?: boolean;
         };
         /** @description Shared profile-config input fields. */
         PatchedPdfAssignmentUpdate: {
@@ -32319,6 +32355,167 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    notifications_preferences_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferences"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    notifications_preferences_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedNotificationPreferences"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedNotificationPreferences"];
+                "multipart/form-data": components["schemas"]["PatchedNotificationPreferences"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferences"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */

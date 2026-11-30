@@ -21,6 +21,7 @@ import {
   type Job,
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
+import { NotificationPreferencesSection } from "../components/NotificationPreferencesSection";
 import { PasswordChangeForm } from "../components/PasswordChangeForm";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -412,6 +413,8 @@ export function SettingsPage() {
       ) : null}
 
       <PasswordChangeForm />
+
+      <NotificationPreferencesSection />
 
       <section aria-labelledby="connections-heading" className="space-y-4">
         <h2 id="connections-heading" className="text-2xl font-bold">

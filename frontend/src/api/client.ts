@@ -161,6 +161,26 @@ export function changePassword(data: ChangePasswordRequest): Promise<void> {
   });
 }
 
+export type NotificationPreferences =
+  paths["/api/v1/notifications/preferences/"]["get"]["responses"][200]["content"]["application/json"];
+
+export type UpdateNotificationPreferencesRequest = NonNullable<
+  paths["/api/v1/notifications/preferences/"]["patch"]["requestBody"]
+>["content"]["application/json"];
+
+export function getNotificationPreferences(): Promise<NotificationPreferences> {
+  return apiFetch<NotificationPreferences>("/api/v1/notifications/preferences/");
+}
+
+export function updateNotificationPreferences(
+  data: UpdateNotificationPreferencesRequest,
+): Promise<NotificationPreferences> {
+  return apiFetch<NotificationPreferences>("/api/v1/notifications/preferences/", {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
 export async function login(email: string, password: string): Promise<LoginResponse> {
   const payload: LoginRequest = { email, password };
   const user = await apiFetch<LoginResponse>("/api/v1/auth/login/", {

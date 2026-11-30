@@ -93,6 +93,7 @@ INSTALLED_APPS = [
     "apps.projects",
     "apps.pdfassignments",
     "apps.quizzes",
+    "apps.notifications",
     "apps.runner",
 ]
 
@@ -282,6 +283,12 @@ CELERY_BEAT_SCHEDULE = {
     "sweep-env-builds": {
         "task": "projects.sweep_env_builds",
         "schedule": 300.0,
+    },
+    # Email learners when a quiz/PDF assignment/code project crosses its
+    # effective open time (dedupe-keyed, so the 15-minute lookback is safe).
+    "notifications-sweep-open-windows": {
+        "task": "notifications.sweep_open_windows",
+        "schedule": 60.0,
     },
 }
 
@@ -479,6 +486,23 @@ REGISTRATION_ALLOWED_EMAIL_DOMAINS = [
     for domain in os.environ.get("CORNMARK_REGISTRATION_ALLOWED_EMAIL_DOMAINS", "").split(",")
     if domain.strip()
 ]
+
+# Email notifications (apps.notifications): env-configured SMTP for
+# production; the console backend is the debug default so local
+# development needs no relay. Delivery is best-effort — failures are
+# logged and never fail the triggering request.
+EMAIL_BACKEND = _env_str(
+    "DJANGO_EMAIL_BACKEND",
+    "django.core.mail.backends.console.EmailBackend"
+    if DEBUG
+    else "django.core.mail.backends.smtp.EmailBackend",
+)
+EMAIL_HOST = _env_str("DJANGO_EMAIL_HOST", "localhost")
+EMAIL_PORT = _env_int("DJANGO_EMAIL_PORT", 25)
+EMAIL_HOST_USER = _env_str("DJANGO_EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = _env_str("DJANGO_EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = _env_flag("DJANGO_EMAIL_USE_TLS")
+DEFAULT_FROM_EMAIL = _env_str("DJANGO_DEFAULT_FROM_EMAIL", "CornMark <noreply@cornmark.local>")
 
 # Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
 # and marks the deployment as offline-only. Off by default; must never be
