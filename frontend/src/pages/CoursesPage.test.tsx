@@ -77,6 +77,8 @@ function stubApi(overrides: Record<string, unknown> = {}) {
     "/api/v1/courses/c1/": { ...COURSE },
     "/api/v1/courses/c1/roster/": { count: 0, next: null, previous: null, results: [] },
     "/api/v1/courses/c1/code-projects/": [],
+    "/api/v1/courses/c1/pdf-assignments/": [],
+    "/api/v1/courses/c1/quizzes/": [],
     "/api/v1/courses/c1/code-project-sync-prompts/": [],
     "/api/v1/courses/c1/registrations/": {
       count: 0,
@@ -860,6 +862,9 @@ describe("CourseOverviewPage", () => {
     expect(screen.getByText("Missing IDs").parentElement).toHaveTextContent("1");
 
     expect(screen.getByRole("cell", { name: "Midterm Open" })).toBeInTheDocument();
+    // The draft code project drives its assignment's chip, not the
+    // Canvas published flag.
+    expect(screen.getByRole("cell", { name: "Build a parser Draft" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Exam" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Code project" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Unmapped" })).toBeInTheDocument();
