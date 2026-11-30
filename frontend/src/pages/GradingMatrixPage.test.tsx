@@ -308,7 +308,25 @@ describe("GradingMatrixPage", () => {
     const erinRow = screen.getByText("Excluded Erin").closest("tr")!;
     expect(erinRow.querySelectorAll("a")).toHaveLength(0);
     const amyRow = screen.getByText("Amy First").closest("tr")!;
-    expect(amyRow.querySelectorAll("a").length).toBe(2);
+    // Name link + one cell link (the other cell is "ungraded" — still linked).
+    expect(amyRow.querySelectorAll("a").length).toBe(3);
+  });
+
+  it("links a gradable student's name to their first ungraded question", async () => {
+    stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+    const amyRow = screen.getByText("Amy First").closest("tr")!;
+    const nameLink = within(amyRow).getByRole("link", { name: "Amy First" });
+    expect(nameLink).toHaveAttribute(
+      "href",
+      "/courses/c1/assignments/7/grading/101?question=12",
+    );
+    // Non-gradable rows keep their names as plain text.
+    const missingRow = screen.getByText("Missing Mike").closest("tr")!;
+    expect(within(missingRow).queryByRole("link")).not.toBeInTheDocument();
+    const erinRow = screen.getByText("Excluded Erin").closest("tr")!;
+    expect(within(erinRow).queryByRole("link", { name: "Excluded Erin" })).not.toBeInTheDocument();
   });
 
   it("navigates to the advisory next-ungraded target", async () => {

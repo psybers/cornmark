@@ -406,7 +406,23 @@ function MatrixRowView({
   return (
     <tr className="border-b border-slate-100 last:border-0 align-top">
       <td className="px-3 py-2">
-        <div className="font-medium">{row.student_name}</div>
+        <div className="font-medium">
+          {row.gradable && row.version_id !== null ? (
+            <Link
+              to={gradingHref(
+                courseId,
+                aid,
+                row,
+                row.first_ungraded_question_id,
+              )}
+              className="text-sky-800 hover:underline"
+            >
+              {row.student_name}
+            </Link>
+          ) : (
+            row.student_name
+          )}
+        </div>
         {rowPct !== null ? (
           <span className="mt-1 flex items-center gap-1">
             <span
