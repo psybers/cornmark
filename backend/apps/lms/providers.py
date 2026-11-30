@@ -123,13 +123,26 @@ def _build_d2l(
     )
 
 
+def _build_moodle(
+    *,
+    connection_id: str,
+    base_url: str,
+    credential: str | None,
+    connection: "LmsConnection | None" = None,
+) -> LMSAdapter:
+    from apps.lms.moodle import MoodleAdapter
+
+    assert credential is not None  # token providers always pass one
+    return MoodleAdapter(connection_id=connection_id, base_url=base_url, token=credential)
+
+
 def _validate_canvas_base_url(base_url: str) -> str:
     from apps.lms.canvas import validate_base_url
 
     return validate_base_url(base_url)
 
 
-def _validate_d2l_base_url(base_url: str) -> str:
+def _validate_lms_base_url(base_url: str) -> str:
     # Same egress policy as Canvas: https + approved host + public IPs.
     from apps.lms.canvas import validate_base_url
 
@@ -151,7 +164,7 @@ PROVIDERS: dict[str, ProviderSpec] = {
         name="D2L Brightspace",
         credential="oauth2",
         demo_allowed=False,
-        validate_base_url=_validate_d2l_base_url,
+        validate_base_url=_validate_lms_base_url,
         default_base_url=None,
         oauth=OAuthConfig(
             authorize_url="https://auth.brightspace.com/oauth2/auth",
@@ -173,6 +186,15 @@ PROVIDERS: dict[str, ProviderSpec] = {
             client_secret_setting="D2L_CLIENT_SECRET",
         ),
         build_adapter=_build_d2l,
+    ),
+    "moodle": ProviderSpec(
+        key="moodle",
+        name="Moodle",
+        credential="token",
+        demo_allowed=False,
+        validate_base_url=_validate_lms_base_url,
+        default_base_url=None,
+        build_adapter=_build_moodle,
     ),
     "fake": ProviderSpec(
         key="fake",
