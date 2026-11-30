@@ -99,8 +99,10 @@ function ShortAnswerExpected({
   const accepted = Array.isArray(value?.accepted) ? (value.accepted as string[]) : [];
   const [answers, setAnswers] = useState(accepted.join("\n"));
   const [regex, setRegex] = useState(typeof value?.regex === "string" ? value.regex : "");
-  const [stripSpaces, setStripSpaces] = useState(value?.strip_spaces === true);
-  const [lowercase, setLowercase] = useState(value?.lowercase === true);
+  // New/unconfigured short answers default to normalized matching; an
+  // explicit false from a saved question is preserved.
+  const [stripSpaces, setStripSpaces] = useState(value?.strip_spaces !== false);
+  const [lowercase, setLowercase] = useState(value?.lowercase !== false);
 
   function emit(next: {
     answers?: string;
