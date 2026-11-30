@@ -191,7 +191,7 @@ class TestToolIdentity:
         token = lti.sign_tool_jwt({"sub": "tool", "aud": PLATFORM_ISSUER}, issuer=TOOL_ISSUER)
         claims = jwt.decode(
             token,
-            key=jwt.algorithms.RSAAlgorithm.from_jwk(json.dumps(lti.tool_jwk())),
+            key=_TOOL_PUBLIC,
             algorithms=["RS256"],
             audience=PLATFORM_ISSUER,
             issuer=TOOL_ISSUER,
@@ -416,7 +416,7 @@ class TestServiceCalls:
 
 
 class TestAdapter:
-    def _adapter(self, connection: LmsConnection, transport: httpx.BaseTransport):
+    def _adapter(self, connection: LmsConnection, transport: httpx.BaseTransport) -> lti.LtiAdapter:
         return lti.LtiAdapter(
             connection_id=str(connection.pk),
             base_url=TOOL_ISSUER,

@@ -171,9 +171,9 @@ def _oidc_cookie_and_state(client: Client, deployment: LtiDeployment) -> tuple[s
     query = parse_qs(urlparse(response["Location"]).query)
     state = query["state"][0]
     nonce = query["nonce"][0]
-    cookie = client.cookies.get("cornmark_lti_oidc")
-    assert cookie
-    return cookie, state, nonce
+    morsel = client.cookies.get("cornmark_lti_oidc")
+    assert morsel is not None
+    return morsel.value, state, nonce
 
 
 def _post_launch(client: Client, id_token: str, state: str) -> Any:
