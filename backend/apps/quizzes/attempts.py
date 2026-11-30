@@ -231,11 +231,17 @@ def _validate_payload(question: QuizQuestion, payload: Any) -> dict[str, Any]:
                 {"payload": {"matches": "Must map every match item to a right-hand value."}}
             )
         clean: dict[str, str] = {}
+        seen_rights: set[str] = set()
         for item_id, right in matches.items():
             if not isinstance(right, str) or right not in right_values:
                 raise exceptions.ValidationError(
                     {"payload": {"matches": "Each match must be one of the right-hand values."}}
                 )
+            if right in seen_rights:
+                raise exceptions.ValidationError(
+                    {"payload": {"matches": "Each right-hand value can be used only once."}}
+                )
+            seen_rights.add(right)
             clean[str(int(item_id))] = right
         return {"matches": clean}
     raise exceptions.ValidationError({"payload": "Unsupported question type."})
