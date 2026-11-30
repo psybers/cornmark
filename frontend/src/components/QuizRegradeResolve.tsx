@@ -223,8 +223,13 @@ export function QuizRegradeResolveControls({
     ) : null;
   }
 
+  // Remount the form whenever the target grade snapshot moves so the
+  // CAS revision and initialized fields never diverge.
+  const formKey = `${detail.id}:${detail.target.grade?.id ?? "none"}:${detail.target.grade?.revision ?? 0}`;
+
   return showResolve ? (
     <ResolveForm
+      key={formKey}
       detail={detail}
       busy={resolving}
       error={resolveError}

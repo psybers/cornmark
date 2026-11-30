@@ -248,6 +248,7 @@ function stubApi(
     pageSelections?: unknown;
     regradeDetail?: unknown;
     resolveDetail?: unknown;
+    resolveFails?: boolean;
   } = {},
 ) {
   const calls: RecordedCall[] = [];
@@ -275,6 +276,18 @@ function stubApi(
       method === "POST"
     ) {
       calls.push({ method, url, body });
+      if (opts.resolveFails) {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              detail: "The grade changed since this request was filed.",
+              code: "conflict",
+              request_id: "t",
+            },
+            409,
+          ),
+        );
+      }
       if (opts.resolveDetail !== undefined) {
         return Promise.resolve(jsonResponse(opts.resolveDetail));
       }
@@ -407,6 +420,7 @@ function stubApi(
       );
     }
     if (url.includes("/grading/versions/") && url.includes("/results/")) {
+      calls.push({ method, url, body });
       return Promise.resolve(jsonResponse(opts.result ?? RESULT));
     }
     if (url === `${base}/grading/results/` && method === "POST") {
@@ -612,6 +626,42 @@ describe("GradingPage", () => {
       adjustment: "1.00",
     });
     expect(await screen.findByText("Adjusted")).toBeInTheDocument();
+    // The grade change reloads GradingControls' result from the server.
+    await waitFor(() => {
+      const resultGets = calls.filter(
+        (c) =>
+          c.method === "GET" &&
+          c.url.includes("/grading/versions/") &&
+          c.url.includes("/results/"),
+      );
+      expect(resultGets.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  it("keeps the resolve form and error visible when resolution fails", async () => {
+    const user = userEvent.setup();
+    stubApi({ resolveFails: true });
+    renderApp(
+      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+    );
+
+    expect(await screen.findByText("Regrade request #11")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Resolve" }));
+    await user.type(
+      screen.getByLabelText(/Resolution note/),
+      "Try again.",
+    );
+    await user.click(screen.getByRole("button", { name: "Resolve request" }));
+
+    // The banner stays mounted, the form keeps its input, and the
+    // conflict message surfaces inside the form.
+    expect(
+      await screen.findByText(
+        "The grade changed since this request was filed.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Resolution note/)).toHaveValue("Try again.");
+    expect(screen.getByText("Regrade request #11")).toBeInTheDocument();
   });
 
   it("navigates pages and zooms", async () => {
