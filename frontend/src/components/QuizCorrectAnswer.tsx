@@ -26,6 +26,7 @@ export function QuizCorrectAnswer({
   let body: ReactNode;
   switch (answer.question_type) {
     case "short_answer": {
+      if (answer.accepted.length === 0 && !answer.regex) return null;
       body = (
         <div className="space-y-1">
           {answer.accepted.length > 0 ? (
@@ -74,14 +75,18 @@ export function QuizCorrectAnswer({
       break;
     }
     case "matching": {
-      const leftById = new Map(node.match_lefts.map((left) => [String(left.id), left.text]));
       body = (
         <ul className="space-y-1">
-          {Object.entries(answer.matches).map(([leftId, right]) => (
-            <li key={leftId}>
-              {leftById.get(leftId) ?? `Match item ${leftId}`} → {right}
-            </li>
-          ))}
+          {node.match_lefts.map((left) => {
+            const leftId = String(left.id);
+            const right = answer.matches[leftId];
+            if (right === undefined) return null;
+            return (
+              <li key={leftId}>
+                {left.text} → {right}
+              </li>
+            );
+          })}
         </ul>
       );
       break;
