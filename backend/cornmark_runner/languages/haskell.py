@@ -69,7 +69,7 @@ def _cabal_env_script(*, home: str, cabal_dir: str, store: str, cache: str, env_
 def _install_targets(targets: list[str], *, env_file: str, store: str) -> str:
     quoted = " ".join(shlex.quote(t) for t in targets)
     return (
-        f"cabal install --lib --package-env={env_file} --store-dir={store} {quoted}; "
+        f"cabal --store-dir={store} install --lib --package-env={env_file} {quoted}; "
         f"(cabal list --installed --package-env={env_file} > /work/freeze.txt 2>/dev/null) "
         f"|| cat {env_file} > /work/freeze.txt"
     )
@@ -232,10 +232,8 @@ class HaskellRuntime(LanguageRuntime):
             # A seeded package index is trusted (built into the env
             # image); skip the per-attempt index refresh when present.
             "[ -e /work/home/cabal/packages/hackage.haskell.org/01-index.tar ] "
-            "|| cabal update; "
-            + target_expr
-            + f"cabal install --lib --package-env={_RUN_ENV_FILE} "
-            f"--store-dir={_RUN_STORE} $T; "
+            "|| cabal update; " + target_expr + f"cabal --store-dir={_RUN_STORE} install --lib "
+            f"--package-env={_RUN_ENV_FILE} $T; "
             f"(cabal list --installed --package-env={_RUN_ENV_FILE} "
             f"> /work/freeze.txt 2>/dev/null) "
             f"|| cat {_RUN_ENV_FILE} > /work/freeze.txt"
