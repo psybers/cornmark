@@ -6010,6 +6010,7 @@ export interface components {
              * @enum {string|null}
              */
             selection_mode?: "single" | "multi" | null;
+            randomize_options?: boolean | null;
             expected?: unknown;
             options?: components["schemas"]["QuizQuestionOptionIn"][];
             match_items?: components["schemas"]["QuizQuestionMatchItemIn"][];
@@ -6596,6 +6597,7 @@ export interface components {
              * @enum {string|null}
              */
             selection_mode?: "single" | "multi" | null;
+            randomize_options?: boolean | null;
             expected?: unknown;
             options?: components["schemas"]["QuizQuestionOptionIn"][];
             match_items?: components["schemas"]["QuizQuestionMatchItemIn"][];
@@ -6643,6 +6645,7 @@ export interface components {
              * @enum {string|null}
              */
             readonly selection_mode: "single" | "multi" | null;
+            readonly randomize_options: boolean;
             readonly points: string | null;
             readonly expected: unknown;
             readonly options: components["schemas"]["QuizQuestionOptionOut"][];
