@@ -11,6 +11,8 @@ import {
   listAllRoster,
   listCodeProjectSyncPrompts,
   listCodeProjects,
+  listPdfAssignments,
+  listQuizzes,
   syncCourseMetadata,
   syncCourseRoster,
   type Assignment,
@@ -19,6 +21,8 @@ import {
   type CourseInvite,
   type CourseJoinRequest,
   type Job,
+  type PdfAssignmentListItem,
+  type QuizListItem,
   type RosterEnrollment,
   type SyncPrompt,
 } from "../api/client";
@@ -44,6 +48,7 @@ function missingIds(e: RosterEnrollment): string[] {
 function assignmentMapping(a: Assignment, project: CodeProjectListItem | undefined) {
   if (project || a.has_code_project) return "code-project" as const;
   if (a.has_pdf_assignment) return "pdf-assignment" as const;
+  if (a.has_quiz) return "quiz" as const;
   if (
     a.has_template ||
     a.has_batches ||
@@ -56,8 +61,72 @@ function assignmentMapping(a: Assignment, project: CodeProjectListItem | undefin
   return "unmapped" as const;
 }
 
+// The overview action is the last enabled phase link on the exams page:
+// Review needs grades, Grading confirmed matches, Matches batches,
+// Batches a template; Outline and Template (instructor-only) are always
+// enabled when shown. Returns [label, path suffix].
+function examStage(
+  a: Assignment,
+  isInstructor: boolean,
+): readonly [string, string] {
+  if (a.has_grades) return ["Review", "review"];
+  if (a.has_confirmed_matches) return ["Grading", "grading-matrix"];
+  if (isInstructor && a.has_batches) return ["Matches", "verify-matches"];
+  if (isInstructor && a.has_template) return ["Batches", "scan-batches"];
+  if (isInstructor) return ["Template", "exam-template"];
+  return ["Outline", "outline"];
+}
+
 function isActiveJob(job: Job): boolean {
   return ACTIVE_STATUSES.has(job.status);
+}
+
+// State chip for an LMS assignment row: when the assignment maps to a
+// CornMark entity, mirror that entity's state exactly as its dedicated
+// page does; otherwise fall back to the Canvas published flag and
+// unlock/due window.
+function assignmentStateChip(
+  a: Assignment,
+  project: CodeProjectListItem | undefined,
+  pdf: PdfAssignmentListItem | undefined,
+  quiz: QuizListItem | undefined,
+): { state: string; label: string } {
+  if (project) {
+    const ds = deriveDisplayState(
+      project.state === "published",
+      project.open_at,
+      project.due_at,
+    );
+    return {
+      state: ds,
+      label:
+        ds === "published"
+          ? `Published${project.active_version ? ` (v${project.active_version.version})` : ""}`
+          : displayStateLabel(ds),
+    };
+  }
+  if (pdf) {
+    const ds = deriveDisplayState(
+      pdf.published,
+      pdf.open_at ?? pdf.effective_open_at,
+      pdf.due_at ?? pdf.effective_due_at,
+    );
+    return ds === "draft"
+      ? { state: "unpublished", label: "Unpublished" }
+      : { state: ds, label: displayStateLabel(ds) };
+  }
+  if (quiz) {
+    const ds = deriveDisplayState(
+      quiz.state === "published",
+      quiz.open_at ?? quiz.effective_open_at,
+      quiz.due_at ?? quiz.effective_due_at,
+    );
+    return { state: ds, label: displayStateLabel(ds) };
+  }
+  const ds = deriveDisplayState(a.published, a.unlock_at, a.due_at);
+  return ds === "draft"
+    ? { state: "unpublished", label: "Unpublished" }
+    : { state: ds, label: displayStateLabel(ds) };
 }
 
 function latestJobForKind(jobs: Job[], kind: string): Job | undefined {
@@ -206,6 +275,8 @@ export function CourseOverviewPage() {
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
   const [roster, setRoster] = useState<RosterEnrollment[] | null>(null);
   const [projects, setProjects] = useState<CodeProjectListItem[]>([]);
+  const [pdfAssignments, setPdfAssignments] = useState<PdfAssignmentListItem[]>([]);
+  const [quizzes, setQuizzes] = useState<QuizListItem[]>([]);
   const [joinRequests, setJoinRequests] = useState<CourseJoinRequest[] | null>(null);
   const [syncPrompts, setSyncPrompts] = useState<SyncPrompt[]>([]);
   const [invite, setInvite] = useState<CourseInvite | null>(null);
@@ -219,10 +290,12 @@ export function CourseOverviewPage() {
     try {
       const courseDetail = await getCourse(courseId);
       const isInstructor = courseDetail.role === "instructor";
-      const [a, r, p, j, inv, courseJobs, prompts] = await Promise.all([
+      const [a, r, p, pdfs, qs, j, inv, courseJobs, prompts] = await Promise.all([
         listAllAssignments(courseId),
         listAllRoster(courseId),
         listCodeProjects(courseId),
+        listPdfAssignments(courseId),
+        listQuizzes(courseId),
         isInstructor ? listAllCourseJoinRequests(courseId) : Promise.resolve(null),
         isInstructor
           ? getCourseInvite(courseId).catch((e: unknown) => {
@@ -241,6 +314,8 @@ export function CourseOverviewPage() {
       setAssignments(a);
       setRoster(r);
       setProjects(p);
+      setPdfAssignments(pdfs);
+      setQuizzes(qs);
       setJoinRequests(j);
       setInvite(inv);
       setJobs(courseJobs);
@@ -280,6 +355,12 @@ export function CourseOverviewPage() {
   const projectByAssignmentId = new Map(
     projects.map((p) => [String(p.assignment_id), p]),
   );
+  const pdfByAssignmentId = new Map(
+    pdfAssignments.map((p) => [String(p.assignment_id), p]),
+  );
+  const quizByAssignmentId = new Map(
+    quizzes.map((q) => [String(q.assignment_id), q]),
+  );
   const active = roster.filter((r) => r.state === "active");
   const inactive = roster.filter((r) => r.state === "inactive");
   const needsReview = roster.filter((r) => r.needs_review);
@@ -288,6 +369,7 @@ export function CourseOverviewPage() {
   const joined = joinRequests?.filter((r) => r.status === "approved") ?? null;
   const canViewJoinStats = course.role === "instructor";
   const canSync = course.role === "instructor";
+  const isInstructor = course.role === "instructor";
   const assignmentSyncJob = latestJobForKind(jobs, ASSIGNMENT_SYNC_KIND);
   const rosterSyncJob = latestJobForKind(jobs, ROSTER_SYNC_KIND);
   const termLabel = course.term
@@ -497,17 +579,18 @@ export function CourseOverviewPage() {
               <tbody>
                 {assignments.map((a) => {
                   const project = projectByAssignmentId.get(a.id);
+                  const pdf = pdfByAssignmentId.get(a.id);
+                  const quiz = quizByAssignmentId.get(a.id);
                   const mapping = assignmentMapping(a, project);
-                  const ds = deriveDisplayState(a.published, a.unlock_at, a.due_at);
+                  const stage =
+                    mapping === "exam" ? examStage(a, isInstructor) : null;
+                  const chip = assignmentStateChip(a, project, pdf, quiz);
                   return (
                     <tr key={a.id} className="border-b border-slate-100 last:border-0">
                       <td className="px-4 py-3">
                         {a.name}{" "}
-                        <StatusBadge
-                          state={ds === "draft" ? "unpublished" : ds}
-                          className="ml-2"
-                        >
-                          {ds === "draft" ? "Unpublished" : displayStateLabel(ds)}
+                        <StatusBadge state={chip.state} className="ml-2">
+                          {chip.label}
                         </StatusBadge>
                       </td>
                       <td className="px-4 py-3">{a.points_possible}</td>
@@ -518,40 +601,63 @@ export function CourseOverviewPage() {
                           <span className="text-violet-700">PDF assignment</span>
                         ) : mapping === "exam" ? (
                           <span className="text-sky-700">Exam</span>
+                        ) : mapping === "quiz" ? (
+                          <span className="text-teal-700">Quiz</span>
                         ) : (
                           <span className="text-slate-500">Unmapped</span>
                         )}
                       </td>
                       <td className="px-4 py-3">
                         {mapping === "code-project" ? (
-                          project ? (
+                          <>
                             <Link
-                              to={`/courses/${courseId}/code-projects/${project.id}/submissions`}
+                              to={
+                                project
+                                  ? `/courses/${courseId}/code-projects/${project.id}`
+                                  : `/courses/${courseId}/code-projects`
+                              }
                               className="text-sky-700 hover:underline"
                             >
-                              Grade
+                              View
                             </Link>
-                          ) : (
-                            <Link
-                              to={`/courses/${courseId}/code-projects`}
-                              className="text-sky-700 hover:underline"
-                            >
-                              Open projects
-                            </Link>
-                          )
+                            {project?.state === "published" &&
+                              project.submitted_count > 0 && (
+                                <Link
+                                  to={`/courses/${courseId}/code-projects/${project.id}/submissions`}
+                                  className="ml-3 text-sky-700 hover:underline"
+                                >
+                                  Grade
+                                </Link>
+                              )}
+                          </>
                         ) : mapping === "pdf-assignment" ? (
                           <Link
-                            to={`/courses/${courseId}/pdf-assignments`}
+                            to={
+                              pdf
+                                ? `/courses/${courseId}/pdf-assignments/${pdf.id}`
+                                : `/courses/${courseId}/pdf-assignments`
+                            }
                             className="text-sky-700 hover:underline"
                           >
-                            Open assignments
+                            View
                           </Link>
-                        ) : mapping === "exam" ? (
+                        ) : mapping === "exam" && stage ? (
                           <Link
-                            to={`/courses/${courseId}/assignments/${a.id}/grading-matrix`}
+                            to={`/courses/${courseId}/assignments/${a.id}/${stage[1]}`}
                             className="text-sky-700 hover:underline"
                           >
-                            Grade
+                            {stage[0]}
+                          </Link>
+                        ) : mapping === "quiz" ? (
+                          <Link
+                            to={
+                              quiz
+                                ? `/courses/${courseId}/quizzes/${quiz.id}`
+                                : `/courses/${courseId}/quizzes`
+                            }
+                            className="text-sky-700 hover:underline"
+                          >
+                            View
                           </Link>
                         ) : (
                           <Link
