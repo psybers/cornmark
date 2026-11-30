@@ -1,0 +1,222 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { Quiz } from "../api/client";
+import { QuizExportsPanel } from "./QuizExportsPanel";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function makeQuiz(overrides: Partial<Quiz> = {}): Quiz {
+  return {
+    id: 7,
+    assignment_id: 5,
+    assignment_name: "Chapter 3 quiz",
+    external_assignment_id: "ext-5",
+    points_possible: "10.00",
+    canvas_open_at: null,
+    canvas_due_at: null,
+    open_at: null,
+    due_at: null,
+    effective_open_at: null,
+    effective_due_at: null,
+    description: "",
+    state: "published",
+    revision: 3,
+    export: {
+      released: true,
+      results_revision: 4,
+      destination: {
+        provider: "fake",
+        base_url: "https://lms.example",
+        external_course_id: "course-1",
+        external_assignment_id: "ext-5",
+        name: "Quiz 1",
+      },
+    },
+    can_delete: false,
+    ...overrides,
+  } as Quiz;
+}
+
+const BATCH = {
+  id: 11,
+  quiz_id: 7,
+  status: "succeeded",
+  results_revision: 4,
+  destination: { name: "Quiz 1" },
+  requested_by_email: "instructor@example.com",
+  created_at: "2026-02-01T12:00:00Z",
+  outcome_counts: { accepted: 1 },
+  snapshot_counts: { exported: 1 },
+};
+
+const BATCH_DETAIL = {
+  ...BATCH,
+  job_status: "succeeded",
+  release_id: 3,
+  items: [
+    {
+      id: 1,
+      attempt_id: 9,
+      enrollment_id: 4,
+      student_name: "Learner One",
+      provider_user_id: "s1",
+      intended_total: "10.00",
+      status: "accepted",
+      attempts: 1,
+      error: null,
+    },
+  ],
+};
+
+function stubFetch(handlers: Record<string, unknown> = {}) {
+  const requests: { url: string; method: string }[] = [];
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    requests.push({ url, method });
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    if (handlers[url]) {
+      const h = handlers[url] as { status?: number; body: unknown };
+      return Promise.resolve(jsonResponse(h.body, h.status ?? 200));
+    }
+    return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return requests;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("QuizExportsPanel", () => {
+  it("shows destination, CSV link, and export button when released", async () => {
+    stubFetch({
+      "/api/v1/courses/1/quizzes/7/exports/": { body: [] },
+    });
+    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor />);
+    expect(await screen.findByText(/Writes released totals to Quiz 1/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Download responses CSV" }),
+    ).toHaveAttribute("href", "/api/v1/courses/1/quizzes/7/responses.csv");
+    expect(
+      screen.getByRole("button", { name: "Export grades to Canvas" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("No export batches yet.")).toBeInTheDocument();
+  });
+
+  it("hides export button before release and without a destination", async () => {
+    stubFetch({
+      "/api/v1/courses/1/quizzes/7/exports/": { body: [] },
+    });
+    const quiz = makeQuiz({
+      export: { released: false, results_revision: 0, destination: null },
+    });
+    render(<QuizExportsPanel courseId="1" quiz={quiz} isInstructor />);
+    expect(
+      await screen.findByText(/not linked to an LMS course/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Release grades to students before exporting/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Export grades to Canvas" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("starts an export and lists batches for instructors", async () => {
+    const requests = stubFetch({
+      "/api/v1/courses/1/quizzes/7/exports/": { body: [BATCH] },
+    });
+    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor />);
+    const button = await screen.findByRole("button", {
+      name: "Export grades to Canvas",
+    });
+    // Second call (after POST) returns the same list.
+    await userEvent.click(button);
+    await waitFor(() => {
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/quizzes/7/exports/" && r.method === "POST",
+        ),
+      ).toBe(true);
+    });
+    expect(await screen.findByText(/Batch #11/)).toBeInTheDocument();
+    expect(screen.getByText(/accepted: 1/)).toBeInTheDocument();
+  });
+
+  it("expands a batch and shows per-learner items", async () => {
+    stubFetch({
+      "/api/v1/courses/1/quizzes/7/exports/": { body: [BATCH] },
+      "/api/v1/courses/1/quizzes/7/exports/11/": { body: BATCH_DETAIL },
+    });
+    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor />);
+    await userEvent.click(await screen.findByText(/Batch #11/));
+    expect(await screen.findByText("Learner One")).toBeInTheDocument();
+    expect(screen.getByText("10.00")).toBeInTheDocument();
+    expect(screen.getByText("accepted")).toBeInTheDocument();
+  });
+
+  it("shows reconcile/retry actions to instructors on uncertain/failed items", async () => {
+    const detail = {
+      ...BATCH_DETAIL,
+      status: "partial",
+      items: [
+        { ...BATCH_DETAIL.items[0], status: "uncertain" },
+        {
+          ...BATCH_DETAIL.items[0],
+          id: 2,
+          student_name: "Learner Two",
+          provider_user_id: "s2",
+          status: "failed",
+        },
+      ],
+    };
+    stubFetch({
+      "/api/v1/courses/1/quizzes/7/exports/": { body: [BATCH] },
+      "/api/v1/courses/1/quizzes/7/exports/11/": { body: detail },
+      "/api/v1/courses/1/quizzes/7/exports/11/reconcile/": { body: detail },
+      "/api/v1/courses/1/quizzes/7/exports/11/retry/": { body: BATCH },
+    });
+    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor />);
+    await userEvent.click(await screen.findByText(/Batch #11/));
+    expect(
+      await screen.findByRole("button", { name: "Reconcile uncertain" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Retry failed items" }),
+    ).toBeInTheDocument();
+  });
+
+  it("hides instructor actions from TAs but keeps read access", async () => {
+    const detail = {
+      ...BATCH_DETAIL,
+      items: [{ ...BATCH_DETAIL.items[0], status: "uncertain" }],
+    };
+    stubFetch({
+      "/api/v1/courses/1/quizzes/7/exports/": { body: [BATCH] },
+      "/api/v1/courses/1/quizzes/7/exports/11/": { body: detail },
+    });
+    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor={false} />);
+    expect(
+      screen.queryByRole("button", { name: "Export grades to Canvas" }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByText(/Batch #11/));
+    expect(await screen.findByText("Learner One")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reconcile uncertain" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retry failed items" }),
+    ).not.toBeInTheDocument();
+  });
+});

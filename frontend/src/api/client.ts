@@ -3758,4 +3758,57 @@ export function releaseQuiz(courseId: string, quizId: number): Promise<QuizRelea
   });
 }
 
+// --- Canvas grade export + responses CSV (P29) -------------------------------
+
+export type QuizExportBatch = components["schemas"]["QuizExportBatch"];
+export type QuizExportBatchDetail = components["schemas"]["QuizExportBatchDetail"];
+export type QuizExportItem = components["schemas"]["QuizExportItem"];
+
+export function listQuizExports(courseId: string, quizId: number): Promise<QuizExportBatch[]> {
+  return apiFetch<QuizExportBatch[]>(`${quizzesBase(courseId)}/${quizId}/exports/`);
+}
+
+export function startQuizExport(courseId: string, quizId: number): Promise<QuizExportBatch> {
+  return apiFetch<QuizExportBatch>(`${quizzesBase(courseId)}/${quizId}/exports/`, {
+    method: "POST",
+  });
+}
+
+export function getQuizExport(
+  courseId: string,
+  quizId: number,
+  batchId: number,
+): Promise<QuizExportBatchDetail> {
+  return apiFetch<QuizExportBatchDetail>(
+    `${quizzesBase(courseId)}/${quizId}/exports/${batchId}/`,
+  );
+}
+
+export function reconcileQuizExport(
+  courseId: string,
+  quizId: number,
+  batchId: number,
+): Promise<QuizExportBatchDetail> {
+  return apiFetch<QuizExportBatchDetail>(
+    `${quizzesBase(courseId)}/${quizId}/exports/${batchId}/reconcile/`,
+    { method: "POST" },
+  );
+}
+
+export function retryQuizExport(
+  courseId: string,
+  quizId: number,
+  batchId: number,
+): Promise<QuizExportBatch> {
+  return apiFetch<QuizExportBatch>(
+    `${quizzesBase(courseId)}/${quizId}/exports/${batchId}/retry/`,
+    { method: "POST" },
+  );
+}
+
+/** Same-origin CSV download URL for the quiz's responses/scores (staff). */
+export function quizResponsesCsvUrl(courseId: string, quizId: number): string {
+  return `${quizzesBase(courseId)}/${quizId}/responses.csv`;
+}
+
 /** Same-origin URL for staff review of one learner's file answer. */

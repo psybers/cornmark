@@ -1,0 +1,321 @@
+import { useCallback, useEffect, useState } from "react";
+
+import {
+  ApiError,
+  getQuizExport,
+  listQuizExports,
+  reconcileQuizExport,
+  retryQuizExport,
+  quizResponsesCsvUrl,
+  startQuizExport,
+  type Quiz,
+  type QuizExportBatch,
+  type QuizExportBatchDetail,
+  type QuizExportItem,
+} from "../api/client";
+import { LoadingState } from "./states";
+
+function errorDetail(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) {
+    const fieldErrors = e.fieldErrors
+      ? Object.entries(e.fieldErrors)
+          .map(([field, msgs]) => `${field}: ${msgs.join(" ")}`)
+          .join("; ")
+      : "";
+    return fieldErrors ? `${e.message} (${fieldErrors})` : e.message;
+  }
+  return e instanceof Error ? e.message : fallback;
+}
+
+function ExportStatusBadge({ status }: { status: string }) {
+  const className =
+    status === "sent" || status === "accepted"
+      ? "bg-emerald-100 text-emerald-800"
+      : status === "uncertain"
+        ? "bg-amber-100 text-amber-800"
+        : status === "failed" || status === "not_sent"
+          ? "bg-red-100 text-red-800"
+          : "bg-slate-200 text-slate-700";
+  return (
+    <span className={`rounded px-2 py-0.5 text-xs font-medium ${className}`}>
+      {status.replaceAll("_", " ")}
+    </span>
+  );
+}
+
+function ExportBatchRow({
+  courseId,
+  quizId,
+  batch,
+  isInstructor,
+  onChanged,
+}: {
+  courseId: string;
+  quizId: number;
+  batch: QuizExportBatch;
+  isInstructor: boolean;
+  onChanged: () => void;
+}) {
+  const [detail, setDetail] = useState<QuizExportBatchDetail | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+
+  async function toggle() {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    setOpen(true);
+    if (detail) return;
+    try {
+      setDetail(await getQuizExport(courseId, quizId, batch.id));
+    } catch (e) {
+      setError(errorDetail(e, "Failed to load export batch."));
+    }
+  }
+
+  async function act(fn: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      setDetail(await getQuizExport(courseId, quizId, batch.id));
+      onChanged();
+    } catch (e) {
+      setError(errorDetail(e, "Export action failed."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const hasRetryable = detail?.items.some(
+    (i) => i.status === "failed" || i.status === "not_sent",
+  );
+  const hasUncertain = detail?.items.some(
+    (i) => i.status === "uncertain" || i.status === "pending",
+  );
+
+  return (
+    <li className="border-b border-slate-100 px-4 py-3 last:border-b-0">
+      <button
+        type="button"
+        onClick={() => void toggle()}
+        className="flex w-full flex-wrap items-center justify-between gap-2 text-left"
+        aria-expanded={open}
+      >
+        <span className="text-sm font-medium text-slate-800">
+          Batch #{batch.id} — results revision {batch.results_revision}
+        </span>
+        <span className="text-xs text-slate-500">
+          {new Date(batch.created_at).toLocaleString()} ·{" "}
+          {Object.entries(batch.outcome_counts)
+            .map(([k, v]) => `${k}: ${v}`)
+            .join(", ") || "no items"}
+        </span>
+      </button>
+      {error ? (
+        <p role="alert" className="mt-2 text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      {open ? (
+        <div className="mt-3 space-y-3">
+          {isInstructor && (hasRetryable || hasUncertain) ? (
+            <div className="flex gap-2">
+              {hasUncertain ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(() => reconcileQuizExport(courseId, quizId, batch.id))
+                  }
+                  className="rounded bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+                >
+                  Reconcile uncertain
+                </button>
+              ) : null}
+              {hasRetryable ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(() => retryQuizExport(courseId, quizId, batch.id))
+                  }
+                  className="rounded bg-slate-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                >
+                  Retry failed items
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {detail ? (
+            <div className="overflow-x-auto rounded border border-slate-200">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-600">
+                  <tr>
+                    <th className="px-3 py-2">Student</th>
+                    <th className="px-3 py-2">Provider user</th>
+                    <th className="px-3 py-2">Total</th>
+                    <th className="px-3 py-2">Status</th>
+                    <th className="px-3 py-2">Attempts</th>
+                    <th className="px-3 py-2">Error</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detail.items.map((item: QuizExportItem) => (
+                    <tr key={item.id} className="border-t border-slate-100">
+                      <td className="px-3 py-2">{item.student_name}</td>
+                      <td className="px-3 py-2">{item.provider_user_id}</td>
+                      <td className="px-3 py-2">{item.intended_total}</td>
+                      <td className="px-3 py-2">
+                        <ExportStatusBadge status={item.status} />
+                      </td>
+                      <td className="px-3 py-2">{item.attempts}</td>
+                      <td className="max-w-48 truncate px-3 py-2 text-red-700">
+                        {item.error ?? ""}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <LoadingState label="Loading batch items…" />
+          )}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+/**
+ * Staff Canvas export panel for a quiz (P29-01/P29-02).
+ *
+ * Export writes each released, fully-graded learner total to the linked
+ * Canvas assignment. Instructors trigger batches, reconcile uncertain
+ * outcomes via provider read-back, and retry definite failures; TAs can
+ * inspect batches and download the responses CSV.
+ */
+export function QuizExportsPanel({
+  courseId,
+  quiz,
+  isInstructor,
+}: {
+  courseId: string;
+  quiz: Quiz;
+  isInstructor: boolean;
+}) {
+  const [batches, setBatches] = useState<QuizExportBatch[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setBatches(await listQuizExports(courseId, quiz.id));
+      setError(null);
+    } catch (e) {
+      setError(errorDetail(e, "Failed to load exports."));
+    }
+  }, [courseId, quiz.id]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  const hasActive = (batches ?? []).some(
+    (b) => b.status === "pending" || b.status === "running",
+  );
+  useEffect(() => {
+    if (!hasActive) return;
+    const timer = window.setInterval(() => {
+      void listQuizExports(courseId, quiz.id)
+        .then(setBatches)
+        .catch(() => undefined);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [hasActive, courseId, quiz.id]);
+
+  async function onExport() {
+    setBusy(true);
+    setError(null);
+    try {
+      await startQuizExport(courseId, quiz.id);
+      await load();
+    } catch (e) {
+      setError(errorDetail(e, "Export could not be started."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const exportState = quiz.export;
+  const canExport =
+    isInstructor && exportState.released && exportState.destination !== null;
+
+  return (
+    <section
+      aria-labelledby="quiz-exports-heading"
+      className="rounded-lg border border-slate-200 bg-white p-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 id="quiz-exports-heading" className="text-lg font-semibold">
+            Canvas export
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            {exportState.destination
+              ? `Writes released totals to ${exportState.destination.name} (${exportState.destination.provider}).`
+              : "This quiz is not linked to an LMS course."}
+            {" "}
+            <a
+              href={quizResponsesCsvUrl(courseId, quiz.id)}
+              className="text-sky-700 hover:underline"
+              download
+            >
+              Download responses CSV
+            </a>
+          </p>
+        </div>
+        {canExport ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void onExport()}
+            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+          >
+            {busy ? "Starting…" : "Export grades to Canvas"}
+          </button>
+        ) : null}
+      </div>
+      {!exportState.released ? (
+        <p className="mt-2 text-sm text-slate-500">
+          Release grades to students before exporting to the LMS.
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="mt-2 text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      {batches === null ? (
+        <LoadingState label="Loading exports…" />
+      ) : batches.length === 0 ? (
+        <p className="mt-3 text-sm text-slate-500">No export batches yet.</p>
+      ) : (
+        <ul className="mt-4 rounded-lg border border-slate-200">
+          {batches.map((batch) => (
+            <ExportBatchRow
+              key={batch.id}
+              courseId={courseId}
+              quizId={quiz.id}
+              batch={batch}
+              isInstructor={isInstructor}
+              onChanged={() => void load()}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
