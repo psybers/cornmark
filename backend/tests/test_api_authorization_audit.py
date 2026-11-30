@@ -71,6 +71,7 @@ API_PREFIX = "/api/v1/"
 
 # Intentionally unauthenticated endpoints (PLAN.md §4 / ADR 0003):
 # - health: liveness probe, returns only {"status": "ok"}
+# - config: public deployment flags (demo_mode) for the signed-out SPA
 # - auth/csrf: CSRF bootstrap required before login
 # - auth/login: the login endpoint itself (throttled + CSRF-checked)
 # - registrations/: M5 student self-registration (throttled + CSRF-checked,
@@ -79,6 +80,7 @@ API_PREFIX = "/api/v1/"
 #   the token is the capability; unknown/disabled tokens uniformly 404
 PUBLIC_PATHS = {
     "/api/v1/health/",
+    "/api/v1/config/",
     "/api/v1/auth/csrf/",
     "/api/v1/auth/login/",
     "/api/v1/registrations/",
