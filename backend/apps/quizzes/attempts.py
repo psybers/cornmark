@@ -35,6 +35,7 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.quizzes import grading
+from apps.quizzes import regrade as regrade_services
 from apps.quizzes import services as quiz_services
 from apps.quizzes.models import Quiz, QuizAttempt, QuizQuestion, QuizResponse
 from apps.storage import UnsafeObjectKeyError, default_store
@@ -446,6 +447,11 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
         grading.release_for(quiz) is not None and attempt.state == QuizAttempt.State.SUBMITTED
     )
     grades = _learner_grades(attempt, released=released)
+    # Latest regrade request per question (ADR 0085) — post-release only,
+    # same gate as grades so dispute state never leaks pre-release.
+    regrade_requests = (
+        regrade_services.learner_request_summaries(attempt=attempt) if released else {}
+    )
     return {
         "attempt": {
             "id": attempt.id,
@@ -459,6 +465,7 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
             "released": released,
             "grades": grades,
             "grade_totals": grading.grade_totals(attempt) if released else None,
+            "regrade_requests": {str(k): v for k, v in regrade_requests.items()},
         }
     }
 
