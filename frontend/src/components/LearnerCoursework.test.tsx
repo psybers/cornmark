@@ -282,6 +282,72 @@ describe("LearnerCoursework", () => {
     ).toHaveAttribute("href", "/learner/courses/1/quizzes/32");
   });
 
+  it("groups quizzes by release state once submitted", async () => {
+    stubFetch({
+      projects: [],
+      exams: [],
+      quizzes: {
+        quizzes: [
+          {
+            id: 41,
+            title: "Released quiz",
+            description: "",
+            state: "published",
+            points_possible: "15.00",
+            opens_at: null,
+            due_at: "2020-06-01T00:00:00Z",
+            attempt_state: "submitted",
+            released: true,
+          },
+          {
+            id: 42,
+            title: "Pending quiz",
+            description: "",
+            state: "published",
+            points_possible: "10.00",
+            opens_at: null,
+            due_at: "2020-06-02T00:00:00Z",
+            attempt_state: "submitted",
+            released: false,
+          },
+          {
+            id: 43,
+            title: "Unsubmitted quiz",
+            description: "",
+            state: "published",
+            points_possible: "10.00",
+            opens_at: null,
+            due_at: "2099-06-02T00:00:00Z",
+            attempt_state: null,
+            released: false,
+          },
+        ],
+      },
+    });
+    renderCoursework();
+
+    const released = (await screen.findByRole("heading", { name: "Grades released" })).closest(
+      "section",
+    ) as HTMLElement;
+    expect(
+      within(released).getByRole("heading", { name: "Released quiz" }),
+    ).toBeInTheDocument();
+
+    const pending = screen.getByRole("heading", { name: "Grades pending" }).closest(
+      "section",
+    ) as HTMLElement;
+    expect(
+      within(pending).getByRole("heading", { name: "Pending quiz" }),
+    ).toBeInTheDocument();
+
+    const open = screen.getByRole("heading", { name: "Currently open" }).closest(
+      "section",
+    ) as HTMLElement;
+    expect(
+      within(open).getByRole("heading", { name: "Unsubmitted quiz" }),
+    ).toBeInTheDocument();
+  });
+
   it("lists not-yet-open items under Upcoming without an open action", async () => {
     const future = "2099-01-01T00:00:00Z";
     stubFetch({

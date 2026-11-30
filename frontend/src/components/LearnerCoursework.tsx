@@ -239,8 +239,6 @@ export function LearnerCoursework({ courseId }: { courseId: string }) {
         // PDF assignments have no learner grade-release flow yet
         // (ADR 0073 defers it), so they never count as released.
         listLearnerPdfAssignments(courseId),
-        // Quizzes have no learner grade-release flow yet either
-        // (Phase 28), so they never count as released.
         listLearnerQuizzes(courseId),
       ]);
       const items: CourseworkItem[] = [
@@ -290,7 +288,7 @@ export function LearnerCoursework({ courseId }: { courseId: string }) {
             dueAt: q.due_at,
             opensAt: q.opens_at,
             timeZone: null,
-            released: false,
+            released: q.released === true,
             quiz: q,
           }),
         ),
@@ -331,9 +329,12 @@ export function LearnerCoursework({ courseId }: { courseId: string }) {
     item.opensAt !== null && Date.parse(item.opensAt) > now;
   // Exams have no learner-meaningful due date, so they never sit in the
   // open/upcoming sections — they group by grade-release state like
-  // settled projects.
+  // settled projects. A submitted quiz is final (answers are frozen), so
+  // it counts as settled even before its due time.
   const isSettled = (item: CourseworkItem) =>
-    item.kind === "exam" || isPastDue(item);
+    item.kind === "exam" ||
+    isPastDue(item) ||
+    (item.kind === "quiz" && item.quiz?.attempt_state === "submitted");
   const openNow = items
     .filter((i) => !isSettled(i) && !notYetOpen(i))
     .sort(byDueAsc);
