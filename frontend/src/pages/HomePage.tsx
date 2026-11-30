@@ -50,6 +50,26 @@ const FEATURES: { title: string; body: string; icon: ReactNode }[] = [
     ),
   },
   {
+    title: "Direct-upload PDF assignments",
+    body: "Students submit PDFs individually or as a group and resubmit until the deadline. Grade them with the same outline, rubric, and review pipeline as scanned exams.",
+    icon: (
+      <FeatureIcon>
+        <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z" />
+        <path d="M14 3v6h6M9 13h6M9 17h4" />
+      </FeatureIcon>
+    ),
+  },
+  {
+    title: "Online quizzes",
+    body: "Author typed questions — multiple choice, short answer, numeric, ordering, matching, and file upload — with auto-grading where configured and staff review for the rest.",
+    icon: (
+      <FeatureIcon>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.1-2.5 3.6M12 17.5h.01" />
+      </FeatureIcon>
+    ),
+  },
+  {
     title: "Rubric-based grading",
     body: "Build question outlines with additive or deductive rubrics, then grade question-by-question with decimal scores and per-question comments.",
     icon: (
@@ -92,6 +112,16 @@ const FEATURES: { title: string; body: string; icon: ReactNode }[] = [
       </FeatureIcon>
     ),
   },
+  {
+    title: "Student disputes & extensions",
+    body: "Released grades can be disputed per question or per test, with staff resolutions students can see. Grant extra attempts or deadline extensions per student or group.",
+    icon: (
+      <FeatureIcon>
+        <path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12Z" />
+        <path d="M8.5 11h7M8.5 14h4" />
+      </FeatureIcon>
+    ),
+  },
 ];
 
 /**
@@ -112,6 +142,12 @@ const SHOWCASE: { file: string; title: string; caption: string }[] = [
     title: "Scanned exams, matched",
     caption:
       "OCR suggests the student for every scanned packet. You confirm or override each match before anything becomes gradable.",
+  },
+  {
+    file: "learner-coursework.png",
+    title: "A portal for students too",
+    caption:
+      "Approved students sign in with their own account to see every assignment, upload PDFs, take quizzes, and check released grades.",
   },
   {
     file: "grading-workspace.png",
@@ -136,6 +172,12 @@ const SHOWCASE: { file: string; title: string; caption: string }[] = [
     title: "Attempt inspection",
     caption:
       "See exactly what ran: submitted files, per-test output, and the manual scores behind every grade.",
+  },
+  {
+    file: "grading-matrix.png",
+    title: "The whole class at a glance",
+    caption:
+      "Every student's score on every question in one matrix — spot who needs attention and jump straight to grading.",
   },
 ];
 
@@ -195,13 +237,15 @@ function SignedOutLanding() {
           id="hero-heading"
           className="mx-auto mt-4 max-w-2xl text-3xl font-bold sm:text-4xl"
         >
-          Grade exams and code projects without the spreadsheet gymnastics
+          Grade exams, quizzes, and code projects without the spreadsheet
+          gymnastics
         </h1>
         <p className="mx-auto mt-4 max-w-2xl text-indigo-100">
-          CornMark connects to your Canvas course, turns PDFs and scanned
-          handwritten exams into student-matched submissions, and gives your
-          grading team question-based rubrics, similar-answer grouping, and
-          isolated code-project grading — all in one place.
+          CornMark connects to your Canvas course and handles the whole
+          grading workflow: scanned handwritten exams matched by OCR, PDFs
+          students upload themselves, online quizzes with auto-grading, and
+          code projects run in an isolated grader — with question-based
+          rubrics, similar-answer grouping, and team-safe editing throughout.
         </p>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           <Link
@@ -214,9 +258,16 @@ function SignedOutLanding() {
             to="/register"
             className="rounded-lg border border-indigo-200 px-6 py-3 text-sm font-semibold text-white hover:bg-white/10"
           >
-            Register for code projects
+            Create a student account
           </Link>
         </div>
+        <p className="mt-4 text-sm text-indigo-200">
+          Students: your instructor gives you a course invite code —{" "}
+          <Link to="/join" className="font-semibold underline hover:text-white">
+            enter it here
+          </Link>
+          .
+        </p>
       </section>
 
       <LandingShowcase />
@@ -228,7 +279,8 @@ function SignedOutLanding() {
           </h2>
           <p className="mx-auto mt-2 max-w-2xl text-slate-600">
             From roster sync to published scores, CornMark covers the whole
-            workflow for paper exams and programming assignments.
+            workflow for paper exams, online quizzes, student-uploaded PDFs,
+            and programming assignments.
           </p>
         </div>
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -266,13 +318,15 @@ function SignedOutLanding() {
           <li>
             <p className="font-semibold text-slate-900">Prepare</p>
             <p className="mt-1 text-sm text-slate-600">
-              Match scanned exams to students, then build outlines and rubrics.
+              Match scanned exams to students, build outlines and rubrics,
+              and publish quizzes and PDF assignments.
             </p>
           </li>
           <li>
             <p className="font-semibold text-slate-900">Grade</p>
             <p className="mt-1 text-sm text-slate-600">
-              Grade solo or as a team — group similar answers to move faster.
+              Grade solo or as a team — auto-graded quiz answers and
+              similar-answer groups move faster.
             </p>
           </li>
           <li>
