@@ -1510,6 +1510,13 @@ export function reviewExportUrl(courseId: string, assignmentId: number): string 
   return `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/review/export/`;
 }
 
+export function canvasGradebookExportUrl(
+  courseId: string,
+  assignmentId: number,
+): string {
+  return `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/review/canvas-export/`;
+}
+
 // --- Review approval + export preview (P09-02) ------------------------------
 
 export type ReviewApproval = components["schemas"]["ReviewApproval"];

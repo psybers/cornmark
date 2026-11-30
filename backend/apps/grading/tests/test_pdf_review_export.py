@@ -7,6 +7,8 @@ one graded result set per group fanned out to every member's export
 row, approval binding, and reconciliation on the fake LMS adapter.
 """
 
+import csv
+import io
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -268,6 +270,33 @@ def test_review_csv_lists_both_subjects(pdf: PdfAssignment, subjects: dict[str, 
     group_row = next(line for line in lines if group_label in line)
     assert group_row.rstrip().endswith(",6.00")
     assert subjects["individual"].display_name in csv_text
+
+
+def test_canvas_gradebook_csv_fans_group_total_to_members(
+    pdf: PdfAssignment, subjects: dict[str, Any]
+) -> None:
+    """The Canvas CSV mirrors the LMS export: a group submission's total
+    lands on every member's gradebook row (ADR 0073)."""
+    dataset = services.review_dataset(assignment=pdf.assignment)
+    text = services.canvas_gradebook_csv(assignment=pdf.assignment, dataset=dataset)
+    rows = list(csv.reader(io.StringIO(text)))
+    assert rows[0] == [
+        "Student",
+        "ID",
+        "SIS User ID",
+        "SIS Login ID",
+        "Section",
+        pdf.assignment.name,
+    ]
+    assert rows[1][0] == "Points Possible"
+    by_name = {r[0]: r for r in rows[2:]}
+    # Ada (individual, 8.00) + Ben and Cora (group members, shared 6.00).
+    assert set(by_name) == {"Ada", "Ben", "Cora"}
+    assert by_name["Ada"][5] == "8.00"
+    assert by_name["Ben"][5] == "6.00"
+    assert by_name["Cora"][5] == "6.00"
+    # No "Group <id>" pseudo-student row — Canvas has no such user.
+    assert not any(r[0].startswith("Group ") for r in rows[2:])
 
 
 # --- approval + export --------------------------------------------------------

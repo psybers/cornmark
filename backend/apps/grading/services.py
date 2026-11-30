@@ -1507,6 +1507,74 @@ def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
     return buf.getvalue()
 
 
+def canvas_gradebook_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
+    """Canvas gradebook-import CSV for this assignment's approved totals.
+
+    Emits the wide gradebook layout Canvas's importer accepts
+    (``GradebookImporter`` in canvas-lms): a ``Student, ID, SIS User ID,
+    SIS Login ID, Section`` identity block, one column named after the
+    LMS assignment, a ``Points Possible`` row, then one row per student
+    with the earned total. Canvas matches rows by user ID first, then
+    SIS ids, then the display name, so every identifier we synced is
+    emitted.
+
+    Only fully graded (``complete``) students get rows — incomplete,
+    missing, and excluded work has no total and must never be zeroed.
+    Group submissions fan out to every current member, mirroring the
+    LMS export path (ADR 0073). Cells are NOT formula-escaped: the file
+    is consumed by Canvas's importer, not a spreadsheet, and an
+    apostrophe-prefixed name would fail Canvas's exact-match lookup.
+    """
+    complete_ids = {
+        s["submission_id"]
+        for s in dataset["students"]
+        if s["state"] == "complete" and s["total"] is not None
+    }
+    totals = {
+        s["submission_id"]: s["total"]
+        for s in dataset["students"]
+        if s["submission_id"] in complete_ids
+    }
+    submissions = (
+        Submission.objects.filter(assignment=assignment, pk__in=complete_ids)
+        .select_related("enrollment__student", "enrollment__course")
+        .prefetch_related("submission_group__members__enrollment__student")
+    )
+    # (sort key, student, total) — one row per Canvas-matched student.
+    rows: list[tuple[str, Student, str]] = []
+    for submission in submissions:
+        total = totals[submission.pk]
+        for student in _export_subject_students(submission):
+            rows.append((student.name.lower(), student, total))
+    rows.sort(key=lambda r: (r[0], r[1].provider_user_id))
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        [
+            "Student",
+            "ID",
+            "SIS User ID",
+            "SIS Login ID",
+            "Section",
+            assignment.name,
+        ]
+    )
+    writer.writerow(["Points Possible", "", "", "", "", str(assignment.points_possible)])
+    for _key, student, total in rows:
+        writer.writerow(
+            [
+                student.name,
+                student.provider_user_id,
+                student.sis_user_id or "",
+                student.login_id or "",
+                "",
+                total,
+            ]
+        )
+    return buf.getvalue()
+
+
 # --- review approval / export preview (P09-02) -------------------------------
 
 
