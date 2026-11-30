@@ -107,6 +107,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0087](0087-quiz-post-release-answer-keys.md) | Post-release quiz answer keys for auto-gradable items | Accepted |
 | [0088](0088-javascript-as-a-fifth-code-project-language.md) | JavaScript as a fifth code-project language | Accepted |
 | [0089](0089-multi-lms-provider-abstraction.md) | Multi-LMS provider abstraction — registry, normalized vocabulary, LTI direction | Accepted (abstraction implemented; additional providers and LTI unimplemented) |
+| [0090](0090-typescript-as-a-sixth-code-project-language.md) | TypeScript as a sixth code-project language | Accepted |
 
 ## Pending decisions
 

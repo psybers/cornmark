@@ -122,6 +122,9 @@ class RunnerConfig:
     # JavaScript formats its own template (``js{version}``) since the
     # Python-shaped default cannot express it (ADR 0088).
     javascript_image_template: str = "cornmark-runner-sandbox:js{version}"
+    # TypeScript formats its own template (``ts{version}``) — same Node
+    # major pin as JavaScript plus a baked tsc (ADR 0090).
+    typescript_image_template: str = "cornmark-runner-sandbox:ts{version}"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
     # the runner itself runs containerized this must be a path mounted
@@ -240,6 +243,10 @@ class RunnerConfig:
             javascript_image_template=s(
                 "RUNNER_JAVASCRIPT_IMAGE_TEMPLATE",
                 "cornmark-runner-sandbox:js{version}",
+            ),
+            typescript_image_template=s(
+                "RUNNER_TYPESCRIPT_IMAGE_TEMPLATE",
+                "cornmark-runner-sandbox:ts{version}",
             ),
             work_dir=s("RUNNER_WORK_DIR", ""),
             package_network=s("RUNNER_PACKAGE_NETWORK", "cornmark-runner-pkg"),

@@ -736,6 +736,43 @@ nothing; there is no fallback runtime.
    format with dict→plain-object, tuple→array-subclass, and
    `Uint8Array`↔bytes mappings (ADR 0088).
 
+   **TypeScript:** `backend/sandbox.typescript.Dockerfile` (official
+   `node:<major>-bookworm-slim` + the pinned `typescript` compiler
+   installed under `/opt/cornmark-ts` + python3 for the trusted harness
+   control plane) builds `cornmark-runner-sandbox:ts<ver>` via
+   `RUNNER_TYPESCRIPT_IMAGE_TEMPLATE` (default `ts{version}`); set
+   `SANDBOX_DOCKERFILE` + `SANDBOX_IMAGE`/`RUNNER_TYPESCRIPT_IMAGE_TEMPLATE`
+   together when building it through the Compose `sandbox-image`
+   target. The Dockerfile's `NODE_VERSION` must match
+   `CORNMARK_CODE_PROJECT_TYPESCRIPT_VERSION` (default `"22"`); the
+   `TYPESCRIPT_VERSION` build arg pins the compiler. Unlike JavaScript
+   there **is** a compile stage: the service mounts `src` read-only at
+   `/work/src` and `build` read-write at `/work/build` and runs the
+   trusted `tsharness/compile.mjs` under `node` — per-file
+   `ts.transpileModule` (ES2022 target; `.mts`→`.mjs` ESM,
+   `.cts`→`.cjs` CJS, `.ts` module kind from the nearest
+   `package.json` `"type"`, exactly Node's rule) with no type-checking,
+   copying non-TS files (including `.js` helpers and `package.json`)
+   verbatim and skipping `node_modules`/`*.d.ts`; the compiled tree is
+   then mounted read-only into the exec stage where the JS harness
+   control plane runs against `/work/build` (`build_dir` in the spec).
+   Type errors are never diagnosed — transpile-only emit — so
+   `compile_error` only covers harness-level failures (unreadable or
+   oversized trees, or output-path collisions such as `foo.ts` +
+   `foo.js` both emitting `foo.js`), never student syntax (ADR 0090).
+   Source membership requires at least one `.ts`/`.mts`/`.cts` file —
+   no `.tsx`, and `.d.ts` files are never runnable source or
+   entrypoints — though `.js`/`.mjs`/`.cjs` helpers and `.js`
+   entrypoints are legal in mixed submissions; dependencies reuse the
+   JavaScript `dependencies.txt` `name[@range]` npm policy via
+   `cornmark_runner/jsdeps`, and `unit_test`/`function` targets are
+   discovered by scanning the *sources* (CJS emit would lose
+   `export default <ident>` names; `export =` whole-module exports are
+   not discoverable) while execution resolves the compiled tree —
+   instructor tests keep the `../src/…` import convention (emitted
+   extension, or the TS source extension which `compile.mjs test`
+   maps), rewritten to `../build/…`.
+
    **Supported Python version:** `CORNMARK_CODE_PROJECT_PYTHON_VERSION`
    (default `3.13`) is recorded into each published `ProjectVersion`
    snapshot and sent with every run request; the runner resolves the

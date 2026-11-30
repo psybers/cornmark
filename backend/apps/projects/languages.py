@@ -13,7 +13,8 @@ harness) live in ``cornmark_runner.languages`` — the runner service's own
 registry — so each side owns its layer while sharing the low-level
 primitives in ``cornmark_runner`` (``archive``, ``requirements``).
 
-``python``, ``java``, ``c``, ``cpp``, and ``javascript`` are registered;
+``python``, ``java``, ``c``, ``cpp``, ``javascript``, and ``typescript``
+are registered;
 adding a language means adding one adapter here plus one
 ``cornmark_runner.languages`` runtime and a ``CodeProject.language``
 value — no schema or API-shape change beyond the language identifier
@@ -526,12 +527,49 @@ class JavaScriptProjectLanguage:
         return buffer.getvalue()
 
 
+class TypeScriptProjectLanguage(JavaScriptProjectLanguage):
+    """Node.js + tsc: ``.ts``/``.mts``/``.cts`` sources, npm specs (ADR 0090).
+
+    Every intake rule is identical to JavaScript — the same
+    ``dependencies.txt`` manifest/policy, JS-identifier targets, and
+    common-prefix archive normalization — except the source extensions
+    (``.d.ts`` declaration files are not runnable source) and the
+    ``.ts``→``.js``/``.mts``→``.mjs``/``.cts``→``.cjs`` compile mapping
+    the runner applies before execution.
+    """
+
+    name = "typescript"
+    label = "TypeScript"
+    source_label = "TypeScript (.ts/.mts/.cts)"
+    required_packages_placeholder = "lodash@4.17.21"
+
+    _SOURCE_EXTS = (".ts", ".mts", ".cts")
+    _DECLARATION_SUFFIXES = (".d.ts", ".d.mts", ".d.cts")
+
+    def runtime_version(self) -> str:
+        return str(settings.CODE_PROJECT_TYPESCRIPT_VERSION)
+
+    def _is_source_name(self, filename: str) -> bool:
+        lower = filename.lower()
+        return lower.endswith(self._SOURCE_EXTS) and not lower.endswith(self._DECLARATION_SUFFIXES)
+
+    def is_source_filename(self, filename: str) -> bool:
+        return self._is_source_name(filename)
+
+    def is_source_member(self, filename: str) -> bool:
+        return self._is_source_name(filename)
+
+    def upload_error(self) -> str:
+        return "Upload a TypeScript (.ts, .mts, or .cts) file or ZIP."
+
+
 _REGISTRY: dict[str, ProjectLanguage] = {
     PythonProjectLanguage.name: PythonProjectLanguage(),
     JavaProjectLanguage.name: JavaProjectLanguage(),
     CProjectLanguage.name: CProjectLanguage(),
     CppProjectLanguage.name: CppProjectLanguage(),
     JavaScriptProjectLanguage.name: JavaScriptProjectLanguage(),
+    TypeScriptProjectLanguage.name: TypeScriptProjectLanguage(),
 }
 
 

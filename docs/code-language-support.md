@@ -2,8 +2,8 @@
 
 This guide describes the complete change needed to add a new language to
 CornMark's code-project feature. It is written from the Python, Java,
-C, C++, and JavaScript implementations; use those as the reference
-before starting.
+C, C++, JavaScript, and TypeScript implementations; use those as the
+reference before starting.
 
 Read these first:
 
@@ -17,6 +17,7 @@ Read these first:
 - [ADR 0061 — C as a third language](decisions/0061-c-as-a-third-code-project-language.md)
 - [ADR 0062 — C++ as a fourth language](decisions/0062-cpp-as-a-fourth-code-project-language.md)
 - [ADR 0088 — JavaScript as a fifth language](decisions/0088-javascript-as-a-fifth-code-project-language.md)
+- [ADR 0090 — TypeScript as a sixth language](decisions/0090-typescript-as-a-sixth-code-project-language.md)
 - [docs/operations.md §11](operations.md) for sandbox-image and runner operation
 
 ## Architecture at a glance
