@@ -23,7 +23,7 @@ import json
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 from django.conf import settings
@@ -85,6 +85,11 @@ _ROLE_MAP: dict[str, ProviderRole] = {
 # Membership roles that make a course appear in list_courses — mirrors
 # "courses I teach" rather than every enrollment.
 _STAFF_COURSE_ROLES = {"Instructor", "TeachingAssistant", "Grader"}
+# Attempt statuses that represent real submissions. ``InProgress`` is an
+# opened-but-unsubmitted draft; ``NotAttempted``/``MadeAvailable`` are
+# placeholders; ``Exempt`` is handled via the ``exempt`` flag. Anything
+# unrecognized is skipped rather than imported as submitted work.
+_ATTEMPT_STATES = {"Completed", "NeedsGrading", "NeedsGradingAgain", "InProgressAgain"}
 
 
 def validate_base_url(base_url: str) -> str:
@@ -138,6 +143,9 @@ class BlackboardAdapter:
     """Blackboard Learn provider adapter bound to one connection."""
 
     provider = PROVIDER
+    # ``get_file`` builds download URLs from the composite provider file
+    # id, so sync need not re-page submissions to populate a URL map.
+    requires_file_prefetch = False
 
     def __init__(
         self,
@@ -274,6 +282,29 @@ class BlackboardAdapter:
         paging = data.get("paging")
         return bool(isinstance(paging, dict) and paging.get("nextPage"))
 
+    @staticmethod
+    def _next_offset(data: Any, fallback: int) -> int | None:
+        """Next page offset, derived from the paging envelope.
+
+        Blackboard may clamp ``limit`` below the requested page size, so
+        the next offset comes from ``paging.nextPage``'s ``offset`` query
+        param (or ``paging.offset + paging.limit``) rather than assuming
+        the requested limit was honored. ``None`` means no next page.
+        """
+        if not BlackboardAdapter._has_more(data):
+            return None
+        paging = data.get("paging") if isinstance(data, dict) else None
+        next_page = paging.get("nextPage") if isinstance(paging, dict) else None
+        if isinstance(next_page, str):
+            offsets = parse_qs(urlparse(next_page).query).get("offset")
+            if offsets and offsets[0].isdigit():
+                return int(offsets[0])
+        if isinstance(paging, dict):
+            offset, limit = paging.get("offset"), paging.get("limit")
+            if isinstance(offset, int) and isinstance(limit, int) and limit > 0:
+                return offset + limit
+        return fallback + _PAGE_LIMIT
+
     def _paginate(
         self,
         version: str,
@@ -285,7 +316,8 @@ class BlackboardAdapter:
 
         ``page`` of ``1``/``"1"`` is the first-page sentinel and maps to
         offset 0 (same convention as Moodle); subsequent tokens are the
-        offsets this method emits.
+        offsets this method emits. ``per_page`` is not honored — the API's
+        page size is fixed at ``_PAGE_LIMIT``.
         """
         try:
             offset = 0 if page in (1, "1") else int(str(page))
@@ -296,8 +328,7 @@ class BlackboardAdapter:
         query["offset"] = offset
         data = self._get_json(version, path, query)
         items = self._results(data)
-        next_page = offset + _PAGE_LIMIT if self._has_more(data) else None
-        return items, next_page
+        return items, self._next_offset(data, offset)
 
     # -- adapter contract ----------------------------------------------
 
@@ -344,7 +375,8 @@ class BlackboardAdapter:
                 data = self._request("GET", _V_COURSES, f"/courses/{course_id}").json()
                 if isinstance(data, dict):
                     name = data.get("name") or data.get("courseId")
-                    raw = {**raw, **{k: data.get(k) for k in ("name", "courseId", "uuid")}}
+                    detail = {k: data[k] for k in ("name", "courseId", "uuid") if data.get(k)}
+                    raw = {**raw, **detail}
             except LMSProviderError:
                 name = None
         if not name:
@@ -390,19 +422,24 @@ class BlackboardAdapter:
                 role=role,
             )
             existing = by_user.get(record.provider_user_id)
-            if existing is None or _ROLE_PRECEDENCE[role] > _ROLE_PRECEDENCE[existing.role]:
-                # Staff role wins; backfill metadata the winning record
-                # lacks from the losing one (e.g. externalId on the
-                # student enrollment but not the grader one).
-                if existing is not None:
-                    record = ProviderUser(
-                        provider_user_id=record.provider_user_id,
-                        name=record.name or existing.name,
-                        sis_user_id=record.sis_user_id or existing.sis_user_id,
-                        login_id=record.login_id or existing.login_id,
-                        role=record.role,
-                    )
+            if existing is None:
                 by_user[record.provider_user_id] = record
+                continue
+            # Higher-precedence role wins; backfill metadata the winner
+            # lacks from the loser (e.g. externalId may ride on only one
+            # of a user's multiple enrollments, in either order).
+            winner, loser = (
+                (record, existing)
+                if _ROLE_PRECEDENCE[role] > _ROLE_PRECEDENCE[existing.role]
+                else (existing, record)
+            )
+            by_user[record.provider_user_id] = ProviderUser(
+                provider_user_id=winner.provider_user_id,
+                name=winner.name or loser.name,
+                sis_user_id=winner.sis_user_id or loser.sis_user_id,
+                login_id=winner.login_id or loser.login_id,
+                role=winner.role,
+            )
         return ProviderPage(items=list(by_user.values()), next_page=next_page)
 
     def list_assignments(
@@ -445,11 +482,20 @@ class BlackboardAdapter:
             f"/courses/{course_id}/gradebook/columns/{assignment_id}/attempts",
             page,
         )
+        # Attempt numbering must be stable across syncs: order by the
+        # attempt timestamps/id rather than trusting response order.
+        items = sorted(
+            items,
+            key=lambda raw: (
+                str(raw.get("attemptDate") or raw.get("created") or ""),
+                str(raw.get("id") or ""),
+            ),
+        )
         submissions: list[ProviderSubmission] = []
         for raw in items:
             status = str(raw.get("status") or "")
-            if status == "InProgress":
-                continue  # opened but never submitted
+            if status not in _ATTEMPT_STATES:
+                continue  # drafts, placeholders, exempt, unknown states
             user_id = raw.get("userId")
             attempt_id = raw.get("id")
             if user_id is None or attempt_id is None:
@@ -460,7 +506,7 @@ class BlackboardAdapter:
             self._attempt_seq[seq_key] = attempt_no
             receipt_raw = raw.get("attemptReceipt")
             receipt: dict[str, Any] = receipt_raw if isinstance(receipt_raw, dict) else {}
-            files = self._attempt_files(course_id, str(attempt_id))
+            files = self._attempt_files(course_id, str(attempt_id), attempt_no)
             submissions.append(
                 ProviderSubmission(
                     provider_submission_id=str(attempt_id),
@@ -481,14 +527,26 @@ class BlackboardAdapter:
             )
         return ProviderPage(items=submissions, next_page=next_page)
 
-    def _attempt_files(self, course_id: str, attempt_id: str) -> list[ProviderFile]:
-        """File metadata for one attempt (paginated, usually a single page)."""
+    def _attempt_files(
+        self, course_id: str, attempt_id: str, attempt_no: int
+    ) -> list[ProviderFile]:
+        """File metadata for one attempt (paginated, usually a single page).
+
+        A missing files endpoint (404 — absent on some Learn versions)
+        yields no files rather than failing the whole submissions page;
+        transient errors still propagate so the sync job can retry.
+        """
         files: list[ProviderFile] = []
         page: PageToken = 1
-        while True:
-            items, next_page = self._paginate(
-                _V_USERS, f"/courses/{course_id}/gradebook/attempts/{attempt_id}/files", page
-            )
+        for _ in range(50):  # bound pathological nextPage loops
+            try:
+                items, next_page = self._paginate(
+                    _V_USERS,
+                    f"/courses/{course_id}/gradebook/attempts/{attempt_id}/files",
+                    page,
+                )
+            except LMSNotFoundError:
+                return files
             for raw in items:
                 file_id = raw.get("id")
                 if file_id is None:
@@ -501,12 +559,13 @@ class BlackboardAdapter:
                         filename=str(raw.get("name") or "file"),
                         content_type=str(raw.get("contentType") or "application/octet-stream"),
                         size_bytes=int(raw.get("size") or 0),
-                        attempt=1,
+                        attempt=attempt_no,
                     )
                 )
             if next_page is None:
                 return files
             page = next_page
+        return files
 
     def get_file(self, course_id: str, file_id: str, *, max_bytes: int | None = None) -> bytes:
         """Download an attempt file.
@@ -516,7 +575,14 @@ class BlackboardAdapter:
         the attempt's files resource.
         """
         attempt_id, _, file_part = file_id.partition(":")
-        if not attempt_id or not file_part or "/" in file_part or ".." in file_part:
+        if (
+            not attempt_id
+            or not file_part
+            or "/" in attempt_id
+            or "/" in file_part
+            or ".." in attempt_id
+            or ".." in file_part
+        ):
             raise LMSProviderError("Malformed Blackboard file id.")
         url = self._url(
             _V_USERS,

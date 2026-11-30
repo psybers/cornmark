@@ -472,9 +472,19 @@ def test_blackboard_token_request_uses_basic_auth(
             request=httpx.Request("POST", url),
         )
 
-    monkeypatch.setattr(oauth.httpx, "post", fake_post)
+    # Instance-relative token endpoints now re-validate the resolved
+    # host's approved/public-IP policy; stub DNS to a public address.
+    monkeypatch.setattr(
+        "apps.lms.canvas.socket.getaddrinfo",
+        lambda host, port, **kw: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+        ],
+    )
+    monkeypatch.setattr("apps.lms.oauth.httpx.post", fake_post)
+    oauth_config = get_provider("blackboard").oauth
+    assert oauth_config is not None
     body = oauth._token_request(
-        get_provider("blackboard").oauth,
+        oauth_config,
         {"grant_type": "authorization_code", "code": "c", "redirect_uri": "https://x/cb"},
         connection=connection,
     )
