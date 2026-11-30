@@ -85,6 +85,7 @@ def validate_archive(
         if len(infos) > MAX_ARCHIVE_MEMBERS:
             _fail("archive has too many members.")
         files: list[zipfile.ZipInfo] = []
+        seen_targets: set[PurePosixPath] = set()
         total = 0
         has_source = False
         for info in infos:
@@ -93,7 +94,10 @@ def validate_archive(
             if is_dir:
                 _validate_member_name(name.rstrip("/"))
                 continue
-            _validate_member_name(name)
+            rel = _validate_member_name(name)
+            if rel in seen_targets:
+                _fail(f"archive has duplicate member {name!r}.")
+            seen_targets.add(rel)
             if info.flag_bits & 0x1:
                 _fail(f"archive member {name!r} is encrypted.")
             if _is_symlink(info):
