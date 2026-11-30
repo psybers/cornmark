@@ -239,8 +239,15 @@ export function ProjectRegradeResolveControls({
     ) : null;
   }
 
+  // Remount the form whenever the target snapshot moves so the CAS
+  // revision and initialized fields never diverge (see ExamRegradeResolve).
+  const scoreRevision =
+    (detail.target.score as CriterionScoreContext | null)?.revision ?? "none";
+  const formKey = `${detail.id}:${scoreRevision}:${detail.target.version_id ?? "none"}`;
+
   return showResolve ? (
     <ResolveForm
+      key={formKey}
       detail={detail}
       busy={resolving}
       error={resolveError}

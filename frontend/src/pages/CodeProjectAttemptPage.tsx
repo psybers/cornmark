@@ -1306,6 +1306,16 @@ export function CodeProjectAttemptPage() {
                   : ""}
               </p>
             ) : null}
+            {visibleRegradeRequest.rerun_item_status ? (
+              <p className="mt-1 text-xs text-slate-600">
+                Forced re-run: {visibleRegradeRequest.rerun_item_status}
+              </p>
+            ) : visibleRegradeRequest.events.some((e) => e.kind === "rerun") ? (
+              <p className="mt-1 text-xs text-slate-600">
+                Forced re-run queued — this request settles when the new
+                run lands.
+              </p>
+            ) : null}
             <div className="mt-3">
               <ProjectRegradeResolveControls
                 courseId={courseId!}

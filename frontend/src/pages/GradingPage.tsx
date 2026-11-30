@@ -458,9 +458,14 @@ export function GradingPage() {
     workspaceQuestionRegions,
   ]);
 
+  // Sequence guard: only the latest refresh may apply its result, so a
+  // slow response cannot overwrite state after params change or a newer
+  // refresh started. Deliberately does not clear the current request —
+  // onStale callers need the banner (and open resolve form) to stay
+  // mounted while the snapshot refreshes.
+  const regradeRequestSeq = useRef(0);
   const refreshRegradeRequest = useCallback(() => {
-    setRegradeRequest(null);
-    setRegradeRequestError(null);
+    const seq = ++regradeRequestSeq.current;
     if (
       !courseId ||
       !Number.isInteger(aid) ||
@@ -472,6 +477,7 @@ export function GradingPage() {
     }
     getExamRegradeRequest(courseId, aid, regradeRequestId)
       .then((detail) => {
+        if (seq !== regradeRequestSeq.current) return;
         if (
           detail.id !== regradeRequestId ||
           (detail.version.id !== vid && detail.target.version_id !== vid)
@@ -484,6 +490,7 @@ export function GradingPage() {
         setRegradeRequest(detail);
       })
       .catch((e) => {
+        if (seq !== regradeRequestSeq.current) return;
         setRegradeRequestError(
           errorMessage(e, "Could not load the regrade request."),
         );
@@ -494,6 +501,10 @@ export function GradingPage() {
     let cancelled = false;
     void Promise.resolve().then(() => {
       if (cancelled) return;
+      // Param change: drop any stale banner before refetching.
+      regradeRequestSeq.current += 1;
+      setRegradeRequest(null);
+      setRegradeRequestError(null);
       refreshRegradeRequest();
     });
     return () => {
@@ -1200,7 +1211,38 @@ export function GradingPage() {
                   setRegradeRequest(updated);
                   refreshProgress();
                   if (gradeChanged) {
-                    setControlsReloadKey((k) => k + 1);
+                    // An adjusted resolution re-saves the result as
+                    // graded — keep the per-question status strip in sync.
+                    setWorkspace((ws) =>
+                      ws === null
+                        ? ws
+                        : {
+                            ...ws,
+                            results: ws.results.some(
+                              (x) => x.question_id === updated.question.id,
+                            )
+                              ? ws.results.map((x) =>
+                                  x.question_id === updated.question.id
+                                    ? { ...x, status: "graded" }
+                                    : x,
+                                )
+                              : [
+                                  ...ws.results,
+                                  {
+                                    question_id: updated.question.id,
+                                    status: "graded",
+                                  },
+                                ],
+                          },
+                    );
+                    // Reload the controls only when they hold no
+                    // unacknowledged edits — the reload replaces inputs
+                    // with server state. Dirty editors keep their local
+                    // state and surface the normal CAS conflict flow on
+                    // their next save instead.
+                    if (!controlsDirty) {
+                      setControlsReloadKey((k) => k + 1);
+                    }
                   }
                 }}
                 onStale={refreshRegradeRequest}

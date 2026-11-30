@@ -315,6 +315,18 @@ function stubFetch(
           resolved_by_email: "grader@example.com",
           resolved_at: "2026-11-23T00:00:00Z",
           updated_at: "2026-11-23T00:00:00Z",
+          rerun_item_status: outcome === "reexecute" ? "queued" : null,
+          events:
+            outcome === "reexecute"
+              ? [
+                  {
+                    id: 5,
+                    kind: "rerun",
+                    created_at: "2026-11-23T00:00:00Z",
+                    payload: {},
+                  },
+                ]
+              : [],
           target: {
             ...REGRADE_DETAIL.target,
             score:
@@ -465,6 +477,44 @@ describe("CodeProjectAttemptPage", () => {
     });
     expect(await screen.findByText("Adjusted")).toBeInTheDocument();
     expect(screen.getByText("Full credit restored.")).toBeInTheDocument();
+  });
+
+  it("queues a forced re-run for test-kind regrade requests", async () => {
+    const requests = stubFetch(ATTEMPT, DEBUG, ANNOTATIONS, FILES, {
+      ...REGRADE_DETAIL,
+      target_kind: "test",
+      target_ref: "unit-suite",
+      target_label: "unit suite",
+    });
+    renderPage("/courses/1/code-projects/2/submissions/7?regrade_request=21");
+    expect(await screen.findByText("Regrade request #21")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Resolve" }));
+    // Test-kind requests default to the re-execute outcome.
+    await userEvent.type(
+      screen.getByLabelText(/Resolution note/),
+      "Re-run please.",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Resolve request" }),
+    );
+
+    await waitFor(() => {
+      const resolve = requests.find(
+        (r) =>
+          r.method === "POST" &&
+          r.url.endsWith("/regrade-requests/21/resolve/"),
+      );
+      expect(resolve?.body).toMatchObject({
+        outcome: "reexecute",
+        note: "Re-run please.",
+      });
+    });
+    // The request stays pending and the banner shows the queued re-run.
+    expect(await screen.findByText("Pending")).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Forced re-run: queued/),
+    ).toBeInTheDocument();
   });
 
   it("refreshes the regrade request after saving a manual score", async () => {

@@ -273,8 +273,15 @@ export function ExamRegradeResolveControls({
     ) : null;
   }
 
+  // Remount the form whenever the target snapshot moves (e.g. the grade
+  // was saved elsewhere while the form was open, or a stale-CAS refresh
+  // bumped the revision) so initialized rubric selections and the CAS
+  // token never diverge.
+  const formKey = `${detail.id}:${detail.target.result_id ?? "none"}:${detail.target.revision ?? 0}`;
+
   return showResolve ? (
     <ResolveForm
+      key={formKey}
       detail={detail}
       busy={resolving}
       error={resolveError}
