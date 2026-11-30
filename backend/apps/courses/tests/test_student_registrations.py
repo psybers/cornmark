@@ -990,6 +990,75 @@ def test_auto_invite_does_not_match_inactive_or_sis_only_wrong_course(
     assert join_request2.status == CourseJoinRequest.Status.PENDING
 
 
+@pytest.mark.django_db
+def test_auto_invite_roster_match_is_case_insensitive(
+    course: Course, connection: LmsConnection
+) -> None:
+    student = Student.objects.create(
+        connection=connection,
+        provider_user_id="stu-case",
+        name="Case Student",
+        login_id="MixedCase@Example.com",
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    _invite, token = _make_invite(course, mode="auto")
+
+    _registration, join_request = _join(token, email="mixedcase@example.com", name="Lower")
+    assert join_request.status == CourseJoinRequest.Status.APPROVED
+    assert join_request.auto_approved is True
+    assert join_request.enrollment_id == enrollment.pk
+
+
+@pytest.mark.django_db
+def test_auto_invite_login_id_and_sis_id_on_different_students_is_ambiguous(
+    course: Course, connection: LmsConnection
+) -> None:
+    """login_id on one roster row and sis_user_id on another is two
+    matches — the join stays pending rather than guessing."""
+    for pid, field, value in (
+        ("stu-l", "login_id", "split@example.com"),
+        ("stu-s", "sis_user_id", "split@example.com"),
+    ):
+        student = Student.objects.create(
+            connection=connection,
+            provider_user_id=pid,
+            name="Split",
+            **{field: value},
+        )
+        Enrollment.objects.create(course=course, student=student)
+    _invite, token = _make_invite(course, mode="auto")
+
+    _registration, join_request = _join(token, email="split@example.com", name="Split")
+    assert join_request.status == CourseJoinRequest.Status.PENDING
+    assert join_request.auto_approved is False
+
+
+@pytest.mark.django_db
+def test_auto_invite_approval_failure_falls_back_to_pending(
+    course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """If auto-approval hits an invariant (here: a conflict), the join
+    request stays pending for manual review instead of erroring."""
+    from config.exceptions import ConflictError
+
+    student = Student.objects.create(
+        connection=connection,
+        provider_user_id="stu-fail",
+        name="Fail Student",
+        login_id="fail@example.com",
+    )
+    Enrollment.objects.create(course=course, student=student)
+    _invite, token = _make_invite(course, mode="auto")
+
+    def boom(**kwargs: Any) -> Any:
+        raise ConflictError("simulated approval conflict")
+
+    monkeypatch.setattr(registration_services, "approve_join_request", boom)
+    _registration, join_request = _join(token, email="fail@example.com", name="Fail")
+    assert join_request.status == CourseJoinRequest.Status.PENDING
+    assert join_request.auto_approved is False
+
+
 # --- invite management (instructor API) ---------------------------------------
 
 

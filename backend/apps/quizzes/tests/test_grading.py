@@ -475,6 +475,7 @@ def test_release_gates_learner_scores(
     body = resp.json()["attempt"]
     assert body["released"] is False
     assert body["grades"] == {}
+    assert body["correct_answers"] == {}
     assert body["grade_totals"] is None
     assert "points" not in json.dumps(body["responses"])
 
@@ -526,13 +527,120 @@ def test_released_grades_hidden_until_submit(
     body = resp.json()["attempt"]
     assert body["released"] is False
     assert body["grades"] == {}
+    assert body["correct_answers"] == {}
     assert body["grade_totals"] is None
-    # After submit the released grades appear.
+    # After submit the released grades and answer key appear.
     client.post(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/submit/")
     resp = client.get(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/")
     body = resp.json()["attempt"]
     assert body["released"] is True
     assert body["grades"][str(q.id)]["points"] == "0.00"
+    assert body["correct_answers"][str(q.id)]["accepted"] == ["water"]
+
+
+def test_release_gates_correct_answers(
+    course: Course, quiz: Quiz, instructor: User, members: None, learner: tuple[User, Enrollment]
+) -> None:
+    specs: list[dict[str, Any]] = [
+        {
+            "title": "SA",
+            "points": "1",
+            "question_type": "short_answer",
+            "expected": {"accepted": ["water"], "lowercase": True},
+        },
+        {
+            "title": "Num",
+            "points": "1",
+            "question_type": "numeric",
+            "expected": {"value": "3.5", "tolerance": "0.5"},
+        },
+        {
+            "title": "TF",
+            "points": "1",
+            "question_type": "true_false",
+            "expected": {"answer": True},
+        },
+        {
+            "title": "MC",
+            "points": "1",
+            "question_type": "multiple_choice",
+            "selection_mode": "single",
+            "options": [
+                {"text": "A", "is_correct": True},
+                {"text": "B", "is_correct": False},
+            ],
+        },
+        {
+            "title": "Ord",
+            "points": "1",
+            "question_type": "ordering",
+            "options": [{"text": "First"}, {"text": "Second"}, {"text": "Third"}],
+        },
+        {
+            "title": "Match",
+            "points": "1",
+            "question_type": "matching",
+            "match_items": [
+                {"left": "Mitochondria", "right": "Powerhouse"},
+                {"left": "Nucleus", "right": "Control center"},
+            ],
+        },
+        {"title": "Essay", "points": "2", "question_type": "essay"},
+        {"title": "File", "points": "1", "question_type": "file_upload"},
+        {"title": "Keyless", "points": "1", "question_type": "short_answer"},
+    ]
+    _quiz, nodes = _published_quiz_with(quiz, specs)
+    questions = {spec["title"]: node for spec, node in zip(specs, nodes, strict=True)}
+    client, _attempt_doc = _start_attempt(course, quiz, learner)
+    client.post(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/submit/")
+
+    resp = client.get(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/")
+    body = resp.json()["attempt"]
+    assert body["released"] is False
+    assert body["correct_answers"] == {}
+
+    staff = _client(instructor)
+    assert staff.post(_release_url(course, quiz)).status_code == 200
+    resp = client.get(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/")
+    answers = resp.json()["attempt"]["correct_answers"]
+
+    sa = questions["SA"]
+    assert answers[str(sa.id)] == {
+        "question_type": "short_answer",
+        "accepted": ["water"],
+        "strip_spaces": False,
+        "lowercase": True,
+        "regex": None,
+    }
+    num = questions["Num"]
+    assert answers[str(num.id)] == {
+        "question_type": "numeric",
+        "value": "3.5",
+        "tolerance": "0.5",
+    }
+    tf = questions["TF"]
+    assert answers[str(tf.id)] == {"question_type": "true_false", "answer": True}
+
+    mc = questions["MC"]
+    mc_options = list(mc.options.all())
+    assert answers[str(mc.id)]["option_ids"] == [
+        str(o.public_id) for o in mc_options if o.is_correct
+    ]
+
+    ordering = questions["Ord"]
+    ordered_options = list(ordering.options.all())
+    assert answers[str(ordering.id)]["option_ids"] == [str(o.public_id) for o in ordered_options]
+
+    matching = questions["Match"]
+    match_items = list(matching.match_items.all())
+    assert answers[str(matching.id)] == {
+        "question_type": "matching",
+        "matches": {str(m.id): m.right for m in match_items},
+    }
+
+    # Manual-only leaves and auto types without a configured key stay hidden.
+    for title in ("Essay", "File", "Keyless"):
+        assert str(questions[title].id) not in answers
 
 
 def test_staff_grade_routes_require_membership(

@@ -154,3 +154,27 @@ def test_error_response_shape() -> None:
     resp = contract.error_response("r1", "invalid_source", "bad zip")
     assert resp["status"] == "error"
     assert resp["error"]["code"] == "invalid_source"
+
+
+def test_too_many_tests_rejected() -> None:
+    bad = base_payload()
+    bad["tests"] = [
+        {"id": f"t{i}", "kind": "unit_test", "source": "x = 1"}
+        for i in range(contract.MAX_TESTS + 1)
+    ]
+    with pytest.raises(contract.ContractError, match="too many tests"):
+        parse(bad)
+
+
+def test_too_many_cases_per_test_rejected() -> None:
+    bad = base_payload()
+    bad["tests"] = [
+        {
+            "id": "c1",
+            "kind": "cli",
+            "cases": [{"args": [], "stdin": ""}] * (contract.MAX_CASES_PER_TEST + 1),
+            "timeout_seconds": 10,
+        }
+    ]
+    with pytest.raises(contract.ContractError, match="cases"):
+        parse(bad)

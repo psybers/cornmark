@@ -1,4 +1,4 @@
-# ADR 0087: Multi-LMS provider abstraction
+# ADR 0088: Multi-LMS provider abstraction
 
 - Status: Accepted (abstraction implemented; additional providers and LTI remain unimplemented).
 - Source: PLAN.md §1 (LMS adapter scope), §2 (LMS contract and sync behavior), §3 (`LmsConnection`); user direction to plan for D2L Brightspace, Moodle, Blackboard, and LTI alongside Canvas.

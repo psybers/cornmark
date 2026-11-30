@@ -43627,6 +43627,11 @@
                         "additionalProperties": {},
                         "readOnly": true
                     },
+                    "correct_answers": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
+                    },
                     "grade_totals": {
                         "type": "object",
                         "additionalProperties": {},
@@ -43640,6 +43645,7 @@
                     }
                 },
                 "required": [
+                    "correct_answers",
                     "created_at",
                     "due_at",
                     "grade_totals",

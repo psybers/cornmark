@@ -436,11 +436,20 @@ def _learner_grades(attempt: QuizAttempt, *, released: bool) -> dict[str, Any]:
     return out
 
 
-def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[str, Any]:
-    """Learner-safe attempt view: no expected answers or correctness.
+def _learner_correct_answers(quiz: Quiz, *, released: bool) -> dict[str, dict[str, Any]]:
+    """Post-release answer keys for auto-gradable leaves only."""
+    if not released:
+        return {}
+    return grading.correct_answers_document(quiz)
 
-    Scores exist only after ``QuizRelease`` — pre-release the ``grades``
-    map is empty and no score field appears anywhere in the payload.
+
+def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[str, Any]:
+    """Learner-safe attempt view: keys only after release + submit.
+
+    Scores and configured auto-grading answers exist only after
+    ``QuizRelease`` on a submitted attempt — pre-release the ``grades``
+    and ``correct_answers`` maps are empty and no score/key field appears
+    anywhere in the payload.
     """
     if attempt is None:
         return {"attempt": None}
@@ -496,6 +505,7 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
             "responses": responses,
             "released": released,
             "grades": grades,
+            "correct_answers": _learner_correct_answers(quiz, released=released),
             "grade_totals": grading.grade_totals(attempt) if released else None,
             "regrade_requests": {str(k): v for k, v in regrade_requests.items()},
         }

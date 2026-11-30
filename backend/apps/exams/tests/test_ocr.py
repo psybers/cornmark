@@ -190,6 +190,27 @@ def test_unique_id_match_suggests_with_leading_zeros(
 
 
 @pytest.mark.django_db
+def test_login_id_alone_is_exact_id_evidence(
+    packets: list[ExamPacket],
+    student_a: Student,
+    connection: LmsConnection,
+    course: Course,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``login_id`` is ID evidence even with no ``sis_user_id``."""
+    student_a.sis_user_id = None
+    student_a.login_id = "00987"
+    student_a.save(update_fields=["sis_user_id", "login_id"])
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Alice A", "00987"])
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    assert packet.suggestion["status"] == "suggested"
+    assert packet.suggestion["basis"] == "id"
+    assert packet.suggested_enrollment_id == _enrollment(student_a, course).pk
+
+
+@pytest.mark.django_db
 def test_id_does_not_match_without_leading_zeros(
     packets: list[ExamPacket],
     student_a: Student,

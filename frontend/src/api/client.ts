@@ -3638,6 +3638,37 @@ export interface LearnerQuizGrade {
   comment: string;
 }
 
+/** Post-release answer key for one auto-gradable leaf (ADR 0087). */
+export type LearnerQuizCorrectAnswer =
+  | {
+      question_type: "short_answer";
+      accepted: string[];
+      strip_spaces: boolean;
+      lowercase: boolean;
+      regex: string | null;
+    }
+  | {
+      question_type: "numeric";
+      value: string;
+      tolerance: string | null;
+    }
+  | {
+      question_type: "true_false";
+      answer: boolean;
+    }
+  | {
+      question_type: "multiple_choice";
+      option_ids: string[];
+    }
+  | {
+      question_type: "ordering";
+      option_ids: string[];
+    }
+  | {
+      question_type: "matching";
+      matches: Record<string, string>;
+    };
+
 export interface LearnerQuizRegradeSummary {
   id: number;
   status: string;
@@ -3647,10 +3678,14 @@ export interface LearnerQuizRegradeSummary {
 }
 
 export interface LearnerQuizAttemptView
-  extends Omit<QuizLearnerAttempt, "responses" | "grades" | "grade_totals" | "regrade_requests"> {
+  extends Omit<
+    QuizLearnerAttempt,
+    "responses" | "grades" | "correct_answers" | "grade_totals" | "regrade_requests"
+  > {
   responses: Record<string, LearnerQuizSavedResponse>;
   released: boolean;
   grades: Record<string, LearnerQuizGrade>;
+  correct_answers: Record<string, LearnerQuizCorrectAnswer>;
   grade_totals: QuizGradeTotals | null;
   regrade_requests: Record<string, LearnerQuizRegradeSummary>;
 }
