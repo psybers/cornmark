@@ -39266,6 +39266,10 @@
                         "x-spec-enum-id": "0a9182b505e819e9",
                         "nullable": true
                     },
+                    "randomize_options": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
                     "expected": {
                         "nullable": true
                     },
@@ -41350,6 +41354,10 @@
                         "x-spec-enum-id": "0a9182b505e819e9",
                         "nullable": true
                     },
+                    "randomize_options": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
                     "expected": {
                         "nullable": true
                     },
@@ -41485,6 +41493,10 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "randomize_options": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "points": {
                         "type": "string",
                         "readOnly": true,
@@ -41521,6 +41533,7 @@
                     "points",
                     "position",
                     "question_type",
+                    "randomize_options",
                     "selection_mode",
                     "title"
                 ]

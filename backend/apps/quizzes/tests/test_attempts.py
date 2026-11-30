@@ -513,6 +513,9 @@ def test_payload_validation_per_type(course: Course, members: None) -> None:
     assert put(q["matching"].id, {"matches": {str(items[0].id): "R1"}}).status_code == 400
     bad = {str(items[0].id): "bogus", str(items[1].id): "R2"}
     assert put(q["matching"].id, {"matches": bad}).status_code == 400
+    # Duplicate right-hand values are rejected (learner UI disables them).
+    dupe = {str(items[0].id): "R1", str(items[1].id): "R1"}
+    assert put(q["matching"].id, {"matches": dupe}).status_code == 400
 
 
 def test_ordering_options_do_not_leak_key(course: Course, members: None, monkeypatch: Any) -> None:
@@ -534,6 +537,60 @@ def test_ordering_options_do_not_leak_key(course: Course, members: None, monkeyp
     assert [o["id"] for o in emitted] == list(reversed(authored_ids))
     for opt in emitted:
         assert set(opt) == {"id", "text"}
+
+
+def test_mc_randomize_options_shuffle(course: Course, members: None, monkeypatch: Any) -> None:
+    """MC options shuffle for learners only when the author opted in;
+    a fixed-order MC keeps authored order."""
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-q-shuffle",
+        name="Shuffle quiz",
+        points_possible=Decimal("4"),
+    )
+    quiz = services.create_quiz(course=course, assignment=assignment)
+    shuffled = services.create_question(
+        quiz=quiz,
+        title="Shuffled MC",
+        points="2",
+        question_type=QuizQuestion.Type.MULTIPLE_CHOICE,
+        selection_mode=QuizQuestion.SelectionMode.SINGLE,
+        randomize_options=True,
+        options=[
+            {"text": "A", "is_correct": True},
+            {"text": "B"},
+            {"text": "C"},
+        ],
+    )
+    fixed = services.create_question(
+        quiz=quiz,
+        title="Fixed MC",
+        points="2",
+        question_type=QuizQuestion.Type.MULTIPLE_CHOICE,
+        selection_mode=QuizQuestion.SelectionMode.SINGLE,
+        options=[
+            {"text": "A", "is_correct": True},
+            {"text": "B"},
+        ],
+    )
+    services.publish_quiz(quiz=quiz)
+
+    class _Reverse:
+        @staticmethod
+        def shuffle(seq: list[Any]) -> None:
+            seq.reverse()
+
+    monkeypatch.setattr("apps.quizzes.attempts.random.SystemRandom", lambda: _Reverse)
+    user, _e = _learner(course)
+    resp = _client(user).get(_quiz_url(course, quiz))
+    nodes = {n["id"]: n for n in resp.json()["questions"]}
+    authored = [o.id for o in shuffled.options.order_by("position")]
+    emitted = nodes[shuffled.id]["options"]
+    assert [o["id"] for o in emitted] == list(reversed(authored))
+    for opt in emitted:
+        assert set(opt) == {"id", "text"}
+    fixed_authored = [o.id for o in fixed.options.order_by("position")]
+    assert [o["id"] for o in nodes[fixed.id]["options"]] == fixed_authored
 
 
 # --- freeze / delete guards ---------------------------------------------------
