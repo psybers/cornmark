@@ -7,11 +7,11 @@ order: 20
 
 ## Projects
 
-Instructors and TAs create code projects linked to an existing Canvas assignment — CornMark never creates the LMS assignment. Choose an enabled language — Python, Java, C, C++, JavaScript, TypeScript, or Haskell (fixed at creation) — set open/due dates, attempt limit, cooldown, required packages where the language supports dependencies, a Markdown description, and optional group submissions with a maximum size. Where the language supports dependencies, **Allow students to add dependencies** controls whether learners can specify extra packages — when off, the submission form hides the field and any packages listed in an upload's manifest are rejected, so only the required packages are installed. The projects list shows draft/published state, configured-vs-Canvas points, attempt settings, and submission progress.
+Instructors and TAs create code projects linked to an existing LMS assignment — CornMark never creates the LMS assignment. Choose an enabled language — Python, Java, C, C++, JavaScript, TypeScript, or Haskell (fixed at creation) — set open/due dates, attempt limit, cooldown, required packages where the language supports dependencies, a Markdown description, and optional group submissions with a maximum size. Where the language supports dependencies, **Allow students to add dependencies** controls whether learners can specify extra packages — when off, the submission form hides the field and any packages listed in an upload's manifest are rejected, so only the required packages are installed. The projects list shows draft/published state, configured-vs-LMS points, attempt settings, and submission progress.
 
 Publishing creates an immutable project-version snapshot and automatically regrades retained attempts; manual scores carry forward for unchanged criteria. Unpublishing keeps version history, and deletion is only available while the project has no retained submission history.
 
-The **Duplicate** button copies any existing project's settings — schedule, limits, packages, description, group rules, language, tests, and manual criteria — into a new draft project on a Canvas assignment you choose, in any course you belong to. Submissions, grades, and version history are never copied; points may need rebalancing before the copy can publish.
+The **Duplicate** button copies any existing project's settings — schedule, limits, packages, description, group rules, language, tests, and manual criteria — into a new draft project on an LMS assignment you choose, in any course you belong to. Submissions, grades, and version history are never copied; points may need rebalancing before the copy can publish.
 
 ![Code projects list](images/code-projects.png)
 
@@ -19,7 +19,7 @@ The **Duplicate** button copies any existing project's settings — schedule, li
 
 Tests support three kinds: unit-test source, CLI cases (argv/stdin → stdout/exit), and function cases (typed arguments → result). Each test has points, visibility, a timeout, and controls for which input/output details students can see. Hidden tests and their details are never exposed to students — before or after release; the server enforces this on every endpoint.
 
-Manual rubric criteria are configured separately for instructor-graded aspects. The combined test + criteria total must match the Canvas assignment maximum before publishing; zero-point Canvas assignments require all tests at 0 points and no manual criteria.
+Manual rubric criteria are configured separately for instructor-graded aspects. The combined test + criteria total must match the LMS assignment maximum before publishing; zero-point LMS assignments require all tests at 0 points and no manual criteria.
 
 ![Project tests and manual criteria](images/code-project-detail.png)
 
@@ -36,8 +36,8 @@ The course **Extensions** tab lets instructors grant a student extra attempts an
 - Publishing a new test/rubric version can trigger regrading of existing attempts with progress tracking.
 - **Release results to students** publishes results course-wide so students see outcomes, automated totals, and released feedback. Release is permanent and idempotent.
 - **Regrade requests** on the submissions page lists learner disputes. Criterion disputes are upheld or denied directly, or adjusted by re-saving the manual score with a revision check; test disputes can be denied directly or trigger a forced whole-attempt re-execution under the current version, resolving automatically once the new run lands.
-- If approved totals change after an export, the review offers a targeted **Re-export** that writes only the students whose totals differ from Canvas.
-- Review approval, Canvas export, and extension management remain instructor-only. TAs can grade and release results; for regrade requests, instructors can resolve any item, while TAs resolve criterion items they last graded and automated-test disputes by re-running or denying them as ineligible.
+- If approved totals change after an export, the review offers a targeted **Re-export** that writes only the students whose totals differ from the LMS.
+- Review approval, LMS export, and extension management remain instructor-only. TAs can grade and release results; for regrade requests, instructors can resolve any item, while TAs resolve criterion items they last graded and automated-test disputes by re-running or denying them as ineligible.
 
 ![Submissions and review](images/code-project-submissions.png)
 

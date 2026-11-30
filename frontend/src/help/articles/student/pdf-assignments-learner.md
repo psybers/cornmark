@@ -5,7 +5,7 @@ category: PDF assignments
 order: 10
 ---
 
-PDF assignments are take-home work where you upload a **PDF file** — for example a problem set or report — instead of writing code or sitting an in-person exam. Your instructor links each one to a Canvas assignment and sets an open date and due date (or inherits them from Canvas).
+PDF assignments are take-home work where you upload a **PDF file** — for example a problem set or report — instead of writing code or sitting an in-person exam. Your instructor links each one to an LMS assignment and sets an open date and due date (or inherits them from the LMS).
 
 ## Submitting
 
@@ -23,6 +23,6 @@ After your upload, CornMark shows your PDF's pages as thumbnails so you can mark
 
 ## Grades
 
-Staff grade your newest attempt question by question against the published rubric. CornMark has **no in-app grade release for PDF assignments** — you won't see scores on the assignment page. Once grading is complete, the instructor approves the results and exports the totals to the linked Canvas assignment, where your grade appears like any other Canvas grade. A past-due assignment stays under **Grades pending** on your coursework list in the meantime.
+Staff grade your newest attempt question by question against the published rubric. CornMark has **no in-app grade release for PDF assignments** — you won't see scores on the assignment page. Once grading is complete, the instructor approves the results and exports the totals to the linked LMS assignment, where your grade appears like any other LMS grade. A past-due assignment stays under **Grades pending** on your coursework list in the meantime.
 
 See [Coursework for students](code-projects-learner.md) for how the coursework list and other assignment types work.

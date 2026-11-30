@@ -5,13 +5,13 @@ category: PDF assignments
 order: 10
 ---
 
-PDF assignments are take-home work where students upload a **PDF** — a problem set, lab report, or scanned worksheet — instead of an in-person exam or a code submission. Each PDF assignment links to an existing Canvas assignment; CornMark never creates the LMS assignment itself, and an assignment already used by an exam, code project, or another PDF assignment can't be linked again.
+PDF assignments are take-home work where students upload a **PDF** — a problem set, lab report, or scanned worksheet — instead of an in-person exam or a code submission. Each PDF assignment links to an existing LMS assignment; CornMark never creates the LMS assignment itself, and an assignment already used by an exam, code project, or another PDF assignment can't be linked again.
 
 ## Creating and configuring
 
-On the course **Assignments** tab, **New PDF assignment** (or the **PDF assignment** card on an unmapped assignment's setup page) links an existing Canvas assignment. You can:
+On the course **Assignments** tab, **New PDF assignment** (or the **PDF assignment** card on an unmapped assignment's setup page) links an existing LMS assignment. You can:
 
-- Set optional **open/due overrides** — leave blank to inherit the Canvas availability dates.
+- Set optional **open/due overrides** — leave blank to inherit the LMS availability dates.
 - Enable **group submissions** with a maximum group size: a group submits one shared PDF and every member receives the group grade.
 - Write a Markdown **description** shown to students.
 
@@ -21,7 +21,7 @@ The assignment page shows the effective window, links to **Outline & rubric**, *
 
 ## Outline and rubric
 
-PDF assignments reuse the exam outline and rubric machinery: build a nested question tree down to **leaf questions**, each with points and a rubric (additive, deductive, or manual scoring). Only leaf questions score. Publishing requires the leaf total to match the Canvas assignment maximum, and setup locks once grading begins — the same rules as [exam outlines](exam-template-outline.md). Outline and rubric editing is instructor-only; TAs can read the published structure for grading.
+PDF assignments reuse the exam outline and rubric machinery: build a nested question tree down to **leaf questions**, each with points and a rubric (additive, deductive, or manual scoring). Only leaf questions score. Publishing requires the leaf total to match the LMS assignment maximum, and setup locks once grading begins — the same rules as [exam outlines](exam-template-outline.md). Outline and rubric editing is instructor-only; TAs can read the published structure for grading.
 
 ## Submissions
 
@@ -43,8 +43,8 @@ Grading works through the same pipeline as exams — see [Grading, review, and e
 
 - **Grading** opens the submission matrix and workspace: PDF on the left, question picker/rubric/comments on the right, autosaving results.
 - **Review & export** shows review totals and statistics and records instructor **review approval** bound to the current results revision.
-- **Export approved totals** is an explicit instructor action that writes approved totals — including group fan-out, so one graded group result exports to every member — to the selected Canvas assignment, with the same partial/uncertain-outcome recording as exams.
-- There is **no learner grade-release step** for PDF assignments: learners never see scores inside CornMark. Grades reach students only through the Canvas export above, so a past-due assignment sits under the learner's "Grades pending" section until then.
+- **Export approved totals** is an explicit instructor action that writes approved totals — including group fan-out, so one graded group result exports to every member — to the selected LMS assignment, with the same partial/uncertain-outcome recording as exams.
+- There is **no learner grade-release step** for PDF assignments: learners never see scores inside CornMark. Grades reach students only through the LMS export above, so a past-due assignment sits under the learner's "Grades pending" section until then.
 - Identity is the roster enrollment (or group) behind the upload — there is no packet matching step.
 
-Review approval, Canvas export, and submission exclusions are instructor-only; TAs grade and view review totals.
+Review approval, LMS export, and submission exclusions are instructor-only; TAs grade and view review totals.
