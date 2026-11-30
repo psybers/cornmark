@@ -811,7 +811,11 @@ def _prefetch_provider_file_urls(
     """Page through the assignment's submissions to populate the adapter's
     file-URL map. Canvas resolves download URLs during ``list_submissions``
     and ``get_file`` requires a prior listing on the same adapter instance;
-    the returned records themselves are not needed here."""
+    the returned records themselves are not needed here. Adapters whose
+    ``get_file`` needs no prior listing set ``requires_file_prefetch =
+    False`` to skip this extra paging pass."""
+    if not getattr(adapter, "requires_file_prefetch", True):
+        return
     page: int | str = 1
     while True:
         _ensure_not_cancelled(job)

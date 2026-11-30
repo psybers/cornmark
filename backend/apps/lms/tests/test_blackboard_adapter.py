@@ -317,6 +317,75 @@ class TestSubmissions:
         items = make_adapter(handler).list_submissions("CRS1", "col-1").items
         assert [s.attempt for s in items] == [1, 2]
 
+    def test_non_attempt_statuses_are_skipped(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/attempts"):
+                return httpx.Response(
+                    200,
+                    json=_envelope(
+                        [
+                            {"id": "a1", "userId": "u1", "status": "NotAttempted"},
+                            {"id": "a2", "userId": "u2", "status": "MadeAvailable"},
+                            {"id": "a3", "userId": "u3", "status": "Exempt", "exempt": True},
+                            {"id": "a4", "userId": "u4", "status": "SomethingNew"},
+                            {"id": "a5", "userId": "u5", "status": "InProgressAgain"},
+                        ]
+                    ),
+                )
+            if "/files" in request.url.path:
+                return httpx.Response(200, json=_envelope([]))
+            return httpx.Response(404)
+
+        items = make_adapter(handler).list_submissions("CRS1", "col-1").items
+        # Only the reopened (InProgressAgain) attempt imports.
+        assert [s.provider_submission_id for s in items] == ["a5"]
+        assert items[0].workflow_state == "submitted"
+
+    def test_missing_files_endpoint_yields_empty_files(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/attempts"):
+                return httpx.Response(
+                    200,
+                    json=_envelope([{"id": "a1", "userId": "u1", "status": "Completed"}]),
+                )
+            return httpx.Response(404)  # files endpoint absent on this Learn version
+
+        items = make_adapter(handler).list_submissions("CRS1", "col-1").items
+        assert len(items) == 1
+        assert items[0].files == ()
+
+    def test_pagination_uses_nextpage_offset(self) -> None:
+        seen_offsets: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if "/users" in request.url.path:
+                offset = request.url.params.get("offset", "0")
+                seen_offsets.append(offset)
+                # Server clamps limit to 2 and echoes the real next offset.
+                paging = {
+                    "offset": int(offset),
+                    "limit": 2,
+                    "nextPage": f"{API}/v1/courses/CRS1/users?limit=2&offset={int(offset) + 2}",
+                }
+                users = [
+                    {
+                        "userId": f"u{int(offset) + i}",
+                        "courseRoleId": "Student",
+                        "user": {"userName": f"u{int(offset) + i}"},
+                    }
+                    for i in range(2)
+                ]
+                return httpx.Response(200, json={"results": users, "paging": paging})
+            return httpx.Response(404)
+
+        adapter = make_adapter(handler)
+        page = adapter.list_roster("CRS1")
+        assert len(page.items) == 2
+        assert page.next_page == 2
+        page2 = adapter.list_roster("CRS1", page=page.next_page)
+        assert len(page2.items) == 2
+        assert seen_offsets == ["0", "2"]
+
     def test_get_file_downloads_with_bearer(self) -> None:
         seen: dict[str, Any] = {}
 

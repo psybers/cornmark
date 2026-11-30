@@ -64,6 +64,17 @@ class OAuthConfig:
     token_path: str | None = None
     token_auth: Literal["post", "basic"] = "post"
 
+    def __post_init__(self) -> None:
+        for absolute, relative in (
+            (self.authorize_url, self.authorize_path),
+            (self.token_url, self.token_path),
+        ):
+            if bool(absolute) == bool(relative):
+                raise ValueError(
+                    "OAuthConfig requires exactly one of each endpoint pair "
+                    "(absolute URL or instance-relative path)."
+                )
+
 
 @dataclass(frozen=True)
 class ProviderSpec:

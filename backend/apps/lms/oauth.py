@@ -19,7 +19,7 @@ provider's ``OAuthConfig`` (one registered OAuth app per LMS instance).
 import json
 import secrets
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import httpx
 from django.conf import settings
@@ -30,6 +30,7 @@ from rest_framework import exceptions
 
 from apps.lms import crypto
 from apps.lms.adapter import LMSAuthError, LMSProviderError
+from apps.lms.canvas import _approved_hosts, _assert_public_destination
 from apps.lms.crypto import LMSCredentialError
 from apps.lms.models import LmsConnection
 from apps.lms.providers import OAuthConfig, get_provider
@@ -118,6 +119,15 @@ def _token_request(
 ) -> dict[str, Any]:
     client_id, client_secret = _client_credentials(config)
     url = _endpoint(config, connection, path="token_path", url="token_url")
+    if config.token_path:
+        # Instance-relative endpoints resolve to the tenant host, which is
+        # user-supplied: apply the same approved-host/public-IP policy as
+        # adapter calls at request time (absolute token URLs like D2L's
+        # fixed auth host are deployment config, not tenant input).
+        host = (urlparse(url).hostname or "").lower()
+        if not host or host not in _approved_hosts():
+            raise LMSProviderError("OAuth token endpoint host is not approved.")
+        _assert_public_destination(host)
     kwargs: dict[str, Any] = {"timeout": _TIMEOUT}
     if config.token_auth == "basic":
         # Credentials ride in the Authorization header (Blackboard).
