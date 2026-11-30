@@ -671,6 +671,9 @@ export function SettingsPage() {
             {selectedProvider === "canvas"
               ? "In Canvas, create a token under Account → Settings → New Access Token. "
               : ""}
+            {selectedProvider === "moodle"
+              ? "In Moodle, create a web-service token under Site administration → Plugins → Web services → Manage tokens. "
+              : ""}
             The token is verified against {providerSpec?.name ?? "the provider"} when
             you connect.
           </p>
