@@ -197,6 +197,38 @@ describe("QuizExportsPanel", () => {
     ).toBeInTheDocument();
   });
 
+  it("hides reconcile/retry for in-flight and terminal item statuses", async () => {
+    // Backend rules: reconcile only touches UNCERTAIN, retry only FAILED.
+    // PENDING/SENT are in flight and NOT_SENT is terminal — none offer actions.
+    const detail = {
+      ...BATCH_DETAIL,
+      status: "running",
+      items: [
+        { ...BATCH_DETAIL.items[0], status: "pending" },
+        {
+          ...BATCH_DETAIL.items[0],
+          id: 2,
+          student_name: "Learner Two",
+          provider_user_id: "s2",
+          status: "not_sent",
+        },
+      ],
+    };
+    stubFetch({
+      "/api/v1/courses/1/quizzes/7/exports/": { body: [BATCH] },
+      "/api/v1/courses/1/quizzes/7/exports/11/": { body: detail },
+    });
+    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor />);
+    await userEvent.click(await screen.findByText(/Batch #11/));
+    expect(await screen.findByText("Learner One")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reconcile uncertain" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retry failed items" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("hides instructor actions from TAs but keeps read access", async () => {
     const detail = {
       ...BATCH_DETAIL,

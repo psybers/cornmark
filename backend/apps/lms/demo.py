@@ -413,7 +413,6 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
         quiz_summary = quiz_demo_seed.seed_quiz_demo(
             course=courses[fixtures.COURSE_ID],
             assignment=quiz_assignment,
-            actor=instructor,
         )
 
     return {

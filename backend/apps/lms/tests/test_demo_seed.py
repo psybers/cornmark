@@ -40,6 +40,7 @@ from apps.projects.models import (
     ProjectRelease,
     ProjectVersion,
 )
+from apps.quizzes.models import Quiz, QuizAttempt, QuizQuestion
 
 CSRF_URL = "/api/v1/auth/csrf/"
 LOGIN_URL = "/api/v1/auth/login/"
@@ -281,6 +282,36 @@ def test_seed_is_idempotent(db: None, demo_env: Path) -> None:
         ).count()
         == 3
     )
+
+
+def test_seed_quiz_fixture(db: None, demo_env: Path) -> None:
+    """Phase 29: the spare Biology 101 assignment is claimed by a
+    published quiz with the four-leaf type mix and no attempts, so the
+    take → grade → release → export flow stays drivable."""
+    call_command("seed_demo")
+
+    quiz_assignment = Assignment.objects.get(
+        course__external_course_id=fixtures.COURSE_ID,
+        external_assignment_id=fixtures.QUIZ_ASSIGNMENT_ID,
+    )
+    quiz = Quiz.objects.get(assignment=quiz_assignment)
+    assert quiz.state == Quiz.State.PUBLISHED
+    assert quiz.course.external_course_id == fixtures.COURSE_ID
+
+    leaves = list(quiz.questions.filter(question_type__isnull=False).order_by("position"))
+    assert [(q.title, q.question_type, q.points) for q in leaves] == [
+        ("Cell structures", QuizQuestion.Type.SHORT_ANSWER, Decimal("4")),
+        ("Osmosis", QuizQuestion.Type.NUMERIC, Decimal("2")),
+        ("Membrane transport", QuizQuestion.Type.MULTIPLE_CHOICE, Decimal("2")),
+        ("Explain osmosis", QuizQuestion.Type.ESSAY, Decimal("2")),
+    ]
+    assert sum(q.points for q in leaves) == quiz_assignment.points_possible
+    assert not QuizAttempt.objects.filter(quiz=quiz).exists()
+
+    # Re-seeding leaves the populated quiz untouched.
+    call_command("seed_demo")
+    assert QuizQuestion.objects.filter(quiz=quiz).count() == 4
+    assert not QuizAttempt.objects.filter(quiz=quiz).exists()
 
 
 def test_seed_custom_password(db: None, demo_env: Path) -> None:

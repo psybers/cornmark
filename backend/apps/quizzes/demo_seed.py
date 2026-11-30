@@ -9,7 +9,6 @@ Seeding stays at the service layer and is idempotent.
 
 from django.db import transaction
 
-from apps.accounts.models import User
 from apps.courses.models import Course
 from apps.lms.models import Assignment
 from apps.quizzes import services
@@ -78,7 +77,6 @@ def seed_quiz_demo(
     *,
     course: Course,
     assignment: Assignment,
-    actor: User,
 ) -> dict[str, int]:
     """Idempotently claim ``assignment`` as a published quiz.
 

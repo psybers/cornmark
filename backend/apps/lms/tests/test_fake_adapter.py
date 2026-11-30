@@ -209,6 +209,28 @@ def test_update_grade_records_payload_never_writes() -> None:
     ]
 
 
+def test_grade_write_on_submissionless_assignment_is_readable() -> None:
+    """Quiz-linked assignments have no fixture submissions; a posted grade
+    must still surface via list_submissions so export reconciliation
+    read-back works in demo mode."""
+    adapter = FakeLMSAdapter()
+    adapter.update_grade(
+        fixtures.COURSE_ID,
+        fixtures.QUIZ_ASSIGNMENT_ID,
+        "fake-student-006",
+        Decimal("10.00"),
+    )
+    subs = _all_pages(
+        adapter.list_submissions,
+        course_id=fixtures.COURSE_ID,
+        assignment_id=fixtures.QUIZ_ASSIGNMENT_ID,
+    )
+    assert len(subs) == 1
+    assert subs[0].user_id == "fake-student-006"
+    assert subs[0].score == Decimal("10.00")
+    assert subs[0].workflow_state == "graded"
+
+
 def test_ambiguous_external_ids_resolve_by_course_scope(
     adapter: FakeLMSAdapter,
 ) -> None:

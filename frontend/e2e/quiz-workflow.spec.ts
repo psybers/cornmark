@@ -87,6 +87,8 @@ test.describe("Quiz workflow", () => {
   test.describe.configure({ mode: "serial" });
 
   test("staff opens the seeded quiz and sees the export panel", async ({ page }) => {
+    // First spec pays the cold Vite compile + page load.
+    test.slow();
     await login(page, INSTRUCTOR);
     courseId = await bio101CourseId(page);
 
@@ -244,19 +246,27 @@ test.describe("Quiz workflow", () => {
     await login(page, INSTRUCTOR);
     await page.goto(`/courses/${courseId}/quizzes/${quizId}`);
 
-    // Expand the learner's attempt inside the attempts panel.
+    // Expand the learner's attempt inside the attempts panel. Staff
+    // rows show the roster name (Gray Retry), not the login name.
     const attempts = page.getByRole("region", { name: "Quiz attempts" });
     await attempts
-      .getByRole("button", { name: /Quiz Student/ })
+      .getByRole("button", { name: /Gray Retry/ })
       .click();
 
-    // Grade the manual essay leaf full marks (2/2). The leaf row is
-    // scoped by its title so the editor's Save grade button is unambiguous.
-    const essayLeaf = attempts.locator("li", { hasText: "Explain osmosis" });
+    // Grade the manual essay leaf full marks (2/2). Question rows are
+    // the <li> children of the questions <ol>; the attempt row itself is
+    // an <li> under a <ul>, so "ol > li" scopes unambiguously.
+    const essayLeaf = attempts.locator("ol > li", {
+      hasText: "Explain osmosis",
+    });
     await expect(essayLeaf).toBeVisible();
     await essayLeaf.getByLabel(/Points for question/).fill("2");
     await essayLeaf.getByRole("button", { name: "Save grade" }).click();
-    await expect(essayLeaf.getByText("Grade saved.")).toBeVisible();
+    // "Grade saved." is transient (the row remounts on reload); assert
+    // the persisted manual grade summary instead.
+    await expect(essayLeaf.getByText(/Manual: 2/)).toBeVisible({
+      timeout: 15_000,
+    });
 
     // Release all current grades to learners.
     await page
@@ -287,7 +297,7 @@ test.describe("Quiz workflow", () => {
     await expect(batchRow).toBeVisible();
     await batchRow.click();
     await expect(
-      exportsSection.getByText("Quiz Student", { exact: true }),
+      exportsSection.getByText("Gray Retry", { exact: true }),
     ).toBeVisible({ timeout: 15_000 });
     await expect(exportsSection.getByText("accepted", { exact: true })).toBeVisible({
       timeout: 60_000,

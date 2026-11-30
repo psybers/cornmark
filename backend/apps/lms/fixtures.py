@@ -237,14 +237,13 @@ ASSIGNMENTS: tuple[ProviderAssignment, ...] = (
         published=True,
     ),
     # Phase 29 demo-seed target: claimed at seed time by a published quiz.
-    # Wide window so learners can attempt in demo/e2e runs.
+    # No dates -> the effective window stays open so learners can attempt
+    # in demo/e2e runs regardless of the current date.
     ProviderAssignment(
         provider_assignment_id=QUIZ_ASSIGNMENT_ID,
         course_id=COURSE_ID,
         name="Quiz 1 - Cells",
         points_possible=Decimal("10.0"),
-        unlock_at=datetime(2026, 1, 5, 9, 0, tzinfo=UTC),
-        due_at=datetime(2026, 3, 1, 23, 59, tzinfo=UTC),
         published=True,
     ),
 )

@@ -157,7 +157,12 @@ export function QuizPage() {
       ) : null}
 
       {isStaff ? (
-        <QuizAttemptsPanel courseId={courseId} quizId={quiz.id} timeZone={lmsTimeZone} />
+        <QuizAttemptsPanel
+          courseId={courseId}
+          quizId={quiz.id}
+          timeZone={lmsTimeZone}
+          onReleased={() => void load()}
+        />
       ) : null}
 
       {isStaff ? (
