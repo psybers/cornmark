@@ -66,9 +66,6 @@ function AttemptReview({
           <span className="font-medium">
             {attempt.student_name || `Learner #${attempt.enrollment_id}`}
           </span>
-          {attempt.anon_id ? (
-            <span className="ml-2 text-sm text-slate-500">({attempt.anon_id})</span>
-          ) : null}
         </span>
         <span className="text-sm text-slate-600">
           {attempt.state === "submitted" ? "Submitted" : "In progress"}

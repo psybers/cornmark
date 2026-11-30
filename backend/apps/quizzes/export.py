@@ -148,9 +148,10 @@ def _roster_dispositions(quiz: Quiz) -> tuple[list[dict[str, Any]], list[dict[st
     """
     enrollments = list(
         Enrollment.objects.filter(course=quiz.course, state=Enrollment.State.ACTIVE)
-        .select_related("student")
-        .order_by("student__name", "id")
+        .select_related("student", "course")
+        .order_by("id")
     )
+    enrollments.sort(key=lambda e: (e.display_name.casefold(), e.id))
     attempts = {
         a.enrollment_id: a
         for a in QuizAttempt.objects.filter(quiz=quiz, enrollment__in=enrollments)
@@ -620,6 +621,15 @@ def export_batch_detail(*, quiz: Quiz, batch_id: int) -> dict[str, Any] | None:
     )
     if batch is None:
         return None
+    export_items = sorted(
+        batch.items.select_related(
+            "enrollment__student",
+            "enrollment__course",
+            "attempt__enrollment__student",
+            "attempt__enrollment__course",
+        ).all(),
+        key=lambda i: (_export_item_display_name(i).casefold(), i.pk),
+    )
     items = [
         {
             "id": i.pk,
@@ -633,12 +643,7 @@ def export_batch_detail(*, quiz: Quiz, batch_id: int) -> dict[str, Any] | None:
             "error": i.error or None,
             "needs_reexport": i.needs_reexport,
         }
-        for i in batch.items.select_related(
-            "enrollment__student",
-            "enrollment__course",
-            "attempt__enrollment__student",
-            "attempt__enrollment__course",
-        ).all()
+        for i in export_items
     ]
     return {
         "id": batch.pk,
@@ -871,7 +876,7 @@ def attempts_csv(*, quiz: Quiz) -> str:
     # Sort by display name in Python: ordering by the real name would
     # leak the real-name ordering to staff under anonymous grading
     # (same rule as ``grading.services.review_csv``, ADR 0065).
-    attempts.sort(key=lambda a: a.enrollment.display_name.lower())
+    attempts.sort(key=lambda a: (a.enrollment.display_name.casefold(), a.id))
     totals_by_attempt = _quiz_attempt_totals(quiz, attempts)
     responses = {
         (r.attempt_id, r.question_id): r

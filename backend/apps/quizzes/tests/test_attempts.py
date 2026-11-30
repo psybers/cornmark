@@ -384,6 +384,27 @@ def test_staff_attempt_list_no_scores(course: Course, members: None, quiz: Quiz)
     assert _client(outsider).get(_staff_url(course, quiz, "attempts/")).status_code == 404
 
 
+def test_staff_attempt_list_uses_display_name_for_anonymous_grading(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    _publish(quiz)
+    user, enrollment = _learner(course)
+    enrollment.student.name = "Real Student Name"
+    enrollment.student.save(update_fields=["name"])
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    course.anonymous_grading = True
+    course.save(update_fields=["anonymous_grading"])
+
+    staff = _client(User.objects.get(email="instructor@example.com"))
+    resp = staff.get(_staff_url(course, quiz, "attempts/"))
+    assert resp.status_code == 200
+    body = resp.json()["attempts"][0]
+    assert body["student_name"] == enrollment.anon_id
+    assert body["anon_id"] == enrollment.anon_id
+    assert "Real Student Name" not in json.dumps(resp.json())
+
+
 def test_staff_preview_returns_learner_safe_document_for_draft(
     course: Course, members: None, quiz: Quiz
 ) -> None:

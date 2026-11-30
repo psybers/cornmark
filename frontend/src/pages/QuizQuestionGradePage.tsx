@@ -372,9 +372,6 @@ function GroupMemberRow({
           aria-label={`Include ${name} in shared grade`}
         />
         <span className="font-medium">{name}</span>
-        {member.anon_id ? (
-          <span className="text-slate-500">({member.anon_id})</span>
-        ) : null}
         <span className="text-slate-600">
           {member.attempt_state === "submitted" ? "Submitted" : "In progress"}
           {member.submitted_at

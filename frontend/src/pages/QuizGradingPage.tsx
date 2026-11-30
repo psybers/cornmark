@@ -271,9 +271,6 @@ function MatrixRow({
         >
           {name}
         </Link>
-        {row.anon_id ? (
-          <span className="ml-1 text-xs text-slate-500">({row.anon_id})</span>
-        ) : null}
         <div className="text-xs text-slate-500">
           {row.state === "in_progress" ? "In progress" : "Submitted"}
           {row.grade_totals && !row.grade_totals.complete

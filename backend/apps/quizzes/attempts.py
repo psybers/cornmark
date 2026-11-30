@@ -567,7 +567,6 @@ def staff_attempt_document(attempt: QuizAttempt) -> dict[str, Any]:
     release state; only learner surfaces are release-gated.
     """
     enrollment = attempt.enrollment
-    student = getattr(enrollment, "student", None)
     grades = {
         str(g.question_id): {
             "state": g.state,
@@ -585,7 +584,7 @@ def staff_attempt_document(attempt: QuizAttempt) -> dict[str, Any]:
         "submitted_at": attempt.submitted_at,
         "created_at": attempt.created_at,
         "enrollment_id": enrollment.id,
-        "student_name": student.name if student else "",
+        "student_name": enrollment.display_name,
         "anon_id": enrollment.anon_id or "",
         "responses": [
             staff_response_entry(attempt, r)

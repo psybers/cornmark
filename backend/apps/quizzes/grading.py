@@ -467,12 +467,13 @@ def question_grading_groups(*, quiz: Quiz, question: QuizQuestion) -> dict[str, 
     from apps.quizzes import services as quiz_services
 
     _ensure_leaf(quiz, question)
-    attempt_qs = (
-        QuizAttempt.objects.filter(quiz=quiz)
-        .select_related("enrollment__student", "quiz")
-        .order_by("enrollment__student__name", "id")
+    attempt_qs = QuizAttempt.objects.filter(quiz=quiz).select_related(
+        "enrollment__student", "enrollment__course", "quiz"
     )
-    attempts = list(attempt_qs)
+    attempts = sorted(
+        attempt_qs,
+        key=lambda a: (a.enrollment.display_name.casefold(), a.id),
+    )
     responses = {
         r.attempt_id: r
         for r in QuizResponse.objects.filter(attempt__in=attempts, question=question)
@@ -484,13 +485,12 @@ def question_grading_groups(*, quiz: Quiz, question: QuizQuestion) -> dict[str, 
     buckets: dict[str | None, list[dict[str, Any]]] = {}
     for attempt in attempts:
         enrollment = attempt.enrollment
-        student = getattr(enrollment, "student", None)
         response = responses.get(attempt.id)
         key = _response_group_key(question, response) if response is not None else None
         member = {
             "attempt_id": attempt.id,
             "enrollment_id": enrollment.id,
-            "student_name": student.name if student else "",
+            "student_name": enrollment.display_name,
             "anon_id": enrollment.anon_id or "",
             "attempt_state": attempt.state,
             "submitted_at": attempt.submitted_at,
