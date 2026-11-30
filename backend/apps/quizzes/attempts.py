@@ -477,10 +477,13 @@ def learner_questions_document(quiz: Quiz) -> list[dict[str, Any]]:
         else:
             node.pop("match_items", None)
             options = [{"id": o["id"], "text": o["text"]} for o in node["options"]]
-            if node["question_type"] == "ordering":
-                # Authored order IS the key for ordering questions —
-                # shuffle per request and drop position so neither the
-                # array order nor the rank leaks the correct sequence.
+            if node["question_type"] == "ordering" or (
+                node["question_type"] == "multiple_choice" and node.get("randomize_options")
+            ):
+                # Ordering's authored order IS the key — always shuffle and
+                # drop position so neither array order nor rank leaks it.
+                # Multiple-choice shuffles only when the author opted in;
+                # either way ids (not positions) carry the response.
                 random.SystemRandom().shuffle(options)
             node["options"] = options
         out.append(node)
