@@ -7,7 +7,7 @@ order: 13
 
 ## Grading matrix and workspace
 
-This pipeline also grades **PDF assignments** — same matrix, workspace, review, and export, minus the packet matching. See [PDF assignments for staff](pdf-assignments-staff.md).
+This pipeline also grades **PDF assignments** — same matrix, workspace, review totals, and Canvas export, minus packet matching and learner grade release (PDF grades reach learners only through Canvas export). See [PDF assignments for staff](pdf-assignments-staff.md).
 
 Open a submission from the grading matrix to grade leaf-by-leaf. The matrix can filter by submission state (submitted, missing, excluded, import-failed, pending replacement, and so on) and grading result, and its cells distinguish graded, draft, ungraded, and not-applicable answers. Instructors can acknowledge pending replacement attempts and reinstate excluded submissions from the matrix.
 

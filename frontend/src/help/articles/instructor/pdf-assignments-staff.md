@@ -9,7 +9,7 @@ PDF assignments are take-home work where students upload a **PDF** — a problem
 
 ## Creating and configuring
 
-On the course **Assignments** tab, **New PDF assignment** (or **New assignment → PDF assignment** from the setup page) links an unmapped Canvas assignment. You can:
+On the course **Assignments** tab, **New PDF assignment** (or the **PDF assignment** card on an unmapped assignment's setup page) links an existing Canvas assignment. You can:
 
 - Set optional **open/due overrides** — leave blank to inherit the Canvas availability dates.
 - Enable **group submissions** with a maximum group size: a group submits one shared PDF and every member receives the group grade.
@@ -38,7 +38,9 @@ After uploading, students pick which PDF pages belong to each leaf question — 
 Grading works through the same pipeline as exams — see [Grading, review, and export](grading-review-export.md):
 
 - **Grading** opens the submission matrix and workspace: PDF on the left, question picker/rubric/comments on the right, autosaving results.
-- **Review & export** shows review totals and statistics, records instructor **review approval** bound to the current results revision, offers **release grades to learners** to course staff, and supports explicit instructor **export to the selected Canvas assignment** — including group fan-out, so one graded group result exports to every member.
+- **Review & export** shows review totals and statistics and records instructor **review approval** bound to the current results revision.
+- **Export approved totals** is an explicit instructor action that writes approved totals — including group fan-out, so one graded group result exports to every member — to the selected Canvas assignment, with the same partial/uncertain-outcome recording as exams.
+- There is **no learner grade-release step** for PDF assignments: learners never see scores inside CornMark. Grades reach students only through the Canvas export above, so a past-due assignment sits under the learner's "Grades pending" section until then.
 - Identity is the roster enrollment (or group) behind the upload — there is no packet matching step.
 
-Review approval, Canvas export, and submission exclusions are instructor-only; TAs grade, review totals, and release learner grades.
+Review approval, Canvas export, and submission exclusions are instructor-only; TAs grade and view review totals.
