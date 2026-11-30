@@ -100,6 +100,9 @@ NON_MEMBER_OK_PATHS = {
     "/api/v1/auth/me/",
     "/api/v1/auth/me/password/",
     "/api/v1/auth/logout/",
+    # Notification preferences are user-scoped: any authenticated user
+    # reads/patches only their own row (ADR 0095).
+    "/api/v1/notifications/preferences/",
     "/api/v1/courses/",
     "/api/v1/lms/connections/",
     # OAuth callback is state-authorized, not membership-scoped (ADR 0091).

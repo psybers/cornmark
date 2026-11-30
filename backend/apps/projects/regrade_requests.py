@@ -185,6 +185,9 @@ def file_project_regrade_request(
         if constraint != "unique_open_project_regrade_request":
             raise
         raise ConflictError("An open regrade request already exists for this item.") from None
+    from apps.notifications import services as notification_services
+
+    notification_services.project_regrade_filed(request)
     return request
 
 
@@ -222,6 +225,21 @@ def _ta_may_resolve(request: ProjectRegradeRequest, actor: User) -> bool:
         return True
     score = _manual_score_for(request)
     return score is not None and score.last_grader_id == actor.pk
+
+
+def last_grader_user(request: ProjectRegradeRequest) -> User | None:
+    """The staff user who last graded the disputed criterion, if any.
+
+    Test disputes have no human grader (automated outcomes) — returns
+    ``None``; the notification layer then fans out to all course staff
+    since any of them may resolve a test dispute. Mirrors
+    ``_ta_may_resolve``: a missing score row or null ``last_grader``
+    means instructor-only for criterion disputes.
+    """
+    if request.target_kind == ProjectRegradeRequest.TargetKind.TEST:
+        return None
+    score = _manual_score_for(request)
+    return score.last_grader if score is not None else None
 
 
 def _current_criterion(
@@ -389,6 +407,9 @@ def resolve_project_regrade_request(
             # resolution changed an exported total. Net-same totals
             # mark nothing.
             project_export.mark_reexport_if_changed(project=locked.project, attempt=locked.attempt)
+    from apps.notifications import services as notification_services
+
+    notification_services.project_regrade_resolved(locked)
     return locked
 
 
