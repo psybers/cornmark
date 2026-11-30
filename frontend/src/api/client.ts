@@ -3758,9 +3758,62 @@ export function releaseQuiz(courseId: string, quizId: number): Promise<QuizRelea
   });
 }
 
+// --- Canvas grade export + responses CSV (P29) -------------------------------
+
+export type QuizExportBatch = components["schemas"]["QuizExportBatch"];
+export type QuizExportBatchDetail = components["schemas"]["QuizExportBatchDetail"];
+export type QuizExportItem = components["schemas"]["QuizExportItem"];
+
+export function listQuizExports(courseId: string, quizId: number): Promise<QuizExportBatch[]> {
+  return apiFetch<QuizExportBatch[]>(`${quizzesBase(courseId)}/${quizId}/exports/`);
+}
+
+export function startQuizExport(courseId: string, quizId: number): Promise<QuizExportBatch> {
+  return apiFetch<QuizExportBatch>(`${quizzesBase(courseId)}/${quizId}/exports/`, {
+    method: "POST",
+  });
+}
+
+export function getQuizExport(
+  courseId: string,
+  quizId: number,
+  batchId: number,
+): Promise<QuizExportBatchDetail> {
+  return apiFetch<QuizExportBatchDetail>(
+    `${quizzesBase(courseId)}/${quizId}/exports/${batchId}/`,
+  );
+}
+
+export function reconcileQuizExport(
+  courseId: string,
+  quizId: number,
+  batchId: number,
+): Promise<QuizExportBatchDetail> {
+  return apiFetch<QuizExportBatchDetail>(
+    `${quizzesBase(courseId)}/${quizId}/exports/${batchId}/reconcile/`,
+    { method: "POST" },
+  );
+}
+
+export function retryQuizExport(
+  courseId: string,
+  quizId: number,
+  batchId: number,
+): Promise<QuizExportBatch> {
+  return apiFetch<QuizExportBatch>(
+    `${quizzesBase(courseId)}/${quizId}/exports/${batchId}/retry/`,
+    { method: "POST" },
+  );
+}
+
+/** Same-origin CSV download URL for the quiz's responses/scores (staff). */
+export function quizResponsesCsvUrl(courseId: string, quizId: number): string {
+  return `${quizzesBase(courseId)}/${quizId}/responses.csv`;
+}
+
 /** Same-origin URL for staff review of one learner's file answer. */
 
-// --- Quiz per-question grading groups + Canvas export (staff) ---------------
+// --- Quiz per-question grading groups (staff) --------------------------------
 
 /** One attempt's membership in a same-answer group for a leaf question. */
 export type QuizGroupMember = components["schemas"]["QuizGroupMember"];
@@ -3799,70 +3852,4 @@ export function applyQuizQuestionGrade(
     `${quizQuestionsBase(courseId, quizId)}/${questionId}/grades/apply/`,
     { method: "POST", body: JSON.stringify(body) },
   );
-}
-
-export type QuizExportBatch = components["schemas"]["QuizExportBatch"];
-export type QuizExportBatchDetail = components["schemas"]["QuizExportBatchDetail"];
-export type QuizExportItem = components["schemas"]["QuizExportItem"];
-
-function quizExportsBase(courseId: string, quizId: number): string {
-  return `${quizzesBase(courseId)}/${quizId}/exports`;
-}
-
-/** Staff: export batch history for a quiz (members read; instructors act). */
-export function listQuizExports(
-  courseId: string,
-  quizId: number,
-): Promise<QuizExportBatch[]> {
-  return apiFetch<QuizExportBatch[]>(`${quizExportsBase(courseId, quizId)}/`);
-}
-
-/** Staff: one export batch with per-learner outcomes. */
-export function getQuizExport(
-  courseId: string,
-  quizId: number,
-  batchId: number,
-): Promise<QuizExportBatchDetail> {
-  return apiFetch<QuizExportBatchDetail>(
-    `${quizExportsBase(courseId, quizId)}/${batchId}/`,
-  );
-}
-
-/** Instructor: start a Canvas grade export (202; job runs async). */
-export function startQuizExport(
-  courseId: string,
-  quizId: number,
-): Promise<QuizExportBatch> {
-  return apiFetch<QuizExportBatch>(`${quizExportsBase(courseId, quizId)}/`, {
-    method: "POST",
-  });
-}
-
-/** Instructor: reconcile a batch's uncertain items via provider read-back. */
-export function reconcileQuizExport(
-  courseId: string,
-  quizId: number,
-  batchId: number,
-): Promise<QuizExportBatchDetail> {
-  return apiFetch<QuizExportBatchDetail>(
-    `${quizExportsBase(courseId, quizId)}/${batchId}/reconcile/`,
-    { method: "POST" },
-  );
-}
-
-/** Instructor: retry a batch's definite-failure items. */
-export function retryQuizExport(
-  courseId: string,
-  quizId: number,
-  batchId: number,
-): Promise<QuizExportBatch> {
-  return apiFetch<QuizExportBatch>(
-    `${quizExportsBase(courseId, quizId)}/${batchId}/retry/`,
-    { method: "POST" },
-  );
-}
-
-/** Same-origin URL for the staff responses/scores CSV download. */
-export function quizResponsesCsvUrl(courseId: string, quizId: number): string {
-  return `${quizzesBase(courseId)}/${quizId}/responses.csv`;
 }

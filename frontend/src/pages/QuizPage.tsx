@@ -48,7 +48,7 @@ export function QuizPage() {
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [courseName, setCourseName] = useState("");
-  const [isStaff, setIsStaff] = useState(false);
+  const [role, setRole] = useState<string | null>(null);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -64,7 +64,7 @@ export function QuizPage() {
       const [q, c] = await Promise.all([getQuiz(courseId, qid), getCourse(courseId)]);
       setQuiz(q);
       setCourseName(c.name);
-      setIsStaff(c.role === "instructor" || c.role === "ta");
+      setRole(c.role);
       setLmsTimeZone(c.lms_time_zone ?? null);
       setError(null);
     } catch (e) {
@@ -96,6 +96,8 @@ export function QuizPage() {
   if (!quiz) {
     return <LoadingState label="Loading quiz…" />;
   }
+
+  const isStaff = role === "instructor" || role === "ta";
 
   return (
     <div className="space-y-6">

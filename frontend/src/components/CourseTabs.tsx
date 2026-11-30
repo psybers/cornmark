@@ -14,6 +14,7 @@ export type CourseTab =
 
 const TABS: { key: CourseTab; label: string; path: (courseId: string) => string }[] = [
   { key: "overview", label: "Overview", path: (id) => `/courses/${id}` },
+  { key: "roster", label: "Roster", path: (id) => `/courses/${id}/roster` },
   { key: "exams", label: "Exams", path: (id) => `/courses/${id}/exams` },
   {
     key: "assignments",
@@ -31,7 +32,6 @@ const TABS: { key: CourseTab; label: string; path: (courseId: string) => string 
     path: (id) => `/courses/${id}/code-projects`,
   },
   { key: "extensions", label: "Extensions", path: (id) => `/courses/${id}/extensions` },
-  { key: "roster", label: "Roster", path: (id) => `/courses/${id}/roster` },
   { key: "settings", label: "Settings", path: (id) => `/courses/${id}/settings` },
 ];
 
