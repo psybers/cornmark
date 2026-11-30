@@ -437,31 +437,94 @@ def test_prepare_rejects_instructor_package_conflict(
     assert "requests" in prepared.requirements_text
 
 
-def test_prepare_rejects_student_requirements_when_disabled(
+def test_prepare_flags_student_requirements_when_disabled(
     private_root: Path, course: Course, assignment: Assignment, owner: User
 ) -> None:
-    """``allow_student_dependencies=False`` rejects the form field and an
-    embedded manifest member alike; manifests with no requirements stay
-    inert archive members."""
+    """``allow_student_dependencies=False`` flags the form field and an
+    embedded manifest member alike — including an empty explicit field
+    masking a manifest inside the ZIP — while manifests with no
+    requirement lines stay inert archive members. Rejection itself
+    happens in ``submit_attempt`` under the project lock."""
     project = _published_project(course, assignment, owner, allow_student_dependencies=False)
 
-    with pytest.raises(exceptions.ValidationError):
-        submissions.prepare_submission(
-            project=project,
-            filename="solution.py",
-            data=b"x=1\n",
-            requirements_text="requests>=2.0\n",
-        )
+    prepared = submissions.prepare_submission(
+        project=project,
+        filename="solution.py",
+        data=b"x=1\n",
+        requirements_text="requests>=2.0\n",
+    )
+    assert prepared.student_dependencies_present is True
+
     data = _zip_bytes({"main.py": b"x=1\n", "requirements.txt": b"requests>=2.0\n"})
-    with pytest.raises(exceptions.ValidationError):
-        submissions.prepare_submission(project=project, filename="proj.zip", data=data)
+    prepared = submissions.prepare_submission(project=project, filename="proj.zip", data=data)
+    assert prepared.student_dependencies_present is True
+
+    # An explicit field — even an empty or comment-only one — masks the
+    # archive manifest, so the manifest is scanned independently.
+    for explicit in ("", "# just a comment\n"):
+        prepared = submissions.prepare_submission(
+            project=project,
+            filename="proj.zip",
+            data=data,
+            requirements_text=explicit,
+        )
+        assert prepared.student_dependencies_present is True
 
     # A manifest carrying only comments/blanks specifies no packages.
     data = _zip_bytes({"main.py": b"x=1\n", "requirements.txt": b"# nothing here\n\n"})
     prepared = submissions.prepare_submission(project=project, filename="proj.zip", data=data)
     assert prepared.requirements_text == ""
+    assert prepared.student_dependencies_present is False
     # No requirements at all is fine.
-    assert _prepare(project).requirements_text == ""
+    assert _prepare(project).student_dependencies_present is False
+
+
+def test_submit_attempt_rejects_dependencies_when_disabled(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    """The disabled-dependencies policy is enforced under the project
+    lock at attempt creation, not at upload-prepare time."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    prepared = submissions.prepare_submission(
+        project=project,
+        filename="solution.py",
+        data=b"x=1\n",
+        requirements_text="requests>=2.0\n",
+    )
+    assert prepared.student_dependencies_present is True
+    project.allow_student_dependencies = False
+    project.save(update_fields=["allow_student_dependencies"])
+
+    with pytest.raises(exceptions.ValidationError):
+        submissions.submit_attempt(user=user, project=project, prepared=prepared)
+    assert CodeAttempt.objects.filter(project=project).count() == 0
+
+
+def test_dependency_disable_preserves_idempotent_replay(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    """Retrying an already-accepted submission key after the instructor
+    disables student dependencies returns the original attempt."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    prepared = submissions.prepare_submission(
+        project=project,
+        filename="solution.py",
+        data=b"x=1\n",
+        requirements_text="requests>=2.0\n",
+    )
+    first, created = submissions.submit_attempt(
+        user=user, project=project, prepared=prepared, submission_key="dep-key"
+    )
+    assert created
+    project.allow_student_dependencies = False
+    project.save(update_fields=["allow_student_dependencies"])
+
+    replay, created2 = submissions.submit_attempt(
+        user=user, project=project, prepared=prepared, submission_key="dep-key"
+    )
+    assert not created2 and replay.pk == first.pk
 
 
 def test_learner_submit_rejects_requirements_when_disabled(
@@ -489,6 +552,15 @@ def test_learner_submit_rejects_requirements_when_disabled(
             "file": SimpleUploadedFile("solution.py", b"print(1)\n", content_type="text/x-python"),
             "requirements": "requests>=2.0",
         },
+    )
+    assert resp.status_code == 400, resp.content
+    assert "requirements" in resp.json()["field_errors"]
+
+    # A manifest member inside the uploaded ZIP is rejected the same way.
+    archive = _zip_bytes({"main.py": b"print(1)\n", "requirements.txt": b"requests>=2.0\n"})
+    resp = client.post(
+        _submit_url(course, project),
+        data={"file": SimpleUploadedFile("proj.zip", archive, content_type="application/zip")},
     )
     assert resp.status_code == 400, resp.content
     assert "requirements" in resp.json()["field_errors"]

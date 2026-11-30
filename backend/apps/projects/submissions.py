@@ -101,6 +101,12 @@ class PreparedSubmission:
     archive_bytes: bytes
     checksum: str
     requirements_text: str
+    # True when the upload carried student-specified dependency lines —
+    # the explicit field or a manifest member in the archive. The
+    # ``allow_student_dependencies`` policy is enforced in
+    # ``submit_attempt`` under the project lock so idempotent replay of
+    # an already-accepted attempt still returns it.
+    student_dependencies_present: bool = False
 
 
 # --- Learner scope ---
@@ -189,32 +195,21 @@ def _validate_student_requirements(
     lang: ProjectLanguage,
     text: str | None,
     instructor_names: set[str],
-    allow_student_dependencies: bool = True,
 ) -> str:
     """Policy-validate student requirements; return normalized text.
 
-    When the project disables student dependencies, any non-empty
-    requirement set — the form field or a manifest member inside the
-    uploaded archive — is rejected outright so learners can only use
-    the instructor-provided packages. Otherwise student requirements
-    may only *add* packages: naming a project the instructor already
-    mandates is rejected up front because the merged manifest could
-    silently conflict at resolve time — an explicit
+    Student requirements may only *add* packages: naming a project the
+    instructor already mandates is rejected up front because the merged
+    manifest could silently conflict at resolve time — an explicit
     ``dependency_resolution``-class rejection, not a resolver surprise.
+    The ``allow_student_dependencies`` project setting is enforced in
+    ``submit_attempt`` so the check runs under the project lock after
+    idempotent replay.
     """
     try:
         lines = lang.validate_dependencies(text)
     except runner_requirements.RequirementsError as exc:
         raise exceptions.ValidationError({"requirements": str(exc)}) from None
-    if lines and not allow_student_dependencies:
-        raise exceptions.ValidationError(
-            {
-                "requirements": (
-                    "This project does not allow students to specify "
-                    "additional dependencies; remove them and resubmit."
-                )
-            }
-        )
     conflicts = sorted(
         name for line in lines if (name := lang.dependency_key(line)) in instructor_names
     )
@@ -243,7 +238,10 @@ def prepare_submission(
     archive's top-level dependency-manifest member (named by the
     project's language adapter) supplies the requirements. Raises
     ``ValidationError`` on any policy violation — nothing is persisted
-    for rejected uploads.
+    for rejected uploads. Student-specified dependencies are *flagged*
+    on the result rather than rejected here: ``submit_attempt`` enforces
+    ``allow_student_dependencies`` under the project lock so an
+    idempotent replay of an already-accepted attempt still succeeds.
     """
     lang = languages.get_language(project.language)
     name = _safe_basename(filename)
@@ -273,15 +271,29 @@ def prepare_submission(
         requirements_text if requirements_text is not None else (embedded_requirements)
     )
     normalized = _validate_student_requirements(
-        lang,
-        student_requirements,
-        _instructor_requirement_names(lang, project),
-        allow_student_dependencies=project.allow_student_dependencies,
+        lang, student_requirements, _instructor_requirement_names(lang, project)
     )
+    student_dependencies_present = bool(normalized)
+    if (
+        not student_dependencies_present
+        and not project.allow_student_dependencies
+        and requirements_text is not None
+        and embedded_requirements is not None
+    ):
+        # An explicit requirements field — even an empty one — masks the
+        # archive's manifest member, so scan it too: a project with
+        # student dependencies disabled rejects requirement lines from
+        # either source.
+        try:
+            embedded_lines = lang.validate_dependencies(embedded_requirements)
+        except runner_requirements.RequirementsError as exc:
+            raise exceptions.ValidationError({"requirements": str(exc)}) from None
+        student_dependencies_present = bool(embedded_lines)
     return PreparedSubmission(
         archive_bytes=archive_bytes,
         checksum=hashlib.sha256(archive_bytes).hexdigest(),
         requirements_text=normalized,
+        student_dependencies_present=student_dependencies_present,
     )
 
 
@@ -526,6 +538,20 @@ def submit_attempt(
                         "This submission key was already used with different content."
                     )
                 return replay, False
+
+        # Enforced under the project lock, after replay: retrying an
+        # already-accepted submission key must still return the original
+        # attempt even if the instructor disabled student dependencies
+        # (or eligibility changed) since it was accepted.
+        if prepared.student_dependencies_present and not locked.allow_student_dependencies:
+            raise exceptions.ValidationError(
+                {
+                    "requirements": (
+                        "This project does not allow students to specify "
+                        "additional dependencies; remove them and resubmit."
+                    )
+                }
+            )
 
         check_eligibility(locked, enrollment, group)
         assert locked.active_version_id is not None  # check_eligibility guarantees
