@@ -90,7 +90,7 @@ export function RosterPage() {
                   Name
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Canvas ID
+                  Provider ID
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
                   SIS ID

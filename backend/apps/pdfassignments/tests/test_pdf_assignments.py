@@ -293,7 +293,7 @@ def test_delete_reverts_ingestion_mode(
 ) -> None:
     services.delete_pdf_assignment(pdf=pdf)
     assignment.refresh_from_db()
-    assert assignment.ingestion_mode == "canvas_submissions"
+    assert assignment.ingestion_mode == "lms_submissions"
     assert not PdfAssignment.objects.filter(pk=pdf.pk).exists()
 
 

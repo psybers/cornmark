@@ -423,7 +423,7 @@ def run_test_rerun_item(item: JobItem, job: Job) -> None:
     _resolve_after_rerun(request, version=version, item=item)
     # ADR 0072: the re-run may have changed any of the attempt's test
     # scores (not just the disputed one), so flag stale accepted export
-    # items whenever the persisted totals diverge from what Canvas got.
+    # items whenever the persisted totals diverge from what the LMS got.
     # Net-same totals mark nothing.
     project_export.mark_reexport_if_changed(project=project, attempt=attempt)
 

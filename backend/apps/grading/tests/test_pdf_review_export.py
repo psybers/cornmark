@@ -272,13 +272,13 @@ def test_review_csv_lists_both_subjects(pdf: PdfAssignment, subjects: dict[str, 
     assert subjects["individual"].display_name in csv_text
 
 
-def test_canvas_gradebook_csv_fans_group_total_to_members(
+def test_gradebook_csv_fans_group_total_to_members(
     pdf: PdfAssignment, subjects: dict[str, Any]
 ) -> None:
     """The Canvas CSV mirrors the LMS export: a group submission's total
     lands on every member's gradebook row (ADR 0073)."""
     dataset = services.review_dataset(assignment=pdf.assignment)
-    text = services.canvas_gradebook_csv(assignment=pdf.assignment, dataset=dataset)
+    text = services.gradebook_csv(assignment=pdf.assignment, dataset=dataset)
     rows = list(csv.reader(io.StringIO(text)))
     assert rows[0] == [
         "Student",

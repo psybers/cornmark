@@ -9515,7 +9515,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/release/": {
             "get": {
                 "operationId": "courses_assignments_grading_release_retrieve",
-                "description": "GET release state; POST permanently releases grades to learners.\n\nAny course member (instructor or TA) may release — same staff scope\nas project release. Release is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner exam view, independent of\nCanvas export. There is no unrelease path; POST is idempotent.",
+                "description": "GET release state; POST permanently releases grades to learners.\n\nAny course member (instructor or TA) may release — same staff scope\nas project release. Release is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner exam view, independent of\nLMS export. There is no unrelease path; POST is idempotent.",
                 "parameters": [
                     {
                         "in": "path",
@@ -9607,7 +9607,7 @@
             },
             "post": {
                 "operationId": "courses_assignments_grading_release_create",
-                "description": "GET release state; POST permanently releases grades to learners.\n\nAny course member (instructor or TA) may release — same staff scope\nas project release. Release is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner exam view, independent of\nCanvas export. There is no unrelease path; POST is idempotent.",
+                "description": "GET release state; POST permanently releases grades to learners.\n\nAny course member (instructor or TA) may release — same staff scope\nas project release. Release is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner exam view, independent of\nLMS export. There is no unrelease path; POST is idempotent.",
                 "parameters": [
                     {
                         "in": "path",
@@ -10460,101 +10460,6 @@
                 }
             }
         },
-        "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/canvas-export/": {
-            "get": {
-                "operationId": "courses_assignments_grading_review_canvas_export_retrieve",
-                "description": "GET the Canvas gradebook-import CSV (instructors only).\n\nCarries real student names and identifiers for Canvas's gradebook\nimporter, so it is restricted to instructors — unlike the review\nCSV, which members may download for record-keeping.",
-                "parameters": [
-                    {
-                        "in": "path",
-                        "name": "assignment_id",
-                        "schema": {
-                            "type": "integer"
-                        },
-                        "required": true
-                    },
-                    {
-                        "in": "path",
-                        "name": "course_id",
-                        "schema": {
-                            "type": "string"
-                        },
-                        "required": true
-                    }
-                ],
-                "tags": [
-                    "courses"
-                ],
-                "security": [
-                    {
-                        "sessionCookieAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "text/csv": {
-                                "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                }
-                            }
-                        },
-                        "description": ""
-                    },
-                    "401": {
-                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
-                    },
-                    "429": {
-                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/export/": {
             "get": {
                 "operationId": "courses_assignments_grading_review_export_retrieve",
@@ -10686,6 +10591,101 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ExportPreview"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/gradebook-export/": {
+            "get": {
+                "operationId": "courses_assignments_grading_review_gradebook_export_retrieve",
+                "description": "GET the Canvas gradebook-import CSV (instructors only).\n\nCarries real student names and identifiers for Canvas's gradebook\nimporter, so it is restricted to instructors — unlike the review\nCSV, which members may download for record-keeping.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         },
@@ -14263,7 +14263,7 @@
         "/api/v1/courses/{course_id}/code-project-sync-prompts/": {
             "get": {
                 "operationId": "courses_code_project_sync_prompts_list",
-                "description": "GET the course's pending Canvas-change prompts (staff).",
+                "description": "GET the course's pending LMS-change prompts (staff).",
                 "parameters": [
                     {
                         "in": "path",
@@ -24221,7 +24221,7 @@
         "/api/v1/courses/{course_id}/quiz-sync-prompts/": {
             "get": {
                 "operationId": "courses_quiz_sync_prompts_list",
-                "description": "GET the course's pending Canvas-change prompts (staff).",
+                "description": "GET the course's pending LMS-change prompts (staff).",
                 "parameters": [
                     {
                         "in": "path",
@@ -29087,7 +29087,7 @@
         "/api/v1/courses/{course_id}/submission-files/{file_id}/": {
             "get": {
                 "operationId": "courses_submission_files_retrieve",
-                "description": "Stream a cached submission PDF to course members (P02-06).\n\nBytes come only from private storage — never the LMS — so files stay\nreadable after provider download URLs expire. Any course member\n(instructor or TA) may download; non-members and files outside the\ncourse get the same 404. Only IMPORTED files with stored bytes are\nserved; pending/failed/unsupported records are not downloadable.\nUnder course anonymous grading, files backed by an uploaded exam\npacket serve the redacted raster variant instead of the raw scan —\nthe scan's pixels contain the student's handwritten name/ID\n(ADR 0066). If the packet link was lost (``exam_packet`` is\nSET_NULL), no safe variant exists and the request 404s. Canvas-\nimported files carry no marked regions and are served unchanged.",
+                "description": "Stream a cached submission PDF to course members (P02-06).\n\nBytes come only from private storage — never the LMS — so files stay\nreadable after provider download URLs expire. Any course member\n(instructor or TA) may download; non-members and files outside the\ncourse get the same 404. Only IMPORTED files with stored bytes are\nserved; pending/failed/unsupported records are not downloadable.\nUnder course anonymous grading, files backed by an uploaded exam\npacket serve the redacted raster variant instead of the raw scan —\nthe scan's pixels contain the student's handwritten name/ID\n(ADR 0066). If the packet link was lost (``exam_packet`` is\nSET_NULL), no safe variant exists and the request 404s. Provider-\nimported files carry no marked regions and are served unchanged.",
                 "parameters": [
                     {
                         "in": "path",
@@ -30748,7 +30748,7 @@
         "/api/v1/learner/courses/{course_id}/exams/": {
             "get": {
                 "operationId": "learner_courses_exams_list",
-                "description": "GET exam-mapped assignments visible to the learner's enrollment.\n\nMirrors the staff ``isExamMapped`` signals (template/batches/matches/\noutline/grades) but returns only learner-safe fields, and excludes\ncode-project-mapped assignments so they never appear twice on the\nlearner coursework list. ``grade_released``\nis true once staff have released the exam's grades course-wide\n(``ExamGradeRelease``, ADR 0070) — the point the learner exam view\nopens. It is independent of Canvas export acceptance.",
+                "description": "GET exam-mapped assignments visible to the learner's enrollment.\n\nMirrors the staff ``isExamMapped`` signals (template/batches/matches/\noutline/grades) but returns only learner-safe fields, and excludes\ncode-project-mapped assignments so they never appear twice on the\nlearner coursework list. ``grade_released``\nis true once staff have released the exam's grades course-wide\n(``ExamGradeRelease``, ADR 0070) — the point the learner exam view\nopens. It is independent of LMS export acceptance.",
                 "parameters": [
                     {
                         "in": "path",
@@ -30931,7 +30931,7 @@
         "/api/v1/learner/courses/{course_id}/exams/{assignment_id}/files/{file_id}/": {
             "get": {
                 "operationId": "learner_courses_exams_files_retrieve",
-                "description": "Stream one of the learner's own exam files (release-gated).\n\nServes only IMPORTED files on the caller's active acknowledged\nsubmission version for a released exam. Packet-backed versions get\nthe same variants as the staff packet endpoint: ``?ink=enhance``\nreturns the ink-tinted render, and under course anonymous grading\nthe identity regions are blacked out on every variant (ADR 0066) —\nthe raw scan's pixels carry the student's handwritten name/ID.\nCanvas-imported files carry no marked regions and serve unchanged.",
+                "description": "Stream one of the learner's own exam files (release-gated).\n\nServes only IMPORTED files on the caller's active acknowledged\nsubmission version for a released exam. Packet-backed versions get\nthe same variants as the staff packet endpoint: ``?ink=enhance``\nreturns the ink-tinted render, and under course anonymous grading\nthe identity regions are blacked out on every variant (ADR 0066) —\nthe raw scan's pixels carry the student's handwritten name/ID.\nLMS-imported files carry no marked regions and serve unchanged.",
                 "parameters": [
                     {
                         "in": "path",
@@ -35569,10 +35569,17 @@
                 "properties": {
                     "demo_mode": {
                         "type": "boolean"
+                    },
+                    "lms_providers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LmsProvider"
+                        }
                     }
                 },
                 "required": [
-                    "demo_mode"
+                    "demo_mode",
+                    "lms_providers"
                 ]
             },
             "Approval": {
@@ -39905,6 +39912,41 @@
                     "status"
                 ]
             },
+            "LmsProvider": {
+                "type": "object",
+                "description": "Non-sensitive provider metadata from the LMS registry.",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "credential": {
+                        "enum": [
+                            "none",
+                            "token"
+                        ],
+                        "type": "string",
+                        "description": "* `none` - none\n* `token` - token",
+                        "x-spec-enum-id": "32321511b6a92fa8"
+                    },
+                    "demo_allowed": {
+                        "type": "boolean"
+                    },
+                    "default_base_url": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "credential",
+                    "default_base_url",
+                    "demo_allowed",
+                    "key",
+                    "name"
+                ]
+            },
             "Login": {
                 "type": "object",
                 "properties": {
@@ -41405,13 +41447,13 @@
                         "type": "string",
                         "readOnly": true
                     },
-                    "canvas_open_at": {
+                    "lms_open_at": {
                         "type": "string",
                         "format": "date-time",
                         "readOnly": true,
                         "nullable": true
                     },
-                    "canvas_due_at": {
+                    "lms_due_at": {
                         "type": "string",
                         "format": "date-time",
                         "readOnly": true,
@@ -41467,8 +41509,6 @@
                     "assignment_id",
                     "assignment_name",
                     "can_delete",
-                    "canvas_due_at",
-                    "canvas_open_at",
                     "description",
                     "due_at",
                     "effective_due_at",
@@ -41477,6 +41517,8 @@
                     "group_max_size",
                     "group_submissions",
                     "id",
+                    "lms_due_at",
+                    "lms_open_at",
                     "open_at",
                     "points_possible",
                     "revision"
@@ -42784,13 +42826,13 @@
                         "type": "string",
                         "readOnly": true
                     },
-                    "canvas_open_at": {
+                    "lms_open_at": {
                         "type": "string",
                         "format": "date-time",
                         "readOnly": true,
                         "nullable": true
                     },
-                    "canvas_due_at": {
+                    "lms_due_at": {
                         "type": "string",
                         "format": "date-time",
                         "readOnly": true,
@@ -42855,8 +42897,6 @@
                     "assignment_id",
                     "assignment_name",
                     "can_delete",
-                    "canvas_due_at",
-                    "canvas_open_at",
                     "description",
                     "due_at",
                     "effective_due_at",
@@ -42864,6 +42904,8 @@
                     "export",
                     "external_assignment_id",
                     "id",
+                    "lms_due_at",
+                    "lms_open_at",
                     "open_at",
                     "points_possible",
                     "revision",

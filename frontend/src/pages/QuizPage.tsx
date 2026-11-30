@@ -286,7 +286,7 @@ function QuizSettingsForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="quiz-settings-open" className={labelClass}>
-            Opens at override (blank = Canvas)
+            Opens at override (blank = LMS)
           </label>
           <input
             id="quiz-settings-open"
@@ -298,7 +298,7 @@ function QuizSettingsForm({
         </div>
         <div>
           <label htmlFor="quiz-settings-due" className={labelClass}>
-            Due at override (blank = Canvas)
+            Due at override (blank = LMS)
           </label>
           <input
             id="quiz-settings-due"

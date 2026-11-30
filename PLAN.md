@@ -111,7 +111,7 @@ Keep these as modules in one repository; no separate microservices are needed.
 
 ### LMS contract and sync behavior
 
-The adapter supports `get_self`, paginated course/assignment/roster/submission listing, authorized file retrieval, and total-grade updates. Include provider, external course/assignment/user IDs, attempt number, timestamps, score scale, and typed errors in normalized data. Scope calls with their connection and external course/assignment IDs rather than assuming IDs are globally unique.
+The adapter supports `get_self`, paginated course/assignment/roster/submission listing, authorized file retrieval, and total-grade updates. Include provider, external course/assignment/user IDs, attempt number, timestamps, score scale, and typed errors in normalized data. Scope calls with their connection and external course/assignment IDs rather than assuming IDs are globally unique. Provider-specific knowledge lives behind the `apps.lms` provider registry and normalized adapter contract (ADR 0089): stored/API vocabulary is provider-neutral (`lms_submissions`, `lms` source type, `lms_open_at`/`lms_due_at`, gradebook export), and additional providers register a spec plus an `LMSAdapter` implementation — additional implementations themselves remain deferred scope.
 
 - A connection belongs to one instructor. Courses have their own membership and are not visible to every installation user.
 - Deduplicate provider courses within the configured institution. Persist the course's designated sync connection; another instructor's token must not silently replace it.

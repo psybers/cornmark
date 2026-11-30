@@ -187,12 +187,12 @@ describe("PdfAssignmentsPage", () => {
     );
   });
 
-  it("creates a PDF assignment linked to an existing Canvas assignment", async () => {
+  it("creates a PDF assignment linked to an existing LMS assignment", async () => {
     const requests = stubFetch((body) => jsonResponse({ id: 9, ...(body as object) }, 201), []);
     renderPage();
     await screen.findByText("No PDF assignments yet");
     fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
-    fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
+    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
       target: { value: "6" },
     });
     fireEvent.click(screen.getByRole("checkbox", { name: "Group submissions" }));
@@ -212,14 +212,14 @@ describe("PdfAssignmentsPage", () => {
     expect(await screen.findByText("PDF assignment detail")).toBeInTheDocument();
   });
 
-  it("prefills open/due dates from the selected Canvas assignment", async () => {
+  it("prefills open/due dates from the selected LMS assignment", async () => {
     stubFetch(undefined, []);
     renderPage();
     await screen.findByText("No PDF assignments yet");
     fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
     const openInput = screen.getByLabelText(/Opens at/) as HTMLInputElement;
     const dueInput = screen.getByLabelText(/Due at/) as HTMLInputElement;
-    fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
+    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
       target: { value: "6" },
     });
     // Course tz America/Denver: 10:00Z -> 03:00 MST, 23:59Z -> 16:59 MST.
@@ -232,10 +232,10 @@ describe("PdfAssignmentsPage", () => {
     renderPage("/courses/1/pdf-assignments?new=1&assignment=6");
     await screen.findByText("No PDF assignments yet");
     const select = (await screen.findByLabelText(
-      /Canvas assignment/,
+      /LMS assignment/,
     )) as HTMLSelectElement;
     expect(select.value).toBe("6");
-    // Canvas dates are prefilled in the course timezone like a manual pick.
+    // LMS dates are prefilled in the course timezone like a manual pick.
     expect((screen.getByLabelText(/Opens at/) as HTMLInputElement).value).toBe(
       "2026-02-01T03:00",
     );
@@ -249,7 +249,7 @@ describe("PdfAssignmentsPage", () => {
     renderPage("/courses/1/pdf-assignments?new=1&assignment=7");
     await screen.findByText("No PDF assignments yet");
     const select = (await screen.findByLabelText(
-      /Canvas assignment/,
+      /LMS assignment/,
     )) as HTMLSelectElement;
     expect(select.value).toBe("");
   });
@@ -259,7 +259,7 @@ describe("PdfAssignmentsPage", () => {
     renderPage();
     await screen.findByText("Lab report");
     fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
-    const select = screen.getByLabelText(/Canvas assignment/) as HTMLSelectElement;
+    const select = screen.getByLabelText(/LMS assignment/) as HTMLSelectElement;
     const byId = (v: string) => Array.from(select.options).find((o) => o.value === v);
     expect(byId("5")?.disabled).toBe(true);
     expect(byId("5")?.textContent).toContain("already a PDF assignment");
@@ -275,7 +275,7 @@ describe("PdfAssignmentsPage", () => {
     renderPage();
     await screen.findByText("No PDF assignments yet");
     fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
-    fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
+    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
       target: { value: "6" },
     });
     fireEvent.click(screen.getByRole("checkbox", { name: "Group submissions" }));

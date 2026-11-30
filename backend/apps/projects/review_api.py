@@ -4,7 +4,7 @@ Staff (instructors *and* TAs) read the best-attempt selection, release
 state, regrade progress, and export batch history, and TAs may trigger
 a manual regrade. Review approval and every export mutation are
 instructor-only — the deliberate M5 TA broadening covers project
-authoring/grading, never Canvas export (PLAN.md §3, ADR 0038 scope).
+authoring/grading, never LMS export (PLAN.md §3, ADR 0038 scope).
 """
 
 from typing import Any, cast
@@ -151,7 +151,7 @@ def review_document(project: CodeProject) -> dict[str, Any]:
         "counts": selection.selection_counts(students),
         "approval": _approval_dict(state["approval"]),
         "approval_current": state["approval_current"],
-        # ADR 0072: accepted Canvas writes made stale by post-export
+        # ADR 0072: accepted LMS writes made stale by post-export
         # regrade resolutions — explicit divergence until the instructor
         # re-approves and runs the targeted re-export.
         "needs_reexport": len(

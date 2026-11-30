@@ -1,4 +1,4 @@
-"""Canvas-metadata change prompts for quizzes (ADR 0076).
+"""LMS-metadata change prompts for quizzes (ADR 0076).
 
 Mirrors ``apps.projects.sync_prompts`` (ADR 0075) with quiz semantics:
 course metadata sync (``apps.lms.sync.sync_course_metadata``) calls
@@ -9,16 +9,16 @@ changed versus the previously stored provider values, one
 accept or dismiss it.
 
 Date prompts exist only while the quiz carries an override: an unset
-``open_at``/``due_at`` already inherits the Canvas value, so a provider
+``open_at``/``due_at`` already inherits the LMS value, so a provider
 change needs no decision. Accepting a date prompt clears the override —
-the effective window tracks Canvas again. ``points_possible`` prompts
+the effective window tracks the LMS again. ``points_possible`` prompts
 are warnings only: quiz points live on leaf questions validated at
 publish (Phase 26), not on a quiz setting.
 
 Remembering decisions: ``provider_value`` always holds the provider
 value last surfaced or decided. A later sync re-opens a decided prompt
 only when the provider value differs from that snapshot — answering
-"no" (or "yes") is not re-asked until Canvas changes the field again.
+"no" (or "yes") is not re-asked until LMS changes the field again.
 """
 
 from datetime import datetime
@@ -118,7 +118,7 @@ def record_assignment_changes(
             continue
         prompt_field, _provider_attr = mapping
         if not _override_set(quiz, prompt_field):
-            # No override: the effective window already tracks Canvas,
+            # No override: the effective window already tracks the LMS,
             # so there is no decision to surface.
             continue
         new_value = provider_value_for(attr, provider_assignment)
@@ -154,7 +154,7 @@ def resolve_sync_prompt(
     """Apply or dismiss a pending prompt.
 
     ``accept`` clears the quiz's schedule override so the effective
-    window matches Canvas again — only valid for ``open_at``/``due_at``;
+    window matches the LMS again — only valid for ``open_at``/``due_at``;
     ``points_possible`` prompts are warnings with no quiz setting to
     update. ``dismiss`` records that staff saw the change and chose to
     keep the override; either decision is remembered against the

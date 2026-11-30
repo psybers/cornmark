@@ -54,6 +54,29 @@ function stubApi(
       method,
       body: init?.body ? JSON.parse(String(init.body)) : null,
     });
+    if (url === "/api/v1/config/") {
+      return Promise.resolve(
+        jsonResponse({
+          demo_mode: false,
+          lms_providers: [
+            {
+              key: "canvas",
+              name: "Canvas",
+              credential: "token",
+              demo_allowed: false,
+              default_base_url: null,
+            },
+            {
+              key: "fake",
+              name: "offline fake",
+              credential: "none",
+              demo_allowed: true,
+              default_base_url: "fake://offline",
+            },
+          ],
+        }),
+      );
+    }
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
@@ -233,6 +256,37 @@ describe("SettingsPage", () => {
               "https://canvas.example.edu" &&
             (c.body as Record<string, unknown>).token === "canvas-token-123",
         ),
+      ).toBe(true),
+    );
+  });
+
+  it("drops stale token/base URL when switching to a credential-less provider", async () => {
+    const user = userEvent.setup();
+    const calls = stubApi([CONNECTION]);
+    renderSettings();
+    await screen.findByText("Canvas connection");
+
+    await user.type(screen.getByLabelText(/Base URL/), "https://canvas.example.edu");
+    await user.type(screen.getByLabelText(/API token/), "canvas-token-123");
+    await user.selectOptions(screen.getByLabelText("Provider"), "fake");
+
+    // The token field disappears and its value must not be submitted.
+    expect(screen.queryByLabelText(/API token/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+
+    await waitFor(() =>
+      expect(
+        calls.some((c) => {
+          if (!(c.method === "POST" && c.url === "/api/v1/lms/connections/")) {
+            return false;
+          }
+          const body = c.body as Record<string, unknown>;
+          return (
+            body.provider === "fake" &&
+            body.base_url === "fake://offline" &&
+            !("token" in body)
+          );
+        }),
       ).toBe(true),
     );
   });

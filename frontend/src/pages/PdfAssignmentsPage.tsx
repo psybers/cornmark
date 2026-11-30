@@ -36,7 +36,7 @@ export function PdfAssignmentsPage() {
   const { courseId } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
   const [assignments, setAssignments] = useState<PdfAssignmentListItem[] | null>(null);
-  const [canvasAssignments, setCanvasAssignments] = useState<Assignment[]>([]);
+  const [lmsAssignments, setLmsAssignments] = useState<Assignment[]>([]);
   const [courseName, setCourseName] = useState("");
   const [role, setRole] = useState<string | null>(null);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
@@ -56,7 +56,7 @@ export function PdfAssignmentsPage() {
         listAllAssignments(courseId),
       ]);
       setAssignments(pdfs);
-      setCanvasAssignments(a);
+      setLmsAssignments(a);
       setCourseName(course.name);
       setRole(course.role);
       setLmsTimeZone(course.lms_time_zone ?? null);
@@ -72,7 +72,7 @@ export function PdfAssignmentsPage() {
 
   const isStaff = role === "instructor" || role === "ta";
   const linkedAssignmentIds = new Set(assignments?.map((p) => p.assignment_id) ?? []);
-  const assignmentById = new Map(canvasAssignments.map((a) => [Number(a.id), a]));
+  const assignmentById = new Map(lmsAssignments.map((a) => [Number(a.id), a]));
 
   if (error && !assignments) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -86,7 +86,7 @@ export function PdfAssignmentsPage() {
       <CourseTabs courseName={courseName} active="assignments" helpSlug="pdf-assignments-staff" />
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-600">
-          PDF assignments linked to existing Canvas assignments. Students upload a
+          PDF assignments linked to existing LMS assignments. Students upload a
           single PDF per attempt; instructors set the outline, rubric, and grading.
         </p>
         {isStaff && !showCreate ? (
@@ -109,7 +109,7 @@ export function PdfAssignmentsPage() {
       {showCreate && isStaff && courseId ? (
         <CreatePdfAssignmentForm
           courseId={courseId}
-          assignments={canvasAssignments}
+          assignments={lmsAssignments}
           linkedAssignmentIds={linkedAssignmentIds}
           timeZone={lmsTimeZone}
           initialAssignmentId={initialAssignmentId}
@@ -126,7 +126,7 @@ export function PdfAssignmentsPage() {
           title="No PDF assignments yet"
           description={
             isStaff
-              ? "Create an assignment to link a Canvas assignment to PDF upload grading."
+              ? "Create an assignment to link a LMS assignment to PDF upload grading."
               : "No PDF assignments have been configured for this course."
           }
         />
@@ -154,7 +154,7 @@ export function PdfAssignmentsPage() {
             </thead>
             <tbody>
               {assignments.map((p) => {
-                const canvasAssignment = assignmentById.get(p.assignment_id);
+                const lmsAssignment = assignmentById.get(p.assignment_id);
                 const open = p.open_at ?? p.effective_open_at;
                 const due = p.due_at ?? p.effective_due_at;
                 const ds = deriveDisplayState(p.published, open, due);
@@ -192,14 +192,14 @@ export function PdfAssignmentsPage() {
                         </PhaseLink>
                         <PhaseLink
                           to={`/courses/${courseId}/assignments/${p.assignment_id}/grading-matrix`}
-                          enabled={canvasAssignment?.has_outline === true}
+                          enabled={lmsAssignment?.has_outline === true}
                           hint="Set up the outline first"
                         >
                           Grading
                         </PhaseLink>
                         <PhaseLink
                           to={`/courses/${courseId}/assignments/${p.assignment_id}/review`}
-                          enabled={canvasAssignment?.has_grades === true}
+                          enabled={lmsAssignment?.has_grades === true}
                           hint="Save at least one grade first"
                         >
                           Review
@@ -315,7 +315,7 @@ function CreatePdfAssignmentForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="pdf-assignment" className="block text-sm font-medium">
-            Canvas assignment
+            LMS assignment
           </label>
           <select
             id="pdf-assignment"
@@ -324,9 +324,9 @@ function CreatePdfAssignmentForm({
             onChange={(e) => {
               setAssignmentId(e.target.value);
               const selected = assignments.find((a) => a.id === e.target.value);
-              // Prefill the assignment window from the Canvas assignment's
+              // Prefill the assignment window from the LMS assignment's
               // availability dates, shown in the course timezone like
-              // Canvas; leave fields untouched when unset.
+              // LMS; leave fields untouched when unset.
               if (selected?.unlock_at) setOpenAt(formatInTimeZone(selected.unlock_at, timeZone));
               if (selected?.due_at) setDueAt(formatInTimeZone(selected.due_at, timeZone));
             }}
@@ -357,7 +357,7 @@ function CreatePdfAssignmentForm({
           </select>
           <p className="mt-1 text-xs text-slate-500">
             PDF assignments link to an existing LMS assignment; CornMark never
-            creates assignments. Canvas dates are shown in the course timezone.
+            creates assignments. LMS dates are shown in the course timezone.
           </p>
         </div>
         <div>

@@ -38,7 +38,7 @@ export function QuizzesPage() {
   const { courseId } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
   const [quizzes, setQuizzes] = useState<QuizListItem[] | null>(null);
-  const [canvasAssignments, setCanvasAssignments] = useState<Assignment[]>([]);
+  const [lmsAssignments, setLmsAssignments] = useState<Assignment[]>([]);
   const [syncPrompts, setSyncPrompts] = useState<QuizSyncPrompt[]>([]);
   const [courseName, setCourseName] = useState("");
   const [role, setRole] = useState<string | null>(null);
@@ -59,7 +59,7 @@ export function QuizzesPage() {
         listAllAssignments(courseId),
       ]);
       setQuizzes(quizList);
-      setCanvasAssignments(a);
+      setLmsAssignments(a);
       setCourseName(course.name);
       setRole(course.role);
       setLmsTimeZone(course.lms_time_zone ?? null);
@@ -96,7 +96,7 @@ export function QuizzesPage() {
       <CourseTabs courseName={courseName} active="quizzes" helpSlug="quizzes-staff" />
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-600">
-          Quizzes linked to existing Canvas assignments. Students answer
+          Quizzes linked to existing LMS assignments. Students answer
           online; instructors author questions and publish grades.
         </p>
         {isStaff && !showCreate ? (
@@ -133,7 +133,7 @@ export function QuizzesPage() {
       {showCreate && isStaff && courseId ? (
         <CreateQuizForm
           courseId={courseId}
-          assignments={canvasAssignments}
+          assignments={lmsAssignments}
           linkedAssignmentIds={linkedAssignmentIds}
           timeZone={lmsTimeZone}
           initialAssignmentId={initialAssignmentId}
@@ -150,7 +150,7 @@ export function QuizzesPage() {
           title="No quizzes yet"
           description={
             isStaff
-              ? "Create a quiz to link a Canvas assignment to online quiz grading."
+              ? "Create a quiz to link a LMS assignment to online quiz grading."
               : "No quizzes have been configured for this course."
           }
         />
@@ -301,7 +301,7 @@ function CreateQuizForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="quiz-assignment" className="block text-sm font-medium">
-            Canvas assignment
+            LMS assignment
           </label>
           <select
             id="quiz-assignment"
@@ -310,9 +310,9 @@ function CreateQuizForm({
             onChange={(e) => {
               setAssignmentId(e.target.value);
               const selected = assignments.find((a) => a.id === e.target.value);
-              // Prefill the quiz window from the Canvas assignment's
+              // Prefill the quiz window from the LMS assignment's
               // availability dates, shown in the course timezone like
-              // Canvas; leave fields untouched when unset.
+              // LMS; leave fields untouched when unset.
               if (selected?.unlock_at) setOpenAt(formatInTimeZone(selected.unlock_at, timeZone));
               if (selected?.due_at) setDueAt(formatInTimeZone(selected.due_at, timeZone));
             }}
@@ -333,7 +333,7 @@ function CreateQuizForm({
           </select>
           <p className="mt-1 text-xs text-slate-500">
             Quizzes link to an existing LMS assignment; CornMark never
-            creates assignments. Canvas dates are shown in the course timezone.
+            creates assignments. LMS dates are shown in the course timezone.
           </p>
         </div>
         <div>

@@ -9,7 +9,7 @@ import { expect, test, type Page } from "@playwright/test";
  * grading every attempt, review approval, a past-due override, and
  * post-deadline grading + re-approval + export. Requires the demo
  * dataset seeded with CORNMARK_DEMO_MODE=1 — it contains "Problem Set 1
- * - PDF", an unclaimed Canvas assignment in Biology 101 (full roster,
+ * - PDF", an unclaimed LMS assignment in Biology 101 (full roster,
  * so learners have classmates to group with), and the demo-seeded
  * "Problem Set 2 - PDF" with pre-existing group/individual work.
  *
@@ -97,7 +97,7 @@ test.describe("PDF assignment workflow", () => {
       page.getByRole("link", { name: "Problem Set 2 - PDF" }),
     ).toBeVisible();
 
-    // Create: pick the spare Canvas assignment; already-used ones are
+    // Create: pick the spare LMS assignment; already-used ones are
     // disabled with reasons (exam/project/PDF exclusivity).
     await page.getByRole("button", { name: "New assignment" }).click();
     const select = page.locator("#pdf-assignment");

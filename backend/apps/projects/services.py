@@ -4,7 +4,7 @@ Owns the draft/publish invariants for ``CodeProject``: project fields
 validate against the linked LMS assignment and operator limits;
 ``ProjectTest``/``ManualCriterion`` rows are the mutable draft
 configuration; ``publish_project`` validates the combined points total
-against the Canvas assignment's ``points_possible`` and appends an
+against the LMS assignment's ``points_possible`` and appends an
 immutable ``ProjectVersion`` snapshot (tests, criteria with stable
 identities, configuration, and operator environment info).
 
@@ -730,7 +730,7 @@ def configuration_totals(project: CodeProject) -> dict[str, Any]:
     """Derived points totals and publish blockers for the draft config.
 
     The combined total (test points + manual-criterion maxima) must equal
-    the linked Canvas assignment's ``points_possible`` — the same
+    the linked LMS assignment's ``points_possible`` — the same
     publish rule as the outline's leaf-total/LMS-maximum match (PLAN.md
     §3 invariant 3 applied to the code-project score scale).
     """
@@ -747,7 +747,7 @@ def configuration_totals(project: CodeProject) -> dict[str, Any]:
         blockers.append("the project has no tests or manual criteria")
     elif combined != possible:
         blockers.append(
-            f"combined points {combined} do not match the Canvas maximum {_decimal_str(possible)}"
+            f"combined points {combined} do not match the LMS maximum {_decimal_str(possible)}"
         )
     return {
         "test_total": _decimal_str(test_total),
@@ -830,7 +830,7 @@ def publish_project(
     """Validate and publish an immutable configuration version.
 
     Whole-project validation runs under the project row lock: the
-    combined test + criterion points must equal the linked Canvas
+    combined test + criterion points must equal the linked LMS
     assignment's maximum. Each publish appends a ``ProjectVersion``
     snapshot (never updated or deleted), points ``active_version`` at
     it, and flips the project to ``published``. Draft edits stay

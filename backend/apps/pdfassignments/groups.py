@@ -109,7 +109,7 @@ def _check_no_individual_work(pdf: PdfAssignment, enrollment_ids: list[int]) -> 
 
     A roster learner is accounted exactly once per assignment (ADR 0073):
     an individual ``Submission`` with versions conflicts with group
-    membership — joining would give one Canvas row two different totals
+    membership — joining would give one LMS row two different totals
     at export. Version-less rows (missing, never uploaded) and excluded
     submissions carry no gradable work and do not block.
     """

@@ -46,7 +46,7 @@ interface DuplicateExamDialogProps {
 }
 
 /** Inline "Duplicate exam" panel: pick any course → one of its exams →
- * the target course → one of its unmapped Canvas assignments. Only the
+ * the target course → one of its unmapped LMS assignments. Only the
  * outline and template setup are copied; batches, matches, grades, and
  * history never are. */
 export function DuplicateExamDialog({
@@ -151,7 +151,7 @@ export function DuplicateExamDialog({
         <h2 className="text-lg font-semibold">Duplicate an exam</h2>
         <p className="mt-1 text-sm text-slate-600">
           Copies the exam's outline, rubrics, and template (including its
-          versions and marked regions) onto a new Canvas assignment as an
+          versions and marked regions) onto a new LMS assignment as an
           unpublished draft. Scan batches, matches, grades, and history are
           never copied.
         </p>
@@ -240,7 +240,7 @@ export function DuplicateExamDialog({
         </div>
         <div>
           <label htmlFor="dup-exam-target" className="block text-sm font-medium">
-            Canvas assignment
+            LMS assignment
           </label>
           <select
             id="dup-exam-target"
@@ -273,7 +273,7 @@ export function DuplicateExamDialog({
           </select>
           <p className="mt-1 text-xs text-slate-500">
             The copy links to an existing LMS assignment; CornMark never creates
-            assignments. Only unmapped Canvas assignments are listed.
+            assignments. Only unmapped LMS assignments are listed.
           </p>
         </div>
       </div>
