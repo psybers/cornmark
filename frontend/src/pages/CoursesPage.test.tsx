@@ -725,7 +725,7 @@ describe("CourseOverviewPage", () => {
   it("shows roster/join stats and assignment mapping status with grade links", async () => {
     stubApi({
       "/api/v1/courses/c1/assignments/": {
-        count: 3,
+        count: 4,
         next: null,
         previous: null,
         results: [
@@ -759,6 +759,19 @@ describe("CourseOverviewPage", () => {
             points_possible: "10.00",
             published: false,
             external_assignment_id: "ext-13",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: false,
+            has_quiz: true,
+          },
+          {
+            id: "14",
+            name: "Problem set 1",
+            points_possible: "15.00",
+            published: true,
+            external_assignment_id: "ext-14",
             has_template: false,
             has_batches: false,
             has_confirmed_matches: false,
@@ -809,6 +822,22 @@ describe("CourseOverviewPage", () => {
           active_version: null,
           combined_total: "20.00",
           points_match: true,
+        },
+      ],
+      "/api/v1/courses/c1/quizzes/": [
+        {
+          id: 9,
+          assignment_id: 13,
+          assignment_name: "Quiz 1",
+          points_possible: "10.00",
+          open_at: null,
+          due_at: null,
+          effective_open_at: null,
+          effective_due_at: null,
+          state: "draft",
+          revision: 0,
+          submitted_count: 0,
+          enrolled_count: 2,
         },
       ],
       "/api/v1/courses/c1/registrations/": {
@@ -867,7 +896,9 @@ describe("CourseOverviewPage", () => {
     expect(screen.getByRole("cell", { name: "Build a parser Draft" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Exam" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Code project" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Quiz" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Unmapped" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Quiz 1 Draft" })).toBeInTheDocument();
 
     const gradeLinks = screen
       .getAllByRole("link", { name: "Grade" })
@@ -876,9 +907,13 @@ describe("CourseOverviewPage", () => {
       "/courses/c1/assignments/11/grading-matrix",
       "/courses/c1/code-projects/7/submissions",
     ]);
+    expect(screen.getByRole("link", { name: "Open quiz" })).toHaveAttribute(
+      "href",
+      "/courses/c1/quizzes/9",
+    );
     expect(screen.getByRole("link", { name: "Set up" })).toHaveAttribute(
       "href",
-      "/courses/c1/assignments/13/setup",
+      "/courses/c1/assignments/14/setup",
     );
 
     expect(

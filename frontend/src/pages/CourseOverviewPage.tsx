@@ -48,6 +48,7 @@ function missingIds(e: RosterEnrollment): string[] {
 function assignmentMapping(a: Assignment, project: CodeProjectListItem | undefined) {
   if (project || a.has_code_project) return "code-project" as const;
   if (a.has_pdf_assignment) return "pdf-assignment" as const;
+  if (a.has_quiz) return "quiz" as const;
   if (
     a.has_template ||
     a.has_batches ||
@@ -561,12 +562,13 @@ export function CourseOverviewPage() {
               <tbody>
                 {assignments.map((a) => {
                   const project = projectByAssignmentId.get(a.id);
+                  const quiz = quizByAssignmentId.get(a.id);
                   const mapping = assignmentMapping(a, project);
                   const chip = assignmentStateChip(
                     a,
                     project,
                     pdfByAssignmentId.get(a.id),
-                    quizByAssignmentId.get(a.id),
+                    quiz,
                   );
                   return (
                     <tr key={a.id} className="border-b border-slate-100 last:border-0">
@@ -584,6 +586,8 @@ export function CourseOverviewPage() {
                           <span className="text-violet-700">PDF assignment</span>
                         ) : mapping === "exam" ? (
                           <span className="text-sky-700">Exam</span>
+                        ) : mapping === "quiz" ? (
+                          <span className="text-teal-700">Quiz</span>
                         ) : (
                           <span className="text-slate-500">Unmapped</span>
                         )}
@@ -618,6 +622,17 @@ export function CourseOverviewPage() {
                             className="text-sky-700 hover:underline"
                           >
                             Grade
+                          </Link>
+                        ) : mapping === "quiz" ? (
+                          <Link
+                            to={
+                              quiz
+                                ? `/courses/${courseId}/quizzes/${quiz.id}`
+                                : `/courses/${courseId}/quizzes`
+                            }
+                            className="text-sky-700 hover:underline"
+                          >
+                            Open quiz
                           </Link>
                         ) : (
                           <Link
