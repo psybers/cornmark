@@ -93,7 +93,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0073](0073-direct-upload-pdf-assignments.md) | Direct-upload PDF assignments — domain model, group submissions, learner access | Accepted — implemented; verified through Phase 23 gate + Phase 24 e2e (P24-01) |
 | [0074](0074-question-page-selection.md) | Per-attempt question page selection for PDF assignments | Accepted — implemented; verified through Phase 23 gate + Phase 24 e2e (P24-01) |
 | [0075](0075-canvas-metadata-change-prompts.md) | Canvas-metadata change prompts for code projects | Accepted |
-| [0076](0076-quizzes-domain-model-and-canvas-linkage.md) | Quizzes — domain model, Canvas linkage, and metadata sync prompts | Accepted |
+| [0076](0076-quizzes-domain-model-and-canvas-linkage.md) | Quizzes — domain model, Canvas linkage, and metadata sync prompts | Accepted — implemented; verified through Phase 29 gate (P29-GATE) |
 | [0077](0077-remove-packet-exclusion.md) | Remove packet-level exclusion; unconfirmed candidates are ignored | Accepted (implemented) |
 | [0078](0078-quiz-question-tree-and-item-semantics.md) | Quiz question tree — item semantics, expected-answer config, and edit locking | Accepted |
 | [0079](0079-multiple-marker-texts-per-exam-version.md) | Multiple accepted marker texts per exam version | Accepted |
