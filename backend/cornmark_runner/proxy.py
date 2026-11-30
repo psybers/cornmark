@@ -271,7 +271,9 @@ def main() -> None:
     allowed = tuple(
         h.strip()
         for h in os.environ.get(
-            "RUNNER_PACKAGE_ALLOWED_HOSTS", "pypi.org,files.pythonhosted.org"
+            "RUNNER_PACKAGE_ALLOWED_HOSTS",
+            "pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,"
+            "pkgs.racket-lang.org,download.racket-lang.org,mirror.racket-lang.org,github.com",
         ).split(",")
         if h.strip()
     )

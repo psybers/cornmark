@@ -2,6 +2,8 @@
 __pycache__/
 *.py[codz]
 *$py.class
+# Racket bytecode (raco make / racket compilation)
+compiled/
 
 # C extensions
 *.so
