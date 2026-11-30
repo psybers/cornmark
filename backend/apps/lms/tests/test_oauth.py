@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from typing import Any, cast
 from urllib.parse import parse_qs, urlparse
 
+import httpx
 import pytest
 from cryptography.fernet import Fernet
 from django.test import Client, override_settings
@@ -19,6 +20,7 @@ from rest_framework import exceptions
 from apps.accounts.models import User
 from apps.lms import crypto, oauth
 from apps.lms.models import LmsConnection
+from apps.lms.providers import get_provider
 from apps.lms.services import create_connection, update_connection
 
 CONNECTIONS_URL = "/api/v1/lms/connections/"
@@ -174,7 +176,7 @@ def test_complete_oauth_stores_bundle_and_activates(
     connection = _pending_connection(instructor)
     state = _state_for(connection)
 
-    def fake_token(config: Any, data: dict[str, str]) -> dict[str, Any]:
+    def fake_token(config: Any, data: dict[str, str], *, connection: Any = None) -> dict[str, Any]:
         assert data["grant_type"] == "authorization_code"
         assert data["code"] == "auth-code-123"
         return {
@@ -205,7 +207,7 @@ def test_complete_oauth_rejects_other_users_state(
     monkeypatch.setattr(
         oauth,
         "_token_request",
-        lambda config, data: {"access_token": "x", "refresh_token": "y"},
+        lambda config, data, **kw: {"access_token": "x", "refresh_token": "y"},
     )
     with pytest.raises(exceptions.PermissionDenied):
         oauth.complete_oauth_connection(
@@ -243,7 +245,7 @@ def test_refresh_rotates_and_persists_bundle(
     )
     connection.save(update_fields=["credentials_encrypted"])
 
-    def fake_token(config: Any, data: dict[str, str]) -> dict[str, Any]:
+    def fake_token(config: Any, data: dict[str, str], *, connection: Any = None) -> dict[str, Any]:
         assert data["grant_type"] == "refresh_token"
         assert data["refresh_token"] == "old-refresh"
         return {
@@ -275,7 +277,7 @@ def test_refresh_adopts_concurrently_rotated_bundle_on_rejection(
     )
     connection.save(update_fields=["credentials_encrypted"])
 
-    def fake_token(config: Any, data: dict[str, str]) -> dict[str, Any]:
+    def fake_token(config: Any, data: dict[str, str], *, connection: Any = None) -> dict[str, Any]:
         # Simulate the concurrent rotation landing in the DB first.
         winner = LmsConnection.objects.get(pk=connection.pk)
         winner.credentials_encrypted = crypto.encrypt_token(
@@ -307,7 +309,7 @@ def test_refresh_keeps_newer_stored_bundle_after_successful_exchange(
     )
     connection.save(update_fields=["credentials_encrypted"])
 
-    def fake_token(config: Any, data: dict[str, str]) -> dict[str, Any]:
+    def fake_token(config: Any, data: dict[str, str], *, connection: Any = None) -> dict[str, Any]:
         winner = LmsConnection.objects.get(pk=connection.pk)
         winner.credentials_encrypted = crypto.encrypt_token(
             json.dumps(
@@ -399,7 +401,7 @@ def test_callback_success_redirects_and_activates(
     monkeypatch.setattr(
         oauth,
         "_token_request",
-        lambda config, data: {
+        lambda config, data, **kw: {
             "access_token": "cb-access",
             "refresh_token": "cb-refresh",
             "expires_in": 3600,
@@ -412,3 +414,83 @@ def test_callback_success_redirects_and_activates(
     assert "lms_oauth_connected=1" in response["Location"]
     connection = LmsConnection.objects.get(pk=connection_id)
     assert connection.status == LmsConnection.Status.ACTIVE
+
+
+# --- Blackboard Learn (per-instance endpoints, Basic token auth) -------------
+
+
+@pytest.fixture
+def bb_settings() -> Iterator[None]:
+    with override_settings(
+        LMS_TOKEN_KEY=FERNET_KEY,
+        LMS_ALLOWED_HOSTS=["bb.test.edu"],
+        BLACKBOARD_CLIENT_ID="bb-app-key",
+        BLACKBOARD_CLIENT_SECRET="bb-app-secret",
+        LMS_OAUTH_REDIRECT_URI="https://cornmark.test/api/v1/lms/oauth/callback/",
+        DEMO_MODE=False,
+    ):
+        yield
+
+
+@pytest.mark.django_db
+def test_blackboard_authorize_url_resolves_on_instance(instructor: User, bb_settings: None) -> None:
+    connection = create_connection(
+        owner=instructor, provider="blackboard", base_url="https://bb.test.edu"
+    )
+    url = oauth.authorization_url(connection, request=None)
+    parsed = urlparse(url)
+    assert parsed.netloc == "bb.test.edu"
+    assert parsed.path == "/learn/api/public/v1/oauth2/authorizationcode"
+    params = parse_qs(parsed.query)
+    assert params["client_id"] == ["bb-app-key"]
+    assert params["scope"] == ["read write offline"]
+    assert params["response_type"] == ["code"]
+    assert params["state"]
+
+
+@pytest.mark.django_db
+def test_blackboard_token_request_uses_basic_auth(
+    instructor: User, bb_settings: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Token exchange POSTs to the instance token URL with Basic auth."""
+    connection = create_connection(
+        owner=instructor, provider="blackboard", base_url="https://bb.test.edu"
+    )
+    seen: dict[str, Any] = {}
+
+    def fake_post(url: str, **kwargs: Any) -> httpx.Response:
+        seen["url"] = url
+        seen["auth"] = kwargs.get("auth")
+        seen["data"] = kwargs.get("data")
+        return httpx.Response(
+            200,
+            json={
+                "access_token": "bb-access",
+                "refresh_token": "bb-refresh",
+                "expires_in": 3600,
+            },
+            request=httpx.Request("POST", url),
+        )
+
+    # Instance-relative token endpoints now re-validate the resolved
+    # host's approved/public-IP policy; stub DNS to a public address.
+    monkeypatch.setattr(
+        "apps.lms.canvas.socket.getaddrinfo",
+        lambda host, port, **kw: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+        ],
+    )
+    monkeypatch.setattr("apps.lms.oauth.httpx.post", fake_post)
+    oauth_config = get_provider("blackboard").oauth
+    assert oauth_config is not None
+    body = oauth._token_request(
+        oauth_config,
+        {"grant_type": "authorization_code", "code": "c", "redirect_uri": "https://x/cb"},
+        connection=connection,
+    )
+    assert body["access_token"] == "bb-access"
+    assert seen["url"] == "https://bb.test.edu/learn/api/public/v1/oauth2/token"
+    # Basic auth carries base64(key:secret); credentials are NOT in the body.
+    assert seen["auth"] == ("bb-app-key", "bb-app-secret")
+    assert "client_secret" not in seen["data"]
+    assert "client_id" not in seen["data"]

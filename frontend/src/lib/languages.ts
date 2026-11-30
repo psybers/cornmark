@@ -26,6 +26,8 @@ export interface LanguageUi {
   requirementsPlaceholder: string;
   /** Hint under function-case argument inputs. */
   argumentHint: string;
+  /** Placeholder for the function-test target input (default: Python-style name). */
+  targetFunctionPlaceholder?: string;
   /**
    * Entry-point guard syntax used to break function-name ties at run
    * time (rendered in `<code>`), or null when the language has no
@@ -197,6 +199,25 @@ const RACKET: LanguageUi = {
     '#lang racket\n(require rackunit "student.rkt")\n\n(check-equal? (add 1 2) 3 "adds")',
 };
 
+const PROLOG: LanguageUi = {
+  name: "prolog",
+  label: "Prolog",
+  dependencyLabel: "Prolog libraries",
+  supportsDependencies: false,
+  requirementsPlaceholder: "(Prolog projects do not support external packages)",
+  argumentHint:
+    "Each argument is a Prolog term (e.g. f(a, [1, 2]), 'quoted atom', \"string\") written as term source; the target_function is name/arity.",
+  targetFunctionPlaceholder: "e.g. add/2",
+  entrypointGuard: ":- initialization(main, main).",
+  matcherHint:
+    "Safe Python expression evaluated with $result bound to the canonical Prolog term text; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
+  unitTestRunner: "plunit",
+  unitTestSourceHint:
+    "Write a plunit test file: begin_tests(Unit) ... test(name) :- body ... end_tests(Unit) blocks. Submitted .pl/.plt/.pro sources (including their own begin_tests blocks) are loaded alongside it.",
+  unitTestSourcePlaceholder:
+    ":- begin_tests(calc).\n\ntest(add) :- add(1, 2, 3).\ntest(member) :- member(a, [a, b]).\n\n:- end_tests(calc).",
+};
+
 const REGISTRY: Record<string, LanguageUi> = {
   python: PYTHON,
   java: JAVA,
@@ -206,6 +227,7 @@ const REGISTRY: Record<string, LanguageUi> = {
   typescript: TYPESCRIPT,
   haskell: HASKELL,
   racket: RACKET,
+  prolog: PROLOG,
 };
 
 /**

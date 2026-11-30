@@ -390,9 +390,11 @@ def test_exec_container_is_sandboxed() -> None:
     assert any(b.endswith(":/work/src:ro") for b in binds)
     assert "/work/jt" in host["Tmpfs"]
     assert "/tmp" in host["Tmpfs"]
-    # Execution scratch stays noexec (Docker tmpfs default): only the
-    # package-install stage needs exec for pip build backends.
+    # /tmp stays noexec (Docker tmpfs default); only the package-install
+    # stage needs exec there for pip build backends. /work/jt must be
+    # exec: compiled-language harnesses link and run test binaries from it.
     assert "exec" not in host["Tmpfs"]["/tmp"]
+    assert "exec" in host["Tmpfs"]["/work/jt"]
 
 
 def test_function_literal_case_passes() -> None:
@@ -1065,7 +1067,7 @@ def test_haskell_env_image_unit_run_installs_hunit_pin() -> None:
         ),
     )
     assert status == 200
-    pkg_cfg = _find_container(docker, "cabal install")
+    pkg_cfg = _find_container(docker, "install -j2 --lib --package-env")
     assert pkg_cfg is not None
     cmd = " ".join(str(c) for c in pkg_cfg["config"]["Cmd"])
     assert "HUnit-1.6.2.0" in cmd
@@ -1100,7 +1102,7 @@ def test_haskell_env_image_function_run_installs_aeson_pin() -> None:
         ),
     )
     assert status == 200
-    pkg_cfg = _find_container(docker, "cabal install")
+    pkg_cfg = _find_container(docker, "install -j2 --lib --package-env")
     assert pkg_cfg is not None
     cmd = " ".join(str(c) for c in pkg_cfg["config"]["Cmd"])
     assert "aeson-2.2.5.1" in cmd
@@ -1127,7 +1129,7 @@ def test_haskell_env_image_cli_only_run_skips_package_stage() -> None:
         ),
     )
     assert status == 200
-    assert _find_container(docker, "cabal install") is None
+    assert _find_container(docker, "install -j2 --lib --package-env") is None
 
 
 # --- compilation stage (per-language compile_argv) ---
@@ -1241,3 +1243,123 @@ def test_prepare_requests_skip_compile_stage() -> None:
     assert status == 200, body
     assert body["status"] == "ok"
     assert _find_container(docker, "fake-compile") is None
+
+
+# --- Prolog evaluation (ADR 0094) ---
+
+
+def prolog_run_request(**overrides: Any) -> bytes:
+    payload = {
+        "request_id": "r1",
+        "kind": "evaluate",
+        "language": "prolog",
+        "runtime_version": "9",
+        "archive_b64": base64.b64encode(
+            make_zip({"main.pl": "add(X, Y, Z) :- Z is X + Y.\n"})
+        ).decode(),
+        "requirements": "",
+        "tests": [
+            {
+                "id": "t1",
+                "kind": "function",
+                "target_function": "add/3",
+                "cases": [
+                    {
+                        "arguments": [{"literal": "1"}, {"literal": "2"}],
+                        "expected": {"literal": "3"},
+                    }
+                ],
+                "timeout_seconds": 10,
+            }
+        ],
+    }
+    payload.update(overrides)
+    return json.dumps(payload).encode()
+
+
+def test_prolog_exec_stage_uses_harness_and_image() -> None:
+    docker = FakeDocker(exec_stdout=harness_stdout(tests=[]))
+    svc = make_service(docker)
+    status, body = svc.handle("POST", "/v1/runs", body=prolog_run_request())
+    assert status == 200, body
+    assert body["status"] == "ok"
+    exec_cfg = _find_container(docker, "prolog_harness.py")
+    assert exec_cfg is not None
+    # No compile stage for Prolog.
+    assert _find_container(docker, "fake-compile") is None
+    assert not any(b.endswith(":/work/build:ro") for b in exec_cfg["config"]["HostConfig"]["Binds"])
+    assert "prolog9" in exec_cfg["config"]["Image"]
+
+
+def test_prolog_function_literal_canonical_equality() -> None:
+    """Expected term source and worker term text compare canonically:
+    ``f(1,[a,b])`` == ``f(1, [a, b])`` despite different spacing."""
+    encoded = literals.encode_result("f(1, [a, b])")
+    payload = json.loads(prolog_run_request())
+    payload["tests"][0]["target_function"] = "echo/2"
+    payload["tests"][0]["cases"] = [
+        {
+            "arguments": [{"literal": "x"}],
+            "expected": {"literal": "f(1,[a,b])"},
+        }
+    ]
+    stdout = harness_stdout(
+        tests=[
+            {
+                "id": "t1",
+                "kind": "function",
+                "cases": [{"worker": {"ok": True, "result": encoded}}],
+            }
+        ]
+    )
+    docker = FakeDocker(exec_stdout=stdout)
+    svc = make_service(docker)
+    _, body = svc.handle("POST", "/v1/runs", body=json.dumps(payload).encode())
+    assert body["tests"][0]["status"] == "passed"
+    assert body["tests"][0]["cases"][0]["status"] == "passed"
+
+
+def test_prolog_function_literal_mismatch_fails() -> None:
+    encoded = literals.encode_result("4")
+    docker = FakeDocker(exec_stdout=fn_stdout(encoded))
+    svc = make_service(docker)
+    _, body = svc.handle("POST", "/v1/runs", body=prolog_run_request())
+    assert body["tests"][0]["status"] == "failed"
+    assert body["tests"][0]["cases"][0]["status"] == "failed"
+
+
+def test_prolog_function_matcher_sees_term_text() -> None:
+    """Matchers bind ``$result`` to the canonical term text string."""
+    encoded = literals.encode_result("f(a, [1, 2])")
+    payload = json.loads(prolog_run_request())
+    payload["tests"][0]["cases"] = [
+        {
+            "arguments": [{"literal": "x"}],
+            "expected": {"matcher": "$result.startswith('f(') and 'a' in $result"},
+        }
+    ]
+    stdout = harness_stdout(
+        tests=[
+            {
+                "id": "t1",
+                "kind": "function",
+                "cases": [{"worker": {"ok": True, "result": encoded}}],
+            }
+        ]
+    )
+    docker = FakeDocker(exec_stdout=stdout)
+    svc = make_service(docker)
+    _, body = svc.handle("POST", "/v1/runs", body=json.dumps(payload).encode())
+    assert body["tests"][0]["status"] == "passed"
+
+
+def test_prolog_bad_result_term_is_error() -> None:
+    """A worker result that is not a parseable Prolog term is an
+    infrastructure error, not a wrong answer."""
+    encoded = literals.encode_result("not a prolog term at all!!!")
+    docker = FakeDocker(exec_stdout=fn_stdout(encoded))
+    svc = make_service(docker)
+    _, body = svc.handle("POST", "/v1/runs", body=prolog_run_request())
+    case = body["tests"][0]["cases"][0]
+    assert case["status"] == "error"
+    assert case["error_code"] == "bad_result_encoding"
