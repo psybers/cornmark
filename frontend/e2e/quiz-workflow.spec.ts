@@ -219,24 +219,48 @@ test.describe("Quiz workflow", () => {
       await expect(
         learnerPage.getByRole("heading", { name: QUIZ_TITLE }),
       ).toBeVisible();
-      await learnerPage.getByRole("button", { name: "Start quiz" }).click();
 
-      await learnerPage.getByLabel("Cell structures").fill("mitochondria");
-      await learnerPage.getByLabel("Osmosis").fill("0.7");
-      await learnerPage
-        .getByRole("radio", { name: "Simple diffusion" })
-        .check();
-      await learnerPage
-        .getByLabel("Explain osmosis")
-        .fill("Water moves toward the side with more solute because it " +
-          "lowers the water potential there, so water diffuses down its " +
-          "own gradient.");
+      // Fresh runs show "Start quiz"; a retry after a partial attempt
+      // resumes the in-progress form (or the submitted view) directly.
+      // Exact label matching: "Osmosis" would otherwise also match the
+      // "Explain osmosis" essay textarea.
+      const startButton = learnerPage.getByRole("button", {
+        name: "Start quiz",
+      });
+      const firstField = learnerPage.getByLabel("Cell structures", {
+        exact: true,
+      });
+      const submittedNote = learnerPage.getByText(/^Submitted/);
+      await expect(startButton.or(firstField).or(submittedNote)).toBeVisible();
+      if (await startButton.isVisible()) {
+        await startButton.click();
+        await expect(firstField.or(submittedNote)).toBeVisible();
+      }
 
-      await learnerPage.getByRole("button", { name: "Submit quiz" }).click();
-      await learnerPage
-        .getByRole("button", { name: "Yes, submit" })
-        .click();
-      await expect(learnerPage.getByText(/Submitted/)).toBeVisible();
+      if (await firstField.isVisible()) {
+        await firstField.fill("mitochondria");
+        await learnerPage
+          .getByLabel("Osmosis", { exact: true })
+          .fill("0.7");
+        await learnerPage
+          .getByRole("radio", { name: "Simple diffusion", exact: true })
+          .check();
+        await learnerPage
+          .getByLabel("Explain osmosis", { exact: true })
+          .fill(
+            "Water moves toward the side with more solute because it " +
+              "lowers the water potential there, so water diffuses down " +
+              "its own gradient.",
+          );
+
+        await learnerPage
+          .getByRole("button", { name: "Submit quiz" })
+          .click();
+        await learnerPage
+          .getByRole("button", { name: "Yes, submit" })
+          .click();
+      }
+      await expect(learnerPage.getByText(/^Submitted/)).toBeVisible();
     } finally {
       await learner.close();
     }
