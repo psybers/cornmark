@@ -298,6 +298,37 @@ describe("QuizQuestionEditor", () => {
     expect(screen.queryByRole("button", { name: /^Edit / })).not.toBeInTheDocument();
   });
 
+  it("lets staff view question settings on a published quiz, read-only", async () => {
+    stubFetch();
+    renderEditor({ ...QUIZ, state: "published" });
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "View Define osmosis" }));
+    const title = await screen.findByLabelText("Question title");
+    expect(title).toHaveValue("Define osmosis");
+    expect(title).toBeDisabled();
+    expect(screen.getByLabelText("Accepted answers")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save question" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Question title")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("closes the edit form after a successful save", async () => {
+    stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/11/": () => jsonResponse(doc(), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save question" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Save question" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: "Edit Define osmosis" })).toBeInTheDocument();
+  });
+
   it("moves a question within its siblings via position PATCH", async () => {
     const requests = stubFetch({
       "/api/v1/courses/1/quizzes/7/questions/11/": () => jsonResponse(doc(), 200),
