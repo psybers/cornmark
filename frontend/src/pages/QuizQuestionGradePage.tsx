@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -7,13 +7,16 @@ import {
   getCourse,
   getQuiz,
   getQuizQuestionGradeGroups,
+  getQuizRegradeRequest,
   type Quiz,
+  type QuizRegradeRequestDetail,
   type QuizAnswerGroup,
   type QuizGroupMember,
   type QuizQuestionGradeGroups,
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
 import { QuizGradeEditor, quizGradeSummary } from "../components/QuizGradeEditor";
+import { RegradeRequestContext } from "../components/RegradeRequestContext";
 import { QuizResponseValue } from "../components/QuizResponseValue";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -53,11 +56,22 @@ export function QuizQuestionGradePage() {
   const courseId = courseIdParam ?? "";
   const qid = Number(quizId ?? "");
   const questionNum = Number(questionId ?? "");
+  const [searchParams] = useSearchParams();
+  const regradeRequestParam = searchParams.get("regrade_request");
+  const regradeRequestId =
+    regradeRequestParam !== null && /^\d+$/.test(regradeRequestParam)
+      ? Number(regradeRequestParam)
+      : null;
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [courseName, setCourseName] = useState("");
   const [doc, setDoc] = useState<QuizQuestionGradeGroups | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [regradeRequest, setRegradeRequest] =
+    useState<QuizRegradeRequestDetail | null>(null);
+  const [regradeRequestError, setRegradeRequestError] = useState<string | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(qid) || Number.isNaN(questionNum)) return;
@@ -79,6 +93,38 @@ export function QuizQuestionGradePage() {
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      setRegradeRequest(null);
+      setRegradeRequestError(null);
+      if (!courseId || Number.isNaN(qid) || regradeRequestId === null) {
+        return;
+      }
+      getQuizRegradeRequest(courseId, qid, regradeRequestId)
+        .then((detail) => {
+          if (cancelled) return;
+          if (detail.question.id === questionNum) {
+            setRegradeRequest(detail);
+          } else {
+            setRegradeRequestError(
+              "This regrade request belongs to a different question.",
+            );
+          }
+        })
+        .catch((e) => {
+          if (!cancelled)
+            setRegradeRequestError(
+              errorDetail(e, "Could not load the regrade request."),
+            );
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, qid, questionNum, regradeRequestId]);
 
   if (error && !doc) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -123,6 +169,33 @@ export function QuizQuestionGradePage() {
         </p>
       </div>
 
+      {regradeRequest ? (
+        <RegradeRequestContext
+          request={regradeRequest}
+          itemLabel={question.title}
+        >
+          <div className="mt-3 text-sm text-slate-700">
+            <p>
+              {regradeRequest.target.grade === null
+                ? "No grade on this attempt yet."
+                : regradeRequest.target.grade.state === "excluded"
+                  ? "Excluded from grading."
+                  : regradeRequest.target.grade.state !== "graded" ||
+                      regradeRequest.target.grade.points === null
+                    ? "Not yet graded."
+                    : `Current score ${regradeRequest.target.grade.points} / ${regradeRequest.target.grade.max_points}`}
+              {regradeRequest.target.grade?.last_grader_email
+                ? ` · last graded by ${regradeRequest.target.grade.last_grader_email}`
+                : ""}
+            </p>
+          </div>
+        </RegradeRequestContext>
+      ) : regradeRequestError ? (
+        <p role="alert" className="text-sm text-red-700">
+          {regradeRequestError}
+        </p>
+      ) : null}
+
       {error ? (
         <p role="alert" className="text-sm text-red-700">
           {error}
@@ -144,6 +217,7 @@ export function QuizQuestionGradePage() {
               questionId={question.id}
               question={question}
               group={group}
+              focusAttemptId={regradeRequest?.attempt.id ?? null}
               onChanged={() => void load()}
             />
           ))}
@@ -159,6 +233,7 @@ function AnswerGroupCard({
   questionId,
   question,
   group,
+  focusAttemptId,
   onChanged,
 }: {
   courseId: string;
@@ -166,6 +241,7 @@ function AnswerGroupCard({
   questionId: number;
   question: QuizQuestionGradeGroups["question"];
   group: QuizAnswerGroup;
+  focusAttemptId: number | null;
   onChanged: () => void;
 }) {
   const isShared = group.key !== null && !group.key.startsWith("file:");
@@ -178,7 +254,20 @@ function AnswerGroupCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState<number | null>(() =>
+    focusAttemptId !== null && group.members.some((m) => m.attempt_id === focusAttemptId)
+      ? focusAttemptId
+      : null,
+  );
+
+  useEffect(() => {
+    if (focusAttemptId === null) return;
+    void Promise.resolve().then(() => {
+      if (group.members.some((m) => m.attempt_id === focusAttemptId)) {
+        setExpanded(focusAttemptId);
+      }
+    });
+  }, [focusAttemptId, group.members]);
 
   const toggle = (attemptId: number) => {
     setSelected((prev) => {
@@ -315,6 +404,7 @@ function AnswerGroupCard({
               question={question}
               checked={selected.has(member.attempt_id)}
               expanded={expanded === member.attempt_id}
+              disputed={member.attempt_id === focusAttemptId}
               onToggle={() => toggle(member.attempt_id)}
               onExpand={() =>
                 setExpanded((prev) =>
@@ -340,6 +430,7 @@ function GroupMemberRow({
   question,
   checked,
   expanded,
+  disputed = false,
   onToggle,
   onExpand,
   courseId,
@@ -353,6 +444,7 @@ function GroupMemberRow({
   question: QuizQuestionGradeGroups["question"];
   checked: boolean;
   expanded: boolean;
+  disputed?: boolean;
   onToggle: () => void;
   onExpand: () => void;
   courseId: string;
@@ -379,6 +471,11 @@ function GroupMemberRow({
             : ""}
         </span>
         <span className="text-slate-600">{quizGradeSummary(member.grade)}</span>
+        {disputed ? (
+          <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800">
+            regrade request
+          </span>
+        ) : null}
         <button
           type="button"
           onClick={onExpand}

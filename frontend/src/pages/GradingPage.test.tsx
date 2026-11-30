@@ -142,6 +142,32 @@ const RESULT = {
   updated_at: "2026-01-01T00:00:00Z",
 };
 
+const REGRADE_DETAIL = {
+  id: 11,
+  status: "pending",
+  reason: "Rubric item 2 should have applied here.",
+  resolution_note: "",
+  student_label: "Stu Dent",
+  question: { id: 2, title: "Question 1", scoring_mode: "additive" },
+  version: { id: 11, attempt: 1 },
+  previous_request_id: null,
+  resolved_by_email: null,
+  resolved_at: null,
+  created_at: "2026-01-03T12:00:00Z",
+  updated_at: "2026-01-03T12:00:00Z",
+  superseded: false,
+  target: {
+    version_id: 11,
+    version_attempt: 1,
+    result_id: 77,
+    score: "0.00",
+    revision: 3,
+    last_grader_email: "ta@example.com",
+    rubric_items: [],
+  },
+  events: [],
+};
+
 const QUEUE = {
   versions: [
     {
@@ -237,6 +263,9 @@ function stubApi(
     }
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "test-token" }));
+    }
+    if (url === `${base}/grading/regrade-requests/11/`) {
+      return Promise.resolve(jsonResponse(REGRADE_DETAIL));
     }
     if (url.includes("/grading/versions/") && url.endsWith("/workspace/")) {
       return Promise.resolve(
@@ -404,6 +433,19 @@ describe("GradingPage", () => {
     const select = screen.getByLabelText("Question");
     await waitFor(() => expect(select).toHaveValue("2"));
     expect(await screen.findByTestId("pdf-page")).toHaveAttribute("data-page", "1");
+  });
+
+  it("shows the linked regrade request for the selected question", async () => {
+    renderApp(
+      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+    );
+
+    expect(await screen.findByText("Regrade request #11")).toBeInTheDocument();
+    expect(
+      screen.getByText("Rubric item 2 should have applied here."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Current score 0\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/last graded by ta@example\.com/)).toBeInTheDocument();
   });
 
   it("navigates pages and zooms", async () => {
