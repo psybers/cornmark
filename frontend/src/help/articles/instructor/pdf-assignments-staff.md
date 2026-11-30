@@ -17,6 +17,8 @@ On the course **Assignments** tab, **New PDF assignment** (or the **PDF assignme
 
 The assignment page shows the effective window, links to **Outline & rubric**, **Submissions**, **Grading**, and **Review & export**, and (when groups are on) a **Groups** panel where staff create/edit groups and add missing students. Settings can be edited any time; **Delete assignment** is only available while the assignment has no submission work, and removes its outline, groups, and submissions.
 
+![PDF assignments list](images/pdf-assignments.png)
+
 ## Outline and rubric
 
 PDF assignments reuse the exam outline and rubric machinery: build a nested question tree down to **leaf questions**, each with points and a rubric (additive, deductive, or manual scoring). Only leaf questions score. Publishing requires the leaf total to match the Canvas assignment maximum, and setup locks once grading begins — the same rules as [exam outlines](exam-template-outline.md). Outline and rubric editing is instructor-only; TAs can read the published structure for grading.
@@ -28,6 +30,8 @@ Students upload a single PDF per attempt and can **resubmit as often as they lik
 - The newest attempt becomes active automatically — there is no acknowledgment step.
 - Grading is allowed after the due date; unsubmitted subjects appear as **missing** and excluded work is distinct from graded zero.
 - **Excluding or reinstating a submission** (with a required reason) is instructor-only.
+
+![PDF assignment submissions](images/pdf-submissions.png)
 
 ## Question page selections
 
