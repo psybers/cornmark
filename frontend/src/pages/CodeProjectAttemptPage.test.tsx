@@ -145,6 +145,42 @@ const REVIEW = {
   },
 };
 
+const REGRADE_DETAIL = {
+  id: 21,
+  status: "pending",
+  reason: "This criterion should have earned full credit.",
+  resolution_note: "",
+  target_kind: "criterion",
+  target_ref: "11111111-1111-1111-1111-111111111111",
+  target_label: "style",
+  student_label: "Ada Learner",
+  attempt: { id: 7, attempt_number: 2 },
+  group: null,
+  version: { id: 12, version: 3 },
+  previous_request_id: null,
+  rerun_item_status: null,
+  resolved_by_email: null,
+  resolved_at: null,
+  created_at: "2026-11-22T10:00:00Z",
+  updated_at: "2026-11-22T10:00:00Z",
+  target: {
+    superseded: false,
+    version_id: 12,
+    version: 3,
+    criterion_present: true,
+    test_present: false,
+    score: {
+      id: 88,
+      score: "6.00",
+      comment: "Minor issues",
+      revision: 2,
+      last_grader_email: "ta@example.com",
+    },
+    run: null,
+  },
+  events: [],
+};
+
 const DEBUG = {
   request_id: "attempt-7",
   kind: "evaluate",
@@ -261,6 +297,9 @@ function stubFetch(
     if (url.startsWith(`${base}/annotations/`) && method === "DELETE") {
       return Promise.resolve(jsonResponse({ ...ANNOTATIONS[0], deleted: true }));
     }
+    if (url === "/api/v1/courses/1/code-projects/2/regrade-requests/21/") {
+      return Promise.resolve(jsonResponse(REGRADE_DETAIL));
+    }
     if (url === "/api/v1/courses/1/code-projects/2/review/") {
       return Promise.resolve(jsonResponse(REVIEW));
     }
@@ -270,9 +309,9 @@ function stubFetch(
   return requests;
 }
 
-function renderPage() {
+function renderPage(path = "/courses/1/code-projects/2/submissions/7") {
   return render(
-    <MemoryRouter initialEntries={["/courses/1/code-projects/2/submissions/7"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route
           path="/courses/:courseId/code-projects/:projectId/submissions/:attemptId"
@@ -324,6 +363,18 @@ describe("CodeProjectAttemptPage", () => {
       "href",
       "/api/v1/courses/1/code-projects/2/attempts/7/source/",
     );
+  });
+
+  it("shows the linked regrade request and marks the disputed criterion", async () => {
+    stubFetch();
+    renderPage("/courses/1/code-projects/2/submissions/7?regrade_request=21");
+
+    expect(await screen.findByText("Regrade request #21")).toBeInTheDocument();
+    expect(
+      screen.getByText("This criterion should have earned full credit."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Criterion: style/)).toBeInTheDocument();
+    expect(screen.getAllByText("regrade request").length).toBeGreaterThan(0);
   });
 
   it("renders nested source paths as a directory tree", async () => {
