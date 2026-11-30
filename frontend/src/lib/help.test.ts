@@ -144,14 +144,14 @@ describe("searchHelpArticles", () => {
   });
 
   it("matches title, description, and body terms case-insensitively", () => {
-    const byTitle = searchHelpArticles("canvas export", articles);
+    const byTitle = searchHelpArticles("lms export", articles);
     expect(byTitle.some((a) => a.slug === "grading-review-export")).toBe(true);
     const byBody = searchHelpArticles("invite code", articles);
     expect(byBody.some((a) => a.slug === "courses-and-roles")).toBe(true);
   });
 
   it("requires every term to match", () => {
-    expect(searchHelpArticles("canvas zebra", articles)).toEqual([]);
+    expect(searchHelpArticles("lms zebra", articles)).toEqual([]);
   });
 });
 
