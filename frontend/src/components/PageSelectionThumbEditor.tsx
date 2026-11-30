@@ -4,17 +4,23 @@
  * Shows every page of the attempt's PDF as a small react-pdf render.
  * The instructor picks which leaf question they are marking, then
  * clicks page thumbnails to toggle membership. Each thumbnail carries
- * a chip per question whose selection includes that page. A "Whole
- * document" toggle per question maps to the backend's empty page
- * list; clicking a thumb while it is on selects every other page
- * (i.e. excludes the clicked one), and selecting every page collapses
- * back to whole document.
+ * a chip per question with an explicit page selection containing that
+ * page (whole-document questions are summarized on their tab instead
+ * of chipping every page). A "Whole document" toggle per question
+ * maps to the backend's empty page list; clicking a thumb while it is
+ * on selects every other page (i.e. excludes the clicked one), and
+ * selecting every page collapses back to whole document.
  *
  * One Save button persists every changed question through the caller's
  * ``onSaveAll`` (which may fan out to the per-question API).
+ *
+ * The pdf.js ``Document`` mounts lazily on first viewport intersection
+ * so pages that render one editor per attempt (staff submission
+ * history) do not all parse their PDF up front; the thumb buttons,
+ * chips, and pressed states render immediately either way.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
@@ -59,6 +65,14 @@ interface QuestionDraft {
   whole: boolean;
   /** Sorted 1-based pages; only meaningful while ``whole`` is false. */
   pages: number[];
+}
+
+interface PageChip {
+  questionId: number;
+  /** 1-based outline position — the chip's "question number". */
+  number: number;
+  title: string;
+  colorClass: string;
 }
 
 function samePages(a: number[], b: number[]): boolean {
@@ -113,6 +127,61 @@ function allPages(pageCount: number): number[] {
   return Array.from({ length: pageCount }, (_, i) => i + 1);
 }
 
+interface PageThumbProps {
+  page: number;
+  pressed: boolean;
+  stateLabel: string;
+  chips: PageChip[];
+  disabled: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}
+
+function PageThumb({
+  page,
+  pressed,
+  stateLabel,
+  chips,
+  disabled,
+  onToggle,
+  children,
+}: PageThumbProps) {
+  const chipLabel =
+    chips.length > 0
+      ? `; also marked for ${chips.map((c) => `Q${c.number}`).join(", ")}`
+      : "";
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-label={`Page ${page} — ${stateLabel}${chipLabel}`}
+      aria-pressed={pressed}
+      onClick={onToggle}
+      className={`relative block w-[144px] shrink-0 rounded-md border bg-white p-1 text-left focus-visible:outline-2 focus-visible:outline-sky-600 ${
+        pressed ? "border-sky-500 ring-1 ring-sky-400" : "border-slate-200 hover:border-sky-300"
+      } ${disabled ? "cursor-default" : "cursor-pointer"}`}
+    >
+      {children}
+      <span className="absolute left-1.5 top-1.5 rounded bg-slate-900/70 px-1 py-0.5 text-[10px] font-medium text-white">
+        p{page}
+      </span>
+      {chips.length > 0 ? (
+        <span className="absolute bottom-1.5 left-1.5 flex flex-wrap gap-0.5">
+          {chips.map((chip) => (
+            <span
+              key={chip.questionId}
+              title={chip.title}
+              className={`rounded px-1 py-0.5 text-[10px] font-semibold leading-none text-white ${chip.colorClass}`}
+            >
+              Q{chip.number}
+            </span>
+          ))}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
 export function PageSelectionThumbEditor({
   items,
   pageCount,
@@ -130,6 +199,29 @@ export function PageSelectionThumbEditor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
+  const gridRef = useRef<HTMLDivElement>(null);
+  // pdf.js only mounts once the grid nears the viewport; environments
+  // without IntersectionObserver (jsdom) render immediately.
+  const [nearViewport, setNearViewport] = useState(
+    () => typeof IntersectionObserver === "undefined",
+  );
+
+  useEffect(() => {
+    if (nearViewport) return;
+    const el = gridRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNearViewport(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "200px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [nearViewport]);
 
   // Resync drafts only when the persisted items actually change
   // (adjust-state-during-render; preserves in-progress edits otherwise).
@@ -160,7 +252,13 @@ export function PageSelectionThumbEditor({
         next =
           pages.length === 0 ? { whole: true, pages: [] } : { whole: false, pages };
       } else if (draft.pages.length === 0) {
-        next = { whole: false, pages: [page] };
+        // "Picking" state: the first click selects only that page —
+        // unless it is the document's only page, which is whole
+        // document by definition.
+        next =
+          pageCount === 1
+            ? { whole: true, pages: [] }
+            : { whole: false, pages: [page] };
       } else if (draft.pages.includes(page)) {
         const pages = draft.pages.filter((p) => p !== page);
         next =
@@ -239,6 +337,54 @@ export function PageSelectionThumbEditor({
 
   const pages = allPages(pageCount);
   const activeWhole = activeDraft?.whole ?? true;
+  const activeTitle = activeItem?.title ?? "this question";
+  const thumbDisabled = !editable || saving;
+
+  function renderThumb(page: number, visual: ReactNode) {
+    const includedForActive = activeWhole
+      ? true
+      : (activeDraft?.pages.includes(page) ?? false);
+    const chips: PageChip[] = items
+      .map((item, index) => ({
+        item,
+        index,
+        draft: drafts[item.question_id],
+      }))
+      .filter(
+        ({ draft }) =>
+          draft !== undefined && !draft.whole && draft.pages.includes(page),
+      )
+      .map(({ item, index }) => ({
+        questionId: item.question_id,
+        number: index + 1,
+        title: item.title,
+        colorClass: CHIP_COLORS[index % CHIP_COLORS.length],
+      }));
+    const stateLabel = activeWhole
+      ? "included via whole document; activate to exclude"
+      : includedForActive
+        ? `selected for ${activeTitle}; activate to remove`
+        : `not selected for ${activeTitle}; activate to include`;
+    return (
+      <PageThumb
+        key={page}
+        page={page}
+        pressed={includedForActive}
+        stateLabel={stateLabel}
+        chips={chips}
+        disabled={thumbDisabled}
+        onToggle={() => {
+          if (activeItem) togglePage(activeItem.question_id, page);
+        }}
+      >
+        {visual}
+      </PageThumb>
+    );
+  }
+
+  const skeletonVisual = (
+    <div className="h-48 w-full animate-pulse rounded bg-slate-100" />
+  );
 
   return (
     <div className="space-y-3">
@@ -285,7 +431,7 @@ export function PageSelectionThumbEditor({
             <input
               type="checkbox"
               checked={activeDraft.whole}
-              disabled={!editable || saving}
+              disabled={thumbDisabled}
               onChange={(e) =>
                 setWholeDocument(activeItem.question_id, e.target.checked)
               }
@@ -332,88 +478,54 @@ export function PageSelectionThumbEditor({
         </div>
       ) : null}
 
-      <Document
-        key={pdfUrl}
-        file={pdfUrl}
-        // suspense=false keeps pdf.js load failures inside the
-        // component (error prop) instead of the route error boundary.
-        suspense={false}
-        loading={
-          <div className="flex h-48 w-full items-center justify-center rounded-md bg-slate-50 text-sm text-slate-500">
-            Loading PDF pages…
+      <div ref={gridRef}>
+        {nearViewport ? (
+          <Document
+            key={pdfUrl}
+            file={pdfUrl}
+            // suspense=false keeps pdf.js load failures inside the
+            // component (error prop) instead of the route error boundary.
+            suspense={false}
+            loading={
+              <div className="flex h-48 w-full items-center justify-center rounded-md bg-slate-50 text-sm text-slate-500">
+                Loading PDF pages…
+              </div>
+            }
+            error={
+              <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">
+                The PDF could not be loaded, so page thumbnails are
+                unavailable. You can still use the file link above.
+              </p>
+            }
+          >
+            <div className="flex flex-wrap gap-3">
+              {pages.map((page) =>
+                renderThumb(
+                  page,
+                  <Page
+                    pageNumber={page}
+                    width={THUMB_WIDTH - 8}
+                    renderAnnotationLayer={false}
+                    renderTextLayer={false}
+                    loading={
+                      <div className="h-40 w-full animate-pulse rounded bg-slate-100" />
+                    }
+                    error={
+                      <div className="flex h-40 w-full items-center justify-center rounded bg-red-50 p-2 text-center text-[10px] text-red-700">
+                        Page unavailable
+                      </div>
+                    }
+                  />,
+                ),
+              )}
+            </div>
+          </Document>
+        ) : (
+          <div className="flex flex-wrap gap-3">
+            {pages.map((page) => renderThumb(page, skeletonVisual))}
           </div>
-        }
-        error={
-          <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">
-            The PDF could not be loaded, so page thumbnails are
-            unavailable. You can still use the file link above.
-          </p>
-        }
-      >
-        <div className="flex flex-wrap gap-3">
-          {pages.map((page) => {
-            const includedForActive = activeWhole
-              ? true
-              : (activeDraft?.pages.includes(page) ?? false);
-            const chips = items
-              .map((item, index) => ({ item, index, draft: drafts[item.question_id] }))
-              .filter(
-                ({ draft }) =>
-                  draft !== undefined &&
-                  !draft.whole &&
-                  draft.pages.includes(page),
-              );
-            const stateLabel = activeWhole
-              ? "included via whole document; activate to exclude"
-              : includedForActive
-                ? `selected for ${activeItem?.title ?? "this question"}; activate to remove`
-                : `not selected for ${activeItem?.title ?? "this question"}; activate to include`;
-            return (
-              <button
-                key={page}
-                type="button"
-                disabled={!editable || saving}
-                aria-label={`Page ${page} — ${stateLabel}`}
-                aria-pressed={includedForActive}
-                onClick={() => {
-                  if (activeItem) togglePage(activeItem.question_id, page);
-                }}
-                className={`relative block w-[144px] shrink-0 rounded-md border bg-white p-1 text-left focus-visible:outline-2 focus-visible:outline-sky-600 ${
-                  includedForActive
-                    ? "border-sky-500 ring-1 ring-sky-400"
-                    : "border-slate-200 hover:border-sky-300"
-                } ${editable ? "cursor-pointer" : "cursor-default"}`}
-              >
-                <Page
-                  pageNumber={page}
-                  width={THUMB_WIDTH - 8}
-                  renderAnnotationLayer={false}
-                  renderTextLayer={false}
-                  loading={
-                    <div className="h-40 w-full animate-pulse rounded bg-slate-100" />
-                  }
-                />
-                <span className="absolute left-1.5 top-1.5 rounded bg-slate-900/70 px-1 py-0.5 text-[10px] font-medium text-white">
-                  p{page}
-                </span>
-                {chips.length > 0 ? (
-                  <span className="absolute bottom-1.5 left-1.5 flex flex-wrap gap-0.5">
-                    {chips.map(({ item, index }) => (
-                      <span
-                        key={item.question_id}
-                        title={item.title}
-                        className={`rounded px-1 py-0.5 text-[10px] font-semibold leading-none text-white ${CHIP_COLORS[index % CHIP_COLORS.length]}`}
-                      >
-                        Q{index + 1}
-                      </span>
-                    ))}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      </Document>
+        )}
+      </div>
     </div>
   );
 }

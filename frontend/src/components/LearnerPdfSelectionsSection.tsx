@@ -99,7 +99,10 @@ export function LearnerPdfSelectionsSection({
           pdfUrl={learnerPdfSubmissionFileUrl(courseId, pdfId, fileId)}
           onSaveAll={async (changes) => {
             // The API persists one question per PUT; fan out in order
-            // and keep the freshest document for resync.
+            // and keep the freshest document for resync. The fan-out is
+            // non-transactional: a mid-sequence failure leaves earlier
+            // questions saved — the PUTs are idempotent, so retrying is
+            // safe and resyncs from the last successful document.
             let latest = doc;
             for (const change of changes) {
               latest = await putLearnerPdfSelection(

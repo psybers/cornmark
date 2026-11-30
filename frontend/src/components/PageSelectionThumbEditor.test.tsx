@@ -166,6 +166,93 @@ describe("PageSelectionThumbEditor", () => {
     ]);
   });
 
+  it("collapses a one-page pick back to whole document", async () => {
+    const user = userEvent.setup();
+    const onSaveAll = renderEditor({
+      items: [{ question_id: 21, title: "Problem 1", points: null, pages: [] }],
+      pageCount: 1,
+    });
+    await user.click(screen.getByRole("checkbox", { name: "Whole document" }));
+    await user.click(screen.getByRole("button", { name: /^Page 1 —/ }));
+    expect(
+      screen.getByRole("checkbox", { name: "Whole document" }),
+    ).toBeChecked();
+    // Picking state with no effective change is not dirty — no save.
+    expect(
+      screen.getByRole("button", { name: "Save selections" }),
+    ).toBeDisabled();
+    expect(onSaveAll).not.toHaveBeenCalled();
+  });
+
+  it("resyncs drafts when the persisted items change", async () => {
+    const user = userEvent.setup();
+    const items: SelectionItem[] = [
+      { question_id: 21, title: "Problem 1", points: null, pages: [] },
+    ];
+    const { rerender } = render(
+      <PageSelectionThumbEditor
+        items={items}
+        pageCount={2}
+        editable
+        pdfUrl="/api/v1/learner/courses/1/pdf-assignments/7/submission/files/71/"
+        onSaveAll={vi.fn(async () => items)}
+      />,
+    );
+    // Make an in-progress edit, then simulate a persisted change.
+    await user.click(screen.getByRole("button", { name: /^Page 1 —/ }));
+    const nextItems: SelectionItem[] = [
+      { question_id: 21, title: "Problem 1", points: null, pages: [2] },
+    ];
+    rerender(
+      <PageSelectionThumbEditor
+        items={nextItems}
+        pageCount={2}
+        editable
+        pdfUrl="/api/v1/learner/courses/1/pdf-assignments/7/submission/files/71/"
+        onSaveAll={vi.fn(async () => nextItems)}
+      />,
+    );
+    // Drafts resynced to the persisted [2]: page 2 pressed, page 1 not,
+    // and nothing is dirty.
+    expect(
+      screen.getByRole("button", { name: /^Page 2 —/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("button", { name: /^Page 1 —/ }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(
+      screen.getByRole("button", { name: "Save selections" }),
+    ).toBeDisabled();
+  });
+
+  it("discards in-progress edits back to the persisted selections", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    await user.click(screen.getByRole("button", { name: /^Page 1 —/ }));
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    // Back to whole document: every page pressed again.
+    expect(
+      screen.getByRole("button", { name: /^Page 1 —/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("button", { name: "Save selections" }),
+    ).toBeDisabled();
+  });
+
+  it("shows an error when saving fails", async () => {
+    const user = userEvent.setup();
+    renderEditor({
+      onSaveAll: vi.fn(async () => {
+        throw new Error("deadline passed");
+      }),
+    });
+    await user.click(screen.getByRole("button", { name: /^Page 1 —/ }));
+    await user.click(screen.getByRole("button", { name: "Save selections" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "deadline passed",
+    );
+  });
+
   it("disables thumbs and hides save when not editable", () => {
     renderEditor({ editable: false });
     expect(
