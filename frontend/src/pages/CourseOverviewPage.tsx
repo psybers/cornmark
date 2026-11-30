@@ -562,14 +562,10 @@ export function CourseOverviewPage() {
               <tbody>
                 {assignments.map((a) => {
                   const project = projectByAssignmentId.get(a.id);
+                  const pdf = pdfByAssignmentId.get(a.id);
                   const quiz = quizByAssignmentId.get(a.id);
                   const mapping = assignmentMapping(a, project);
-                  const chip = assignmentStateChip(
-                    a,
-                    project,
-                    pdfByAssignmentId.get(a.id),
-                    quiz,
-                  );
+                  const chip = assignmentStateChip(a, project, pdf, quiz);
                   return (
                     <tr key={a.id} className="border-b border-slate-100 last:border-0">
                       <td className="px-4 py-3">
@@ -611,10 +607,14 @@ export function CourseOverviewPage() {
                           )
                         ) : mapping === "pdf-assignment" ? (
                           <Link
-                            to={`/courses/${courseId}/pdf-assignments`}
+                            to={
+                              pdf
+                                ? `/courses/${courseId}/pdf-assignments/${pdf.id}`
+                                : `/courses/${courseId}/pdf-assignments`
+                            }
                             className="text-sky-700 hover:underline"
                           >
-                            Open assignments
+                            View
                           </Link>
                         ) : mapping === "exam" ? (
                           <Link
@@ -632,7 +632,7 @@ export function CourseOverviewPage() {
                             }
                             className="text-sky-700 hover:underline"
                           >
-                            Open quiz
+                            View
                           </Link>
                         ) : (
                           <Link
