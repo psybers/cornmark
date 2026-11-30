@@ -1,10 +1,34 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PdfAssignmentSubmissionPage } from "./PdfAssignmentSubmissionPage";
 import { PdfAssignmentSubmissionsPage } from "./PdfAssignmentSubmissionsPage";
+
+// react-pdf/pdf.js cannot run in jsdom; mock Document/Page with simple
+// elements (same convention as PdfPane/LearnerExamPage tests).
+vi.mock("react-pdf", () => ({
+  pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
+  Document: ({
+    children,
+    file,
+  }: {
+    children: ReactNode;
+    file?: unknown;
+  }) => (
+    <div
+      data-testid="pdf-document"
+      data-file={typeof file === "string" ? file : undefined}
+    >
+      {children}
+    </div>
+  ),
+  Page: ({ pageNumber }: { pageNumber: number }) => (
+    <div data-testid="pdf-page" data-page={pageNumber} />
+  ),
+}));
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -221,15 +245,20 @@ describe("PdfAssignmentSubmissionPage", () => {
       </MemoryRouter>,
     );
     await screen.findByText("Alex Doe");
-    // Two attempts → two pickers sets; attempt 2 (newest) is first.
-    const groups = screen.getAllByRole("group", { name: "Pages for Problem 1" });
-    expect(groups).toHaveLength(2);
-    // Attempt 2 Problem 1 is on "Whole document" — check page 4 to narrow.
+    // Two attempts → two thumbnail editors; attempt 2 (newest) is first.
+    const attempt2 = screen
+      .getByRole("heading", { name: /Attempt 2/ })
+      .closest("li") as HTMLElement;
+    const editor = within(attempt2);
+    // Attempt 2 Problem 1 is on "Whole document" — leave it, then mark
+    // only page 4 for the question.
     await userEvent.click(
-      groups[0].querySelectorAll('input[type="checkbox"]')[3] as HTMLElement,
+      editor.getByRole("checkbox", { name: "Whole document" }),
     );
-    const saveButtons = screen.getAllByRole("button", { name: "Save selection" });
-    await userEvent.click(saveButtons[0]);
+    await userEvent.click(editor.getByRole("button", { name: /^Page 4 —/ }));
+    await userEvent.click(
+      editor.getByRole("button", { name: "Save selections" }),
+    );
     await waitFor(() =>
       expect(
         requests.some(
@@ -243,9 +272,12 @@ describe("PdfAssignmentSubmissionPage", () => {
         ),
       ).toBe(true),
     );
-    // Attempt 1's picker is untouched (its Problem 1 already had page 1).
+    // Attempt 1's editor is untouched (its Problem 1 already had page 1).
+    const attempt1 = screen
+      .getByRole("heading", { name: /Attempt 1/ })
+      .closest("li") as HTMLElement;
     expect(
-      screen.getAllByRole("button", { name: "Save selection" })[2],
+      within(attempt1).getByRole("button", { name: "Save selections" }),
     ).toBeDisabled();
   });
 });

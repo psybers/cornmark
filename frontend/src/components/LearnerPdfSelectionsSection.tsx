@@ -3,16 +3,19 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ApiError,
   getLearnerPdfSelections,
+  learnerPdfSubmissionFileUrl,
   putLearnerPdfSelection,
   type PageSelectionsDocument,
 } from "../api/client";
-import { PageSelectionsEditor } from "./PageSelectionsEditor";
+import { PageSelectionThumbEditor } from "./PageSelectionThumbEditor";
 
 interface LearnerPdfSelectionsSectionProps {
   courseId: string;
   pdfId: number;
   /** Page count of the active attempt's PDF (null while processing). */
   pageCount: number | null;
+  /** First file of the active attempt — thumbnails render from it. */
+  fileId: number | null;
 }
 
 /** Learner page pickers for the active attempt (P22-02, ADR 0074).
@@ -22,6 +25,7 @@ export function LearnerPdfSelectionsSection({
   courseId,
   pdfId,
   pageCount,
+  fileId,
 }: LearnerPdfSelectionsSectionProps) {
   const [doc, setDoc] = useState<PageSelectionsDocument | null>(null);
   const [missing, setMissing] = useState(false);
@@ -70,7 +74,7 @@ export function LearnerPdfSelectionsSection({
       </section>
     );
   }
-  if (missing || !doc || doc.version_id === null) {
+  if (missing || !doc || doc.version_id === null || fileId === null) {
     return null;
   }
 
@@ -88,14 +92,25 @@ export function LearnerPdfSelectionsSection({
         means graders see every page. You can change these until the deadline.
       </p>
       <div className="mt-4">
-        <PageSelectionsEditor
+        <PageSelectionThumbEditor
           items={doc.selections}
           pageCount={pageCount ?? 0}
           editable={doc.editable}
-          onSave={async (questionId, pages) => {
-            const next = await putLearnerPdfSelection(courseId, pdfId, questionId, pages);
-            setDoc(next);
-            return next.selections;
+          pdfUrl={learnerPdfSubmissionFileUrl(courseId, pdfId, fileId)}
+          onSaveAll={async (changes) => {
+            // The API persists one question per PUT; fan out in order
+            // and keep the freshest document for resync.
+            let latest = doc;
+            for (const change of changes) {
+              latest = await putLearnerPdfSelection(
+                courseId,
+                pdfId,
+                change.question_id,
+                change.pages,
+              );
+            }
+            setDoc(latest);
+            return latest.selections;
           }}
         />
       </div>

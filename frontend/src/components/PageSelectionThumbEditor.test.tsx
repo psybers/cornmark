@@ -1,0 +1,188 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { SelectionItem } from "../api/client";
+import {
+  PageSelectionThumbEditor,
+  type PageSelectionChange,
+} from "./PageSelectionThumbEditor";
+
+// react-pdf/pdf.js cannot run in jsdom; mock Document/Page with simple
+// elements (same convention as PdfPane/LearnerExamPage tests).
+vi.mock("react-pdf", () => ({
+  pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
+  Document: ({
+    children,
+    file,
+  }: {
+    children: ReactNode;
+    file?: unknown;
+  }) => (
+    <div
+      data-testid="pdf-document"
+      data-file={typeof file === "string" ? file : undefined}
+    >
+      {children}
+    </div>
+  ),
+  Page: ({ pageNumber }: { pageNumber: number }) => (
+    <div data-testid="pdf-page" data-page={pageNumber} />
+  ),
+}));
+
+const ITEMS: SelectionItem[] = [
+  { question_id: 21, title: "Problem 1", points: "10.00", pages: [] },
+  { question_id: 22, title: "Problem 2", points: "15.00", pages: [2] },
+];
+
+function renderEditor({
+  items = ITEMS,
+  pageCount = 3,
+  editable = true,
+  onSaveAll,
+}: {
+  items?: SelectionItem[];
+  pageCount?: number;
+  editable?: boolean;
+  onSaveAll?: (changes: PageSelectionChange[]) => Promise<SelectionItem[]>;
+} = {}) {
+  const saveMock = onSaveAll ?? vi.fn(async () => items);
+  render(
+    <PageSelectionThumbEditor
+      items={items}
+      pageCount={pageCount}
+      editable={editable}
+      pdfUrl="/api/v1/learner/courses/1/pdf-assignments/7/submission/files/71/"
+      onSaveAll={saveMock}
+    />,
+  );
+  return saveMock;
+}
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("PageSelectionThumbEditor", () => {
+  it("renders a tab per question and one thumb per page", () => {
+    renderEditor();
+    expect(
+      screen.getByRole("button", { name: /Q1 Problem 1/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Q2 Problem 2/ }),
+    ).toBeInTheDocument();
+    for (const n of [1, 2, 3]) {
+      expect(
+        screen.getByRole("button", { name: new RegExp(`^Page ${n} —`) }),
+      ).toBeInTheDocument();
+    }
+  });
+
+  it("clicking a thumb in whole-document mode excludes just that page", async () => {
+    const user = userEvent.setup();
+    const onSaveAll = renderEditor();
+    // Q1 is active by default and on Whole document: every page pressed.
+    const page2 = screen.getByRole("button", { name: /^Page 2 —/ });
+    expect(page2).toHaveAttribute("aria-pressed", "true");
+    await user.click(page2);
+    // Now pages 1 and 3 stay selected for Q1; page 2 is excluded.
+    expect(page2).toHaveAttribute("aria-pressed", "false");
+    expect(
+      screen.getByRole("button", { name: /^Page 1 —/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("button", { name: /^Page 3 —/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    // Q1's chip appears on the still-included pages.
+    expect(screen.getAllByText("Q1").length).toBeGreaterThan(0);
+    // Save persists the explicit subset for Q1 only.
+    await user.click(screen.getByRole("button", { name: "Save selections" }));
+    await waitFor(() => expect(onSaveAll).toHaveBeenCalledTimes(1));
+    expect(onSaveAll).toHaveBeenCalledWith([
+      { question_id: 21, pages: [1, 3] },
+    ]);
+  });
+
+  it("toggling the last selected page returns to whole document", async () => {
+    const user = userEvent.setup();
+    const onSaveAll = renderEditor();
+    // Switch to Q2 (pages [2]) and deselect page 2.
+    await user.click(screen.getByRole("button", { name: /Q2 Problem 2/ }));
+    const page2 = screen.getByRole("button", { name: /^Page 2 —/ });
+    expect(page2).toHaveAttribute("aria-pressed", "true");
+    await user.click(page2);
+    // Empty selection collapses back to Whole document: all pressed.
+    expect(
+      screen.getByRole("checkbox", { name: "Whole document" }),
+    ).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Save selections" }));
+    await waitFor(() => expect(onSaveAll).toHaveBeenCalledTimes(1));
+    expect(onSaveAll).toHaveBeenCalledWith([{ question_id: 22, pages: [] }]);
+  });
+
+  it("unchecking Whole document then clicking a thumb selects only that page", async () => {
+    const user = userEvent.setup();
+    const onSaveAll = renderEditor();
+    await user.click(screen.getByRole("checkbox", { name: "Whole document" }));
+    expect(
+      screen.getByRole("checkbox", { name: "Whole document" }),
+    ).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: /^Page 3 —/ }));
+    await user.click(screen.getByRole("button", { name: "Save selections" }));
+    await waitFor(() => expect(onSaveAll).toHaveBeenCalledTimes(1));
+    expect(onSaveAll).toHaveBeenCalledWith([{ question_id: 21, pages: [3] }]);
+  });
+
+  it("selecting every page collapses back to whole document", async () => {
+    const user = userEvent.setup();
+    const onSaveAll = renderEditor({
+      items: [{ question_id: 21, title: "Problem 1", points: null, pages: [1] }],
+      pageCount: 2,
+    });
+    await user.click(screen.getByRole("button", { name: /^Page 2 —/ }));
+    expect(
+      screen.getByRole("checkbox", { name: "Whole document" }),
+    ).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Save selections" }));
+    await waitFor(() => expect(onSaveAll).toHaveBeenCalledTimes(1));
+    expect(onSaveAll).toHaveBeenCalledWith([{ question_id: 21, pages: [] }]);
+  });
+
+  it("saves changes for multiple questions in one click", async () => {
+    const user = userEvent.setup();
+    const onSaveAll = renderEditor();
+    // Q1 (whole): exclude page 1 -> [2,3]. Q2 already has [2]; add page 1.
+    await user.click(screen.getByRole("button", { name: /^Page 1 —/ }));
+    await user.click(screen.getByRole("button", { name: /Q2 Problem 2/ }));
+    await user.click(screen.getByRole("button", { name: /^Page 1 —/ }));
+    await user.click(screen.getByRole("button", { name: "Save selections" }));
+    await waitFor(() => expect(onSaveAll).toHaveBeenCalledTimes(1));
+    expect(onSaveAll).toHaveBeenCalledWith([
+      { question_id: 21, pages: [2, 3] },
+      { question_id: 22, pages: [1, 2] },
+    ]);
+  });
+
+  it("disables thumbs and hides save when not editable", () => {
+    renderEditor({ editable: false });
+    expect(
+      screen.getByRole("button", { name: /^Page 1 —/ }),
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Save selections" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: "Whole document" }),
+    ).toBeDisabled();
+  });
+
+  it("shows an empty-state message without questions or pages", () => {
+    renderEditor({ items: [], pageCount: 3 });
+    expect(
+      screen.getByText("This assignment has no graded outline questions yet."),
+    ).toBeInTheDocument();
+  });
+});
