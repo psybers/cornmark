@@ -37,6 +37,7 @@ class LmsConnection(models.Model):
         CANVAS = "canvas", _("Canvas")
         D2L = "d2l", _("D2L Brightspace")
         MOODLE = "moodle", _("Moodle")
+        BLACKBOARD = "blackboard", _("Blackboard Learn")
 
     class Status(models.TextChoices):
         ACTIVE = "active", _("Active")
