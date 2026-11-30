@@ -38,6 +38,10 @@ ASSIGNMENT_ID = "fake-assignment-exam1"
 # Second course deliberately reuses ASSIGNMENT_ID as its external ID: provider
 # IDs are not globally unique, so calls must be scoped by course (PLAN.md).
 COURSE2_ID = "fake-course-bio202"
+# Third course hosts the populated post-grading demo surfaces (rich
+# multi-version scan exam, seeded quiz attempts, anonymous grading) so
+# the workflow specs' pristine fixtures stay untouched.
+COURSE3_ID = "fake-course-bio303"
 PROJECT_ASSIGNMENT_ID = "fake-assignment-project1"
 # Dedicated learner-dispute target so Phase 19 fixtures do not consume the
 # clean "Exam 1 - Written" state used by the outline/rubric/grading specs.
@@ -52,6 +56,12 @@ PDF2_ASSIGNMENT_ID = "fake-assignment-ps2"
 # (auto-graded + manual questions) so the demo shows the feature with
 # data and the quiz e2e can drive take → grade → release → export.
 QUIZ_ASSIGNMENT_ID = "fake-assignment-quiz1"
+# Populated-demo targets on course 3: a multi-version uploaded-scan exam
+# (confirmed packets, published outline, graded + approved + released +
+# exported, grouping run, regrade requests) and a quiz with seeded
+# attempts/grades/release/regrade request.
+EXAM3_ASSIGNMENT_ID = "fake-assignment-exam3"
+QUIZ2_ASSIGNMENT_ID = "fake-assignment-quiz2"
 
 INSTRUCTOR_PROVIDER_ID = "fake-user-instructor"
 TA_PROVIDER_ID = "fake-user-ta"
@@ -97,7 +107,40 @@ LEARNER_LOGIN_IDENTITIES: tuple[LearnerLoginIdentity, ...] = (
         first_name="Blake",
         last_name="Student",
         provider_user_id="fake-student-001",
-        course_ids=(COURSE_ID, COURSE2_ID),
+        course_ids=(COURSE_ID, COURSE2_ID, COURSE3_ID),
+    ),
+)
+
+
+@dataclass(frozen=True)
+class PendingRegistration:
+    """Self-registered student left in the instructor's pending queue.
+
+    ``course_ids`` are the provider course IDs the join request targets;
+    the seed leaves every request PENDING (never approves) so the
+    registration review queue has demo rows.
+    """
+
+    email: str
+    name: str
+    course_ids: tuple[str, ...]
+
+
+PENDING_REGISTRATIONS: tuple[PendingRegistration, ...] = (
+    PendingRegistration(
+        email="pending.one@demo.cornmark.com",
+        name="Pending One",
+        course_ids=(COURSE3_ID,),
+    ),
+    PendingRegistration(
+        email="pending.two@demo.cornmark.com",
+        name="Pending Two",
+        course_ids=(COURSE3_ID, COURSE_ID),
+    ),
+    PendingRegistration(
+        email="pending.three@demo.cornmark.com",
+        name="Pending Three",
+        course_ids=(COURSE_ID,),
     ),
 )
 
@@ -179,6 +222,14 @@ COURSES: tuple[ProviderCourse, ...] = (
         description="Molecular biology seminar (synthetic fixture).",
         term_name="Fall 2025",
     ),
+    ProviderCourse(
+        provider_course_id=COURSE3_ID,
+        name="Biology 303 - Physiology",
+        course_code="BIOL-303",
+        time_zone="America/Chicago",
+        description="Physiology lab course (synthetic fixture).",
+        term_name="Spring 2026",
+    ),
 )
 
 ASSIGNMENTS: tuple[ProviderAssignment, ...] = (
@@ -246,6 +297,21 @@ ASSIGNMENTS: tuple[ProviderAssignment, ...] = (
         points_possible=Decimal("10.0"),
         published=True,
     ),
+    # Course-3 populated-demo targets (see the ID comments above).
+    ProviderAssignment(
+        provider_assignment_id=EXAM3_ASSIGNMENT_ID,
+        course_id=COURSE3_ID,
+        name="Exam 3 - Written",
+        points_possible=Decimal("100.0"),
+        published=True,
+    ),
+    ProviderAssignment(
+        provider_assignment_id=QUIZ2_ASSIGNMENT_ID,
+        course_id=COURSE3_ID,
+        name="Quiz 2 - Physiology Check",
+        points_possible=Decimal("12.0"),
+        published=True,
+    ),
 )
 
 _SUBMITTED = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
@@ -274,6 +340,17 @@ RETRY_PDF_V2 = build_pdf(
         PdfPage("Replacement Attempt - page 2", ("Additional work.",)),
     ]
 )
+# Course-2 midterm extras: two more enrolled students so the code
+# project demo has non-login learner attempts and extension targets.
+COURSE2_WORK_PDF_C = build_pdf(
+    [PdfPage("Midterm Work - Part C", ("First file of a course-2 submission.",))]
+)
+COURSE2_WORK_PDF_D = build_pdf(
+    [
+        PdfPage("Midterm Work - Part D", ("Second file of a course-2 submission.",)),
+        PdfPage("Midterm Work - Part D (continued)", ("Continuation page.",)),
+    ]
+)
 ZERO_SCORE_PDF = build_pdf([PdfPage("Attempted Exam", ("Submitted but scored zero.",))])
 EXAM2_PDF = build_pdf([PdfPage("Synthetic Exam 2 - Page 1", ("Dedicated regrade fixture.",))])
 
@@ -283,6 +360,8 @@ PDF_FILES: dict[str, bytes] = {
     "file-work-b": WORK_PDF_B,
     "file-retry-v1": RETRY_PDF_V1,
     "file-retry-v2": RETRY_PDF_V2,
+    "file-course2-work-c": COURSE2_WORK_PDF_C,
+    "file-course2-work-d": COURSE2_WORK_PDF_D,
     "file-zero-score": ZERO_SCORE_PDF,
     "file-course2-scan": WORK_PDF_A,
     "file-exam2-scan": EXAM2_PDF,
@@ -424,6 +503,46 @@ SUBMISSIONS: tuple[ProviderSubmission, ...] = (
                 filename="midterm-scan.pdf",
                 content_type="application/pdf",
                 size_bytes=len(WORK_PDF_A),
+                attempt=1,
+            ),
+        ),
+    ),
+    # Two more course-2 midterm submissions so enrollments exist for
+    # learners without logins (code-project attempt/extension targets).
+    ProviderSubmission(
+        provider_submission_id="fake-sub-102",
+        course_id=COURSE2_ID,
+        assignment_id=ASSIGNMENT_ID,
+        user_id="fake-student-002",
+        attempt=1,
+        workflow_state="submitted",
+        submitted_at=_SUBMITTED,
+        score=None,
+        files=(
+            ProviderFile(
+                provider_file_id="file-course2-work-c",
+                filename="midterm-part-c.pdf",
+                content_type="application/pdf",
+                size_bytes=len(COURSE2_WORK_PDF_C),
+                attempt=1,
+            ),
+        ),
+    ),
+    ProviderSubmission(
+        provider_submission_id="fake-sub-103",
+        course_id=COURSE2_ID,
+        assignment_id=ASSIGNMENT_ID,
+        user_id="fake-student-005",
+        attempt=1,
+        workflow_state="submitted",
+        submitted_at=_SUBMITTED,
+        score=None,
+        files=(
+            ProviderFile(
+                provider_file_id="file-course2-work-d",
+                filename="midterm-part-d.pdf",
+                content_type="application/pdf",
+                size_bytes=len(COURSE2_WORK_PDF_D),
                 attempt=1,
             ),
         ),
