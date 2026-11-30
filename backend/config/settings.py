@@ -408,6 +408,8 @@ CODE_PROJECT_C_VERSION = _env_str("CORNMARK_CODE_PROJECT_C_VERSION", "14")
 # GCC major version for C++ code projects (ADR 0062); shares the C
 # sandbox image, so it should name the same GCC major.
 CODE_PROJECT_CPP_VERSION = _env_str("CORNMARK_CODE_PROJECT_CPP_VERSION", "14")
+# Node.js major version for JavaScript code projects (node:{ver} image, ADR 0088).
+CODE_PROJECT_JAVASCRIPT_VERSION = _env_str("CORNMARK_CODE_PROJECT_JAVASCRIPT_VERSION", "22")
 CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS = _env_int(
     "CORNMARK_CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS", 60
 )

@@ -711,6 +711,31 @@ nothing; there is no fallback runtime.
    definitions. Mutable references, namespaces, classes/templates, and
    other constructs outside the subset report `unsupported_signature`.
 
+   **JavaScript:** `backend/sandbox.javascript.Dockerfile` (official
+   `node:<major>-bookworm-slim` + python3 for the trusted harness
+   control plane; `node:test` is built in so unit tests need no
+   framework install) builds `cornmark-runner-sandbox:js<ver>` via
+   `RUNNER_JAVASCRIPT_IMAGE_TEMPLATE` (default `js{version}`); set
+   `SANDBOX_DOCKERFILE` + `SANDBOX_IMAGE`/`RUNNER_JAVASCRIPT_IMAGE_TEMPLATE`
+   together when building it through the Compose `sandbox-image`
+   target. The Dockerfile's `NODE_VERSION` must match
+   `CORNMARK_CODE_PROJECT_JAVASCRIPT_VERSION` (default `"22"`, the
+   active LTS line). JavaScript submissions run interpreted — there is
+   no compile stage — and resolve `name[@range]` npm specs through the
+   same allowlisting proxy (`registry.npmjs.org` is included in the
+   `RUNNER_PACKAGE_ALLOWED_HOSTS` default for this reason, ADR 0088).
+   Per-run deps install into `/work/node_modules`; env-image deps are
+   built into `/opt/cornmark-node` and exposed via a committed
+   `/node_modules` symlink, so student-added packages shadow
+   instructor-mandated ones exactly like pip's layering. Both CommonJS
+   and ESM student code are supported — `.js` module format follows
+   the nearest `package.json` `"type"` field, which a student ZIP may
+   itself carry. `unit_test` cases are `.mjs` sources run under
+   `node:test` (import student modules via `../src/...` relative
+   paths); function tests use the shared Python-literal argument
+   format with dict→plain-object, tuple→array-subclass, and
+   `Uint8Array`↔bytes mappings (ADR 0088).
+
    **Supported Python version:** `CORNMARK_CODE_PROJECT_PYTHON_VERSION`
    (default `3.13`) is recorded into each published `ProjectVersion`
    snapshot and sent with every run request; the runner resolves the

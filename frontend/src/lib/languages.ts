@@ -120,11 +120,32 @@ const CPP: LanguageUi = {
     '#include <gtest/gtest.h>\n\nint add(int a, int b);\n\nTEST(CalcTest, Adds) {\n    EXPECT_EQ(add(1, 2), 3);\n}\n\nint main(int argc, char** argv) {\n    ::testing::InitGoogleTest(&argc, argv);\n    return RUN_ALL_TESTS();\n}',
 };
 
+const JAVASCRIPT: LanguageUi = {
+  name: "javascript",
+  label: "JavaScript",
+  dependencyLabel: "JavaScript packages (npm)",
+  supportsDependencies: true,
+  requirementsPlaceholder: "npm package specs, one per line, e.g. lodash@4.17.21",
+  argumentHint:
+    "Each argument is a Python-style literal (strings quoted, lists/dicts supported) or a JSON value; dict arguments arrive as plain objects with string keys; validated server-side.",
+  // Only CommonJS files can carry the main guard; ESM entrypoints must
+  // be named explicitly.
+  entrypointGuard: "if (require.main === module) { ... }",
+  matcherHint:
+    "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
+  unitTestRunner: "node:test",
+  unitTestSourceHint:
+    "Write a node:test suite (.mjs source run under Node's built-in test runner). Import the student's modules with a relative path like '../src/myModule.js' — ESM and CommonJS student files both work.",
+  unitTestSourcePlaceholder:
+    "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { add } from '../src/calculator.js';\n\ntest('adds', () => {\n  assert.equal(add(1, 2), 3);\n});",
+};
+
 const REGISTRY: Record<string, LanguageUi> = {
   python: PYTHON,
   java: JAVA,
   c: C,
   cpp: CPP,
+  javascript: JAVASCRIPT,
 };
 
 /**

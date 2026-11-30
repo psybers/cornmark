@@ -105,6 +105,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0085](0085-quiz-regrade-requests.md) | Quiz regrade requests | Accepted |
 | [0086](0086-quiz-option-public-id.md) | Opaque learner-facing quiz option identifiers | Accepted |
 | [0087](0087-quiz-post-release-answer-keys.md) | Post-release quiz answer keys for auto-gradable items | Accepted |
+| [0088](0088-javascript-as-a-fifth-code-project-language.md) | JavaScript as a fifth code-project language | Accepted |
 
 ## Pending decisions
 
