@@ -67,7 +67,8 @@ describe("LtiDeepLinkPage", () => {
     expect(submit).toHaveBeenCalled();
     const form = submit.mock.instances[0] as HTMLFormElement;
     expect(form.action).toBe("https://lms.example.com/dl/return");
-    expect(form.querySelector("input[name=JWT]")?.value).toBe("response.jwt.here");
+    const jwtInput = form.querySelector<HTMLInputElement>("input[name=JWT]");
+    expect(jwtInput?.value).toBe("response.jwt.here");
   });
 
   it("shows an empty state when the user instructs no courses", async () => {
