@@ -18,6 +18,7 @@ import {
   type LearnerQuizRegradeSummary,
 } from "../api/client";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
+import { HelpLink } from "../components/HelpLink";
 import {
   initialAnswerDraft,
   payloadFromDraft,
@@ -400,7 +401,10 @@ export function LearnerQuizPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">{detail.title}</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold">{detail.title}</h1>
+          <HelpLink slug="quizzes-learner" />
+        </div>
         {detail.description ? (
           <div className="mt-2 text-sm text-slate-700">
             <AnnotationMarkdown text={detail.description} />

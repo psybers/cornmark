@@ -96,7 +96,7 @@ export function QuizQuestionGradePage() {
 
   return (
     <div className="space-y-4">
-      <CourseTabs courseName={courseName} active="quizzes" />
+      <CourseTabs courseName={courseName} active="quizzes" helpSlug="quizzes-staff" />
       <div>
         <Link
           to={`/courses/${courseId}/quizzes/${quiz.id}/grading`}

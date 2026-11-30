@@ -93,7 +93,7 @@ export function QuizzesPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="quizzes" />
+      <CourseTabs courseName={courseName} active="quizzes" helpSlug="quizzes-staff" />
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-600">
           Quizzes linked to existing Canvas assignments. Students answer

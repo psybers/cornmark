@@ -1,0 +1,49 @@
+---
+title: Quizzes for staff
+description: Creating quizzes, authoring questions, grading attempts, releasing scores, and Canvas export.
+category: Quizzes
+order: 10
+---
+
+Quizzes are timed, auto-graded assessments linked to an existing Canvas assignment — the in-app counterpart to PDF assignments and code projects. Each quiz links to one Canvas assignment (CornMark never creates assignments), inherits its availability dates unless you override them, and has its own publish lifecycle. An assignment already used by an exam, code project, PDF assignment, or another quiz can't be linked.
+
+## Creating and settings
+
+On the course **Quizzes** tab, **New quiz** links an unmapped Canvas assignment and prefills the open/due window from Canvas. The quiz page shows the effective window, points, and state (**draft** or **published**), plus links to **Rubric**, **Submissions**, **Grading**, and **Review & export**. Settings let you override the open/due dates and write a Markdown description shown to students. **Preview as student** renders exactly what learners see.
+
+When Canvas assignment metadata changes (dates or points), a **Canvas changes to review** prompt appears on the quizzes page: **accept** clears your override to match Canvas ("match Canvas"), or **dismiss** keeps the current value; a points change is a warning only since quiz points live on questions.
+
+## Questions (the Rubric page)
+
+The question editor builds a nested tree of **groups** and **leaf questions** — only leaves carry points and types. Eight question types are supported:
+
+- **Short answer** — accepted strings with normalization flags (strip spaces, lowercase, regex); regex is validated and resource-bounded.
+- **Numeric** — expected value plus tolerance.
+- **Multiple choice** — single- or multi-select options with a randomize-order option.
+- **Ordering** — items sequenced into the correct order.
+- **Matching** — left/right pairs.
+- **True/False** — a fixed key.
+- **Essay** and **File upload** — always manually graded; file answers upload through private storage.
+
+Each leaf has a point value, Markdown body, and an expected-answer configuration where the type supports one. You can upload private images (PNG/JPEG/GIF/WebP) and insert them into question text. The header shows the **leaf total vs. Canvas maximum** — publishing is blocked until they match. Once published, the question tree is read-only until you **Unpublish**; after the first learner attempt, unpublish and delete are permanently blocked (attempts are retained academic records).
+
+## Taking the quiz (what learners do)
+
+Learners get one attempt per quiz. They start it from their coursework list inside the open window; answers **autosave** as they work and the server freezes them at the due time. They submit explicitly to finalize — after submitting, answers can't change. File-upload answers go through validated private storage. Unsubmitted attempts stay visible to staff as in-progress work.
+
+## Grading
+
+- **Submissions** lists every learner attempt with per-question responses (Markdown, images, ordering/matching displays, file downloads).
+- **Grading** is a per-question matrix showing grading progress across attempts. Selecting a question opens its **answer groups**: students with identical answers are grouped so you can apply a shared score/comment/exclusion to the whole group or to selected members — each member keeps an individual grade underneath.
+- Per attempt and question, staff set a manual score, comment, or exclusion through a revision-checked editor. Auto-gradable types (short answer, numeric, choice, ordering, matching, T/F) are scored automatically on save; essay and file-upload questions — and any manual override — stay staff-graded.
+- Under **anonymous grading**, staff surfaces show random identifiers instead of learner names.
+
+## Review, release, and export
+
+**Review & export** holds three controls:
+
+- **Release grades** (course staff — instructors and TAs) permanently publishes each learner's per-question scores and comments. Until release, learners see no scores anywhere. Release is permanent and idempotent.
+- **Regrade requests** lists learner disputes filed after release; instructors can resolve any request as upheld, adjusted, or denied — an adjusted resolution re-saves the grade through the normal path.
+- **Canvas export** is instructor-only: it writes each released, fully-graded learner total to the linked Canvas assignment, with batch history, per-student outcomes, and reconcile/retry for partial or uncertain results. Export requires grades to be released first. **Download responses CSV** is available to all course staff.
+
+See [Quizzes for students](quizzes-learner.md) for the learner side.
