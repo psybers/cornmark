@@ -34,6 +34,7 @@ from apps.lms.models import (
 )
 from apps.lms.pdf_fixtures import PdfPage, build_pdf
 from apps.storage import default_store
+from config.exceptions import ConflictError
 
 # 6-page scan = two 3-page packets; 5-page scan is non-divisible.
 SCAN_6PAGE = build_pdf([PdfPage(f"Scan p{i}", (f"packet page {i}",)) for i in range(6)])
@@ -652,6 +653,56 @@ def test_reorder_candidate_packet_re_pends_ocr(
     assert str(packet.pk) in keys
     assignment.refresh_from_db()
     assert assignment.grading_revision == old_revision
+
+
+@pytest.mark.django_db
+def test_reorder_with_stale_batch_conflicts(
+    private_root: Path, batch: ScanBatch, instructor: User
+) -> None:
+    """A reorder computed against a pre-commit batch state must conflict
+    (409) rather than silently revert the committed reorder and drop its
+    page_order_history entry."""
+    _run_split(batch)
+    packet = ExamPacket.objects.get(batch=batch, packet_index=0)
+    _ = packet.batch  # cache the pre-reorder batch row on the instance
+    services.reorder_batch_pages(batch=batch, actor=instructor, new_page_order=[1, 0, 3, 2, 4, 5])
+    batch.refresh_from_db()
+    assert batch.page_order_version == 2
+    with pytest.raises(ConflictError):
+        services.reorder_packet_pages(packet=packet, actor=instructor, new_page_map=[2, 0, 1])
+
+
+@pytest.mark.django_db
+def test_unconfirm_after_rewrite_re_pends_ocr(
+    private_root: Path,
+    batch: ScanBatch,
+    connection: LmsConnection,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+) -> None:
+    """A confirmed packet rewritten by a page-order correction loses its
+    IdentityReads; unconfirming must re-pend OCR or the candidate would
+    sit unresolved with no evidence and no queued work."""
+    _run_split(batch)
+    packet = ExamPacket.objects.get(batch=batch, packet_index=0)
+    student = Student.objects.create(connection=connection, provider_user_id="u-y", name="Alex Doe")
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    matching.confirm_packet(packet=packet, enrollment=enrollment, actor=instructor)
+    _add_identity_read(packet)
+    services.reorder_packet_pages(packet=packet, actor=instructor, new_page_map=[2, 0, 1])
+    packet.refresh_from_db()
+    assert not packet.identity_reads.exists()
+    JobItem.objects.filter(job__kind=services.KIND_OCR_MATCH).delete()
+
+    matching.unconfirm_packet(packet=packet, actor=instructor)
+
+    packet.refresh_from_db()
+    assert packet.status == PacketStatus.CANDIDATE
+    keys = set(
+        JobItem.objects.filter(job__kind=services.KIND_OCR_MATCH).values_list("key", flat=True)
+    )
+    assert str(packet.pk) in keys
 
 
 @pytest.mark.django_db

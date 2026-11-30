@@ -1572,8 +1572,20 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
     now = timezone.now().isoformat()
     packets_rewritten = False
     confirmed_rewritten = False
+    expected_version = batch.page_order_version
     with transaction.atomic():
-        # Assignment row first — the same lock order as confirm_packet
+        # Lock the batch row first and CAS on page_order_version: the
+        # caller computed ``new_order`` (or spliced it from the
+        # effective order) before this lock, so a concurrent reorder
+        # that already committed must conflict rather than be silently
+        # reverted with its history entry dropped.
+        locked_batch = ScanBatch.objects.select_for_update().get(pk=batch.pk)
+        if locked_batch.page_order_version != expected_version:
+            raise ConflictError(
+                "The batch's page order changed since it was loaded; reload and retry."
+            )
+        batch = locked_batch
+        # Assignment row next — the same lock order as confirm_packet
         # and grading saves — so the grading_revision bump below
         # serializes with in-flight grading writes.
         assignment = Assignment.objects.select_for_update().get(pk=assignment_id)

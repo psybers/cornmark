@@ -267,6 +267,20 @@ def unconfirm_packet(
         assignment.grading_revision += 1
         assignment.save(update_fields=["grading_revision"])
         _mark_grouping_stale(assignment, "packet_membership")
+    # A packet rewritten by a page-order correction loses its IdentityReads
+    # while confirmed; unconfirming returns it to candidate with no usable
+    # evidence, so re-pend OCR or it would sit unresolved forever.
+    from apps.exams import ocr
+    from apps.exams import services as exam_services
+
+    revision = exam_services.packet_current_revision(locked)
+    if (
+        revision is not None
+        and not locked.identity_reads.filter(
+            template_revision_id=revision.pk, error="", engine=ocr.ENGINE_NAME
+        ).exists()
+    ):
+        exam_services.enqueue_ocr(assignment, actor=actor)
     return locked
 
 
