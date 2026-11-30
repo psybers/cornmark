@@ -1065,7 +1065,7 @@ def test_haskell_env_image_unit_run_installs_hunit_pin() -> None:
         ),
     )
     assert status == 200
-    pkg_cfg = _find_container(docker, "cabal install")
+    pkg_cfg = _find_container(docker, "install -j2 --lib --package-env")
     assert pkg_cfg is not None
     cmd = " ".join(str(c) for c in pkg_cfg["config"]["Cmd"])
     assert "HUnit-1.6.2.0" in cmd
@@ -1100,7 +1100,7 @@ def test_haskell_env_image_function_run_installs_aeson_pin() -> None:
         ),
     )
     assert status == 200
-    pkg_cfg = _find_container(docker, "cabal install")
+    pkg_cfg = _find_container(docker, "install -j2 --lib --package-env")
     assert pkg_cfg is not None
     cmd = " ".join(str(c) for c in pkg_cfg["config"]["Cmd"])
     assert "aeson-2.2.5.1" in cmd
@@ -1127,7 +1127,7 @@ def test_haskell_env_image_cli_only_run_skips_package_stage() -> None:
         ),
     )
     assert status == 200
-    assert _find_container(docker, "cabal install") is None
+    assert _find_container(docker, "install -j2 --lib --package-env") is None
 
 
 # --- compilation stage (per-language compile_argv) ---
