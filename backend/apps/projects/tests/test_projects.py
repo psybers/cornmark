@@ -753,15 +753,15 @@ def test_code_languages_endpoint_lists_enabled_only(
     url = f"/api/v1/courses/{course.id}/code-languages/"
     resp = client.get(url)
     assert resp.status_code == 200, resp.content
-    assert {o["name"] for o in resp.json()} == {"c", "cpp", "java", "python"}
+    assert {o["name"] for o in resp.json()} == {"c", "cpp", "java", "javascript", "python"}
 
     config = ProjectLanguageConfig.objects.get(name="python")
     config.enabled = False
     config.save()
     resp = client.get(url)
     assert resp.status_code == 200, resp.content
-    # Java/C/C++ have no config rows → still enabled by default.
-    assert [o["name"] for o in resp.json()] == ["c", "cpp", "java"]
+    # Java/C/C++/JavaScript have no config rows → still enabled by default.
+    assert [o["name"] for o in resp.json()] == ["c", "cpp", "java", "javascript"]
 
     config.label = "Python 3"
     config.save()
@@ -769,11 +769,18 @@ def test_code_languages_endpoint_lists_enabled_only(
     config.save()
     resp = client.get(url)
     options = {o["name"]: o["label"] for o in resp.json()}
-    assert options == {"c": "C", "cpp": "C++", "java": "Java", "python": "Python 3"}
+    assert options == {
+        "c": "C",
+        "cpp": "C++",
+        "java": "Java",
+        "javascript": "JavaScript",
+        "python": "Python 3",
+    }
 
     placeholders = {o["name"]: o["required_packages_placeholder"] for o in resp.json()}
     assert placeholders["python"] == "numpy>=1.26\npandas"
     assert placeholders["java"] == "com.google.guava:guava:33.3.1-jre"
+    assert placeholders["javascript"] == "lodash@4.17.21"
     assert placeholders["c"] == "(C projects do not support external packages)"
     assert placeholders["cpp"] == "(C++ projects do not support external packages)"
 
@@ -804,7 +811,7 @@ def test_disabled_language_keeps_existing_project_usable(
 ) -> None:
     """Disabling a language does not break existing projects."""
     project = services.create_project(course=course, assignment=assignment, language="python")
-    for name in ("python", "java", "c", "cpp"):
+    for name in ("python", "java", "c", "cpp", "javascript"):
         config = ProjectLanguageConfig.objects.get_or_create(name=name)[0]
         config.enabled = False
         config.save()
@@ -967,6 +974,61 @@ def test_cpp_normalize_archive_strips_wrapper(tmp_path: Path) -> None:
 def test_create_cpp_project(course: Course, assignment: Assignment) -> None:
     project = services.create_project(course=course, assignment=assignment, language="cpp")
     assert project.language == "cpp"
+
+
+def test_javascript_language_adapter_rules() -> None:
+    """JavaScriptProjectLanguage: .js/.mjs/.cjs sources, npm specs, JS idents (ADR 0088)."""
+    lang = languages.get_language("javascript")
+    assert lang.name == "javascript" and lang.label == "JavaScript"
+    assert lang.runtime_version() == "22"
+    assert lang.is_source_filename("index.js")
+    assert lang.is_source_filename("mod.mjs")
+    assert lang.is_source_filename("legacy.cjs")
+    assert not lang.is_source_filename("index.jsx")
+    assert not lang.is_source_filename("main.py")
+    assert lang.is_source_member("src/index.js")
+    assert lang.requirements_member_name() == "dependencies.txt"
+    assert lang.validate_dependencies("lodash@4.17.21\n@scope/pkg") == [
+        "lodash@4.17.21",
+        "@scope/pkg",
+    ]
+    from cornmark_runner.requirements import RequirementsError
+
+    with pytest.raises(RequirementsError):
+        lang.validate_dependencies("https://evil.example/x.tgz")
+    assert lang.dependency_key("Lodash@4") == "lodash"
+    assert lang.dependency_key("@Scope/Pkg@^1") == "@scope/pkg"
+    assert lang.is_valid_target_function("add")
+    assert lang.is_valid_target_function("_private$")
+    assert not lang.is_valid_target_function("add-these")
+    assert not lang.is_valid_target_function("")
+
+
+def test_javascript_normalize_archive_strips_wrapper(tmp_path: Path) -> None:
+    """Wrapper dirs are stripped wholesale — same rule as Java/C."""
+    import io
+    import zipfile
+
+    lang = languages.get_language("javascript")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("proj/src/index.js", "export function add() {}")
+        zf.writestr("proj/src/util.js", "export const x = 1;")
+        zf.writestr("proj/package.json", '{"type": "module"}')
+        zf.writestr("proj/notes.txt", "wrapper marker")
+    buf.seek(0)
+    files = [i for i in zipfile.ZipFile(buf).infolist() if not i.is_dir()]
+    buf.seek(0)
+    out = lang.normalize_archive(buf.read(), files)
+    names = set(zipfile.ZipFile(io.BytesIO(out)).namelist())
+    assert "src/index.js" in names
+    assert "package.json" in names
+    assert not any(n.startswith("proj/") for n in names)
+
+
+def test_create_javascript_project(course: Course, assignment: Assignment) -> None:
+    project = services.create_project(course=course, assignment=assignment, language="javascript")
+    assert project.language == "javascript"
 
 
 def test_language_config_admin_superuser_only(db: None) -> None:
