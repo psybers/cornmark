@@ -61,6 +61,22 @@ function assignmentMapping(a: Assignment, project: CodeProjectListItem | undefin
   return "unmapped" as const;
 }
 
+// The overview action is the last enabled phase link on the exams page:
+// Review needs grades, Grading confirmed matches, Matches batches,
+// Batches a template; Outline and Template (instructor-only) are always
+// enabled when shown. Returns [label, path suffix].
+function examStage(
+  a: Assignment,
+  isInstructor: boolean,
+): readonly [string, string] {
+  if (a.has_grades) return ["Review", "review"];
+  if (a.has_confirmed_matches) return ["Grading", "grading-matrix"];
+  if (isInstructor && a.has_batches) return ["Matches", "verify-matches"];
+  if (isInstructor && a.has_template) return ["Batches", "scan-batches"];
+  if (isInstructor) return ["Template", "exam-template"];
+  return ["Outline", "outline"];
+}
+
 function isActiveJob(job: Job): boolean {
   return ACTIVE_STATUSES.has(job.status);
 }
@@ -353,6 +369,7 @@ export function CourseOverviewPage() {
   const joined = joinRequests?.filter((r) => r.status === "approved") ?? null;
   const canViewJoinStats = course.role === "instructor";
   const canSync = course.role === "instructor";
+  const isInstructor = course.role === "instructor";
   const assignmentSyncJob = latestJobForKind(jobs, ASSIGNMENT_SYNC_KIND);
   const rosterSyncJob = latestJobForKind(jobs, ROSTER_SYNC_KIND);
   const termLabel = course.term
@@ -565,6 +582,8 @@ export function CourseOverviewPage() {
                   const pdf = pdfByAssignmentId.get(a.id);
                   const quiz = quizByAssignmentId.get(a.id);
                   const mapping = assignmentMapping(a, project);
+                  const stage =
+                    mapping === "exam" ? examStage(a, isInstructor) : null;
                   const chip = assignmentStateChip(a, project, pdf, quiz);
                   return (
                     <tr key={a.id} className="border-b border-slate-100 last:border-0">
@@ -622,12 +641,12 @@ export function CourseOverviewPage() {
                           >
                             View
                           </Link>
-                        ) : mapping === "exam" ? (
+                        ) : mapping === "exam" && stage ? (
                           <Link
-                            to={`/courses/${courseId}/assignments/${a.id}/grading-matrix`}
+                            to={`/courses/${courseId}/assignments/${a.id}/${stage[1]}`}
                             className="text-sky-700 hover:underline"
                           >
-                            Grade
+                            {stage[0]}
                           </Link>
                         ) : mapping === "quiz" ? (
                           <Link
