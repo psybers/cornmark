@@ -474,7 +474,7 @@ def test_reorder_criteria_via_api_ta_allowed(
     assert [c["name"] for c in resp.json()["manual_criteria"]] == ["two", "one"]
 
 
-# --- Prolog cases (ADR 0091) ---
+# --- Prolog cases (ADR 0094) ---
 
 
 @pytest.fixture
@@ -526,7 +526,7 @@ def test_prolog_function_case_normalizes_term_source(prolog_project: CodeProject
         {"arguments": ["1"], "expected": True},
         # check_source is tokenizer-level only: unterminated string /
         # quoted atom are rejected; deeper syntax errors surface
-        # sandbox-side (ADR 0091).
+        # sandbox-side (ADR 0094).
         {"arguments": ['"unterminated'], "expected": {"literal": "1"}},
         {"arguments": ["'unterm"], "expected": {"literal": "1"}},
         {"arguments": ["x" * 3000], "expected": {"literal": "1"}},

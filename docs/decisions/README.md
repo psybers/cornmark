@@ -111,6 +111,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0091](0091-d2l-provider-and-oauth2-credentials.md) | D2L Brightspace provider and OAuth2 credential kind | Accepted (implemented; live tenant verification pending) |
 | [0092](0092-haskell-as-a-seventh-code-project-language.md) | Haskell as a seventh code-project language | Accepted |
 | [0093](0093-racket-as-an-eighth-code-project-language.md) | Racket as an eighth code-project language | Accepted |
+| [0094](0094-swi-prolog-as-a-ninth-code-project-language.md) | SWI-Prolog as a ninth code-project language | Accepted |
 
 ## Pending decisions
 

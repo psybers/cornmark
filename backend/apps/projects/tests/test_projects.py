@@ -1279,7 +1279,7 @@ def test_create_haskell_project(course: Course, assignment: Assignment) -> None:
 
 def test_prolog_language_adapter_rules() -> None:
     """PrologProjectLanguage: .pl/.plt sources, name/arity targets,
-    no packages (ADR 0091)."""
+    no packages (ADR 0094)."""
     lang = languages.get_language("prolog")
     assert lang.name == "prolog" and lang.label == "Prolog"
     assert lang.is_source_filename("main.pl")

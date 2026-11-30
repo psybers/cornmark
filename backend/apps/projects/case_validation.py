@@ -274,7 +274,7 @@ def _normalize_prolog_term(value: Any, where: str) -> dict[str, str]:
     """Return ``{"literal": <term source>}`` payload for Prolog.
 
     Prolog case arguments and ``expected.literal`` are raw Prolog term
-    *source* (ADR 0091), not Python literals: a bare JSON string or
+    *source* (ADR 0094), not Python literals: a bare JSON string or
     ``{"literal": "<source>}"`` both carry the term text. Validation is
     deliberately shallow — ``prologterm.check_source`` tokenizes for
     malformed quoting/escapes but full parsing happens inside the
@@ -376,7 +376,7 @@ def validate_cases(kind: str, cases: Any, *, language: str = "python") -> list[d
 
     ``language`` selects the literal mode: ``"prolog"`` treats function
     arguments and ``expected.literal`` as raw Prolog term source
-    (ADR 0091); every other language keeps the Python-literal path.
+    (ADR 0094); every other language keeps the Python-literal path.
     Returns the canonical stored form; raises ``ValidationError`` with a
     ``cases`` field error on the first problem found.
     """

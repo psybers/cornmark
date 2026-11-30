@@ -720,7 +720,7 @@ class HaskellProjectLanguage:
 
 
 class PrologProjectLanguage:
-    """SWI-Prolog: ``.pl``/``.plt`` sources, no external packages (ADR 0091)."""
+    """SWI-Prolog: ``.pl``/``.plt`` sources, no external packages (ADR 0094)."""
 
     name = "prolog"
     label = "Prolog"

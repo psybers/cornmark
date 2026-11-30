@@ -427,7 +427,7 @@ CODE_PROJECT_HASKELL_VERSION = _env_str("CORNMARK_CODE_PROJECT_HASKELL_VERSION",
 # Racket release for Racket code projects (racket/racket:<ver>-full,
 # ADR 0093); the "-full" variant is required for raco pkg/make/setup.
 CODE_PROJECT_RACKET_VERSION = _env_str("CORNMARK_CODE_PROJECT_RACKET_VERSION", "9.3")
-# SWI-Prolog major version for Prolog code projects (ADR 0091); Debian
+# SWI-Prolog major version for Prolog code projects (ADR 0094); Debian
 # trixie ships the 9.x series via the swi-prolog package.
 CODE_PROJECT_PROLOG_VERSION = _env_str("CORNMARK_CODE_PROJECT_PROLOG_VERSION", "9")
 CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS = _env_int(

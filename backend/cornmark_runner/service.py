@@ -140,7 +140,7 @@ class RunnerConfig:
     # since the Python-shaped default cannot express it (ADR 0093).
     racket_image_template: str = "cornmark-runner-sandbox:racket{version}"
     # Prolog formats its own template (``prolog{version}``) since the
-    # Python-shaped default cannot express it (ADR 0091).
+    # Python-shaped default cannot express it (ADR 0094).
     prolog_image_template: str = "cornmark-runner-sandbox:prolog{version}"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
