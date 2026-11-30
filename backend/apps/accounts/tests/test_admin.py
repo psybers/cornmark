@@ -6,7 +6,7 @@ to create accounts or change ``is_superuser``.
 """
 
 import pytest
-from django.contrib.auth.hashers import check_password
+from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.test import Client
@@ -439,3 +439,35 @@ def test_user_admin_filter_student(
     emails = _changelist_emails(client, "?course_role=student")
     assert student_user.email in emails
     assert "instructor@example.com" not in emails
+
+
+@pytest.mark.django_db
+def test_admin_password_change_syncs_open_registration_hash(
+    admin_user: User, target_user: User
+) -> None:
+    """The admin reset path must keep the claim hash in sync — otherwise
+    the stale hash keeps validating the pre-reset password on join reuse."""
+    registration = StudentRegistration.objects.create(
+        email=target_user.email,
+        name="Target",
+        password_hash=make_password("submitted-pass"),
+        status=StudentRegistration.Status.APPROVED,
+        user=target_user,
+    )
+    client = _client_for(admin_user)
+    response = client.post(
+        reverse("admin:auth_user_password_change", args=[target_user.pk]),
+        {
+            "password1": "reset-by-admin-123",
+            "password2": "reset-by-admin-123",
+            "usable_password": "true",
+        },
+    )
+    assert response.status_code == 302
+    target_user.refresh_from_db()
+    assert check_password("reset-by-admin-123", target_user.password)
+    registration.refresh_from_db()
+    assert check_password("reset-by-admin-123", registration.password_hash)
+    assert registration.events.filter(
+        action=StudentRegistrationEvent.Action.EDITED, detail="password changed"
+    ).exists()

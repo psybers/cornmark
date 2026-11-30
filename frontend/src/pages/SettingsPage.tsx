@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { Navigate } from "react-router";
 
 import {
   ApiError,
@@ -17,6 +18,7 @@ import {
   type Job,
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
+import { PasswordChangeForm } from "../components/PasswordChangeForm";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -252,12 +254,9 @@ export function SettingsPage() {
     return <LoadingState label="Loading settings" />;
   }
   if (me?.is_learner) {
-    return (
-      <EmptyState
-        title="Settings unavailable"
-        description="LMS connections are managed by your instructor."
-      />
-    );
+    // Learners get a password-only settings page; LMS connections and the
+    // profile editor are staff surfaces.
+    return <Navigate to="/learner/settings" replace />;
   }
   if (loadError) {
     return <ErrorState title="Could not load settings" detail={loadError} onRetry={() => void load()} />;
@@ -330,6 +329,8 @@ export function SettingsPage() {
           ) : null}
         </section>
       ) : null}
+
+      <PasswordChangeForm />
 
       <section aria-labelledby="connections-heading" className="space-y-4">
         <h2 id="connections-heading" className="text-2xl font-bold">

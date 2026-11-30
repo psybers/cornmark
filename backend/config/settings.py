@@ -304,6 +304,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login": _env_str("DJANGO_LOGIN_THROTTLE_RATE", "10/min"),
         "registration": _env_str("DJANGO_REGISTRATION_THROTTLE_RATE", "10/min"),
+        "password_change": _env_str("DJANGO_PASSWORD_CHANGE_THROTTLE_RATE", "10/min"),
     },
     # Decimal points serialize as strings in JSON (PLAN.md API contract).
     "COERCE_DECIMAL_TO_STRING": True,

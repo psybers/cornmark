@@ -94,6 +94,7 @@ PUBLIC_PATHS = {
 # to any authenticated user per PLAN.md's authenticated-by-default API.
 NON_MEMBER_OK_PATHS = {
     "/api/v1/auth/me/",
+    "/api/v1/auth/me/password/",
     "/api/v1/auth/logout/",
     "/api/v1/courses/",
     "/api/v1/lms/connections/",

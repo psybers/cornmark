@@ -64,7 +64,7 @@ export function AccountMenu() {
   }
   return (
     <div className="flex items-center gap-3">
-      {!user.is_learner ? <SettingsNavLink /> : null}
+      <SettingsNavLink learner={user.is_learner} />
       <HelpNavLink />
       <button
         type="button"
@@ -77,10 +77,10 @@ export function AccountMenu() {
   );
 }
 
-function SettingsNavLink() {
+function SettingsNavLink({ learner }: { learner: boolean }) {
   return (
     <NavLink
-      to="/settings"
+      to={learner ? "/learner/settings" : "/settings"}
       className={({ isActive }) =>
         `rounded px-3 py-2 text-sm font-medium ${
           isActive ? "bg-slate-100 text-slate-900" : "text-slate-700 hover:bg-slate-100"

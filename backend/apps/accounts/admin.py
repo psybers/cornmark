@@ -2,11 +2,14 @@ from typing import cast
 
 from django import forms
 from django.contrib import admin
+from django.contrib.admin.utils import unquote
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.core.exceptions import ValidationError
 from django.db.models import QuerySet
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.debug import sensitive_post_parameters
 
 from apps.accounts import services
 from apps.accounts.models import (
@@ -16,6 +19,9 @@ from apps.accounts.models import (
     User,
 )
 from apps.courses.models import CourseMember
+
+# Same alias django.contrib.auth.admin uses for its password views.
+sensitive_post_parameters_m = method_decorator(sensitive_post_parameters())
 
 
 class CourseRoleFilter(admin.SimpleListFilter):
@@ -110,6 +116,27 @@ class UserAdmin(DjangoUserAdmin):  # type: ignore[type-arg]
             },
         ),
     )
+
+    @sensitive_post_parameters_m
+    def user_change_password(
+        self, request: HttpRequest, id: str, form_url: str = ""
+    ) -> HttpResponse:
+        """Admin password reset, synced onto open registration claims.
+
+        Django's stock view writes ``user.password`` directly; routing the
+        successful save through ``sync_open_registration_password_hashes``
+        keeps the join endpoint's ``existing_password`` proof consistent —
+        otherwise a reset would leave the old password valid on the claim.
+        """
+        response = super().user_change_password(request, id, form_url)
+        if isinstance(response, HttpResponseRedirect):
+            user = self.get_object(request, unquote(id))
+            if user is not None:
+                actor = request.user
+                services.sync_open_registration_password_hashes(
+                    user, actor=actor if isinstance(actor, User) else None
+                )
+        return response
 
 
 class _RegistrationEventsInline(admin.TabularInline):  # type: ignore[type-arg]

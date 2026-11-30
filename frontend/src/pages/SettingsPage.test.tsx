@@ -150,14 +150,14 @@ afterEach(() => {
 });
 
 describe("SettingsPage", () => {
-  it("shows an unavailable notice instead of connections for learners", async () => {
+  it("redirects learners to the learner settings page", async () => {
     stubApi([CONNECTION], [], { ...USER, is_learner: true });
     renderSettings();
-    expect(await screen.findByText("Settings unavailable")).toBeInTheDocument();
     expect(
-      screen.getByText("LMS connections are managed by your instructor."),
+      await screen.findByRole("heading", { name: "Change password" }),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("LMS connections")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/First name/)).not.toBeInTheDocument();
   });
 
   it("saves the display name through PATCH /auth/me/", async () => {
