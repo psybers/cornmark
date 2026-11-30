@@ -43835,7 +43835,8 @@
                         "nullable": true
                     },
                     "comment": {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 5000
                     },
                     "excluded": {
                         "type": "boolean"

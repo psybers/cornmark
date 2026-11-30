@@ -27,6 +27,22 @@ from apps.quizzes.attempts_api import _learner_scope
 from apps.quizzes.models import QuizAttempt, QuizQuestion, QuizRegradeRequest
 
 
+class _StrictSerializer(serializers.Serializer[dict[str, Any]]):
+    """Reject unknown keys instead of silently dropping them."""
+
+    def to_internal_value(self, data: Any) -> dict[str, Any]:
+        if isinstance(data, dict):
+            known = {
+                name
+                for name, field in self.fields.items()
+                if not field.read_only and not field.write_only
+            }
+            unknown = sorted(set(data) - known)
+            if unknown:
+                raise exceptions.ValidationError({key: "Unsupported field." for key in unknown})
+        return cast(dict[str, Any], super().to_internal_value(data))
+
+
 class QuizRegradeRequestSerializer(serializers.Serializer[Any]):
     """Staff-facing request document; decimals/dates serialize as strings."""
 
@@ -95,7 +111,7 @@ class QuizRegradeRequestDetailView(APIView):
         return Response(QuizRegradeRequestDetailSerializer(document).data)
 
 
-class QuizRegradeRequestResolveSerializer(serializers.Serializer[dict[str, Any]]):
+class QuizRegradeRequestResolveSerializer(_StrictSerializer):
     """Resolution payload; grading fields apply only to ``adjusted``.
 
     ``expected_revision`` is the CAS token for the grade on the pinned
@@ -119,7 +135,7 @@ class QuizRegradeRequestResolveSerializer(serializers.Serializer[dict[str, Any]]
     points = serializers.DecimalField(
         max_digits=8, decimal_places=2, allow_null=True, required=False
     )
-    comment = serializers.CharField(allow_blank=True, required=False)
+    comment = serializers.CharField(allow_blank=True, required=False, max_length=5000)
     excluded = serializers.BooleanField(required=False)
 
 
@@ -163,7 +179,7 @@ class QuizRegradeRequestResolveView(APIView):
 # --- learner ---------------------------------------------------------------
 
 
-class LearnerQuizRegradeRequestCreateSerializer(serializers.Serializer[dict[str, Any]]):
+class LearnerQuizRegradeRequestCreateSerializer(_StrictSerializer):
     """File a regrade request on one leaf question of the learner's quiz.
 
     ``reason`` is required and student-visible to staff; the request

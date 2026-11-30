@@ -85,6 +85,10 @@ def file_quiz_regrade_request(
         raise exceptions.ValidationError(
             {"detail": "There is no submitted attempt to dispute on this quiz."}
         )
+    if attempt.enrollment_id != enrollment_id:
+        raise exceptions.ValidationError(
+            {"detail": "The attempt does not belong to this enrollment."}
+        )
     if question.quiz_id != quiz.pk or question.question_type is None:
         raise exceptions.ValidationError(
             {"question": "Only a leaf question on this quiz can be disputed."}
@@ -223,7 +227,7 @@ def resolve_quiz_regrade_request(
                 question=locked.question,
                 points=None if points is _UNSET else points,
                 points_provided=points is not _UNSET,
-                comment="" if comment is _UNSET else comment,
+                comment=None if comment is _UNSET else comment,
                 excluded=None if excluded is _UNSET else excluded,
                 expected_revision=expected_revision,
                 actor=actor,
@@ -346,7 +350,9 @@ def regrade_request_list(*, quiz: Quiz, status_filter: str | None = None) -> lis
     """Staff queue for one quiz; pending first, then newest."""
     qs = QuizRegradeRequest.objects.filter(quiz=quiz).select_related(
         "attempt__enrollment__student",
+        "attempt__enrollment__course",
         "enrollment__student",
+        "enrollment__course",
         "question",
         "attempt",
         "resolved_by",
@@ -371,7 +377,9 @@ def regrade_request_or_404(*, quiz: Quiz, request_id: int) -> QuizRegradeRequest
     return get_object_or_404(
         QuizRegradeRequest.objects.select_related(
             "attempt__enrollment__student",
+            "attempt__enrollment__course",
             "enrollment__student",
+            "enrollment__course",
             "question",
             "attempt",
             "resolved_by",

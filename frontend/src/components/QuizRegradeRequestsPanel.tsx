@@ -83,10 +83,13 @@ function ResolveForm({
   const [excluded, setExcluded] = useState<boolean | null>(null);
   const grade = detail.target.grade;
   const expectedRevision = grade?.revision ?? 0;
+  // The checkbox shows the effective state (untouched = current grade);
+  // only an actual change is sent so absent still preserves server-side.
+  const initialExcluded = grade?.state === "excluded";
+  const excludedChanged = excluded !== null && excluded !== initialExcluded;
 
   const pointsChanged = points.trim() !== "";
   const commentChanged = comment.trim() !== (grade?.comment ?? "").trim();
-  const excludedChanged = excluded !== null;
   const hasGradingInput = pointsChanged || commentChanged || excludedChanged;
 
   function handleSubmit(e: React.FormEvent) {
@@ -156,7 +159,7 @@ function ResolveForm({
           <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
             <input
               type="checkbox"
-              checked={excluded === true}
+              checked={excluded ?? initialExcluded}
               onChange={(e) => setExcluded(e.target.checked)}
             />
             Exclude question

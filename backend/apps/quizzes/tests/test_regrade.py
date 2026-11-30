@@ -656,3 +656,110 @@ def test_events_and_status_filter(
         QuizRegradeRequestEvent.Kind.FILED,
         QuizRegradeRequestEvent.Kind.RESOLVED,
     ]
+
+
+def test_adjusted_points_only_preserves_comment(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+    learner: tuple[User, Enrollment],
+) -> None:
+    """ADR 0085: absent comment preserves the existing student comment."""
+    attempt, question = _released(course, quiz, instructor, learner)
+    user, _enrollment = learner
+    staff = _client(instructor)
+
+    grade = QuizAnswerGrade.objects.get(attempt=attempt, question=question)
+    grading.set_manual_grade(
+        quiz=quiz,
+        attempt=attempt,
+        question=question,
+        points=Decimal("2"),
+        points_provided=True,
+        comment="Partial — see key.",
+        excluded=None,
+        expected_revision=grade.revision,
+        actor=instructor,
+    )
+    grade.refresh_from_db()
+
+    rid = _file(_client(user), course, quiz, question.pk).json()["id"]
+    ok = _resolve(
+        staff,
+        course,
+        quiz,
+        rid,
+        {
+            "outcome": "adjusted",
+            "note": "Bump to full credit.",
+            "expected_revision": grade.revision,
+            "points": "10",
+        },
+    )
+    assert ok.status_code == 200, ok.content
+    grade.refresh_from_db()
+    assert grade.points == Decimal("10.00")
+    assert grade.comment == "Partial — see key."
+
+
+def test_adjusted_excluded(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+    learner: tuple[User, Enrollment],
+) -> None:
+    """``excluded`` alone is a valid adjustment and excludes the item."""
+    attempt, question = _released(course, quiz, instructor, learner)
+    user, _enrollment = learner
+    staff = _client(instructor)
+    rid = _file(_client(user), course, quiz, question.pk).json()["id"]
+    grade = QuizAnswerGrade.objects.get(attempt=attempt, question=question)
+
+    ok = _resolve(
+        staff,
+        course,
+        quiz,
+        rid,
+        {
+            "outcome": "adjusted",
+            "note": "Exclude this item.",
+            "expected_revision": grade.revision,
+            "excluded": True,
+        },
+    )
+    assert ok.status_code == 200, ok.content
+    grade.refresh_from_db()
+    assert grade.state == QuizAnswerGrade.State.EXCLUDED
+    assert grade.points is None
+
+
+def test_strict_serializers_reject_unknown_fields(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+    learner: tuple[User, Enrollment],
+) -> None:
+    _attempt, question = _released(course, quiz, instructor, learner)
+    user, _enrollment = learner
+    client = _client(user)
+    staff = _client(instructor)
+
+    bad_file = client.post(
+        _learner_url(course, quiz),
+        data=json.dumps({"question_id": question.pk, "reason": "x", "score": 5}),
+        content_type="application/json",
+    )
+    assert bad_file.status_code == 400
+
+    rid = _file(client, course, quiz, question.pk).json()["id"]
+    bad_resolve = _resolve(
+        staff,
+        course,
+        quiz,
+        rid,
+        {"outcome": "upheld", "note": "ok", "score": "5"},
+    )
+    assert bad_resolve.status_code == 400

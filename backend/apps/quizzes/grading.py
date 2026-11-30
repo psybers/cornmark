@@ -283,7 +283,7 @@ def set_manual_grade(
     question: QuizQuestion,
     points: Decimal | None,
     points_provided: bool,
-    comment: str,
+    comment: str | None,
     excluded: bool | None,
     expected_revision: int | None,
     actor: User,
@@ -294,14 +294,17 @@ def set_manual_grade(
     existing graded score so comment-only edits cannot wipe it; explicit
     ``null`` clears back to ``ungraded`` (still manual-sourced so
     autosave cannot refill it until staff act); a value sets the score.
-    ``excluded`` semantics: ``True`` excludes, ``False`` clears exclusion,
-    ``None`` preserves the current exclusion state (bulk apply omits the
-    field so a shared comment/score cannot silently un-exclude members).
+    ``comment`` semantics: ``None`` preserves the current comment so a
+    points-only edit cannot wipe it; a string (including ``""``) replaces
+    it. ``excluded`` semantics: ``True`` excludes, ``False`` clears
+    exclusion, ``None`` preserves the current exclusion state (bulk apply
+    omits the field so a shared comment/score cannot silently un-exclude
+    members).
     """
     _ensure_leaf(quiz, question)
     if attempt.quiz_id != quiz.id:
         raise exceptions.NotFound("Attempt not found.")
-    clean_comment = (comment or "")[:5000]
+    clean_comment = None if comment is None else comment[:5000]
     with transaction.atomic():
         # Lock attempt before quiz — same order as every learner write
         # path (save_response/submit_attempt) to avoid deadlock cycles.
@@ -344,7 +347,8 @@ def set_manual_grade(
         grade.state = new_state
         grade.points = new_points
         grade.source = QuizAnswerGrade.Source.MANUAL
-        grade.comment = clean_comment
+        if clean_comment is not None:
+            grade.comment = clean_comment
         grade.graded_by = actor
         grade.revision += 1
         grade.save(
@@ -526,7 +530,7 @@ def apply_group_grade(
     targets: list[dict[str, Any]],
     points: Decimal | None,
     points_provided: bool,
-    comment: str,
+    comment: str | None,
     excluded: bool | None,
     actor: User,
 ) -> list[dict[str, Any]]:
