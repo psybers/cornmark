@@ -18,6 +18,8 @@ import {
   type LearnerQuizGrade,
 } from "../api/client";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
+import { FilePicker } from "../components/FilePicker";
+import { MarkdownField } from "../components/MarkdownField";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -188,6 +190,9 @@ function MatchingEditor({ node, draft, onDraft, disabled }: {
   const matches = (draft as { matches: Record<string, string> }).matches;
   const set = (leftId: number, right: string) =>
     onDraft({ matches: { ...matches, [String(leftId)]: right } });
+  const usedRights = new Set(
+    Object.values(matches).filter((r): r is string => typeof r === "string" && r !== ""),
+  );
   return (
     <div className="space-y-2">
       {node.match_lefts.map((left) => (
@@ -203,9 +208,14 @@ function MatchingEditor({ node, draft, onDraft, disabled }: {
               className="rounded border border-slate-300 px-2 py-1"
             >
               <option value="">Select…</option>
-              {node.match_rights.map((r) => (
-                <option key={r} value={r}>{r}</option>
-              ))}
+              {node.match_rights.map((r) => {
+                const taken = usedRights.has(r) && matches[String(left.id)] !== r;
+                return (
+                  <option key={r} value={r} disabled={taken}>
+                    {r}
+                  </option>
+                );
+              })}
             </select>
           )}
         </div>
@@ -223,8 +233,7 @@ function QuestionBody({
 
   let control: ReactNode;
   switch (node.question_type) {
-    case "short_answer":
-    case "essay": {
+    case "short_answer": {
       const d = draft as { text: string };
       control = disabled ? (
         <p className="whitespace-pre-wrap">{d.text || "—"}</p>
@@ -233,8 +242,28 @@ function QuestionBody({
           aria-label={node.title}
           value={d.text}
           onChange={(e) => onDraft({ text: e.target.value })}
-          rows={node.question_type === "essay" ? 6 : 2}
+          rows={2}
           className="w-full rounded border border-slate-300 px-3 py-2"
+        />
+      );
+      break;
+    }
+    case "essay": {
+      const d = draft as { text: string };
+      control = disabled ? (
+        d.text ? (
+          <AnnotationMarkdown text={d.text} />
+        ) : (
+          <p className="text-sm text-slate-500">—</p>
+        )
+      ) : (
+        <MarkdownField
+          id={`essay-${node.id}`}
+          ariaLabel={node.title}
+          value={d.text}
+          onChange={(text) => onDraft({ text })}
+          rows={8}
+          placeholder="Your answer (Markdown supported)"
         />
       );
       break;
@@ -316,42 +345,46 @@ function QuestionBody({
       const hasFile = saved?.has_file ?? false;
       control = (
         <div className="space-y-2">
-          {hasFile && saved?.file_filename ? (
+          {hasFile ? (
             <p className="text-sm">
-              Uploaded: {saved.file_filename}{" "}
-              <a
-                className="text-sky-700 underline"
-                href={learnerQuizResponseFileUrl(courseId, quizId, node.id)}
-              >
-                Download
-              </a>
+              Uploaded: {saved?.file_filename ?? "file"}{" "}
+              {saved?.file_filename ? (
+                <a
+                  className="text-sky-700 underline"
+                  href={learnerQuizResponseFileUrl(courseId, quizId, node.id)}
+                >
+                  Download
+                </a>
+              ) : null}
+              {!disabled ? (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    disabled={fileBusy}
+                    onClick={() => onFile(null)}
+                    className="text-red-700 underline disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                </>
+              ) : null}
             </p>
           ) : null}
           {!disabled && (
             <div className="flex items-center gap-3">
-              <input
-                type="file"
-                aria-label={`Upload file for ${node.title}`}
+              <FilePicker
+                accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.csv,.txt,.md,.docx,.xlsx,.pptx"
+                ariaLabel={`Upload file for ${node.title}`}
+                label={hasFile ? "Replace file" : "Choose file"}
                 disabled={fileBusy}
-                onChange={(e) => {
-                  const f = e.target.files?.[0] ?? null;
-                  onFile(f);
-                  e.target.value = "";
+                onChange={(files) => {
+                  if (files.length > 0) onFile(files[0]);
                 }}
               />
-              {hasFile && (
-                <button
-                  type="button"
-                  disabled={fileBusy}
-                  onClick={() => onFile(null)}
-                  className="text-sm text-red-700 underline disabled:opacity-50"
-                >
-                  Remove
-                </button>
-              )}
+              {fileBusy ? <span className="text-sm text-slate-500">Uploading…</span> : null}
             </div>
           )}
-          {fileBusy && <p className="text-sm text-slate-500">Uploading…</p>}
           {fileStatus === "error" && (
             <p className="text-sm text-red-700">Upload failed — try again.</p>
           )}

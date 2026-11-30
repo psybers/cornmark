@@ -226,6 +226,13 @@ class QuizQuestion(models.Model):
         blank=True,
         help_text="Multiple-choice only: select one or select many.",
     )
+    randomize_options = models.BooleanField(
+        default=False,
+        help_text=(
+            "Multiple-choice only: shuffle the learner-facing option order. "
+            "Ordering questions are always shuffled (authored order is the key)."
+        ),
+    )
     points = models.DecimalField(
         max_digits=8,
         decimal_places=2,

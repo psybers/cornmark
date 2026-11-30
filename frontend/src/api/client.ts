@@ -3570,6 +3570,8 @@ export interface LearnerQuizQuestionNode {
   depth: number;
   question_type: string | null;
   selection_mode: string | null;
+  /** Server already shuffled options when true; display order only. */
+  randomize_options: boolean;
   options: LearnerQuizQuestionOption[];
   match_lefts: LearnerQuizMatchLeft[];
   match_rights: string[];

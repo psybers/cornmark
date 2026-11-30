@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -35,6 +35,27 @@ const ESSAY = {
   question_type: "essay",
 };
 
+const FILE_UPLOAD = {
+  ...SHORT_ANSWER,
+  id: 13,
+  position: 2,
+  title: "Upload your diagram",
+  question_type: "file_upload",
+};
+
+const MATCHING = {
+  ...SHORT_ANSWER,
+  id: 14,
+  position: 3,
+  title: "Match the terms",
+  question_type: "matching",
+  match_lefts: [
+    { id: 21, text: "Mitochondria" },
+    { id: 22, text: "Nucleus" },
+  ],
+  match_rights: ["Powerhouse", "Control center"],
+};
+
 const QUIZ = {
   id: 5,
   title: "Quiz 1",
@@ -64,9 +85,15 @@ interface StubOptions {
   attempt?: unknown;
   putStatus?: number;
   submitStatus?: number;
+  quiz?: unknown;
 }
 
-function stubFetch({ attempt = null, putStatus = 200, submitStatus = 200 }: StubOptions = {}) {
+function stubFetch({
+  attempt = null,
+  putStatus = 200,
+  submitStatus = 200,
+  quiz = QUIZ,
+}: StubOptions = {}) {
   const calls: { method: string; url: string; body?: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
@@ -79,7 +106,7 @@ function stubFetch({ attempt = null, putStatus = 200, submitStatus = 200 }: Stub
       body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
     });
     if (url === "/api/v1/learner/courses/1/quizzes/5/" && method === "GET") {
-      return Promise.resolve(jsonResponse(QUIZ));
+      return Promise.resolve(jsonResponse(quiz));
     }
     if (url === "/api/v1/learner/courses/1/quizzes/5/attempt/" && method === "GET") {
       return Promise.resolve(jsonResponse({ attempt }));
@@ -94,6 +121,18 @@ function stubFetch({ attempt = null, putStatus = 200, submitStatus = 200 }: Stub
       return Promise.resolve(
         jsonResponse({ attempt: attemptDoc({ state: "submitted", submitted_at: "2026-01-02T00:00:00Z", writable: false }) }),
       );
+    }
+    if (url.includes("/attempt/responses/") && url.endsWith("/file/")) {
+      if (method === "DELETE") {
+        return Promise.resolve(
+          jsonResponse({ question_id: 13, revision: 1, has_file: false, file_filename: null }),
+        );
+      }
+      if (method === "POST") {
+        return Promise.resolve(
+          jsonResponse({ question_id: 13, revision: 1, has_file: true, file_filename: "diagram.png" }),
+        );
+      }
     }
     if (url.includes("/attempt/responses/") && method === "PUT") {
       if (putStatus !== 200) {
@@ -308,5 +347,97 @@ describe("LearnerQuizPage", () => {
     expect(await screen.findByText(/deadline has passed/)).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Define osmosis" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Submit quiz" })).not.toBeInTheDocument();
+  });
+
+  it("gives essay answers a markdown editor with preview", async () => {
+    stubFetch({ attempt: attemptDoc() });
+    renderPage();
+
+    const box = await screen.findByRole("textbox", { name: "Explain diffusion" });
+    // MarkdownField toolbar + Write/Preview toggle, like other editors.
+    expect(screen.getByRole("button", { name: "Preview" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Write" })).toBeInTheDocument();
+
+    await userEvent.type(box, "**bold** claim");
+    await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(await screen.findByText("bold")).toBeInTheDocument();
+  });
+
+  it("renders essay answers as markdown when read-only", async () => {
+    stubFetch({
+      attempt: attemptDoc({
+        state: "submitted",
+        submitted_at: "2026-01-02T00:00:00Z",
+        writable: false,
+        responses: {
+          "12": {
+            question_id: 12,
+            revision: 0,
+            payload: { text: "**bold** claim" },
+            has_file: false,
+            file_filename: null,
+          },
+        },
+      }),
+    });
+    renderPage();
+
+    expect(await screen.findByText("bold")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Explain diffusion" })).not.toBeInTheDocument();
+  });
+
+  it("shows file upload with Download and Remove together", async () => {
+    const calls = stubFetch({
+      quiz: { ...QUIZ, questions: [FILE_UPLOAD] },
+      attempt: attemptDoc({
+        responses: {
+          "13": {
+            question_id: 13,
+            revision: 0,
+            payload: {},
+            has_file: true,
+            file_filename: "diagram.png",
+          },
+        },
+      }),
+    });
+    renderPage();
+
+    expect(await screen.findByText(/Uploaded: diagram\.png/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download" })).toBeInTheDocument();
+    const remove = screen.getByRole("button", { name: "Remove" });
+    expect(remove).toBeInTheDocument();
+    expect(screen.getByText("Replace file")).toBeInTheDocument();
+
+    await userEvent.click(remove);
+    await waitFor(() => {
+      expect(
+        calls.some((c) => c.method === "DELETE" && c.url.includes("/responses/13/file/")),
+      ).toBe(true);
+    });
+  });
+
+  it("disables already-picked matching choices in other dropdowns", async () => {
+    stubFetch({
+      quiz: { ...QUIZ, questions: [MATCHING] },
+      attempt: attemptDoc({
+        responses: {
+          "14": {
+            question_id: 14,
+            revision: 0,
+            payload: { matches: { "21": "Powerhouse" } },
+            has_file: false,
+            file_filename: null,
+          },
+        },
+      }),
+    });
+    renderPage();
+
+    const first = await screen.findByRole("combobox", { name: "Match for Mitochondria" });
+    const second = screen.getByRole("combobox", { name: "Match for Nucleus" });
+    expect(within(first).getByRole("option", { name: "Powerhouse" })).toBeEnabled();
+    expect(within(second).getByRole("option", { name: "Powerhouse" })).toBeDisabled();
+    expect(within(second).getByRole("option", { name: "Control center" })).toBeEnabled();
   });
 });

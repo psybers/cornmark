@@ -57,6 +57,7 @@ class QuizQuestionNodeSerializer(serializers.Serializer[dict[str, Any]]):
     selection_mode = serializers.ChoiceField(
         choices=QuizQuestion.SelectionMode.choices, allow_null=True, read_only=True
     )
+    randomize_options = serializers.BooleanField(read_only=True)
     points = serializers.CharField(allow_null=True, read_only=True)
     expected = serializers.JSONField(allow_null=True, read_only=True)
     options = QuizQuestionOptionOutSerializer(many=True, read_only=True)
@@ -94,6 +95,7 @@ class _QuizQuestionFieldsMixin(serializers.Serializer[dict[str, Any]]):
     selection_mode = serializers.ChoiceField(
         choices=QuizQuestion.SelectionMode.choices, required=False, allow_null=True
     )
+    randomize_options = serializers.BooleanField(required=False, allow_null=True)
     expected = serializers.JSONField(required=False, allow_null=True)
     options = serializers.ListField(
         child=QuizQuestionOptionInSerializer(),
@@ -152,6 +154,7 @@ class QuizQuestionsView(APIView):
             points=data.get("points"),
             question_type=data.get("question_type"),
             selection_mode=data.get("selection_mode"),
+            randomize_options=data.get("randomize_options"),
             expected=data.get("expected"),
             options=data.get("options") or None,
             match_items=data.get("match_items") or None,
@@ -191,6 +194,8 @@ class QuizQuestionDetailView(APIView):
             question_type_set="question_type" in data,
             selection_mode=data.get("selection_mode"),
             selection_mode_set="selection_mode" in data,
+            randomize_options=data.get("randomize_options"),
+            randomize_options_set="randomize_options" in data,
             expected=data.get("expected"),
             expected_set="expected" in data,
             options=data.get("options"),
