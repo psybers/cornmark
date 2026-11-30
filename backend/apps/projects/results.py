@@ -107,7 +107,7 @@ def release_project(*, project: CodeProject, actor: User) -> ProjectRelease:
             return existing
         try:
             with transaction.atomic():
-                return ProjectRelease.objects.create(
+                release = ProjectRelease.objects.create(
                     project=locked, released_at=timezone.now(), released_by=actor
                 )
         except IntegrityError:
@@ -116,6 +116,10 @@ def release_project(*, project: CodeProject, actor: User) -> ProjectRelease:
             if existing is not None:
                 return existing
             raise
+        from apps.notifications import services as notification_services
+
+        notification_services.project_grades_released(project=locked, actor=actor)
+        return release
 
 
 # --- Version/result resolution ---

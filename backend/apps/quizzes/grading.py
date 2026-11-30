@@ -668,4 +668,7 @@ def release_quiz(*, quiz: Quiz, actor: User) -> QuizRelease:
             release = QuizRelease.objects.create(quiz=locked, released_at=_now(), released_by=actor)
             locked.results_revision += 1
             locked.save(update_fields=["results_revision", "updated_at"])
+            from apps.notifications import services as notification_services
+
+            notification_services.quiz_grades_released(quiz=locked, actor=actor)
     return release

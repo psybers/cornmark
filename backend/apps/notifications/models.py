@@ -1,0 +1,67 @@
+"""Notification preferences and delivery deduplication.
+
+``NotificationPreference`` holds the per-user email toggles (all default
+on); a missing row means every kind is enabled. ``NotificationDelivery``
+is the at-most-once ledger for dedupe-keyed notifications — primarily
+the open-window sweep, which re-scans an overlapping lookback window on
+every beat and relies on the unique ``dedupe_key`` to avoid re-mailing.
+"""
+
+from django.conf import settings
+from django.db import models
+from django.utils.translation import gettext_lazy as _
+
+
+class NotificationPreference(models.Model):
+    """Per-user email notification toggles; absent row = all enabled."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notification_preferences",
+    )
+    staff_join_request = models.BooleanField(
+        default=True, help_text=_("Email instructors when a student requests course access.")
+    )
+    staff_regrade_request = models.BooleanField(
+        default=True, help_text=_("Email staff when a learner files a regrade request.")
+    )
+    staff_grade_release = models.BooleanField(
+        default=True, help_text=_("Email staff when grades are released for an item.")
+    )
+    learner_assignment_open = models.BooleanField(
+        default=True, help_text=_("Email learners when an assignment/quiz/project opens.")
+    )
+    learner_grade_release = models.BooleanField(
+        default=True, help_text=_("Email learners when submitted work's grades are released.")
+    )
+    learner_regrade_request = models.BooleanField(
+        default=True, help_text=_("Email learners when their regrade request is resolved.")
+    )
+
+    class Meta:
+        ordering = ("user__email",)
+
+    def __str__(self) -> str:
+        return f"notification preferences for {self.user.email}"
+
+
+class NotificationDelivery(models.Model):
+    """At-most-once claim row for a dedupe-keyed email notification.
+
+    Created inside the notifying transaction; the row's existence is the
+    claim. ``dedupe_key`` encodes kind + object + recipient + event
+    discriminator (e.g. the effective open timestamp) so a repeated scan
+    or retried call cannot double-send.
+    """
+
+    kind = models.CharField(max_length=50)
+    dedupe_key = models.CharField(max_length=255, unique=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+
+    def __str__(self) -> str:
+        return f"{self.kind} -> {self.user_id} ({self.dedupe_key})"
