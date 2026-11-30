@@ -5859,6 +5859,7 @@ export interface components {
             /** Format: date-time */
             readonly due_at: string | null;
             readonly attempt_state: string | null;
+            readonly released: boolean;
         };
         /**
          * @description The caller's own registration record for status display (ADR 0038).

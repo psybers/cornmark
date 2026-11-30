@@ -19,7 +19,7 @@ Published quizzes appear in your coursework list under **Currently open**; sched
 
 ## Grades
 
-Auto-graded question types (short answer, numeric, choice, ordering, matching, true/false) are scored when you submit; essays and file uploads are graded by staff. You see **no scores** until your instructor or TA releases grades — after release, reopening the quiz shows a per-question score breakdown on your attempt (with a note if some questions aren't graded yet).
+Auto-graded question types (short answer, numeric, choice, ordering, matching, true/false) are scored when you submit; essays and file uploads are graded by staff. You see **no scores** until your instructor or TA releases grades — after release, reopening the quiz shows a per-question score breakdown on your attempt (with a note if some questions aren't graded yet), and a submitted quiz moves to **Grades released** on your coursework list.
 
 ## Regrade requests
 
