@@ -221,10 +221,10 @@ function ExportBatchRow({
 }
 
 /**
- * Staff Canvas export panel for a quiz (P29-01/P29-02).
+ * Staff LMS export panel for a quiz (P29-01/P29-02).
  *
  * Export writes each released, fully-graded learner total to the linked
- * Canvas assignment. Instructors trigger batches, reconcile uncertain
+ * LMS assignment. Instructors trigger batches, reconcile uncertain
  * outcomes via provider read-back, and retry definite failures; TAs can
  * inspect batches and download the responses CSV.
  */
@@ -292,7 +292,7 @@ export function QuizExportsPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 id="quiz-exports-heading" className="text-lg font-semibold">
-            Canvas export
+            LMS export
           </h2>
           <p className="mt-1 text-sm text-slate-600">
             {exportState.destination
@@ -315,7 +315,7 @@ export function QuizExportsPanel({
             onClick={() => void onExport()}
             className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
           >
-            {busy ? "Starting…" : "Export grades to Canvas"}
+            {busy ? "Starting…" : "Export grades to LMS"}
           </button>
         ) : null}
       </div>

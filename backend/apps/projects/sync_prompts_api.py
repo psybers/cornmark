@@ -1,11 +1,11 @@
-"""Code-project Canvas-sync prompt API (ADR 0075).
+"""Code-project LMS-sync prompt API (ADR 0075).
 
 Staff (instructors and TAs — the same roles that configure project
 settings) list a course's pending prompts and resolve each one
 individually: ``accept`` copies the provider value onto the project
 setting (open/due dates only), ``dismiss`` records that the change was
 seen and declined. Decisions are remembered per provider value, so a
-resolved prompt only reappears when Canvas changes the field again.
+resolved prompt only reappears when LMS changes the field again.
 """
 
 from typing import Any, cast
@@ -66,7 +66,7 @@ class SyncPromptResolveSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class SyncPromptListView(APIView):
-    """GET the course's pending Canvas-change prompts (staff)."""
+    """GET the course's pending LMS-change prompts (staff)."""
 
     serializer_class = SyncPromptSerializer
 

@@ -9,7 +9,7 @@ are only unique within their provider/institution/course context.
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
-from typing import Protocol
+from typing import Literal, Protocol
 
 
 class LMSError(Exception):
@@ -85,6 +85,15 @@ def ensure_point_precision(value: Decimal) -> Decimal:
 # beyond the cursor's coverage is rejected with HTTP 400.
 PageToken = int | str
 
+# Normalized roster roles (PLAN.md adapter contract). Adapters map each
+# provider's own role/enrollment-type vocabulary onto these values;
+# callers never see provider-specific strings. ``instructor``/``ta``
+# intentionally match ``courses.CourseMember.Role`` values so staff
+# mapping is direct; ``student`` marks learners; ``other`` covers roles
+# CornMark does not model (designers, observers, ...) and must be
+# ignored by roster import and membership inference.
+ProviderRole = Literal["instructor", "ta", "student", "other"]
+
 
 @dataclass(frozen=True)
 class ProviderPage[T]:
@@ -101,13 +110,20 @@ class ProviderPage[T]:
 
 @dataclass(frozen=True)
 class ProviderUser:
-    """A provider-side user (instructor, TA, or enrolled learner)."""
+    """A provider-side user (instructor, TA, or enrolled learner).
+
+    One record per provider user per course roster listing. When a
+    provider reports the same user under multiple enrollments/roles,
+    adapters must collapse them deterministically — staff roles win
+    over learner roles — because callers take the first match for a
+    ``provider_user_id`` and ordering must not change the outcome.
+    """
 
     provider_user_id: str
     name: str
     sis_user_id: str | None = None
     login_id: str | None = None
-    role: str = "student"
+    role: ProviderRole = "other"
 
 
 @dataclass(frozen=True)

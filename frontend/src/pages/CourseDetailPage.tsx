@@ -73,7 +73,7 @@ export function CourseDetailPage() {
 
       <div className="flex items-center justify-between gap-4">
         <p className="text-sm text-slate-600">
-          Exams linked to existing Canvas assignments. Instructors can configure
+          Exams linked to existing LMS assignments. Instructors can configure
           templates, match scans, grade, review, and export.
         </p>
         {isInstructor ? (
@@ -139,8 +139,8 @@ export function CourseDetailPage() {
             assignments.length === 0
               ? "Assignments appear here after a sync imports them from the LMS."
               : isInstructor
-                ? "Use New exam to map a Canvas assignment to CornMark exam grading."
-                : "An instructor can map a Canvas assignment to CornMark exam grading."
+                ? "Use New exam to map a LMS assignment to CornMark exam grading."
+                : "An instructor can map a LMS assignment to CornMark exam grading."
           }
         />
       ) : (
@@ -264,13 +264,13 @@ function NewExamForm({
       <div>
         <h2 className="text-lg font-semibold">New exam</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Choose the existing Canvas assignment to map, then upload its blank
+          Choose the existing LMS assignment to map, then upload its blank
           exam template.
         </p>
       </div>
       <div>
         <label htmlFor="new-exam-assignment" className="block text-sm font-medium">
-          Canvas assignment
+          LMS assignment
         </label>
         <select
           id="new-exam-assignment"
@@ -289,13 +289,13 @@ function NewExamForm({
           ))}
         </select>
         <p id="new-exam-assignment-hint" className="mt-1 text-xs text-slate-500">
-          Only Canvas assignments that are not already exams, code projects, or
+          Only LMS assignments that are not already exams, code projects, or
           PDF assignments are listed. Exams link to an existing LMS assignment;
           CornMark never creates assignments.
         </p>
         {eligibleAssignments.length === 0 ? (
           <p className="mt-1 text-xs text-amber-700">
-            No unmapped Canvas assignments are available.
+            No unmapped LMS assignments are available.
           </p>
         ) : null}
       </div>

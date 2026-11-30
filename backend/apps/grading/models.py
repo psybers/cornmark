@@ -342,7 +342,7 @@ class ExamGradeRelease(models.Model):
     selections, and feedback for that exam, and the release is
     permanent-open — later grading changes become visible as produced.
     There is no unrelease path; a second release request returns the
-    existing row. Independent of Canvas export: releasing does not
+    existing row. Independent of LMS export: releasing does not
     write grades to the LMS.
     """
 

@@ -8,7 +8,7 @@ carry append-only event history, allow at most one open request per
 rows, and the ``results_revision`` bump behave exactly like any other
 score change. Requests never gate grading or export; an ``adjusted``
 resolution that changes the learner's total marks their latest
-accepted ``QuizExportItem`` ``needs_reexport`` so staff know Canvas
+accepted ``QuizExportItem`` ``needs_reexport`` so staff know the LMS
 holds a stale score (quiz re-export is a fresh full batch — the mark
 is advisory, not a targeted write).
 """
@@ -263,7 +263,7 @@ def resolve_quiz_regrade_request(
         )
         if outcome == QuizRegradeRequest.Status.ADJUSTED and score_after != score_before:
             # ADR 0085: if this learner's total was already exported to
-            # Canvas, flag the accepted export item for re-export. A
+            # the LMS, flag the accepted export item for re-export. A
             # resolution that nets to the same total marks nothing.
             from apps.quizzes import export as quiz_export  # local: avoids cycle
 

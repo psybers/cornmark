@@ -314,7 +314,7 @@ def resolve_exam_regrade_request(
         )
         if outcome == ExamRegradeRequest.Status.ADJUSTED and score_after != score_before:
             # ADR 0072: if this student's total was already exported to
-            # Canvas, flag the accepted export item for targeted
+            # the LMS, flag the accepted export item for targeted
             # re-export. Net-same totals mark nothing.
             grading_services.mark_reexport_if_changed(
                 assignment=locked.submission.assignment, submission=locked.submission

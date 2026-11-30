@@ -77,8 +77,8 @@ class QuizSerializer(serializers.Serializer[dict[str, Any]]):
     assignment_name = serializers.CharField(read_only=True)
     external_assignment_id = serializers.CharField(read_only=True)
     points_possible = serializers.CharField(read_only=True)
-    canvas_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
-    canvas_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    lms_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    lms_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     open_at = serializers.DateTimeField(allow_null=True, read_only=True)
     due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     effective_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
@@ -142,8 +142,8 @@ def quiz_document(quiz: Quiz) -> dict[str, Any]:
         "assignment_name": quiz.assignment.name,
         "external_assignment_id": quiz.assignment.external_assignment_id,
         "points_possible": str(quiz.assignment.points_possible),
-        "canvas_open_at": quiz.assignment.unlock_at,
-        "canvas_due_at": quiz.assignment.due_at,
+        "lms_open_at": quiz.assignment.unlock_at,
+        "lms_due_at": quiz.assignment.due_at,
         "open_at": quiz.open_at,
         "due_at": quiz.due_at,
         "effective_open_at": effective_open,

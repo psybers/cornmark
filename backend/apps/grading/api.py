@@ -1102,7 +1102,7 @@ class ReviewExportView(APIView):
         return response
 
 
-class CanvasGradebookExportView(APIView):
+class GradebookExportView(APIView):
     """GET the Canvas gradebook-import CSV (instructors only).
 
     Carries real student names and identifiers for Canvas's gradebook
@@ -1115,7 +1115,7 @@ class CanvasGradebookExportView(APIView):
         _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
         _instructor_only(membership)
         dataset = services.review_dataset(assignment=assignment)
-        body = services.canvas_gradebook_csv(assignment=assignment, dataset=dataset)
+        body = services.gradebook_csv(assignment=assignment, dataset=dataset)
         response = HttpResponse(body, content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = (
             f'attachment; filename="canvas-gradebook-{assignment.pk}.csv"'
@@ -1258,7 +1258,7 @@ class GradeReleaseView(APIView):
     as project release. Release is course-wide and permanent-open: it
     exposes each approved learner's own per-question results, rubric
     selections, and feedback on the learner exam view, independent of
-    Canvas export. There is no unrelease path; POST is idempotent.
+    LMS export. There is no unrelease path; POST is idempotent.
     """
 
     serializer_class = GradeReleaseSerializer

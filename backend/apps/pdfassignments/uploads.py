@@ -43,7 +43,7 @@ def _lock_pdf(pdf: PdfAssignment) -> PdfAssignment:
 
 
 def _check_upload_window(pdf: PdfAssignment) -> None:
-    """Effective-window enforcement: override else Canvas cache.
+    """Effective-window enforcement: override else LMS cache.
 
     Rejections are explicit 400s — the due date never silently drops
     work, and opens/closes are never inferred client-side.
@@ -141,7 +141,7 @@ def submit_pdf(
         attempt = (submission.versions.aggregate(Max("attempt"))["attempt__max"] or 0) + 1
         # ``pending_replacement`` is deliberately never set: the newest
         # student_upload attempt is immediately active (last submission
-        # wins, ADR 0073) — the flag only exists for Canvas re-imports.
+        # wins, ADR 0073) — the flag only exists for LMS re-imports.
         version = SubmissionVersion.objects.create(
             submission=submission,
             attempt=attempt,

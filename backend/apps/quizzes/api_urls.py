@@ -79,7 +79,7 @@ urlpatterns = [
         QuizImageDetailView.as_view(),
         name="quiz-image-detail",
     ),
-    # ADR 0076: Canvas-metadata change prompts for linked quizzes.
+    # ADR 0076: LMS-metadata change prompts for linked quizzes.
     path(
         "courses/<str:course_id>/quiz-sync-prompts/",
         QuizSyncPromptListView.as_view(),
@@ -174,7 +174,7 @@ urlpatterns = [
         QuizReleaseView.as_view(),
         name="quiz-release",
     ),
-    # Phase 29: Canvas grade export + responses CSV.
+    # Phase 29: LMS grade export + responses CSV.
     path(
         "courses/<str:course_id>/quizzes/<int:quiz_id>/exports/",
         QuizExportListCreateView.as_view(),

@@ -1,11 +1,11 @@
-"""Quiz Canvas-sync prompt API (ADR 0076).
+"""Quiz LMS-sync prompt API (ADR 0076).
 
 Staff (instructors and TAs — the same roles that configure quiz
 settings) list a course's pending prompts and resolve each one
 individually: ``accept`` clears the schedule override so the effective
-window matches Canvas (open/due dates only), ``dismiss`` records that
+window matches the LMS (open/due dates only), ``dismiss`` records that
 the change was seen and declined. Decisions are remembered per provider
-value, so a resolved prompt only reappears when Canvas changes the field
+value, so a resolved prompt only reappears when LMS changes the field
 again.
 """
 
@@ -67,7 +67,7 @@ class QuizSyncPromptResolveSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class QuizSyncPromptListView(APIView):
-    """GET the course's pending Canvas-change prompts (staff)."""
+    """GET the course's pending LMS-change prompts (staff)."""
 
     serializer_class = QuizSyncPromptSerializer
 

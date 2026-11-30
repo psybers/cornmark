@@ -150,7 +150,7 @@ describe("CodeProjectPage", () => {
     renderPage();
     expect(await screen.findByText("unit")).toBeInTheDocument();
     expect(screen.getByText("Style")).toBeInTheDocument();
-    expect(screen.getByText("Combined total matches the Canvas maximum.")).toBeInTheDocument();
+    expect(screen.getByText("Combined total matches the LMS maximum.")).toBeInTheDocument();
     const publish = screen.getByRole("button", { name: /Publish version 2/ });
     expect(publish).toBeEnabled();
     // Draft state shown; version list rendered.
@@ -166,13 +166,13 @@ describe("CodeProjectPage", () => {
         combined_total: "9.00",
         points_match: false,
         publish_blockers: [
-          "combined points 9.00 do not match the Canvas maximum 10.00",
+          "combined points 9.00 do not match the LMS maximum 10.00",
         ],
       },
     });
     stubFetch({ project });
     renderPage();
-    expect(await screen.findByText(/does not match the Canvas maximum/)).toBeInTheDocument();
+    expect(await screen.findByText(/does not match the LMS maximum/)).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Publish version/ }),
     ).toBeDisabled();

@@ -279,7 +279,7 @@ describe("CodeProjectsPage", () => {
     expect(screen.getByText("Draft")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Points" })).toBeInTheDocument();
     expect(
-      screen.queryByRole("columnheader", { name: "Configured / Canvas max" }),
+      screen.queryByRole("columnheader", { name: "Configured / LMS max" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("10.00")).toBeInTheDocument();
     expect(screen.getByText("2 / 5")).toBeInTheDocument();
@@ -341,7 +341,7 @@ describe("CodeProjectsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
-    fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
+    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
       target: { value: "6" },
     });
     fireEvent.change(screen.getByLabelText("Language"), { target: { value: "python" } });
@@ -373,7 +373,7 @@ describe("CodeProjectsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
     const submit = screen.getByRole("button", { name: "Create project" });
     expect(submit).toBeDisabled();
-    fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
+    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
       target: { value: "6" },
     });
     expect(submit).toBeDisabled();
@@ -399,7 +399,7 @@ describe("CodeProjectsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
-    fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
+    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
       target: { value: "6" },
     });
     fireEvent.change(screen.getByLabelText("Language"), { target: { value: "c" } });
@@ -419,7 +419,7 @@ describe("CodeProjectsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
-    fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
+    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
       target: { value: "6" },
     });
     fireEvent.change(screen.getByLabelText("Language"), { target: { value: "cpp" } });
@@ -439,7 +439,7 @@ describe("CodeProjectsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
-    const select = screen.getByLabelText(/Canvas assignment/) as HTMLSelectElement;
+    const select = screen.getByLabelText(/LMS assignment/) as HTMLSelectElement;
     const linked = Array.from(select.options).find((o) => o.value === "5");
     expect(linked?.disabled).toBe(true);
     expect(linked?.textContent).toContain("already a project");
@@ -451,7 +451,7 @@ describe("CodeProjectsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
-    const select = screen.getByLabelText(/Canvas assignment/) as HTMLSelectElement;
+    const select = screen.getByLabelText(/LMS assignment/) as HTMLSelectElement;
     const exam = Array.from(select.options).find((o) => o.value === "7");
     expect(exam?.disabled).toBe(true);
     expect(exam?.textContent).toContain("already an exam");
@@ -468,7 +468,7 @@ describe("CodeProjectsPage", () => {
     const dueInput = screen.getByLabelText(/Due at/) as HTMLInputElement;
     expect(openInput.value).toBe("");
     expect(dueInput.value).toBe("");
-    fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
+    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
       target: { value: "6" },
     });
     // Course tz is America/Denver: 10:00Z -> 03:00 MST, 23:59Z -> 16:59 MST.
@@ -481,10 +481,10 @@ describe("CodeProjectsPage", () => {
     renderPage("/courses/1/code-projects?new=1&assignment=6");
     await screen.findByText("Project 1");
     const select = (await screen.findByLabelText(
-      /Canvas assignment/,
+      /LMS assignment/,
     )) as HTMLSelectElement;
     expect(select.value).toBe("6");
-    // Canvas dates are prefilled in the course timezone like a manual pick.
+    // LMS dates are prefilled in the course timezone like a manual pick.
     expect((screen.getByLabelText(/Opens at/) as HTMLInputElement).value).toBe(
       "2026-02-01T03:00",
     );
@@ -498,7 +498,7 @@ describe("CodeProjectsPage", () => {
     renderPage("/courses/1/code-projects?new=1&assignment=7");
     await screen.findByText("Project 1");
     const select = (await screen.findByLabelText(
-      /Canvas assignment/,
+      /LMS assignment/,
     )) as HTMLSelectElement;
     expect(select.value).toBe("");
   });
@@ -514,7 +514,7 @@ describe("CodeProjectsPage", () => {
       expect(Array.from(sourceSelect.options).some((o) => o.value === "2")).toBe(true),
     );
     fireEvent.change(sourceSelect, { target: { value: "2" } });
-    const targetSelect = screen.getByLabelText("Canvas assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
     );
@@ -548,7 +548,7 @@ describe("CodeProjectsPage", () => {
     );
     fireEvent.change(sourceSelect, { target: { value: "8" } });
     fireEvent.change(screen.getByLabelText("Target course"), { target: { value: "1" } });
-    const targetSelect = screen.getByLabelText("Canvas assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
     );
@@ -586,7 +586,7 @@ describe("CodeProjectsPage", () => {
     );
     fireEvent.change(sourceSelect, { target: { value: "2" } });
     fireEvent.change(screen.getByLabelText("Target course"), { target: { value: "2" } });
-    const targetSelect = screen.getByLabelText("Canvas assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "21")).toBe(true),
     );
@@ -604,19 +604,19 @@ describe("CodeProjectsPage", () => {
     expect(await screen.findByText("Project detail")).toBeInTheDocument();
   });
 
-  it("shows Canvas change prompts and resolves each per change", async () => {
+  it("shows LMS change prompts and resolves each per change", async () => {
     const requests = stubFetch(undefined, DEFAULT_LANGUAGES, SYNC_PROMPTS);
     renderPage();
-    expect(await screen.findByText("Canvas changes to review")).toBeInTheDocument();
+    expect(await screen.findByText("LMS changes to review")).toBeInTheDocument();
     // Date prompt offers accept/keep; points prompt warns + links.
-    expect(screen.getByText(/Due date changed in Canvas/)).toBeInTheDocument();
-    expect(screen.getByText(/Points changed in Canvas/)).toBeInTheDocument();
+    expect(screen.getByText(/Due date changed in the LMS/)).toBeInTheDocument();
+    expect(screen.getByText(/Points changed in the LMS/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open project" })).toHaveAttribute(
       "href",
       "/courses/1/code-projects/2",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Use Canvas due date" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use LMS due date" }));
     await waitFor(() =>
       expect(
         requests.some(
@@ -629,9 +629,9 @@ describe("CodeProjectsPage", () => {
     );
     // Resolved prompt leaves the panel; the points warning remains.
     await waitFor(() =>
-      expect(screen.queryByText(/Due date changed in Canvas/)).not.toBeInTheDocument(),
+      expect(screen.queryByText(/Due date changed in the LMS/)).not.toBeInTheDocument(),
     );
-    expect(screen.getByText(/Points changed in Canvas/)).toBeInTheDocument();
+    expect(screen.getByText(/Points changed in the LMS/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() =>
@@ -645,7 +645,7 @@ describe("CodeProjectsPage", () => {
       ).toBe(true),
     );
     await waitFor(() =>
-      expect(screen.queryByText("Canvas changes to review")).not.toBeInTheDocument(),
+      expect(screen.queryByText("LMS changes to review")).not.toBeInTheDocument(),
     );
   });
 });

@@ -42,8 +42,8 @@ function changeSummary(prompt: SyncPrompt, timeZone: string | null): string {
     timeZone,
   );
   return previous && previous !== next
-    ? `${label} changed in Canvas: ${previous} → ${next}`
-    : `${label} changed in Canvas to ${next}`;
+    ? `${label} changed in the LMS: ${previous} → ${next}`
+    : `${label} changed in the LMS to ${next}`;
 }
 
 export function SyncPromptsPanel({
@@ -79,14 +79,14 @@ export function SyncPromptsPanel({
 
   return (
     <section
-      aria-label="Canvas changes"
+      aria-label="LMS changes"
       className="rounded-lg border border-amber-300 bg-amber-50 p-4"
     >
       <h2 className="text-base font-semibold text-amber-900">
-        Canvas changes to review
+        LMS changes to review
       </h2>
       <p className="mt-1 text-sm text-amber-800">
-        The latest course sync found updated assignment details in Canvas.
+        The latest course sync found updated assignment details in the LMS.
         Choose per change whether the code project should match.
       </p>
       {error ? (
@@ -142,7 +142,7 @@ export function SyncPromptsPanel({
                       onClick={() => void resolve(prompt, "accept")}
                       className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
                     >
-                      Use Canvas {FIELD_LABELS[prompt.field]?.toLowerCase()}
+                      Use LMS {FIELD_LABELS[prompt.field]?.toLowerCase()}
                     </button>
                     <button
                       type="button"

@@ -209,7 +209,7 @@ def _dedupe_students_by_enrollment(students: list[dict[str, Any]]) -> list[dict[
     Each scope selects independently, so a learner with completed
     attempts in both a solo scope and a group scope (or in groups they
     have since left) would otherwise produce duplicate review rows and
-    duplicate export items — two Canvas writes for one learner.
+    duplicate export items — two LMS writes for one learner.
     """
     best: dict[int, dict[str, Any]] = {}
     for row in students:

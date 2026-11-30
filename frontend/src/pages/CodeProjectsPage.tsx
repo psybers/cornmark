@@ -115,7 +115,7 @@ export function CodeProjectsPage() {
       <CourseTabs courseName={courseName} active="code-projects" helpSlug="code-projects-staff" />
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-600">
-          Code projects linked to existing Canvas assignments. Instructors and TAs can
+          Code projects linked to existing LMS assignments. Instructors and TAs can
           configure tests, criteria, and publishing.
         </p>
         {isStaff && !showCreate && !showDuplicate ? (
@@ -190,7 +190,7 @@ export function CodeProjectsPage() {
           title="No code projects yet"
           description={
             isStaff
-              ? "Create a project to link a Canvas assignment to CornMark test authoring."
+              ? "Create a project to link a LMS assignment to CornMark test authoring."
               : "No code projects have been configured for this course."
           }
         />
@@ -379,7 +379,7 @@ function CreateProjectForm({
         </div>
         <div>
           <label htmlFor="cp-assignment" className="block text-sm font-medium">
-            Canvas assignment
+            LMS assignment
           </label>
           <select
             id="cp-assignment"
@@ -388,9 +388,9 @@ function CreateProjectForm({
             onChange={(e) => {
               setAssignmentId(e.target.value);
               const selected = assignments.find((a) => a.id === e.target.value);
-              // Prefill the project window from the Canvas assignment's
+              // Prefill the project window from the LMS assignment's
               // availability dates, shown in the course timezone like
-              // Canvas; leave fields untouched when unset.
+              // LMS; leave fields untouched when unset.
               if (selected?.unlock_at) setOpenAt(formatInTimeZone(selected.unlock_at, timeZone));
               if (selected?.due_at) setDueAt(formatInTimeZone(selected.due_at, timeZone));
             }}
@@ -418,7 +418,7 @@ function CreateProjectForm({
           <p className="mt-1 text-xs text-slate-500">
             Projects link to an existing LMS assignment; CornMark never creates assignments.
             An assignment worth 0 points cannot be published with scored tests.
-            Canvas dates are shown in the course timezone.
+            LMS dates are shown in the course timezone.
           </p>
         </div>
         <div>

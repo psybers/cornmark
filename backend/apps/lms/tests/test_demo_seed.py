@@ -197,7 +197,7 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
 
     files = SubmissionFile.objects.filter(
         version__submission__assignment__course__in=courses,
-        version__source_type=SubmissionVersion.SourceType.CANVAS,
+        version__source_type=SubmissionVersion.SourceType.LMS,
     )
     assert files.count() == sum(len(s.files) for s in fixtures.SUBMISSIONS)
     assert (
@@ -464,7 +464,7 @@ def test_reset_replaces_private_pdf_files(db: None, demo_env: Path) -> None:
     assert stray.relative_to(demo_env).as_posix() not in written
     assert len(written) == expected
     for submission_file in SubmissionFile.objects.filter(
-        version__source_type=SubmissionVersion.SourceType.CANVAS
+        version__source_type=SubmissionVersion.SourceType.LMS
     ):
         assert submission_file.object_key is not None
         assert (demo_env / submission_file.object_key).read_bytes() == fixtures.PDF_FILES[

@@ -29,14 +29,28 @@ def test_health_endpoint_is_public_and_minimal(api_client: Client) -> None:
 def test_config_endpoint_is_public_and_reports_demo_mode(api_client: Client) -> None:
     response = api_client.get("/api/v1/config/")
     assert response.status_code == 200
-    assert response.json() == {"demo_mode": False}
+    body = response.json()
+    assert body["demo_mode"] is False
+    providers = {p["key"]: p for p in body["lms_providers"]}
+    assert providers["canvas"]["credential"] == "token"
+    assert providers["canvas"]["demo_allowed"] is False
+    assert providers["fake"]["credential"] == "none"
+    # Provider metadata is non-sensitive: no credential material fields.
+    for provider in body["lms_providers"]:
+        assert set(provider) == {
+            "key",
+            "name",
+            "credential",
+            "demo_allowed",
+            "default_base_url",
+        }
 
 
 def test_config_endpoint_reports_demo_mode_when_enabled(api_client: Client) -> None:
     with override_settings(DEMO_MODE=True):
         response = api_client.get("/api/v1/config/")
     assert response.status_code == 200
-    assert response.json() == {"demo_mode": True}
+    assert response.json()["demo_mode"] is True
 
 
 def test_unauthenticated_error_uses_envelope(api_client: Client) -> None:

@@ -1,4 +1,4 @@
-"""Canvas grade export and responses CSV for quizzes (P29-01, PLAN.md Phase 29).
+"""LMS grade export and responses CSV for quizzes (P29-01, PLAN.md Phase 29).
 
 Mirrors the code-project export discipline (ADR 0035/0036) adapted to the
 quiz domain: an explicit instructor action creates a ``QuizExportBatch``
@@ -57,7 +57,7 @@ def _export_destination(quiz: Quiz) -> dict[str, Any] | None:
     the linked assignment's external id — the fields that determine
     where totals would be written. Unlike the project/grading version
     this also binds ``external_course_id`` so a course relink to a
-    different Canvas course on the same connection is detected.
+    different LMS course on the same connection is detected.
     """
     course = quiz.course
     connection = course.lms_connection
@@ -317,7 +317,7 @@ def _finish_export_item(export_item: QuizExportItem, status: str, *, error: str 
     )
     if status == QuizExportItem.Status.ACCEPTED:
         # ADR 0085: an accepted write supersedes this learner's stale
-        # marks — but only proves Canvas holds THIS item's
+        # marks — but only proves LMS holds THIS item's
         # intended_total. When grading state moved while the write was
         # in flight (e.g. a regrade resolution landed), re-derive the
         # mark against the now-latest accepted item so a newer
@@ -339,7 +339,7 @@ def _finish_export_item(export_item: QuizExportItem, status: str, *, error: str 
 
 def mark_reexport_if_changed(*, quiz: Quiz, attempt: QuizAttempt) -> None:
     """Flag the learner's latest accepted export item when their current
-    total differs from what Canvas received (ADR 0085).
+    total differs from what LMS received (ADR 0085).
 
     "Previously exported" means the learner's latest ``ACCEPTED``
     ``QuizExportItem`` across this quiz's batches — in-flight, failed,

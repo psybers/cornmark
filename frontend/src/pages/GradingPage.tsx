@@ -765,7 +765,7 @@ export function GradingPage() {
 
   // Packet-backed versions expose an ink-enhanced PDF variant of the
   // same packet scan (same page count/order, handwriting tinted dark
-  // red). Canvas-imported files have no packet and keep the plain URL.
+  // red). LMS-imported files have no packet and keep the plain URL.
   const pdfUrl = useMemo(() => {
     if (fileId === null || !courseId) return null;
     const packetId = workspace?.packet_id ?? null;
@@ -798,7 +798,7 @@ export function GradingPage() {
 
   // Region outlines for the current question on the displayed page.
   // question_regions is only populated for packet-backed versions, so
-  // Canvas-imported PDFs get none. Regions are stored in unrotated page
+  // LMS-imported PDFs get none. Regions are stored in unrotated page
   // space; PdfPane maps them into the rotated view.
   const regionRects = useMemo(() => {
     if (questionId === null) return undefined;

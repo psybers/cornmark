@@ -83,7 +83,7 @@ function isActiveJob(job: Job): boolean {
 
 // State chip for an LMS assignment row: when the assignment maps to a
 // CornMark entity, mirror that entity's state exactly as its dedicated
-// page does; otherwise fall back to the Canvas published flag and
+// page does; otherwise fall back to the LMS published flag and
 // unlock/due window.
 function assignmentStateChip(
   a: Assignment,

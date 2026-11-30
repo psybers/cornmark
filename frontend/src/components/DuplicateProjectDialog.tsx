@@ -38,7 +38,7 @@ interface DuplicateProjectDialogProps {
 }
 
 /** Inline "Duplicate project" panel: pick any course → one of its code
- * projects → the target course → one of its Canvas assignments. Only the
+ * projects → the target course → one of its LMS assignments. Only the
  * draft settings/tests are copied; submissions and history never are. */
 export function DuplicateProjectDialog({
   currentCourseId,
@@ -226,7 +226,7 @@ export function DuplicateProjectDialog({
         </div>
         <div>
           <label htmlFor="dup-target-assignment" className="block text-sm font-medium">
-            Canvas assignment
+            LMS assignment
           </label>
           <select
             id="dup-target-assignment"

@@ -1,10 +1,10 @@
 /**
  * Timezone-aware helpers for ``datetime-local`` inputs.
  *
- * Canvas displays assignment availability dates in the course timezone,
+ * LMS displays assignment availability dates in the course timezone,
  * which may differ from the instructor's browser timezone. These helpers
  * render/parse wall times in an explicit IANA zone (falling back to the
- * browser zone when unset or invalid) so prefilled Canvas dates round-trip
+ * browser zone when unset or invalid) so prefilled LMS dates round-trip
  * to the same instant.
  */
 

@@ -1,10 +1,10 @@
 """Quiz domain models (P25-01, PLAN.md M8).
 
 A ``Quiz`` is a thin profile on ``lms.Assignment`` — the same
-linked-Canvas-assignment pattern as ``CodeProject`` and
+linked-LMS-assignment pattern as ``CodeProject`` and
 ``PdfAssignment`` — carrying the quiz-specific schedule overrides and
-description. The Canvas side is always an ordinary assignment: quizzes
-never import or create Canvas quiz/question content (PLAN.md §3,
+description. The LMS side is always an ordinary assignment: quizzes
+never import or create LMS quiz/question content (PLAN.md §3,
 ADR 0076).
 
 Question trees (P26-01), attempts, responses, grades, releases, and
@@ -22,7 +22,7 @@ class Quiz(models.Model):
     """One quiz per linked LMS assignment, scoped to a course.
 
     ``open_at``/``due_at`` are *overrides*: null means inherit the
-    Canvas assignment's cached ``unlock_at``/``due_at`` — the same
+    LMS assignment's cached ``unlock_at``/``due_at`` — the same
     effective-window rule as ``PdfAssignment``.
 
     ``revision`` is a monotonic counter bumped by every config
@@ -34,7 +34,7 @@ class Quiz(models.Model):
 
     ``state`` gates learner visibility: only ``published`` quizzes are
     takeable. ``publish_quiz`` validates the whole question tree
-    (structure, per-type keys, and leaf-point total equal to the Canvas
+    (structure, per-type keys, and leaf-point total equal to the LMS
     assignment's ``points_possible``) before flipping to ``published``;
     the tree stays locked until the quiz is unpublished again.
     """
@@ -44,7 +44,7 @@ class Quiz(models.Model):
         PUBLISHED = "published", "Published"
 
     course = models.ForeignKey("courses.Course", on_delete=models.CASCADE, related_name="quizzes")
-    # Quizzes link to an *existing* Canvas assignment (PLAN.md §3); the
+    # Quizzes link to an *existing* LMS assignment (PLAN.md §3); the
     # one-to-one also guarantees a single profile per LMS assignment.
     assignment = models.OneToOneField(
         "lms.Assignment",
@@ -56,7 +56,7 @@ class Quiz(models.Model):
         null=True,
         blank=True,
         help_text=(
-            "Optional availability override; null inherits the Canvas "
+            "Optional availability override; null inherits the LMS "
             "assignment's unlock_at. Learners cannot start before the "
             "effective open."
         ),
@@ -65,7 +65,7 @@ class Quiz(models.Model):
         null=True,
         blank=True,
         help_text=(
-            "Optional deadline override; null inherits the Canvas "
+            "Optional deadline override; null inherits the LMS "
             "assignment's due_at. Answer edits after the effective due "
             "are rejected; grading/release/export are never blocked."
         ),
@@ -100,7 +100,7 @@ class Quiz(models.Model):
         return f"{self.assignment.name} quiz ({self.course.name})"
 
     def effective_window(self) -> tuple[datetime | None, datetime | None]:
-        """Resolved (open_at, due_at): override when set, else Canvas cache."""
+        """Resolved (open_at, due_at): override when set, else LMS cache."""
         return (
             self.open_at if self.open_at is not None else self.assignment.unlock_at,
             self.due_at if self.due_at is not None else self.assignment.due_at,
@@ -108,7 +108,7 @@ class Quiz(models.Model):
 
 
 class QuizSyncPrompt(models.Model):
-    """A pending Canvas-metadata change awaiting a staff decision (ADR 0076).
+    """A pending LMS-metadata change awaiting a staff decision (ADR 0076).
 
     Course metadata sync compares each provider assignment against the
     stored ``lms.Assignment`` row; when a field that maps to a quiz
@@ -116,12 +116,12 @@ class QuizSyncPrompt(models.Model):
     course's quizzes page. ``provider_value`` snapshots the latest
     provider value last surfaced or decided — a later sync only re-opens
     a decided prompt when the provider value differs from that snapshot,
-    so a dismissed change is not re-asked until Canvas changes again.
+    so a dismissed change is not re-asked until LMS changes again.
 
     ``open_at``/``due_at`` prompts are only created while the quiz has
-    an override set: an unset override already inherits the Canvas value,
+    an override set: an unset override already inherits the LMS value,
     so there is nothing to decide. Accepting clears the override
-    ("match Canvas"); ``points_possible`` is a warning only — quiz points
+    ("match the LMS"); ``points_possible`` is a warning only — quiz points
     live on leaf questions validated at publish (Phase 26).
     """
 
@@ -241,7 +241,7 @@ class QuizQuestion(models.Model):
         blank=True,
         help_text=(
             "Leaf points; null on grouping parents. Leaf total must equal the "
-            "Canvas points_possible at publish."
+            "LMS ``points_possible`` at publish."
         ),
     )
     expected = models.JSONField(
@@ -540,7 +540,7 @@ class QuizRelease(models.Model):
 
 
 class QuizExportBatch(models.Model):
-    """One explicit instructor-triggered Canvas grade export (Phase 29).
+    """One explicit instructor-triggered LMS grade export (Phase 29).
 
     Mirrors ``ProjectExportBatch``/``ExportBatch``: created only while
     the quiz is released, bound to ``results_revision`` + LMS destination
@@ -606,7 +606,7 @@ class QuizExportItem(models.Model):
     attempts = models.PositiveIntegerField(default=0)
     error = models.TextField(blank=True, default="")
     # ADR 0085: set when the learner's current total diverges from the
-    # ``intended_total`` Canvas accepted — staff see the mark and run a
+    # ``intended_total`` the LMS accepted — staff see the mark and run a
     # fresh export batch (quiz re-export is a full idempotent upsert,
     # not a targeted write like exams).
     needs_reexport = models.BooleanField(default=False)

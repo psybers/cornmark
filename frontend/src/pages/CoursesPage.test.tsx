@@ -149,11 +149,11 @@ describe("CoursesPage", () => {
     renderApp("/");
 
     const badge = await screen.findByRole("link", {
-      name: "2 Canvas changes to review",
+      name: "2 LMS changes to review",
     });
     expect(badge).toHaveAttribute("href", "/courses/c1");
     expect(
-      screen.getByRole("link", { name: "1 Canvas change to review" }),
+      screen.getByRole("link", { name: "1 LMS change to review" }),
     ).toHaveAttribute("href", "/courses/c2");
   });
 
@@ -308,14 +308,14 @@ describe("CoursesPage", () => {
       "/api/v1/lms/connections/2/jobs/": { count: 0, next: null, previous: null, results: [] },
     });
     renderApp("/");
-    const canvasSection = await screen.findByRole("region", {
+    const lmsSection = await screen.findByRole("region", {
       name: /lms connection canvas/i,
     });
     expect(
-      within(canvasSection).getByRole("link", { name: "Canvas Course" }),
+      within(lmsSection).getByRole("link", { name: "Canvas Course" }),
     ).toBeInTheDocument();
     expect(
-      within(canvasSection).queryByRole("link", { name: "Fake Course" }),
+      within(lmsSection).queryByRole("link", { name: "Fake Course" }),
     ).not.toBeInTheDocument();
 
     const fakeSection = screen.getByRole("region", { name: /lms connection fake/i });
@@ -568,12 +568,12 @@ describe("CourseExamsPage", () => {
 
     expect(await screen.findByText("No exams yet")).toBeInTheDocument();
     expect(
-      screen.getByText("Use New exam to map a Canvas assignment to CornMark exam grading."),
+      screen.getByText("Use New exam to map a LMS assignment to CornMark exam grading."),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New exam" })).toBeInTheDocument();
   });
 
-  it("opens the New exam form with only unmapped Canvas assignments", async () => {
+  it("opens the New exam form with only unmapped LMS assignments", async () => {
     const user = userEvent.setup();
     stubApi({
       "/api/v1/courses/c1/assignments/": {
@@ -652,7 +652,7 @@ describe("CourseExamsPage", () => {
     renderApp("/courses/c1/exams");
 
     await user.click(await screen.findByRole("button", { name: "New exam" }));
-    const select = screen.getByLabelText("Canvas assignment") as HTMLSelectElement;
+    const select = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
     expect(Array.from(select.options).map((option) => option.value)).toEqual([
       "",
       "13",
@@ -698,7 +698,7 @@ describe("CourseExamsPage", () => {
     renderApp("/courses/c1/exams");
 
     await user.click(await screen.findByRole("button", { name: "New exam" }));
-    await user.selectOptions(screen.getByLabelText("Canvas assignment"), "13");
+    await user.selectOptions(screen.getByLabelText("LMS assignment"), "13");
     await user.click(screen.getByRole("button", { name: "Continue to template" }));
 
     await waitFor(() =>
@@ -1195,11 +1195,11 @@ describe("CourseOverviewPage", () => {
     renderApp("/courses/c1");
 
     expect(
-      await screen.findByText("Canvas changes to review"),
+      await screen.findByText("LMS changes to review"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Due date changed in Canvas/)).toBeInTheDocument();
+    expect(screen.getByText(/Due date changed in the LMS/)).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Use Canvas due date" }),
+      screen.getByRole("button", { name: "Use LMS due date" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Keep current" }),

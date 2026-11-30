@@ -239,7 +239,7 @@ def test_import_creates_submissions_versions_and_ordered_files(
     v1 = subs["u1"].versions.get()
     assert v1.attempt == 1
     assert v1.provider_submission_id == "ps-1"
-    assert v1.source_type == SubmissionVersion.SourceType.CANVAS
+    assert v1.source_type == SubmissionVersion.SourceType.LMS
     files = list(v1.files.order_by("position"))
     assert [f.position for f in files] == [0, 1]
     assert files[0].status == SubmissionFile.Status.PENDING

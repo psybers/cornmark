@@ -5,7 +5,7 @@ LMS assignment is free of any other CornMark grading feature (exam
 template/outline/submissions, code project, or another PDF
 assignment), marks the assignment's ``ingestion_mode`` as
 ``student_uploads``, and resolves the effective open/due window
-(override else Canvas cached ``unlock_at``/``due_at``).
+(override else LMS-cached ``unlock_at``/``due_at``).
 
 Every mutation serializes on the ``PdfAssignment`` row lock and bumps
 ``revision``; callers may pass ``expected_revision`` for
@@ -214,7 +214,7 @@ def delete_pdf_assignment(*, pdf: PdfAssignment, expected_revision: int | None =
     Refuses once any ``Submission`` exists — those pin grading history.
     The outline/rubric draft is left in place (it belongs to the LMS
     assignment, not the profile) and the ingestion mode reverts to
-    ``canvas_submissions`` so the assignment no longer advertises
+    ``lms_submissions`` so the assignment no longer advertises
     student uploads.
     """
     with transaction.atomic():
@@ -227,7 +227,7 @@ def delete_pdf_assignment(*, pdf: PdfAssignment, expected_revision: int | None =
         locked.assignment.submissions.filter(state=Submission.State.MISSING).delete()
         assignment_id = locked.assignment_id
         locked.delete()
-        Assignment.objects.filter(pk=assignment_id).update(ingestion_mode="canvas_submissions")
+        Assignment.objects.filter(pk=assignment_id).update(ingestion_mode="lms_submissions")
 
 
 def pdf_for(course: Course, pdf_id: int) -> PdfAssignment:

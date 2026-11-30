@@ -157,7 +157,7 @@ class SubmissionFileDownloadView(APIView):
     packet serve the redacted raster variant instead of the raw scan —
     the scan's pixels contain the student's handwritten name/ID
     (ADR 0066). If the packet link was lost (``exam_packet`` is
-    SET_NULL), no safe variant exists and the request 404s. Canvas-
+    SET_NULL), no safe variant exists and the request 404s. Provider-
     imported files carry no marked regions and are served unchanged.
     """
 

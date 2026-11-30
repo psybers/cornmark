@@ -1,9 +1,9 @@
 """Direct-upload PDF assignment domain models (P20-01, PLAN.md M7).
 
 A ``PdfAssignment`` is a thin profile on ``lms.Assignment`` — the same
-linked-Canvas-assignment pattern as ``CodeProject`` — carrying the
+linked-LMS-assignment pattern as ``CodeProject`` — carrying the
 assignment-specific settings PDF submissions need: optional open/due
-overrides resolved against the Canvas cached window, optional group
+overrides resolved against the LMS-cached window, optional group
 submissions, and a staff-authored description. The outline/rubric
 configuration, grading, review, and export machinery is reused
 unchanged from the exam pipeline (ADR 0073).
@@ -22,8 +22,8 @@ class PdfAssignment(models.Model):
     """One PDF assignment per linked LMS assignment, scoped to a course.
 
     ``open_at``/``due_at`` are *overrides*: null means inherit the
-    Canvas assignment's cached ``unlock_at``/``due_at``. There is no
-    way to express "no window" when Canvas supplies one — clearing an
+    LMS assignment's cached ``unlock_at``/``due_at``. There is no
+    way to express "no window" when the LMS supplies one — clearing an
     override returns to the provider value.
 
     ``revision`` is a monotonic counter bumped by every config
@@ -38,7 +38,7 @@ class PdfAssignment(models.Model):
     course = models.ForeignKey(
         "courses.Course", on_delete=models.CASCADE, related_name="pdf_assignments"
     )
-    # PDF assignments link to an *existing* Canvas assignment (PLAN.md
+    # PDF assignments link to an *existing* LMS assignment (PLAN.md
     # §3); the one-to-one also guarantees a single profile per LMS
     # assignment.
     assignment = models.OneToOneField(
@@ -51,7 +51,7 @@ class PdfAssignment(models.Model):
         null=True,
         blank=True,
         help_text=(
-            "Optional availability override; null inherits the Canvas "
+            "Optional availability override; null inherits the LMS "
             "assignment's unlock_at. Submissions before the effective "
             "open are rejected."
         ),
@@ -60,7 +60,7 @@ class PdfAssignment(models.Model):
         null=True,
         blank=True,
         help_text=(
-            "Optional deadline override; null inherits the Canvas "
+            "Optional deadline override; null inherits the LMS "
             "assignment's due_at. Uploads after the effective due are "
             "rejected; grading/review/export are never blocked by it."
         ),
@@ -110,7 +110,7 @@ class PdfAssignment(models.Model):
         return f"{self.assignment.name} PDF assignment ({self.course.name})"
 
     def effective_window(self) -> tuple[datetime | None, datetime | None]:
-        """Resolved (open_at, due_at): override when set, else Canvas cache."""
+        """Resolved (open_at, due_at): override when set, else LMS cache."""
         return (
             self.open_at if self.open_at is not None else self.assignment.unlock_at,
             self.due_at if self.due_at is not None else self.assignment.due_at,

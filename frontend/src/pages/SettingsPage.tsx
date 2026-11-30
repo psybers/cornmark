@@ -6,6 +6,7 @@ import {
   ApiError,
   createConnection,
   deleteConnection,
+  getAppConfig,
   getConnectionJob,
   getMe,
   listConnectionJobs,
@@ -13,6 +14,7 @@ import {
   syncConnectionMetadata,
   updateConnection,
   updateMe,
+  type AppConfig,
   type Connection,
   type CurrentUser,
   type Job,
@@ -44,6 +46,13 @@ const STATUS_CLASS: Record<Connection["status"], string> = {
   error: "text-amber-700",
 };
 
+type LmsProviderInfo = AppConfig["lms_providers"][number];
+
+function providerLabel(spec: LmsProviderInfo | undefined, key: string): string {
+  const name = spec?.name ?? key;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 export function SettingsPage() {
   usePageTitle("Settings");
   const [connections, setConnections] = useState<Connection[] | null>(null);
@@ -54,7 +63,10 @@ export function SettingsPage() {
   >({});
   const fetchedJobDetails = useRef<Set<string>>(new Set());
 
-  const [provider, setProvider] = useState<"canvas" | "fake">("canvas");
+  // Provider choices come from the backend registry (/api/v1/config/) so
+  // new LMS providers appear without a frontend change.
+  const [appConfig, setAppConfig] = useState<AppConfig | null>(null);
+  const [provider, setProvider] = useState<string | null>(null);
   const [baseUrl, setBaseUrl] = useState("");
   const [token, setToken] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
@@ -67,7 +79,7 @@ export function SettingsPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   // Learner accounts never see LMS connection settings (instructors own
-  // Canvas sync); fail open on probe errors since this is UX, not authz.
+  // LMS sync); fail open on probe errors since this is UX, not authz.
   const [me, setMe] = useState<CurrentUser | null>(null);
   const [meFailed, setMeFailed] = useState(false);
   const [firstName, setFirstName] = useState("");
@@ -75,6 +87,29 @@ export function SettingsPage() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSaved, setProfileSaved] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAppConfig()
+      .then((config) => {
+        if (!cancelled) setAppConfig(config);
+      })
+      .catch(() => {
+        // Provider list is UX only; the form still works with the
+        // server-side validation as the authority.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const providers = (appConfig?.lms_providers ?? []).filter(
+    (p) => !appConfig?.demo_mode || p.demo_allowed,
+  );
+  const selectedProvider = provider ?? providers[0]?.key ?? "";
+  const providerSpec = providers.find((p) => p.key === selectedProvider);
+  const needsToken = providerSpec?.credential === "token";
+  const specFor = (key: string) => providers.find((p) => p.key === key);
 
   useEffect(() => {
     let cancelled = false;
@@ -170,16 +205,17 @@ export function SettingsPage() {
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
     setFormError(null);
-    if (provider === "canvas" && !token.trim()) {
-      setFormError("A Canvas API token is required.");
+    if (needsToken && !token.trim()) {
+      setFormError(`A ${providerSpec?.name ?? "provider"} API token is required.`);
       return;
     }
     setSaving(true);
     try {
       await createConnection({
-        provider,
-        base_url: provider === "fake" && !baseUrl.trim() ? "fake://offline" : baseUrl.trim(),
-        ...(token.trim() ? { token: token.trim() } : {}),
+        provider: selectedProvider,
+        base_url:
+          baseUrl.trim() || providerSpec?.default_base_url || "",
+        ...(needsToken && token.trim() ? { token: token.trim() } : {}),
       });
       setToken("");
       setBaseUrl("");
@@ -344,7 +380,7 @@ export function SettingsPage() {
         {connections.length === 0 ? (
           <EmptyState
             title="No LMS connections"
-            description="Add a Canvas connection below, or use the offline fake provider for demos."
+            description="Add an LMS connection below, or use the offline fake provider for demos."
           />
         ) : (
           <ul className="space-y-3" aria-label="LMS connections">
@@ -364,7 +400,7 @@ export function SettingsPage() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h2 className="font-semibold">
-                        {conn.provider === "canvas" ? "Canvas" : "Fake (offline)"}{" "}
+                        {providerLabel(specFor(conn.provider), conn.provider)}{" "}
                         connection
                       </h2>
                       <p className="text-sm text-slate-500">{conn.base_url}</p>
@@ -446,18 +482,20 @@ export function SettingsPage() {
                         void handleReconnect(conn);
                       }}
                     >
-                      <label className="text-sm">
-                        <span className="mb-1 block text-slate-600">
-                          New API token (optional)
-                        </span>
-                        <input
-                          type="password"
-                          autoComplete="off"
-                          value={reconnectToken}
-                          onChange={(e) => setReconnectToken(e.target.value)}
-                          className="w-64 rounded border border-slate-300 px-3 py-2"
-                        />
-                      </label>
+                      {specFor(conn.provider)?.credential === "token" ? (
+                        <label className="text-sm">
+                          <span className="mb-1 block text-slate-600">
+                            New API token (optional)
+                          </span>
+                          <input
+                            type="password"
+                            autoComplete="off"
+                            value={reconnectToken}
+                            onChange={(e) => setReconnectToken(e.target.value)}
+                            className="w-64 rounded border border-slate-300 px-3 py-2"
+                          />
+                        </label>
+                      ) : null}
                       <label className="text-sm">
                         <span className="mb-1 block text-slate-600">
                           New base URL (optional)
@@ -502,41 +540,48 @@ export function SettingsPage() {
           <label className="text-sm">
             <span className="mb-1 block text-slate-600">Provider</span>
             <select
-              value={provider}
-              onChange={(e) => setProvider(e.target.value as "canvas" | "fake")}
+              value={selectedProvider}
+              onChange={(e) => {
+                // Provider-specific fields don't carry across providers:
+                // a stale token/URL from a token provider must not be
+                // submitted for a credential-less one.
+                setProvider(e.target.value);
+                setBaseUrl("");
+                setToken("");
+                setFormError(null);
+              }}
               className="rounded border border-slate-300 px-3 py-2"
             >
-              <option value="canvas">Canvas</option>
-              <option value="fake">Fake (offline demo)</option>
+              {providers.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {providerLabel(p, p.key)}
+                </option>
+              ))}
             </select>
           </label>
           <label className="grow text-sm">
             <span className="mb-1 block text-slate-600">Base URL</span>
             <input
               type="url"
-              required={provider === "canvas"}
+              required={needsToken}
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder={
-                provider === "canvas"
-                  ? "https://yourschool.instructure.com"
-                  : "fake://offline"
-              }
+              placeholder={providerSpec?.default_base_url ?? "https://…"}
               className="w-full rounded border border-slate-300 px-3 py-2"
             />
           </label>
-          <label className="grow text-sm">
-            <span className="mb-1 block text-slate-600">
-              API token{provider === "canvas" ? "" : " (optional)"}
-            </span>
-            <input
-              type="password"
-              autoComplete="off"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              className="w-full rounded border border-slate-300 px-3 py-2"
-            />
-          </label>
+          {needsToken ? (
+            <label className="grow text-sm">
+              <span className="mb-1 block text-slate-600">API token</span>
+              <input
+                type="password"
+                autoComplete="off"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                className="w-full rounded border border-slate-300 px-3 py-2"
+              />
+            </label>
+          ) : null}
           <button
             type="submit"
             disabled={saving}
@@ -550,10 +595,15 @@ export function SettingsPage() {
             {formError}
           </p>
         ) : null}
-        <p className="text-sm text-slate-500">
-          In Canvas, create a token under Account → Settings → New Access Token.
-          The token is verified against Canvas when you connect.
-        </p>
+        {needsToken ? (
+          <p className="text-sm text-slate-500">
+            {selectedProvider === "canvas"
+              ? "In Canvas, create a token under Account → Settings → New Access Token. "
+              : ""}
+            The token is verified against {providerSpec?.name ?? "the provider"} when
+            you connect.
+          </p>
+        ) : null}
       </section>
     </div>
   );

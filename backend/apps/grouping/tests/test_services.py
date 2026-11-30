@@ -199,7 +199,7 @@ def test_eligible_versions_requires_uploaded_scans(course: Course, question: Que
         external_assignment_id="ext-canvas",
         name="Canvas exam",
         points_possible=Decimal("10"),
-        ingestion_mode="canvas_submissions",
+        ingestion_mode="lms_submissions",
     )
     assert services.eligible_versions(assignment=canvas_assignment) == []
     # The uploaded-scans assignment has no submissions yet → empty too.
@@ -231,7 +231,7 @@ def test_eligible_versions_scopes_to_active_acknowledged(
         connection,
         "cnv",
         packet=None,
-        source_type=SubmissionVersion.SourceType.CANVAS,
+        source_type=SubmissionVersion.SourceType.LMS,
     )
     versions = services.eligible_versions(assignment=assignment)
     assert {v.pk for v in versions} == {good.pk, canvas_version.pk}

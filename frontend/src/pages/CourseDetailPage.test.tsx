@@ -163,7 +163,7 @@ describe("CourseDetailPage exams", () => {
       expect(Array.from(sourceSelect.options).some((o) => o.value === "5")).toBe(true),
     );
     fireEvent.change(sourceSelect, { target: { value: "5" } });
-    const targetSelect = screen.getByLabelText("Canvas assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
     );
@@ -198,7 +198,7 @@ describe("CourseDetailPage exams", () => {
       expect(Array.from(sourceSelect.options).some((o) => o.value === "5")).toBe(true),
     );
     fireEvent.change(sourceSelect, { target: { value: "5" } });
-    const targetSelect = screen.getByLabelText("Canvas assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
     );
@@ -233,7 +233,7 @@ describe("CourseDetailPage exams", () => {
       Array.from(sourceSelect.options).some((o) => o.value === "22"),
     ).toBe(false);
     fireEvent.change(sourceSelect, { target: { value: "21" } });
-    const targetSelect = screen.getByLabelText("Canvas assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
     );
@@ -262,7 +262,7 @@ describe("CourseDetailPage exams", () => {
       expect(Array.from(sourceSelect.options).some((o) => o.value === "5")).toBe(true),
     );
     fireEvent.change(sourceSelect, { target: { value: "5" } });
-    const targetSelect = screen.getByLabelText("Canvas assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
     );

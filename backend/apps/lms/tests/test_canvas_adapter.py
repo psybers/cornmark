@@ -435,7 +435,7 @@ class TestAssignmentsAndRoster:
         assert student.provider_user_id == "11"
         assert student.sis_user_id == "SIS-11"
         assert student.role == "student"
-        assert teacher.role == "teacher"
+        assert teacher.role == "instructor"
 
     def test_list_roster_sends_repeated_type_params(self) -> None:
         seen: dict[str, Any] = {}

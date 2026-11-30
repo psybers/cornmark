@@ -140,7 +140,7 @@ class LearnerProjectSerializer(serializers.Serializer[dict[str, Any]]):
     # learner coursework list.
     released = serializers.BooleanField(read_only=True)
     # Course (LMS) timezone for displaying open/due instants, matching
-    # the zone Canvas uses for the linked assignment.
+    # the zone LMS uses for the linked assignment.
     time_zone = serializers.CharField(allow_null=True, read_only=True)
 
 

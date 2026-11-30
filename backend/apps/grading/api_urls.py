@@ -4,9 +4,9 @@ from django.urls import path
 
 from apps.grading.api import (
     AcknowledgeAttemptView,
-    CanvasGradebookExportView,
     ExportPreviewView,
     FileRotationView,
+    GradebookExportView,
     GradeExportDetailView,
     GradeExportListCreateView,
     GradeExportReconcileView,
@@ -100,9 +100,9 @@ urlpatterns = [
         name="grading-review-export",
     ),
     path(
-        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/review/canvas-export/",
-        CanvasGradebookExportView.as_view(),
-        name="grading-canvas-export",
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/review/gradebook-export/",
+        GradebookExportView.as_view(),
+        name="grading-gradebook-export",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/review/approval/",

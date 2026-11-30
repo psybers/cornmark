@@ -19,8 +19,8 @@ function makeQuiz(overrides: Partial<Quiz> = {}): Quiz {
     assignment_name: "Chapter 3 quiz",
     external_assignment_id: "ext-5",
     points_possible: "10.00",
-    canvas_open_at: null,
-    canvas_due_at: null,
+    lms_open_at: null,
+    lms_due_at: null,
     open_at: null,
     due_at: null,
     effective_open_at: null,
@@ -108,7 +108,7 @@ describe("QuizExportsPanel", () => {
       screen.getByRole("link", { name: "Download responses CSV" }),
     ).toHaveAttribute("href", "/api/v1/courses/1/quizzes/7/responses.csv");
     expect(
-      screen.getByRole("button", { name: "Export grades to Canvas" }),
+      screen.getByRole("button", { name: "Export grades to LMS" }),
     ).toBeInTheDocument();
     expect(await screen.findByText("No export batches yet.")).toBeInTheDocument();
   });
@@ -128,7 +128,7 @@ describe("QuizExportsPanel", () => {
       screen.getByText(/Release grades to students before exporting/),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Export grades to Canvas" }),
+      screen.queryByRole("button", { name: "Export grades to LMS" }),
     ).not.toBeInTheDocument();
   });
 
@@ -138,7 +138,7 @@ describe("QuizExportsPanel", () => {
     });
     render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor />);
     const button = await screen.findByRole("button", {
-      name: "Export grades to Canvas",
+      name: "Export grades to LMS",
     });
     // Second call (after POST) returns the same list.
     await userEvent.click(button);
@@ -257,7 +257,7 @@ describe("QuizExportsPanel", () => {
     });
     render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor={false} />);
     expect(
-      screen.queryByRole("button", { name: "Export grades to Canvas" }),
+      screen.queryByRole("button", { name: "Export grades to LMS" }),
     ).not.toBeInTheDocument();
     await userEvent.click(await screen.findByText(/Batch #11/));
     expect(await screen.findByText("Learner One")).toBeInTheDocument();

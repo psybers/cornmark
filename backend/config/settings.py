@@ -337,7 +337,7 @@ SESSION_SAVE_EVERY_REQUEST = True
 # Fernet key encrypting secrets at rest — LMS provider tokens and course
 # join invite codes (ADR 0059). Generate with `uv run python -c "from
 # cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
-# Required for credentialed (Canvas) connections and for course join
+# Required for credentialed (token-based) connections and for course join
 # invites; the fake provider needs none.
 LMS_TOKEN_KEY = _env_str("CORNMARK_LMS_TOKEN_KEY", "")
 # Comma-separated approved LMS API hosts. A connection's base_url and any

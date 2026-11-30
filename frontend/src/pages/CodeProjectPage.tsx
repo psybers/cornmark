@@ -328,7 +328,7 @@ export function CodeProjectPage() {
                 <span className="text-slate-500">Draft — not accepting submissions</span>
               )}
               {" · "}
-              Canvas max {project.points_possible} pts
+              LMS max {project.points_possible} pts
               {" · "}
               {getLanguageUi(project.language).label} project
             </p>
@@ -565,15 +565,15 @@ export function CodeProjectPage() {
           <dd className="text-right font-medium">{totals.criteria_total}</dd>
           <dt className="text-slate-600">Combined</dt>
           <dd className="text-right font-medium">{totals.combined_total}</dd>
-          <dt className="text-slate-600">Canvas assignment max</dt>
+          <dt className="text-slate-600">LMS assignment max</dt>
           <dd className="text-right font-medium">{totals.points_possible}</dd>
         </dl>
         {totals.points_match ? (
-          <p className="text-sm text-emerald-700">Combined total matches the Canvas maximum.</p>
+          <p className="text-sm text-emerald-700">Combined total matches the LMS maximum.</p>
         ) : (
           <div className="text-sm text-amber-700">
             <p>
-              Combined total does not match the Canvas maximum; publishing is blocked until
+              Combined total does not match the LMS maximum; publishing is blocked until
               they agree.
             </p>
             {totals.publish_blockers.length > 0 ? (
@@ -587,7 +587,7 @@ export function CodeProjectPage() {
         )}
         {zeroPointAssignment ? (
           <p className="text-sm text-amber-700">
-            This Canvas assignment is worth 0 points. Publishing requires every test at 0
+            This LMS assignment is worth 0 points. Publishing requires every test at 0
             points and no manual criteria (criteria must have a positive maximum).
           </p>
         ) : null}

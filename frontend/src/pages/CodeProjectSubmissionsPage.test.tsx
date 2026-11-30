@@ -213,7 +213,7 @@ describe("CodeProjectSubmissionsPage", () => {
       ),
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Export to Canvas" }));
+    await userEvent.click(screen.getByRole("button", { name: "Export to LMS" }));
     await waitFor(() =>
       expect(requests.some((r) => r.method === "POST" && r.url.endsWith("/exports/"))).toBe(
         true,
@@ -246,7 +246,7 @@ describe("CodeProjectSubmissionsPage", () => {
       screen.queryByRole("button", { name: "Approve results" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Export to Canvas" }),
+      screen.queryByRole("button", { name: "Export to LMS" }),
     ).not.toBeInTheDocument();
     // Release is still available to staff.
     expect(

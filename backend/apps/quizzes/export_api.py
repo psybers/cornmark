@@ -1,4 +1,4 @@
-"""Quiz Canvas export + responses CSV API (P29-01, PLAN.md Phase 29).
+"""Quiz LMS export + responses CSV API (P29-01, PLAN.md Phase 29).
 
 Staff routes under ``courses/<id>/quizzes/<id>/...``: members read export
 batch history and details; only instructors may start/reconcile/retry an

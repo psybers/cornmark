@@ -1,4 +1,4 @@
-"""Review approval and controlled Canvas export for code projects (P17-02).
+"""Review approval and controlled LMS export for code projects (P17-02).
 
 Mirrors the Phase 9 grading export policies (ADR 0035/0036) adapted to
 the code-project domain: an instructor approves the exact current
@@ -12,7 +12,7 @@ leaves an auditable ambiguous state, and reconciles ``UNCERTAIN`` items
 by provider read-back — never blindly rewriting.
 
 Code totals are already on the linked assignment's score scale: publish
-validation requires combined test+criterion points to equal the Canvas
+validation requires combined test+criterion points to equal the LMS
 assignment's ``points_possible``, so ``combined_total`` maps directly.
 Code submissions are never treated as PDF exam results — this module
 touches only ``projects.*`` models and the shared LMS adapter.
@@ -303,7 +303,7 @@ def _finish_export_item(export_item: ProjectExportItem, status: str, *, error: s
     )
     if status == ProjectExportItem.Status.ACCEPTED:
         # ADR 0072: an accepted write supersedes this learner's stale
-        # marks — but only proves Canvas holds THIS item's intended_total.
+        # marks — but only proves LMS holds THIS item's intended_total.
         # When results state moved while the write was in flight (a newer
         # resolution landed), re-derive the mark so a newer divergence is
         # never silently erased.

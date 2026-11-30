@@ -190,11 +190,11 @@ describe("QuizzesPage", () => {
     expect(await screen.findByText("No quizzes yet")).toBeInTheDocument();
   });
 
-  it("creates a quiz from an available Canvas assignment", async () => {
+  it("creates a quiz from an available LMS assignment", async () => {
     const requests = stubFetch();
     renderPage("/courses/1/quizzes?new=1&assignment=6");
     expect(
-      await screen.findByLabelText("Canvas assignment"),
+      await screen.findByLabelText("LMS assignment"),
     ).toBeInTheDocument();
     // Mapped assignments are disabled with a reason.
     expect(screen.getByRole("option", { name: /Chapter 3 quiz/ })).toBeDisabled();
@@ -212,9 +212,9 @@ describe("QuizzesPage", () => {
   it("surfaces quiz sync prompts with accept/dismiss", async () => {
     const requests = stubFetch(undefined, [QUIZ_LIST_ITEM], [SYNC_PROMPT]);
     renderPage();
-    expect(await screen.findByText("Canvas changes to review")).toBeInTheDocument();
-    expect(screen.getByText(/Due date changed in Canvas/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Use Canvas due date" }));
+    expect(await screen.findByText("LMS changes to review")).toBeInTheDocument();
+    expect(screen.getByText(/Due date changed in the LMS/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Use LMS due date" }));
     await waitFor(() => {
       const post = requests.find(
         (r) => r.url === "/api/v1/courses/1/quiz-sync-prompts/3/resolve/",
@@ -222,7 +222,7 @@ describe("QuizzesPage", () => {
       expect(post?.body).toEqual({ action: "accept" });
     });
     await waitFor(() => {
-      expect(screen.queryByText("Canvas changes to review")).not.toBeInTheDocument();
+      expect(screen.queryByText("LMS changes to review")).not.toBeInTheDocument();
     });
     // Accepting a date prompt clears the quiz override server-side — the
     // list must reload so Open/Due columns show the inherited values.
@@ -237,7 +237,7 @@ describe("QuizzesPage", () => {
   it("dismisses a sync prompt", async () => {
     const requests = stubFetch(undefined, [QUIZ_LIST_ITEM], [SYNC_PROMPT]);
     renderPage();
-    expect(await screen.findByText("Canvas changes to review")).toBeInTheDocument();
+    expect(await screen.findByText("LMS changes to review")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Keep override" }));
     await waitFor(() => {
       const post = requests.find(
@@ -246,7 +246,7 @@ describe("QuizzesPage", () => {
       expect(post?.body).toEqual({ action: "dismiss" });
     });
     await waitFor(() => {
-      expect(screen.queryByText("Canvas changes to review")).not.toBeInTheDocument();
+      expect(screen.queryByText("LMS changes to review")).not.toBeInTheDocument();
     });
   });
 });
