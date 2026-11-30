@@ -6,14 +6,17 @@ staff/superuser flags granting no bypass.
 """
 
 import json
+import threading
 from decimal import Decimal
 from typing import Any, cast
 
 import pytest
+from django.db import connection as db_connection
 from django.test import Client
 
 from apps.accounts.models import User
 from apps.assignments.models import Question
+from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.grading.models import GradingResult
 from apps.jobs.models import Job
@@ -559,3 +562,38 @@ def test_roster_endpoint_paginates_large_enrollments(
     second = _json(csrf_client.get(f"{url}?page=2"))
     assert len(second["results"]) == 10
     assert second["next"] is None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_add_member_serializes_to_single_member(course: Course) -> None:
+    """Two simultaneous adds of the same user: the course-row lock
+    serializes the check-then-insert so exactly one wins and the loser
+    gets ConflictError — never an unhandled IntegrityError/500."""
+    User.objects.create_user(email="race-member@example.com", password="pw")
+    barrier = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def worker() -> None:
+        try:
+            barrier.wait(timeout=10)
+            course_services.add_member(
+                course=course, email="race-member@example.com", role=CourseMember.Role.TA
+            )
+            outcomes.append("ok")
+        except Exception as exc:
+            outcomes.append(type(exc).__name__)
+        finally:
+            db_connection.close()
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert all(not t.is_alive() for t in threads)
+
+    assert sorted(outcomes) == ["ConflictError", "ok"]
+    assert (
+        CourseMember.objects.filter(course=course, user__email="race-member@example.com").count()
+        == 1
+    )

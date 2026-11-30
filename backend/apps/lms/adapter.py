@@ -25,7 +25,16 @@ class LMSNotFoundError(LMSError):
 
 
 class LMSRateLimitError(LMSError):
-    """Provider throttled the request; callers should back off/retry."""
+    """Provider throttled the request; callers should back off/retry.
+
+    ``retry_after`` carries the provider's ``Retry-After`` guidance in
+    seconds when it sent one; ``None`` means the caller falls back to
+    its own backoff schedule.
+    """
+
+    def __init__(self, message: str, *, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 class LMSFileTooLargeError(LMSError):

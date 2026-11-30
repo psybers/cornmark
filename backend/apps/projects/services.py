@@ -39,6 +39,7 @@ from apps.projects.models import (
     ProjectVersion,
 )
 from config.exceptions import ConflictError
+from cornmark_runner import requirements as runner_requirements
 
 POINT_QUANTUM = Decimal("0.01")
 MAX_POINTS = Decimal("999999.99")
@@ -86,7 +87,7 @@ def _validate_schedule(open_at: Any, due_at: Any) -> tuple[Any, Any]:
     return open_at, due_at
 
 
-def _validate_packages(packages: Any) -> list[str]:
+def _validate_packages(packages: Any, lang: ProjectLanguage) -> list[str]:
     if packages is None:
         return []
     if not isinstance(packages, list):
@@ -95,11 +96,25 @@ def _validate_packages(packages: Any) -> list[str]:
         raise exceptions.ValidationError({"required_packages": "Too many package requirements."})
     clean: list[str] = []
     for item in packages:
-        if not isinstance(item, str) or not item.strip() or len(item) > 200:
+        if (
+            not isinstance(item, str)
+            or not item.strip()
+            or len(item) > 200
+            or "\n" in item
+            or "\r" in item
+        ):
             raise exceptions.ValidationError(
                 {"required_packages": "Each requirement must be a non-empty string."}
             )
         clean.append(item.strip())
+    # Dependency policy is language-specific (pip requirements, Maven
+    # coordinates, or "no external packages" for C/C++). Validate at
+    # authoring time so a bad manifest fails the edit — not every
+    # submission at intake and the version's env build at publish.
+    try:
+        lang.validate_dependencies("\n".join(clean))
+    except runner_requirements.RequirementsError as exc:
+        raise exceptions.ValidationError({"required_packages": str(exc)}) from exc
     return clean
 
 
@@ -176,7 +191,7 @@ def create_project(
             {"language": f"Language {lang.name!r} is not enabled for new projects."}
         )
     _validate_schedule(open_at, due_at)
-    packages = _validate_packages(required_packages)
+    packages = _validate_packages(required_packages, lang)
     description = _validate_description(description)
     group_submissions, group_max_size = _validate_group_settings(group_submissions, group_max_size)
     if attempt_limit is not None and attempt_limit < 1:
@@ -325,7 +340,9 @@ def update_project(
             locked.cooldown = cooldown
             fields.append("cooldown")
         if required_packages_set:
-            locked.required_packages = _validate_packages(required_packages)
+            locked.required_packages = _validate_packages(
+                required_packages, languages.get_language(locked.language)
+            )
             fields.append("required_packages")
         if description_set:
             locked.description = _validate_description(description)
@@ -825,6 +842,10 @@ def publish_project(
     with transaction.atomic():
         locked = _lock_project(project)
         _check_revision(locked, expected_revision)
+        # Re-validate package requirements: rows written before
+        # authoring-time validation (or outside the services) must not
+        # publish a version whose env build is guaranteed to fail.
+        _validate_packages(locked.required_packages, languages.get_language(locked.language))
         totals = configuration_totals(locked)
         if totals["publish_blockers"]:
             raise exceptions.ValidationError(

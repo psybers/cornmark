@@ -38,6 +38,7 @@ import inspect
 import json
 import os
 import re
+import secrets
 import signal
 import subprocess
 import sys
@@ -395,7 +396,7 @@ def _worker_env(spec: dict[str, Any]) -> dict[str, str]:
 
 
 def _worker_spec_payload(
-    spec: dict[str, Any], relpath: str, function: str, args: list[str]
+    spec: dict[str, Any], relpath: str, function: str, args: list[str], nonce: str
 ) -> bytes:
     return json.dumps(
         {
@@ -404,6 +405,17 @@ def _worker_spec_payload(
             "file": relpath,
             "function": function,
             "arguments": args,
+            # Per-case nonce the worker echoes in its result marker so
+            # student code or student-spawned processes cannot forge a
+            # result by printing ``__CORNMARK_RESULT__`` lines — they
+            # never learn the nonce (same protocol as the C/C++
+            # workers). Residual: student code shares the worker's
+            # interpreter and could recover the nonce via frame
+            # introspection or ``sys.stdout`` patching — the same
+            # class of in-process tampering the compiled workers
+            # accept — so this raises the forgery bar rather than
+            # making it impossible.
+            "nonce": nonce,
         }
     ).encode("utf-8")
 
@@ -424,38 +436,30 @@ def run_function_case(
         "cornmark_runner.harness",
         "--worker",
     ]
+    nonce = secrets.token_hex(16)
     outcome = _run_limited(
         worker_cmd,
-        stdin_bytes=_worker_spec_payload(spec, relpath, function, arg_sources),
+        stdin_bytes=_worker_spec_payload(spec, relpath, function, arg_sources, nonce),
         cwd=Path(spec["src_dir"]),
         env=_worker_env(spec),
         timeout=timeout,
         max_output=max_output,
-        marker_prefix=RESULT_MARKER,
+        marker_prefix=RESULT_MARKER + nonce + " ",
     )
     marker = outcome.get("marker")
     parsed = (
         _parse_worker_payload(marker)
         if marker is not None
-        else _extract_worker_result(outcome["stdout"])
+        else _extract_worker_result_nonce(outcome["stdout"], nonce)
     )
     outcome["worker"] = parsed
     return outcome
 
 
-def _extract_worker_result(stdout: str) -> dict[str, Any]:
-    """Parse the last ``__CORNMARK_RESULT__`` line from worker stdout."""
-    marker = None
-    for line in stdout.splitlines():
-        if line.startswith(RESULT_MARKER):
-            marker = line[len(RESULT_MARKER) :]
-    return _parse_worker_payload(marker)
-
-
 def _extract_worker_result_nonce(stdout: str, nonce: str) -> dict[str, Any]:
     """Parse the last marker line carrying ``nonce``.
 
-    Compiled-language workers (C/C++) tag every result marker with a
+    Workers (C/C++, CPython, Java) tag every result marker with a
     per-case nonce delivered over the stdin protocol, so student code
     or student-spawned processes cannot forge a result by printing
     ``__CORNMARK_RESULT__`` lines to the inherited stdout — they never
@@ -492,13 +496,19 @@ def _worker_main() -> int:
     except json.JSONDecodeError:
         _emit_worker_error("BadSpec", "worker spec is not valid JSON")
         return 2
+    # Result markers are nonce-tagged (see _worker_spec_payload): only a
+    # line carrying this case's nonce is a real result.
+    nonce = spec.get("nonce")
+    marker_prefix = (
+        RESULT_MARKER + nonce + " " if isinstance(nonce, str) and nonce else RESULT_MARKER
+    )
     src_dir = Path(spec["src_dir"])
     relpath = spec["file"]
     function_name = spec["function"]
     arg_sources = spec["arguments"]
 
     def fail(exc_type: str, message: str) -> int:
-        _emit_worker_error(exc_type, message)
+        _emit_worker_error(exc_type, message, marker_prefix)
         return 2
 
     target = src_dir / relpath
@@ -532,7 +542,7 @@ def _worker_main() -> int:
         encoded = literals.encode_result(result)
     except literals.LiteralError as exc:
         return fail("UnsupportedResult", str(exc))
-    sys.stdout.write(RESULT_MARKER + json.dumps({"ok": True, "result": encoded}) + "\n")
+    sys.stdout.write(marker_prefix + json.dumps({"ok": True, "result": encoded}) + "\n")
     sys.stdout.flush()
     return 0
 
@@ -542,9 +552,9 @@ async def _resolve_awaitable(awaitable: Any) -> Any:
     return await awaitable
 
 
-def _emit_worker_error(exc_type: str, message: str) -> None:
+def _emit_worker_error(exc_type: str, message: str, prefix: str = RESULT_MARKER) -> None:
     payload = {"ok": False, "error": {"type": exc_type, "message": message[:2000]}}
-    sys.stdout.write(RESULT_MARKER + json.dumps(payload) + "\n")
+    sys.stdout.write(prefix + json.dumps(payload) + "\n")
     sys.stdout.flush()
 
 

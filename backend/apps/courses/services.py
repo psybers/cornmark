@@ -8,7 +8,7 @@ mutations serialize on the course row.
 
 from typing import TYPE_CHECKING, Any
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from rest_framework import exceptions
 
 from apps.accounts.managers import normalize_email_address
@@ -85,12 +85,22 @@ def add_member(*, course: Course, email: str, role: str) -> CourseMember:
     user = User.objects.filter(email=normalize_email_address(email)).first()
     if user is None:
         raise exceptions.ValidationError({"email": "No account exists for this email address."})
-    if CourseMember.objects.filter(course=course, user=user).exists():
-        raise ConflictError("This user is already a member of the course.")
-    # An explicit instructor re-add clears any prior removal tombstone so
-    # LMS sync may manage this membership again.
-    CourseMemberRemoval.objects.filter(course=course, user=user).delete()
-    return CourseMember.objects.create(course=course, user=user, role=role)
+    with transaction.atomic():
+        # Serialize on the course row (same lock remove_member and
+        # change_role take) so a concurrent add/remove cannot interleave
+        # between the existence check and the insert.
+        locked_course = Course.objects.select_for_update().get(pk=course.pk)
+        if CourseMember.objects.filter(course=locked_course, user=user).exists():
+            raise ConflictError("This user is already a member of the course.")
+        # An explicit instructor re-add clears any prior removal tombstone
+        # so LMS sync may manage this membership again.
+        CourseMemberRemoval.objects.filter(course=locked_course, user=user).delete()
+        try:
+            return CourseMember.objects.create(course=locked_course, user=user, role=role)
+        except IntegrityError as exc:
+            # A member row created outside the course lock (e.g. LMS
+            # sync) raced us; surface the same conflict as the check above.
+            raise ConflictError("This user is already a member of the course.") from exc
 
 
 def change_role(*, member: CourseMember, role: str) -> CourseMember:

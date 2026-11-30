@@ -77,6 +77,9 @@ KIND_FILE_IMPORT = "lms.file_import"
 PER_PAGE = 50
 MAX_RATE_LIMIT_RETRIES = 4
 MAX_BACKOFF_SECONDS = 30
+# Provider Retry-After guidance is honored but bounded so a hostile or
+# buggy value cannot park a sync worker indefinitely.
+MAX_PROVIDER_WAIT_SECONDS = 120.0
 
 # JobItem key prefix for per-assignment submission import units.
 _ASSIGNMENT_ITEM_PREFIX = "assignment:"
@@ -92,10 +95,14 @@ def _with_rate_limit_backoff(fn: Any) -> Any:
     for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
         try:
             return fn()
-        except LMSRateLimitError:
+        except LMSRateLimitError as exc:
             if attempt == MAX_RATE_LIMIT_RETRIES:
                 raise
-            time.sleep(delay)
+            # Honor the provider's Retry-After when it sent one
+            # (PLAN.md: respect provider throttling); otherwise fall
+            # back to bounded exponential backoff.
+            wait = exc.retry_after if exc.retry_after is not None else float(delay)
+            time.sleep(min(max(wait, 0.0), MAX_PROVIDER_WAIT_SECONDS))
             delay = min(delay * 2, MAX_BACKOFF_SECONDS)
     raise AssertionError("unreachable")
 

@@ -11,11 +11,12 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.courses.models import Course, CourseMember
-from apps.exams import matching, services
+from apps.exams import matching, ocr, services
 from apps.exams.models import (
     BatchStatus,
     ExamPacket,
     ExamTemplate,
+    IdentityRead,
     PacketStatus,
     ScanBatch,
 )
@@ -28,10 +29,12 @@ from apps.lms.models import (
     LmsConnection,
     Student,
     Submission,
+    SubmissionFile,
     SubmissionVersion,
 )
 from apps.lms.pdf_fixtures import PdfPage, build_pdf
 from apps.storage import default_store
+from config.exceptions import ConflictError
 
 # 6-page scan = two 3-page packets; 5-page scan is non-divisible.
 SCAN_6PAGE = build_pdf([PdfPage(f"Scan p{i}", (f"packet page {i}",)) for i in range(6)])
@@ -548,6 +551,158 @@ def test_api_batch_page_order_boundary_correction(
     # Non-permutation → 400.
     resp2 = client.put(url, data={"page_order": [0, 1, 2]}, content_type="application/json")
     assert resp2.status_code == 400
+
+
+def _add_identity_read(packet: ExamPacket) -> IdentityRead:
+    return IdentityRead.objects.create(
+        packet=packet,
+        ordinal=0,
+        kind="name",
+        page=0,
+        template_revision=services.packet_current_revision(packet),
+        raw_text="Alex Doe",
+        normalized_text="alex doe",
+        confidence=0.9,
+        engine=ocr.ENGINE_NAME,
+        engine_version="test",
+    )
+
+
+@pytest.mark.django_db
+def test_reorder_confirmed_packet_refreshes_file_and_revision(
+    private_root: Path,
+    batch: ScanBatch,
+    connection: LmsConnection,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+) -> None:
+    """Corrected packet bytes must reach grading: the active submission
+    file re-points at the new object, review snapshots invalidate via
+    grading_revision, stale OCR evidence is dropped, and the match CAS
+    revision bumps so an in-flight confirm conflicts."""
+    _run_split(batch)
+    packet = ExamPacket.objects.get(batch=batch, packet_index=0)
+    student = Student.objects.create(connection=connection, provider_user_id="u-x", name="Alex Doe")
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    matching.confirm_packet(packet=packet, enrollment=enrollment, actor=instructor)
+    packet.refresh_from_db()
+    version = SubmissionVersion.objects.get(exam_packet=packet, superseded=False)
+    submission_file = SubmissionFile.objects.get(version=version)
+    old_key = submission_file.object_key
+    assert submission_file.sha256 == packet.sha256
+    _add_identity_read(packet)
+    packet.suggestion = {"status": "suggested"}
+    packet.save(update_fields=["suggestion"])
+    assignment.refresh_from_db()
+    old_revision = assignment.grading_revision
+    old_match_version = packet.match_version
+
+    services.reorder_packet_pages(packet=packet, actor=instructor, new_page_map=[2, 0, 1])
+
+    packet.refresh_from_db()
+    submission_file.refresh_from_db()
+    assert submission_file.object_key == packet.object_key != old_key
+    assert submission_file.sha256 == packet.sha256
+    assert submission_file.size_bytes == packet.size_bytes
+    assert submission_file.page_count == len(packet.page_map)
+    assert packet.match_version == old_match_version + 1
+    assert packet.match_history[-1]["action"] == "page_reorder"
+    assert packet.suggestion == {}
+    assert packet.suggested_enrollment is None
+    assert not packet.identity_reads.exists()
+    assignment.refresh_from_db()
+    assert assignment.grading_revision == old_revision + 1
+    # The untouched neighbor keeps its version and evidence state.
+    other = ExamPacket.objects.get(batch=batch, packet_index=1)
+    assert other.page_order_version == 1
+    assert other.match_version == 1
+
+
+@pytest.mark.django_db
+def test_reorder_candidate_packet_re_pends_ocr(
+    private_root: Path,
+    batch: ScanBatch,
+    assignment: Assignment,
+    instructor: User,
+) -> None:
+    """A candidate packet whose bytes changed loses its reads and is
+    queued for fresh OCR; grading_revision is untouched (nothing
+    confirmed)."""
+    _run_split(batch)
+    packet = ExamPacket.objects.get(batch=batch, packet_index=0)
+    _add_identity_read(packet)
+    packet.suggestion = {"status": "suggested"}
+    packet.save(update_fields=["suggestion"])
+    assert packet.pk not in services._packets_needing_ocr(assignment.course, assignment=assignment)
+    # Clear queued OCR items so the re-enqueue is observable.
+    JobItem.objects.filter(job__kind=services.KIND_OCR_MATCH).delete()
+    assignment.refresh_from_db()
+    old_revision = assignment.grading_revision
+
+    services.reorder_packet_pages(packet=packet, actor=instructor, new_page_map=[2, 0, 1])
+
+    packet.refresh_from_db()
+    assert not packet.identity_reads.exists()
+    assert packet.suggestion == {}
+    assert packet.match_version == 2
+    assert packet.pk in services._packets_needing_ocr(assignment.course, assignment=assignment)
+    keys = set(
+        JobItem.objects.filter(job__kind=services.KIND_OCR_MATCH).values_list("key", flat=True)
+    )
+    assert str(packet.pk) in keys
+    assignment.refresh_from_db()
+    assert assignment.grading_revision == old_revision
+
+
+@pytest.mark.django_db
+def test_reorder_with_stale_batch_conflicts(
+    private_root: Path, batch: ScanBatch, instructor: User
+) -> None:
+    """A reorder computed against a pre-commit batch state must conflict
+    (409) rather than silently revert the committed reorder and drop its
+    page_order_history entry."""
+    _run_split(batch)
+    packet = ExamPacket.objects.get(batch=batch, packet_index=0)
+    _ = packet.batch  # cache the pre-reorder batch row on the instance
+    services.reorder_batch_pages(batch=batch, actor=instructor, new_page_order=[1, 0, 3, 2, 4, 5])
+    batch.refresh_from_db()
+    assert batch.page_order_version == 2
+    with pytest.raises(ConflictError):
+        services.reorder_packet_pages(packet=packet, actor=instructor, new_page_map=[2, 0, 1])
+
+
+@pytest.mark.django_db
+def test_unconfirm_after_rewrite_re_pends_ocr(
+    private_root: Path,
+    batch: ScanBatch,
+    connection: LmsConnection,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+) -> None:
+    """A confirmed packet rewritten by a page-order correction loses its
+    IdentityReads; unconfirming must re-pend OCR or the candidate would
+    sit unresolved with no evidence and no queued work."""
+    _run_split(batch)
+    packet = ExamPacket.objects.get(batch=batch, packet_index=0)
+    student = Student.objects.create(connection=connection, provider_user_id="u-y", name="Alex Doe")
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    matching.confirm_packet(packet=packet, enrollment=enrollment, actor=instructor)
+    _add_identity_read(packet)
+    services.reorder_packet_pages(packet=packet, actor=instructor, new_page_map=[2, 0, 1])
+    packet.refresh_from_db()
+    assert not packet.identity_reads.exists()
+    JobItem.objects.filter(job__kind=services.KIND_OCR_MATCH).delete()
+
+    matching.unconfirm_packet(packet=packet, actor=instructor)
+
+    packet.refresh_from_db()
+    assert packet.status == PacketStatus.CANDIDATE
+    keys = set(
+        JobItem.objects.filter(job__kind=services.KIND_OCR_MATCH).values_list("key", flat=True)
+    )
+    assert str(packet.pk) in keys
 
 
 @pytest.mark.django_db
