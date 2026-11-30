@@ -90,6 +90,14 @@ PUBLIC_PATHS = {
     # expiring `state` parameter plus the session owner match inside
     # complete_oauth_connection is the authorization (ADR 0091).
     "/api/v1/lms/oauth/callback/",
+    # lti/*: platform-facing LTI 1.3 endpoints — launch JWTs and signed
+    # picker state are the authorization (ADR 0095). jwks.json is the
+    # public tool keyset; login/launch/deep-link are platform callbacks.
+    "/api/v1/lti/jwks.json",
+    "/api/v1/lti/login/",
+    "/api/v1/lti/launch/",
+    "/api/v1/lti/deep-link/courses/",
+    "/api/v1/lti/deep-link/complete/",
 }
 
 # Authenticated users without memberships: account endpoints respond to

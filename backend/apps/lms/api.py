@@ -72,7 +72,11 @@ class ConnectionListCreateView(ListCreateAPIView[LmsConnection]):
     serializer_class = LmsConnectionSerializer
 
     def get_queryset(self) -> QuerySet[LmsConnection]:
-        return LmsConnection.objects.filter(owner=cast(User, self.request.user))
+        # LTI deployment connections are platform anchors, not user
+        # credentials — hidden from the connections UI (ADR 0095).
+        return LmsConnection.objects.filter(owner=cast(User, self.request.user)).exclude(
+            provider=LmsConnection.Provider.LTI
+        )
 
     @extend_schema(request=ConnectionCreateSerializer, responses={201: LmsConnectionSerializer})
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:

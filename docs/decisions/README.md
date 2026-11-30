@@ -113,6 +113,8 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0093](0093-racket-as-an-eighth-code-project-language.md) | Racket as an eighth code-project language | Accepted |
 | [0094](0094-swi-prolog-as-a-ninth-code-project-language.md) | SWI-Prolog as a ninth code-project language | Accepted |
 
+| [0095](0095-lti-1-3-tool-provider.md) | LTI 1.3 tool provider — launches, deep linking, NRPS roster, AGS passback | Accepted |
+
 ## Pending decisions
 
 The open-decision register in [ARCHITECTURE.md](../../ARCHITECTURE.md) owns the outstanding questions, including dependency/tool selections, numeric capacity, and deployment policies. Do not create accepted ADRs for those choices until resolved. Phase evidence belongs in `docs/PROGRESS.md` once created, not in an ADR status.
