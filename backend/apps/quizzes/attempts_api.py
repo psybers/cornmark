@@ -360,7 +360,7 @@ class QuizPreviewView(APIView):
         description=(
             "Returns the same learner-safe detail/questions document used by "
             "students, including for draft quizzes. It never creates an "
-            "attempt or exposes answer keys/points."
+            "attempt or exposes per-question answer keys/points."
         ),
         responses={200: QuizLearnerDetailSerializer},
     )

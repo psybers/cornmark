@@ -3208,7 +3208,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Returns the same learner-safe detail/questions document used by students, including for draft quizzes. It never creates an attempt or exposes answer keys/points. */
+        /** @description Returns the same learner-safe detail/questions document used by students, including for draft quizzes. It never creates an attempt or exposes per-question answer keys/points. */
         get: operations["courses_quizzes_preview_retrieve"];
         put?: never;
         post?: never;

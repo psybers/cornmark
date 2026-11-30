@@ -26150,7 +26150,7 @@
         "/api/v1/courses/{course_id}/quizzes/{quiz_id}/preview/": {
             "get": {
                 "operationId": "courses_quizzes_preview_retrieve",
-                "description": "Returns the same learner-safe detail/questions document used by students, including for draft quizzes. It never creates an attempt or exposes answer keys/points.",
+                "description": "Returns the same learner-safe detail/questions document used by students, including for draft quizzes. It never creates an attempt or exposes per-question answer keys/points.",
                 "parameters": [
                     {
                         "in": "path",
