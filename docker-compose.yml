@@ -60,6 +60,7 @@ x-backend-env: &backend-env
   CORNMARK_CODE_PROJECT_C_VERSION: ${CORNMARK_CODE_PROJECT_C_VERSION:-}
   CORNMARK_CODE_PROJECT_CPP_VERSION: ${CORNMARK_CODE_PROJECT_CPP_VERSION:-}
   CORNMARK_CODE_PROJECT_JAVASCRIPT_VERSION: ${CORNMARK_CODE_PROJECT_JAVASCRIPT_VERSION:-}
+  CORNMARK_CODE_PROJECT_TYPESCRIPT_VERSION: ${CORNMARK_CODE_PROJECT_TYPESCRIPT_VERSION:-}
   # Plain-HTTP localhost reference deployment: disable the production
   # secure-cookie/SSL defaults until TLS termination exists (Phase 10).
   DJANGO_SESSION_COOKIE_SECURE: "0"
@@ -227,6 +228,7 @@ services:
       RUNNER_C_IMAGE_TEMPLATE: ${RUNNER_C_IMAGE_TEMPLATE:-cornmark-runner-sandbox:c{version}${SANDBOX_TAG_SUFFIX:-}}
       RUNNER_CPP_IMAGE_TEMPLATE: ${RUNNER_CPP_IMAGE_TEMPLATE:-cornmark-runner-sandbox:c{version}${SANDBOX_TAG_SUFFIX:-}}
       RUNNER_JAVASCRIPT_IMAGE_TEMPLATE: ${RUNNER_JAVASCRIPT_IMAGE_TEMPLATE:-cornmark-runner-sandbox:js{version}${SANDBOX_TAG_SUFFIX:-}}
+      RUNNER_TYPESCRIPT_IMAGE_TEMPLATE: ${RUNNER_TYPESCRIPT_IMAGE_TEMPLATE:-cornmark-runner-sandbox:ts{version}${SANDBOX_TAG_SUFFIX:-}}
       # Host path mounted into this container at the identical path so
       # per-request workspaces are visible to the Docker daemon when it
       # resolves bind-mount sources (see RUNNER_WORK_DIR in
