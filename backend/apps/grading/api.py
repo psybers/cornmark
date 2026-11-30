@@ -1043,6 +1043,8 @@ class ReviewStudentSerializer(serializers.Serializer[Any]):
     state = serializers.CharField(read_only=True)
     scores = serializers.DictField(read_only=True)
     total = serializers.CharField(allow_null=True, read_only=True)
+    version_id = serializers.IntegerField(read_only=True)
+    first_ungraded_question_id = serializers.IntegerField(allow_null=True, read_only=True)
 
 
 class ReviewCountsSerializer(serializers.Serializer[Any]):

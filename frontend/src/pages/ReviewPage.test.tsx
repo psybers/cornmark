@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   createMemoryRouter,
   createRoutesFromElements,
@@ -71,6 +77,8 @@ const REVIEW = {
       state: "complete",
       scores: { "11": "8.00", "12": "6.00" },
       total: "14.00",
+      version_id: 101,
+      first_ungraded_question_id: null,
     },
     {
       submission_id: 6,
@@ -78,6 +86,8 @@ const REVIEW = {
       state: "complete",
       scores: { "11": "10.00", "12": "2.00" },
       total: "12.00",
+      version_id: 102,
+      first_ungraded_question_id: null,
     },
     {
       submission_id: 7,
@@ -85,6 +95,8 @@ const REVIEW = {
       state: "incomplete",
       scores: { "11": "9.00", "12": null },
       total: null,
+      version_id: 103,
+      first_ungraded_question_id: 12,
     },
   ],
 };
@@ -336,6 +348,22 @@ describe("ReviewPage", () => {
     expect(screen.getAllByText("14.00").length).toBeGreaterThan(0);
     expect(screen.getByText("Cid Third")).toBeInTheDocument();
     expect(screen.getByText("Incomplete")).toBeInTheDocument();
+
+    // Student totals names link into the grading workspace — at the
+    // first ungraded question when one exists, else the default view.
+    const totals = screen.getByRole("region", { name: "Student totals" });
+    expect(
+      within(totals).getByRole("link", { name: "Amy First" }),
+    ).toHaveAttribute(
+      "href",
+      "/courses/c1/assignments/7/grading/101",
+    );
+    expect(
+      within(totals).getByRole("link", { name: "Cid Third" }),
+    ).toHaveAttribute(
+      "href",
+      "/courses/c1/assignments/7/grading/103?question=12",
+    );
 
     // CSV export link points at the authenticated endpoint.
     const csv = screen.getByRole("link", { name: "Download CSV" });

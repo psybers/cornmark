@@ -189,6 +189,12 @@ def test_review_totals_match_independent_calculation(
     assert by_name["Cid"]["state"] == "incomplete"
     assert by_name["Cid"]["total"] is None  # missing work is not zeroed
     assert by_name["Cid"]["scores"][str(leaf_a.pk)] == "9.00"
+    # Name-link targets: complete rows have no ungraded question; Cid's
+    # first ungraded leaf is B (A already graded).
+    assert by_name["Amy"]["version_id"] == v1.pk
+    assert by_name["Amy"]["first_ungraded_question_id"] is None
+    assert by_name["Cid"]["version_id"] == v3.pk
+    assert by_name["Cid"]["first_ungraded_question_id"] == leaf_b.pk
 
     # Per-question stats share the complete-only denominator.
     qa = next(q for q in data["per_question"] if q["question_id"] == leaf_a.pk)
