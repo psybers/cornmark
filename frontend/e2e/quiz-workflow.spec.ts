@@ -297,6 +297,9 @@ test.describe("Quiz workflow", () => {
     });
 
     // Release all current grades to learners (Review & export section).
+    // Assert the post-release control text specifically — the page also
+    // shows "grades are released" hints before release, so a bare
+    // /released/i match cannot distinguish success from the pre-state.
     await page.goto(`/courses/${courseId}/quizzes/${quizId}/review`);
     await page
       .getByRole("button", { name: "Release grades to learners" })
@@ -304,9 +307,7 @@ test.describe("Quiz workflow", () => {
     await page
       .getByRole("button", { name: "Yes, release grades" })
       .click();
-    await expect(
-      page.getByText(/Results released|released/i).first(),
-    ).toBeVisible();
+    await expect(page.getByText(/Grades released/)).toBeVisible();
   });
 
   test("instructor exports released totals to Canvas", async ({ page }) => {
@@ -316,9 +317,11 @@ test.describe("Quiz workflow", () => {
     await page.goto(`/courses/${courseId}/quizzes/${quizId}/review`);
 
     const exportsSection = page.getByRole("region", { name: "Canvas export" });
-    await exportsSection
-      .getByRole("button", { name: "Export grades to Canvas" })
-      .click();
+    const exportButton = exportsSection.getByRole("button", {
+      name: "Export grades to Canvas",
+    });
+    await expect(exportButton).toBeVisible({ timeout: 15_000 });
+    await exportButton.click();
 
     // The batch row appears; expand it and wait for the worker to mark
     // the single eligible learner's write accepted.
