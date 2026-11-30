@@ -3763,29 +3763,14 @@ export function releaseQuiz(courseId: string, quizId: number): Promise<QuizRelea
 // --- Quiz per-question grading groups + Canvas export (staff) ---------------
 
 /** One attempt's membership in a same-answer group for a leaf question. */
-export interface QuizGroupMember {
-  attempt_id: number;
-  enrollment_id: number;
-  student_name: string;
-  anon_id: string;
-  attempt_state: string;
-  submitted_at: string | null;
-  response: QuizStaffResponse;
-  grade: QuizStaffGrade | null;
-}
+export type QuizGroupMember = components["schemas"]["QuizGroupMember"];
 
 /** Attempts that gave the identical (canonically equal) answer. */
-export interface QuizAnswerGroup {
-  key: string | null;
-  label: string;
-  members: QuizGroupMember[];
-}
+export type QuizAnswerGroup = components["schemas"]["QuizAnswerGroup"];
 
 /** GET .../questions/<qid>/grading-groups/ document. */
-export interface QuizQuestionGradeGroups {
-  question: QuizQuestionNode;
-  groups: QuizAnswerGroup[];
-}
+export type QuizQuestionGradeGroups =
+  components["schemas"]["QuizGradingGroupsDocument"];
 
 export type QuizGroupGradeApplyBody = components["schemas"]["QuizGroupGradeApply"];
 export type QuizGroupGradeApplyResult =

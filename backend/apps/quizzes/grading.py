@@ -284,7 +284,7 @@ def set_manual_grade(
     points: Decimal | None,
     points_provided: bool,
     comment: str,
-    excluded: bool,
+    excluded: bool | None,
     expected_revision: int | None,
     actor: User,
 ) -> QuizAnswerGrade:
@@ -294,6 +294,9 @@ def set_manual_grade(
     existing graded score so comment-only edits cannot wipe it; explicit
     ``null`` clears back to ``ungraded`` (still manual-sourced so
     autosave cannot refill it until staff act); a value sets the score.
+    ``excluded`` semantics: ``True`` excludes, ``False`` clears exclusion,
+    ``None`` preserves the current exclusion state (bulk apply omits the
+    field so a shared comment/score cannot silently un-exclude members).
     """
     _ensure_leaf(quiz, question)
     if attempt.quiz_id != quiz.id:
@@ -312,7 +315,7 @@ def set_manual_grade(
                 "state": QuizAnswerGrade.State.UNGRADED,
             },
         )
-        if excluded:
+        if excluded or (excluded is None and grade.state == QuizAnswerGrade.State.EXCLUDED):
             new_state = QuizAnswerGrade.State.EXCLUDED
             new_points = None
         elif not points_provided:
@@ -524,7 +527,7 @@ def apply_group_grade(
     points: Decimal | None,
     points_provided: bool,
     comment: str,
-    excluded: bool,
+    excluded: bool | None,
     actor: User,
 ) -> list[dict[str, Any]]:
     """Apply one grade (points/comment/exclude) to many attempts.

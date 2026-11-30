@@ -11,7 +11,6 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django.shortcuts import get_object_or_404
-from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.request import Request
@@ -21,6 +20,7 @@ from rest_framework.views import APIView
 from apps.quizzes import grading
 from apps.quizzes.api import _quiz
 from apps.quizzes.models import Quiz, QuizAttempt, QuizQuestion
+from apps.quizzes.questions_api import QuizQuestionNodeSerializer
 
 
 class QuizGradeSaveSerializer(serializers.Serializer[dict[str, Any]]):
@@ -101,25 +101,66 @@ class QuizGroupGradeApplySerializer(serializers.Serializer[dict[str, Any]]):
         max_digits=8, decimal_places=2, required=False, allow_null=True
     )
     comment = serializers.CharField(required=False, allow_blank=True, max_length=5000)
-    excluded = serializers.BooleanField(required=False, default=False)
+    # Tri-state: absent/null preserves each target's current exclusion so a
+    # shared comment/score apply cannot silently un-exclude members.
+    excluded = serializers.BooleanField(required=False, allow_null=True)
 
 
 class QuizGroupGradeResultSerializer(serializers.Serializer[dict[str, Any]]):
-    attempt_id = serializers.IntegerField(read_only=True, allow_null=True)
-    status = serializers.CharField(read_only=True)
-    revision = serializers.IntegerField(read_only=True, allow_null=True, required=False)
-    detail = serializers.CharField(read_only=True, allow_null=True, required=False)
-    grade = serializers.DictField(read_only=True, required=False)
+    # Per-status fields are sparse (grade only on saved, revision on
+    # conflict, detail on invalid) — none may be marked required or the
+    # generated contract would claim they are always present.
+    attempt_id = serializers.IntegerField(required=False, allow_null=True)
+    status = serializers.CharField(required=False)
+    revision = serializers.IntegerField(required=False, allow_null=True)
+    detail = serializers.CharField(required=False, allow_null=True)
+    grade = serializers.DictField(required=False)
 
 
 class QuizGroupGradeApplyResultSerializer(serializers.Serializer[dict[str, Any]]):
     results = QuizGroupGradeResultSerializer(many=True, read_only=True)
 
 
+class QuizGroupFileSerializer(serializers.Serializer[dict[str, Any]]):
+    filename = serializers.CharField(read_only=True)
+    content_type = serializers.CharField(read_only=True, allow_null=True)
+    size = serializers.IntegerField(read_only=True, allow_null=True)
+    url = serializers.CharField(read_only=True)
+
+
+class QuizGroupResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    question_id = serializers.IntegerField(read_only=True)
+    revision = serializers.IntegerField(read_only=True)
+    payload = serializers.DictField(child=serializers.JSONField(), read_only=True)
+    file = QuizGroupFileSerializer(read_only=True, allow_null=True)
+
+
+class QuizGroupMemberSerializer(serializers.Serializer[dict[str, Any]]):
+    attempt_id = serializers.IntegerField(read_only=True)
+    enrollment_id = serializers.IntegerField(read_only=True)
+    student_name = serializers.CharField(read_only=True)
+    anon_id = serializers.CharField(read_only=True)
+    attempt_state = serializers.CharField(read_only=True)
+    submitted_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    response = QuizGroupResponseSerializer(read_only=True)
+    grade = QuizGradeSerializer(read_only=True, allow_null=True)
+
+
+class QuizAnswerGroupSerializer(serializers.Serializer[dict[str, Any]]):
+    key = serializers.CharField(read_only=True, allow_null=True)
+    label = serializers.CharField(read_only=True)  # type: ignore[assignment]
+    members = QuizGroupMemberSerializer(many=True, read_only=True)
+
+
+class QuizGradingGroupsDocumentSerializer(serializers.Serializer[dict[str, Any]]):
+    question = QuizQuestionNodeSerializer(read_only=True)
+    groups = QuizAnswerGroupSerializer(many=True, read_only=True)
+
+
 class QuizGradingGroupsView(APIView):
     """GET one leaf question's attempts grouped by identical answer."""
 
-    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(responses={200: QuizGradingGroupsDocumentSerializer})
     def get(self, request: Request, course_id: str, quiz_id: int, question_id: int) -> Response:
         _course, quiz, _membership = _quiz(request, course_id, quiz_id)
         question = get_object_or_404(
@@ -161,7 +202,7 @@ class QuizGroupGradeApplyView(APIView):
             points=points,
             points_provided="points" in data,
             comment=data.get("comment", ""),
-            excluded=bool(data.get("excluded")),
+            excluded=data.get("excluded"),
             actor=request.user,  # type: ignore[arg-type]
         )
         return Response({"results": results})

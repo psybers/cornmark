@@ -883,3 +883,50 @@ def test_apply_group_grade_comment_only_and_bounds(
     assert result["status"] == "invalid"
     grade.refresh_from_db()
     assert grade.points == Decimal("10.00")
+
+
+def test_apply_group_grade_excluded_tri_state(
+    course: Course, quiz: Quiz, instructor: User, members: None, learner: tuple[User, Enrollment]
+) -> None:
+    """Omitted `excluded` preserves exclusion; explicit false clears it."""
+    _published_quiz_with(quiz, [{"title": "Essay", "points": "10", "question_type": "essay"}])
+    q = QuizQuestion.objects.get(quiz=quiz)
+    attempt = _attempt_with_response(quiz, learner[1], q, {"text": "x"})
+    client = _client(instructor)
+    # Exclude the member via the single-grade PUT.
+    resp = client.put(
+        _grade_url(course, quiz, attempt.id, q.id),
+        data=json.dumps({"excluded": True}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    grade = QuizAnswerGrade.objects.get(attempt=attempt, question=q)
+    assert grade.state == "excluded"
+    rev = grade.revision
+    # Bulk apply without `excluded` (comment only) keeps the exclusion.
+    resp = client.post(
+        _apply_url(course, quiz, q.id),
+        data=json.dumps(
+            {"targets": [{"attempt_id": attempt.id, "expected_revision": rev}], "comment": "n/a"}
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.json()["results"][0]["status"] == "saved"
+    grade.refresh_from_db()
+    assert grade.state == "excluded"
+    assert grade.comment == "n/a"
+    # Explicit excluded=false clears the exclusion back to ungraded.
+    resp = client.post(
+        _apply_url(course, quiz, q.id),
+        data=json.dumps(
+            {
+                "targets": [{"attempt_id": attempt.id, "expected_revision": grade.revision}],
+                "excluded": False,
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    grade.refresh_from_db()
+    assert grade.state == "ungraded"

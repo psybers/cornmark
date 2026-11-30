@@ -26721,8 +26721,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "additionalProperties": {}
+                                    "$ref": "#/components/schemas/QuizGradingGroupsDocument"
                                 }
                             }
                         },
@@ -41888,6 +41887,32 @@
                     "state"
                 ]
             },
+            "QuizAnswerGroup": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "label": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "members": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/QuizGroupMember"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "key",
+                    "label",
+                    "members"
+                ]
+            },
             "QuizCreate": {
                 "type": "object",
                 "description": "Shared profile-config input fields.",
@@ -42244,6 +42269,59 @@
                     "attempt_id"
                 ]
             },
+            "QuizGradingGroupsDocument": {
+                "type": "object",
+                "properties": {
+                    "question": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/QuizQuestionNode"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "groups": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/QuizAnswerGroup"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "groups",
+                    "question"
+                ]
+            },
+            "QuizGroupFile": {
+                "type": "object",
+                "properties": {
+                    "filename": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "content_type": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "size": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "url": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "content_type",
+                    "filename",
+                    "size",
+                    "url"
+                ]
+            },
             "QuizGroupGradeApply": {
                 "type": "object",
                 "properties": {
@@ -42267,7 +42345,7 @@
                     },
                     "excluded": {
                         "type": "boolean",
-                        "default": false
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -42294,35 +42372,114 @@
                 "properties": {
                     "attempt_id": {
                         "type": "integer",
-                        "readOnly": true,
                         "nullable": true
                     },
                     "status": {
-                        "type": "string",
-                        "readOnly": true
+                        "type": "string"
                     },
                     "revision": {
                         "type": "integer",
-                        "readOnly": true,
                         "nullable": true
                     },
                     "detail": {
                         "type": "string",
-                        "readOnly": true,
                         "nullable": true
                     },
                     "grade": {
                         "type": "object",
-                        "additionalProperties": {},
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "QuizGroupMember": {
+                "type": "object",
+                "properties": {
+                    "attempt_id": {
+                        "type": "integer",
                         "readOnly": true
+                    },
+                    "enrollment_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "student_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "anon_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "attempt_state": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "submitted_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "response": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/QuizGroupResponse"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "grade": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/QuizGrade"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
+                    "anon_id",
                     "attempt_id",
-                    "detail",
+                    "attempt_state",
+                    "enrollment_id",
                     "grade",
-                    "revision",
-                    "status"
+                    "response",
+                    "student_name",
+                    "submitted_at"
+                ]
+            },
+            "QuizGroupResponse": {
+                "type": "object",
+                "properties": {
+                    "question_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "revision": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "payload": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
+                    },
+                    "file": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/QuizGroupFile"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "file",
+                    "payload",
+                    "question_id",
+                    "revision"
                 ]
             },
             "QuizImage": {

@@ -29,13 +29,17 @@ and a way to apply one grade/comment to that whole group without N individual ed
 
 ## Decision
 
-- `apps/quizzes/grading.py` gains `question_grading_groups()` (per-question groups of
-  submitted-attempt members, sorted by size descending, "No answer" last) and
+- `apps/quizzes/grading.py` gains `question_grading_groups()` (per-question groups
+  of all quiz attempts — in-progress included, each member labelled with
+  `attempt_state`; sorted by size descending, "No answer" last) and
   `apply_group_grade()` (bulk grade fan-out).
 - `apply_group_grade` routes every target through the existing `set_manual_grade`
   path — same per-target transaction, CAS `expected_revision`, bounds validation,
   and `QuizGradeEntry` audit rows as the single-grade PUT. Per-target results report
   `saved`/`conflict`/`invalid`/`missing` so one stale attempt never aborts the batch.
+  `excluded` is tri-state on the apply endpoint: omitted preserves each member's
+  current exclusion (a shared comment/score cannot silently un-exclude); explicit
+  `true`/`false` sets or clears it.
 - Grouping is a review/grade-propagation aid only: it never auto-scores and carries
   no OCR or identity-matching semantics. The grading-matrix cell links to the
   per-question groups page, mirroring `GradingMatrixPage` → `AnswerGroupsPage`.

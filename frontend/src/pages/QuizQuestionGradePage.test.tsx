@@ -233,9 +233,10 @@ describe("QuizQuestionGradePage", () => {
       expect(post?.body).toMatchObject({
         points: "4",
         comment: "good",
-        excluded: false,
         targets: [{ attempt_id: 7, expected_revision: 2 }],
       });
+      // `excluded` is omitted so the backend preserves per-member exclusion.
+      expect(post?.body).not.toHaveProperty("excluded");
     });
     expect(await screen.findByText(/Applied to 1 attempt/)).toBeInTheDocument();
   });

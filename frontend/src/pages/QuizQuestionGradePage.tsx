@@ -201,11 +201,13 @@ function AnswerGroupCard({
           .filter((m) => selected.has(m.attempt_id))
           .map((m) => ({
             attempt_id: m.attempt_id,
-            ...(m.grade ? { expected_revision: m.grade.revision } : {}),
+            expected_revision: m.grade?.revision ?? 0,
           })),
         comment,
-        excluded,
       };
+      // Omitted (not false) so the backend preserves each member's current
+      // exclusion state — a shared comment/score cannot silently un-exclude.
+      if (excluded) body.excluded = true;
       if (!excluded && trimmed !== "") body.points = trimmed;
       const res = await applyQuizQuestionGrade(courseId, quizId, questionId, body);
       const saved = res.results.filter((r) => r.status === "saved").length;

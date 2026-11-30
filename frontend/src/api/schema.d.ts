@@ -6622,6 +6622,11 @@ export interface components {
             readonly export: components["schemas"]["QuizExportState"];
             readonly can_delete: boolean;
         };
+        QuizAnswerGroup: {
+            readonly key: string | null;
+            readonly label: string;
+            readonly members: components["schemas"]["QuizGroupMember"][];
+        };
         /** @description Shared profile-config input fields. */
         QuizCreate: {
             /** Format: date-time */
@@ -6714,25 +6719,53 @@ export interface components {
             attempt_id: number;
             expected_revision?: number;
         };
+        QuizGradingGroupsDocument: {
+            readonly question: components["schemas"]["QuizQuestionNode"];
+            readonly groups: components["schemas"]["QuizAnswerGroup"][];
+        };
+        QuizGroupFile: {
+            readonly filename: string;
+            readonly content_type: string | null;
+            readonly size: number | null;
+            readonly url: string;
+        };
         QuizGroupGradeApply: {
             targets: components["schemas"]["QuizGradeTarget"][];
             /** Format: decimal */
             points?: string | null;
             comment?: string;
-            /** @default false */
-            excluded: boolean;
+            excluded?: boolean | null;
         };
         QuizGroupGradeApplyResult: {
             readonly results: components["schemas"]["QuizGroupGradeResult"][];
         };
         QuizGroupGradeResult: {
-            readonly attempt_id: number | null;
-            readonly status: string;
-            readonly revision: number | null;
-            readonly detail: string | null;
-            readonly grade: {
+            attempt_id?: number | null;
+            status?: string;
+            revision?: number | null;
+            detail?: string | null;
+            grade?: {
                 [key: string]: unknown;
             };
+        };
+        QuizGroupMember: {
+            readonly attempt_id: number;
+            readonly enrollment_id: number;
+            readonly student_name: string;
+            readonly anon_id: string;
+            readonly attempt_state: string;
+            /** Format: date-time */
+            readonly submitted_at: string | null;
+            readonly response: components["schemas"]["QuizGroupResponse"];
+            readonly grade: components["schemas"]["QuizGrade"] | null;
+        };
+        QuizGroupResponse: {
+            readonly question_id: number;
+            readonly revision: number;
+            readonly payload: {
+                [key: string]: unknown;
+            };
+            readonly file: components["schemas"]["QuizGroupFile"] | null;
         };
         QuizImage: {
             readonly id: number;
@@ -26354,9 +26387,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["QuizGradingGroupsDocument"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
