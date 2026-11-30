@@ -240,7 +240,7 @@ def create_lti_deployment(
     public_key_pem: str = "",
     status: str = "active",
 ) -> LtiDeployment:
-    """Register an LTI 1.3 platform deployment (staff-only, ADR 0095).
+    """Register an LTI 1.3 platform deployment (staff-only, ADR 0096).
 
     Creates the ``LmsConnection(provider="lti")`` anchor and the
     ``LtiDeployment`` row atomically. ``owner`` becomes the connection

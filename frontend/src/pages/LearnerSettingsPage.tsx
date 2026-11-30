@@ -3,11 +3,12 @@ import { Navigate } from "react-router";
 
 import { ApiError, getMe } from "../api/client";
 import type { CurrentUser } from "../api/client";
+import { NotificationPreferencesSection } from "../components/NotificationPreferencesSection";
 import { PasswordChangeForm } from "../components/PasswordChangeForm";
 import { LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
-/** Learner settings: password change is the only self-service control. */
+/** Learner settings: notification toggles and password change. */
 export function LearnerSettingsPage() {
   usePageTitle("Settings");
   const [me, setMe] = useState<CurrentUser | null>(null);
@@ -49,6 +50,7 @@ export function LearnerSettingsPage() {
   }
   return (
     <div className="space-y-8">
+      <NotificationPreferencesSection />
       <PasswordChangeForm />
     </div>
   );

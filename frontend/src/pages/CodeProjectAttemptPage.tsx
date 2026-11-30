@@ -7,7 +7,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -18,6 +18,7 @@ import {
   getCodeProject,
   getCourse,
   getProjectAttempt,
+  getProjectRegradeRequest,
   getProjectReview,
   listAttemptAnnotations,
   listAttemptScores,
@@ -27,6 +28,7 @@ import {
   upsertManualScore,
   type Annotation,
   type SourceFilesDocument,
+  type ProjectRegradeRequestDetail,
   type StaffAttempt,
   type StaffAttemptResults,
   type StaffCriterionScore,
@@ -43,6 +45,7 @@ import {
 import { AttemptDebugDialog } from "../components/AttemptDebugDialog";
 import { FileTree } from "../components/FileTree";
 import { HelpLink } from "../components/HelpLink";
+import { RegradeRequestContext } from "../components/RegradeRequestContext";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import {
   highlightFile,
@@ -91,12 +94,14 @@ function ManualScoreRow({
   projectId,
   attemptId,
   criterion,
+  disputed = false,
   onSaved,
 }: {
   courseId: string;
   projectId: number;
   attemptId: number;
   criterion: StaffCriterionScore;
+  disputed?: boolean;
   onSaved: () => void;
 }) {
   const [score, setScore] = useState(criterion.score ?? "");
@@ -139,6 +144,11 @@ function ManualScoreRow({
           {criterion.needs_regrade ? (
             <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">
               regrade pending
+            </span>
+          ) : null}
+          {disputed ? (
+            <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-sky-800">
+              regrade request
             </span>
           ) : null}
         </div>
@@ -1023,6 +1033,12 @@ export function CodeProjectAttemptPage() {
   }>();
   const pid = projectId ? Number(projectId) : NaN;
   const aid = attemptId ? Number(attemptId) : NaN;
+  const [searchParams] = useSearchParams();
+  const regradeRequestParam = searchParams.get("regrade_request");
+  const regradeRequestId =
+    regradeRequestParam !== null && /^\d+$/.test(regradeRequestParam)
+      ? Number(regradeRequestParam)
+      : null;
 
   const [attempt, setAttempt] = useState<StaffAttempt | null>(null);
   const [results, setResults] = useState<StaffAttemptResults | null>(null);
@@ -1041,6 +1057,11 @@ export function CodeProjectAttemptPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
+  const [regradeRequest, setRegradeRequest] =
+    useState<ProjectRegradeRequestDetail | null>(null);
+  const [regradeRequestError, setRegradeRequestError] = useState<string | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid) || !Number.isInteger(aid)) return;
@@ -1070,6 +1091,63 @@ export function CodeProjectAttemptPage() {
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+
+  const refreshRegradeRequest = useCallback(() => {
+    if (
+      !courseId ||
+      !Number.isInteger(pid) ||
+      !Number.isInteger(aid) ||
+      regradeRequestId === null ||
+      !Number.isSafeInteger(regradeRequestId)
+    ) {
+      return;
+    }
+    getProjectRegradeRequest(courseId, pid, regradeRequestId)
+      .then((detail) => {
+        if (detail.id === regradeRequestId && detail.attempt.id === aid) {
+          setRegradeRequest(detail);
+        }
+      })
+      .catch(() => undefined);
+  }, [courseId, pid, aid, regradeRequestId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      setRegradeRequest(null);
+      setRegradeRequestError(null);
+      if (
+        !courseId ||
+        !Number.isInteger(pid) ||
+        !Number.isInteger(aid) ||
+        regradeRequestId === null ||
+        !Number.isSafeInteger(regradeRequestId)
+      ) {
+        return;
+      }
+      getProjectRegradeRequest(courseId, pid, regradeRequestId)
+        .then((detail) => {
+          if (cancelled) return;
+          if (detail.id !== regradeRequestId || detail.attempt.id !== aid) {
+            setRegradeRequestError(
+              "This regrade request belongs to a different attempt.",
+            );
+            return;
+          }
+          setRegradeRequest(detail);
+        })
+        .catch((e) => {
+          if (!cancelled)
+            setRegradeRequestError(
+              errorDetail(e, "Could not load the regrade request."),
+            );
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, pid, aid, regradeRequestId]);
 
   // Refresh review selection context (which attempt is selected) for the header.
   const [selectedElsewhere, setSelectedElsewhere] = useState<number | null>(null);
@@ -1102,6 +1180,7 @@ export function CodeProjectAttemptPage() {
     try {
       await retryProjectAttempt(courseId, pid, aid);
       await load();
+      refreshRegradeRequest();
     } catch (e) {
       setActionError(errorDetail(e, "Failed to retry attempt."));
     } finally {
@@ -1118,6 +1197,13 @@ export function CodeProjectAttemptPage() {
 
   const currentFile = files.files.find((f) => f.path === selectedFile) ?? files.files[0];
   const fileTexts = Object.fromEntries(files.files.map((f) => [f.path, f.text]));
+  const visibleRegradeRequest =
+    regradeRequest !== null &&
+    regradeRequestId !== null &&
+    regradeRequest.id === regradeRequestId &&
+    regradeRequest.attempt.id === aid
+      ? regradeRequest
+      : null;
 
   function jumpToAnnotation(path: string, offset: number) {
     setSelectedFile(path);
@@ -1197,6 +1283,36 @@ export function CodeProjectAttemptPage() {
         ) : null}
       </div>
 
+      {visibleRegradeRequest ? (
+        <RegradeRequestContext
+          request={visibleRegradeRequest}
+          itemLabel={`${visibleRegradeRequest.target_kind === "test" ? "Test" : "Criterion"}: ${
+            visibleRegradeRequest.target_label || visibleRegradeRequest.target_ref
+          }`}
+        >
+          <div className="mt-3 text-sm text-slate-700">
+            {visibleRegradeRequest.target.superseded ? (
+              <p className="text-amber-800">
+                Filed on a superseded results version; resolution applies to
+                the current version.
+                {visibleRegradeRequest.target_kind === "test" &&
+                !visibleRegradeRequest.target.test_present
+                  ? " This test is no longer present."
+                  : ""}
+                {visibleRegradeRequest.target_kind === "criterion" &&
+                !visibleRegradeRequest.target.criterion_present
+                  ? " This criterion is no longer present."
+                  : ""}
+              </p>
+            ) : null}
+          </div>
+        </RegradeRequestContext>
+      ) : regradeRequestError ? (
+        <p role="alert" className="text-sm text-red-700">
+          {regradeRequestError}
+        </p>
+      ) : null}
+
       <section
         aria-labelledby="results-heading"
         className="rounded-lg border border-slate-200 bg-white p-6"
@@ -1216,6 +1332,9 @@ export function CodeProjectAttemptPage() {
             {results.tests.map((run) => {
               const expanded = expandedRuns.has(run.id);
               const details = runDetails(run);
+              const disputed =
+                visibleRegradeRequest?.target_kind === "test" &&
+                run.test_ref === visibleRegradeRequest.target_ref;
               return (
                 <li key={run.id} className="rounded border border-slate-200">
                   <button
@@ -1231,7 +1350,14 @@ export function CodeProjectAttemptPage() {
                     className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-sm"
                     aria-expanded={expanded}
                   >
-                    <span className="font-medium">{run.name}</span>
+                    <span className="font-medium">
+                      {run.name}
+                      {disputed ? (
+                        <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800">
+                          regrade request
+                        </span>
+                      ) : null}
+                    </span>
                     <span className="text-xs text-slate-600">
                       <span
                         className={`mr-2 rounded px-1.5 py-0.5 font-medium ${
@@ -1371,7 +1497,14 @@ export function CodeProjectAttemptPage() {
                     projectId={pid}
                     attemptId={aid}
                     criterion={criterion}
-                    onSaved={() => void load()}
+                    disputed={
+                      visibleRegradeRequest?.target_kind === "criterion" &&
+                      criterion.stable_key === visibleRegradeRequest.target_ref
+                    }
+                    onSaved={() => {
+                      void load();
+                      refreshRegradeRequest();
+                    }}
                   />
                 ))}
               </tbody>

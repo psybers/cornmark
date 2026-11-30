@@ -73,7 +73,7 @@ class ConnectionListCreateView(ListCreateAPIView[LmsConnection]):
 
     def get_queryset(self) -> QuerySet[LmsConnection]:
         # LTI deployment connections are platform anchors, not user
-        # credentials — hidden from the connections UI (ADR 0095).
+        # credentials — hidden from the connections UI (ADR 0096).
         return LmsConnection.objects.filter(owner=cast(User, self.request.user)).exclude(
             provider=LmsConnection.Provider.LTI
         )
@@ -175,7 +175,7 @@ class ConnectionSyncView(APIView):
         if connection.provider == LmsConnection.Provider.LTI:
             # LTI connections are platform anchors: there is no
             # "my courses" enumeration — sync is course-scoped via the
-            # deep-linked LtiCourseLink (ADR 0095).
+            # deep-linked LtiCourseLink (ADR 0096).
             raise exceptions.ValidationError(
                 {"connection": "LTI connections sync per-course, not per-connection."}
             )

@@ -39,6 +39,7 @@ const RESULTS = {
       id: 31,
       name: "unit suite",
       kind: "unit_test",
+      test_ref: "unit-suite",
       points: "12.00",
       status: "passed",
       score: "12.00",
@@ -145,6 +146,42 @@ const REVIEW = {
   },
 };
 
+const REGRADE_DETAIL = {
+  id: 21,
+  status: "pending",
+  reason: "This criterion should have earned full credit.",
+  resolution_note: "",
+  target_kind: "criterion",
+  target_ref: "11111111-1111-1111-1111-111111111111",
+  target_label: "style",
+  student_label: "Ada Learner",
+  attempt: { id: 7, attempt_number: 2 },
+  group: null,
+  version: { id: 12, version: 3 },
+  previous_request_id: null,
+  rerun_item_status: null,
+  resolved_by_email: null,
+  resolved_at: null,
+  created_at: "2026-11-22T10:00:00Z",
+  updated_at: "2026-11-22T10:00:00Z",
+  target: {
+    superseded: false,
+    version_id: 12,
+    version: 3,
+    criterion_present: true,
+    test_present: false,
+    score: {
+      id: 88,
+      score: "6.00",
+      comment: "Minor issues",
+      revision: 2,
+      last_grader_email: "ta@example.com",
+    },
+    run: null,
+  },
+  events: [],
+};
+
 const DEBUG = {
   request_id: "attempt-7",
   kind: "evaluate",
@@ -203,6 +240,7 @@ function stubFetch(
   debug: unknown = DEBUG,
   annotations: unknown[] = ANNOTATIONS,
   files: unknown = FILES,
+  regradeDetail: unknown = REGRADE_DETAIL,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   let retried = false;
@@ -261,6 +299,9 @@ function stubFetch(
     if (url.startsWith(`${base}/annotations/`) && method === "DELETE") {
       return Promise.resolve(jsonResponse({ ...ANNOTATIONS[0], deleted: true }));
     }
+    if (url === "/api/v1/courses/1/code-projects/2/regrade-requests/21/") {
+      return Promise.resolve(jsonResponse(regradeDetail));
+    }
     if (url === "/api/v1/courses/1/code-projects/2/review/") {
       return Promise.resolve(jsonResponse(REVIEW));
     }
@@ -270,9 +311,9 @@ function stubFetch(
   return requests;
 }
 
-function renderPage() {
+function renderPage(path = "/courses/1/code-projects/2/submissions/7") {
   return render(
-    <MemoryRouter initialEntries={["/courses/1/code-projects/2/submissions/7"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route
           path="/courses/:courseId/code-projects/:projectId/submissions/:attemptId"
@@ -324,6 +365,66 @@ describe("CodeProjectAttemptPage", () => {
       "href",
       "/api/v1/courses/1/code-projects/2/attempts/7/source/",
     );
+  });
+
+  it("shows the linked regrade request and marks the disputed criterion", async () => {
+    stubFetch();
+    renderPage("/courses/1/code-projects/2/submissions/7?regrade_request=21");
+
+    expect(await screen.findByText("Regrade request #21")).toBeInTheDocument();
+    expect(
+      screen.getByText("This criterion should have earned full credit."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Criterion: style/)).toBeInTheDocument();
+    expect(screen.getAllByText("regrade request").length).toBeGreaterThan(0);
+  });
+
+  it("rejects a regrade request for a different attempt", async () => {
+    stubFetch(ATTEMPT, DEBUG, ANNOTATIONS, FILES, {
+      ...REGRADE_DETAIL,
+      attempt: { id: 99, attempt_number: 1 },
+    });
+    renderPage("/courses/1/code-projects/2/submissions/7?regrade_request=21");
+
+    expect(
+      await screen.findByText(
+        "This regrade request belongs to a different attempt.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Regrade request #21")).not.toBeInTheDocument();
+  });
+
+  it("marks the disputed automated test for test-kind requests", async () => {
+    stubFetch(ATTEMPT, DEBUG, ANNOTATIONS, FILES, {
+      ...REGRADE_DETAIL,
+      target_kind: "test",
+      target_ref: "unit-suite",
+      target_label: "unit suite",
+    });
+    renderPage("/courses/1/code-projects/2/submissions/7?regrade_request=21");
+
+    expect(await screen.findByText("Regrade request #21")).toBeInTheDocument();
+    expect(screen.getByText(/Test: unit suite/)).toBeInTheDocument();
+    expect(screen.getAllByText("regrade request")).toHaveLength(1);
+  });
+
+  it("refreshes the regrade request after saving a manual score", async () => {
+    const requests = stubFetch();
+    renderPage("/courses/1/code-projects/2/submissions/7?regrade_request=21");
+    await screen.findByText("Regrade request #21");
+
+    const scoreInput = await screen.findByLabelText("Score for style");
+    await userEvent.clear(scoreInput);
+    await userEvent.type(scoreInput, "7.00");
+    const row = scoreInput.closest("tr")!;
+    await userEvent.click(row.querySelector("button")!);
+
+    await waitFor(() => {
+      const gets = requests.filter(
+        (r) => r.method === "GET" && r.url.includes("/regrade-requests/21/"),
+      );
+      expect(gets.length).toBeGreaterThanOrEqual(2);
+    });
   });
 
   it("renders nested source paths as a directory tree", async () => {

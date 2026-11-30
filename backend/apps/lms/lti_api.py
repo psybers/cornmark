@@ -1,4 +1,4 @@
-"""LTI 1.3 tool HTTP endpoints (ADR 0095).
+"""LTI 1.3 tool HTTP endpoints (ADR 0096).
 
 These are *platform-facing* routes — the LMS platform, not a CornMark
 session, is the caller. They are intentionally unauthenticated: launch
@@ -312,7 +312,7 @@ def _user_for_claims(claims: dict[str, Any]) -> User | None:
     """Resolve the launching platform user to a CornMark account by email.
 
     Platforms that assert ``email_verified`` get it honored; when the
-    claim is absent the match is accepted (ADR 0095 documents the
+    claim is absent the match is accepted (ADR 0096 documents the
     residual email-match risk — there is no durable sub→user binding in
     v1).
     """

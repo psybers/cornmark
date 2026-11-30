@@ -91,7 +91,7 @@ PUBLIC_PATHS = {
     # complete_oauth_connection is the authorization (ADR 0091).
     "/api/v1/lms/oauth/callback/",
     # lti/*: platform-facing LTI 1.3 endpoints — launch JWTs and signed
-    # picker state are the authorization (ADR 0095). jwks.json is the
+    # picker state are the authorization (ADR 0096). jwks.json is the
     # public tool keyset; login/launch/deep-link are platform callbacks.
     "/api/v1/lti/jwks.json",
     "/api/v1/lti/login/",
@@ -108,6 +108,9 @@ NON_MEMBER_OK_PATHS = {
     "/api/v1/auth/me/",
     "/api/v1/auth/me/password/",
     "/api/v1/auth/logout/",
+    # Notification preferences are user-scoped: any authenticated user
+    # reads/patches only their own row (ADR 0096).
+    "/api/v1/notifications/preferences/",
     "/api/v1/courses/",
     "/api/v1/lms/connections/",
     # OAuth callback is state-authorized, not membership-scoped (ADR 0091).

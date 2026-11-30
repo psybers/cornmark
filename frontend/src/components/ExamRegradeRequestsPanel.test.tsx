@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -120,12 +121,22 @@ afterEach(() => {
 describe("ExamRegradeRequestsPanel", () => {
   it("lists requests pending-first and expands detail with resolve controls", async () => {
     stubFetch();
-    render(<ExamRegradeRequestsPanel courseId="c1" assignmentId={7} />);
+    render(
+      <MemoryRouter>
+        <ExamRegradeRequestsPanel courseId="c1" assignmentId={7} />
+      </MemoryRouter>,
+    );
 
     expect(await screen.findByText("Amy First")).toBeInTheDocument();
     expect(screen.getByText("Bob Second")).toBeInTheDocument();
     expect(screen.getAllByText("Pending").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Denied").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByRole("link", { name: "Open grading view" })[0],
+    ).toHaveAttribute(
+      "href",
+      "/courses/c1/assignments/7/grading/7?question=31&regrade_request=11",
+    );
 
     await userEvent.click(screen.getByRole("button", { name: /Amy First/ }));
     expect(
@@ -139,7 +150,11 @@ describe("ExamRegradeRequestsPanel", () => {
 
   it("resolves adjusted with the CAS revision and grading fields", async () => {
     const requests = stubFetch();
-    render(<ExamRegradeRequestsPanel courseId="c1" assignmentId={7} />);
+    render(
+      <MemoryRouter>
+        <ExamRegradeRequestsPanel courseId="c1" assignmentId={7} />
+      </MemoryRouter>,
+    );
 
     await userEvent.click(
       await screen.findByRole("button", { name: /Amy First/ }),
@@ -187,7 +202,11 @@ describe("ExamRegradeRequestsPanel", () => {
 
   it("blocks adjusted with no grading input and toggles rubric items", async () => {
     const requests = stubFetch();
-    render(<ExamRegradeRequestsPanel courseId="c1" assignmentId={7} />);
+    render(
+      <MemoryRouter>
+        <ExamRegradeRequestsPanel courseId="c1" assignmentId={7} />
+      </MemoryRouter>,
+    );
 
     await userEvent.click(
       await screen.findByRole("button", { name: /Amy First/ }),
@@ -229,7 +248,11 @@ describe("ExamRegradeRequestsPanel", () => {
 
   it("resolves upheld/denied with note only", async () => {
     const requests = stubFetch();
-    render(<ExamRegradeRequestsPanel courseId="c1" assignmentId={7} />);
+    render(
+      <MemoryRouter>
+        <ExamRegradeRequestsPanel courseId="c1" assignmentId={7} />
+      </MemoryRouter>,
+    );
 
     await userEvent.click(
       await screen.findByRole("button", { name: /Amy First/ }),

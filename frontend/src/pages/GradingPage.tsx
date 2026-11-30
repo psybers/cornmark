@@ -29,6 +29,7 @@ import {
 import {
   ApiError,
   examPacketFileUrl,
+  getExamRegradeRequest,
   getGradingProgress,
   getGradingQueue,
   getGradingWorkspace,
@@ -38,6 +39,7 @@ import {
   putGradingVersionSelection,
   saveFileRotation,
   saveViewerState,
+  type ExamRegradeRequestDetail,
   type GradingProgress,
   type GradingQueue,
   type GradingWorkspace,
@@ -49,6 +51,7 @@ import { GradingControls } from "../components/GradingControls";
 import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
 import { PageSelectionsEditor } from "../components/PageSelectionsEditor";
+import { RegradeRequestContext } from "../components/RegradeRequestContext";
 import {
   MAX_ZOOM as PDF_MAX_ZOOM,
   MIN_ZOOM as PDF_MIN_ZOOM,
@@ -174,6 +177,16 @@ export function GradingPage() {
   // leaf), so a navigation blocked by the unsaved-changes guard never
   // diverges local state from the address bar.
   const requestedQuestion = Number(searchParams.get("question"));
+  const regradeRequestParam = searchParams.get("regrade_request");
+  const regradeRequestId =
+    regradeRequestParam !== null && /^\d+$/.test(regradeRequestParam)
+      ? Number(regradeRequestParam)
+      : null;
+  const [regradeRequest, setRegradeRequest] =
+    useState<ExamRegradeRequestDetail | null>(null);
+  const [regradeRequestError, setRegradeRequestError] = useState<string | null>(
+    null,
+  );
   // Prefer questions applicable to this student's exam version so the
   // default selection is never an N/A dead-end (ADR 0058).
   const applicableIds = workspace?.applicable_question_ids;
@@ -440,6 +453,47 @@ export function GradingPage() {
     workspaceFiles,
     workspaceQuestionRegions,
   ]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      setRegradeRequest(null);
+      setRegradeRequestError(null);
+      if (
+        !courseId ||
+        !Number.isInteger(aid) ||
+        !Number.isInteger(vid) ||
+        regradeRequestId === null ||
+        !Number.isSafeInteger(regradeRequestId)
+      ) {
+        return;
+      }
+      getExamRegradeRequest(courseId, aid, regradeRequestId)
+        .then((detail) => {
+          if (cancelled) return;
+          if (
+            detail.id !== regradeRequestId ||
+            (detail.version.id !== vid && detail.target.version_id !== vid)
+          ) {
+            setRegradeRequestError(
+              "This regrade request belongs to a different attempt version.",
+            );
+            return;
+          }
+          setRegradeRequest(detail);
+        })
+        .catch((e) => {
+          if (!cancelled)
+            setRegradeRequestError(
+              errorMessage(e, "Could not load the regrade request."),
+            );
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, aid, vid, regradeRequestId]);
 
   // Per-user rotation preference for the selected file. A failed load is
   // surfaced and Rotate stays disabled so a blind rotate cannot silently
@@ -901,6 +955,16 @@ export function GradingPage() {
       ? (questionProgress.graded / progress.eligible_version_count) * 100
       : null;
   const questionTitle = leafQuestions.find((q) => q.id === questionId)?.title;
+  const visibleRegradeRequest =
+    regradeRequest !== null &&
+    regradeRequestId !== null &&
+    regradeRequest.id === regradeRequestId &&
+    questionId !== null &&
+    regradeRequest.question.id === questionId &&
+    (regradeRequest.version.id === vid ||
+      regradeRequest.target.version_id === vid)
+      ? regradeRequest
+      : null;
 
   if (loading) {
     return <LoadingState label="Loading grading workspace…" />;
@@ -1091,6 +1155,38 @@ export function GradingPage() {
         })}
       </div>
 
+      {visibleRegradeRequest ? (
+        <RegradeRequestContext
+          request={visibleRegradeRequest}
+          itemLabel={questionTitle ?? visibleRegradeRequest.question.title}
+        >
+          <div className="mt-3 text-sm text-slate-700">
+            <p>
+              {visibleRegradeRequest.target.result_id !== null
+                ? `Current score ${visibleRegradeRequest.target.score ?? "—"} · result revision ${visibleRegradeRequest.target.revision ?? "—"}`
+                : "No grading result on the current attempt yet."}
+              {visibleRegradeRequest.target.last_grader_email
+                ? ` · last graded by ${visibleRegradeRequest.target.last_grader_email}`
+                : ""}
+            </p>
+            {visibleRegradeRequest.superseded &&
+            visibleRegradeRequest.target.version_id !== null &&
+            visibleRegradeRequest.target.version_id !== vid ? (
+              <Link
+                to={`/courses/${courseId}/assignments/${aid}/grading/${visibleRegradeRequest.target.version_id}?question=${visibleRegradeRequest.question.id}&regrade_request=${visibleRegradeRequest.id}`}
+                className="mt-1 inline-block font-medium text-sky-700 hover:underline"
+              >
+                Open the current attempt
+              </Link>
+            ) : null}
+          </div>
+        </RegradeRequestContext>
+      ) : regradeRequestError ? (
+        <p role="alert" className="text-sm text-red-700">
+          {regradeRequestError}
+        </p>
+      ) : null}
+
       {actionError && (
         <div role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
           {actionError}
@@ -1277,6 +1373,22 @@ export function GradingPage() {
                 }
                 onSaved={(r) => {
                   refreshProgress();
+                  setRegradeRequest((req) =>
+                    req !== null &&
+                    req.question.id === r.question_id &&
+                    req.target.version_id === r.submission_version_id
+                      ? {
+                          ...req,
+                          target: {
+                            ...req.target,
+                            result_id: r.id,
+                            score: r.score,
+                            revision: r.revision,
+                            last_grader_email: r.last_grader_email,
+                          },
+                        }
+                      : req,
+                  );
                   setWorkspace((ws) =>
                     ws === null
                       ? ws

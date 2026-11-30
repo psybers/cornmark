@@ -1,4 +1,4 @@
-# ADR 0095: LTI 1.3 tool provider — launches, deep linking, NRPS roster, AGS passback
+# ADR 0096: LTI 1.3 tool provider — launches, deep linking, NRPS roster, AGS passback
 
 - Status: Accepted.
 - Source: ADR 0089 deferred LTI pending this design; user direction to support LTI alongside the REST providers, with launches + Advantage services, deep-linking course binding, and AGS grade passback.

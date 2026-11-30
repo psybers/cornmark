@@ -132,7 +132,37 @@ const GROUPS = {
   ],
 };
 
-function stubFetch() {
+const REGRADE_DETAIL = {
+  id: 11,
+  status: "pending",
+  reason: "I answered 42 but got zero credit.",
+  resolution_note: "",
+  student_label: "Learner One",
+  question: { id: 11, title: "Define osmosis", question_type: "short_answer" },
+  attempt: { id: 7, state: "submitted", submitted_at: "2026-01-02T12:00:00Z" },
+  previous_request_id: null,
+  resolved_by_email: null,
+  resolved_at: null,
+  created_at: "2026-01-03T12:00:00Z",
+  updated_at: "2026-01-03T12:00:00Z",
+  target: {
+    attempt_id: 7,
+    attempt_state: "submitted",
+    grade: {
+      id: 77,
+      state: "graded",
+      points: "0.00",
+      max_points: "5.00",
+      source: "manual",
+      comment: "See rubric.",
+      revision: 2,
+      last_grader_email: "ta@example.com",
+    },
+  },
+  events: [],
+};
+
+function stubFetch(regradeDetail: unknown = REGRADE_DETAIL) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
@@ -144,6 +174,9 @@ function stubFetch() {
     }
     if (url === "/api/v1/courses/1/") return Promise.resolve(jsonResponse(COURSE));
     if (url === "/api/v1/courses/1/quizzes/7/") return Promise.resolve(jsonResponse(QUIZ));
+    if (url === "/api/v1/courses/1/quizzes/7/regrade-requests/11/") {
+      return Promise.resolve(jsonResponse(regradeDetail));
+    }
     if (
       url === "/api/v1/courses/1/quizzes/7/questions/11/grading-groups/" &&
       method === "GET"
@@ -171,9 +204,9 @@ function stubFetch() {
   return requests;
 }
 
-function renderPage() {
+function renderPage(path = "/courses/1/quizzes/7/grading/11") {
   return render(
-    <MemoryRouter initialEntries={["/courses/1/quizzes/7/grading/11"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route
           path="/courses/:courseId/quizzes/:quizId/grading/:questionId"
@@ -202,6 +235,65 @@ describe("QuizQuestionGradePage", () => {
     expect(screen.getByText(/1 student — No answer/)).toBeInTheDocument();
     // Per-member grade summaries.
     expect(screen.getAllByText("Auto: 5.00 / 5.00").length).toBeGreaterThan(0);
+  });
+
+  it("shows the linked regrade request and focuses the disputed attempt", async () => {
+    stubFetch();
+    renderPage("/courses/1/quizzes/7/grading/11?attempt=7&regrade_request=11");
+
+    expect(await screen.findByText("Regrade request #11")).toBeInTheDocument();
+    expect(
+      screen.getByText("I answered 42 but got zero credit."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Current score 0\.00 \/ 5\.00/)).toBeInTheDocument();
+    expect(screen.getByText("regrade request")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Hide grade editor" }),
+    ).toBeInTheDocument();
+  });
+
+  it("rejects a regrade request for a different question", async () => {
+    stubFetch({
+      ...REGRADE_DETAIL,
+      question: { id: 12, title: "Other question", question_type: "short_answer" },
+    });
+    renderPage("/courses/1/quizzes/7/grading/11?regrade_request=11");
+
+    expect(
+      await screen.findByText(
+        "This regrade request belongs to a different question or attempt.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Regrade request #11")).not.toBeInTheDocument();
+  });
+
+  it("rejects a regrade request when the attempt param mismatches", async () => {
+    stubFetch();
+    renderPage("/courses/1/quizzes/7/grading/11?attempt=8&regrade_request=11");
+
+    expect(
+      await screen.findByText(
+        "This regrade request belongs to a different question or attempt.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("refreshes the regrade request after a grade change", async () => {
+    const requests = stubFetch();
+    renderPage("/courses/1/quizzes/7/grading/11?attempt=7&regrade_request=11");
+    await screen.findByText("Regrade request #11");
+
+    await userEvent.click(
+      screen.getAllByRole("button", { name: "Apply to 2 selected" })[0],
+    );
+    await screen.findByText(/Applied to 2 attempts/);
+
+    await waitFor(() => {
+      const gets = requests.filter(
+        (r) => r.method === "GET" && r.url.includes("/regrade-requests/11/"),
+      );
+      expect(gets.length).toBeGreaterThanOrEqual(2);
+    });
   });
 
   it("applies a shared grade to the selected group members", async () => {

@@ -1,4 +1,4 @@
-"""Django admin for LTI deployment management (ADR 0095).
+"""Django admin for LTI deployment management (ADR 0096).
 
 ``LtiDeployment`` rows are staff-managed platform registrations; use the
 ``create_lti_deployment`` service (shell or admin) so the paired

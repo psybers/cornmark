@@ -1,4 +1,4 @@
-"""LTI 1.3 tool support (ADR 0095).
+"""LTI 1.3 tool support (ADR 0096).
 
 CornMark acts as an LTI tool: platforms launch it with signed
 ``id_token`` JWTs (OIDC third-party-initiated flow), roster arrives via
@@ -550,7 +550,7 @@ class LtiAdapter:
     Implements the ``LMSAdapter`` surface the sync/export pipelines
     actually use for LTI: roster via NRPS, assignments via stored AGS
     lineitems, grade passback via AGS scores. Submission/file methods
-    are unsupported — LTI carries no submission content (ADR 0095).
+    are unsupported — LTI carries no submission content (ADR 0096).
     """
 
     provider = PROVIDER

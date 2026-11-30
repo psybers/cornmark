@@ -1,4 +1,4 @@
-"""LTI 1.3 HTTP endpoint tests (ADR 0095).
+"""LTI 1.3 HTTP endpoint tests (ADR 0096).
 
 Covers the public JWKS endpoint, OIDC login initiation, launch token
 dispatch (resource link + deep linking), the picker backend, and the

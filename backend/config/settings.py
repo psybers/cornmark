@@ -93,6 +93,7 @@ INSTALLED_APPS = [
     "apps.projects",
     "apps.pdfassignments",
     "apps.quizzes",
+    "apps.notifications",
     "apps.runner",
 ]
 
@@ -283,6 +284,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "projects.sweep_env_builds",
         "schedule": 300.0,
     },
+    # Email learners when a quiz/PDF assignment/code project crosses its
+    # effective open time (dedupe-keyed, so the 15-minute lookback is safe).
+    "notifications-sweep-open-windows": {
+        "task": "notifications.sweep_open_windows",
+        "schedule": 60.0,
+    },
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -361,7 +368,7 @@ D2L_CLIENT_SECRET = _env_str("CORNMARK_D2L_CLIENT_SECRET", "")
 BLACKBOARD_CLIENT_ID = _env_str("CORNMARK_BLACKBOARD_CLIENT_ID", "")
 BLACKBOARD_CLIENT_SECRET = _env_str("CORNMARK_BLACKBOARD_CLIENT_SECRET", "")
 LMS_OAUTH_REDIRECT_URI = _env_str("CORNMARK_LMS_OAUTH_REDIRECT_URI", "")
-# LTI 1.3 tool identity (ADR 0095): the tool's RSA private key (PEM) used
+# LTI 1.3 tool identity (ADR 0096): the tool's RSA private key (PEM) used
 # to sign Deep Linking responses and OAuth2 private_key_jwt client
 # assertions, plus the key id published in the JWKS endpoint. Generate
 # with `openssl genrsa 2048` / `openssl rsa -pubout`. The public JWKS is
@@ -493,6 +500,26 @@ REGISTRATION_ALLOWED_EMAIL_DOMAINS = [
     for domain in os.environ.get("CORNMARK_REGISTRATION_ALLOWED_EMAIL_DOMAINS", "").split(",")
     if domain.strip()
 ]
+
+# Email notifications (apps.notifications): env-configured SMTP for
+# production; the console backend is the debug default so local
+# development needs no relay. Delivery is best-effort — failures are
+# logged and never fail the triggering request.
+EMAIL_BACKEND = _env_str(
+    "DJANGO_EMAIL_BACKEND",
+    "django.core.mail.backends.console.EmailBackend"
+    if DEBUG
+    else "django.core.mail.backends.smtp.EmailBackend",
+)
+EMAIL_HOST = _env_str("DJANGO_EMAIL_HOST", "localhost")
+EMAIL_PORT = _env_int("DJANGO_EMAIL_PORT", 25)
+EMAIL_HOST_USER = _env_str("DJANGO_EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = _env_str("DJANGO_EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = _env_flag("DJANGO_EMAIL_USE_TLS")
+# Bound each SMTP attempt so a hung relay cannot stall a request or
+# worker thread (notifications send synchronously on commit).
+EMAIL_TIMEOUT = _env_int("DJANGO_EMAIL_TIMEOUT", 10)
+DEFAULT_FROM_EMAIL = _env_str("DJANGO_DEFAULT_FROM_EMAIL", "CornMark <noreply@cornmark.local>")
 
 # Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
 # and marks the deployment as offline-only. Off by default; must never be

@@ -135,6 +135,9 @@ def file_exam_regrade_request(
         if constraint != "unique_open_exam_regrade_request":
             raise
         raise ConflictError("An open regrade request already exists for this item.") from None
+    from apps.notifications import services as notification_services
+
+    notification_services.exam_regrade_filed(request)
     return request
 
 
@@ -177,6 +180,21 @@ def _ta_may_resolve(request: ExamRegradeRequest, actor: User) -> bool:
         return False
     latest = result.entries.order_by("-id").first()
     return latest is not None and latest.actor_id == actor.pk
+
+
+def last_grader_user(request: ExamRegradeRequest) -> User | None:
+    """The staff user who last saved the disputed item's grade, if any.
+
+    Mirrors ``_ta_may_resolve``: eligibility is evaluated against the
+    submission's current active version's result, and a null/missing
+    entry actor means instructor-only — callers treat ``None`` as
+    "no extra TA recipient".
+    """
+    _version, result = _resolution_target(request)
+    if result is None:
+        return None
+    latest = result.entries.order_by("-id").first()
+    return latest.actor if latest is not None else None
 
 
 def resolve_exam_regrade_request(
@@ -319,6 +337,9 @@ def resolve_exam_regrade_request(
             grading_services.mark_reexport_if_changed(
                 assignment=locked.submission.assignment, submission=locked.submission
             )
+    from apps.notifications import services as notification_services
+
+    notification_services.exam_regrade_resolved(locked)
     return locked
 
 
