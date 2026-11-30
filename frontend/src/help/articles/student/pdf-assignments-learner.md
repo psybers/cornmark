@@ -1,0 +1,26 @@
+---
+title: PDF assignments for students
+description: Uploading a PDF assignment, group submissions, question page selections, and released grades.
+category: PDF assignments
+order: 10
+---
+
+PDF assignments are take-home work where you upload a **PDF file** — for example a problem set or report — instead of writing code or sitting an in-person exam. Your instructor links each one to a Canvas assignment and sets an open date and due date (or inherits them from Canvas).
+
+## Submitting
+
+Open the assignment from your coursework list. Before the deadline you can upload a single PDF and **resubmit as often as you like** — the newest upload is the one that gets graded, and every attempt stays in your **Your attempts** history. The file must be a valid PDF; uploads close at the effective due time.
+
+## Groups
+
+If the assignment enables **group submissions**, use the **Your group** section to start or manage a group up to the configured size. The whole group shares one submitted PDF, attempt history, and the exported grade; staff can also place you in a group.
+
+## Question page selections
+
+After your upload, CornMark shows your PDF's pages as thumbnails so you can mark **which pages answer each question**. Pick the pages for every leaf question — an empty selection means the whole document is considered. You can change selections until the due time on your latest attempt; earlier attempts keep the selections they had. This only helps staff navigate your work — it doesn't affect your grade.
+
+## Grades
+
+Staff grade your newest attempt question by question against the published rubric. Until your instructor or TA **releases grades**, you see no scores. Once released, the grade appears on your coursework card under **Grades released**, and past-due work with an unreleased grade sits under **Grades pending**.
+
+See [Coursework for students](code-projects-learner.md) for how the coursework list and other assignment types work.

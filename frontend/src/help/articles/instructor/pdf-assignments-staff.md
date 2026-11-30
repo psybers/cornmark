@@ -1,0 +1,44 @@
+---
+title: PDF assignments for staff
+description: Creating PDF assignments, outlines and rubrics, groups, submissions, page selections, grading, and export.
+category: PDF assignments
+order: 10
+---
+
+PDF assignments are take-home work where students upload a **PDF** — a problem set, lab report, or scanned worksheet — instead of an in-person exam or a code submission. Each PDF assignment links to an existing Canvas assignment; CornMark never creates the LMS assignment itself, and an assignment already used by an exam, code project, or another PDF assignment can't be linked again.
+
+## Creating and configuring
+
+On the course **Assignments** tab, **New PDF assignment** (or **New assignment → PDF assignment** from the setup page) links an unmapped Canvas assignment. You can:
+
+- Set optional **open/due overrides** — leave blank to inherit the Canvas availability dates.
+- Enable **group submissions** with a maximum group size: a group submits one shared PDF and every member receives the group grade.
+- Write a Markdown **description** shown to students.
+
+The assignment page shows the effective window, links to **Outline & rubric**, **Submissions**, **Grading**, and **Review & export**, and (when groups are on) a **Groups** panel where staff create/edit groups and add missing students. Settings can be edited any time; **Delete assignment** is only available while the assignment has no submission work, and removes its outline, groups, and submissions.
+
+## Outline and rubric
+
+PDF assignments reuse the exam outline and rubric machinery: build a nested question tree down to **leaf questions**, each with points and a rubric (additive, deductive, or manual scoring). Only leaf questions score. Publishing requires the leaf total to match the Canvas assignment maximum, and setup locks once grading begins — the same rules as [exam outlines](exam-template-outline.md). Outline and rubric editing is instructor-only; TAs can read the published structure for grading.
+
+## Submissions
+
+Students upload a single PDF per attempt and can **resubmit as often as they like** until the deadline — the newest attempt is the one that gets graded, and every attempt is kept in the history. The **Submissions** page lists every subject (individual learners and shared groups) with its state, attempt count, and last attempt; open one to see each attempt's files and page selections.
+
+- The newest attempt becomes active automatically — there is no acknowledgment step.
+- Grading is allowed after the due date; unsubmitted subjects appear as **missing** and excluded work is distinct from graded zero.
+- **Excluding or reinstating a submission** (with a required reason) is instructor-only.
+
+## Question page selections
+
+After uploading, students pick which PDF pages belong to each leaf question — a per-attempt, per-question page selection shown as thumbnails. Selections are editable until the effective due time on the active attempt and freeze on superseded attempts. Staff can view and override any selection (changes are audited); an empty selection means the whole document. Selections are navigation metadata only — they never affect scoring, review totals, or export.
+
+## Grading, review, and export
+
+Grading works through the same pipeline as exams — see [Grading, review, and export](grading-review-export.md):
+
+- **Grading** opens the submission matrix and workspace: PDF on the left, question picker/rubric/comments on the right, autosaving results.
+- **Review & export** shows review totals and statistics, records instructor **review approval** bound to the current results revision, offers **release grades to learners** to course staff, and supports explicit instructor **export to the selected Canvas assignment** — including group fan-out, so one graded group result exports to every member.
+- Identity is the roster enrollment (or group) behind the upload — there is no packet matching step.
+
+Review approval, Canvas export, and submission exclusions are instructor-only; TAs grade, review totals, and release learner grades.

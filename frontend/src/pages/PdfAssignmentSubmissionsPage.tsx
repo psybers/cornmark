@@ -76,7 +76,7 @@ export function PdfAssignmentSubmissionsPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="assignments" />
+      <CourseTabs courseName={courseName} active="assignments" helpSlug="pdf-assignments-staff" />
       <div>
         <Link
           to={`/courses/${courseId}/pdf-assignments/${pdf.id}`}

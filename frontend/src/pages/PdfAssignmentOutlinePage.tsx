@@ -64,6 +64,7 @@ export function PdfAssignmentOutlinePage() {
       chrome={{
         backTo: `/courses/${courseId}/pdf-assignments/${pdf.id}`,
         backLabel: `← ${pdf.assignment_name}`,
+        helpSlug: "pdf-assignments-staff",
       }}
     />
   );
