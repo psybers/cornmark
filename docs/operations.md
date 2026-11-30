@@ -1056,7 +1056,10 @@ three levels:
   stage uses the larger, executable `RUNNER_PACKAGE_TMPFS_SIZE`
   scratch because pip stages downloads and build-isolation overlays
   under `TMPDIR` and must `dlopen` build backends (Docker tmpfs
-  defaults to `noexec`, which `runc` enforces); wall clocks are
+  defaults to `noexec`, which `runc` enforces); the exec stage's
+  `/work/jt` tmpfs is likewise `exec` because compiled-language
+  harnesses (C/C++/Haskell) link and run test binaries from it —
+  `/tmp` there stays `noexec`; wall clocks are
   `RUNNER_PACKAGE_TIMEOUT_SECONDS` (install stage) and
   `RUNNER_MAX_RUN_SECONDS` (whole execution), with
   `RUNNER_MAX_TEST_TIMEOUT_SECONDS` capping each test and
