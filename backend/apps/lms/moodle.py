@@ -33,7 +33,7 @@ ignored — capability gaps surface as empty result sets by design, and
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
-from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
+from urllib.parse import parse_qs, urlencode, urljoin, urlparse, urlunparse
 
 import httpx
 from django.conf import settings
@@ -149,6 +149,16 @@ class MoodleAdapter:
         self._token = token
         self._site_info: dict[str, Any] | None = None
         self._self_id: str | None = None
+        # Synthetic provider_file_id -> pluginfile URL, populated by
+        # list_submissions. SubmissionFile.provider_file_id is capped at
+        # 255 chars — Moodle fileurls can exceed that — so the persisted
+        # id is a short ``<submission_id>:<index>`` key and the URL lives
+        # here, exactly like Canvas's _file_urls. file_import runs
+        # list_submissions on the same adapter before get_file.
+        self._file_urls: dict[str, str] = {}
+        # course_id -> first user id seen on the previous roster page;
+        # guards against servers ignoring limitfrom/limitnumber.
+        self._roster_first_ids: dict[str, str] = {}
         # course_id -> {cmid: visible} from core_course_get_contents
         self._visibility_cache: dict[str, dict[int, bool]] = {}
         # course_id -> {assign_instance_id: grademax}
@@ -256,35 +266,59 @@ class MoodleAdapter:
             return self._grade_max_cache[course_id]
         mapping: dict[int, Decimal] = {}
         try:
-            data = self._wsfunction(
-                "gradereport_user_get_grade_items",
-                {"courseid": course_id, "userid": self._self_userid()},
-            )
-            usergrades = (data or {}).get("usergrades") or []
-            if not usergrades:
-                data = self._wsfunction(
-                    "gradereport_user_get_grade_items",
-                    {"courseid": course_id, "userid": "0"},
-                )
-                usergrades = (data or {}).get("usergrades") or []
-            for entry in usergrades:
-                if not isinstance(entry, dict):
-                    continue
-                for item in entry.get("gradeitems") or []:
-                    if not isinstance(item, dict):
-                        continue
-                    if item.get("itemmodule") != "assign":
-                        continue
-                    instance = item.get("iteminstance")
-                    max_grade = _decimal_or_none(item.get("grademax"))
-                    if instance is not None and max_grade is not None:
-                        mapping[int(instance)] = max_grade
-                if mapping:
-                    break
+            # Grade items are per-user rows; the token user's own row is
+            # preferred. Teachers may have no grade rows, so fall back to
+            # any enrolled user's — the item catalogue is identical.
+            mapping = self._grade_max_for_user(course_id, self._self_userid())
+            if not mapping:
+                fallback = self._any_enrolled_user_id(course_id)
+                if fallback and fallback != self._self_userid():
+                    mapping = self._grade_max_for_user(course_id, fallback)
         except LMSProviderError:
+            # Missing capability or older Moodle: assignments still
+            # import but with points_possible=0 — surfaced via sync logs.
             mapping = {}
         self._grade_max_cache[course_id] = mapping
         return mapping
+
+    def _grade_max_for_user(self, course_id: str, userid: str) -> dict[int, Decimal]:
+        """assign instance id → grademax from one user's grade items."""
+        data = self._wsfunction(
+            "gradereport_user_get_grade_items",
+            {"courseid": course_id, "userid": userid},
+        )
+        mapping: dict[int, Decimal] = {}
+        for entry in (data or {}).get("usergrades") or []:
+            if not isinstance(entry, dict):
+                continue
+            for item in entry.get("gradeitems") or []:
+                if not isinstance(item, dict):
+                    continue
+                if item.get("itemmodule") != "assign":
+                    continue
+                instance = item.get("iteminstance")
+                max_grade = _decimal_or_none(item.get("grademax"))
+                if instance is not None and max_grade is not None:
+                    mapping[int(instance)] = max_grade
+        return mapping
+
+    def _any_enrolled_user_id(self, course_id: str) -> str:
+        """First enrolled user's id — a stand-in for grade-item lookups."""
+        try:
+            data = self._wsfunction(
+                "core_enrol_get_enrolled_users",
+                {
+                    "courseid": course_id,
+                    "options[0][name]": "limitnumber",
+                    "options[0][value]": "1",
+                },
+            )
+        except LMSProviderError:
+            return ""
+        raws = data if isinstance(data, list) else []
+        if raws and isinstance(raws[0], dict) and raws[0].get("id") is not None:
+            return str(raws[0]["id"])
+        return ""
 
     # -- adapter contract ----------------------------------------------
 
@@ -377,6 +411,12 @@ class MoodleAdapter:
             },
         )
         raws = [r for r in (data if isinstance(data, list) else []) if isinstance(r, dict)]
+        # Guard against servers ignoring limitfrom/limitnumber: if this
+        # page's first user matches the previous page's, paging is stuck.
+        first_id = str(raws[0].get("id")) if raws and raws[0].get("id") is not None else ""
+        previous_first = self._roster_first_ids.get(course_id)
+        self._roster_first_ids[course_id] = first_id
+        stuck = bool(previous_first) and first_id == previous_first
         by_user: dict[str, ProviderUser] = {}
         for raw in raws:
             if raw.get("suspended"):
@@ -402,7 +442,8 @@ class MoodleAdapter:
             existing = by_user.get(user.provider_user_id)
             if existing is None or _ROLE_PRECEDENCE[role] > _ROLE_PRECEDENCE[existing.role]:
                 by_user[user.provider_user_id] = user
-        next_page = offset + _ROSTER_PAGE_SIZE if len(raws) == _ROSTER_PAGE_SIZE else None
+        has_more = len(raws) == _ROSTER_PAGE_SIZE and not stuck
+        next_page = offset + _ROSTER_PAGE_SIZE if has_more else None
         return ProviderPage(items=list(by_user.values()), next_page=next_page)
 
     def list_submissions(
@@ -412,14 +453,25 @@ class MoodleAdapter:
             return ProviderPage(items=[], next_page=None)
         data = self._wsfunction("mod_assign_get_submissions", {"assignmentids[0]": assignment_id})
         submissions_raw: list[Any] = []
+        wanted = str(assignment_id)
         for entry in (data.get("assignments") if isinstance(data, dict) else None) or []:
-            if isinstance(entry, dict):
-                submissions_raw.extend(entry.get("submissions") or [])
+            if not isinstance(entry, dict):
+                continue
+            # Moodle filters server-side; the check is defensive against
+            # responses that echo extra assignment blocks.
+            if str(entry.get("assignmentid")) != wanted:
+                continue
+            submissions_raw.extend(entry.get("submissions") or [])
         grades = self._assignment_grades(assignment_id)
         submissions = [
             self._submission_from(course_id, assignment_id, raw, grades)
             for raw in submissions_raw
-            if isinstance(raw, dict) and raw.get("userid") is not None
+            if isinstance(raw, dict)
+            and raw.get("userid") is not None
+            # Only real attempts import: "new"/"draft" rows are students
+            # who opened but never submitted; "removed" gradingstatus is
+            # handled via excused below.
+            and str(raw.get("status") or "") in ("submitted", "reopened")
         ]
         return ProviderPage(items=submissions, next_page=None)
 
@@ -430,8 +482,9 @@ class MoodleAdapter:
         except LMSProviderError:
             return {}
         grades: dict[str, Decimal] = {}
+        wanted = str(assignment_id)
         for entry in (data.get("assignments") if isinstance(data, dict) else None) or []:
-            if not isinstance(entry, dict):
+            if not isinstance(entry, dict) or str(entry.get("assignmentid")) != wanted:
                 continue
             for raw in entry.get("grades") or []:
                 if not isinstance(raw, dict):
@@ -452,6 +505,7 @@ class MoodleAdapter:
         user_id = str(raw["userid"])
         attempt = _int(raw.get("attemptnumber")) + 1
         files: list[ProviderFile] = []
+        file_index = 0
         for plugin in raw.get("plugins") or []:
             if not isinstance(plugin, dict) or plugin.get("type") != "file":
                 continue
@@ -461,9 +515,16 @@ class MoodleAdapter:
                 for f in area.get("files") or []:
                     if not isinstance(f, dict) or not f.get("fileurl"):
                         continue
+                    # Short synthetic id — unique per submission attempt +
+                    # file slot (covers same-name files in different dirs
+                    # and same-user retries); the full URL is resolved
+                    # via _file_urls.
+                    file_key = f"{raw.get('id') or user_id}:{attempt}:{file_index}"
+                    file_index += 1
+                    self._file_urls[file_key] = str(f["fileurl"])
                     files.append(
                         ProviderFile(
-                            provider_file_id=str(f["fileurl"]),
+                            provider_file_id=file_key,
                             filename=str(f.get("filename") or "file"),
                             content_type=str(f.get("mimetype") or "application/octet-stream"),
                             size_bytes=_int(f.get("filesize")),
@@ -480,6 +541,7 @@ class MoodleAdapter:
             workflow_state="graded" if gradingstatus in ("graded", "released") else "submitted",
             submitted_at=_timestamp(raw.get("timemodified") or raw.get("timecreated")),
             score=grades.get(user_id),
+            excused=gradingstatus == "removed",
             files=tuple(files),
         )
 
@@ -507,11 +569,14 @@ class MoodleAdapter:
     def get_file(self, course_id: str, file_id: str, *, max_bytes: int | None = None) -> bytes:
         """Download a submission file.
 
-        ``file_id`` is the ``fileurl`` emitted by ``list_submissions``;
-        the web-service token is appended as the ``token`` query param
+        ``file_id`` is the synthetic ``<submission_id>:<index>`` key
+        emitted by ``list_submissions`` (resolved via ``_file_urls``);
+        a raw pluginfile URL is also accepted for direct calls. The
+        web-service token is appended as the ``token`` query param
         pluginfile.php requires.
         """
-        url, addresses = self._pluginfile_url(file_id)
+        url_target = self._file_urls.get(file_id, file_id)
+        url, addresses = self._pluginfile_url(url_target)
         current_url = url
         client = httpx.Client(timeout=_TIMEOUT, follow_redirects=False, transport=self._transport)
         try:
@@ -520,7 +585,11 @@ class MoodleAdapter:
                 try:
                     if response.is_redirect:
                         location = response.headers.get("Location", "")
-                        current_url, addresses = self._pluginfile_url(location)
+                        # Location may be relative; resolve against the
+                        # current URL before host/prefix validation.
+                        current_url, addresses = self._pluginfile_url(
+                            urljoin(current_url, location)
+                        )
                         continue
                     if response.status_code in (401, 403):
                         raise LMSAuthError(f"Moodle rejected credentials ({response.status_code}).")
@@ -557,7 +626,10 @@ class MoodleAdapter:
 
         ``component=mod_assign`` + ``activityid`` = assign instance id +
         ``itemnumber=0`` targets the assignment's main grade item; the
-        numeric grade is on the grade item's scale. Refused in demo mode.
+        numeric grade is on the grade item's scale. ``source`` values
+        vary across Moodle versions/examples (mod_assign vs mod/assign)
+        and are unverified against a live site — revisit at live
+        verification. Refused in demo mode.
         """
         if settings.DEMO_MODE:
             raise LMSProviderError("Live LMS writes are disabled in demo mode.")
@@ -573,7 +645,11 @@ class MoodleAdapter:
         if comment is not None:
             params["grades[0][str_feedback]"] = comment
         data = self._wsfunction("core_grades_update_grades", params)
-        if isinstance(data, dict) and data.get("status") not in (0, "0", None):
+        # The function returns a bare status flag over REST (0 =
+        # GRADE_UPDATE_OK); older wrappers may send {"status": N}.
+        # Anything nonzero means the write did not land.
+        status = data.get("status") if isinstance(data, dict) else data
+        if status not in (0, "0", None):
             raise LMSProviderError("Moodle rejected the grade update.")
 
 

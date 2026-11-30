@@ -383,15 +383,65 @@ class TestSubmissions:
         assert first.score == Decimal("87.5")
         assert first.attempt == 1
         assert first.files[0].filename == "essay.pdf"
-        assert first.files[0].provider_file_id.startswith(
-            "https://moodle.test.edu/webservice/pluginfile.php/"
-        )
+        # Synthetic key — the URL lives in the adapter's _file_urls map
+        # (SubmissionFile.provider_file_id is capped at 255 chars).
+        assert first.files[0].provider_file_id == "9001:1:0"
         assert first.submitted_at is not None
         assert second.user_id == "34"
         assert second.workflow_state == "submitted"
         assert second.score == Decimal("10")
         assert second.attempt == 2  # attemptnumber is 0-based
         assert second.files == ()
+
+    def test_list_submissions_skips_unsubmitted_and_marks_excused(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            fn = _wsfunction(request)
+            if fn == "mod_assign_get_submissions":
+                return httpx.Response(
+                    200,
+                    json={
+                        "assignments": [
+                            {
+                                "assignmentid": 31,
+                                "submissions": [
+                                    {
+                                        "id": 1,
+                                        "userid": 1,
+                                        "status": "draft",
+                                        "gradingstatus": "notgraded",
+                                    },
+                                    {
+                                        "id": 2,
+                                        "userid": 2,
+                                        "status": "new",
+                                        "gradingstatus": "notgraded",
+                                    },
+                                    {
+                                        "id": 3,
+                                        "userid": 3,
+                                        "status": "submitted",
+                                        "gradingstatus": "removed",
+                                    },
+                                    {
+                                        "id": 4,
+                                        "userid": 4,
+                                        "status": "reopened",
+                                        "gradingstatus": "notgraded",
+                                    },
+                                ],
+                            }
+                        ]
+                    },
+                )
+            if fn == "mod_assign_get_grades":
+                return httpx.Response(200, json={"assignments": []})
+            return httpx.Response(404)
+
+        items = make_adapter(handler).list_submissions("5", "31").items
+        # draft/new rows never become submissions; reopened does.
+        assert [i.user_id for i in items] == ["3", "4"]
+        assert items[0].excused is True
+        assert items[1].excused is False
 
     def test_get_file_appends_token_param(self) -> None:
         seen: dict[str, Any] = {}
@@ -409,6 +459,79 @@ class TestSubmissions:
         query = parse_qs(urlparse(seen["url"]).query)
         assert query["token"] == ["moodle-ws-token"]
         assert urlparse(seen["url"]).path.endswith("/essay.pdf")
+
+    def test_get_file_resolves_synthetic_id_after_list_submissions(self) -> None:
+        """list_submissions → get_file round-trip via the file_urls map."""
+        seen: dict[str, Any] = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            fn = _wsfunction(request)
+            if fn == "mod_assign_get_submissions":
+                return httpx.Response(
+                    200,
+                    json={
+                        "assignments": [
+                            {
+                                "assignmentid": 31,
+                                "submissions": [
+                                    {
+                                        "id": 9001,
+                                        "userid": 33,
+                                        "attemptnumber": 0,
+                                        "timemodified": 1758000000,
+                                        "status": "submitted",
+                                        "plugins": [
+                                            {
+                                                "type": "file",
+                                                "fileareas": [
+                                                    {
+                                                        "area": "submission_files",
+                                                        "files": [
+                                                            {
+                                                                "filename": "essay.pdf",
+                                                                "fileurl": (
+                                                                    "https://moodle.test.edu/webservice/"
+                                                                    "pluginfile.php/1/x/f.pdf"
+                                                                ),
+                                                            }
+                                                        ],
+                                                    }
+                                                ],
+                                            }
+                                        ],
+                                    }
+                                ],
+                            }
+                        ]
+                    },
+                )
+            if fn == "mod_assign_get_grades":
+                return httpx.Response(200, json={"assignments": []})
+            # pluginfile download — not a wsfunction call
+            seen["url"] = str(request.url)
+            return httpx.Response(200, content=b"PDF")
+
+        adapter = make_adapter(handler)
+        page = adapter.list_submissions("5", "31")
+        file_key = page.items[0].files[0].provider_file_id
+        assert file_key == "9001:1:0"
+        assert adapter.get_file("5", file_key) == b"PDF"
+        assert urlparse(seen["url"]).path.endswith("/f.pdf")
+
+    def test_get_file_follows_relative_redirect(self) -> None:
+        seen: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(str(request.url))
+            if len(seen) == 1:
+                return httpx.Response(
+                    302, headers={"Location": "/webservice/pluginfile.php/1/x/f.pdf?x=1"}
+                )
+            return httpx.Response(200, content=b"PDF")
+
+        file_url = "https://moodle.test.edu/webservice/pluginfile.php/1/x/orig.pdf"
+        assert make_adapter(handler).get_file("5", file_url) == b"PDF"
+        assert urlparse(seen[1]).path.endswith("/f.pdf")
 
     def test_get_file_rejects_offsite_url(self) -> None:
         with pytest.raises(LMSProviderError, match="off the site host"):
@@ -431,12 +554,11 @@ class TestGrades:
             fn = _wsfunction(request)
             if fn == "core_grades_update_grades":
                 seen["body"] = request.content.decode()
-                return httpx.Response(200, json={"status": 0})
+                # Moodle REST returns a bare status flag, not a wrapper.
+                return httpx.Response(200, json=0)
             return httpx.Response(404)
 
-        make_adapter(handler).update_grade(
-            "5", "31", "33", Decimal("92.5"), comment="Nice work"
-        )
+        make_adapter(handler).update_grade("5", "31", "33", Decimal("92.5"), comment="Nice work")
         params = _params_from_body(seen["body"])
         assert params["component"] == "mod_assign"
         assert params["activityid"] == "31"
@@ -451,19 +573,42 @@ class TestGrades:
         def handler(request: httpx.Request) -> httpx.Response:
             if _wsfunction(request) == "core_grades_update_grades":
                 seen["body"] = request.content.decode()
-                return httpx.Response(200, json={"status": 0})
+                return httpx.Response(200, json=0)
             return httpx.Response(404)
 
         make_adapter(handler).update_grade("5", "31", "33", Decimal("70"))
         assert "grades[0][str_feedback]" not in _params_from_body(seen["body"])
+
+    def test_update_grade_rejects_nonzero_status(self) -> None:
+        """A bare nonzero status means the write failed — must raise."""
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if _wsfunction(request) == "core_grades_update_grades":
+                return httpx.Response(200, json=1)
+            return httpx.Response(404)
+
+        with pytest.raises(LMSProviderError, match="rejected"):
+            make_adapter(handler).update_grade("5", "31", "33", Decimal("70"))
+
+    def test_update_grade_accepts_dict_status_wrapper(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if _wsfunction(request) == "core_grades_update_grades":
+                return httpx.Response(200, json={"status": 0})
+            return httpx.Response(404)
+
+        make_adapter(handler).update_grade("5", "31", "33", Decimal("70"))
 
 
 class TestErrors:
     def test_exception_payload_maps_auth(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(
-                200, json={"exception": "moodle_exception", "errorcode": "invalidtoken",
-                           "message": "Invalid token"}
+                200,
+                json={
+                    "exception": "moodle_exception",
+                    "errorcode": "invalidtoken",
+                    "message": "Invalid token",
+                },
             )
 
         with pytest.raises(LMSAuthError):
