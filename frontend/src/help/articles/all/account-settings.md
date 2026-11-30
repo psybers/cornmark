@@ -15,7 +15,7 @@ The **Settings** page lets staff update their display name (first/last name); le
 
 Everyone can change their password from Settings: enter your current password, then type the new one twice. Changing your password signs out your other sessions; this session stays signed in.
 
-Staff also use Settings to add and manage LMS connections — for example Canvas or the offline fake provider — including API tokens, base URLs, course syncs, reconnects, and deletion. Tokens are stored encrypted and are never shown again. Learners do not manage LMS connections.
+Staff also use Settings to add and manage LMS connections — Canvas, D2L Brightspace, Moodle, or the offline fake provider. Canvas and Moodle take an API token plus the instance base URL; D2L Brightspace signs in through its OAuth consent screen. Connections also cover course syncs, reconnects, and deletion. Credentials are stored encrypted and are never shown again. Learners do not manage LMS connections.
 
 ![Account settings page](images/account-settings.png)
 

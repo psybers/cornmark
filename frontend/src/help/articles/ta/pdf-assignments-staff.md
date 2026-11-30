@@ -11,7 +11,7 @@ PDF assignments let students upload a PDF for staff grading — the take-home co
 
 The M5 broadening gives TAs the same configuration rights as instructors on this domain:
 
-- **Create and edit PDF assignments** on the course **Assignments** tab — link an existing Canvas assignment, set open/due overrides, enable group submissions, and write the student-facing description.
+- **Create and edit PDF assignments** on the course **Assignments** tab — link an existing LMS assignment, set open/due overrides, enable group submissions, and write the student-facing description.
 - **Delete** an assignment while it has no submission work.
 - **Manage groups** when group submissions are enabled, including adding students who aren't in a group yet.
 - **Grade** through the same matrix and workspace as exams — see [Grading and review](grading-review-export.md). Results autosave; graded zero, missing, and excluded are distinct.
@@ -23,7 +23,7 @@ The M5 broadening gives TAs the same configuration rights as instructors on this
 ## What you can't do
 
 - **Edit the outline or rubric** — question structure and rubric configuration are instructor-only (TAs can read the published outline for grading).
-- **Approve review totals or export to Canvas** — both are instructor-only. Note PDF assignments have no in-app learner release at all: grades reach students only through the instructor's Canvas export.
+- **Approve review totals or export to the LMS** — both are instructor-only. Note PDF assignments have no in-app learner release at all: grades reach students only through the instructor's LMS export.
 - **Exclude or reinstate submissions** — eligibility changes require an instructor.
 
 See [PDF assignments for students](pdf-assignments-learner.md) for the learner side.

@@ -1,13 +1,13 @@
 ---
 title: The exam grading workflow
-description: End-to-end pipeline from outline and template to learner release and Canvas export.
+description: End-to-end pipeline from outline and template to learner release and LMS export.
 category: Exam grading
 order: 10
 ---
 
-Grading an uploaded exam in CornMark follows the assignment's pipeline links: **Outline**, **Template**, **Batches**, **Matches**, **Grading**, and **Review**. The Exams tab lists assignments with exam grading setup or results, including Canvas-imported submissions; instructors use **New exam** to choose an unmapped Canvas assignment and continue to setup. Later steps unlock as earlier requirements are met.
+Grading an uploaded exam in CornMark follows the assignment's pipeline links: **Outline**, **Template**, **Batches**, **Matches**, **Grading**, and **Review**. The Exams tab lists assignments with exam grading setup or results, including LMS-imported submissions; instructors use **New exam** to choose an unmapped LMS assignment and continue to setup. Later steps unlock as earlier requirements are met.
 
-The **Duplicate** button copies an existing exam's outline (questions, points, and rubrics) and its exam template — every version's current layout, marked regions, and applicable-question sets — onto an unmapped Canvas assignment in any course you instruct, as an unpublished draft. Scan batches, packet matches, grades, and history are never copied; the target course's roster must already be synced, and the copy still needs publication and its own scan uploads.
+The **Duplicate** button copies an existing exam's outline (questions, points, and rubrics) and its exam template — every version's current layout, marked regions, and applicable-question sets — onto an unmapped LMS assignment in any course you instruct, as an unpublished draft. Scan batches, packet matches, grades, and history are never copied; the target course's roster must already be synced, and the copy still needs publication and its own scan uploads.
 
 ## 1. Outline
 
@@ -21,7 +21,7 @@ Upload the blank exam PDF and configure the physical layout used to split scans 
 
 ## 3. Batches
 
-Upload scanned exam PDFs and split them into packets using the template's page count. CornMark preserves batch/page provenance, supports multiple template versions, and tracks queued/processing/failed batches. Canvas-imported submissions skip this scan pipeline entirely.
+Upload scanned exam PDFs and split them into packets using the template's page count. CornMark preserves batch/page provenance, supports multiple template versions, and tracks queued/processing/failed batches. LMS-imported submissions skip this scan pipeline entirely.
 
 ## 4. Matches
 
@@ -35,12 +35,12 @@ Open submissions from the grading matrix and grade leaf-by-leaf in the workspace
 
 ## 6. Review
 
-**Review totals** summarizes the current results revision. An instructor approves that exact revision before Canvas export; any later score or identity change invalidates the approval, and unresolved match issues block it.
+**Review totals** summarizes the current results revision. An instructor approves that exact revision before LMS export; any later score or identity change invalidates the approval, and unresolved match issues block it.
 
 Separately, an instructor can **release grades to learners**, which permanently exposes each learner's own per-question scores, rubric selections, and comments. Learners can then dispute a released grade per question; disputes appear under **Regrade requests** for staff to resolve — upheld, denied, or adjusted.
 
 ## 7. Export
 
-On explicit instructor action, approved totals are written to the selected existing Canvas assignment. Partial or uncertain outcomes are recorded, never silently retried. If approved totals change after an export (for example, a resolved regrade request), the review page offers a targeted **Re-export changed scores only** that writes just the diverged students.
+On explicit instructor action, approved totals are written to the selected existing LMS assignment. Partial or uncertain outcomes are recorded, never silently retried. If approved totals change after an export (for example, a resolved regrade request), the review page offers a targeted **Re-export changed scores only** that writes just the diverged students.
 
 Deeper dives: [Exam templates and outlines](exam-template-outline.md), [Scan batches and matching](scan-batches-matching.md).

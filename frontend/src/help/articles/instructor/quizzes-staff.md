@@ -1,17 +1,17 @@
 ---
 title: Quizzes for staff
-description: Creating quizzes, authoring questions, grading attempts, releasing scores, and Canvas export.
+description: Creating quizzes, authoring questions, grading attempts, releasing scores, and LMS export.
 category: Quizzes
 order: 10
 ---
 
-Quizzes are timed, auto-graded assessments linked to an existing Canvas assignment — the in-app counterpart to PDF assignments and code projects. Each quiz links to one Canvas assignment (CornMark never creates assignments), inherits its availability dates unless you override them, and has its own publish lifecycle. An assignment already used by an exam, code project, PDF assignment, or another quiz can't be linked.
+Quizzes are timed, auto-graded assessments linked to an existing LMS assignment — the in-app counterpart to PDF assignments and code projects. Each quiz links to one LMS assignment (CornMark never creates assignments), inherits its availability dates unless you override them, and has its own publish lifecycle. An assignment already used by an exam, code project, PDF assignment, or another quiz can't be linked.
 
 ## Creating and settings
 
-On the course **Quizzes** tab, **New quiz** links an unmapped Canvas assignment and prefills the open/due window from Canvas. The quiz page shows the effective window, points, and state (**draft** or **published**), plus links to **Rubric**, **Submissions**, **Grading**, and **Review & export**. Settings let you override the open/due dates and write a Markdown description shown to students. **Preview as student** renders exactly what learners see.
+On the course **Quizzes** tab, **New quiz** links an unmapped LMS assignment and prefills the open/due window from the LMS. The quiz page shows the effective window, points, and state (**draft** or **published**), plus links to **Rubric**, **Submissions**, **Grading**, and **Review & export**. Settings let you override the open/due dates and write a Markdown description shown to students. **Preview as student** renders exactly what learners see.
 
-When Canvas assignment metadata changes (dates or points), a **Canvas changes to review** prompt appears on the quizzes page: **accept** clears your override to match Canvas ("match Canvas"), or **dismiss** keeps the current value; a points change is a warning only since quiz points live on questions.
+When LMS assignment metadata changes (dates or points), a **LMS changes to review** prompt appears on the quizzes page: **Use LMS …** adopts the LMS value for a date override, **Keep override** retains yours, and **Dismiss** closes the prompt; a points change instead offers **Open quiz**/**Dismiss** since quiz points live on questions.
 
 ![Quizzes list](images/quizzes.png)
 
@@ -27,7 +27,7 @@ The question editor builds a nested tree of **groups** and **leaf questions** �
 - **True/False** — a fixed key.
 - **Essay** and **File upload** — always manually graded; file answers upload through private storage.
 
-Each leaf has a point value, Markdown body, and an expected-answer configuration where the type supports one. You can upload private images (PNG/JPEG/GIF/WebP) and insert them into question text. The header shows the **leaf total vs. Canvas maximum** — publishing is blocked until they match. Once published, the question tree is read-only until you **Unpublish**; after the first learner attempt, unpublish and delete are permanently blocked (attempts are retained academic records).
+Each leaf has a point value, Markdown body, and an expected-answer configuration where the type supports one. You can upload private images (PNG/JPEG/GIF/WebP) and insert them into question text. The header shows the **leaf total vs. LMS maximum** — publishing is blocked until they match. Once published, the question tree is read-only until you **Unpublish**; after the first learner attempt, unpublish and delete are permanently blocked (attempts are retained academic records).
 
 ![Quiz question editor](images/quiz-rubric.png)
 
@@ -50,7 +50,7 @@ Learners get one attempt per quiz. They start it from their coursework list insi
 
 - **Release grades** (course staff — instructors and TAs) permanently publishes each learner's per-question scores, comments, and configured answer keys for auto-gradable questions. Until release, learners see no scores or keys anywhere. Release is permanent and idempotent.
 - **Regrade requests** lists learner disputes filed after release; instructors can resolve any request as upheld, adjusted, or denied — an adjusted resolution re-saves the grade through the normal path.
-- **Canvas export** is instructor-only: it writes each released, fully-graded learner total to the linked Canvas assignment, with batch history, per-student outcomes, and reconcile/retry for partial or uncertain results. Export requires grades to be released first. **Download responses CSV** is available to all course staff.
+- **LMS export** is instructor-only: it writes each released, fully-graded learner total to the linked LMS assignment, with batch history, per-student outcomes, and reconcile/retry for partial or uncertain results. Export requires grades to be released first. **Download responses CSV** is available to all course staff.
 
 ![Quiz review and export](images/quiz-review.png)
 

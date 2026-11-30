@@ -30,8 +30,8 @@ function FeatureIcon({ children }: { children: ReactNode }) {
 
 const FEATURES: { title: string; body: string; icon: ReactNode }[] = [
   {
-    title: "Canvas course sync",
-    body: "Pull rosters and submission PDFs straight from Canvas, then export approved totals back to the gradebook — no spreadsheet round-trips.",
+    title: "LMS course sync",
+    body: "Pull rosters and submission PDFs straight from Canvas, D2L Brightspace, or Moodle, then export approved totals back to the gradebook — no spreadsheet round-trips.",
     icon: (
       <FeatureIcon>
         <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
@@ -133,9 +133,9 @@ const FEATURES: { title: string; body: string; icon: ReactNode }[] = [
 const SHOWCASE: { file: string; title: string; caption: string }[] = [
   {
     file: "course-overview.png",
-    title: "Canvas sync, live",
+    title: "LMS sync, live",
     caption:
-      "Rosters, submission PDFs, and scores stay in step with Canvas — with sync status and per-assignment progress at a glance.",
+      "Rosters, submission PDFs, and scores stay in step with your LMS — with sync status and per-assignment progress at a glance.",
   },
   {
     file: "verify-matches.png",
@@ -183,7 +183,7 @@ const SHOWCASE: { file: string; title: string; caption: string }[] = [
     file: "review-totals.png",
     title: "Review & export",
     caption:
-      "Check class statistics, approve totals once, and write scores straight back to the Canvas gradebook.",
+      "Check class statistics, approve totals once, and write scores straight back to the LMS gradebook.",
   },
   {
     file: "code-project-attempt.png",
@@ -265,9 +265,10 @@ function SignedOutLanding() {
           gymnastics
         </h1>
         <p className="mx-auto mt-4 max-w-2xl text-indigo-100">
-          CornMark connects to your Canvas course and handles the whole
-          grading workflow: scanned handwritten exams matched by OCR, PDFs
-          students upload themselves, online quizzes with auto-grading, and
+          CornMark connects to your LMS course — Canvas, D2L Brightspace,
+          or Moodle — and handles the whole grading workflow: scanned
+          handwritten exams matched by OCR, PDFs students upload
+          themselves, online quizzes with auto-grading, and
           code projects run in an isolated grader — with question-based
           rubrics, similar-answer grouping, and team-safe editing throughout.
         </p>
@@ -336,7 +337,7 @@ function SignedOutLanding() {
           <li>
             <p className="font-semibold text-slate-900">Connect &amp; sync</p>
             <p className="mt-1 text-sm text-slate-600">
-              Link your Canvas course to pull the roster and submission PDFs.
+              Link your LMS course to pull the roster and submission PDFs.
             </p>
           </li>
           <li>
@@ -356,7 +357,7 @@ function SignedOutLanding() {
           <li>
             <p className="font-semibold text-slate-900">Review &amp; export</p>
             <p className="mt-1 text-sm text-slate-600">
-              Check statistics, approve totals, and send scores to Canvas.
+              Check statistics, approve totals, and send scores back to the LMS.
             </p>
           </li>
         </ol>
@@ -403,8 +404,9 @@ export function HomePage() {
         <p className="text-slate-600">
           Grade PDF exam submissions with question-based rubrics, and code
           projects in Python, Java, C, C++, JavaScript, TypeScript, and
-          Haskell with isolated test grading. Course rosters and submissions are imported from Canvas;
-          scanned exams are split and matched to students before grading.
+          Haskell with isolated test grading. Course rosters and submissions
+          are imported from your LMS; scanned exams are split and matched
+          to students before grading.
         </p>
       </section>
       {anonymous === null ? null : (

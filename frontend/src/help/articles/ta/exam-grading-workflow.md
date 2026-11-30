@@ -5,7 +5,7 @@ category: Exam grading
 order: 10
 ---
 
-As a TA you work inside the same exam pipeline instructors use — **Outline → Template → Batches → Matches → Grading → Review** — but your part is the grading side. Course setup, exam ingestion, student matching, review approval, and Canvas export are instructor-only; if a step you need isn't available, ask the course instructor.
+As a TA you work inside the same exam pipeline instructors use — **Outline → Template → Batches → Matches → Grading → Review** — but your part is the grading side. Course setup, exam ingestion, student matching, review approval, and LMS export are instructor-only; if a step you need isn't available, ask the course instructor.
 
 ## Grading
 
@@ -27,7 +27,7 @@ Once grades are released, learners can dispute a question. Disputes appear under
 
 - Edit the outline, rubric setup, or template versions.
 - Upload or manage scan batches, or verify/override student matches.
-- Approve review totals or export grades to Canvas.
+- Approve review totals or export grades to the LMS.
 - Manage course membership or settings.
 
 Deeper dives for the instructor-run steps: [Exam templates and outlines](exam-template-outline.md), [Scan batches and matching](scan-batches-matching.md).

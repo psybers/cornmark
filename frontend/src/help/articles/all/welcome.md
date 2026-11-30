@@ -9,9 +9,9 @@ CornMark is a grading workspace for courses that combine **written exams**, **PD
 
 ## What it does
 
-- **Exam grading:** import scanned exam PDFs (or pull submissions from Canvas), match each scanned packet to a student on the roster, grade question-by-question against a rubric, review results, and export approved totals back to Canvas.
+- **Exam grading:** import scanned exam PDFs (or pull submissions from the LMS), match each scanned packet to a student on the roster, grade question-by-question against a rubric, review results, and export approved totals back to the LMS.
 - **PDF assignments:** students upload a PDF (problem sets, reports), pick which pages answer each question, and staff grade the newest attempt through the same rubric pipeline.
-- **Quizzes:** publish timed assessments with auto-graded and manually graded question types, review attempts, release scores, and export totals to Canvas.
+- **Quizzes:** publish timed assessments with auto-graded and manually graded question types, review attempts, release scores, and export totals to the LMS.
 - **Code projects:** publish programming assignments with automated tests, let students submit code, run submissions through a sandboxed test harness, and release per-test feedback.
 
 ## Who uses it

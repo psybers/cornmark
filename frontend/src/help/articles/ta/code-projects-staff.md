@@ -9,7 +9,7 @@ order: 20
 
 Staff — instructors and TAs — can create and edit code projects (Python, Java, C, C++, JavaScript, TypeScript, or Haskell where enabled; schedule, attempt settings, group submissions, and whether students may add their own dependencies), author tests and manual criteria, and publish or unpublish versions. The **Duplicate** button clones any project's settings and tests into a new draft on a chosen assignment in any course you belong to — submissions and history are never copied. Publishing creates an immutable snapshot and automatically regrades retained attempts; manual scores carry forward for unchanged criteria. Open a project's **Submissions & review** page to see attempts, per-test automated results, and manual criteria.
 
-Two areas stay instructor-only: the course **Extensions** tab (extra attempts / later due dates — viewable but not editable by TAs), and review approval, Canvas export, and grade re-export.
+Two areas stay instructor-only: the course **Extensions** tab (extra attempts / later due dates — viewable but not editable by TAs), and review approval, LMS export, and grade re-export.
 
 Hidden tests and their details are never exposed to students — before or after release; the server enforces this on every endpoint.
 
@@ -30,7 +30,7 @@ Instructors can resolve any regrade request; TAs resolve the items described abo
 
 ## What you can't do
 
-- Approve project review totals or export grades to Canvas.
+- Approve project review totals or export grades to the LMS.
 - Create, edit, or delete extensions.
 - Manage course membership or settings.
 
