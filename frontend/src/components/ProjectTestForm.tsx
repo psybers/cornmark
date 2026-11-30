@@ -241,7 +241,7 @@ export function ProjectTestForm({
               required
               value={form.targetFunction}
               onChange={(e) => patch({ targetFunction: e.target.value })}
-              placeholder="e.g. add"
+              placeholder={lang.targetFunctionPlaceholder ?? "e.g. add"}
               className={inputClass}
             />
             <p className="mt-1 text-xs text-slate-500">

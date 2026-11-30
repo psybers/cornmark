@@ -825,6 +825,20 @@ nothing; there is no fallback runtime.
    function tests use the shared Python-literal argument format encoded
    through aeson tagged JSON.
 
+   **Prolog:** `backend/sandbox.prolog.Dockerfile` (Debian trixie
+   `swi-prolog` + python3 for the trusted harness control plane) builds
+   `cornmark-runner-sandbox:prolog<ver>` via `RUNNER_PROLOG_IMAGE_TEMPLATE`
+   (default `prolog{version}`); set `SANDBOX_DOCKERFILE` +
+   `SANDBOX_IMAGE`/`RUNNER_PROLOG_IMAGE_TEMPLATE` together when building
+   it through the Compose `sandbox-image` target.
+   `CORNMARK_CODE_PROJECT_PROLOG_VERSION` selects the SWI-Prolog major
+   (`9` on trixie). Prolog has **no compile stage and no packages** —
+   `dependencies.txt` is rejected at validation (ADR 0094). Function
+   tests target `name/arity` predicates with raw Prolog term arguments;
+   `unit_test` cases are plunit sources run through the in-sandbox
+   `prolog_driver.pl` control plane; CLI cases run
+   `swipl -q -s <entrypoint> -- <argv>`.
+
    **Supported Python version:** `CORNMARK_CODE_PROJECT_PYTHON_VERSION`
    (default `3.13`) is recorded into each published `ProjectVersion`
    snapshot and sent with every run request; the runner resolves the

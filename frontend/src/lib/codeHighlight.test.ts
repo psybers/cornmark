@@ -11,6 +11,9 @@ describe("languageForPath", () => {
     expect(languageForPath("src/solution.py")).toBe("python");
     expect(languageForPath("src/Calc.hs")).toBe("haskell");
     expect(languageForPath("src/Notes.lhs")).toBe("haskell");
+    expect(languageForPath("main.pl")).toBe("prolog");
+    expect(languageForPath("tests/calc.plt")).toBe("prolog");
+    expect(languageForPath("solver.pro")).toBe("prolog");
     expect(languageForPath("main.tsx")).toBe("tsx");
     expect(languageForPath("dir.with.dots/file")).toBeNull();
     expect(languageForPath("Makefile")).toBeNull();
@@ -32,6 +35,15 @@ describe("highlightFile", () => {
     for (let i = 1; i < segments!.length; i++) {
       expect(segments![i].start).toBe(segments![i - 1].end);
     }
+  });
+
+  it("highlights Prolog sources", async () => {
+    const text = "add(X, Y, Z) :- Z is X + Y.\n";
+    const segments = await highlightFile(text, "calc.pl");
+    expect(segments).not.toBeNull();
+    expect(segments!.length).toBeGreaterThan(0);
+    expect(segments![0].start).toBe(0);
+    expect(segments![segments!.length - 1].end).toBe(text.length);
   });
 
   it("assigns token classes to keywords and strings", async () => {

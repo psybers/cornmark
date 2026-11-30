@@ -19,11 +19,12 @@ def _fail(message: str, *, line: int | None = None) -> None:
     raise RequirementsError(message, line=line)
 
 
-def validate_dependencies(text: str | None) -> list[str]:
+def validate_dependencies(text: str | None, *, label: str = "C") -> list[str]:
     """Validate dependency text; always returns ``[]``.
 
     Raises :class:`RequirementsError` when the text contains anything
-    other than blank lines and ``#`` comments.
+    other than blank lines and ``#`` comments. ``label`` names the
+    language in the rejection message (``"C"``/``"C++"``/``"Prolog"``).
     """
     if text is None:
         return []
@@ -34,7 +35,7 @@ def validate_dependencies(text: str | None) -> list[str]:
         if not stripped or stripped.startswith("#"):
             continue
         _fail(
-            "C projects do not support external packages; remove this line.",
+            f"{label} projects do not support external packages; remove this line.",
             line=line_no,
         )
     return []
