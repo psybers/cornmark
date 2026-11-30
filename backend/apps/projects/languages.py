@@ -13,10 +13,11 @@ harness) live in ``cornmark_runner.languages`` — the runner service's own
 registry — so each side owns its layer while sharing the low-level
 primitives in ``cornmark_runner`` (``archive``, ``requirements``).
 
-``python``, ``java``, ``c``, and ``cpp`` are registered; adding a language means adding one
-adapter here plus one ``cornmark_runner.languages`` runtime and a
-``CodeProject.language`` value — no schema or API-shape change beyond
-the language identifier itself.
+``python``, ``java``, ``c``, ``cpp``, and ``javascript`` are registered;
+adding a language means adding one adapter here plus one
+``cornmark_runner.languages`` runtime and a ``CodeProject.language``
+value — no schema or API-shape change beyond the language identifier
+itself.
 """
 
 import ast
@@ -30,6 +31,7 @@ from django.conf import settings
 from rest_framework import exceptions
 
 from cornmark_runner import cdeps as runner_cdeps
+from cornmark_runner import jsdeps as runner_jsdeps
 from cornmark_runner import maven as runner_maven
 from cornmark_runner import requirements as runner_requirements
 
@@ -448,11 +450,88 @@ class CppProjectLanguage:
         return buffer.getvalue()
 
 
+class JavaScriptProjectLanguage:
+    """Node.js: ``.js``/``.mjs``/``.cjs`` sources, ``dependencies.txt`` npm specs (ADR 0088)."""
+
+    name = "javascript"
+    label = "JavaScript"
+    source_label = "JavaScript (.js/.mjs/.cjs)"
+    required_packages_placeholder = "lodash@4.17.21"
+
+    _SOURCE_EXTS = (".js", ".mjs", ".cjs")
+
+    def runtime_version(self) -> str:
+        return str(settings.CODE_PROJECT_JAVASCRIPT_VERSION)
+
+    def is_source_filename(self, filename: str) -> bool:
+        return filename.lower().endswith(self._SOURCE_EXTS)
+
+    def is_source_member(self, filename: str) -> bool:
+        return filename.lower().endswith(self._SOURCE_EXTS)
+
+    def upload_error(self) -> str:
+        return "Upload a JavaScript (.js, .mjs, or .cjs) file or ZIP."
+
+    def requirements_member_name(self) -> str:
+        return "dependencies.txt"
+
+    def validate_dependencies(self, text: str | None) -> list[str]:
+        return runner_jsdeps.validate_dependencies(text)
+
+    def render_dependencies(self, lines: list[str]) -> str:
+        return runner_jsdeps.dependencies_to_text(lines)
+
+    def dependency_key(self, line: str) -> str:
+        return runner_jsdeps.dependency_key(line)
+
+    def is_valid_target_function(self, name: str) -> bool:
+        return bool(re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", name.strip()))
+
+    def normalize_archive(self, archive_bytes: bytes, files: list[zipfile.ZipInfo]) -> bytes:
+        """Strip the common leading directory chain from every member.
+
+        Same rule as Java/C: JS module resolution is relative to the
+        importing file (``./``/``../``) or walks up ``node_modules``
+        directories, so a shared wrapper prefix is pure noise once
+        removed. A student-shipped ``package.json`` keeps working —
+        Node resolves the nearest one upward from each source file.
+        Returns the original bytes when no stripping applies.
+        """
+        dir_parts = [PurePosixPath(info.filename).parts[:-1] for info in files]
+        if not dir_parts:
+            return archive_bytes
+        common = dir_parts[0]
+        for parts in dir_parts[1:]:
+            depth = 0
+            while depth < len(common) and depth < len(parts) and common[depth] == parts[depth]:
+                depth += 1
+            common = common[:depth]
+            if not common:
+                return archive_bytes
+        if not common:
+            return archive_bytes
+
+        buffer = io.BytesIO()
+        with (
+            zipfile.ZipFile(io.BytesIO(archive_bytes)) as src,
+            zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as dst,
+        ):
+            for info in files:
+                rel = PurePosixPath(info.filename).parts[len(common) :]
+                if not rel:
+                    continue
+                new_info = zipfile.ZipInfo("/".join(rel), date_time=(1980, 1, 1, 0, 0, 0))
+                new_info.compress_type = zipfile.ZIP_DEFLATED
+                dst.writestr(new_info, src.read(info))
+        return buffer.getvalue()
+
+
 _REGISTRY: dict[str, ProjectLanguage] = {
     PythonProjectLanguage.name: PythonProjectLanguage(),
     JavaProjectLanguage.name: JavaProjectLanguage(),
     CProjectLanguage.name: CProjectLanguage(),
     CppProjectLanguage.name: CppProjectLanguage(),
+    JavaScriptProjectLanguage.name: JavaScriptProjectLanguage(),
 }
 
 
