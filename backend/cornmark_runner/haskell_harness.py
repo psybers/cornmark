@@ -162,7 +162,10 @@ def _strip_hs(text: str) -> str:
 
 
 def _iter_hs_files(src_dir: Path) -> list[Path]:
-    return sorted(p for p in src_dir.rglob("*.hs") if p.is_file())
+    # Intake accepts any ``.hs`` casing (``is_source_member`` lowercases);
+    # the harness must see the same set or uppercase sources would be
+    # silently skipped.
+    return sorted(p for p in src_dir.rglob("*") if p.is_file() and p.suffix.lower() == ".hs")
 
 
 def _module_name(text: str, path: Path) -> str | None:
@@ -172,6 +175,91 @@ def _module_name(text: str, path: Path) -> str | None:
     if path.stem == "Main":
         return "Main"
     return None
+
+
+# Matches ``exposed-modules:``/``reexported-modules:`` anywhere on a line —
+# ``.conf`` files and ``ghc-pkg dump`` both emit ``key: value`` lines, but
+# tolerating prefixes/indentation keeps the parse fail-safe (over-matching
+# only ever over-denies; under-matching is the unsafe direction).
+_MODULE_FIELD_RE = re.compile(r"\b(?:exposed|reexported)-modules:[ \t]*([^\n]*)")
+_MODULE_TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)*")
+
+
+def _package_db_modules(db_dir: Path) -> set[str]:
+    """Exposed/reexported module names from a GHC package db's ``*.conf``."""
+    names: set[str] = set()
+    try:
+        confs = sorted(db_dir.glob("*.conf"))
+    except OSError:
+        return names
+    for conf in confs:
+        try:
+            text = conf.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for field in _MODULE_FIELD_RE.finditer(text):
+            names.update(_MODULE_TOKEN_RE.findall(field.group(1)))
+    return names
+
+
+def _installed_module_names(spec: dict[str, Any]) -> set[str] | None:
+    """Module names installed packages expose to ``ghc --make``.
+
+    ``ghc --make`` gives home-package modules priority over package
+    modules of the same name, so a student file declaring e.g.
+    ``module Data.Aeson`` would replace the trusted function worker's
+    aeson imports and could forge ``__CORNMARK_RESULT__`` markers or
+    ``CMCASE`` lines (ADR 0091). The set bounds which student module
+    declarations are unsafe. Returns ``None`` when the package dbs
+    cannot be enumerated — callers fail closed for kinds that compile
+    trusted wrappers.
+    """
+    workdir = Path(spec["work_dir"])
+    out = _run(
+        ["ghc-pkg", "dump"],
+        stdin=None,
+        cwd=workdir,
+        env=_haskell_env(spec),
+        timeout=60,
+        max_output=32_000_000,
+    )
+    if (
+        out["exit_code"] != 0
+        or out["spawn_error"]
+        or out["timed_out"]
+        or out.get("output_exceeded")
+    ):
+        return None
+    names: set[str] = set()
+    for field in _MODULE_FIELD_RE.finditer(str(out["stdout"])):
+        names.update(_MODULE_TOKEN_RE.findall(field.group(1)))
+    # Canary: base always exposes Prelude/Data.List — an empty or
+    # differently-shaped dump must fail closed, not silently under-deny.
+    if not {"Prelude", "Data.List"} <= names:
+        return None
+    # ``ghc-pkg dump`` covers the global/user dbs only; Cabal store
+    # package dbs are enumerated from their ``*.conf`` files directly.
+    for store in (workdir / "home" / "store", Path("/opt/cornmark-haskell/store")):
+        try:
+            dbs = sorted(store.glob("ghc-*/package.db"))
+        except OSError:
+            continue
+        for db in dbs:
+            names.update(_package_db_modules(db))
+    return names
+
+
+def _student_module_names(src_dir: Path) -> set[str]:
+    names: set[str] = set()
+    for path in _iter_hs_files(src_dir):
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        module = _module_name(_strip_hs(text), path)
+        if module:
+            names.add(module)
+    return names
 
 
 def _pkg_args(spec: dict[str, Any]) -> list[str]:
@@ -310,6 +398,11 @@ def _hs_type_kinds(sig: str) -> tuple[list[str], str] | None:
     return [k for k in arg_kinds if k is not None], ret_kind
 
 
+# Top-level scanning below is deliberately layout-insensitive
+# (``^\s*``): indented ``where``/``let`` bindings can false-positive a
+# signature or equation, but a wrong match only produces a compile
+# error or ``ambiguous_function`` — generated wrappers import the real
+# module, so discovery mistakes fail closed rather than forge results.
 def _signature_type(text: str, name: str) -> str | None:
     m = re.search(rf"(?m)^\s*{re.escape(name)}\s*::\s*([^\n]+)", text)
     if not m:
@@ -318,20 +411,18 @@ def _signature_type(text: str, name: str) -> str | None:
 
 
 def _definition_arity(text: str, name: str) -> int | None:
-    # Simple top-level equations only: `name p1 p2 = ...` / `name = ...`.
-    # Guards and multi-equation definitions still expose the same arity
-    # through the first match.
-    pattern = re.compile(rf"(?m)^\s*{re.escape(name)}(?:\s+([^=\n|]+?))?\s*=(?!=)")
+    # Simple top-level equations only: `name p1 p2 = ...` / `name = ...`,
+    # including guarded equations (`name x | p = ...`) whose first
+    # match still exposes the same arity.
+    pattern = re.compile(rf"(?m)^\s*{re.escape(name)}(?:\s+([^=\n|]+?))?\s*(?:\||=(?!=))")
     m = pattern.search(text)
     if not m:
         return None
     params = m.group(1)
     if params is None:
         return 0
-    params = params.split("|")[0].strip()
-    if not params:
-        return 0
-    return len(params.split())
+    params = params.strip()
+    return len(params.split()) if params else 0
 
 
 def _scan_function_file(
@@ -422,6 +513,37 @@ def _esc_haskell(s: str) -> str:
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 
+def _hs_ident(text: str) -> str:
+    """Map arbitrary text to characters legal in a Haskell module name
+    (ASCII alphanumerics/underscore only — ``isalnum`` alone would admit
+    Unicode code points GHC rejects)."""
+    return "".join(ch for ch in text if ch.isascii() and (ch.isalnum() or ch == "_")) or "x"
+
+
+def _compile_name(kind: str, test_id: str) -> str:
+    """Sanitized base name shared by ``_compile_haskell``'s output
+    directory, binary, and the caller's binary-path reconstruction."""
+    return f"{kind}-{_h._sanitize_test_id(test_id)}"
+
+
+def _compiled_binary(jt: Path, compile_name: str) -> Path:
+    # Must mirror ``_compile_haskell``'s ``bin-<sanitized name>`` exactly —
+    # including its 80-char truncation — or long ids break the lookup.
+    return jt / f"bin-{_h._sanitize_test_id(compile_name)}"
+
+
+def _wrap_module_decl(module: str, source: str) -> str:
+    """Prepend ``module <m> where`` after leading comments, blank lines,
+    and ``{-# ... #-}`` pragmas, which must precede the module header."""
+    stripped = _strip_hs(source)
+    offset = len(source)
+    for idx, ch in enumerate(stripped):
+        if not ch.isspace():
+            offset = idx
+            break
+    return f"{source[:offset]}module {module} where\n{source[offset:]}"
+
+
 def _hunit_runner_source(module: str) -> str:
     return f"""module Main where
 import qualified {module} as T
@@ -485,7 +607,7 @@ scInt _ = Nothing
 scInteger :: A.Value -> Maybe Integer
 scInteger (A.Number n) = case S.floatingOrInteger n of
   Right i -> Just i
-  Left d -> Just (round d)
+  Left _ -> Nothing
 scInteger _ = Nothing
 scDouble :: A.Value -> Maybe Double
 scDouble (A.Number n) = Just (S.toRealFloat n)
@@ -722,14 +844,9 @@ def _hunit_cases(stdout: str) -> list[dict[str, str]]:
         parts = line.split("\t", 3)
         if len(parts) != 4:
             continue
-        name = (
-            parts[1]
-            .replace("\\n", "\n")
-            .replace("\\t", "\t")
-            .replace("\\r", "\r")
-            .replace('\\"', '"')
-            .replace("\\\\", "\\")
-        )
+        # The runner's ``esc`` maps control chars and backslashes to
+        # spaces, so names/details arrive already unescaped.
+        name = parts[1]
         status = parts[2] if parts[2] in {"passed", "failed", "error", "skipped"} else "error"
         detail = parts[3]
         cases.append({"name": name, "status": status, "detail": detail})
@@ -738,7 +855,6 @@ def _hunit_cases(stdout: str) -> list[dict[str, str]]:
 
 def _write_hunit_source(spec: dict[str, Any], test: dict[str, Any]) -> tuple[Path, str, None]:
     source = test.get("source") or ""
-    test_id = _h._sanitize_test_id(str(test.get("id") or "test"))
     jt = Path(spec["work_dir"]) / "jt"
     jt.mkdir(parents=True, exist_ok=True)
     module_m = _MODULE_RE.search(_strip_hs(source))
@@ -749,9 +865,9 @@ def _write_hunit_source(spec: dict[str, Any], test: dict[str, Any]) -> tuple[Pat
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(source, encoding="utf-8")
         return path, module, None
-    module = f"CornMarkTest{test_id}"
+    module = f"CornMarkTest{_hs_ident(str(test.get('id') or 'test'))}"
     path = jt / f"{module}.hs"
-    path.write_text(f"module {module} where\n{source}", encoding="utf-8")
+    path.write_text(_wrap_module_decl(module, source), encoding="utf-8")
     return path, module, None
 
 
@@ -759,15 +875,13 @@ def _run_unit_test_haskell(
     spec: dict[str, Any], test: dict[str, Any], timeout: float, max_output: int
 ) -> dict[str, Any]:
     _test_path, module, _ = _write_hunit_source(spec, test)
-    runner_path = (
-        Path(spec["work_dir"])
-        / "jt"
-        / f"CornMarkHUnitRunner{_h._sanitize_test_id(str(test.get('id') or 'test'))}.hs"
-    )
+    test_id = str(test.get("id") or "test")
+    runner_path = Path(spec["work_dir"]) / "jt" / f"CornMarkHUnitRunner{_hs_ident(test_id)}.hs"
     runner_path.write_text(_hunit_runner_source(module), encoding="utf-8")
+    compile_name = _compile_name("hunit", test_id)
     compile_out = _compile_haskell(
         spec,
-        name=f"hunit-{test.get('id')}",
+        name=compile_name,
         sources=[str(runner_path)],
         timeout=timeout,
         max_output=max_output,
@@ -776,11 +890,7 @@ def _run_unit_test_haskell(
         compile_out["cases"] = []
         compile_out["jt_source"] = test.get("source") or ""
         return compile_out
-    binary = (
-        Path(spec["work_dir"])
-        / "jt"
-        / f"bin-hunit-{_h._sanitize_test_id(str(test.get('id') or 'test'))}"
-    )
+    binary = _compiled_binary(Path(spec["work_dir"]) / "jt", compile_name)
     run_out = _run(
         [str(binary)],
         stdin=None,
@@ -808,32 +918,28 @@ def _compile_cli_haskell(
     except (OSError, UnicodeDecodeError):
         return None, "entrypoint_not_found"
     module = _module_name(_strip_hs(ep_text), ep_path)
-    test_id = _h._sanitize_test_id(str(test.get("id") or "cli"))
+    test_id = str(test.get("id") or "cli")
     jt = Path(spec["work_dir"]) / "jt"
     if module in (None, "Main"):
         source = str(ep_path)
     else:
-        wrapper = jt / f"CornMarkCli{test_id}.hs"
+        wrapper = jt / f"CornMarkCli{_hs_ident(test_id)}.hs"
         wrapper.write_text(
             f"module Main where\nimport qualified {module} as CM\nmain :: IO ()\nmain = CM.main\n",
             encoding="utf-8",
         )
         source = str(wrapper)
+    compile_name = _compile_name("cli", test_id)
     out = _compile_haskell(
         spec,
-        name=f"cli-{test.get('id')}",
+        name=compile_name,
         sources=[source],
         timeout=timeout,
         max_output=max_output,
     )
     if out["spawn_error"] or out["timed_out"] or out["exit_code"] != 0:
         return out, None
-    binary = (
-        Path(spec["work_dir"])
-        / "jt"
-        / f"bin-cli-{_h._sanitize_test_id(str(test.get('id') or 'cli'))}"
-    )
-    return binary, None
+    return _compiled_binary(jt, compile_name), None
 
 
 def _run_cli_test_haskell(
@@ -936,13 +1042,15 @@ def _run_function_test_haskell(
     if disc_err or target is None:
         return {"error": disc_err or "function_not_found", "cases": []}
     # Compile the worker once per test; case arguments travel over stdin.
+    test_id = str(test.get("id") or "fn")
     jt = Path(spec["work_dir"]) / "jt"
     jt.mkdir(parents=True, exist_ok=True)
-    worker_path = jt / f"CornMarkFn{_h._sanitize_test_id(str(test.get('id') or 'fn'))}.hs"
+    worker_path = jt / f"CornMarkFn{_hs_ident(test_id)}.hs"
     worker_path.write_text(_worker_source_haskell(target), encoding="utf-8")
+    compile_name = _compile_name("fn", test_id)
     compile_out = _compile_haskell(
         spec,
-        name=f"fn-{test.get('id')}",
+        name=compile_name,
         sources=[str(worker_path)],
         timeout=timeout,
         max_output=max_output,
@@ -974,11 +1082,7 @@ def _run_function_test_haskell(
                 }
             )
         return {"cases": cases_out, "file": target.relpath, "target_function": target_name}
-    binary = (
-        Path(spec["work_dir"])
-        / "jt"
-        / f"bin-fn-{_h._sanitize_test_id(str(test.get('id') or 'fn'))}"
-    )
+    binary = _compiled_binary(jt, compile_name)
     cases_out = []
     for case_index, case in enumerate(test.get("cases") or []):
         arg_sources = [
@@ -1063,13 +1167,44 @@ def run(spec_path: str) -> dict[str, Any]:
     entrypoint_cache: list[Any] = [_UNSET]
     results: list[dict[str, Any]] = []
 
+    # Module-shadowing guard (ADR 0091): ``ghc --make`` prefers home
+    # modules over package modules, so a student ``module Data.Aeson``
+    # (or ``System.Exit``/``Test.HUnit.Base``) would replace trusted
+    # imports and forge grading markers. Only kinds that compile
+    # trusted wrappers are gated; cli output is compared service-side
+    # and cannot be forged this way.
+    shadowed: set[str] = set()
+    if any(t.get("kind") in ("unit_test", "function") for t in tests):
+        try:
+            installed = _installed_module_names(spec)
+            if installed is None:
+                # Cannot prove student modules don't shadow trusted
+                # imports — report infrastructure (refunded) rather than
+                # failing the attempt as student error.
+                return {
+                    "ok": False,
+                    "error": "module shadow check unavailable",
+                    "resolved_requirements": resolved_requirements,
+                    "tests": [],
+                }
+            shadowed = _student_module_names(Path(spec["src_dir"])) & installed
+        except Exception:
+            return {
+                "ok": False,
+                "error": "module shadow check unavailable",
+                "resolved_requirements": resolved_requirements,
+                "tests": [],
+            }
+
     for test in tests:
         test_id = str(test.get("id") or "")
         kind = test.get("kind")
         timeout = float(test.get("timeout_seconds") or 60)
         base: dict[str, Any] = {"id": test_id, "kind": kind}
         try:
-            if kind == "unit_test":
+            if kind in ("unit_test", "function") and shadowed:
+                base.update({"error": "invalid_source", "cases": []})
+            elif kind == "unit_test":
                 outcome = _run_unit_test_haskell(spec, test, timeout, max_output)
                 _trace_haskell_unit(test_id, outcome)
                 base.update(

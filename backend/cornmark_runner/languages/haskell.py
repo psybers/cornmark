@@ -191,10 +191,25 @@ class HaskellRuntime(LanguageRuntime):
         system_site: bool,
         extra_requirements: list[str],
     ) -> str:
-        # ``system_site`` has no Cabal analog here: the merged
-        # instructor+student set arrives in requirements_text and every
-        # needed package is resolved into the per-run environment.
-        del config, system_site
+        del config
+        # ``system_site`` marks a run on a prebuilt env image: seed the
+        # per-run Cabal store, package index, and download cache from
+        # /opt/cornmark-haskell so ``cabal install`` reuses the image's
+        # compiled units instead of rebuilding the instructor+framework
+        # closure from source on every attempt (ADR 0091). Each seed is
+        # copied to a sibling path and renamed so a partial copy never
+        # replaces a good store; failures fall back to a cold install.
+        seed = ""
+        if system_site:
+            seed = f"mkdir -p {_RUN_HOME}; " + "".join(
+                f"if [ -d {src} ]; then "
+                f"(cp -a {src} {dst}.partial && mv {dst}.partial {dst}) || true; fi; "
+                for src, dst in (
+                    (f"{_ENV_STORE}", _RUN_STORE),
+                    (f"{_ENV_CABAL}", _RUN_CABAL),
+                    (f"{_ENV_CACHE}", _RUN_CACHE),
+                )
+            )
         # req_lines are not passed separately; the normalized manifest on
         # disk is the source of truth, converted in shell to the
         # ``name-version`` form ``cabal install --lib`` expects.
@@ -209,13 +224,15 @@ class HaskellRuntime(LanguageRuntime):
         if extras:
             target_expr += f'T="$T {extras}"; '
         return (
-            _cabal_env_script(
-                home=_RUN_HOME,
-                cabal_dir=_RUN_CABAL,
-                store=_RUN_STORE,
-                cache=_RUN_CACHE,
-                env_file=_RUN_ENV_FILE,
-            )
+            "set -e; "
+            + seed
+            + f"export PATH={_TOOLCHAIN_PATH} HOME={_RUN_HOME} CABAL_DIR={_RUN_CABAL} "
+            f"XDG_CACHE_HOME={_RUN_CACHE} TMPDIR=/tmp; "
+            f"mkdir -p {_RUN_HOME} {_RUN_STORE} {_RUN_CABAL} {_RUN_CACHE}; "
+            # A seeded package index is trusted (built into the env
+            # image); skip the per-attempt index refresh when present.
+            "[ -e /work/home/cabal/packages/hackage.haskell.org/01-index.tar ] "
+            "|| cabal update; "
             + target_expr
             + f"cabal install --lib --package-env={_RUN_ENV_FILE} "
             f"--store-dir={_RUN_STORE} $T; "

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from cornmark_runner import harness as _h
 from cornmark_runner import haskell_harness as hh
 from cornmark_runner import hdeps
 from cornmark_runner.languages import get_language
@@ -153,6 +154,12 @@ def test_haskell_package_stage_and_env_scripts() -> None:
     assert "cabal install --lib --package-env=/work/home/cornmark.environment" in script
     assert "/work/dependencies.txt" in script
     assert "HUnit-1.6.2.0" in script
+    # Env-image runs seed the per-run store/index/cache from the image so
+    # cabal reuses compiled units instead of rebuilding the closure.
+    assert "cp -a /opt/cornmark-haskell/store /work/home/store.partial" in script
+    assert "cp -a /opt/cornmark-haskell/cabal /work/home/cabal.partial" in script
+    cold = rt.package_install_script(cfg, system_site=False, extra_requirements=[])
+    assert "cp -a /opt/cornmark-haskell" not in cold
     build = rt.environment_build_script(cfg, ["text"])
     assert "cabal install --lib --package-env=/opt/cornmark-haskell/cornmark.environment" in build
     assert "HUnit-1.6.2.0" in build and "aeson-2.2.5.1" in build and "text-" not in build
@@ -325,6 +332,53 @@ def test_write_hunit_source_preserves_or_wraps_module(tmp_path: Path) -> None:
     )
     assert err is None and module == "CornMarkTestt2"
     assert path.read_text().startswith("module CornMarkTestt2 where")
+
+
+def test_write_hunit_source_keeps_language_pragma_before_module(tmp_path: Path) -> None:
+    spec = {"work_dir": str(tmp_path), "src_dir": str(tmp_path / "src")}
+    source = "{-# LANGUAGE OverloadedStrings #-}\n-- a comment\ncornmarkTests = undefined\n"
+    path, module, err = hh._write_hunit_source(spec, {"id": "t-3", "source": source})
+    assert err is None
+    # ``-`` is illegal in a module name, so the generated name is sanitized.
+    assert module == "CornMarkTestt3"
+    text = path.read_text()
+    expected_head = (
+        "{-# LANGUAGE OverloadedStrings #-}\n-- a comment\nmodule CornMarkTestt3 where\n"
+    )
+    assert text.startswith(expected_head)
+
+
+def test_hs_ident_strips_module_illegal_characters() -> None:
+    assert hh._hs_ident("t-1.x y") == "t1xy"
+    assert hh._hs_ident("!!!") == "x"
+
+
+def test_compiled_binary_matches_compile_name_truncation(tmp_path: Path) -> None:
+    jt = tmp_path / "jt"
+    name = hh._compile_name("hunit", "x" * 200)
+    binary = hh._compiled_binary(jt, name)
+    assert binary.name == f"bin-{_h._sanitize_test_id(name)}"
+
+
+def test_module_shadowing_helpers(tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "Data").mkdir()
+    (src / "Data" / "Aeson.hs").write_text("module Data.Aeson where\n", encoding="utf-8")
+    (src / "Calc.hs").write_text("module Calc where\n", encoding="utf-8")
+    assert hh._student_module_names(src) == {"Data.Aeson", "Calc"}
+
+    # A fake store package db contributes exposed/reexported modules.
+    store = tmp_path / "home" / "store" / "ghc-9.12.4" / "package.db"
+    store.mkdir(parents=True)
+    (store / "aeson-2.2.5.1.conf").write_text(
+        "name: aeson\nexposed-modules: Data.Aeson Data.Aeson.Types\n"
+        "reexported-modules: Data.Aeson.Key\nother-modules: Internal\n",
+        encoding="utf-8",
+    )
+    names = hh._package_db_modules(store)
+    assert {"Data.Aeson", "Data.Aeson.Types", "Data.Aeson.Key"} <= names
+    assert "Internal" not in names
 
 
 def test_compile_haskell_adds_package_env_and_extra_packages(

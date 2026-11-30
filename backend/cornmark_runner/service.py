@@ -569,15 +569,17 @@ class RunnerService:
             for p in (workdir / "src").rglob("*"):
                 os.chmod(p, 0o755 if p.is_dir() else 0o644)
 
-            has_unit = any(t.kind == "unit_test" for t in request.tests)
-            # With a prebuilt env image the mandated packages and the
-            # language's test runner are already installed, so only
-            # student-added requirements (or a missing env image's
-            # test-runner pin) can require the package stage.
+            # With a prebuilt env image the mandated packages are already
+            # installed; the language's test-runner pins are dropped only
+            # when the runtime reports them baked into that image — pip/venv
+            # and Maven can layer them on, while Haskell resolves one merged
+            # Cabal environment per run and must reinstall its pins (ADR 0091).
             system_site = request.environment_image is not None
-            test_runner_req = lang.test_runner_requirement(cfg) if has_unit else None
+            test_kinds = {str(t.kind) for t in request.tests}
             extra_requirements = (
-                [test_runner_req] if test_runner_req is not None and not system_site else []
+                []
+                if system_site and lang.test_runner_in_environment_image(cfg)
+                else lang.test_runner_requirements(cfg, test_kinds)
             )
             needs_packages = bool(req_lines) or bool(extra_requirements)
             package_seconds = 0.0

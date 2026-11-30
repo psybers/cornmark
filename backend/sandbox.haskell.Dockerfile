@@ -38,10 +38,12 @@ RUN apt-get update \
 # /opt/ghc/<version>/bin and cabal-install under /root/.cabal/bin, but
 # env images inherit the env-build container's stripped environment via
 # docker commit, so the runtime asserts PATH=/opt/cornmark-haskell/bin.
-ARG GHC_VERSION=9.12.4
+ARG GHC_VERSION
 RUN mkdir -p /opt/cornmark-haskell/bin \
     && ln -s /opt/ghc/${GHC_VERSION}/bin/* /opt/cornmark-haskell/bin/ \
     && if [ -d /root/.cabal/bin ]; then ln -s /root/.cabal/bin/* /opt/cornmark-haskell/bin/; fi \
+    && test -x /opt/cornmark-haskell/bin/cabal \
+    && test -x /opt/cornmark-haskell/bin/ghc-pkg \
     && chmod -R a+rX /opt/cornmark-haskell
 ENV PATH="/opt/cornmark-haskell/bin:${PATH}"
 
