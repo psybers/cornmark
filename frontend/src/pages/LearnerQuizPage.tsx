@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 
 import {
   ApiError,
+  createLearnerQuizRegradeRequest,
   deleteLearnerQuizResponseFile,
   getLearnerQuiz,
   getLearnerQuizAttempt,
@@ -16,10 +17,15 @@ import {
   type LearnerQuizSavedResponse,
   type LearnerQuizAttemptView,
   type LearnerQuizGrade,
+  type LearnerQuizRegradeSummary,
 } from "../api/client";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { FilePicker } from "../components/FilePicker";
 import { MarkdownField } from "../components/MarkdownField";
+import {
+  RegradeDisputeForm,
+  RegradeRequestStatus,
+} from "../components/RegradeRequestStatus";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -431,6 +437,76 @@ function ReleasedGrade({ grade }: { grade: LearnerQuizGrade | undefined }) {
   );
 }
 
+/** Released grade plus the learner's regrade-request status/dispute UI. */
+function ReleasedQuestionGrade({
+  courseId,
+  quizId,
+  questionId,
+  title,
+  grade,
+  summary,
+  onFiled,
+}: {
+  courseId: string;
+  quizId: number;
+  questionId: number;
+  title: string;
+  grade: LearnerQuizGrade | undefined;
+  summary: LearnerQuizRegradeSummary | undefined;
+  onFiled: (questionId: number, summary: LearnerQuizRegradeSummary) => void;
+}) {
+  // A dispute needs a decided grade to contest (graded or excluded);
+  // re-disputes are only allowed after a denied resolution (ADR 0085).
+  const canDispute =
+    grade !== undefined &&
+    grade.state !== "ungraded" &&
+    (summary === undefined || summary.status === "denied");
+  const [disputing, setDisputing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [disputeError, setDisputeError] = useState<string | null>(null);
+
+  async function submitDispute(reason: string) {
+    setBusy(true);
+    setDisputeError(null);
+    try {
+      const created = await createLearnerQuizRegradeRequest(courseId, quizId, {
+        question_id: questionId,
+        reason,
+      });
+      onFiled(questionId, created);
+      setDisputing(false);
+    } catch (e) {
+      setDisputeError(e instanceof ApiError ? e.message : "Could not file the request.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <ReleasedGrade grade={grade} />
+      {disputing ? (
+        <RegradeDisputeForm
+          itemLabel={title}
+          busy={busy}
+          error={disputeError}
+          onSubmit={(reason) => void submitDispute(reason)}
+          onCancel={() => {
+            setDisputing(false);
+            setDisputeError(null);
+          }}
+        />
+      ) : (
+        <RegradeRequestStatus
+          summary={summary ?? null}
+          canDispute={canDispute}
+          onDispute={() => setDisputing(true)}
+        />
+      )}
+    </div>
+  );
+}
+
 function SaveBadge({ status }: { status: SaveStatus }) {
   if (status === "idle") return null;
   const cls =
@@ -661,6 +737,23 @@ export function LearnerQuizPage() {
     }
   }, [cid, detail, qid]);
 
+  const onRegradeFiled = useCallback(
+    (questionId: number, summary: LearnerQuizRegradeSummary) => {
+      setAttempt((prev) =>
+        prev
+          ? {
+              ...prev,
+              regrade_requests: {
+                ...(prev.regrade_requests ?? {}),
+                [String(questionId)]: summary,
+              },
+            }
+          : prev,
+      );
+    },
+    [],
+  );
+
   const onSubmit = useCallback(async () => {
     setSubmitBusy(true);
     try {
@@ -785,7 +878,15 @@ export function LearnerQuizPage() {
                     quizId={qid}
                   />
                   {attempt.released && attempt.state === "submitted" ? (
-                    <ReleasedGrade grade={attempt.grades?.[String(node.id)]} />
+                    <ReleasedQuestionGrade
+                      courseId={cid}
+                      quizId={qid}
+                      questionId={node.id}
+                      title={node.title}
+                      grade={attempt.grades?.[String(node.id)]}
+                      summary={attempt.regrade_requests?.[String(node.id)]}
+                      onFiled={onRegradeFiled}
+                    />
                   ) : null}
                 </li>
               ),
