@@ -621,6 +621,15 @@ def export_batch_detail(*, quiz: Quiz, batch_id: int) -> dict[str, Any] | None:
     )
     if batch is None:
         return None
+    export_items = sorted(
+        batch.items.select_related(
+            "enrollment__student",
+            "enrollment__course",
+            "attempt__enrollment__student",
+            "attempt__enrollment__course",
+        ).all(),
+        key=lambda i: (_export_item_display_name(i).casefold(), i.pk),
+    )
     items = [
         {
             "id": i.pk,
@@ -634,12 +643,7 @@ def export_batch_detail(*, quiz: Quiz, batch_id: int) -> dict[str, Any] | None:
             "error": i.error or None,
             "needs_reexport": i.needs_reexport,
         }
-        for i in batch.items.select_related(
-            "enrollment__student",
-            "enrollment__course",
-            "attempt__enrollment__student",
-            "attempt__enrollment__course",
-        ).all()
+        for i in export_items
     ]
     return {
         "id": batch.pk,

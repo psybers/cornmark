@@ -712,13 +712,13 @@ def test_grading_groups_use_display_name_order_when_anonymous(
         base_url="https://z.fake.invalid",
     )
     student = Student.objects.create(
-        connection=connection, provider_user_id="anon-s", name="Amy Able"
+        connection=connection, provider_user_id="anon-s", name="Zed Last"
     )
     anon_first = Enrollment.objects.create(course=course, student=student, anon_id="AAAA AAAA")
     learner_enrollment = learner[1]
     Enrollment.objects.filter(pk=learner_enrollment.pk).update(anon_id="ZZZZ ZZZZ")
     learner_enrollment.anon_id = "ZZZZ ZZZZ"
-    learner_enrollment.student.name = "Zed Last"
+    learner_enrollment.student.name = "Amy Able"
     learner_enrollment.student.save(update_fields=["name"])
 
     _attempt_with_response(quiz, learner_enrollment, q, {"text": "water"})
