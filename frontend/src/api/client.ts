@@ -142,10 +142,21 @@ export type UpdateMeRequest = NonNullable<
   paths["/api/v1/auth/me/"]["patch"]["requestBody"]
 >["content"]["application/json"];
 
+export type ChangePasswordRequest = NonNullable<
+  paths["/api/v1/auth/me/password/"]["post"]["requestBody"]
+>["content"]["application/json"];
+
 /** Update the signed-in user's display name (first/last name). */
 export function updateMe(data: UpdateMeRequest): Promise<CurrentUser> {
   return apiFetch<CurrentUser>("/api/v1/auth/me/", {
     method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
+export function changePassword(data: ChangePasswordRequest): Promise<void> {
+  return apiFetch<void>("/api/v1/auth/me/password/", {
+    method: "POST",
     body: JSON.stringify(data),
   });
 }

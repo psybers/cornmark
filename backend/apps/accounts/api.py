@@ -9,7 +9,13 @@ the check for authenticated requests.
 
 from typing import Any, ClassVar, cast
 
-from django.contrib.auth import authenticate, login, logout, password_validation
+from django.contrib.auth import (
+    authenticate,
+    login,
+    logout,
+    password_validation,
+    update_session_auth_hash,
+)
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import Http404
 from django.middleware.csrf import get_token
@@ -21,7 +27,7 @@ from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle
+from rest_framework.throttling import AnonRateThrottle, SimpleRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts import services as registration_services
@@ -166,6 +172,75 @@ class MeView(APIView):
         if update_fields:
             user.save(update_fields=update_fields)
         return Response(CurrentUserSerializer(user).data)
+
+
+class ChangePasswordSerializer(serializers.Serializer[Any]):
+    """Self-service password change (settings page).
+
+    ``new_password`` is validated with Django's configured password
+    validators and must be typed twice by the client; the server re-checks
+    the confirmation so a mismatch can never reach the credential write.
+    """
+
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password_confirm = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_new_password(self, value: str) -> str:
+        try:
+            password_validation.validate_password(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(list(exc.messages)) from exc
+        return value
+
+    def validate(self, attrs: dict[str, str]) -> dict[str, str]:
+        if attrs["new_password"] != attrs["new_password_confirm"]:
+            raise serializers.ValidationError(
+                {"new_password_confirm": "The new passwords do not match."}
+            )
+        return attrs
+
+
+class PasswordChangeThrottle(SimpleRateThrottle):
+    """Per-account throttle on password changes.
+
+    ``current_password`` verification is a password oracle for anyone
+    holding a session, so guesses are bounded per user (rate from DRF
+    settings, ``DJANGO_PASSWORD_CHANGE_THROTTLE_RATE``).
+    """
+
+    scope = "password_change"
+
+    def get_cache_key(self, request: Request, view: object) -> str | None:
+        user = request.user
+        if user is not None and user.is_authenticated:
+            ident = f"user-{user.pk}"
+        else:
+            ident = self.get_ident(request)
+        return self.cache_format % {"scope": self.scope, "ident": ident}
+
+
+class ChangePasswordView(APIView):
+    """Change the authenticated user's password (staff and learners)."""
+
+    throttle_classes = (PasswordChangeThrottle,)
+    serializer_class = ChangePasswordSerializer
+
+    @extend_schema(request=ChangePasswordSerializer, responses={204: None})
+    def post(self, request: Request) -> Response:
+        serializer = ChangePasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = cast(User, request.user)
+        registration_services.change_password(
+            user=user,
+            current_password=serializer.validated_data["current_password"],
+            new_password=serializer.validated_data["new_password"],
+        )
+        # Session auth stores the password hash, so the change invalidates
+        # every existing session; refresh this one so the user stays signed
+        # in while other sessions are forced to re-authenticate.
+        update_session_auth_hash(request._request, user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class StudentRegistrationCreateSerializer(serializers.Serializer[Any]):
