@@ -5,7 +5,7 @@ their owning apps under /api/v1/.
 """
 
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
@@ -19,6 +19,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.lms.providers import CredentialKind
 from config.api_schema import ErrorEnvelopeSerializer
 
 
@@ -41,7 +42,7 @@ class LmsProviderSerializer(serializers.Serializer[Any]):
 
     key = serializers.CharField()
     name = serializers.CharField()
-    credential = serializers.ChoiceField(choices=("none", "token"))
+    credential = serializers.ChoiceField(choices=get_args(CredentialKind))
     demo_allowed = serializers.BooleanField()
     default_base_url = serializers.CharField(allow_null=True)
 
