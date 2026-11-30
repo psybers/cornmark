@@ -805,7 +805,7 @@ def _rich_review_and_export(
         assignment=assignment,
         approval=approval,
         requested_by=actor,
-        grading_revision=assignment.grading_revision,
+        grading_revision=approval.grading_revision,
         destination={
             "provider": connection.provider,
             "base_url": connection.base_url,
@@ -828,6 +828,7 @@ def _rich_review_and_export(
             student_name=enrollment.student.name,
             provider_user_id=enrollment.student.provider_user_id,
             intended_total=total,
+            attempts=1,
             status=ExportItem.Status.ACCEPTED,
             sent_at=now,
             finished_at=now,
@@ -935,7 +936,7 @@ def _rich_grouping_run(
                     origin=GroupOrigin.MACHINE,
                     machine_key=key,
                     position=len(groups),
-                    finalized=len(groups) == 0,
+                    finalized=False,
                 )
                 groups[key] = group
             AnswerGroupMember.objects.create(
@@ -977,6 +978,8 @@ def _rich_grouping_run(
                 "members": member_ids,
             },
         )
+        first_group.finalized = True
+        first_group.save(update_fields=["finalized"])
     run.status = RunStatus.SUCCEEDED
     run.total_answers = len(versions)
     run.processed_answers = len(versions)

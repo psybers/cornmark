@@ -340,17 +340,6 @@ RETRY_PDF_V2 = build_pdf(
         PdfPage("Replacement Attempt - page 2", ("Additional work.",)),
     ]
 )
-# Course-2 midterm extras: two more enrolled students so the code
-# project demo has non-login learner attempts and extension targets.
-COURSE2_WORK_PDF_C = build_pdf(
-    [PdfPage("Midterm Work - Part C", ("First file of a course-2 submission.",))]
-)
-COURSE2_WORK_PDF_D = build_pdf(
-    [
-        PdfPage("Midterm Work - Part D", ("Second file of a course-2 submission.",)),
-        PdfPage("Midterm Work - Part D (continued)", ("Continuation page.",)),
-    ]
-)
 ZERO_SCORE_PDF = build_pdf([PdfPage("Attempted Exam", ("Submitted but scored zero.",))])
 EXAM2_PDF = build_pdf([PdfPage("Synthetic Exam 2 - Page 1", ("Dedicated regrade fixture.",))])
 
@@ -360,8 +349,6 @@ PDF_FILES: dict[str, bytes] = {
     "file-work-b": WORK_PDF_B,
     "file-retry-v1": RETRY_PDF_V1,
     "file-retry-v2": RETRY_PDF_V2,
-    "file-course2-work-c": COURSE2_WORK_PDF_C,
-    "file-course2-work-d": COURSE2_WORK_PDF_D,
     "file-zero-score": ZERO_SCORE_PDF,
     "file-course2-scan": WORK_PDF_A,
     "file-exam2-scan": EXAM2_PDF,
@@ -507,26 +494,19 @@ SUBMISSIONS: tuple[ProviderSubmission, ...] = (
             ),
         ),
     ),
-    # Two more course-2 midterm submissions so enrollments exist for
-    # learners without logins (code-project attempt/extension targets).
+    # Two more course-2 midterm records in the pending state so enrollments
+    # exist for learners without logins (code-project attempt/extension
+    # targets) without adding gradable canvas versions to the Midterm
+    # grading queue — pending maps to Submission.State.MISSING.
     ProviderSubmission(
         provider_submission_id="fake-sub-102",
         course_id=COURSE2_ID,
         assignment_id=ASSIGNMENT_ID,
         user_id="fake-student-002",
         attempt=1,
-        workflow_state="submitted",
-        submitted_at=_SUBMITTED,
+        workflow_state="pending",
+        submitted_at=None,
         score=None,
-        files=(
-            ProviderFile(
-                provider_file_id="file-course2-work-c",
-                filename="midterm-part-c.pdf",
-                content_type="application/pdf",
-                size_bytes=len(COURSE2_WORK_PDF_C),
-                attempt=1,
-            ),
-        ),
     ),
     ProviderSubmission(
         provider_submission_id="fake-sub-103",
@@ -534,18 +514,9 @@ SUBMISSIONS: tuple[ProviderSubmission, ...] = (
         assignment_id=ASSIGNMENT_ID,
         user_id="fake-student-005",
         attempt=1,
-        workflow_state="submitted",
-        submitted_at=_SUBMITTED,
+        workflow_state="pending",
+        submitted_at=None,
         score=None,
-        files=(
-            ProviderFile(
-                provider_file_id="file-course2-work-d",
-                filename="midterm-part-d.pdf",
-                content_type="application/pdf",
-                size_bytes=len(COURSE2_WORK_PDF_D),
-                attempt=1,
-            ),
-        ),
     ),
     # Dedicated Phase 19 exam fixture for the declared learner.
     ProviderSubmission(

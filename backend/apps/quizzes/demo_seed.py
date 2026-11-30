@@ -97,7 +97,9 @@ def seed_quiz_demo(
         )
     existing_titles = set(quiz.questions.values_list("title", flat=True))
     created = 0
-    for title, points, kwargs in _QUESTIONS:
+    # Published quizzes reject question writes; a published quiz missing a
+    # seeded title means manual tampering — leave it rather than crash.
+    for title, points, kwargs in _QUESTIONS if quiz.state == Quiz.State.DRAFT else ():
         if title in existing_titles:
             continue
         services.create_question(
@@ -295,7 +297,9 @@ def seed_review_quiz_demo(
             description=_REVIEW_DESCRIPTION,
         )
     existing_titles = set(quiz.questions.values_list("title", flat=True))
-    for title, points, kwargs in _REVIEW_QUESTIONS:
+    # Published quizzes reject question writes; a published quiz missing a
+    # seeded title means manual tampering — leave it rather than crash.
+    for title, points, kwargs in _REVIEW_QUESTIONS if quiz.state == Quiz.State.DRAFT else ():
         if title in existing_titles:
             continue
         services.create_question(
