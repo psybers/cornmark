@@ -36050,6 +36050,10 @@
                         },
                         "readOnly": true
                     },
+                    "allow_student_dependencies": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "description": {
                         "type": "string",
                         "readOnly": true
@@ -36110,6 +36114,7 @@
                 },
                 "required": [
                     "active_version",
+                    "allow_student_dependencies",
                     "assignment_id",
                     "assignment_name",
                     "attempt_limit",
@@ -39521,6 +39526,10 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "allow_student_dependencies": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "description": {
                         "type": "string",
                         "readOnly": true
@@ -39559,6 +39568,7 @@
                     }
                 },
                 "required": [
+                    "allow_student_dependencies",
                     "assignment_name",
                     "attempt_limit",
                     "attempts_remaining",
@@ -41103,6 +41113,9 @@
                             "maxLength": 200
                         }
                     },
+                    "allow_student_dependencies": {
+                        "type": "boolean"
+                    },
                     "description": {
                         "type": "string"
                     },
@@ -41635,6 +41648,9 @@
                             "maxLength": 200
                         }
                     },
+                    "allow_student_dependencies": {
+                        "type": "boolean"
+                    },
                     "description": {
                         "type": "string"
                     },
@@ -41946,6 +41962,10 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "allow_student_dependencies": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "active_version": {
                         "allOf": [
                             {
@@ -41974,6 +41994,7 @@
                 },
                 "required": [
                     "active_version",
+                    "allow_student_dependencies",
                     "assignment_id",
                     "assignment_name",
                     "attempt_limit",

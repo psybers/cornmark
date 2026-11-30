@@ -27,6 +27,7 @@ const PROJECT = {
   attempts_remaining: 2,
   cooldown_until: null,
   has_extension: false,
+  allow_student_dependencies: true,
   group_submissions: false,
   group_max_size: null,
   description: "",

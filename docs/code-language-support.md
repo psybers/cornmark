@@ -121,7 +121,10 @@ Required methods and what they affect:
   text for storage/payload use.
 - `dependency_key(line)` — return a normalized package identity used to
   reject student requirements that duplicate instructor-mandated
-  packages.
+  packages. Independently of the language, `CodeProject.
+  allow_student_dependencies=False` makes intake reject *any* non-empty
+  student requirement set (explicit field or embedded manifest member)
+  before conflict checks run.
 - `normalize_archive(archive_bytes, files)` — return canonical archive
   bytes after `validate_archive()` has accepted the member list. It may
   strip wrapper directories or rewrite members, but must remain

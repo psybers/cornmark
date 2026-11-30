@@ -437,6 +437,64 @@ def test_prepare_rejects_instructor_package_conflict(
     assert "requests" in prepared.requirements_text
 
 
+def test_prepare_rejects_student_requirements_when_disabled(
+    private_root: Path, course: Course, assignment: Assignment, owner: User
+) -> None:
+    """``allow_student_dependencies=False`` rejects the form field and an
+    embedded manifest member alike; manifests with no requirements stay
+    inert archive members."""
+    project = _published_project(course, assignment, owner, allow_student_dependencies=False)
+
+    with pytest.raises(exceptions.ValidationError):
+        submissions.prepare_submission(
+            project=project,
+            filename="solution.py",
+            data=b"x=1\n",
+            requirements_text="requests>=2.0\n",
+        )
+    data = _zip_bytes({"main.py": b"x=1\n", "requirements.txt": b"requests>=2.0\n"})
+    with pytest.raises(exceptions.ValidationError):
+        submissions.prepare_submission(project=project, filename="proj.zip", data=data)
+
+    # A manifest carrying only comments/blanks specifies no packages.
+    data = _zip_bytes({"main.py": b"x=1\n", "requirements.txt": b"# nothing here\n\n"})
+    prepared = submissions.prepare_submission(project=project, filename="proj.zip", data=data)
+    assert prepared.requirements_text == ""
+    # No requirements at all is fine.
+    assert _prepare(project).requirements_text == ""
+
+
+def test_learner_submit_rejects_requirements_when_disabled(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+) -> None:
+    """The learner endpoint 400s on a ``requirements`` field and surfaces
+    the flag on the project list so the UI can hide the input."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner, allow_student_dependencies=False)
+    client.force_login(user)
+
+    listing = client.get(f"{LEARNER_BASE.format(course=course.pk)}/")
+    assert listing.status_code == 200
+    row = next(p for p in listing.json() if p["id"] == project.id)
+    assert row["allow_student_dependencies"] is False
+
+    resp = client.post(
+        _submit_url(course, project),
+        data={
+            "file": SimpleUploadedFile("solution.py", b"print(1)\n", content_type="text/x-python"),
+            "requirements": "requests>=2.0",
+        },
+    )
+    assert resp.status_code == 400, resp.content
+    assert "requirements" in resp.json()["field_errors"]
+    assert CodeAttempt.objects.filter(project=project).count() == 0
+
+
 # --- submit_attempt: eligibility + idempotency ---
 
 

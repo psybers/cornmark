@@ -186,19 +186,35 @@ def _instructor_requirement_names(lang: ProjectLanguage, project: CodeProject) -
 
 
 def _validate_student_requirements(
-    lang: ProjectLanguage, text: str | None, instructor_names: set[str]
+    lang: ProjectLanguage,
+    text: str | None,
+    instructor_names: set[str],
+    allow_student_dependencies: bool = True,
 ) -> str:
     """Policy-validate student requirements; return normalized text.
 
-    Student requirements may only *add* packages: naming a project the
-    instructor already mandates is rejected up front because the merged
-    manifest could silently conflict at resolve time — an explicit
+    When the project disables student dependencies, any non-empty
+    requirement set — the form field or a manifest member inside the
+    uploaded archive — is rejected outright so learners can only use
+    the instructor-provided packages. Otherwise student requirements
+    may only *add* packages: naming a project the instructor already
+    mandates is rejected up front because the merged manifest could
+    silently conflict at resolve time — an explicit
     ``dependency_resolution``-class rejection, not a resolver surprise.
     """
     try:
         lines = lang.validate_dependencies(text)
     except runner_requirements.RequirementsError as exc:
         raise exceptions.ValidationError({"requirements": str(exc)}) from None
+    if lines and not allow_student_dependencies:
+        raise exceptions.ValidationError(
+            {
+                "requirements": (
+                    "This project does not allow students to specify "
+                    "additional dependencies; remove them and resubmit."
+                )
+            }
+        )
     conflicts = sorted(
         name for line in lines if (name := lang.dependency_key(line)) in instructor_names
     )
@@ -257,7 +273,10 @@ def prepare_submission(
         requirements_text if requirements_text is not None else (embedded_requirements)
     )
     normalized = _validate_student_requirements(
-        lang, student_requirements, _instructor_requirement_names(lang, project)
+        lang,
+        student_requirements,
+        _instructor_requirement_names(lang, project),
+        allow_student_dependencies=project.allow_student_dependencies,
     )
     return PreparedSubmission(
         archive_bytes=archive_bytes,
