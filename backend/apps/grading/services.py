@@ -1468,6 +1468,10 @@ def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
     blank), and the authoritative total — present only for fully graded
     eligible submissions, blank otherwise so incomplete/missing work is
     never zeroed.
+
+    Names are the real record names (``Submission.record_name``), not
+    the anonymized staff display names: this CSV is a permanent record
+    or a re-import artifact, so anonymous grading must not leak into it.
     """
     leaves = _scored_leaves(assignment)
     buf = io.StringIO()
@@ -1475,20 +1479,18 @@ def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
     header = ["student_name", "state"] + [title for _qid, title, _p in leaves] + ["total"]
     writer.writerow([_formula_escape(c) for c in header])
     by_submission = {s["submission_id"]: s for s in dataset["students"]}
-    # Sort by the displayed name (anon id when anonymous grading is on)
-    # so the row order cannot leak the real-name ordering.
     submissions = sorted(
         Submission.objects.filter(assignment=assignment).select_related(
             "enrollment__student", "enrollment__course"
         ),
-        key=lambda s: (s.display_name.lower(), s.pk),
+        key=lambda s: (s.record_name.lower(), s.pk),
     )
     leaf_ids = [str(qid) for qid, _t, _p in leaves]
     for s in submissions:
         row = by_submission.get(s.pk)
         if row is not None:
             cells = [
-                row["student_name"],
+                s.record_name,
                 row["state"],
                 *[row["scores"].get(qid) or "" for qid in leaf_ids],
                 row["total"] or "",
@@ -1496,7 +1498,7 @@ def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
         else:
             _v, reason = _gradable_info(s)
             cells = [
-                s.display_name,
+                s.record_name,
                 reason or s.state,
                 *([""] * len(leaf_ids)),
                 "",

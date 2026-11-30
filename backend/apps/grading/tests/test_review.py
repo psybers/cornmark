@@ -268,6 +268,30 @@ def test_review_csv_matches_dataset_and_escapes_formulas(
             assert r[4] == (json_totals[name] or "")
 
 
+def test_review_csv_uses_real_names_under_anonymous_grading(
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    course.anonymous_grading = True
+    course.save(update_fields=["anonymous_grading"])
+    sub, v = _submission(assignment, course, instructor, name="Zed Real")
+    _grade(v, leaf_a, instructor, adjustment="8.00")
+    _grade(v, leaf_b, instructor, adjustment="6.00")
+
+    data = services.review_dataset(assignment=assignment)
+    # The staff-facing JSON document stays anonymized.
+    assert data["students"][0]["student_name"] == sub.display_name
+    assert data["students"][0]["student_name"] != "Zed Real"
+    # The CSV is a permanent record: real names, never anon ids.
+    rows = list(csv.reader(io.StringIO(services.review_csv(assignment=assignment, dataset=data))))
+    assert rows[1][0] == "Zed Real"
+
+
 def test_review_csv_escapes_formula_leading_question_titles(
     course: Course,
     assignment: Assignment,
