@@ -125,6 +125,9 @@ class RunnerConfig:
     # TypeScript formats its own template (``ts{version}``) — same Node
     # major pin as JavaScript plus a baked tsc (ADR 0090).
     typescript_image_template: str = "cornmark-runner-sandbox:ts{version}"
+    # Haskell formats its own template (``haskell{version}``) since the
+    # Python-shaped default cannot express it (ADR 0092).
+    haskell_image_template: str = "cornmark-runner-sandbox:haskell{version}"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
     # the runner itself runs containerized this must be a path mounted
@@ -140,6 +143,7 @@ class RunnerConfig:
         "repo.maven.apache.org",
         "repo1.maven.org",
         "registry.npmjs.org",
+        "hackage.haskell.org",
     )
     proxy_host: str = "runner"
     proxy_port: int = 8899
@@ -219,7 +223,7 @@ class RunnerConfig:
             for h in s(
                 "RUNNER_PACKAGE_ALLOWED_HOSTS",
                 "pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,"
-                "registry.npmjs.org",
+                "registry.npmjs.org,hackage.haskell.org",
             ).split(",")
             if h.strip()
         )
@@ -247,6 +251,10 @@ class RunnerConfig:
             typescript_image_template=s(
                 "RUNNER_TYPESCRIPT_IMAGE_TEMPLATE",
                 "cornmark-runner-sandbox:ts{version}",
+            ),
+            haskell_image_template=s(
+                "RUNNER_HASKELL_IMAGE_TEMPLATE",
+                "cornmark-runner-sandbox:haskell{version}",
             ),
             work_dir=s("RUNNER_WORK_DIR", ""),
             package_network=s("RUNNER_PACKAGE_NETWORK", "cornmark-runner-pkg"),
@@ -561,15 +569,17 @@ class RunnerService:
             for p in (workdir / "src").rglob("*"):
                 os.chmod(p, 0o755 if p.is_dir() else 0o644)
 
-            has_unit = any(t.kind == "unit_test" for t in request.tests)
-            # With a prebuilt env image the mandated packages and the
-            # language's test runner are already installed, so only
-            # student-added requirements (or a missing env image's
-            # test-runner pin) can require the package stage.
+            # With a prebuilt env image the mandated packages are already
+            # installed; the language's test-runner pins are dropped only
+            # when the runtime reports them baked into that image — pip/venv
+            # and Maven can layer them on, while Haskell resolves one merged
+            # Cabal environment per run and must reinstall its pins (ADR 0092).
             system_site = request.environment_image is not None
-            test_runner_req = lang.test_runner_requirement(cfg) if has_unit else None
+            test_kinds = {str(t.kind) for t in request.tests}
             extra_requirements = (
-                [test_runner_req] if test_runner_req is not None and not system_site else []
+                []
+                if system_site and lang.test_runner_in_environment_image(cfg)
+                else lang.test_runner_requirements(cfg, test_kinds)
             )
             needs_packages = bool(req_lines) or bool(extra_requirements)
             package_seconds = 0.0

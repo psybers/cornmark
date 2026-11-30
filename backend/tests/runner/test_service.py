@@ -1020,6 +1020,116 @@ def test_run_rejects_foreign_environment_image() -> None:
     assert docker.created == []
 
 
+# --- Haskell env-image test-runner pins (ADR 0092) ---
+
+
+def haskell_run_request(**overrides: Any) -> bytes:
+    payload = json.loads(run_request())
+    payload.update(
+        {
+            "language": "haskell",
+            "runtime_version": "9.12.4",
+            "archive_b64": base64.b64encode(
+                make_zip({"Main.hs": ("module Main where\nmain :: IO ()\nmain = return ()\n")})
+            ).decode(),
+            "requirements": "",
+        }
+    )
+    payload.update(overrides)
+    return json.dumps(payload).encode()
+
+
+def test_haskell_env_image_unit_run_installs_hunit_pin() -> None:
+    """Haskell's merged Cabal environment cannot layer onto the env image,
+    so the package stage must still install the HUnit pin per attempt."""
+    docker = FakeDocker(
+        exec_stdout=harness_stdout(
+            tests=[{"id": "t1", "kind": "unit_test", "exit_code": 0, "cases": []}]
+        )
+    )
+    svc = make_service(docker)
+    env_image = "cornmark-runner-env:haskell9.12.4-deadbeef"
+    status, _body = svc.handle(
+        "POST",
+        "/v1/runs",
+        body=haskell_run_request(
+            environment_image=env_image,
+            tests=[
+                {
+                    "id": "t1",
+                    "kind": "unit_test",
+                    "source": "module T where\ncornmarkTests = undefined\n",
+                    "timeout_seconds": 10,
+                }
+            ],
+        ),
+    )
+    assert status == 200
+    pkg_cfg = _find_container(docker, "cabal install")
+    assert pkg_cfg is not None
+    cmd = " ".join(str(c) for c in pkg_cfg["config"]["Cmd"])
+    assert "HUnit-1.6.2.0" in cmd
+    assert "aeson-2.2.5.1" not in cmd
+    assert pkg_cfg["config"]["Image"] == env_image
+
+
+def test_haskell_env_image_function_run_installs_aeson_pin() -> None:
+    """Function tests need the aeson worker pin even with no unit tests —
+    the old unit-only gate dropped it entirely."""
+    docker = FakeDocker(exec_stdout=harness_stdout(tests=[]))
+    svc = make_service(docker)
+    status, _body = svc.handle(
+        "POST",
+        "/v1/runs",
+        body=haskell_run_request(
+            environment_image="cornmark-runner-env:haskell9.12.4-deadbeef",
+            tests=[
+                {
+                    "id": "t1",
+                    "kind": "function",
+                    "target_function": "add",
+                    "cases": [
+                        {
+                            "arguments": [{"literal": "1"}, {"literal": "2"}],
+                            "expected": {"literal": "3"},
+                        }
+                    ],
+                    "timeout_seconds": 10,
+                }
+            ],
+        ),
+    )
+    assert status == 200
+    pkg_cfg = _find_container(docker, "cabal install")
+    assert pkg_cfg is not None
+    cmd = " ".join(str(c) for c in pkg_cfg["config"]["Cmd"])
+    assert "aeson-2.2.5.1" in cmd
+    assert "HUnit-1.6.2.0" not in cmd
+
+
+def test_haskell_env_image_cli_only_run_skips_package_stage() -> None:
+    """CLI-only runs on an env image need no per-run Cabal install."""
+    docker = FakeDocker(exec_stdout=harness_stdout(tests=[]))
+    svc = make_service(docker)
+    status, _body = svc.handle(
+        "POST",
+        "/v1/runs",
+        body=haskell_run_request(
+            environment_image="cornmark-runner-env:haskell9.12.4-deadbeef",
+            tests=[
+                {
+                    "id": "t1",
+                    "kind": "cli",
+                    "cases": [{"args": [], "stdin": ""}],
+                    "timeout_seconds": 10,
+                }
+            ],
+        ),
+    )
+    assert status == 200
+    assert _find_container(docker, "cabal install") is None
+
+
 # --- compilation stage (per-language compile_argv) ---
 
 
