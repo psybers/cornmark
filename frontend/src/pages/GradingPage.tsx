@@ -460,12 +460,28 @@ export function GradingPage() {
       if (cancelled) return;
       setRegradeRequest(null);
       setRegradeRequestError(null);
-      if (!courseId || !Number.isInteger(aid) || regradeRequestId === null) {
+      if (
+        !courseId ||
+        !Number.isInteger(aid) ||
+        !Number.isInteger(vid) ||
+        regradeRequestId === null ||
+        !Number.isSafeInteger(regradeRequestId)
+      ) {
         return;
       }
       getExamRegradeRequest(courseId, aid, regradeRequestId)
         .then((detail) => {
-          if (!cancelled) setRegradeRequest(detail);
+          if (cancelled) return;
+          if (
+            detail.id !== regradeRequestId ||
+            (detail.version.id !== vid && detail.target.version_id !== vid)
+          ) {
+            setRegradeRequestError(
+              "This regrade request belongs to a different attempt version.",
+            );
+            return;
+          }
+          setRegradeRequest(detail);
         })
         .catch((e) => {
           if (!cancelled)
@@ -477,7 +493,7 @@ export function GradingPage() {
     return () => {
       cancelled = true;
     };
-  }, [courseId, aid, regradeRequestId]);
+  }, [courseId, aid, vid, regradeRequestId]);
 
   // Per-user rotation preference for the selected file. A failed load is
   // surfaced and Rotate stays disabled so a blind rotate cannot silently
@@ -941,8 +957,12 @@ export function GradingPage() {
   const questionTitle = leafQuestions.find((q) => q.id === questionId)?.title;
   const visibleRegradeRequest =
     regradeRequest !== null &&
+    regradeRequestId !== null &&
+    regradeRequest.id === regradeRequestId &&
     questionId !== null &&
-    regradeRequest.question.id === questionId
+    regradeRequest.question.id === questionId &&
+    (regradeRequest.version.id === vid ||
+      regradeRequest.target.version_id === vid)
       ? regradeRequest
       : null;
 
@@ -1353,6 +1373,22 @@ export function GradingPage() {
                 }
                 onSaved={(r) => {
                   refreshProgress();
+                  setRegradeRequest((req) =>
+                    req !== null &&
+                    req.question.id === r.question_id &&
+                    req.target.version_id === r.submission_version_id
+                      ? {
+                          ...req,
+                          target: {
+                            ...req.target,
+                            result_id: r.id,
+                            score: r.score,
+                            revision: r.revision,
+                            last_grader_email: r.last_grader_email,
+                          },
+                        }
+                      : req,
+                  );
                   setWorkspace((ws) =>
                     ws === null
                       ? ws

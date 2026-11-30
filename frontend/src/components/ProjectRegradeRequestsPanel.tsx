@@ -22,36 +22,11 @@ import {
   type ProjectRegradeRequestResolveBody,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "./states";
+import { RegradeStatusChip } from "./RegradeRequestContext";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
   return fallback;
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  pending: "Pending",
-  upheld: "Upheld",
-  adjusted: "Adjusted",
-  denied: "Denied",
-};
-
-const STATUS_CLASS: Record<string, string> = {
-  pending: "border-amber-300 bg-amber-50 text-amber-800",
-  upheld: "border-emerald-300 bg-emerald-50 text-emerald-800",
-  adjusted: "border-emerald-300 bg-emerald-50 text-emerald-800",
-  denied: "border-slate-300 bg-slate-100 text-slate-600",
-};
-
-function StatusChip({ status }: { status: string }) {
-  return (
-    <span
-      className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
-        STATUS_CLASS[status] ?? "border-slate-300 bg-slate-100 text-slate-600"
-      }`}
-    >
-      {STATUS_LABEL[status] ?? status}
-    </span>
-  );
 }
 
 interface CriterionScoreContext {
@@ -466,7 +441,7 @@ export function ProjectRegradeRequestsPanel({
                 aria-expanded={open}
                 className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-left"
               >
-                <StatusChip status={r.status} />
+                <RegradeStatusChip status={r.status} />
                 <span className="font-medium text-slate-800">{r.student_label}</span>
                 <span className="text-slate-600">
                   {r.target_kind === "test" ? "Test" : "Criterion"}:{" "}

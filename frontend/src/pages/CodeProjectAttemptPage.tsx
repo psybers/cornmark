@@ -1092,25 +1092,50 @@ export function CodeProjectAttemptPage() {
     void Promise.resolve().then(load);
   }, [load]);
 
+  const refreshRegradeRequest = useCallback(() => {
+    if (
+      !courseId ||
+      !Number.isInteger(pid) ||
+      !Number.isInteger(aid) ||
+      regradeRequestId === null ||
+      !Number.isSafeInteger(regradeRequestId)
+    ) {
+      return;
+    }
+    getProjectRegradeRequest(courseId, pid, regradeRequestId)
+      .then((detail) => {
+        if (detail.id === regradeRequestId && detail.attempt.id === aid) {
+          setRegradeRequest(detail);
+        }
+      })
+      .catch(() => undefined);
+  }, [courseId, pid, aid, regradeRequestId]);
+
   useEffect(() => {
     let cancelled = false;
     void Promise.resolve().then(() => {
       if (cancelled) return;
       setRegradeRequest(null);
       setRegradeRequestError(null);
-      if (!courseId || !Number.isInteger(pid) || regradeRequestId === null) {
+      if (
+        !courseId ||
+        !Number.isInteger(pid) ||
+        !Number.isInteger(aid) ||
+        regradeRequestId === null ||
+        !Number.isSafeInteger(regradeRequestId)
+      ) {
         return;
       }
       getProjectRegradeRequest(courseId, pid, regradeRequestId)
         .then((detail) => {
           if (cancelled) return;
-          if (detail.attempt.id === aid) {
-            setRegradeRequest(detail);
-          } else {
+          if (detail.id !== regradeRequestId || detail.attempt.id !== aid) {
             setRegradeRequestError(
               "This regrade request belongs to a different attempt.",
             );
+            return;
           }
+          setRegradeRequest(detail);
         })
         .catch((e) => {
           if (!cancelled)
@@ -1155,6 +1180,7 @@ export function CodeProjectAttemptPage() {
     try {
       await retryProjectAttempt(courseId, pid, aid);
       await load();
+      refreshRegradeRequest();
     } catch (e) {
       setActionError(errorDetail(e, "Failed to retry attempt."));
     } finally {
@@ -1171,6 +1197,13 @@ export function CodeProjectAttemptPage() {
 
   const currentFile = files.files.find((f) => f.path === selectedFile) ?? files.files[0];
   const fileTexts = Object.fromEntries(files.files.map((f) => [f.path, f.text]));
+  const visibleRegradeRequest =
+    regradeRequest !== null &&
+    regradeRequestId !== null &&
+    regradeRequest.id === regradeRequestId &&
+    regradeRequest.attempt.id === aid
+      ? regradeRequest
+      : null;
 
   function jumpToAnnotation(path: string, offset: number) {
     setSelectedFile(path);
@@ -1250,24 +1283,24 @@ export function CodeProjectAttemptPage() {
         ) : null}
       </div>
 
-      {regradeRequest ? (
+      {visibleRegradeRequest ? (
         <RegradeRequestContext
-          request={regradeRequest}
-          itemLabel={`${regradeRequest.target_kind === "test" ? "Test" : "Criterion"}: ${
-            regradeRequest.target_label || regradeRequest.target_ref
+          request={visibleRegradeRequest}
+          itemLabel={`${visibleRegradeRequest.target_kind === "test" ? "Test" : "Criterion"}: ${
+            visibleRegradeRequest.target_label || visibleRegradeRequest.target_ref
           }`}
         >
           <div className="mt-3 text-sm text-slate-700">
-            {regradeRequest.target.superseded ? (
+            {visibleRegradeRequest.target.superseded ? (
               <p className="text-amber-800">
                 Filed on a superseded results version; resolution applies to
                 the current version.
-                {regradeRequest.target_kind === "test" &&
-                !regradeRequest.target.test_present
+                {visibleRegradeRequest.target_kind === "test" &&
+                !visibleRegradeRequest.target.test_present
                   ? " This test is no longer present."
                   : ""}
-                {regradeRequest.target_kind === "criterion" &&
-                !regradeRequest.target.criterion_present
+                {visibleRegradeRequest.target_kind === "criterion" &&
+                !visibleRegradeRequest.target.criterion_present
                   ? " This criterion is no longer present."
                   : ""}
               </p>
@@ -1300,8 +1333,8 @@ export function CodeProjectAttemptPage() {
               const expanded = expandedRuns.has(run.id);
               const details = runDetails(run);
               const disputed =
-                regradeRequest?.target_kind === "test" &&
-                run.test_ref === regradeRequest.target_ref;
+                visibleRegradeRequest?.target_kind === "test" &&
+                run.test_ref === visibleRegradeRequest.target_ref;
               return (
                 <li key={run.id} className="rounded border border-slate-200">
                   <button
@@ -1465,10 +1498,13 @@ export function CodeProjectAttemptPage() {
                     attemptId={aid}
                     criterion={criterion}
                     disputed={
-                      regradeRequest?.target_kind === "criterion" &&
-                      criterion.stable_key === regradeRequest.target_ref
+                      visibleRegradeRequest?.target_kind === "criterion" &&
+                      criterion.stable_key === visibleRegradeRequest.target_ref
                     }
-                    onSaved={() => void load()}
+                    onSaved={() => {
+                      void load();
+                      refreshRegradeRequest();
+                    }}
                   />
                 ))}
               </tbody>

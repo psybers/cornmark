@@ -24,6 +24,19 @@ const STATUS_CLASS: Record<string, string> = {
   denied: "border-slate-300 bg-slate-100 text-slate-600",
 };
 
+/** Staff-facing status pill shared by the regrade panels and context banner. */
+export function RegradeStatusChip({ status }: { status: string }) {
+  return (
+    <span
+      className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
+        STATUS_CLASS[status] ?? "border-slate-300 bg-slate-100 text-slate-600"
+      }`}
+    >
+      {STATUS_LABEL[status] ?? status}
+    </span>
+  );
+}
+
 /** Staff-side request context shown inside a grading view. */
 export function RegradeRequestContext({
   request,
@@ -43,14 +56,7 @@ export function RegradeRequestContext({
         <h2 className="text-sm font-semibold text-slate-900">
           Regrade request #{request.id}
         </h2>
-        <span
-          className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
-            STATUS_CLASS[request.status] ??
-            "border-slate-300 bg-slate-100 text-slate-600"
-          }`}
-        >
-          {STATUS_LABEL[request.status] ?? request.status}
-        </span>
+        <RegradeStatusChip status={request.status} />
         <span className="text-xs text-slate-500">
           {request.student_label} · {itemLabel} · filed{" "}
           {new Date(request.created_at).toLocaleString()}
@@ -65,7 +71,7 @@ export function RegradeRequestContext({
         </p>
       </div>
       {request.resolution_note ? (
-        <p className="mt-2 text-sm text-slate-700">
+        <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">
           <span className="font-medium">Resolution note:</span>{" "}
           {request.resolution_note}
         </p>
