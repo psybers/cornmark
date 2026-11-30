@@ -160,6 +160,43 @@ const TYPESCRIPT: LanguageUi = {
     "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { add } from '../src/calculator.js';\n\ntest('adds', () => {\n  const sum: number = add(1, 2);\n  assert.equal(sum, 3);\n});",
 };
 
+const HASKELL: LanguageUi = {
+  name: "haskell",
+  label: "Haskell",
+  dependencyLabel: "Haskell packages (Hackage)",
+  supportsDependencies: true,
+  requirementsPlaceholder: "aeson==2.2.5.1\ntext",
+  argumentHint:
+    "Each argument is a Python-style literal (int, float, bool, string, or null) or a JSON value; validated server-side.",
+  entrypointGuard: null,
+  matcherHint:
+    "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
+  unitTestRunner: "HUnit",
+  unitTestSourceHint:
+    "Write a Haskell module that imports the project modules under test and defines cornmarkTests :: Test. The suite is compiled with ghc and run through the HUnit runner; dependencies come from the project's Hackage requirements.",
+  unitTestSourcePlaceholder:
+    'module CalcTest where\n\nimport Test.HUnit\nimport qualified Calc as Calc\n\ncornmarkTests :: Test\ncornmarkTests = TestList\n  [ testCase "adds" $ assertEqual "sum" 3 (Calc.add 1 2)\n  ]',
+};
+
+const RACKET: LanguageUi = {
+  name: "racket",
+  label: "Racket",
+  dependencyLabel: "Racket packages",
+  supportsDependencies: true,
+  requirementsPlaceholder:
+    "Catalog package names, one per line, e.g. data or math-lib:<checksum>",
+  argumentHint:
+    "Each argument is a Python-style literal (int, float, bool, string, list, dict, or null) or a JSON value; validated server-side.",
+  entrypointGuard: "(module+ main",
+  matcherHint:
+    "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
+  unitTestRunner: "rackunit",
+  unitTestSourceHint:
+    "Write rackunit checks (check-equal?, test, test-begin, ...) in a #lang racket module with (require rackunit). The module is loaded and each executed check is reported individually; test-suite forms are lazy and are not run.",
+  unitTestSourcePlaceholder:
+    '#lang racket\n(require rackunit "student.rkt")\n\n(check-equal? (add 1 2) 3 "adds")',
+};
+
 const REGISTRY: Record<string, LanguageUi> = {
   python: PYTHON,
   java: JAVA,
@@ -167,6 +204,8 @@ const REGISTRY: Record<string, LanguageUi> = {
   cpp: CPP,
   javascript: JAVASCRIPT,
   typescript: TYPESCRIPT,
+  haskell: HASKELL,
+  racket: RACKET,
 };
 
 /**
