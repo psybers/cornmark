@@ -737,7 +737,7 @@ describe("CourseOverviewPage", () => {
             external_assignment_id: "ext-11",
             has_template: true,
             has_batches: true,
-            has_confirmed_matches: true,
+            has_confirmed_matches: false,
             has_grades: false,
             has_code_project: false,
           },
@@ -977,14 +977,17 @@ describe("CourseOverviewPage", () => {
     expect(screen.getByRole("cell", { name: "Capstone Open" })).toBeInTheDocument();
 
     // Grade shows only for the published code project with submissions;
-    // the draft project gets View alone.
+    // the draft project gets View alone. The exam's action is the last
+    // enabled pipeline stage (Matches: batches uploaded, no confirmed
+    // matches yet).
     const gradeLinks = screen
       .getAllByRole("link", { name: "Grade" })
       .map((link) => link.getAttribute("href"));
-    expect(gradeLinks).toEqual([
-      "/courses/c1/assignments/11/grading-matrix",
-      "/courses/c1/code-projects/8/submissions",
-    ]);
+    expect(gradeLinks).toEqual(["/courses/c1/code-projects/8/submissions"]);
+    expect(screen.getByRole("link", { name: "Matches" })).toHaveAttribute(
+      "href",
+      "/courses/c1/assignments/11/verify-matches",
+    );
     const viewLinks = screen
       .getAllByRole("link", { name: "View" })
       .map((link) => link.getAttribute("href"));
