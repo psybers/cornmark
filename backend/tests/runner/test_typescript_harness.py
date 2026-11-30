@@ -303,6 +303,28 @@ def test_function_default_ident_export(tmp_path: Path) -> None:
     assert worker["result"] == {"t": "int", "v": 5}
 
 
+def test_compile_output_path_collision_fails(tmp_path: Path) -> None:
+    # foo.ts transpiles to foo.js, colliding with the verbatim foo.js —
+    # compile.mjs must fail deterministically instead of letting
+    # whichever file wrote last win.
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "foo.ts").write_text("export const x: number = 1;\n")
+    (src / "foo.js").write_text("export const x = 2;\n")
+    build = tmp_path / "build"
+    compile_mjs = Path(typescript_harness.__file__).parent / "tsharness" / "compile.mjs"
+    env = dict(os.environ)
+    env["CORNMARK_TS_ROOT"] = str(_TS_ROOT)
+    proc = subprocess.run(
+        ["node", str(compile_mjs), "src", str(src), str(build)],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode != 0
+    assert "collision" in proc.stderr
+
+
 def test_function_missing_and_ambiguous(tmp_path: Path) -> None:
     ws = _workspace(tmp_path, {"calc.ts": CALC_TS})
     (Path(ws["src_dir"]) / "other.ts").write_text(
@@ -460,6 +482,29 @@ def test_unit_test_src_specifier_rewrite(tmp_path: Path) -> None:
     source = """import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { add } from '../src/calc.mjs';
+
+test('adds', () => {
+  assert.equal(add(2, 3), 5);
+});
+"""
+    spec = _spec(
+        tmp_path,
+        ws,
+        [{"id": "u1", "kind": "unit_test", "timeout_seconds": 60, "source": source}],
+    )
+    doc = typescript_harness.run(spec)
+    test = doc["tests"][0]
+    statuses = {c["name"]: c["status"] for c in test["cases"]}
+    assert statuses.get("adds") == "passed"
+
+
+def test_unit_test_ts_extension_specifier_rewrite(tmp_path: Path) -> None:
+    # '../src/calc.ts' names the *source* extension; compile.mjs rewrites
+    # it to the emitted '../build/calc.js' so the import resolves.
+    ws = _workspace(tmp_path, {"calc.ts": CALC_TS})
+    source = """import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { add } from '../src/calc.ts';
 
 test('adds', () => {
   assert.equal(add(2, 3), 5);

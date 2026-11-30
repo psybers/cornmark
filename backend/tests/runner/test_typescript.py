@@ -58,6 +58,11 @@ def test_typescript_entrypoint_rules() -> None:
         "index.txt",
         "dir/",
         "types.d.ts/",
+        # Declaration files are skipped by the compile stage — they can
+        # never be a runnable entrypoint.
+        "types.d.ts",
+        "mod.d.mts",
+        "legacy.d.cts",
     ):
         with pytest.raises(LanguageError):
             rt.validate_entrypoint(bad)

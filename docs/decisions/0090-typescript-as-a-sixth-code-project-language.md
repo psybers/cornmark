@@ -157,14 +157,26 @@ place.
 - **Module-format edge cases:** `.ts` module kind is decided per file
   by the nearest `package.json` `"type"` — identical to Node's rule,
   so emit and runtime agree. `export =`/`import = require()` survive
-  only in CommonJS-mode files; exotic TS module syntax outside the
-  ESM/CJS interop surface is a documented limitation shared with
-  JavaScript's own discovery rules.
+  only in CommonJS-mode files; `export =` whole-module exports are not
+  discoverable as named `function` targets (the export scanner only
+  recognizes named export forms), and other exotic TS module syntax
+  outside the ESM/CJS interop surface is a documented limitation
+  shared with JavaScript's own discovery rules.
+- **Compile-output collisions:** distinct sources can map to the same
+  emitted path (`foo.ts`→`foo.js` alongside a verbatim `foo.js`, or
+  case variants like `foo.TS`+`foo.ts`). `compile.mjs` tracks claimed
+  output paths and fails deterministically — surfaced as
+  `compile_error` — rather than letting write order decide which
+  content lands in `/work/build`.
 - **Unit-test imports:** test sources must reference student modules
-  as `../src/<path>.<emitted-ext>` (`.js` for `.ts`, `.mjs` for
-  `.mts`, `.cjs` for `.cts`); the harness rewrites the `../src/`
-  prefix to `../build/` after transpiling. Imports of `./`-relative
-  siblings or bare specifiers are unaffected.
+  as `../src/<path>` with the *emitted* extension (`.js` for `.ts`,
+  `.mjs` for `.mts`, `.cjs` for `.cts`); `compile.mjs test` rewrites
+  the `../src/` prefix to `../build/` after transpiling and also maps
+  a trailing TS source extension in the specifier to the emitted one,
+  so `../src/calc.ts` resolves too. The rewrite is a textual regex —
+  a `../src/…` string literal that is not an actual import specifier
+  is rewritten as well (instructor-facing only). Imports of
+  `./`-relative siblings or bare specifiers are unaffected.
 - **Verification:** runner unit tests for the runtime hooks and
   compile helper, live-node+typescript harness e2e tests (skipped
   without the toolchain), Django adapter/endpoint tests, frontend

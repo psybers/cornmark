@@ -758,16 +758,20 @@ nothing; there is no fallback runtime.
    control plane runs against `/work/build` (`build_dir` in the spec).
    Type errors are never diagnosed — transpile-only emit — so
    `compile_error` only covers harness-level failures (unreadable or
-   oversized trees), never student syntax (ADR 0090). Source
-   membership requires at least one `.ts`/`.mts`/`.cts` file — no
-   `.tsx` — though `.js`/`.mjs`/`.cjs` helpers and `.js` entrypoints
-   are legal in mixed submissions; dependencies reuse the JavaScript
-   `dependencies.txt` `name[@range]` npm policy via
+   oversized trees, or output-path collisions such as `foo.ts` +
+   `foo.js` both emitting `foo.js`), never student syntax (ADR 0090).
+   Source membership requires at least one `.ts`/`.mts`/`.cts` file —
+   no `.tsx`, and `.d.ts` files are never runnable source or
+   entrypoints — though `.js`/`.mjs`/`.cjs` helpers and `.js`
+   entrypoints are legal in mixed submissions; dependencies reuse the
+   JavaScript `dependencies.txt` `name[@range]` npm policy via
    `cornmark_runner/jsdeps`, and `unit_test`/`function` targets are
    discovered by scanning the *sources* (CJS emit would lose
-   `export default <ident>` names) while execution resolves the
-   compiled tree — instructor tests keep the `../src/…` import
-   convention, rewritten to `../build/…` by `compile.mjs test`.
+   `export default <ident>` names; `export =` whole-module exports are
+   not discoverable) while execution resolves the compiled tree —
+   instructor tests keep the `../src/…` import convention (emitted
+   extension, or the TS source extension which `compile.mjs test`
+   maps), rewritten to `../build/…`.
 
    **Supported Python version:** `CORNMARK_CODE_PROJECT_PYTHON_VERSION`
    (default `3.13`) is recorded into each published `ProjectVersion`

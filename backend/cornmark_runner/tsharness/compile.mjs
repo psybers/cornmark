@@ -149,6 +149,10 @@ function cmdSrc(args) {
   if (!srcDir || !outDir) fail("usage: compile.mjs src <src_dir> <out_dir>");
   const srcRoot = path.resolve(srcDir);
   const outRoot = path.resolve(outDir);
+  // Distinct sources can map to the same output path (foo.ts→foo.js
+  // vs a verbatim foo.js, or case variants); whichever wrote last would
+  // win nondeterministically, so collisions are a hard compile error.
+  const claimed = new Set();
   let count = 0;
   for (const file of walk(srcRoot)) {
     count += 1;
@@ -158,6 +162,8 @@ function cmdSrc(args) {
     const outRel = isTsSource(rel)
       ? rel.slice(0, rel.length - lowerExt(rel).length) + outExtFor(rel)
       : rel;
+    if (claimed.has(outRel)) fail(`output path collision: ${outRel}`);
+    claimed.add(outRel);
     const outPath = path.join(outRoot, outRel);
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     if (isTsSource(rel)) {
@@ -182,9 +188,19 @@ function cmdSrc(args) {
 const SRC_SPEC_RE =
   /(\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)(['"])(\.\.\/src(?:\/[^'"]*)?)\2/g;
 
+// Instructors may write the TS source extension in the specifier
+// ('../src/calc.ts'); the emitted file carries the JS extension, so
+// map it the same way cmdSrc does.
+const EMITTED_EXT = { ts: ".js", mts: ".mjs", cts: ".cjs" };
+const TS_SPEC_EXT_RE = /\.(ts|mts|cts)$/i;
+
 function rewriteSrcSpecifiers(text) {
   return text.replace(SRC_SPEC_RE, (match, prefix, quote, spec) => {
-    const rest = spec === "../src" ? "" : spec.slice("../src".length);
+    let rest = spec === "../src" ? "" : spec.slice("../src".length);
+    const ext = rest.match(TS_SPEC_EXT_RE);
+    if (ext) {
+      rest = `${rest.slice(0, -ext[0].length)}${EMITTED_EXT[ext[1].toLowerCase()]}`;
+    }
     return `${prefix}${quote}../build${rest}${quote}`;
   });
 }

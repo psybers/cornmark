@@ -339,6 +339,11 @@ def run(spec_path: str) -> dict[str, Any]:
                         outcome = _h._run_limited(
                             cmd,
                             stdin_bytes=stdin_text.encode("utf-8"),
+                            # cwd is the compiled tree (the JS harness
+                            # uses the source tree): non-TS members are
+                            # copied verbatim, so cwd-relative reads see
+                            # the same files — minus types-only .d.ts
+                            # and the ignored node_modules.
                             cwd=build_dir,
                             env=_ts_env(spec),
                             timeout=timeout,

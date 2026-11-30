@@ -62,10 +62,14 @@ class TypeScriptRuntime(JavaScriptRuntime):
             or "\x00" in ep
             or any(part in {"", ".", ".."} for part in path.parts)
             or not ep.lower().endswith(_ENTRYPOINT_EXTS)
+            # Declaration files are skipped by the compile stage — an
+            # entrypoint naming one can never resolve.
+            or ep.lower().endswith(_DECLARATION_SUFFIXES)
         ):
             raise LanguageError(
                 "entrypoint must be a safe relative path to a "
-                ".ts/.mts/.cts/.js/.mjs/.cjs file inside the archive."
+                ".ts/.mts/.cts/.js/.mjs/.cjs file inside the archive "
+                "(declaration .d.ts files are not runnable)."
             )
         return ep
 
@@ -100,10 +104,8 @@ class TypeScriptRuntime(JavaScriptRuntime):
     def compile_argv(self, *, src_dir: str, build_dir: str) -> list[str] | None:
         # Transpile-only tsc via the trusted helper baked into the image:
         # /work/src is read-only, /work/build is the writable artifact
-        # dir mounted read-only into the execution stage. Contract-fixed
-        # paths; the parameters are accepted for interface symmetry.
-        del src_dir, build_dir
-        return ["node", _COMPILE_MJS, "src", "/work/src", "/work/build"]
+        # dir mounted read-only into the execution stage.
+        return ["node", _COMPILE_MJS, "src", src_dir, build_dir]
 
     # -- execution stage --------------------------------------------------
 
