@@ -35,13 +35,15 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # Stable toolchain entry points: the upstream image puts GHC under
-# /opt/ghc/<version>/bin and cabal-install under /root/.cabal/bin, but
-# env images inherit the env-build container's stripped environment via
-# docker commit, so the runtime asserts PATH=/opt/cornmark-haskell/bin.
+# /opt/ghc/<version>/bin and the cabal-install binary under
+# /usr/local/bin (older tags used /root/.cabal/bin), but env images
+# inherit the env-build container's stripped environment via docker
+# commit, so the runtime asserts PATH=/opt/cornmark-haskell/bin.
 ARG GHC_VERSION
 RUN mkdir -p /opt/cornmark-haskell/bin \
     && ln -s /opt/ghc/${GHC_VERSION}/bin/* /opt/cornmark-haskell/bin/ \
     && if [ -d /root/.cabal/bin ]; then ln -s /root/.cabal/bin/* /opt/cornmark-haskell/bin/; fi \
+    && if [ -e /usr/local/bin/cabal ]; then ln -sf /usr/local/bin/cabal /opt/cornmark-haskell/bin/cabal; fi \
     && test -x /opt/cornmark-haskell/bin/cabal \
     && test -x /opt/cornmark-haskell/bin/ghc-pkg \
     && chmod -R a+rX /opt/cornmark-haskell
