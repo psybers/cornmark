@@ -41597,6 +41597,14 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "export": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/QuizExportState"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "can_delete": {
                         "type": "boolean",
                         "readOnly": true
@@ -41612,6 +41620,7 @@
                     "due_at",
                     "effective_due_at",
                     "effective_open_at",
+                    "export",
                     "external_assignment_id",
                     "id",
                     "open_at",
@@ -41783,6 +41792,40 @@
                     "status"
                 ]
             },
+            "QuizExportDestination": {
+                "type": "object",
+                "properties": {
+                    "provider": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "base_url": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "external_course_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "external_assignment_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "base_url",
+                    "external_assignment_id",
+                    "external_course_id",
+                    "name",
+                    "provider"
+                ]
+            },
             "QuizExportItem": {
                 "type": "object",
                 "properties": {
@@ -41836,6 +41879,33 @@
                     "provider_user_id",
                     "status",
                     "student_name"
+                ]
+            },
+            "QuizExportState": {
+                "type": "object",
+                "properties": {
+                    "released": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "results_revision": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "destination": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/QuizExportDestination"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "destination",
+                    "released",
+                    "results_revision"
                 ]
             },
             "QuizGrade": {
