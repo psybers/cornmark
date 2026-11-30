@@ -349,6 +349,14 @@ LMS_ALLOWED_HOSTS = [
 ]
 # Cached LMS metadata older than this is flagged stale in the UI (P02-03).
 LMS_SYNC_STALE_SECONDS = _env_int("CORNMARK_LMS_SYNC_STALE_SECONDS", 24 * 60 * 60)
+# OAuth 2.0 providers (e.g. D2L Brightspace, ADR pending): the registered
+# OAuth app's client credentials, one app per LMS instance. The redirect
+# URI sent to the provider defaults to the request's absolute callback
+# URL; set CORNMARK_LMS_OAUTH_REDIRECT_URI when the public API URL
+# differs from what Django sees (reverse proxies).
+D2L_CLIENT_ID = _env_str("CORNMARK_D2L_CLIENT_ID", "")
+D2L_CLIENT_SECRET = _env_str("CORNMARK_D2L_CLIENT_SECRET", "")
+LMS_OAUTH_REDIRECT_URI = _env_str("CORNMARK_LMS_OAUTH_REDIRECT_URI", "")
 # Imported submission-PDF limits enforced by the file-import job (P02-06).
 # The byte cap bounds download buffering; the page cap bounds downstream
 # PDF/OCR processing. Both are configurable because scanned exam packets

@@ -34209,6 +34209,93 @@
                 }
             }
         },
+        "/api/v1/lms/connections/{connection_id}/authorize/": {
+            "get": {
+                "operationId": "lms_connections_authorize_retrieve",
+                "description": "Return the provider authorize URL for an OAuth connection.\n\nOwner-only. Used both for fresh ``pending`` connections (after\ncreate) and to restart the flow for a ``revoked``/``error`` one.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "connection_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "lms"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/lms/connections/{connection_id}/jobs/": {
             "get": {
                 "operationId": "lms_connections_jobs_list",
@@ -36151,11 +36238,12 @@
                     "provider": {
                         "enum": [
                             "fake",
-                            "canvas"
+                            "canvas",
+                            "d2l"
                         ],
                         "type": "string",
-                        "description": "* `fake` - fake\n* `canvas` - canvas",
-                        "x-spec-enum-id": "8336005dbd5be6a0"
+                        "description": "* `fake` - fake\n* `canvas` - canvas\n* `d2l` - d2l",
+                        "x-spec-enum-id": "1273865fb90e4593"
                     },
                     "base_url": {
                         "type": "string",
@@ -39879,11 +39967,12 @@
                     "provider": {
                         "enum": [
                             "fake",
-                            "canvas"
+                            "canvas",
+                            "d2l"
                         ],
                         "type": "string",
-                        "description": "* `fake` - Offline fake\n* `canvas` - Canvas",
-                        "x-spec-enum-id": "cb2dd68d2a42ceac",
+                        "description": "* `fake` - Offline fake\n* `canvas` - Canvas\n* `d2l` - D2L Brightspace",
+                        "x-spec-enum-id": "4c0cb2fc5179efca",
                         "readOnly": true
                     },
                     "base_url": {
@@ -39894,11 +39983,12 @@
                         "enum": [
                             "active",
                             "error",
-                            "revoked"
+                            "revoked",
+                            "pending"
                         ],
                         "type": "string",
-                        "description": "* `active` - Active\n* `error` - Error\n* `revoked` - Revoked",
-                        "x-spec-enum-id": "22bd59edfcce7c00",
+                        "description": "* `active` - Active\n* `error` - Error\n* `revoked` - Revoked\n* `pending` - Pending authorization",
+                        "x-spec-enum-id": "afd675265a063b5f",
                         "readOnly": true
                     },
                     "last_synced_at": {
@@ -39934,12 +40024,13 @@
                     },
                     "credential": {
                         "enum": [
+                            "token",
                             "none",
-                            "token"
+                            "oauth2"
                         ],
                         "type": "string",
-                        "description": "* `none` - none\n* `token` - token",
-                        "x-spec-enum-id": "32321511b6a92fa8"
+                        "description": "* `token` - token\n* `none` - none\n* `oauth2` - oauth2",
+                        "x-spec-enum-id": "f6119182f9f0b90e"
                     },
                     "demo_allowed": {
                         "type": "boolean"

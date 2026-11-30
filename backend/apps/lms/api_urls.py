@@ -3,11 +3,13 @@
 from django.urls import path
 
 from apps.lms.api import (
+    ConnectionAuthorizeView,
     ConnectionDetailView,
     ConnectionJobDetailView,
     ConnectionJobListView,
     ConnectionListCreateView,
     ConnectionSyncView,
+    OAuthCallbackView,
     SubmissionFileDownloadView,
 )
 
@@ -18,6 +20,12 @@ urlpatterns = [
         ConnectionDetailView.as_view(),
         name="lms-connection-detail",
     ),
+    path(
+        "lms/connections/<int:connection_id>/authorize/",
+        ConnectionAuthorizeView.as_view(),
+        name="lms-connection-authorize",
+    ),
+    path("lms/oauth/callback/", OAuthCallbackView.as_view(), name="lms-oauth-callback"),
     path(
         "lms/connections/<int:connection_id>/sync/",
         ConnectionSyncView.as_view(),

@@ -65,7 +65,7 @@ def _validate_credential(spec: ProviderSpec, token: str | None) -> None:
             raise exceptions.ValidationError({"token": f"A {spec.name} token is required."})
     elif token:
         raise exceptions.ValidationError(
-            {"token": f"The {spec.name} provider takes no credentials."}
+            {"token": f"The {spec.name} provider takes no inline credentials."}
         )
 
 
@@ -88,6 +88,21 @@ def create_connection(
         )
     _validate_credential(spec, token)
     normalized = _normalize_base_url(spec, base_url)
+
+    if spec.oauth is not None:
+        # OAuth providers complete the authorization-code flow via the
+        # callback endpoint; the row starts PENDING with no credentials.
+        try:
+            with transaction.atomic():
+                connection = LmsConnection.objects.create(
+                    owner=owner,
+                    provider=provider,
+                    base_url=normalized,
+                    status=LmsConnection.Status.PENDING,
+                )
+        except IntegrityError as exc:
+            raise ConflictError("A connection with these details already exists.") from exc
+        return connection
 
     credentials = _encrypt_token(token) if token else ""
 
@@ -135,6 +150,10 @@ def update_connection(
     if not update_fields:
         raise exceptions.ValidationError("Nothing to update.")
     connection.save(update_fields=update_fields)
+
+    if spec.oauth is not None and not connection.credentials_encrypted:
+        # A pending OAuth connection has no tokens to verify with yet.
+        return connection
 
     from apps.lms.registry import adapter_for_connection
 

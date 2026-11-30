@@ -386,6 +386,15 @@ export function updateConnection(
   });
 }
 
+/** Fetch the provider's OAuth authorize URL for an oauth2 connection. */
+export function authorizeConnection(
+  connectionId: string,
+): Promise<{ authorization_url: string }> {
+  return apiFetch<{ authorization_url: string }>(
+    `/api/v1/lms/connections/${connectionId}/authorize/`,
+  );
+}
+
 export function deleteConnection(connectionId: string): Promise<void> {
   return apiFetch<void>(`/api/v1/lms/connections/${connectionId}/`, {
     method: "DELETE",

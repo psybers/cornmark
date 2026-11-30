@@ -86,6 +86,10 @@ PUBLIC_PATHS = {
     "/api/v1/registrations/",
     "/api/v1/invites/audit-token/",
     "/api/v1/invites/audit-token/join/",
+    # lms/oauth/callback: the provider redirect target — the signed,
+    # expiring `state` parameter plus the session owner match inside
+    # complete_oauth_connection is the authorization (ADR 0091).
+    "/api/v1/lms/oauth/callback/",
 }
 
 # Authenticated users without memberships: account endpoints respond to
@@ -98,6 +102,8 @@ NON_MEMBER_OK_PATHS = {
     "/api/v1/auth/logout/",
     "/api/v1/courses/",
     "/api/v1/lms/connections/",
+    # OAuth callback is state-authorized, not membership-scoped (ADR 0091).
+    "/api/v1/lms/oauth/callback/",
     # Learner scope returns only the caller's own approved-enrollment
     # links (empty for non-learners) — never other users' data.
     "/api/v1/learner/enrollments/",

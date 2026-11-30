@@ -4351,6 +4351,28 @@ export interface paths {
         patch: operations["lms_connections_partial_update"];
         trace?: never;
     };
+    "/api/v1/lms/connections/{connection_id}/authorize/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Return the provider authorize URL for an OAuth connection.
+         *
+         *     Owner-only. Used both for fresh ``pending`` connections (after
+         *     create) and to restart the flow for a ``revoked``/``error`` one.
+         */
+        get: operations["lms_connections_authorize_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lms/connections/{connection_id}/jobs/": {
         parameters: {
             query?: never;
@@ -4841,9 +4863,10 @@ export interface components {
             /**
              * @description * `fake` - fake
              *     * `canvas` - canvas
+             *     * `d2l` - d2l
              * @enum {string}
              */
-            provider: "fake" | "canvas";
+            provider: "fake" | "canvas" | "d2l";
             base_url: string;
             token?: string;
         };
@@ -5912,17 +5935,19 @@ export interface components {
             /**
              * @description * `fake` - Offline fake
              *     * `canvas` - Canvas
+             *     * `d2l` - D2L Brightspace
              * @enum {string}
              */
-            readonly provider: "fake" | "canvas";
+            readonly provider: "fake" | "canvas" | "d2l";
             readonly base_url: string;
             /**
              * @description * `active` - Active
              *     * `error` - Error
              *     * `revoked` - Revoked
+             *     * `pending` - Pending authorization
              * @enum {string}
              */
-            readonly status: "active" | "error" | "revoked";
+            readonly status: "active" | "error" | "revoked" | "pending";
             /** Format: date-time */
             readonly last_synced_at: string | null;
             /** Format: date-time */
@@ -5933,11 +5958,12 @@ export interface components {
             key: string;
             name: string;
             /**
-             * @description * `none` - none
-             *     * `token` - token
+             * @description * `token` - token
+             *     * `none` - none
+             *     * `oauth2` - oauth2
              * @enum {string}
              */
-            credential: "none" | "token";
+            credential: "token" | "none" | "oauth2";
             demo_allowed: boolean;
             default_base_url: string | null;
         };
@@ -32035,6 +32061,74 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    lms_connections_authorize_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
