@@ -69,14 +69,18 @@ def _state(connection: LmsConnection) -> str:
     )
 
 
-def _load_state(state: str) -> dict[str, str]:
+def _load_state(state: str) -> dict[str, Any]:
     try:
         payload = signing.loads(state, salt=_STATE_SALT, max_age=_STATE_MAX_AGE)
     except signing.BadSignature as exc:
         raise exceptions.ValidationError({"state": "Invalid or expired OAuth state."}) from exc
-    if not isinstance(payload, dict) or "c" not in payload or "p" not in payload:
+    if not isinstance(payload, dict):
         raise exceptions.ValidationError({"state": "Malformed OAuth state."})
-    return payload
+    connection_id = payload.get("c")
+    provider = payload.get("p")
+    if not isinstance(connection_id, (int, str)) or not isinstance(provider, str) or not provider:
+        raise exceptions.ValidationError({"state": "Malformed OAuth state."})
+    return {"c": connection_id, "p": provider}
 
 
 def authorization_url(connection: LmsConnection, request: Any) -> str:
@@ -151,11 +155,13 @@ def complete_oauth_connection(
     provider errors for token-exchange failures.
     """
     payload = _load_state(state)
+    connection_id = payload["c"]
+    provider = payload["p"]
     try:
         connection = LmsConnection.objects.select_related("owner").get(
-            pk=int(payload["c"]), provider=payload["p"]
+            pk=int(connection_id), provider=provider
         )
-    except (LmsConnection.DoesNotExist, ValueError) as exc:
+    except (LmsConnection.DoesNotExist, ValueError, TypeError) as exc:
         raise exceptions.ValidationError({"state": "Unknown OAuth connection."}) from exc
     if connection.owner_id != request_user.pk:
         # State is unguessable, but bind completion to the initiating
@@ -206,13 +212,30 @@ def load_token_bundle(connection: LmsConnection) -> dict[str, Any]:
     return bundle
 
 
-def refresh_token_bundle(connection: LmsConnection) -> str:
+def _stored_bundle(connection: LmsConnection) -> dict[str, Any]:
+    """Decrypt the stored bundle, returning ``{}`` when absent/unreadable."""
+    if not connection.credentials_encrypted:
+        return {}
+    try:
+        bundle = json.loads(crypto.decrypt_token(connection.credentials_encrypted))
+    except (LMSCredentialError, json.JSONDecodeError):
+        return {}
+    return bundle if isinstance(bundle, dict) else {}
+
+
+def refresh_token_bundle(connection: LmsConnection) -> dict[str, Any]:
     """Refresh the access token; persist the rotated bundle; return it.
 
-    Serialized on the connection row so concurrent workers do not race
-    refresh-token rotation. Raises ``LMSAuthError`` when the provider
-    rejects the refresh (owner must re-authorize) and ``LMSProviderError``
-    for transient failures.
+    D2L refresh tokens are one-time-use, so concurrent refreshes race:
+    the provider call happens outside any DB transaction, then the
+    stored bundle is re-read under a row lock. If another worker already
+    rotated the token, its newer bundle is adopted instead of ours —
+    and if our refresh is rejected because the stored token already
+    rotated, the stored bundle is returned rather than failing.
+
+    Raises ``LMSAuthError`` when the provider rejects the refresh and no
+    concurrent rotation saved us, and ``LMSProviderError`` for transient
+    failures.
     """
     spec = get_provider(connection.provider)
     if spec.oauth is None:
@@ -222,9 +245,23 @@ def refresh_token_bundle(connection: LmsConnection) -> str:
     if not refresh_token:
         raise LMSAuthError("OAuth connection has no refresh token; re-authorization required.")
 
-    token_body = _token_request(
-        spec.oauth, {"grant_type": "refresh_token", "refresh_token": refresh_token}
-    )
+    try:
+        token_body = _token_request(
+            spec.oauth, {"grant_type": "refresh_token", "refresh_token": refresh_token}
+        )
+    except LMSAuthError:
+        # Re-read the row: ``connection`` may hold a stale bundle if
+        # another worker already persisted a rotation.
+        try:
+            fresh = LmsConnection.objects.only("credentials_encrypted").get(pk=connection.pk)
+        except LmsConnection.DoesNotExist:
+            raise
+        stored = _stored_bundle(fresh)
+        if stored.get("refresh_token") not in (None, "", refresh_token):
+            # A concurrent refresh already rotated the token; adopt it.
+            connection.credentials_encrypted = fresh.credentials_encrypted
+            return stored
+        raise
     expires_in = int(token_body.get("expires_in") or 0)
     new_bundle = {
         "access_token": token_body["access_token"],
@@ -234,6 +271,12 @@ def refresh_token_bundle(connection: LmsConnection) -> str:
     }
     with transaction.atomic():
         locked = LmsConnection.objects.select_for_update().get(pk=connection.pk)
+        stored = _stored_bundle(locked)
+        if stored.get("refresh_token") not in (None, "", refresh_token):
+            # Another worker rotated while our token request was in
+            # flight; keep the newer stored bundle.
+            connection.credentials_encrypted = locked.credentials_encrypted
+            return stored
         _store_bundle(locked, new_bundle)
     connection.credentials_encrypted = locked.credentials_encrypted
-    return str(new_bundle["access_token"])
+    return new_bundle

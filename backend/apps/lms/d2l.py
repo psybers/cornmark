@@ -25,6 +25,7 @@ import json
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from django.conf import settings
@@ -94,24 +95,37 @@ def _role_for_name(name: str | None) -> ProviderRole:
     return "other"
 
 
+def _version_key(version: Any) -> tuple[int, ...] | None:
+    try:
+        return tuple(int(part) for part in str(version).split("."))
+    except (ValueError, AttributeError):
+        return None
+
+
 def _pick_version(payload: Any) -> str | None:
-    """Choose the newest supported, non-deprecated version from a
-    ``/d2l/api/{product}/versions/`` response."""
-    if not isinstance(payload, list):
+    """Choose the newest supported version from a ``versions/`` response.
+
+    ``GET /d2l/api/{product}/versions/`` returns a ``ProductVersions``
+    object (``LatestVersion`` + ``SupportedVersions``); ``/d2l/api/versions/``
+    returns an array of those. Both are handled.
+    """
+    entries: list[Any]
+    if isinstance(payload, dict):
+        entries = [payload]
+    elif isinstance(payload, list):
+        entries = payload
+    else:
         return None
     best: tuple[tuple[int, ...], str] | None = None
-    for entry in payload:
+    for entry in entries:
         if not isinstance(entry, dict):
             continue
-        supported = entry.get("SupportedVersions") or []
-        deprecated = set(entry.get("DeprecatedVersions") or [])
-        obsolete = set(entry.get("ObsoleteVersions") or [])
-        for version in supported:
-            if version in deprecated or version in obsolete:
-                continue
-            try:
-                key = tuple(int(part) for part in str(version).split("."))
-            except ValueError:
+        candidates = entry.get("SupportedVersions") or []
+        if not candidates and entry.get("LatestVersion"):
+            candidates = [entry["LatestVersion"]]
+        for version in candidates:
+            key = _version_key(version)
+            if key is None:
                 continue
             if best is None or key > best[0]:
                 best = (key, str(version))
@@ -173,14 +187,15 @@ class D2LAdapter:
         if self._connection is None:
             raise LMSAuthError("D2L access token expired; re-authorization required.")
         try:
-            access = oauth.refresh_token_bundle(self._connection)
+            # Returns the full persisted bundle so expires_at/refresh_token
+            # stay in sync — D2L rotates refresh tokens on every refresh.
+            self._bundle = oauth.refresh_token_bundle(self._connection)
+        except LMSAuthError:
+            raise
         except Exception as exc:
             # Surface auth failures as auth errors; anything else is a
             # provider failure the caller may retry.
-            if isinstance(exc, LMSAuthError):
-                raise
             raise LMSProviderError(f"D2L token refresh failed: {exc}") from exc
-        self._bundle["access_token"] = access
 
     # -- transport ----------------------------------------------------
 
@@ -188,15 +203,17 @@ class D2LAdapter:
         cached = self._versions.get(service)
         if cached:
             return cached
-        response = self._raw_request("GET", f"/d2l/api/{service}/versions/", auth=False)
+        response = self._raw_request(
+            "GET", f"{self.base_url}/d2l/api/{service}/versions/", auth=False
+        )
         version = _pick_version(response.json()) or _FALLBACK_VERSIONS[service]
         self._versions[service] = version
         return version
 
     def _raw_request(
-        self, method: str, path: str, *, auth: bool = True, **kwargs: Any
+        self, method: str, url: str, *, auth: bool = True, **kwargs: Any
     ) -> httpx.Response:
-        """Bound, host-validated request; maps provider errors to LMSErrors."""
+        """Bound, host-validated request to an absolute URL."""
         _assert_public_destination(self._host)
         headers = dict(kwargs.pop("headers", None) or {})
         if auth:
@@ -204,7 +221,7 @@ class D2LAdapter:
         response = _bound_request(
             self._client,
             method,
-            f"{self.base_url}{path}",
+            url,
             self._host,
             self._addresses,
             headers=headers,
@@ -213,15 +230,15 @@ class D2LAdapter:
         if response.status_code in (401, 403):
             raise LMSAuthError(f"D2L rejected credentials ({response.status_code}).")
         if response.status_code == 404:
-            raise LMSNotFoundError(f"D2L resource not found: {path}")
+            raise LMSNotFoundError(f"D2L resource not found: {url}")
         if response.status_code == 429:
             raise LMSRateLimitError(
                 "D2L rate limit exceeded.", retry_after=_retry_after_seconds(response)
             )
         if response.status_code >= 500:
-            raise LMSAmbiguousError(f"D2L error {response.status_code} on {path}.")
+            raise LMSAmbiguousError(f"D2L error {response.status_code} on {url}.")
         if response.status_code >= 400:
-            raise LMSProviderError(f"D2L error {response.status_code} on {path}.")
+            raise LMSProviderError(f"D2L error {response.status_code} on {url}.")
         return response
 
     def _request(
@@ -235,16 +252,46 @@ class D2LAdapter:
     ) -> httpx.Response:
         """Versioned API request with refresh-on-401 retry."""
         self._maybe_refresh()
-        url_path = f"/d2l/api/{service}/{self._version(service)}/{path}"
+        url = f"{self.base_url}/d2l/api/{service}/{self._version(service)}/{path}"
         try:
-            return self._raw_request(method, url_path, **kwargs)
+            return self._raw_request(method, url, **kwargs)
         except LMSAuthError:
             if not retry_auth or self._connection is None:
                 raise
             # Token may have been revoked/expired server-side; rotate and
             # retry exactly once — never loop on persistent auth failures.
             self._refresh()
-            return self._raw_request(method, url_path, **kwargs)
+            return self._raw_request(method, url, **kwargs)
+
+    def _api_url(self, service: str, path: str) -> str:
+        return f"{self.base_url}/d2l/api/{service}/{self._version(service)}/{path}"
+
+    def _next_url(self, url: Any) -> str | None:
+        """Validate an ObjectListPage ``Next`` URL before following it.
+
+        The URL is provider-supplied: it must stay on the tenant host
+        over https and point back into the Valence API tree.
+        """
+        if not url:
+            return None
+        parsed = urlparse(str(url))
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme != "https" or host != self._host:
+            raise LMSProviderError("D2L paging URL points off the tenant host.")
+        if not parsed.path.startswith("/d2l/api/"):
+            raise LMSProviderError("D2L paging URL leaves the API tree.")
+        return str(url)
+
+    def _get_json(self, url: str, params: dict[str, Any] | None) -> Any:
+        """GET ``url`` with refresh-on-401 retry; returns parsed JSON."""
+        self._maybe_refresh()
+        try:
+            return self._raw_request("GET", url, params=params).json()
+        except LMSAuthError:
+            if self._connection is None:
+                raise
+            self._refresh()
+            return self._raw_request("GET", url, params=params).json()
 
     def _paginate(
         self,
@@ -252,20 +299,45 @@ class D2LAdapter:
         path: str,
         page: PageToken,
         params: dict[str, Any] | None = None,
-    ) -> tuple[list[dict[str, Any]], str | None]:
-        """Fetch one PagedResultSet page; returns (items, next bookmark)."""
-        query: dict[str, Any] = dict(params or {})
-        if isinstance(page, str) and page:
-            query["bookmark"] = page
-        response = self._request("GET", service, path, params=query)
-        data = response.json()
-        if not isinstance(data, dict):
+    ) -> tuple[list[dict[str, Any]], PageToken | None]:
+        """Fetch one page; returns (items, next page token).
+
+        Brightspace has two paging wrappers: ``PagedResultSet``
+        (``Items`` + ``PagingInfo.Bookmark``, continued via ``?bookmark=``)
+        and ``ObjectListPage`` (``Objects`` + ``Next`` absolute URL,
+        fetched verbatim). The shape is auto-detected; a ``page`` token
+        that is an absolute URL is an ObjectListPage continuation and
+        its embedded query is used as-is.
+        """
+        if isinstance(page, str) and page.startswith("http"):
+            url = self._next_url(page)
+            assert url is not None
+            data = self._get_json(url, None)
+        else:
+            query: dict[str, Any] = dict(params or {})
+            if isinstance(page, str) and page:
+                query["bookmark"] = page
+            data = self._get_json(self._api_url(service, path), query)
+        if isinstance(data, dict):
+            objects = data.get("Objects")
+            if isinstance(objects, list):
+                return (
+                    [i for i in objects if isinstance(i, dict)],
+                    self._next_url(data.get("Next")),
+                )
+            items = data.get("Items")
+            if isinstance(items, list):
+                paging = data.get("PagingInfo")
+                if isinstance(paging, dict) and paging.get("HasMoreItems"):
+                    bookmark = paging.get("Bookmark")
+                    if bookmark:
+                        return [i for i in items if isinstance(i, dict)], str(bookmark)
+                return [i for i in items if isinstance(i, dict)], None
             return [], None
-        items = data.get("Items")
-        items = items if isinstance(items, list) else []
-        paging = data.get("PagingInfo") or {}
-        bookmark = paging.get("Bookmark") if paging.get("HasMoreItems") else None
-        return [i for i in items if isinstance(i, dict)], (str(bookmark) if bookmark else None)
+        if isinstance(data, list):
+            # Unpaged array endpoints (dropbox folders, roles).
+            return [i for i in data if isinstance(i, dict)], None
+        return [], None
 
     # -- adapter contract ----------------------------------------------
 
@@ -390,67 +462,55 @@ class D2LAdapter:
             f"{course_id}/dropbox/folders/{assignment_id}/submissions/paged/",
             page,
         )
+        grade_object_id = self._grade_item_id(course_id, assignment_id)
+        grade_scores = self._grade_scores(course_id, grade_object_id) if grade_object_id else {}
         submissions: list[ProviderSubmission] = []
         for raw in items:
-            user_id = raw.get("UserId")
+            user_id = (raw.get("Entity") or {}).get("EntityId") or raw.get("EntityId")
             if user_id is None:
                 continue
-            detail = self._submission_detail(course_id, assignment_id, str(user_id))
             submissions.append(
-                self._submission_from(course_id, assignment_id, raw, detail, str(user_id))
+                self._submission_from(course_id, assignment_id, raw, str(user_id), grade_scores)
             )
         return ProviderPage(items=submissions, next_page=next_bookmark)
-
-    def _submission_detail(
-        self, course_id: str, folder_id: str, user_id: str
-    ) -> list[dict[str, Any]]:
-        """Fetch the per-user EntityDropbox block; returns its Submissions[].
-
-        The paged submissions listing carries only summary fields, so file
-        metadata requires the per-user route. A missing detail degrades to
-        an empty list rather than failing the page.
-        """
-        try:
-            data = self._request(
-                "GET",
-                "le",
-                f"{course_id}/dropbox/folders/{folder_id}/submissions/user/{user_id}",
-            ).json()
-        except LMSNotFoundError:
-            return []
-        if not isinstance(data, dict):
-            return []
-        entries = data.get("Submissions")
-        if not isinstance(entries, list):
-            # Some tenants wrap the block differently; accept a bare list.
-            entries = data if all(isinstance(e, dict) for e in data) else []
-        return [e for e in entries if isinstance(e, dict)]
 
     def _submission_from(
         self,
         course_id: str,
         folder_id: str,
-        summary: dict[str, Any],
-        detail_entries: list[dict[str, Any]],
+        entity_dropbox: dict[str, Any],
         user_id: str,
+        grade_scores: dict[str, Decimal],
     ) -> ProviderSubmission:
-        # Choose the most recent submission entry (KeepAll folders keep
-        # every attempt); SubmissionDate ordering with list-order fallback.
+        """Map one ``EntityDropbox`` page object to a ProviderSubmission.
+
+        The paged submissions endpoint returns whole ``EntityDropbox``
+        blocks: ``Entity.EntityId`` identifies the student and
+        ``Submissions[]`` carries per-attempt file metadata and feedback.
+        KeepAll folders return every attempt; the most recent
+        ``SubmissionDate`` wins.
+        """
+        entries = entity_dropbox.get("Submissions")
+        if not isinstance(entries, list):
+            entries = []
         chosen: dict[str, Any] | None = None
         chosen_date = datetime.min.replace(tzinfo=UTC)
         attempt = 1
-        for index, entry in enumerate(detail_entries, start=1):
-            entry_date = _datetime(entry.get("SubmissionDate"))
-            if entry_date is None:
-                entry_date = datetime.min.replace(tzinfo=UTC)
+        for index, entry in enumerate(entries, start=1):
+            if not isinstance(entry, dict):
+                continue
+            entry_date = _datetime(entry.get("SubmissionDate")) or datetime.min.replace(tzinfo=UTC)
             if chosen is None or entry_date >= chosen_date:
                 chosen = entry
                 chosen_date = entry_date
                 attempt = index
         files: tuple[ProviderFile, ...] = ()
-        submission_id = str(summary.get("SubmissionId") or "")
+        submission_id = ""
+        feedback: dict[str, Any] = {}
         if chosen is not None:
-            submission_id = str(chosen.get("Id") or submission_id)
+            submission_id = str(chosen.get("Id") or "")
+            raw_feedback = chosen.get("Feedback")
+            feedback = raw_feedback if isinstance(raw_feedback, dict) else {}
             raw_files = chosen.get("Files")
             if isinstance(raw_files, list):
                 files = tuple(
@@ -458,14 +518,16 @@ class D2LAdapter:
                         provider_file_id=(f"{folder_id}/{submission_id}/{f['FileId']}"),
                         filename=str(f.get("FileName") or "file"),
                         content_type="application/octet-stream",
-                        size_bytes=int(f.get("Size") or 0),
+                        size_bytes=_int(f.get("Size")),
                         attempt=attempt,
                     )
                     for f in raw_files
                     if isinstance(f, dict) and f.get("FileId") is not None
                 )
-        is_graded = bool(summary.get("IsGraded") or (chosen or {}).get("IsGraded"))
-        score = self._grade_score(course_id, folder_id, user_id)
+        score = _decimal_or_none(feedback.get("Score"))
+        if score is None:
+            score = grade_scores.get(user_id)
+        is_graded = bool(feedback.get("IsGraded"))
         return ProviderSubmission(
             provider_submission_id=submission_id or user_id,
             course_id=course_id,
@@ -473,9 +535,7 @@ class D2LAdapter:
             user_id=user_id,
             attempt=attempt,
             workflow_state="graded" if is_graded else "submitted",
-            submitted_at=_datetime(
-                (chosen or {}).get("SubmissionDate") or summary.get("SubmittedDate")
-            ),
+            submitted_at=_datetime((chosen or {}).get("SubmissionDate")),
             score=score,
             files=files,
         )
@@ -519,7 +579,7 @@ class D2LAdapter:
                     "le",
                     f"{course_id}/grades/values/",
                     page,
-                    {"GradeObjectTypeId": "1"},
+                    {"gradeObjectTypeId": "1"},  # Numeric
                 )
                 for raw in items:
                     if str(raw.get("GradeObjectIdentifier") or "") != grade_object_id:
@@ -528,12 +588,10 @@ class D2LAdapter:
                     if user_id is None:
                         continue
                     value = raw.get("PointsNumerator")
-                    if value is None:
+                    score = _decimal_or_none(value)
+                    if score is None:
                         continue
-                    try:
-                        scores[str(user_id)] = Decimal(str(value))
-                    except InvalidOperation:
-                        continue
+                    scores[str(user_id)] = score
                 if next_page is None:
                     break
                 page = next_page
@@ -541,12 +599,6 @@ class D2LAdapter:
             scores = {}
         self._grade_cache[key] = scores
         return scores
-
-    def _grade_score(self, course_id: str, folder_id: str, user_id: str) -> Decimal | None:
-        grade_object_id = self._grade_item_id(course_id, folder_id)
-        if grade_object_id is None:
-            return None
-        return self._grade_scores(course_id, grade_object_id).get(user_id)
 
     def get_file(self, course_id: str, file_id: str, *, max_bytes: int | None = None) -> bytes:
         """Download a submission file.
@@ -559,22 +611,30 @@ class D2LAdapter:
         if len(parts) != 3 or not all(parts):
             raise LMSNotFoundError(f"Malformed D2L file id '{file_id}'.")
         folder_id, submission_id, provider_file_id = parts
-        path = (
-            f"/d2l/api/le/{self._version('le')}/{course_id}"
+        url = (
+            f"{self.base_url}/d2l/api/le/{self._version('le')}/{course_id}"
             f"/dropbox/folders/{folder_id}/submissions/{submission_id}"
             f"/files/{provider_file_id}"
         )
         self._maybe_refresh()
         client = httpx.Client(timeout=_TIMEOUT, follow_redirects=False, transport=self._transport)
         try:
-            response = _bound_stream_request(
-                client,
-                "GET",
-                f"{self.base_url}{path}",
-                self._host,
-                self._addresses,
-                headers={"Authorization": f"Bearer {self._token()}"},
-            )
+            # Stream downloads bypass ``_raw_request`` (no JSON body map), so
+            # the refresh-on-401 retry is done manually — exactly once.
+            for attempt in range(2):
+                response = _bound_stream_request(
+                    client,
+                    "GET",
+                    url,
+                    self._host,
+                    self._addresses,
+                    headers={"Authorization": f"Bearer {self._token()}"},
+                )
+                if response.status_code == 401 and attempt == 0 and self._connection is not None:
+                    response.close()
+                    self._refresh()
+                    continue
+                break
             try:
                 if response.status_code in (401, 403):
                     raise LMSAuthError(f"D2L rejected credentials ({response.status_code}).")
@@ -616,13 +676,14 @@ class D2LAdapter:
             raise LMSProviderError(
                 "D2L dropbox folder has no linked grade item; cannot write a grade."
             )
+        # RichText fields are required on write; always send both so a
+        # grade-only update never carries a stale comment.
         body: dict[str, Any] = {
             "GradeObjectType": 1,  # Numeric
             "PointsNumerator": float(grade),
+            "Comments": {"Content": comment or "", "Type": "Text"},
+            "PrivateComments": {"Content": "", "Type": "Text"},
         }
-        if comment is not None:
-            body["Comments"] = {"Content": comment, "Type": "Text"}
-            body["PrivateComments"] = {"Content": "", "Type": "Text"}
         self._request(
             "PUT",
             "le",
@@ -655,6 +716,23 @@ def _availability_start(availability: Any) -> datetime | None:
     if start_type in (None, "", "None"):
         return None
     return _datetime(availability.get("StartDate"))
+
+
+def _int(value: Any) -> int:
+    """Defensive int coercion for provider-supplied numbers."""
+    try:
+        return int(str(value))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _decimal_or_none(value: Any) -> Decimal | None:
+    if value is None:
+        return None
+    try:
+        return Decimal(str(value))
+    except InvalidOperation:
+        return None
 
 
 def _decimal(value: Any) -> Decimal:

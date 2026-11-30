@@ -4,7 +4,7 @@ import json
 import socket
 from collections.abc import Callable, Iterator
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -17,6 +17,7 @@ from apps.lms.adapter import (
     LMSRateLimitError,
 )
 from apps.lms.d2l import D2LAdapter
+from apps.lms.models import LmsConnection
 
 ALLOWED = ["d2l.test.edu"]
 LP = "1.58"
@@ -31,14 +32,39 @@ def _credentials() -> str:
 
 
 def make_adapter(handler: Callable[[httpx.Request], httpx.Response], **kwargs: Any) -> D2LAdapter:
+    kwargs.setdefault("lp_version", LP)
+    kwargs.setdefault("le_version", LE)
     return D2LAdapter(
         connection_id="conn-1",
         base_url="https://d2l.test.edu",
-        credentials_json=_credentials(),
+        credentials_json=kwargs.pop("credentials_json", _credentials()),
         transport=httpx.MockTransport(handler),
-        lp_version=LP,
-        le_version=LE,
         **kwargs,
+    )
+
+
+def _expiring_adapter(
+    handler: Callable[[httpx.Request], httpx.Response],
+    expires_at: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> D2LAdapter:
+    """Adapter bound to a sentinel connection with a controllable bundle."""
+    credentials = json.dumps(
+        {"access_token": "old-access", "refresh_token": "old-refresh", "expires_at": expires_at}
+    )
+
+    def fake_refresh(connection: LmsConnection) -> dict[str, Any]:
+        return {
+            "access_token": "new-access",
+            "refresh_token": "new-refresh",
+            "expires_at": 4_000_000_000,
+        }
+
+    monkeypatch.setattr("apps.lms.d2l.oauth.refresh_token_bundle", fake_refresh)
+    return make_adapter(
+        handler,
+        credentials_json=credentials,
+        connection=cast(LmsConnection, object()),
     )
 
 
@@ -57,6 +83,67 @@ def allowed_hosts(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 def _path(request: httpx.Request) -> str:
     return request.url.path
+
+
+class TestVersionDiscovery:
+    def test_versions_endpoint_productversions_dict(self) -> None:
+        """``/d2l/api/{service}/versions/`` returns a ProductVersions object."""
+        seen: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(_path(request))
+            if request.url.path.endswith("/versions/"):
+                return httpx.Response(
+                    200,
+                    json={
+                        "ProductCode": "lp",
+                        "LatestVersion": "1.99",
+                        "SupportedVersions": ["1.55", "1.77", "1.99"],
+                    },
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "Identifier": "42",
+                    "FirstName": "Ada",
+                    "LastName": "Lovelace",
+                },
+            )
+
+        # No pinned versions — discovery must hit the versions endpoint.
+        adapter = D2LAdapter(
+            connection_id="conn-1",
+            base_url="https://d2l.test.edu",
+            credentials_json=_credentials(),
+            transport=httpx.MockTransport(handler),
+        )
+        adapter.get_self()
+        assert f"/d2l/api/lp/{LP}/users/whoami" not in seen
+        assert "/d2l/api/lp/1.99/users/whoami" in seen
+
+    def test_versions_list_shape_still_supported(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/versions/"):
+                return httpx.Response(
+                    200,
+                    json=[
+                        {
+                            "ProductCode": "lp",
+                            "LatestVersion": "1.60",
+                            "SupportedVersions": ["1.55", "1.60"],
+                        }
+                    ],
+                )
+            return httpx.Response(200, json={"Identifier": "1"})
+
+        adapter = D2LAdapter(
+            connection_id="conn-1",
+            base_url="https://d2l.test.edu",
+            credentials_json=_credentials(),
+            transport=httpx.MockTransport(handler),
+        )
+        adapter.get_self()
+        assert adapter._versions["lp"] == "1.60"
 
 
 class TestSelfAndCourses:
@@ -273,45 +360,53 @@ class TestSubmissions:
         self, request: httpx.Request, recorded: dict[str, Any] | None = None
     ) -> httpx.Response:
         path = _path(request)
+        # submissions/paged returns an ObjectListPage of EntityDropbox
+        # blocks (``Objects`` + ``Next``), not a PagedResultSet.
         if path.endswith("/submissions/paged/"):
             return httpx.Response(
                 200,
                 json={
-                    "PagingInfo": {"HasMoreItems": False},
-                    "Items": [
+                    "Objects": [
                         {
-                            "UserId": 501,
-                            "SubmissionId": 9001,
-                            "SubmittedDate": "2025-09-15T10:00:00.000Z",
-                            "IsGraded": True,
+                            "Entity": {
+                                "EntityId": "501",
+                                "DisplayName": "Stud One",
+                            },
+                            "Submissions": [
+                                {
+                                    "Id": 9001,
+                                    "SubmissionDate": "2025-09-15T10:00:00.000Z",
+                                    "Files": [
+                                        {
+                                            "FileId": 77,
+                                            "FileName": "essay.pdf",
+                                            "FileType": "Application/Pdf",
+                                            "Size": 1234,
+                                        }
+                                    ],
+                                    "Feedback": {"IsGraded": True, "Score": 88},
+                                }
+                            ],
                         },
-                        {"UserId": 502, "SubmissionId": 9002, "IsGraded": False},
-                    ],
-                },
-            )
-        if "/submissions/user/501" in path:
-            return httpx.Response(
-                200,
-                json={
-                    "Submissions": [
                         {
-                            "Id": 9001,
-                            "SubmissionDate": "2025-09-15T10:00:00.000Z",
-                            "Files": [{"FileId": 77, "FileName": "essay.pdf", "Size": 1234}],
-                        }
-                    ]
+                            "Entity": {
+                                "EntityId": "502",
+                                "DisplayName": "Stud Two",
+                            },
+                            "Submissions": [],
+                        },
+                    ],
+                    "Next": None,
                 },
             )
-        if "/submissions/user/502" in path:
-            return httpx.Response(404)
         if "/dropbox/folders/7" in path and path.endswith("/7"):
             return httpx.Response(200, json={"Id": 7, "GradeItemId": 88})
         if "/grades/values/" in path:
+            # grades/values is also an ObjectListPage.
             return httpx.Response(
                 200,
                 json={
-                    "PagingInfo": {"HasMoreItems": False},
-                    "Items": [
+                    "Objects": [
                         {
                             "UserId": 501,
                             "GradeObjectIdentifier": "88",
@@ -323,6 +418,7 @@ class TestSubmissions:
                             "PointsNumerator": 10,
                         },
                     ],
+                    "Next": None,
                 },
             )
         return httpx.Response(404)
@@ -333,16 +429,105 @@ class TestSubmissions:
         first, second = page.items
         assert first.user_id == "501"
         assert first.workflow_state == "graded"
-        assert first.score == Decimal("87.5")
+        assert first.score == Decimal("88")
         assert first.attempt == 1
         assert first.files[0].filename == "essay.pdf"
         assert first.files[0].provider_file_id == "7/9001/77"
         assert first.submitted_at is not None
-        # Missing detail degrades to a fileless submission, not a failure.
+        # Empty Submissions degrades to a fileless submission, not a failure.
         assert second.user_id == "502"
         assert second.workflow_state == "submitted"
         assert second.score == Decimal("10")
         assert second.files == ()
+
+    def test_list_submissions_picks_latest_attempt(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            path = _path(request)
+            if path.endswith("/submissions/paged/"):
+                return httpx.Response(
+                    200,
+                    json={
+                        "Objects": [
+                            {
+                                "Entity": {"EntityId": "501"},
+                                "Submissions": [
+                                    {
+                                        "Id": 1,
+                                        "SubmissionDate": "2025-09-10T10:00:00.000Z",
+                                        "Files": [{"FileId": 10, "FileName": "v1.pdf", "Size": 1}],
+                                    },
+                                    {
+                                        "Id": 2,
+                                        "SubmissionDate": "2025-09-12T10:00:00.000Z",
+                                        "Files": [{"FileId": 20, "FileName": "v2.pdf", "Size": 2}],
+                                        "Feedback": {"IsGraded": True, "Score": 5},
+                                    },
+                                ],
+                            }
+                        ],
+                        "Next": None,
+                    },
+                )
+            if path.endswith("/dropbox/folders/7"):
+                return httpx.Response(200, json={"Id": 7, "GradeItemId": None})
+            return httpx.Response(404)
+
+        page = make_adapter(handler).list_submissions("555", "7")
+        submission = page.items[0]
+        assert submission.attempt == 2
+        assert submission.files[0].provider_file_id == "7/2/20"
+        assert submission.files[0].attempt == 2
+        assert submission.score == Decimal("5")
+
+    def test_list_submissions_follows_next_url(self) -> None:
+        calls: list[str] = []
+        next_url = (
+            "https://d2l.test.edu/d2l/api/le/1.92/555/dropbox/folders/7/submissions/paged/?page=2"
+        )
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(str(request.url))
+            if "page=2" in str(request.url):
+                return httpx.Response(
+                    200,
+                    json={
+                        "Objects": [{"Entity": {"EntityId": "503"}, "Submissions": []}],
+                        "Next": None,
+                    },
+                )
+            if _path(request).endswith("/submissions/paged/"):
+                return httpx.Response(
+                    200,
+                    json={
+                        "Objects": [{"Entity": {"EntityId": "501"}, "Submissions": []}],
+                        "Next": next_url,
+                    },
+                )
+            if _path(request).endswith("/dropbox/folders/7"):
+                return httpx.Response(200, json={"Id": 7, "GradeItemId": None})
+            return httpx.Response(404)
+
+        adapter = make_adapter(handler)
+        first = adapter.list_submissions("555", "7")
+        assert first.next_page == next_url
+        second = adapter.list_submissions("555", "7", page=first.next_page)
+        assert [s.user_id for s in second.items] == ["503"]
+        assert "page=2" in calls[-1]
+
+    def test_list_submissions_rejects_offhost_next_url(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if _path(request).endswith("/submissions/paged/"):
+                return httpx.Response(
+                    200,
+                    json={
+                        "Objects": [],
+                        "Next": "https://evil.example.com/d2l/api/le/1.92/x",
+                    },
+                )
+            return httpx.Response(404)
+
+        with pytest.raises(LMSProviderError, match="off the tenant host"):
+            make_adapter(handler).list_submissions("555", "7")
 
     def test_get_file_downloads_with_auth(self) -> None:
         seen: dict[str, Any] = {}
@@ -362,6 +547,34 @@ class TestSubmissions:
     def test_get_file_rejects_malformed_id(self) -> None:
         with pytest.raises(LMSNotFoundError):
             make_adapter(lambda r: httpx.Response(200)).get_file("555", "bogus")
+
+    def test_get_file_retries_once_after_refresh(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        auth_headers: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            auth_headers.append(request.headers["Authorization"])
+            if len(auth_headers) == 1:
+                return httpx.Response(401)
+            return httpx.Response(200, content=b"PDF-BYTES")
+
+        adapter = _expiring_adapter(handler, expires_at=4_000_000_000, monkeypatch=monkeypatch)
+        data = adapter.get_file("555", "7/9001/77")
+        assert data == b"PDF-BYTES"
+        assert auth_headers == ["Bearer old-access", "Bearer new-access"]
+
+    def test_expired_bundle_refresh_replaces_whole_bundle(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Proactive refresh swaps in the persisted bundle (new expires_at)."""
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            assert request.headers["Authorization"] == "Bearer new-access"
+            return httpx.Response(200, json={"Identifier": "42"})
+
+        adapter = _expiring_adapter(handler, expires_at=1, monkeypatch=monkeypatch)
+        adapter.get_self()
+        assert adapter._bundle["access_token"] == "new-access"
+        assert adapter._bundle["expires_at"] == 4_000_000_000
 
 
 class TestGrades:
@@ -383,6 +596,23 @@ class TestGrades:
         assert seen["body"]["GradeObjectType"] == 1
         assert seen["body"]["PointsNumerator"] == 92.5
         assert seen["body"]["Comments"] == {"Content": "Nice work", "Type": "Text"}
+        assert seen["body"]["PrivateComments"] == {"Content": "", "Type": "Text"}
+
+    def test_update_grade_without_comment_sends_empty_richtext(self) -> None:
+        seen: dict[str, Any] = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            path = _path(request)
+            if path.endswith("/dropbox/folders/7"):
+                return httpx.Response(200, json={"Id": 7, "GradeItemId": 88})
+            if "/grades/88/values/501" in path:
+                seen["body"] = json.loads(request.content)
+                return httpx.Response(200, json={})
+            return httpx.Response(404)
+
+        make_adapter(handler).update_grade("555", "7", "501", Decimal("70"))
+        assert seen["body"]["Comments"] == {"Content": "", "Type": "Text"}
+        assert seen["body"]["PrivateComments"] == {"Content": "", "Type": "Text"}
 
     def test_update_grade_requires_linked_grade_item(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:

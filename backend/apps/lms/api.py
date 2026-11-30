@@ -152,14 +152,14 @@ class OAuthCallbackView(APIView):
         state = str(request.query_params.get("state") or "")
         error = str(request.query_params.get("error") or "")
         if error or not code or not state:
-            return redirect("/?lms_oauth_error=1")
+            return redirect("/settings?lms_oauth_error=1")
         try:
             oauth.complete_oauth_connection(
                 code=code, state=state, request_user=request.user, request=request
             )
         except Exception:
-            return redirect("/?lms_oauth_error=1")
-        return redirect("/?lms_oauth_connected=1")
+            return redirect("/settings?lms_oauth_error=1")
+        return redirect("/settings?lms_oauth_connected=1")
 
 
 class ConnectionSyncView(APIView):

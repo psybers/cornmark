@@ -253,11 +253,85 @@ def test_refresh_rotates_and_persists_bundle(
         }
 
     monkeypatch.setattr(oauth, "_token_request", fake_token)
-    token = oauth.refresh_token_bundle(connection)
-    assert token == "rotated-access"
-    connection.refresh_from_db()
-    bundle = json.loads(crypto.decrypt_token(connection.credentials_encrypted))
+    bundle = oauth.refresh_token_bundle(connection)
+    assert bundle["access_token"] == "rotated-access"
     assert bundle["refresh_token"] == "rotated-refresh"
+    assert bundle["expires_at"] > 0
+    connection.refresh_from_db()
+    stored = json.loads(crypto.decrypt_token(connection.credentials_encrypted))
+    assert stored["refresh_token"] == "rotated-refresh"
+
+
+@pytest.mark.django_db
+def test_refresh_adopts_concurrently_rotated_bundle_on_rejection(
+    instructor: User, d2l_settings: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Provider rejects our refresh because another worker rotated first."""
+    from apps.lms.adapter import LMSAuthError
+
+    connection = _pending_connection(instructor)
+    connection.credentials_encrypted = crypto.encrypt_token(
+        json.dumps({"access_token": "old", "refresh_token": "old-refresh", "expires_at": 0})
+    )
+    connection.save(update_fields=["credentials_encrypted"])
+
+    def fake_token(config: Any, data: dict[str, str]) -> dict[str, Any]:
+        # Simulate the concurrent rotation landing in the DB first.
+        winner = LmsConnection.objects.get(pk=connection.pk)
+        winner.credentials_encrypted = crypto.encrypt_token(
+            json.dumps(
+                {
+                    "access_token": "winner-access",
+                    "refresh_token": "winner-refresh",
+                    "expires_at": 9999999999,
+                }
+            )
+        )
+        winner.save(update_fields=["credentials_encrypted"])
+        raise LMSAuthError("OAuth token request was rejected.")
+
+    monkeypatch.setattr(oauth, "_token_request", fake_token)
+    bundle = oauth.refresh_token_bundle(connection)
+    assert bundle["access_token"] == "winner-access"
+    assert bundle["refresh_token"] == "winner-refresh"
+
+
+@pytest.mark.django_db
+def test_refresh_keeps_newer_stored_bundle_after_successful_exchange(
+    instructor: User, d2l_settings: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Our refresh succeeds but a concurrent rotation already persisted."""
+    connection = _pending_connection(instructor)
+    connection.credentials_encrypted = crypto.encrypt_token(
+        json.dumps({"access_token": "old", "refresh_token": "old-refresh", "expires_at": 0})
+    )
+    connection.save(update_fields=["credentials_encrypted"])
+
+    def fake_token(config: Any, data: dict[str, str]) -> dict[str, Any]:
+        winner = LmsConnection.objects.get(pk=connection.pk)
+        winner.credentials_encrypted = crypto.encrypt_token(
+            json.dumps(
+                {
+                    "access_token": "winner-access",
+                    "refresh_token": "winner-refresh",
+                    "expires_at": 9999999999,
+                }
+            )
+        )
+        winner.save(update_fields=["credentials_encrypted"])
+        return {
+            "access_token": "ours-access",
+            "refresh_token": "ours-refresh",
+            "expires_in": 3600,
+        }
+
+    monkeypatch.setattr(oauth, "_token_request", fake_token)
+    bundle = oauth.refresh_token_bundle(connection)
+    # The stored (newer) bundle wins; ours is discarded.
+    assert bundle["access_token"] == "winner-access"
+    connection.refresh_from_db()
+    stored = json.loads(crypto.decrypt_token(connection.credentials_encrypted))
+    assert stored["refresh_token"] == "winner-refresh"
 
 
 @pytest.mark.django_db
