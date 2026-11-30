@@ -108,12 +108,16 @@ test.describe("Quiz workflow", () => {
     await expect(
       page.getByRole("heading", { name: QUIZ_TITLE }),
     ).toBeVisible();
+
+    // The question tree lives on the Rubric section page.
+    await page.goto(`/courses/${courseId}/quizzes/${quizId}/rubric`);
     // Question tree is authored: four leaves across the type mix.
     await expect(page.getByText("Cell structures")).toBeVisible();
     await expect(page.getByText("Explain osmosis")).toBeVisible();
 
-    // Export panel: destination shown, CSV link present, but no export
-    // button until grades are released.
+    // Export panel (Review & export section): destination shown, CSV
+    // link present, but no export button until grades are released.
+    await page.goto(`/courses/${courseId}/quizzes/${quizId}/review`);
     const exportsSection = page.getByRole("region", { name: "Canvas export" });
     await expect(exportsSection).toBeVisible();
     await expect(
@@ -268,7 +272,7 @@ test.describe("Quiz workflow", () => {
 
   test("staff grades the essay leaf and releases grades", async ({ page }) => {
     await login(page, INSTRUCTOR);
-    await page.goto(`/courses/${courseId}/quizzes/${quizId}`);
+    await page.goto(`/courses/${courseId}/quizzes/${quizId}/submissions`);
 
     // Expand the learner's attempt inside the attempts panel. Staff
     // rows show the roster name (Gray Retry), not the login name.
@@ -292,7 +296,8 @@ test.describe("Quiz workflow", () => {
       timeout: 15_000,
     });
 
-    // Release all current grades to learners.
+    // Release all current grades to learners (Review & export section).
+    await page.goto(`/courses/${courseId}/quizzes/${quizId}/review`);
     await page
       .getByRole("button", { name: "Release grades to learners" })
       .click();
@@ -308,7 +313,7 @@ test.describe("Quiz workflow", () => {
     // The export job runs on the real Celery worker; allow for polling.
     test.setTimeout(90_000);
     await login(page, INSTRUCTOR);
-    await page.goto(`/courses/${courseId}/quizzes/${quizId}`);
+    await page.goto(`/courses/${courseId}/quizzes/${quizId}/review`);
 
     const exportsSection = page.getByRole("region", { name: "Canvas export" });
     await exportsSection
