@@ -797,6 +797,7 @@ def test_code_languages_endpoint_lists_enabled_only(
     assert {o["name"] for o in resp.json()} == {
         "c",
         "cpp",
+        "haskell",
         "java",
         "javascript",
         "python",
@@ -809,10 +810,11 @@ def test_code_languages_endpoint_lists_enabled_only(
     config.save()
     resp = client.get(url)
     assert resp.status_code == 200, resp.content
-    # Java/C/C++/JavaScript/TypeScript/Racket have no config rows → still enabled by default.
+    # Languages without config rows → still enabled by default.
     assert [o["name"] for o in resp.json()] == [
         "c",
         "cpp",
+        "haskell",
         "java",
         "javascript",
         "racket",
@@ -828,6 +830,7 @@ def test_code_languages_endpoint_lists_enabled_only(
     assert options == {
         "c": "C",
         "cpp": "C++",
+        "haskell": "Haskell",
         "java": "Java",
         "javascript": "JavaScript",
         "python": "Python 3",
@@ -840,6 +843,7 @@ def test_code_languages_endpoint_lists_enabled_only(
     assert placeholders["java"] == "com.google.guava:guava:33.3.1-jre"
     assert placeholders["javascript"] == "lodash@4.17.21"
     assert placeholders["typescript"] == "lodash@4.17.21"
+    assert placeholders["haskell"] == "aeson==2.2.5.1\ntext"
     assert placeholders["c"] == "(C projects do not support external packages)"
     assert placeholders["cpp"] == "(C++ projects do not support external packages)"
     assert "checksum" in placeholders["racket"]
@@ -871,7 +875,16 @@ def test_disabled_language_keeps_existing_project_usable(
 ) -> None:
     """Disabling a language does not break existing projects."""
     project = services.create_project(course=course, assignment=assignment, language="python")
-    for name in ("python", "java", "c", "cpp", "javascript", "typescript", "racket"):
+    for name in (
+        "python",
+        "java",
+        "c",
+        "cpp",
+        "javascript",
+        "typescript",
+        "haskell",
+        "racket",
+    ):
         config = ProjectLanguageConfig.objects.get_or_create(name=name)[0]
         config.enabled = False
         config.save()
@@ -1037,7 +1050,7 @@ def test_create_cpp_project(course: Course, assignment: Assignment) -> None:
 
 
 def test_racket_language_adapter_rules() -> None:
-    """RacketProjectLanguage: .rkt sources, catalog deps, Racket idents (ADR 0092)."""
+    """RacketProjectLanguage: .rkt sources, catalog deps, Racket idents (ADR 0093)."""
     lang = languages.get_language("racket")
     assert lang.name == "racket" and lang.label == "Racket"
     assert lang.runtime_version() == "9.3"
@@ -1200,6 +1213,63 @@ def test_typescript_normalize_archive_strips_wrapper(tmp_path: Path) -> None:
 def test_create_typescript_project(course: Course, assignment: Assignment) -> None:
     project = services.create_project(course=course, assignment=assignment, language="typescript")
     assert project.language == "typescript"
+
+
+def test_haskell_language_adapter_rules() -> None:
+    """HaskellProjectLanguage: .hs sources, Hackage specs, Haskell idents (ADR 0092)."""
+    lang = languages.get_language("haskell")
+    assert lang.name == "haskell" and lang.label == "Haskell"
+    assert lang.runtime_version() == "9.12.4"
+    assert lang.is_source_filename("Main.hs")
+    assert lang.is_source_filename("calc.HS")
+    assert not lang.is_source_filename("main.py")
+    assert not lang.is_source_filename("Main.lhs")
+    assert lang.is_source_member("src/Calc.hs")
+    assert lang.requirements_member_name() == "dependencies.txt"
+    assert getattr(lang, "environment_uses_merged_requirements", False) is True
+    assert lang.validate_dependencies("text\naeson==2.2.5.1") == ["text", "aeson==2.2.5.1"]
+    from cornmark_runner.requirements import RequirementsError
+
+    with pytest.raises(RequirementsError):
+        lang.validate_dependencies("git+https://example.com/repo")
+    assert lang.dependency_key("Text==1.0") == "text"
+    assert lang.is_valid_target_function("add")
+    assert lang.is_valid_target_function("foldl'")
+    assert not lang.is_valid_target_function("main")
+    assert not lang.is_valid_target_function("add-these")
+    assert not lang.is_valid_target_function("")
+
+
+def test_haskell_normalize_archive_strips_wrapper() -> None:
+    """Wrapper dirs are stripped wholesale, like the other compiled langs."""
+    import io
+    import zipfile
+
+    lang = languages.get_language("haskell")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("proj/src/Calc.hs", "module Calc where\n")
+        zf.writestr("proj/src/Util.hs", "module Util where\n")
+        zf.writestr("proj/dependencies.txt", "text")
+    buf.seek(0)
+    files = [i for i in zipfile.ZipFile(buf).infolist() if not i.is_dir()]
+    buf.seek(0)
+    out = lang.normalize_archive(buf.read(), files)
+    names = set(zipfile.ZipFile(io.BytesIO(out)).namelist())
+    assert "src/Calc.hs" in names
+    assert "dependencies.txt" in names
+    assert not any(n.startswith("proj/") for n in names)
+
+
+def test_create_haskell_project(course: Course, assignment: Assignment) -> None:
+    project = services.create_project(
+        course=course,
+        assignment=assignment,
+        language="haskell",
+        required_packages=["text"],
+    )
+    assert project.language == "haskell"
+    assert project.required_packages == ["text"]
 
 
 def test_language_config_admin_superuser_only(db: None) -> None:

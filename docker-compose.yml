@@ -61,6 +61,7 @@ x-backend-env: &backend-env
   CORNMARK_CODE_PROJECT_CPP_VERSION: ${CORNMARK_CODE_PROJECT_CPP_VERSION:-}
   CORNMARK_CODE_PROJECT_JAVASCRIPT_VERSION: ${CORNMARK_CODE_PROJECT_JAVASCRIPT_VERSION:-}
   CORNMARK_CODE_PROJECT_TYPESCRIPT_VERSION: ${CORNMARK_CODE_PROJECT_TYPESCRIPT_VERSION:-}
+  CORNMARK_CODE_PROJECT_HASKELL_VERSION: ${CORNMARK_CODE_PROJECT_HASKELL_VERSION:-}
   CORNMARK_CODE_PROJECT_RACKET_VERSION: ${CORNMARK_CODE_PROJECT_RACKET_VERSION:-}
   # Plain-HTTP localhost reference deployment: disable the production
   # secure-cookie/SSL defaults until TLS termination exists (Phase 10).
@@ -230,6 +231,7 @@ services:
       RUNNER_CPP_IMAGE_TEMPLATE: ${RUNNER_CPP_IMAGE_TEMPLATE:-cornmark-runner-sandbox:c{version}${SANDBOX_TAG_SUFFIX:-}}
       RUNNER_JAVASCRIPT_IMAGE_TEMPLATE: ${RUNNER_JAVASCRIPT_IMAGE_TEMPLATE:-cornmark-runner-sandbox:js{version}${SANDBOX_TAG_SUFFIX:-}}
       RUNNER_TYPESCRIPT_IMAGE_TEMPLATE: ${RUNNER_TYPESCRIPT_IMAGE_TEMPLATE:-cornmark-runner-sandbox:ts{version}${SANDBOX_TAG_SUFFIX:-}}
+      RUNNER_HASKELL_IMAGE_TEMPLATE: ${RUNNER_HASKELL_IMAGE_TEMPLATE:-cornmark-runner-sandbox:haskell{version}${SANDBOX_TAG_SUFFIX:-}}
       RUNNER_RACKET_IMAGE_TEMPLATE: ${RUNNER_RACKET_IMAGE_TEMPLATE:-cornmark-runner-sandbox:racket{version}${SANDBOX_TAG_SUFFIX:-}}
       # Host path mounted into this container at the identical path so
       # per-request workspaces are visible to the Docker daemon when it
@@ -238,10 +240,11 @@ services:
       # can see — on Docker Desktop pick a shared location.
       RUNNER_WORK_DIR: ${RUNNER_WORK_DIR:-/var/lib/cornmark/runner-work}
       RUNNER_PACKAGE_INDEX_URL: ${RUNNER_PACKAGE_INDEX_URL:-https://pypi.org/simple}
-      # npm registry + Racket package catalogs and the github.com hosts
-      # most catalog entries clone from over HTTPS (ADR 0092). git://
-      # sources (port 9418) still cannot traverse the CONNECT proxy.
-      RUNNER_PACKAGE_ALLOWED_HOSTS: ${RUNNER_PACKAGE_ALLOWED_HOSTS:-pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,registry.npmjs.org,pkgs.racket-lang.org,download.racket-lang.org,mirror.racket-lang.org,github.com}
+      # npm registry + Hackage + Racket package catalogs and the
+      # github.com hosts most catalog entries clone from over HTTPS
+      # (ADR 0092/0093). git:// sources (port 9418) still cannot
+      # traverse the CONNECT proxy.
+      RUNNER_PACKAGE_ALLOWED_HOSTS: ${RUNNER_PACKAGE_ALLOWED_HOSTS:-pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,registry.npmjs.org,hackage.haskell.org,pkgs.racket-lang.org,download.racket-lang.org,mirror.racket-lang.org,github.com}
       # Package installs reach the allowlisting proxy on the dedicated
       # runner-proxy service — NOT this container, which stays off the
       # internal package network so hostile build code cannot reach the
@@ -309,10 +312,11 @@ services:
     command: ["python", "-m", "cornmark_runner.proxy"]
     environment:
       RUNNER_PROXY_PORT: ${RUNNER_PROXY_PORT:-8899}
-      # npm registry + Racket package catalogs and the github.com hosts
-      # most catalog entries clone from over HTTPS (ADR 0092). git://
-      # sources (port 9418) still cannot traverse the CONNECT proxy.
-      RUNNER_PACKAGE_ALLOWED_HOSTS: ${RUNNER_PACKAGE_ALLOWED_HOSTS:-pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,registry.npmjs.org,pkgs.racket-lang.org,download.racket-lang.org,mirror.racket-lang.org,github.com}
+      # npm registry + Hackage + Racket package catalogs and the
+      # github.com hosts most catalog entries clone from over HTTPS
+      # (ADR 0092/0093). git:// sources (port 9418) still cannot
+      # traverse the CONNECT proxy.
+      RUNNER_PACKAGE_ALLOWED_HOSTS: ${RUNNER_PACKAGE_ALLOWED_HOSTS:-pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,registry.npmjs.org,hackage.haskell.org,pkgs.racket-lang.org,download.racket-lang.org,mirror.racket-lang.org,github.com}
     networks:
       - default
       - runner-pkg

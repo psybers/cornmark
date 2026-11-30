@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Student-code sandbox image for JavaScript (Node.js) submissions
-# (ADR 0087).
+# (ADR 0088).
 #
 # Same isolation contract as sandbox.python.Dockerfile: launched only
 # with --runtime=runsc, --network none for execution / the internal

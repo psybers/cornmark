@@ -7,9 +7,9 @@ entrypoint shape, dependency (package manifest) policy, sandbox/env image
 naming, install/freeze commands, and the in-sandbox harness invocation.
 
 ``python``, ``java``, ``c``, ``cpp``, ``javascript``, ``typescript``,
-and ``racket`` are implemented; adding a language means adding one
-module here and registering it — the contract, service orchestration,
-and the evaluation pipeline stay unchanged.
+``haskell``, and ``racket`` are implemented; adding a language means
+adding one module here and registering it — the contract, service
+orchestration, and the evaluation pipeline stay unchanged.
 """
 
 from __future__ import annotations
@@ -53,6 +53,7 @@ def is_registered(name: str) -> bool:
 # Importing the implementation modules performs registration.
 from cornmark_runner.languages import c as _c  # noqa: E402
 from cornmark_runner.languages import cpp as _cpp  # noqa: E402
+from cornmark_runner.languages import haskell as _haskell  # noqa: E402
 from cornmark_runner.languages import java as _java  # noqa: E402
 from cornmark_runner.languages import javascript as _javascript  # noqa: E402
 from cornmark_runner.languages import python as _python  # noqa: E402
@@ -65,4 +66,5 @@ register(_c.CRuntime())
 register(_cpp.CppRuntime())
 register(_javascript.JavaScriptRuntime())
 register(_typescript.TypeScriptRuntime())
+register(_haskell.HaskellRuntime())
 register(_racket.RacketRuntime())

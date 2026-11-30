@@ -788,9 +788,9 @@ nothing; there is no fallback runtime.
    `pkgs.racket-lang.org`, `download.racket-lang.org`,
    `mirror.racket-lang.org`, and `github.com` are in the
    `RUNNER_PACKAGE_ALLOWED_HOSTS` default because catalog entries
-   resolve to git checkouts on GitHub (ADR 0092).
+   resolve to git checkouts on GitHub (ADR 0093).
    `unit_test` cases are rackunit modules reporting per-check
-   `passed`/`failed`/`error`/`skipped` cases; `test-suite` forms are
+   `passed`/`failed`/`error` cases (rackunit has no skip exception); `test-suite` forms are
    lazy and do not run. Function tests resolve top-level module
    bindings (no `provide` required) and map the shared Python-literal
    arguments onto Racket values (dicts → immutable hashes, `null` → `'()`,
@@ -801,6 +801,29 @@ nothing; there is no fallback runtime.
    amd64-under-Rosetta fails in Racket's boot loader), so Racket code
    projects require an amd64 runner host or a locally built arm64
    variant image via `RUNNER_RACKET_IMAGE_TEMPLATE`.
+
+   **Haskell:** `backend/sandbox.haskell.Dockerfile` (GHC/cabal-install
+   toolchain symlinked into `/opt/cornmark-haskell/bin`, python3 for the
+   trusted harness control plane) builds
+   `cornmark-runner-sandbox:haskell<ver>` via `RUNNER_HASKELL_IMAGE_TEMPLATE`
+   (default `haskell{version}`); set `SANDBOX_DOCKERFILE` +
+   `SANDBOX_IMAGE`/`RUNNER_HASKELL_IMAGE_TEMPLATE` together when building
+   it through the Compose `sandbox-image` target.
+   `CORNMARK_CODE_PROJECT_HASKELL_VERSION` (default `9.12.4`) is the
+   app-side pin recorded into published snapshots. Haskell submissions
+   have **no service compile stage**: `haskell_harness.py` compiles a
+   generated `Main` wrapper per CLI case set, per function worker, and
+   per HUnit suite inside the same bounded container. Dependencies are
+   Hackage `name`/`name==version` specs in `dependencies.txt`; cabal
+   resolves them through the allowlisting proxy
+   (`hackage.haskell.org` is in the default allowed hosts) into a Cabal
+   package environment. Because package environments cannot be layered
+   onto the committed env image, run payloads carry the merged
+   instructor+student requirement set and the runner resolves all of it
+   per attempt (ADR 0092). `unit_test` sources define
+   `cornmarkTests :: Test` (HUnit) and report per-case `CMCASE` lines;
+   function tests use the shared Python-literal argument format encoded
+   through aeson tagged JSON.
 
    **Supported Python version:** `CORNMARK_CODE_PROJECT_PYTHON_VERSION`
    (default `3.13`) is recorded into each published `ProjectVersion`
@@ -830,7 +853,7 @@ nothing; there is no fallback runtime.
 3. The `runner-pkg` Compose network is `internal: true` — package-install
    containers have **no external route** and can reach exactly one peer:
    the `runner-proxy` service, an allowlisting HTTP/CONNECT proxy
-   (`RUNNER_PACKAGE_ALLOWED_HOSTS`, default `pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,pkgs.racket-lang.org,download.racket-lang.org,mirror.racket-lang.org,github.com`,
+   (`RUNNER_PACKAGE_ALLOWED_HOSTS`, default `pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,registry.npmjs.org,hackage.haskell.org,pkgs.racket-lang.org,download.racket-lang.org,mirror.racket-lang.org,github.com`,
    ports 80/443 only, `RUNNER_PACKAGE_INDEX_URL` pinned). The proxy is a
    separate container precisely so hostile package-build code on
    `runner-pkg` can never reach the runner's `/v1/runs` API — the `runner`

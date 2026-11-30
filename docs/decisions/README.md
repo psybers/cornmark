@@ -109,7 +109,8 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0089](0089-multi-lms-provider-abstraction.md) | Multi-LMS provider abstraction — registry, normalized vocabulary, LTI direction | Accepted (abstraction implemented; additional providers and LTI unimplemented) |
 | [0090](0090-typescript-as-a-sixth-code-project-language.md) | TypeScript as a sixth code-project language | Accepted |
 | [0091](0091-d2l-provider-and-oauth2-credentials.md) | D2L Brightspace provider and OAuth2 credential kind | Accepted (implemented; live tenant verification pending) |
-| [0092](0092-racket-as-a-seventh-code-project-language.md) | Racket as a seventh code-project language | Accepted |
+| [0092](0092-haskell-as-a-seventh-code-project-language.md) | Haskell as a seventh code-project language | Accepted |
+| [0093](0093-racket-as-an-eighth-code-project-language.md) | Racket as an eighth code-project language | Accepted |
 
 ## Pending decisions
 

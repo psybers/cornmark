@@ -1,6 +1,6 @@
 #lang racket
 
-;; In-sandbox worker for Racket submissions (ADR 0092). Invoked by
+;; In-sandbox worker for Racket submissions (ADR 0093). Invoked by
 ;; cornmark_runner.racket_harness as::
 ;;
 ;;     racket worker.rkt probe   # stdin: {"module","names","nonce"}
@@ -11,7 +11,7 @@
 ;; (``__CORNMARK_RESULT__ <nonce> <json>``) so student prints cannot
 ;; forge results — same protocol as the C/C++/Java/CPython workers.
 ;;
-;; Value mapping (documented in ADR 0092): the Python control plane
+;; Value mapping (documented in ADR 0093): the Python control plane
 ;; sends arguments already encoded with the shared tagged-JSON literal
 ;; format (cornmark_runner.literals). This worker decodes them to
 ;; Racket-native values and encodes results back to the same format.
@@ -270,7 +270,7 @@
 ;; forms all execute during module instantiation. `test-suite` forms
 ;; are lazy values — they only run under `run-tests`, which nothing
 ;; here invokes (same as `raco test`-less require); documented in
-;; ADR 0092.
+;; ADR 0093.
 
 (define unit-results '())
 (define unit-name-counts (make-hash))
