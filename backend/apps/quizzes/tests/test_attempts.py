@@ -383,6 +383,48 @@ def test_staff_attempt_list_no_scores(course: Course, members: None, quiz: Quiz)
     assert _client(outsider).get(_staff_url(course, quiz, "attempts/")).status_code == 404
 
 
+def test_staff_preview_returns_learner_safe_document_for_draft(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    leaf = services.create_question(
+        quiz=quiz,
+        title="Define osmosis",
+        points="10",
+        question_type=QuizQuestion.Type.SHORT_ANSWER,
+        expected={"accepted": ["water"]},
+    )
+    mc = services.create_question(
+        quiz=quiz,
+        title="Pick one",
+        points="5",
+        question_type=QuizQuestion.Type.MULTIPLE_CHOICE,
+        selection_mode=QuizQuestion.SelectionMode.SINGLE,
+        options=[{"text": "A", "is_correct": True}, {"text": "B"}],
+    )
+    staff = _client(User.objects.get(email="instructor@example.com"))
+    resp = staff.get(_staff_url(course, quiz, "preview/"))
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["state"] == "draft"
+    assert body["questions"], "expected question tree"
+    nodes = {node["id"]: node for node in body["questions"]}
+    assert nodes[leaf.id]["expected"] is None
+    assert nodes[leaf.id]["points"] is None
+    for opt in nodes[mc.id]["options"]:
+        assert set(opt) == {"id", "text"}
+    # Preview is read-only: no attempt or response rows are created.
+    assert QuizAttempt.objects.count() == 0
+
+
+def test_staff_preview_requires_course_membership(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    learner, _enrollment = _learner(course)
+    assert _client(learner).get(_staff_url(course, quiz, "preview/")).status_code == 404
+    outsider = User.objects.create_user(email="preview-out@example.com", password="pw")
+    assert _client(outsider).get(_staff_url(course, quiz, "preview/")).status_code == 404
+
+
 def test_unpublish_blocked_once_attempt_exists(course: Course, members: None, quiz: Quiz) -> None:
     _publish(quiz)
     user, _e = _learner(course)

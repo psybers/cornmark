@@ -102,10 +102,14 @@ describe("QuizPage", () => {
     );
   });
 
-  it("links to the rubric, submissions, grading, and review sections", async () => {
+  it("shows the student preview button and section links", async () => {
     stubFetch();
     renderPage();
     await screen.findByText("Chapter 3 quiz");
+    expect(screen.getByRole("link", { name: /Preview as student/ })).toHaveAttribute(
+      "href",
+      "/courses/1/quizzes/7/preview",
+    );
     expect(screen.getByRole("link", { name: /Rubric/ })).toHaveAttribute(
       "href",
       "/courses/1/quizzes/7/rubric",

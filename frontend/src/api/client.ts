@@ -3352,6 +3352,11 @@ export function getQuiz(courseId: string, quizId: number): Promise<Quiz> {
   return apiFetch<Quiz>(`${quizzesBase(courseId)}/${quizId}/`);
 }
 
+/** Staff: learner-safe quiz document for preview (no attempt/keys). */
+export function getQuizPreview(courseId: string, quizId: number): Promise<LearnerQuizDetail> {
+  return apiFetch<LearnerQuizDetail>(`${quizzesBase(courseId)}/${quizId}/preview/`);
+}
+
 export function createQuiz(courseId: string, body: QuizCreateBody): Promise<Quiz> {
   return apiFetch<Quiz>(`${quizzesBase(courseId)}/`, {
     method: "POST",
