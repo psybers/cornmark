@@ -13,6 +13,7 @@ import { Link, useParams } from "react-router";
 import {
   ApiError,
   approveReview,
+  canvasGradebookExportUrl,
   getCourse,
   getExportPreview,
   getGradeExport,
@@ -359,6 +360,15 @@ export function ReviewPage() {
           >
             Download CSV
           </a>
+          {isInstructor && (
+            <a
+              href={canvasGradebookExportUrl(courseId!, aid)}
+              title="Canvas gradebook-import format — real student names and IDs"
+              className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+            >
+              Download Canvas CSV
+            </a>
+          )}
         </div>
       </header>
 

@@ -318,6 +318,85 @@ def test_review_csv_escapes_formula_leading_question_titles(
     ]
 
 
+def test_canvas_gradebook_csv_layout_and_complete_only(
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf_a, instructor, adjustment="8.00")
+    _grade(v1, leaf_b, instructor, adjustment="6.00")
+    _s2, v2 = _submission(assignment, course, instructor, name="Bob")
+    _grade(v2, leaf_a, instructor, adjustment="10.00")
+    _grade(v2, leaf_b, instructor, adjustment="2.00")
+    # Incomplete (only A graded), missing, and excluded rows get no
+    # Canvas row — they have no total to write.
+    _s3, v3 = _submission(assignment, course, instructor, name="Cid")
+    _grade(v3, leaf_a, instructor, adjustment="9.00")
+    _submission(assignment, course, instructor, name="Dee", state=Submission.State.MISSING)
+    _submission(assignment, course, instructor, name="Eve", state=Submission.State.EXCLUDED)
+
+    data = services.review_dataset(assignment=assignment)
+    rows = list(
+        csv.reader(io.StringIO(services.canvas_gradebook_csv(assignment=assignment, dataset=data)))
+    )
+
+    # Canvas gradebook layout: identity block, Points Possible row,
+    # then one row per complete student.
+    assert rows[0] == [
+        "Student",
+        "ID",
+        "SIS User ID",
+        "SIS Login ID",
+        "Section",
+        "Exam 1",
+    ]
+    assert rows[1] == ["Points Possible", "", "", "", "", "20.00"]
+    assert len(rows) == 4  # header + points row + Amy + Bob
+    by_name = {r[0]: r for r in rows[2:]}
+    assert set(by_name) == {"Amy", "Bob"}
+    amy = by_name["Amy"]
+    assert amy[1].startswith("ru")  # provider user id -> Canvas ID column
+    assert amy[2] == "" and amy[3] == "" and amy[4] == ""
+    assert amy[5] == "14.00"
+    assert by_name["Bob"][5] == "12.00"
+
+
+def test_canvas_gradebook_csv_endpoint_instructor_only(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+    ta: User,
+    outsider: User,
+    members: None,
+    published: None,
+) -> None:
+    _s, v = _submission(assignment, course, instructor, name="Api")
+    _grade(v, leaf_a, instructor, adjustment="5.00")
+    _grade(v, leaf_b, instructor, adjustment="5.00")
+    url = f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}/grading/review/canvas-export/"
+
+    client.force_login(instructor)
+    resp = client.get(url)
+    assert resp.status_code == 200
+    assert resp["Content-Type"].startswith("text/csv")
+    assert "attachment" in resp["Content-Disposition"]
+    assert "Api" in resp.content.decode()
+
+    client.force_login(ta)
+    assert client.get(url).status_code == 403
+
+    client.force_login(outsider)
+    assert client.get(url).status_code == 404
+
+
 # --- API authorization + payload ------------------------------------------------
 
 

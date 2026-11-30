@@ -372,6 +372,13 @@ describe("ReviewPage", () => {
       "/api/v1/courses/c1/assignments/7/grading/review/export/",
     );
 
+    // Instructor-only Canvas gradebook-import CSV link.
+    const canvasCsv = screen.getByRole("link", { name: "Download Canvas CSV" });
+    expect(canvasCsv).toHaveAttribute(
+      "href",
+      "/api/v1/courses/c1/assignments/7/grading/review/canvas-export/",
+    );
+
     // Export preview shows destination, revision, and score snapshot.
     expect(screen.getByText("Export preview")).toBeInTheDocument();
     expect(screen.getByText(/fake: ext-1/)).toBeInTheDocument();
@@ -736,6 +743,13 @@ describe("ReviewPage", () => {
     expect(
       screen.queryByRole("button", { name: "Retry failed" }),
     ).not.toBeInTheDocument();
+    // The Canvas gradebook CSV carries real names — instructors only.
+    expect(
+      screen.queryByRole("link", { name: "Download Canvas CSV" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Download CSV" }),
+    ).toBeInTheDocument();
   });
 
   it("offers a targeted re-export when approved scores changed", async () => {

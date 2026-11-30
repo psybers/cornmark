@@ -1102,6 +1102,27 @@ class ReviewExportView(APIView):
         return response
 
 
+class CanvasGradebookExportView(APIView):
+    """GET the Canvas gradebook-import CSV (instructors only).
+
+    Carries real student names and identifiers for Canvas's gradebook
+    importer, so it is restricted to instructors — unlike the review
+    CSV, which members may download for record-keeping.
+    """
+
+    @extend_schema(responses={(200, "text/csv"): OpenApiTypes.BINARY})
+    def get(self, request: Request, course_id: str, assignment_id: int) -> HttpResponse:
+        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        _instructor_only(membership)
+        dataset = services.review_dataset(assignment=assignment)
+        body = services.canvas_gradebook_csv(assignment=assignment, dataset=dataset)
+        response = HttpResponse(body, content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = (
+            f'attachment; filename="canvas-gradebook-{assignment.pk}.csv"'
+        )
+        return response
+
+
 class ReviewBlockerSerializer(serializers.Serializer[Any]):
     """One unresolved exam-match blocker (P09-02).
 
