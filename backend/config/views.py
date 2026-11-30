@@ -46,7 +46,6 @@ class AppConfigView(APIView):
     """Return non-sensitive client configuration (e.g. demo-mode notice)."""
 
     permission_classes = (AllowAny,)
-    serializer_class = AppConfigSerializer
 
     @extend_schema(responses={200: AppConfigSerializer, 401: ErrorEnvelopeSerializer})
     def get(self, request: Request) -> Response:
