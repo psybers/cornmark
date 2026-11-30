@@ -330,7 +330,7 @@ def test_run_environment_haskell_merges_instructor_and_student_reqs(
     owner: User,
 ) -> None:
     """Cabal package environments cannot layer onto the env image, so
-    Haskell runs resolve the merged instructor+student set (ADR 0091)."""
+    Haskell runs resolve the merged instructor+student set (ADR 0092)."""
     _real_env(monkeypatch, _stub_env_images)
     project = _published_project(
         course,

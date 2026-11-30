@@ -564,7 +564,7 @@ class TypeScriptProjectLanguage(JavaScriptProjectLanguage):
 
 
 class HaskellProjectLanguage:
-    """GHC/cabal-install: ``.hs`` sources, ``dependencies.txt`` Hackage specs (ADR 0091)."""
+    """GHC/cabal-install: ``.hs`` sources, ``dependencies.txt`` Hackage specs (ADR 0092)."""
 
     name = "haskell"
     label = "Haskell"

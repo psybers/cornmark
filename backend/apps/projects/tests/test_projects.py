@@ -1150,7 +1150,7 @@ def test_create_typescript_project(course: Course, assignment: Assignment) -> No
 
 
 def test_haskell_language_adapter_rules() -> None:
-    """HaskellProjectLanguage: .hs sources, Hackage specs, Haskell idents (ADR 0091)."""
+    """HaskellProjectLanguage: .hs sources, Hackage specs, Haskell idents (ADR 0092)."""
     lang = languages.get_language("haskell")
     assert lang.name == "haskell" and lang.label == "Haskell"
     assert lang.runtime_version() == "9.12.4"

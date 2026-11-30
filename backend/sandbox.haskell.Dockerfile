@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Student-code sandbox image for Haskell submissions (ADR 0091).
+# Student-code sandbox image for Haskell submissions (ADR 0092).
 #
 # Same isolation contract as the other sandbox images: launched only
 # with --runtime=runsc, --network none for execution / the internal

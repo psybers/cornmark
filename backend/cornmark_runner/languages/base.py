@@ -113,7 +113,7 @@ class LanguageRuntime(ABC):
 
         The default preserves the historical ``unit_test``-only pin;
         languages whose framework needs differ per kind (Haskell's HUnit
-        vs aeson worker protocol — ADR 0091) override this.
+        vs aeson worker protocol — ADR 0092) override this.
         """
         if "unit_test" not in kinds:
             return []

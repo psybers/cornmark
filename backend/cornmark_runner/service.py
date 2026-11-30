@@ -126,7 +126,7 @@ class RunnerConfig:
     # major pin as JavaScript plus a baked tsc (ADR 0090).
     typescript_image_template: str = "cornmark-runner-sandbox:ts{version}"
     # Haskell formats its own template (``haskell{version}``) since the
-    # Python-shaped default cannot express it (ADR 0091).
+    # Python-shaped default cannot express it (ADR 0092).
     haskell_image_template: str = "cornmark-runner-sandbox:haskell{version}"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
@@ -573,7 +573,7 @@ class RunnerService:
             # installed; the language's test-runner pins are dropped only
             # when the runtime reports them baked into that image — pip/venv
             # and Maven can layer them on, while Haskell resolves one merged
-            # Cabal environment per run and must reinstall its pins (ADR 0091).
+            # Cabal environment per run and must reinstall its pins (ADR 0092).
             system_site = request.environment_image is not None
             test_kinds = {str(t.kind) for t in request.tests}
             extra_requirements = (

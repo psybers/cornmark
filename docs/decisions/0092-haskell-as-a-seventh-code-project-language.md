@@ -1,4 +1,4 @@
-# ADR 0091: Haskell as a seventh code-project language
+# ADR 0092: Haskell as a seventh code-project language
 
 - Status: Accepted.
 - Source: User-approved language semantics for the code-project language extension; `docs/code-language-support.md`; ADR 0051 (language abstraction), ADR 0044 (environment images), ADR 0053 (compile stage), ADR 0061/0062 (compiled-language harness precedent).

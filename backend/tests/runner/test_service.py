@@ -1020,7 +1020,7 @@ def test_run_rejects_foreign_environment_image() -> None:
     assert docker.created == []
 
 
-# --- Haskell env-image test-runner pins (ADR 0091) ---
+# --- Haskell env-image test-runner pins (ADR 0092) ---
 
 
 def haskell_run_request(**overrides: Any) -> bytes:

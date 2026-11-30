@@ -349,6 +349,14 @@ LMS_ALLOWED_HOSTS = [
 ]
 # Cached LMS metadata older than this is flagged stale in the UI (P02-03).
 LMS_SYNC_STALE_SECONDS = _env_int("CORNMARK_LMS_SYNC_STALE_SECONDS", 24 * 60 * 60)
+# OAuth 2.0 providers (e.g. D2L Brightspace, ADR pending): the registered
+# OAuth app's client credentials, one app per LMS instance. The redirect
+# URI sent to the provider defaults to the request's absolute callback
+# URL; set CORNMARK_LMS_OAUTH_REDIRECT_URI when the public API URL
+# differs from what Django sees (reverse proxies).
+D2L_CLIENT_ID = _env_str("CORNMARK_D2L_CLIENT_ID", "")
+D2L_CLIENT_SECRET = _env_str("CORNMARK_D2L_CLIENT_SECRET", "")
+LMS_OAUTH_REDIRECT_URI = _env_str("CORNMARK_LMS_OAUTH_REDIRECT_URI", "")
 # Imported submission-PDF limits enforced by the file-import job (P02-06).
 # The byte cap bounds download buffering; the page cap bounds downstream
 # PDF/OCR processing. Both are configurable because scanned exam packets
@@ -414,7 +422,7 @@ CODE_PROJECT_JAVASCRIPT_VERSION = _env_str("CORNMARK_CODE_PROJECT_JAVASCRIPT_VER
 # baked tsc, ADR 0090); shares the JavaScript toolchain pin.
 CODE_PROJECT_TYPESCRIPT_VERSION = _env_str("CORNMARK_CODE_PROJECT_TYPESCRIPT_VERSION", "22")
 # GHC version for Haskell code projects (backend/sandbox.haskell.Dockerfile,
-# ADR 0091); the runner image tag is RUNNER_HASKELL_IMAGE_TEMPLATE:haskell{version}.
+# ADR 0092); the runner image tag is RUNNER_HASKELL_IMAGE_TEMPLATE:haskell{version}.
 CODE_PROJECT_HASKELL_VERSION = _env_str("CORNMARK_CODE_PROJECT_HASKELL_VERSION", "9.12.4")
 CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS = _env_int(
     "CORNMARK_CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS", 60

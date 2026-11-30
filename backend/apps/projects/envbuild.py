@@ -113,7 +113,7 @@ def run_environment(version: ProjectVersion, student_requirements: str | None) -
     lang = languages.get_language(language)
     if getattr(lang, "environment_uses_merged_requirements", False):
         # Languages whose dependency environments cannot be layered
-        # (Cabal package environments — ADR 0091) resolve the full
+        # (Cabal package environments — ADR 0092) resolve the full
         # instructor+student set per run instead of layering student
         # additions onto the committed image.
         configuration = _snapshot(version).get("configuration") or {}

@@ -791,7 +791,7 @@ nothing; there is no fallback runtime.
    package environment. Because package environments cannot be layered
    onto the committed env image, run payloads carry the merged
    instructor+student requirement set and the runner resolves all of it
-   per attempt (ADR 0091). `unit_test` sources define
+   per attempt (ADR 0092). `unit_test` sources define
    `cornmarkTests :: Test` (HUnit) and report per-case `CMCASE` lines;
    function tests use the shared Python-literal argument format encoded
    through aeson tagged JSON.

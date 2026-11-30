@@ -1,4 +1,4 @@
-"""Haskell (GHC/cabal-install) runtime for the code-project runner (ADR 0091).
+"""Haskell (GHC/cabal-install) runtime for the code-project runner (ADR 0092).
 
 Mirrors the other compiled-language adapters: ``.hs`` source detection,
 ``.hs`` entrypoints containing ``main :: IO ()``, Hackage dependency
@@ -196,7 +196,7 @@ class HaskellRuntime(LanguageRuntime):
         # per-run Cabal store, package index, and download cache from
         # /opt/cornmark-haskell so ``cabal install`` reuses the image's
         # compiled units instead of rebuilding the instructor+framework
-        # closure from source on every attempt (ADR 0091). Each seed is
+        # closure from source on every attempt (ADR 0092). Each seed is
         # copied to a sibling path and renamed so a partial copy never
         # replaces a good store; failures fall back to a cold install.
         seed = ""
@@ -245,7 +245,7 @@ class HaskellRuntime(LanguageRuntime):
 
     def compile_argv(self, *, src_dir: str, build_dir: str) -> list[str] | None:
         # The harness compiles generated Main/worker wrappers per test;
-        # there is no whole-submission compile stage (ADR 0091).
+        # there is no whole-submission compile stage (ADR 0092).
         del src_dir, build_dir
         return None
 

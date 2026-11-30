@@ -209,7 +209,7 @@ def _installed_module_names(spec: dict[str, Any]) -> set[str] | None:
     modules of the same name, so a student file declaring e.g.
     ``module Data.Aeson`` would replace the trusted function worker's
     aeson imports and could forge ``__CORNMARK_RESULT__`` markers or
-    ``CMCASE`` lines (ADR 0091). The set bounds which student module
+    ``CMCASE`` lines (ADR 0092). The set bounds which student module
     declarations are unsafe. Returns ``None`` when the package dbs
     cannot be enumerated — callers fail closed for kinds that compile
     trusted wrappers.
@@ -1056,7 +1056,7 @@ def _run_function_test_haskell(
         max_output=max_output,
         # The trusted worker imports aeson's dependency modules directly;
         # a Cabal package environment only exposes the packages it names,
-        # so request the support libraries explicitly (ADR 0091).
+        # so request the support libraries explicitly (ADR 0092).
         extra_packages=["aeson", "bytestring", "text", "vector", "scientific"],
     )
     if compile_out["spawn_error"] or compile_out["timed_out"] or compile_out["exit_code"] != 0:
@@ -1167,7 +1167,7 @@ def run(spec_path: str) -> dict[str, Any]:
     entrypoint_cache: list[Any] = [_UNSET]
     results: list[dict[str, Any]] = []
 
-    # Module-shadowing guard (ADR 0091): ``ghc --make`` prefers home
+    # Module-shadowing guard (ADR 0092): ``ghc --make`` prefers home
     # modules over package modules, so a student ``module Data.Aeson``
     # (or ``System.Exit``/``Test.HUnit.Base``) would replace trusted
     # imports and forge grading markers. Only kinds that compile
