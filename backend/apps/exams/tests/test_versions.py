@@ -217,6 +217,77 @@ def test_create_version_reorder_remaps_regions(
     assert rev_b.sha256 != rev.sha256
 
 
+def test_create_version_from_pdf_permutation_remaps_regions(
+    template: ExamTemplate, instructor: User, leaf: Question
+) -> None:
+    version_a = _version(template)
+    _give_marker(version_a, instructor)
+    version_a.refresh_from_db()
+    rev = version_a.current_revision
+    assert rev is not None
+    services.create_revision(
+        version=version_a,
+        actor=instructor,
+        expected_revision_id=rev.pk,
+        regions=[NAME_REGION, MARKER_REGION, {**Q_REGION, "question_id": leaf.pk}],
+    )
+
+    # perm[new] = source: new page order [2, 0, 1].
+    version_b, warnings = services.create_version_from_pdf(
+        template=template,
+        actor=instructor,
+        pdf_bytes=EXAM_PDF_3PAGE,
+        source_version_id=version_a.pk,
+        copy_mode="permutation",
+        page_order=[2, 0, 1],
+        marker_texts=["Version B"],
+    )
+    assert warnings == []
+    rev_b = version_b.current_revision
+    assert rev_b is not None
+    assert rev_b.page_count == 3
+    by_kind = {(r["kind"], r.get("page")): r for r in rev_b.regions}
+    # Same remap as create_version_reorder: name/marker on source page 0
+    # → new page 1; question on source page 1 → new page 2.
+    assert ("name", 1) in by_kind
+    assert ("marker", 1) in by_kind
+    q = by_kind[("question", 2)]
+    assert q["question_id"] == leaf.pk
+    assert version_b.applicable_questions == version_a.applicable_questions
+
+
+def test_create_version_from_pdf_permutation_rejects_bad_order(
+    template: ExamTemplate, instructor: User
+) -> None:
+    version_a = _version(template)
+    _give_marker(version_a, instructor)
+    for bad in ([0, 1], [0, 0, 1], [0, 1, 3], [0, 1, "x"], "not-a-list"):
+        with pytest.raises(services.TemplateError, match="page_order"):
+            services.create_version_from_pdf(
+                template=template,
+                actor=instructor,
+                pdf_bytes=EXAM_PDF_3PAGE,
+                source_version_id=version_a.pk,
+                copy_mode="permutation",
+                page_order=bad,
+                marker_texts=["Version B"],
+            )
+
+
+def test_create_version_from_pdf_permutation_requires_source(
+    template: ExamTemplate, instructor: User
+) -> None:
+    with pytest.raises(services.TemplateError, match="source_version_id"):
+        services.create_version_from_pdf(
+            template=template,
+            actor=instructor,
+            pdf_bytes=EXAM_PDF_3PAGE,
+            copy_mode="permutation",
+            page_order=[0, 1, 2],
+            marker_texts=["Version B"],
+        )
+
+
 def test_create_version_reorder_rejects_bad_permutation(
     template: ExamTemplate, instructor: User
 ) -> None:
@@ -260,6 +331,48 @@ def test_update_version_questions_cas_and_scope(
     )
     assert updated.applicable_questions == [other.pk]
     assert updated.revision == version.revision + 1
+
+
+def test_outline_sync_keeps_version_applicable_sets(
+    template: ExamTemplate, instructor: User, assignment: Assignment, leaf: Question
+) -> None:
+    """ADR 0058: outline leaf add/remove propagates to every version's
+    applicable-question set via ``sync_applicable_question`` — new
+    leaves apply everywhere by default, deleted leaves are pruned."""
+    version_a = _version(template)
+    _give_marker(version_a, instructor)
+    version_b, _ = services.create_version_from_pdf(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        copy_mode="index",
+        source_version_id=version_a.pk,
+        marker_texts=["Version B"],
+        applicable_questions=[leaf.pk],
+    )
+
+    new_leaf = outline_services.create_question(
+        assignment=assignment, title="Part C", points=Decimal("5.00")
+    )
+    for version in (version_a, version_b):
+        version.refresh_from_db()
+        assert new_leaf.pk in version.applicable_questions
+
+    # Deleting a leaf prunes it from every version's set.
+    outline_services.delete_question(question=new_leaf)
+    for version in (version_a, version_b):
+        version.refresh_from_db()
+        assert new_leaf.pk not in version.applicable_questions
+
+    # Deleting a parent prunes every leaf in its subtree too.
+    parent = outline_services.create_question(assignment=assignment, title="Group")
+    child = outline_services.create_question(
+        assignment=assignment, title="Child", points=Decimal("2.00"), parent_id=parent.pk
+    )
+    outline_services.delete_question(question=parent, confirm_subtree=True)
+    for version in (version_a, version_b):
+        version.refresh_from_db()
+        assert child.pk not in version.applicable_questions
 
 
 def test_set_batch_version_before_split_only(template: ExamTemplate, instructor: User) -> None:

@@ -315,6 +315,21 @@ def _candidate_packet(assignment: Assignment, index: int = 0) -> ExamPacket:
 
 
 @pytest.mark.django_db
+def test_zero_submission_approve_and_export_is_empty_noop(
+    assignment: Assignment, published: None, instructor: User
+) -> None:
+    """Approving a review with no submissions records an empty snapshot;
+    export then produces a batch with zero items rather than erroring
+    or writing anything to the LMS."""
+    approval = services.approve_review(assignment=assignment, actor=instructor)
+    assert approval.snapshot["students"] == []
+    assert approval.snapshot["complete_count"] == 0
+
+    batch = services.start_export(assignment=assignment, actor=instructor)
+    assert batch.items.count() == 0
+
+
+@pytest.mark.django_db
 def test_candidate_packet_does_not_block_approval(
     client: Client,
     course: Course,

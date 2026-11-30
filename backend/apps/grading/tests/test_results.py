@@ -241,6 +241,42 @@ def test_partial_update_keeps_unset_fields(
     assert list(updated.selected_items.values_list("pk", flat=True)) == [entry.pk]
 
 
+def test_manual_score_explicit_null_clears_override(
+    version: SubmissionVersion, instructor: User, assignment: Assignment
+) -> None:
+    """``manual_score=None`` is distinct from an absent field: it clears
+    a stored override back to the leaf's configured manual base, while
+    omitting the field preserves it."""
+    leaf = outline_services.create_question(
+        assignment=assignment, title="Q1", points=Decimal("10.00")
+    )
+    outline_services.update_rubric_config(
+        question=leaf,
+        scoring_mode="manual",
+        scoring_mode_set=True,
+        manual_base=Decimal("5.00"),
+        manual_base_set=True,
+    )
+    outline_services.publish_outline(assignment=assignment, actor=instructor)
+
+    result = services.create_result(
+        version=version, question=leaf, actor=instructor, manual_score="3.00"
+    )
+    assert result.score == Decimal("3.00")
+
+    kept = services.update_result(
+        result=result, actor=instructor, expected_revision=result.revision, comment="note"
+    )
+    assert kept.manual_score == Decimal("3.00")
+    assert kept.score == Decimal("3.00")
+
+    cleared = services.update_result(
+        result=kept, actor=instructor, expected_revision=kept.revision, manual_score=None
+    )
+    assert cleared.manual_score is None
+    assert cleared.score == Decimal("5.00")
+
+
 def test_selection_replacement(
     version: SubmissionVersion,
     leaf: Question,
