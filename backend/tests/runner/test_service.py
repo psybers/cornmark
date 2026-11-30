@@ -1243,7 +1243,7 @@ def test_prepare_requests_skip_compile_stage() -> None:
     assert _find_container(docker, "fake-compile") is None
 
 
-# --- Prolog evaluation (ADR 0091) ---
+# --- Prolog evaluation (ADR 0094) ---
 
 
 def prolog_run_request(**overrides: Any) -> bytes:

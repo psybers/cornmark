@@ -128,7 +128,7 @@ class RunnerConfig:
     # default template is the same ``c{version}`` tag (ADR 0062).
     cpp_image_template: str = "cornmark-runner-sandbox:c{version}"
     # JavaScript formats its own template (``js{version}``) since the
-    # Python-shaped default cannot express it (ADR 0091).
+    # Python-shaped default cannot express it (ADR 0094).
     javascript_image_template: str = "cornmark-runner-sandbox:js{version}"
     # TypeScript formats its own template (``ts{version}``) — same Node
     # major pin as JavaScript plus a baked tsc (ADR 0090).
@@ -1659,7 +1659,7 @@ class RunnerService:
         if language == "prolog":
             # Prolog results are canonical term text in the shared
             # ``str`` tag; expected literals are raw Prolog term source
-            # canonicalized by the same prologterm parser (ADR 0091).
+            # canonicalized by the same prologterm parser (ADR 0094).
             try:
                 term_text = literals.decode_result(encoded)
             except literals.LiteralError as exc:
@@ -1737,7 +1737,7 @@ class RunnerService:
     def _check_prolog_case(
         self, expected_case: dict[str, Any], term_text: str
     ) -> tuple[str, dict[str, Any]]:
-        """Compare one Prolog function case (ADR 0091).
+        """Compare one Prolog function case (ADR 0094).
 
         ``term_text`` is the worker's canonical Prolog term rendering;
         the expected side is the author's raw term source. Both are

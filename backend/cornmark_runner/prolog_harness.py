@@ -23,7 +23,7 @@ C worker/generated-``worker.c`` design.
 
 Results return canonical Prolog term text; expected-side
 canonicalization happens in the runner *service* via
-:mod:`cornmark_runner.prologterm` (ADR 0091), never in the sandbox.
+:mod:`cornmark_runner.prologterm` (ADR 0094), never in the sandbox.
 """
 
 from __future__ import annotations

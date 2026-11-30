@@ -1,4 +1,4 @@
-% CornMark Prolog driver (ADR 0091).
+% CornMark Prolog driver (ADR 0094).
 %
 % Control plane for prolog_harness.py inside the sandbox. Invoked as::
 %

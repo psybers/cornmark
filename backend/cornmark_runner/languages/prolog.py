@@ -1,4 +1,4 @@
-"""SWI-Prolog runtime for the code-project runner (ADR 0091).
+"""SWI-Prolog runtime for the code-project runner (ADR 0094).
 
 Everything Prolog-specific on the execution path lives here: ``.pl`` /
 ``.plt`` source detection, archive-relative ``.pl``/``.plt``
@@ -132,7 +132,7 @@ class PrologRuntime(LanguageRuntime):
 
     def compile_argv(self, *, src_dir: str, build_dir: str) -> list[str] | None:
         # SWI-Prolog compiles clauses to VM bytecode at load time; there
-        # is no separate compilation stage (ADR 0091).
+        # is no separate compilation stage (ADR 0094).
         del src_dir, build_dir
         return None
 
