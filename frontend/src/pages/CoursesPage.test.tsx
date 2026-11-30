@@ -77,6 +77,8 @@ function stubApi(overrides: Record<string, unknown> = {}) {
     "/api/v1/courses/c1/": { ...COURSE },
     "/api/v1/courses/c1/roster/": { count: 0, next: null, previous: null, results: [] },
     "/api/v1/courses/c1/code-projects/": [],
+    "/api/v1/courses/c1/pdf-assignments/": [],
+    "/api/v1/courses/c1/quizzes/": [],
     "/api/v1/courses/c1/code-project-sync-prompts/": [],
     "/api/v1/courses/c1/registrations/": {
       count: 0,
@@ -723,7 +725,7 @@ describe("CourseOverviewPage", () => {
   it("shows roster/join stats and assignment mapping status with grade links", async () => {
     stubApi({
       "/api/v1/courses/c1/assignments/": {
-        count: 3,
+        count: 6,
         next: null,
         previous: null,
         results: [
@@ -735,7 +737,7 @@ describe("CourseOverviewPage", () => {
             external_assignment_id: "ext-11",
             has_template: true,
             has_batches: true,
-            has_confirmed_matches: true,
+            has_confirmed_matches: false,
             has_grades: false,
             has_code_project: false,
           },
@@ -762,6 +764,44 @@ describe("CourseOverviewPage", () => {
             has_confirmed_matches: false,
             has_grades: false,
             has_code_project: false,
+            has_quiz: true,
+          },
+          {
+            id: "14",
+            name: "Problem set 1",
+            points_possible: "15.00",
+            published: true,
+            external_assignment_id: "ext-14",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: false,
+          },
+          {
+            id: "15",
+            name: "Lab report",
+            points_possible: "30.00",
+            published: true,
+            external_assignment_id: "ext-15",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: false,
+            has_pdf_assignment: true,
+          },
+          {
+            id: "16",
+            name: "Capstone",
+            points_possible: "40.00",
+            published: true,
+            external_assignment_id: "ext-16",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: true,
           },
         ],
       },
@@ -807,6 +847,68 @@ describe("CourseOverviewPage", () => {
           active_version: null,
           combined_total: "20.00",
           points_match: true,
+          group_submissions: false,
+          group_max_size: null,
+          submitted_count: 0,
+          enrolled_count: 2,
+        },
+        {
+          id: 8,
+          assignment_id: 16,
+          assignment_name: "Capstone",
+          points_possible: "40.00",
+          state: "published",
+          language: "python",
+          open_at: null,
+          due_at: null,
+          attempt_limit: 3,
+          revision: 1,
+          active_version: {
+            id: 3,
+            version: 1,
+            published_at: "2026-01-02T00:00:00Z",
+            published_by_email: "instructor@example.edu",
+          },
+          combined_total: "40.00",
+          points_match: true,
+          group_submissions: false,
+          group_max_size: null,
+          submitted_count: 2,
+          enrolled_count: 2,
+        },
+      ],
+      "/api/v1/courses/c1/pdf-assignments/": [
+        {
+          id: 4,
+          assignment_id: 15,
+          assignment_name: "Lab report",
+          points_possible: "30.00",
+          open_at: null,
+          due_at: null,
+          effective_open_at: null,
+          effective_due_at: null,
+          group_submissions: false,
+          group_max_size: null,
+          revision: 0,
+          published: true,
+          submitted_count: 0,
+          enrolled_count: 2,
+        },
+      ],
+      "/api/v1/courses/c1/quizzes/": [
+        {
+          id: 9,
+          assignment_id: 13,
+          assignment_name: "Quiz 1",
+          points_possible: "10.00",
+          open_at: null,
+          due_at: null,
+          effective_open_at: null,
+          effective_due_at: null,
+          state: "draft",
+          revision: 0,
+          submitted_count: 0,
+          enrolled_count: 2,
         },
       ],
       "/api/v1/courses/c1/registrations/": {
@@ -860,20 +962,44 @@ describe("CourseOverviewPage", () => {
     expect(screen.getByText("Missing IDs").parentElement).toHaveTextContent("1");
 
     expect(screen.getByRole("cell", { name: "Midterm Open" })).toBeInTheDocument();
+    // The draft code project drives its assignment's chip, not the
+    // Canvas published flag.
+    expect(screen.getByRole("cell", { name: "Build a parser Draft" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Exam" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "Code project" })).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("cell", { name: "Code project" }),
+    ).toHaveLength(2);
+    expect(screen.getByRole("cell", { name: "Quiz" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "PDF assignment" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Unmapped" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Quiz 1 Draft" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Lab report Open" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Capstone Open" })).toBeInTheDocument();
 
+    // Grade shows only for the published code project with submissions;
+    // the draft project gets View alone. The exam's action is the last
+    // enabled pipeline stage (Matches: batches uploaded, no confirmed
+    // matches yet).
     const gradeLinks = screen
       .getAllByRole("link", { name: "Grade" })
       .map((link) => link.getAttribute("href"));
-    expect(gradeLinks).toEqual([
-      "/courses/c1/assignments/11/grading-matrix",
-      "/courses/c1/code-projects/7/submissions",
+    expect(gradeLinks).toEqual(["/courses/c1/code-projects/8/submissions"]);
+    expect(screen.getByRole("link", { name: "Matches" })).toHaveAttribute(
+      "href",
+      "/courses/c1/assignments/11/verify-matches",
+    );
+    const viewLinks = screen
+      .getAllByRole("link", { name: "View" })
+      .map((link) => link.getAttribute("href"));
+    expect(viewLinks).toEqual([
+      "/courses/c1/code-projects/7",
+      "/courses/c1/quizzes/9",
+      "/courses/c1/pdf-assignments/4",
+      "/courses/c1/code-projects/8",
     ]);
     expect(screen.getByRole("link", { name: "Set up" })).toHaveAttribute(
       "href",
-      "/courses/c1/assignments/13/setup",
+      "/courses/c1/assignments/14/setup",
     );
 
     expect(
