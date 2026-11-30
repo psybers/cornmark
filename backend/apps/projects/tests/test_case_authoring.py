@@ -472,3 +472,101 @@ def test_reorder_criteria_via_api_ta_allowed(
     )
     assert resp.status_code == 200
     assert [c["name"] for c in resp.json()["manual_criteria"]] == ["two", "one"]
+
+
+# --- Prolog cases (ADR 0091) ---
+
+
+@pytest.fixture
+def prolog_project(course: Course, assignment: Assignment) -> CodeProject:
+    return services.create_project(course=course, assignment=assignment, language="prolog")
+
+
+def _prolog_test(
+    project: CodeProject, cases: object, target_function: str = "add/2"
+) -> ProjectTest:
+    return services.create_test(
+        project=project,
+        name="t",
+        kind=ProjectTest.Kind.FUNCTION,
+        points=Decimal("1"),
+        cases=cases,
+        target_function=target_function,
+    )
+
+
+def test_prolog_function_case_normalizes_term_source(prolog_project: CodeProject) -> None:
+    test = _prolog_test(
+        prolog_project,
+        [
+            {
+                "arguments": ["1", {"literal": "f(a, [1, 2])"}],
+                "expected": {"literal": "f(1, [1, 2])"},
+            },
+            # Bare string expected is term source too.
+            {"arguments": [], "expected": "true"},
+        ],
+    )
+    stored = test.cases[0]
+    assert stored["arguments"][0] == {"literal": "1"}
+    assert stored["arguments"][1] == {"literal": "f(a, [1, 2])"}
+    assert stored["expected"] == {"literal": "f(1, [1, 2])"}
+    assert test.cases[1]["expected"] == {"literal": "true"}
+
+
+@pytest.mark.parametrize(
+    "bad_case",
+    [
+        {"arguments": [3], "expected": {"literal": "1"}},  # non-string arg
+        {"arguments": [True], "expected": {"literal": "1"}},
+        {"arguments": [None], "expected": {"literal": "1"}},
+        {"arguments": [""], "expected": {"literal": "1"}},  # empty term
+        {"arguments": ["  "], "expected": {"literal": "1"}},
+        {"arguments": ["1"], "expected": 3},  # non-string expected
+        {"arguments": ["1"], "expected": True},
+        # check_source is tokenizer-level only: unterminated string /
+        # quoted atom are rejected; deeper syntax errors surface
+        # sandbox-side (ADR 0091).
+        {"arguments": ['"unterminated'], "expected": {"literal": "1"}},
+        {"arguments": ["'unterm"], "expected": {"literal": "1"}},
+        {"arguments": ["x" * 3000], "expected": {"literal": "1"}},
+    ],
+)
+def test_prolog_function_case_rejects_bad_terms(
+    prolog_project: CodeProject, bad_case: dict[str, object]
+) -> None:
+    with pytest.raises(exceptions.ValidationError):
+        _prolog_test(prolog_project, [bad_case])
+
+
+def test_prolog_function_case_matcher_still_allowed(prolog_project: CodeProject) -> None:
+    test = _prolog_test(
+        prolog_project,
+        [{"arguments": ["a"], "expected": {"matcher": "$result == 'true'"}}],
+    )
+    assert test.cases[0]["expected"] == {"matcher": "$result == 'true'"}
+
+
+def test_prolog_target_function_requires_name_arity(prolog_project: CodeProject) -> None:
+    with pytest.raises(exceptions.ValidationError):
+        _prolog_test(prolog_project, [{"arguments": [], "expected": "true"}], "add")
+    with pytest.raises(exceptions.ValidationError):
+        _prolog_test(prolog_project, [{"arguments": [], "expected": "true"}], "/2")
+    # name/arity accepted, including quoted names.
+    test = _prolog_test(
+        prolog_project,
+        [{"arguments": [], "expected": "true"}],
+        "'my pred'/3",
+    )
+    assert test.target_function == "'my pred'/3"
+
+
+def test_prolog_dependencies_rejected(project: CodeProject) -> None:
+    # Python project still accepts requirements; a prolog project does not.
+    with pytest.raises(exceptions.ValidationError, match="Prolog"):
+        services.create_project(
+            course=project.course,
+            assignment=project.assignment,
+            language="prolog",
+            required_packages=["foo"],
+        )

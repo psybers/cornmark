@@ -50,6 +50,7 @@ from rest_framework import exceptions
 
 from apps.projects.models import ProjectTest
 from cornmark_runner import matchers as _matchers
+from cornmark_runner import prologterm
 
 MAX_CASE_NAME_LENGTH = 200
 MAX_CLI_STREAM_LENGTH = 65536
@@ -269,7 +270,38 @@ def _validate_cli_case(case: Any, index: int) -> dict[str, Any]:
     return normalized
 
 
-def _validate_function_case(case: Any, index: int) -> dict[str, Any]:
+def _normalize_prolog_term(value: Any, where: str) -> dict[str, str]:
+    """Return ``{"literal": <term source>}`` payload for Prolog.
+
+    Prolog case arguments and ``expected.literal`` are raw Prolog term
+    *source* (ADR 0091), not Python literals: a bare JSON string or
+    ``{"literal": "<source>}"`` both carry the term text. Validation is
+    deliberately shallow — ``prologterm.check_source`` tokenizes for
+    malformed quoting/escapes but full parsing happens inside the
+    sandbox via ``swipl`` ``term_string/3``, so exotic-but-valid terms
+    are never rejected at authoring time.
+    """
+    if isinstance(value, dict) and set(value.keys()) == {"literal"}:
+        source = value["literal"]
+    elif isinstance(value, str):
+        source = value
+    else:
+        _fail(
+            f"{where}: Prolog arguments and expected literals must be "
+            'term source strings (or {"literal": "<term>"}).'
+        )
+    if not isinstance(source, str) or not source.strip():
+        _fail(f"{where}: term source must be a non-empty string.")
+    if len(source) > MAX_LITERAL_SOURCE_LENGTH:
+        _fail(f"{where}: term source is too long.")
+    try:
+        prologterm.check_source(source)
+    except prologterm.PrologTermError as exc:
+        _fail(f"{where}: invalid Prolog term source: {exc}")
+    return {"literal": source.strip()}
+
+
+def _validate_function_case(case: Any, index: int, language: str = "python") -> dict[str, Any]:
     where = f"cases[{index}]"
     if not isinstance(case, dict):
         _fail(f"{where}: must be an object.")
@@ -281,10 +313,16 @@ def _validate_function_case(case: Any, index: int) -> dict[str, Any]:
     arguments = case.get("arguments")
     if not isinstance(arguments, list) or len(arguments) > MAX_CASE_ARGS:
         _fail(f"{where}: 'arguments' must be a list of at most {MAX_CASE_ARGS} literals.")
-    clean_args = [
-        {"literal": _normalize_literal(arg, f"{where}.arguments[{i}]")}
-        for i, arg in enumerate(arguments)
-    ]
+    if language == "prolog":
+        clean_args = [
+            _normalize_prolog_term(arg, f"{where}.arguments[{i}]")
+            for i, arg in enumerate(arguments)
+        ]
+    else:
+        clean_args = [
+            {"literal": _normalize_literal(arg, f"{where}.arguments[{i}]")}
+            for i, arg in enumerate(arguments)
+        ]
     if "expected" not in case:
         _fail(f"{where}: 'expected' is required.")
     expected = case["expected"]
@@ -303,6 +341,11 @@ def _validate_function_case(case: Any, index: int) -> dict[str, Any]:
         clean_expected = {
             "matcher": _validate_matcher(expected["matcher"], f"{where}.expected.matcher")
         }
+    elif language == "prolog":
+        # Prolog expected literals are raw term source; a bare JSON
+        # string is the term text (non-string bare values are rejected —
+        # there is no JSON→term coercion to guess at).
+        clean_expected = _normalize_prolog_term(expected, f"{where}.expected")
     elif isinstance(expected, dict) and set(expected.keys()) == {"literal"}:
         clean_expected = {"literal": _normalize_literal(expected, f"{where}.expected")}
     else:
@@ -328,9 +371,12 @@ def _validate_function_case(case: Any, index: int) -> dict[str, Any]:
     return normalized
 
 
-def validate_cases(kind: str, cases: Any) -> list[dict[str, Any]]:
+def validate_cases(kind: str, cases: Any, *, language: str = "python") -> list[dict[str, Any]]:
     """Validate and normalize ``cases`` for cli/function test kinds.
 
+    ``language`` selects the literal mode: ``"prolog"`` treats function
+    arguments and ``expected.literal`` as raw Prolog term source
+    (ADR 0091); every other language keeps the Python-literal path.
     Returns the canonical stored form; raises ``ValidationError`` with a
     ``cases`` field error on the first problem found.
     """
@@ -339,5 +385,6 @@ def validate_cases(kind: str, cases: Any) -> list[dict[str, Any]]:
     max_cases = settings.CODE_PROJECT_MAX_TEST_CASES
     if len(cases) > max_cases:
         _fail(f"Too many cases (maximum {max_cases}).")
-    validator = _validate_cli_case if kind == ProjectTest.Kind.CLI else _validate_function_case
-    return [validator(case, i) for i, case in enumerate(cases)]
+    if kind == ProjectTest.Kind.CLI:
+        return [_validate_cli_case(case, i) for i, case in enumerate(cases)]
+    return [_validate_function_case(case, i, language) for i, case in enumerate(cases)]
