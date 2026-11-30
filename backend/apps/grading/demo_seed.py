@@ -13,7 +13,7 @@ from apps.accounts.models import User
 from apps.assignments import services as outline_services
 from apps.assignments.models import OutlinePublication, Question, RubricEntry
 from apps.grading import services as grading_services
-from apps.grading.models import GradingResult
+from apps.grading.models import GradingResult, ReviewApproval
 from apps.lms.models import Assignment, Enrollment, Submission, SubmissionVersion
 
 _QUESTION_ONE_TITLE = "Question 1 - Setup"
@@ -123,6 +123,8 @@ def seed_exam_grading_demo(
         comment="Clear explanation of the observed result.",
     )
     grading_services.release_exam_grades(assignment=assignment, actor=actor)
+    if not ReviewApproval.objects.filter(assignment=assignment).exists():
+        grading_services.approve_review(assignment=assignment, actor=actor)
     return {
         "exam_questions": Question.objects.filter(assignment=assignment).count(),
         "exam_results": GradingResult.objects.filter(version=version).count(),

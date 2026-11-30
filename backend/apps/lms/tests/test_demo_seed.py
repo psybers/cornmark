@@ -37,6 +37,7 @@ from apps.pdfassignments.models import PdfAssignment
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
+    ProjectExtension,
     ProjectRelease,
     ProjectVersion,
 )
@@ -130,9 +131,10 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
     assert {c.external_course_id for c in courses} == {
         fixtures.COURSE_ID,
         fixtures.COURSE2_ID,
+        fixtures.COURSE3_ID,
     }
     members = CourseMember.objects.filter(course__in=courses)
-    assert members.count() == 4
+    assert members.count() == 2 * len(fixtures.COURSES)
     assert set(members.filter(user=instructor).values_list("role", flat=True)) == {"instructor"}
     assert set(members.filter(user=ta).values_list("role", flat=True)) == {"ta"}
 
@@ -149,9 +151,10 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
     assert set(learner_links.values_list("enrollment__state", flat=True)) == {"active"}
 
     assert Student.objects.filter(connection=connection).count() == len(fixtures.ROSTER)
-    # Course 1 enrolls the whole roster; course 2 only the student its
-    # submissions reference (Midterm + dedicated Exam 2 for the learner).
-    assert Enrollment.objects.filter(course__in=courses).count() == len(fixtures.ROSTER) + 1
+    # Course 1 and course 3 enroll the whole roster; course 2 enrolls the
+    # students its submissions reference (Midterm + dedicated Exam 2 for
+    # the learner, plus the two extra midterm submissions).
+    assert Enrollment.objects.filter(course__in=courses).count() == 2 * len(fixtures.ROSTER) + 3
 
     assignments = Assignment.objects.filter(course__in=courses)
     assert assignments.count() == len(fixtures.ASSIGNMENTS)
@@ -165,12 +168,12 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
             == provider_assignment.points_possible
         )
 
-    # Six logical submissions in course 1 (five provider records plus the
-    # fully-missing student), two in course 2 (Midterm + Exam 2), and two
-    # Phase 24 PDF submissions in course 1 (one shared group, one
-    # individual upload on the dedicated spare assignment).
+    # Course 1: six logical submissions (five provider records plus the
+    # fully-missing student) plus two Phase 24 PDF submissions; course 2:
+    # four (Midterm + Exam 2 for the learner, two extra midterms); course
+    # 3: six on the populated exam (five confirmed packets + one missing).
     submissions = Submission.objects.filter(assignment__course__in=courses)
-    assert submissions.count() == len(fixtures.ROSTER) + 2 + 2
+    assert submissions.count() == 2 * len(fixtures.ROSTER) + 6
     missing = Submission.objects.get(
         assignment__course__external_course_id=fixtures.COURSE_ID,
         enrollment__student__provider_user_id="fake-student-003",
@@ -182,11 +185,13 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
     # The graded-zero fixture keeps its zero score and the retry fixture
     # keeps both attempts.
     zero_version = SubmissionVersion.objects.get(
-        submission__enrollment__student__provider_user_id="fake-student-004"
+        submission__enrollment__student__provider_user_id="fake-student-004",
+        submission__assignment__course__external_course_id=fixtures.COURSE_ID,
     )
     assert zero_version.score == Decimal("0")
     retry_versions = SubmissionVersion.objects.filter(
-        submission__enrollment__student__provider_user_id="fake-student-006"
+        submission__enrollment__student__provider_user_id="fake-student-006",
+        submission__assignment__course__external_course_id=fixtures.COURSE_ID,
     ).order_by("attempt")
     assert [v.attempt for v in retry_versions] == [1, 2]
 
@@ -229,10 +234,14 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
     assert project.state == CodeProject.State.PUBLISHED
     assert project.active_version is not None
     assert ProjectVersion.objects.filter(project=project).count() == 1
-    attempt = CodeAttempt.objects.get(project=project)
-    assert attempt.state == "completed"
-    assert attempt.project_version == project.active_version
-    assert attempt.archive_object_key is not None
+    # Diverse attempt portfolio: two completed + one pending for the demo
+    # learner, one completed + one refunded compile-error for a classmate.
+    attempts = CodeAttempt.objects.filter(project=project)
+    assert attempts.count() == 5
+    assert attempts.filter(state=CodeAttempt.State.COMPLETED).count() == 3
+    assert attempts.filter(state=CodeAttempt.State.PENDING).count() == 1
+    assert attempts.filter(state=CodeAttempt.State.FAILED).count() == 1
+    assert ProjectExtension.objects.filter(project=project).count() == 2
     assert ProjectRelease.objects.filter(project=project).exists()
 
     # Phase 24 fixture: the spare "Problem Set 2 - PDF" assignment is
@@ -255,6 +264,54 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
     )
     assert not PdfAssignment.objects.filter(assignment=unclaimed).exists()
 
+    # Populated-demo course 3: anonymous grading flag, pending join
+    # requests, the multi-version graded exam, and the seeded quiz.
+    rich_course = Course.objects.get(
+        lms_connection=connection, external_course_id=fixtures.COURSE3_ID
+    )
+    assert rich_course.anonymous_grading is True
+    assert Course.objects.exclude(pk=rich_course.pk).filter(anonymous_grading=True).count() == 0
+
+    pending = CourseJoinRequest.objects.filter(status=CourseJoinRequest.Status.PENDING)
+    assert pending.count() == sum(len(s.course_ids) for s in fixtures.PENDING_REGISTRATIONS)
+    assert StudentRegistration.objects.filter(
+        email__in=[s.email for s in fixtures.PENDING_REGISTRATIONS]
+    ).count() == len(fixtures.PENDING_REGISTRATIONS)
+
+    rich_exam = Assignment.objects.get(
+        course=rich_course, external_assignment_id=fixtures.EXAM3_ASSIGNMENT_ID
+    )
+    assert rich_exam.ingestion_mode == "uploaded_scans"
+    template = rich_exam.exam_template
+    assert template.versions.count() == 2
+    assert template.versions.filter(current_revision__isnull=False).count() == 2
+    packets = rich_exam.exam_packets.all()
+    assert packets.filter(status="confirmed").count() == 5
+    assert packets.filter(status="candidate").count() == 1
+    assert Question.objects.filter(assignment=rich_exam).count() == 2
+    assert GradingResult.objects.filter(version__submission__assignment=rich_exam).count() == 10
+    assert rich_exam.review_approvals.exists()
+    assert rich_exam.grade_release is not None
+    assert rich_exam.export_batches.exists()
+    from apps.grouping.models import AnswerGroupRun
+
+    assert AnswerGroupRun.objects.filter(assignment=rich_exam, status="succeeded").exists()
+    from apps.grading.models import ExamRegradeRequest
+
+    assert ExamRegradeRequest.objects.filter(assignment=rich_exam).count() == 3
+
+    review_quiz = Quiz.objects.get(
+        assignment__course=rich_course,
+        assignment__external_assignment_id=fixtures.QUIZ2_ASSIGNMENT_ID,
+    )
+    assert review_quiz.state == Quiz.State.PUBLISHED
+    quiz_attempts = QuizAttempt.objects.filter(quiz=review_quiz)
+    assert quiz_attempts.filter(state=QuizAttempt.State.SUBMITTED).count() == 3
+    assert quiz_attempts.filter(state=QuizAttempt.State.IN_PROGRESS).count() == 1
+    from apps.quizzes.models import QuizRegradeRequest
+
+    assert QuizRegradeRequest.objects.filter(quiz=review_quiz).count() == 1
+
 
 def test_seed_is_idempotent(db: None, demo_env: Path) -> None:
     call_command("seed_demo")
@@ -275,7 +332,11 @@ def test_seed_is_idempotent(db: None, demo_env: Path) -> None:
         fixtures.LEARNER_LOGIN_IDENTITIES
     )
     assert Course.objects.count() == len(fixtures.COURSES)
-    assert SubmissionFile.objects.count() == sum(len(s.files) for s in fixtures.SUBMISSIONS) + 3
+    # Fixture files + student uploads + one imported file per confirmed
+    # rich-exam packet.
+    assert SubmissionFile.objects.count() == (
+        sum(len(s.files) for s in fixtures.SUBMISSIONS) + 3 + 5
+    )
     assert (
         SubmissionFile.objects.filter(
             version__source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD
@@ -341,7 +402,7 @@ def test_reset_restores_fixture_state_and_preserves_other_data(db: None, demo_en
     assert Student.objects.filter(provider_user_id="fake-student-003").exists()
     assert LmsConnection.objects.filter(provider="fake").count() == 1
     # Demo rows were rebuilt, not duplicated.
-    assert Submission.objects.count() == len(fixtures.ROSTER) + 2 + 2
+    assert Submission.objects.count() == 2 * len(fixtures.ROSTER) + 6
 
 
 def test_reset_revokes_sessions(db: None, demo_env: Path) -> None:

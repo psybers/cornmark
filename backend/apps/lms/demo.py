@@ -255,6 +255,29 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
         actor=instructor,
     )
 
+    # Pending join requests: self-registered students left in the
+    # instructor's approval queue (never approved by the seed).
+    for spec in fixtures.PENDING_REGISTRATIONS:
+        registration = registration_services.submit_registration(
+            email=spec.email,
+            name=spec.name,
+            password=password,
+        )
+        for course_id in spec.course_ids:
+            registration_services.request_join(
+                registration=registration,
+                course=courses[course_id],
+                invite=None,
+            )
+
+    # Anonymous grading on the populated-demo course only: the workflow
+    # specs assert real names on courses 1-2, so course 3 carries the
+    # anonymized staff surfaces instead.
+    rich_course = courses[fixtures.COURSE3_ID]
+    if not rich_course.anonymous_grading:
+        rich_course.anonymous_grading = True
+        rich_course.save(update_fields=["anonymous_grading"])
+
     assignments: dict[tuple[str, str], Assignment] = {}
     for provider_assignment in fixtures.ASSIGNMENTS:
         course = courses[provider_assignment.course_id]
@@ -383,6 +406,7 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
             enrollment=project_enrollment,
             learner=learner_users[learner_email],
             actor=instructor,
+            enrollments=enrollments,
         )
 
     # Phase 24 demo data: a populated PDF assignment (group + individual
@@ -415,6 +439,31 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
             assignment=quiz_assignment,
         )
 
+    # Populated-demo course 3: a multi-version scan exam walked end to
+    # end (confirmed packets, outline, grades, review approval, release,
+    # export batch, grouping run, regrade requests) and a quiz with
+    # seeded attempts/grades/release plus a pending learner dispute.
+    # Dedicated fixtures keep the workflow specs' pristine state intact.
+    rich_exam_summary: dict[str, int] = {}
+    rich_exam_assignment = assignments.get((fixtures.COURSE3_ID, fixtures.EXAM3_ASSIGNMENT_ID))
+    if rich_exam_assignment is not None:
+        rich_exam_summary = exam_demo_seed.seed_rich_exam_demo(
+            course=rich_course,
+            assignment=rich_exam_assignment,
+            actor=instructor,
+            learner=learner_users[learner_email],
+        )
+    review_quiz_summary: dict[str, int] = {}
+    review_quiz_assignment = assignments.get((fixtures.COURSE3_ID, fixtures.QUIZ2_ASSIGNMENT_ID))
+    if review_quiz_assignment is not None:
+        review_quiz_summary = quiz_demo_seed.seed_review_quiz_demo(
+            course=rich_course,
+            assignment=review_quiz_assignment,
+            enrollments=enrollments,
+            actor=instructor,
+            learner=learner_users[learner_email],
+        )
+
     return {
         "users": len(users) + len(learner_users),
         "connections": 1,
@@ -432,6 +481,8 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
         **project_summary,
         **pdf_summary,
         **quiz_summary,
+        **rich_exam_summary,
+        **review_quiz_summary,
     }
 
 
@@ -482,6 +533,7 @@ def reset_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
 
     demo_emails = [normalize_email_address(i.email) for i in fixtures.LOGIN_IDENTITIES]
     demo_emails += [normalize_email_address(i.email) for i in fixtures.LEARNER_LOGIN_IDENTITIES]
+    demo_emails += [normalize_email_address(i.email) for i in fixtures.PENDING_REGISTRATIONS]
     # Registration/join rows cascade from their course/enrollment links, but
     # the claim row itself is email-keyed; remove it before the users so a
     # later seed cannot collide with the unique-open-registration rule.

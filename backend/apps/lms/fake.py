@@ -200,7 +200,7 @@ class FakeLMSAdapter:
         self._check_failure("list_roster", course_id, page, per_page)
         if course_id not in {c.provider_course_id for c in fixtures.COURSES}:
             return ProviderPage(items=[], next_page=None)
-        if course_id == fixtures.COURSE_ID:
+        if course_id in {fixtures.COURSE_ID, fixtures.COURSE3_ID}:
             users = list(fixtures.STAFF_PROVIDER_USERS) + list(fixtures.ROSTER)
         else:
             users = list(fixtures.STAFF_PROVIDER_USERS)

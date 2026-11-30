@@ -55,6 +55,7 @@ def test_courses_assignments_and_roster(adapter: FakeLMSAdapter) -> None:
     assert {c.provider_course_id for c in courses} == {
         fixtures.COURSE_ID,
         fixtures.COURSE2_ID,
+        fixtures.COURSE3_ID,
     }
 
     assignments = _all_pages(adapter.list_assignments, course_id=fixtures.COURSE_ID)
@@ -254,7 +255,11 @@ def test_ambiguous_external_ids_resolve_by_course_scope(
         "fake-sub-004b",
         "fake-sub-005",
     }
-    assert [s.provider_submission_id for s in course2] == ["fake-sub-101"]
+    assert [s.provider_submission_id for s in course2] == [
+        "fake-sub-101",
+        "fake-sub-102",
+        "fake-sub-103",
+    ]
     assert all(s.course_id == fixtures.COURSE2_ID for s in course2)
 
     # Files are course-scoped too: course2's file is invisible under course1.
