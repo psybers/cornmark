@@ -7,7 +7,7 @@ order: 2
 
 ## Courses
 
-Everything in CornMark happens inside a **course**. Staff see a list of their courses on the home page; each course has tabs for Overview, Exams, Code projects, Extensions, Roster, and Settings, with its own assignments, exam templates, projects, and grading data.
+Everything in CornMark happens inside a **course**. Staff see a list of their courses on the home page; each course has tabs for Overview, Roster, Exams, Assignments, Quizzes, Code projects, Extensions, and Settings, with its own exam templates, PDF assignments, quizzes, projects, and grading data.
 
 Instructors edit course settings such as name/description/term/year, **anonymous grading**, and default rubric scoring. Anonymous grading shows staff each student's random identifier instead of their name (students still see real names) and redacts identity evidence in staff exam views; TAs can view settings but not change them.
 

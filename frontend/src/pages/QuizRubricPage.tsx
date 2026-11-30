@@ -65,7 +65,7 @@ export function QuizRubricPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="quizzes" />
+      <CourseTabs courseName={courseName} active="quizzes" helpSlug="quizzes-staff" />
       <div>
         <Link
           to={`/courses/${courseId}/quizzes/${quiz.id}`}

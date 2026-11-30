@@ -12,6 +12,7 @@ import {
 } from "../api/client";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { FilePicker } from "../components/FilePicker";
+import { HelpLink } from "../components/HelpLink";
 import { LearnerPdfGroupSection } from "../components/LearnerPdfGroupSection";
 import { LearnerPdfSelectionsSection } from "../components/LearnerPdfSelectionsSection";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -123,7 +124,10 @@ export function LearnerPdfAssignmentPage() {
         >
           ← Coursework
         </Link>
-        <h1 className="mt-1 text-2xl font-bold">{pdf.name}</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="mt-1 text-2xl font-bold">{pdf.name}</h1>
+          <HelpLink slug="pdf-assignments-learner" />
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           {pdf.points_possible} pts
           {pdf.effective_open_at

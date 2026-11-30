@@ -83,7 +83,7 @@ export function PdfAssignmentsPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="assignments" />
+      <CourseTabs courseName={courseName} active="assignments" helpSlug="pdf-assignments-staff" />
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-600">
           PDF assignments linked to existing Canvas assignments. Students upload a
