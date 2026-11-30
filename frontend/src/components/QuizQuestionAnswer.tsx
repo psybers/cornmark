@@ -1,0 +1,461 @@
+import { useMemo, type ReactNode } from "react";
+
+import {
+  learnerQuizResponseFileUrl,
+  type LearnerQuizQuestionNode,
+  type LearnerQuizSavedResponse,
+} from "../api/client";
+import { AnnotationMarkdown } from "./AnnotationMarkdown";
+import { FilePicker } from "./FilePicker";
+import { MarkdownField } from "./MarkdownField";
+
+export type QuizAnswerSaveStatus =
+  | "idle"
+  | "saving"
+  | "saved"
+  | "error"
+  | "conflict"
+  | "incomplete";
+
+export type QuizAnswerDraft =
+  | { text: string }
+  | { value: string }
+  | { answer: boolean | null }
+  | { optionIds: number[] }
+  | { matches: Record<string, string> };
+
+export function draftFromSaved(
+  node: LearnerQuizQuestionNode,
+  saved: LearnerQuizSavedResponse | undefined,
+): QuizAnswerDraft {
+  const p = saved?.payload ?? {};
+  switch (node.question_type) {
+    case "short_answer":
+    case "essay":
+      return { text: typeof p.text === "string" ? p.text : "" };
+    case "numeric":
+      return { value: typeof p.value === "string" ? p.value : "" };
+    case "true_false":
+      return { answer: typeof p.answer === "boolean" ? p.answer : null };
+    case "multiple_choice":
+    case "ordering": {
+      const ids = Array.isArray(p.option_ids) ? (p.option_ids as number[]) : [];
+      return { optionIds: ids };
+    }
+    case "matching": {
+      const matches = (p.matches ?? {}) as Record<string, string>;
+      return { matches };
+    }
+    default:
+      return { text: "" };
+  }
+}
+
+/** Initial editable draft for a question, including ordering/matching defaults. */
+export function initialAnswerDraft(
+  node: LearnerQuizQuestionNode,
+  saved?: LearnerQuizSavedResponse,
+): QuizAnswerDraft {
+  if (saved) return draftFromSaved(node, saved);
+  if (node.question_type === "ordering") {
+    return { optionIds: node.options.map((o) => o.id) };
+  }
+  if (node.question_type === "matching") {
+    return { matches: {} };
+  }
+  return draftFromSaved(node, undefined);
+}
+
+/** Build the API payload for a draft, or null when incomplete/invalid. */
+export function payloadFromDraft(
+  node: LearnerQuizQuestionNode,
+  draft: QuizAnswerDraft,
+): Record<string, unknown> | null {
+  switch (node.question_type) {
+    case "short_answer":
+    case "essay":
+      return { text: (draft as { text: string }).text };
+    case "numeric": {
+      const value = (draft as { value: string }).value.trim();
+      return value === "" ? null : { value };
+    }
+    case "true_false": {
+      const answer = (draft as { answer: boolean | null }).answer;
+      return answer === null ? null : { answer };
+    }
+    case "multiple_choice": {
+      const ids = (draft as { optionIds: number[] }).optionIds;
+      if (ids.length === 0) return null;
+      if (node.selection_mode === "single" && ids.length !== 1) return null;
+      return { option_ids: ids };
+    }
+    case "ordering": {
+      const ids = (draft as { optionIds: number[] }).optionIds;
+      const all = node.options.map((o) => o.id);
+      if (ids.length !== all.length || !all.every((id) => ids.includes(id))) return null;
+      return { option_ids: ids };
+    }
+    case "matching": {
+      const matches = (draft as { matches: Record<string, string> }).matches;
+      if (node.match_lefts.length === 0) return null;
+      for (const left of node.match_lefts) {
+        if (!matches[String(left.id)]) return null;
+      }
+      return { matches };
+    }
+    default:
+      return null;
+  }
+}
+
+function OrderingEditor({
+  node,
+  draft,
+  onDraft,
+  disabled,
+}: {
+  node: LearnerQuizQuestionNode;
+  draft: QuizAnswerDraft;
+  onDraft: (d: QuizAnswerDraft) => void;
+  disabled: boolean;
+}) {
+  const ids = (draft as { optionIds: number[] }).optionIds;
+  const byId = useMemo(() => new Map(node.options.map((o) => [o.id, o])), [node.options]);
+  const move = (index: number, delta: number) => {
+    const next = [...ids];
+    const j = index + delta;
+    if (j < 0 || j >= next.length) return;
+    [next[index], next[j]] = [next[j], next[index]];
+    onDraft({ optionIds: next });
+  };
+  return (
+    <ol className="space-y-2">
+      {ids.map((id, i) => (
+        <li key={id} className="flex items-center gap-2 rounded border border-slate-200 px-3 py-2">
+          <span className="w-6 text-sm text-slate-500">{i + 1}.</span>
+          <span className="flex-1">{byId.get(id)?.text ?? `#${id}`}</span>
+          {!disabled && (
+            <span className="flex gap-1">
+              <button type="button" aria-label={`Move ${byId.get(id)?.text ?? id} up`}
+                disabled={i === 0} onClick={() => move(i, -1)}
+                className="rounded border px-2 py-0.5 text-sm disabled:opacity-40">↑</button>
+              <button type="button" aria-label={`Move ${byId.get(id)?.text ?? id} down`}
+                disabled={i === ids.length - 1} onClick={() => move(i, 1)}
+                className="rounded border px-2 py-0.5 text-sm disabled:opacity-40">↓</button>
+            </span>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function MatchingEditor({
+  node,
+  draft,
+  onDraft,
+  disabled,
+}: {
+  node: LearnerQuizQuestionNode;
+  draft: QuizAnswerDraft;
+  onDraft: (d: QuizAnswerDraft) => void;
+  disabled: boolean;
+}) {
+  const matches = (draft as { matches: Record<string, string> }).matches;
+  const set = (leftId: number, right: string) =>
+    onDraft({ matches: { ...matches, [String(leftId)]: right } });
+  const usedRights = new Set(
+    Object.values(matches).filter((r): r is string => typeof r === "string" && r !== ""),
+  );
+  return (
+    <div className="space-y-2">
+      {node.match_lefts.map((left) => (
+        <div key={left.id} className="flex items-center gap-3">
+          <span className="flex-1">{left.text}</span>
+          {disabled ? (
+            <span>{matches[String(left.id)] ?? "—"}</span>
+          ) : (
+            <select
+              aria-label={`Match for ${left.text}`}
+              value={matches[String(left.id)] ?? ""}
+              onChange={(e) => set(left.id, e.target.value)}
+              className="rounded border border-slate-300 px-2 py-1"
+            >
+              <option value="">Select…</option>
+              {node.match_rights.map((r) => {
+                const taken = usedRights.has(r) && matches[String(left.id)] !== r;
+                return (
+                  <option key={r} value={r} disabled={taken}>
+                    {r}
+                  </option>
+                );
+              })}
+            </select>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export interface QuizQuestionAnswerProps {
+  node: LearnerQuizQuestionNode;
+  saved: LearnerQuizSavedResponse | undefined;
+  writable: boolean;
+  status: QuizAnswerSaveStatus;
+  draft: QuizAnswerDraft;
+  onDraft: (draft: QuizAnswerDraft) => void;
+  onFile: (file: File | null) => void;
+  fileBusy: boolean;
+  fileStatus: QuizAnswerSaveStatus;
+  courseId: string;
+  quizId: number;
+  /** Staff preview: file uploads are shown but cannot attach bytes. */
+  preview?: boolean;
+}
+
+function SaveBadge({ status }: { status: QuizAnswerSaveStatus }) {
+  if (status === "idle") return null;
+  const cls =
+    status === "error" || status === "conflict" || status === "incomplete"
+      ? "text-amber-700"
+      : "text-slate-500";
+  if (status === "conflict") {
+    return (
+      <p className={`text-xs ${cls}`}>
+        Changed elsewhere —{" "}
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="underline"
+        >
+          reload
+        </button>{" "}
+        to continue (unsaved edits in other questions will be lost)
+      </p>
+    );
+  }
+  const text =
+    status === "saving"
+      ? "Saving…"
+      : status === "saved"
+        ? "Saved"
+        : status === "incomplete"
+          ? "Incomplete — previous saved answer kept"
+          : "Save failed — edit the answer to retry";
+  return <p className={`text-xs ${cls}`}>{text}</p>;
+}
+
+export function QuizQuestionAnswer({
+  node,
+  saved,
+  writable,
+  status,
+  draft,
+  onDraft,
+  onFile,
+  fileBusy,
+  fileStatus,
+  courseId,
+  quizId,
+  preview = false,
+}: QuizQuestionAnswerProps) {
+  const disabled = !writable || status === "conflict";
+  const body = node.body ? <AnnotationMarkdown text={node.body} /> : null;
+
+  let control: ReactNode;
+  switch (node.question_type) {
+    case "short_answer": {
+      const d = draft as { text: string };
+      control = disabled ? (
+        <p className="whitespace-pre-wrap">{d.text || "—"}</p>
+      ) : (
+        <textarea
+          aria-label={node.title}
+          value={d.text}
+          onChange={(e) => onDraft({ text: e.target.value })}
+          rows={2}
+          className="w-full rounded border border-slate-300 px-3 py-2"
+        />
+      );
+      break;
+    }
+    case "essay": {
+      const d = draft as { text: string };
+      control = disabled ? (
+        d.text ? (
+          <AnnotationMarkdown text={d.text} />
+        ) : (
+          <p className="text-sm text-slate-500">—</p>
+        )
+      ) : (
+        <MarkdownField
+          id={`essay-${node.id}`}
+          ariaLabel={node.title}
+          value={d.text}
+          onChange={(text) => onDraft({ text })}
+          rows={8}
+          placeholder="Your answer (Markdown supported)"
+        />
+      );
+      break;
+    }
+    case "numeric": {
+      const d = draft as { value: string };
+      control = disabled ? (
+        <p>{d.value || "—"}</p>
+      ) : (
+        <input
+          aria-label={node.title}
+          value={d.value}
+          onChange={(e) => onDraft({ value: e.target.value })}
+          inputMode="decimal"
+          className="w-40 rounded border border-slate-300 px-3 py-2"
+        />
+      );
+      break;
+    }
+    case "true_false": {
+      const d = draft as { answer: boolean | null };
+      control = disabled ? (
+        <p>{d.answer === null ? "—" : d.answer ? "True" : "False"}</p>
+      ) : (
+        <div className="flex gap-4" role="radiogroup" aria-label={node.title}>
+          {[true, false].map((v) => (
+            <label key={String(v)} className="flex items-center gap-1">
+              <input
+                type="radio"
+                name={`tf-${node.id}`}
+                checked={d.answer === v}
+                onChange={() => onDraft({ answer: v })}
+              />
+              {v ? "True" : "False"}
+            </label>
+          ))}
+        </div>
+      );
+      break;
+    }
+    case "multiple_choice": {
+      const d = draft as { optionIds: number[] };
+      const toggle = (id: number) => {
+        if (node.selection_mode === "single") {
+          onDraft({ optionIds: [id] });
+          return;
+        }
+        onDraft({
+          optionIds: d.optionIds.includes(id)
+            ? d.optionIds.filter((x) => x !== id)
+            : [...d.optionIds, id],
+        });
+      };
+      control = (
+        <div className="space-y-1" role="group" aria-label={node.title}>
+          {node.options.map((opt) => (
+            <label key={opt.id} className="flex items-center gap-2">
+              <input
+                type={node.selection_mode === "single" ? "radio" : "checkbox"}
+                name={`mc-${node.id}`}
+                checked={d.optionIds.includes(opt.id)}
+                disabled={disabled}
+                onChange={() => toggle(opt.id)}
+              />
+              {opt.text}
+            </label>
+          ))}
+        </div>
+      );
+      break;
+    }
+    case "ordering":
+      control = <OrderingEditor node={node} draft={draft} onDraft={onDraft} disabled={disabled} />;
+      break;
+    case "matching":
+      control = <MatchingEditor node={node} draft={draft} onDraft={onDraft} disabled={disabled} />;
+      break;
+    case "file_upload": {
+      const hasFile = saved?.has_file ?? false;
+      if (preview) {
+        control = (
+          <div className="space-y-2">
+            {hasFile ? (
+              <p className="text-sm">
+                Uploaded: {saved?.file_filename ?? "file"}{" "}
+                <span className="text-xs text-slate-500">(preview only)</span>
+              </p>
+            ) : null}
+            <FilePicker
+              accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.csv,.txt,.md,.docx,.xlsx,.pptx"
+              ariaLabel={`Upload file for ${node.title}`}
+              label={hasFile ? "Replace file" : "Choose file"}
+              disabled={fileBusy}
+              onChange={(files) => {
+                if (files.length > 0) onFile(files[0]);
+              }}
+            />
+            <p className="text-xs text-slate-500">Preview only — files are not uploaded.</p>
+          </div>
+        );
+        break;
+      }
+      control = (
+        <div className="space-y-2">
+          {hasFile ? (
+            <p className="text-sm">
+              Uploaded: {saved?.file_filename ?? "file"}{" "}
+              {saved?.file_filename ? (
+                <a
+                  className="text-sky-700 underline"
+                  href={learnerQuizResponseFileUrl(courseId, quizId, node.id)}
+                >
+                  Download
+                </a>
+              ) : null}
+              {!disabled ? (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    disabled={fileBusy}
+                    onClick={() => onFile(null)}
+                    className="text-red-700 underline disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                </>
+              ) : null}
+            </p>
+          ) : null}
+          {!disabled && (
+            <div className="flex items-center gap-3">
+              <FilePicker
+                accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.csv,.txt,.md,.docx,.xlsx,.pptx"
+                ariaLabel={`Upload file for ${node.title}`}
+                label={hasFile ? "Replace file" : "Choose file"}
+                disabled={fileBusy}
+                onChange={(files) => {
+                  if (files.length > 0) onFile(files[0]);
+                }}
+              />
+              {fileBusy ? <span className="text-sm text-slate-500">Uploading…</span> : null}
+            </div>
+          )}
+          {fileStatus === "error" && (
+            <p className="text-sm text-red-700">Upload failed — try again.</p>
+          )}
+        </div>
+      );
+      break;
+    }
+    default:
+      control = null;
+  }
+
+  return (
+    <div className="space-y-2">
+      {body}
+      {control}
+      {node.question_type !== "file_upload" && <SaveBadge status={status} />}
+    </div>
+  );
+}

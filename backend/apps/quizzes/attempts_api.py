@@ -218,25 +218,27 @@ class LearnerQuizListView(APIView):
         return Response({"quizzes": rows})
 
 
+def _learner_detail_document(quiz: Quiz) -> dict[str, Any]:
+    open_at, due_at = quiz.effective_window()
+    return {
+        "id": quiz.id,
+        "title": quiz.assignment.name,
+        "description": quiz.description,
+        "state": quiz.state,
+        "points_possible": str(quiz.assignment.points_possible),
+        "opens_at": open_at,
+        "due_at": due_at,
+        "questions": attempts.learner_questions_document(quiz),
+    }
+
+
 class LearnerQuizDetailView(APIView):
     """GET learner-safe quiz detail + question tree (no answers/keys)."""
 
     @extend_schema(responses={200: QuizLearnerDetailSerializer})
     def get(self, request: Request, course_id: str, quiz_id: int) -> Response:
         _course, quiz, _enrollment = _learner_scope(request, course_id, quiz_id)
-        open_at, due_at = quiz.effective_window()
-        return Response(
-            {
-                "id": quiz.id,
-                "title": quiz.assignment.name,
-                "description": quiz.description,
-                "state": quiz.state,
-                "points_possible": str(quiz.assignment.points_possible),
-                "opens_at": open_at,
-                "due_at": due_at,
-                "questions": attempts.learner_questions_document(quiz),
-            }
-        )
+        return Response(_learner_detail_document(quiz))
 
 
 class LearnerAttemptView(APIView):
@@ -348,6 +350,22 @@ class LearnerResponseFileDownloadView(APIView):
 
 
 # --- staff views -----------------------------------------------------------
+
+
+class QuizPreviewView(APIView):
+    """GET the learner-safe quiz document for staff preview (read-only)."""
+
+    @extend_schema(
+        description=(
+            "Returns the same learner-safe detail/questions document used by "
+            "students, including for draft quizzes. It never creates an "
+            "attempt or exposes answer keys/points."
+        ),
+        responses={200: QuizLearnerDetailSerializer},
+    )
+    def get(self, request: Request, course_id: str, quiz_id: int) -> Response:
+        _course, quiz, _membership = _staff_quiz(request, course_id, quiz_id)
+        return Response(_learner_detail_document(quiz))
 
 
 class StaffAttemptListView(APIView):

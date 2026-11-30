@@ -11,6 +11,7 @@ from apps.quizzes.attempts_api import (
     LearnerResponseFileDownloadView,
     LearnerResponseFileView,
     LearnerResponseView,
+    QuizPreviewView,
     StaffAttemptFileView,
     StaffAttemptListView,
 )
@@ -128,6 +129,12 @@ urlpatterns = [
         "learner/courses/<str:course_id>/quizzes/<int:quiz_id>/attempt/responses/<int:question_id>/file/download/",
         LearnerResponseFileDownloadView.as_view(),
         name="learner-quiz-response-file-download",
+    ),
+    # Staff learner-safe preview (read-only; works for draft quizzes).
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/preview/",
+        QuizPreviewView.as_view(),
+        name="quiz-preview",
     ),
     path(
         "courses/<str:course_id>/quizzes/<int:quiz_id>/attempts/",
