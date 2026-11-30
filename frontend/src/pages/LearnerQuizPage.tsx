@@ -378,7 +378,9 @@ function QuestionBody({
                 ariaLabel={`Upload file for ${node.title}`}
                 label={hasFile ? "Replace file" : "Choose file"}
                 disabled={fileBusy}
-                onChange={(files) => onFile(files[0] ?? null)}
+                onChange={(files) => {
+                  if (files.length > 0) onFile(files[0]);
+                }}
               />
               {fileBusy ? <span className="text-sm text-slate-500">Uploading…</span> : null}
             </div>
