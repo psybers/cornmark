@@ -110,7 +110,14 @@ class ProviderPage[T]:
 
 @dataclass(frozen=True)
 class ProviderUser:
-    """A provider-side user (instructor, TA, or enrolled learner)."""
+    """A provider-side user (instructor, TA, or enrolled learner).
+
+    One record per provider user per course roster listing. When a
+    provider reports the same user under multiple enrollments/roles,
+    adapters must collapse them deterministically — staff roles win
+    over learner roles — because callers take the first match for a
+    ``provider_user_id`` and ordering must not change the outcome.
+    """
 
     provider_user_id: str
     name: str

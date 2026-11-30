@@ -26,7 +26,7 @@ LTI is a materially different integration shape: platform/deployment key pairs, 
 - `/api/v1/config/` exposes non-sensitive provider metadata (`key`, `name`, `credential`, `demo_allowed`, `default_base_url`) so the frontend renders provider choices dynamically instead of hard-coding `"canvas" | "fake"`.
 - `ProviderUser.role` is a normalized `ProviderRole` (`instructor`/`ta`/`student`/`other`); adapters map provider vocabularies at the edge. `instructor`/`ta` align with `CourseMember.Role`; `other` is ignored for membership and roster import.
 - Stored and wire vocabulary is provider-neutral: `ingestion_mode="lms_submissions"`, `SubmissionVersion.SourceType.LMS` (`"lms"`), `lms_open_at`/`lms_due_at` serializer fields, `gradebook-export` route. Migration `lms.0016` rewrites existing rows (`canvas_submissions`→`lms_submissions`, `canvas`→`lms`).
-- The Canvas gradebook-import CSV keeps its Canvas-specific name/format — it is genuinely a Canvas artifact; other providers get their own export formats behind the same review surface.
+- The Canvas gradebook-import CSV keeps its Canvas-specific name/format — it is genuinely a Canvas artifact; other providers get their own export formats behind the same review surface. Note the renamed `gradebook-export` endpoint currently emits the Canvas importer format regardless of the course's provider — acceptable while Canvas is the only real provider, but it must become provider-aware (or the download hidden for unsupported providers) before a second live provider ships.
 - Comments/docstrings that described generic mechanisms now say "LMS"/"provider"; references to Canvas remain only where they describe the Canvas provider itself.
 
 ## Rationale

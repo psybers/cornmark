@@ -51,6 +51,14 @@ _ENROLLMENT_ROLES: dict[str, ProviderRole] = {
     "TeacherEnrollment": "instructor",
     "TaEnrollment": "ta",
 }
+# Deterministic collapse order for users holding multiple enrollments:
+# staff roles outrank learner roles, which outrank unmodeled roles.
+_ROLE_PRECEDENCE: dict[ProviderRole, int] = {
+    "instructor": 3,
+    "ta": 2,
+    "student": 1,
+    "other": 0,
+}
 
 
 def _approved_hosts() -> set[str]:
@@ -428,24 +436,37 @@ class CanvasAdapter:
         ]
 
         def map_items(raws: list[dict[str, Any]]) -> list[ProviderUser]:
-            users: list[ProviderUser] = []
-            seen: set[str] = set()
+            # One user can hold several enrollments (e.g. teacher +
+            # student); collapse deterministically — staff roles win —
+            # per the ProviderUser contract.
+            by_user: dict[str, ProviderUser] = {}
             for raw in raws:
                 embedded = raw.get("user") or {}
                 user_id = str(raw.get("user_id") or embedded.get("id") or "")
-                if not user_id or user_id in seen:
+                if not user_id:
                     continue
-                seen.add(user_id)
-                users.append(
-                    ProviderUser(
+                role = _ENROLLMENT_ROLES.get(str(raw.get("type")), "other")
+                existing = by_user.get(user_id)
+                if existing is not None:
+                    if _ROLE_PRECEDENCE[role] <= _ROLE_PRECEDENCE[existing.role]:
+                        continue
+                    by_user[user_id] = ProviderUser(
                         provider_user_id=user_id,
-                        name=str(embedded.get("name") or embedded.get("sortable_name") or ""),
-                        sis_user_id=raw.get("sis_user_id"),
-                        login_id=embedded.get("login_id"),
-                        role=_ENROLLMENT_ROLES.get(str(raw.get("type")), "other"),
+                        name=existing.name
+                        or str(embedded.get("name") or embedded.get("sortable_name") or ""),
+                        sis_user_id=existing.sis_user_id or raw.get("sis_user_id"),
+                        login_id=existing.login_id or embedded.get("login_id"),
+                        role=role,
                     )
+                    continue
+                by_user[user_id] = ProviderUser(
+                    provider_user_id=user_id,
+                    name=str(embedded.get("name") or embedded.get("sortable_name") or ""),
+                    sis_user_id=raw.get("sis_user_id"),
+                    login_id=embedded.get("login_id"),
+                    role=role,
                 )
-            return users
+            return list(by_user.values())
 
         return self._paginate(
             f"/courses/{course_id}/enrollments", page, per_page, params, map_items

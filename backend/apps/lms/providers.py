@@ -16,8 +16,14 @@ credential blob is opaque to this layer either way.
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal
 
 from apps.lms.adapter import LMSAdapter
+
+# How a provider authenticates at connect time. ``token`` stores an
+# encrypted bearer token in ``credentials_encrypted``; ``none`` takes no
+# per-user credential. Future kinds (e.g. LTI key material) extend this.
+CredentialKind = Literal["token", "none"]
 
 
 @dataclass(frozen=True)
@@ -27,9 +33,7 @@ class ProviderSpec:
     key: str
     # Human-readable provider name used in validation messages.
     name: str
-    # ``token`` requires a credential at connect time; ``none`` takes
-    # none. Future kinds (e.g. LTI key material) extend this enum.
-    credential: str
+    credential: CredentialKind
     # Whether the provider may be used while ``DEMO_MODE`` is on. Live
     # network providers are refused in demo mode so a demo deployment
     # can never contact a real LMS.

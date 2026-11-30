@@ -969,6 +969,7 @@ def test_roster_sync_upserts_across_pages_and_preserves_ids(
                 [
                     _student("s2", "Bob", sis=None, login=None),
                     _student("t1", "Prof", role="instructor"),
+                    _student("o1", "Observer", role="other"),
                 ],
             ]
         }
@@ -978,7 +979,7 @@ def test_roster_sync_upserts_across_pages_and_preserves_ids(
     sync.sync_course_roster(item, job)
 
     students = Student.objects.filter(connection=connection)
-    # Teacher enrollment rows are not learners — excluded.
+    # Teacher and unmodeled ("other") enrollment rows are not learners.
     assert students.count() == 2
     ada = students.get(provider_user_id="s1")
     assert ada.sis_user_id == "00123"  # leading zeros preserved

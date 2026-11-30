@@ -215,7 +215,7 @@ export function SettingsPage() {
         provider: selectedProvider,
         base_url:
           baseUrl.trim() || providerSpec?.default_base_url || "",
-        ...(token.trim() ? { token: token.trim() } : {}),
+        ...(needsToken && token.trim() ? { token: token.trim() } : {}),
       });
       setToken("");
       setBaseUrl("");
@@ -541,7 +541,15 @@ export function SettingsPage() {
             <span className="mb-1 block text-slate-600">Provider</span>
             <select
               value={selectedProvider}
-              onChange={(e) => setProvider(e.target.value)}
+              onChange={(e) => {
+                // Provider-specific fields don't carry across providers:
+                // a stale token/URL from a token provider must not be
+                // submitted for a credential-less one.
+                setProvider(e.target.value);
+                setBaseUrl("");
+                setToken("");
+                setFormError(null);
+              }}
               className="rounded border border-slate-300 px-3 py-2"
             >
               {providers.map((p) => (

@@ -260,6 +260,37 @@ describe("SettingsPage", () => {
     );
   });
 
+  it("drops stale token/base URL when switching to a credential-less provider", async () => {
+    const user = userEvent.setup();
+    const calls = stubApi([CONNECTION]);
+    renderSettings();
+    await screen.findByText("Canvas connection");
+
+    await user.type(screen.getByLabelText(/Base URL/), "https://canvas.example.edu");
+    await user.type(screen.getByLabelText(/API token/), "canvas-token-123");
+    await user.selectOptions(screen.getByLabelText("Provider"), "fake");
+
+    // The token field disappears and its value must not be submitted.
+    expect(screen.queryByLabelText(/API token/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+
+    await waitFor(() =>
+      expect(
+        calls.some((c) => {
+          if (!(c.method === "POST" && c.url === "/api/v1/lms/connections/")) {
+            return false;
+          }
+          const body = c.body as Record<string, unknown>;
+          return (
+            body.provider === "fake" &&
+            body.base_url === "fake://offline" &&
+            !("token" in body)
+          );
+        }),
+      ).toBe(true),
+    );
+  });
+
   it("requires a second click before deleting a connection", async () => {
     const user = userEvent.setup();
     const calls = stubApi([CONNECTION]);

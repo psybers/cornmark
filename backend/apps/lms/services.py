@@ -58,19 +58,23 @@ def _encrypt_token(token: str) -> str:
         ) from exc
 
 
+def _validate_credential(spec: ProviderSpec, token: str | None) -> None:
+    """Enforce the spec's credential rule independent of persistence."""
+    if spec.credential == "token":
+        if not token:
+            raise exceptions.ValidationError({"token": f"A {spec.name} token is required."})
+    elif token:
+        raise exceptions.ValidationError(
+            {"token": f"The {spec.name} provider takes no credentials."}
+        )
+
+
 def _unsaved_adapter(
     spec: ProviderSpec, connection_id: str, base_url: str, token: str | None
 ) -> LMSAdapter:
     """Build an adapter for verification of not-yet-persisted values."""
-    if spec.credential == "token":
-        if token is None:
-            raise exceptions.ValidationError({"token": f"A {spec.name} token is required."})
-        return spec.build_adapter(connection_id=connection_id, base_url=base_url, credential=token)
-    if token is not None:
-        raise exceptions.ValidationError(
-            {"token": f"The {spec.name} provider takes no credentials."}
-        )
-    return spec.build_adapter(connection_id=connection_id, base_url=base_url, credential=None)
+    _validate_credential(spec, token)
+    return spec.build_adapter(connection_id=connection_id, base_url=base_url, credential=token)
 
 
 def create_connection(
@@ -78,20 +82,12 @@ def create_connection(
 ) -> LmsConnection:
     """Create a connection owned by ``owner`` and verify it synchronously."""
     spec = _spec_for(provider)
-    if spec.credential == "token":
-        if not spec.demo_allowed and settings.DEMO_MODE:
-            raise exceptions.ValidationError(
-                {"provider": "Live LMS connections are disabled in demo mode."}
-            )
-        if not token:
-            raise exceptions.ValidationError({"token": f"A {spec.name} token is required."})
-        normalized = _normalize_base_url(spec, base_url)
-    else:
-        if token:
-            raise exceptions.ValidationError(
-                {"token": f"The {spec.name} provider takes no credentials."}
-            )
-        normalized = base_url.strip()
+    if not spec.demo_allowed and settings.DEMO_MODE:
+        raise exceptions.ValidationError(
+            {"provider": "Live LMS connections are disabled in demo mode."}
+        )
+    _validate_credential(spec, token)
+    normalized = _normalize_base_url(spec, base_url)
 
     credentials = _encrypt_token(token) if token else ""
 
@@ -123,14 +119,17 @@ def update_connection(
     """Reconnect/update credentials or host, then re-verify the token."""
     update_fields = []
     spec = _spec_for(connection.provider)
+    if not spec.demo_allowed and settings.DEMO_MODE:
+        # Any update triggers a synchronous provider verification, which
+        # would contact the live LMS — refused in demo mode like create.
+        raise exceptions.ValidationError(
+            {"provider": "Live LMS connections are disabled in demo mode."}
+        )
     if base_url is not None:
         connection.base_url = _normalize_base_url(spec, base_url)
         update_fields.append("base_url")
     if token is not None:
-        if spec.credential != "token":
-            raise exceptions.ValidationError(
-                {"token": f"The {spec.name} provider takes no credentials."}
-            )
+        _validate_credential(spec, token)
         connection.credentials_encrypted = _encrypt_token(token)
         update_fields.append("credentials_encrypted")
     if not update_fields:
