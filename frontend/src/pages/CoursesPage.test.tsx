@@ -387,12 +387,12 @@ describe("CourseExamsPage", () => {
     const courseNav = screen.getByRole("navigation", { name: "Course sections" });
     expect(within(courseNav).getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Overview",
+      "Roster",
       "Exams",
       "Assignments",
       "Quizzes",
       "Code projects",
       "Extensions",
-      "Roster",
       "Settings",
     ]);
     expect(screen.getByRole("link", { name: "Exams" })).toHaveAttribute(
