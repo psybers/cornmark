@@ -21,6 +21,8 @@ Published quizzes appear in your coursework list under **Currently open**; sched
 
 Auto-graded question types (short answer, numeric, choice, ordering, matching, true/false) are scored when you submit; essays and file uploads are graded by staff. You see **no scores** until your instructor or TA releases grades — after release, reopening the quiz shows a per-question score breakdown on your attempt (with a note if some questions aren't graded yet), and a submitted quiz moves to **Grades released** on your coursework list.
 
+![Released quiz scores](images/learner-quiz.png)
+
 ## Regrade requests
 
 If a released grade looks wrong, use **Request a regrade** on that question with a short reason. The request and its resolution — upheld, adjusted, or denied, with the staff member's note — appear in the same panel. A denied request can be disputed again, and a pending one blocks duplicates.

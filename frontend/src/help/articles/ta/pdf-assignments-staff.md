@@ -18,6 +18,8 @@ The M5 broadening gives TAs the same configuration rights as instructors on this
 - **View review totals** and per-question statistics.
 - **View and override question page selections** students made on their uploads (staff overrides are audited).
 
+![PDF assignment submissions](images/pdf-submissions.png)
+
 ## What you can't do
 
 - **Edit the outline or rubric** — question structure and rubric configuration are instructor-only (TAs can read the published outline for grading).

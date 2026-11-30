@@ -16,6 +16,8 @@ Quizzes are timed assessments linked to Canvas assignments, with auto-grading pl
 - **Release grades to learners** — a course-staff action that permanently shows learners their per-question scores and comments.
 - **Download the responses CSV** and inspect export batches.
 
+![Quiz grading matrix](images/quiz-grading.png)
+
 ## What you can't do
 
 - **Trigger, reconcile, or retry Canvas export** — starting an export batch is instructor-only (you can still view batch history).
