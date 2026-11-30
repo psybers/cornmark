@@ -373,11 +373,13 @@ function ReleaseControl({
   quizId,
   release,
   onChange,
+  onReleased,
 }: {
   courseId: string;
   quizId: number;
   release: QuizReleaseState | null;
   onChange: (r: QuizReleaseState) => void;
+  onReleased?: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -399,6 +401,7 @@ function ReleaseControl({
     setError(null);
     try {
       onChange(await releaseQuiz(courseId, quizId));
+      onReleased?.();
       setConfirming(false);
     } catch (e) {
       setError(errorDetail(e, "Could not release grades."));
@@ -455,10 +458,12 @@ export function QuizAttemptsPanel({
   courseId,
   quizId,
   timeZone,
+  onReleased,
 }: {
   courseId: string;
   quizId: number;
   timeZone: string | null;
+  onReleased?: () => void;
 }) {
   const [attempts, setAttempts] = useState<QuizStaffAttemptView[] | null>(null);
   const [questions, setQuestions] = useState<QuestionsDocument | null>(null);
@@ -501,6 +506,7 @@ export function QuizAttemptsPanel({
             quizId={quizId}
             release={release}
             onChange={setRelease}
+            onReleased={onReleased}
           />
         ) : null}
       </div>

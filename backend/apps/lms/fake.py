@@ -225,6 +225,25 @@ class FakeLMSAdapter:
             items = [
                 replace(s, score=posted[s.user_id]) if s.user_id in posted else s for s in items
             ]
+            # A real LMS creates a submission row on first grade write;
+            # synthesize one for writes targeting assignments with no
+            # fixture submissions (e.g. quiz-linked assignments) so
+            # export reconciliation read-back works in demo mode.
+            covered = {s.user_id for s in items}
+            for user_id, grade in posted.items():
+                if user_id not in covered:
+                    items.append(
+                        ProviderSubmission(
+                            provider_submission_id=f"fake-sub-write-{user_id}",
+                            course_id=course_id,
+                            assignment_id=assignment_id,
+                            user_id=user_id,
+                            attempt=1,
+                            workflow_state="graded",
+                            submitted_at=None,
+                            score=grade,
+                        )
+                    )
         return _paginate(items, page, per_page)
 
     def _course_file_ids(self, course_id: str) -> set[str]:

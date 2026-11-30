@@ -401,6 +401,20 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
             enrollments=enrollments,
         )
 
+    # Phase 29 demo data: a published quiz (auto-graded + manual
+    # questions, no attempts) on the dedicated spare Canvas assignment
+    # so learners can take it and staff can grade/release/export.
+    # Model/service-layer and idempotent.
+    from apps.quizzes import demo_seed as quiz_demo_seed
+
+    quiz_assignment = assignments.get((fixtures.COURSE_ID, fixtures.QUIZ_ASSIGNMENT_ID))
+    quiz_summary: dict[str, int] = {}
+    if quiz_assignment is not None:
+        quiz_summary = quiz_demo_seed.seed_quiz_demo(
+            course=courses[fixtures.COURSE_ID],
+            assignment=quiz_assignment,
+        )
+
     return {
         "users": len(users) + len(learner_users),
         "connections": 1,
@@ -417,6 +431,7 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
         **grading_summary,
         **project_summary,
         **pdf_summary,
+        **quiz_summary,
     }
 
 

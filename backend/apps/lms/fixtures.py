@@ -48,6 +48,10 @@ PDF_ASSIGNMENT_ID = "fake-assignment-ps1"
 # grades) so the demo shows the feature with data. "Problem Set 1 - PDF"
 # stays unclaimed for the staff-create e2e flow.
 PDF2_ASSIGNMENT_ID = "fake-assignment-ps2"
+# Phase 29 demo-seed target: seed_demo claims this with a published quiz
+# (auto-graded + manual questions) so the demo shows the feature with
+# data and the quiz e2e can drive take → grade → release → export.
+QUIZ_ASSIGNMENT_ID = "fake-assignment-quiz1"
 
 INSTRUCTOR_PROVIDER_ID = "fake-user-instructor"
 TA_PROVIDER_ID = "fake-user-ta"
@@ -230,6 +234,16 @@ ASSIGNMENTS: tuple[ProviderAssignment, ...] = (
         course_id=COURSE_ID,
         name="Problem Set 2 - PDF",
         points_possible=Decimal("25.0"),
+        published=True,
+    ),
+    # Phase 29 demo-seed target: claimed at seed time by a published quiz.
+    # No dates -> the effective window stays open so learners can attempt
+    # in demo/e2e runs regardless of the current date.
+    ProviderAssignment(
+        provider_assignment_id=QUIZ_ASSIGNMENT_ID,
+        course_id=COURSE_ID,
+        name="Quiz 1 - Cells",
+        points_possible=Decimal("10.0"),
         published=True,
     ),
 )

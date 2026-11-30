@@ -11,6 +11,7 @@ import {
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
 import { QuizAttemptsPanel } from "../components/QuizAttemptsPanel";
+import { QuizExportsPanel } from "../components/QuizExportsPanel";
 import { QuizQuestionEditor } from "../components/QuizQuestionEditor";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { MarkdownField } from "../components/MarkdownField";
@@ -50,7 +51,7 @@ export function QuizPage() {
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [courseName, setCourseName] = useState("");
-  const [isStaff, setIsStaff] = useState(false);
+  const [role, setRole] = useState<string | null>(null);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -66,7 +67,7 @@ export function QuizPage() {
       const [q, c] = await Promise.all([getQuiz(courseId, qid), getCourse(courseId)]);
       setQuiz(q);
       setCourseName(c.name);
-      setIsStaff(c.role === "instructor" || c.role === "ta");
+      setRole(c.role);
       setLmsTimeZone(c.lms_time_zone ?? null);
       setError(null);
     } catch (e) {
@@ -98,6 +99,9 @@ export function QuizPage() {
   if (!quiz) {
     return <LoadingState label="Loading quiz…" />;
   }
+
+  const isStaff = role === "instructor" || role === "ta";
+  const isInstructor = role === "instructor";
 
   return (
     <div className="space-y-6">
@@ -153,7 +157,16 @@ export function QuizPage() {
       ) : null}
 
       {isStaff ? (
-        <QuizAttemptsPanel courseId={courseId} quizId={quiz.id} timeZone={lmsTimeZone} />
+        <QuizAttemptsPanel
+          courseId={courseId}
+          quizId={quiz.id}
+          timeZone={lmsTimeZone}
+          onReleased={() => void load()}
+        />
+      ) : null}
+
+      {isStaff ? (
+        <QuizExportsPanel courseId={courseId} quiz={quiz} isInstructor={isInstructor} />
       ) : null}
 
       {isStaff && quiz.can_delete ? (
