@@ -1396,7 +1396,10 @@ def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
             )
         applicable_ids = applicable_cache[version.pk]
         per_q: dict[int, str] = {}
-        complete = True
+        # A version applying no scored leaf questions can never be fully
+        # graded — it must not report "complete" with a 0.00 total,
+        # which would become an export target writing zero to the LMS.
+        complete = bool(applicable_ids)
         for qid in leaf_ids:
             if qid not in applicable_ids:
                 per_q[qid] = "n/a"

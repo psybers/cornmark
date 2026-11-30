@@ -233,6 +233,32 @@ def test_review_dataset_marks_n_a_and_per_version_totals(
     assert per_q[leaf_a.pk]["count"] == 1
 
 
+def test_empty_applicable_set_is_never_complete(
+    versioned_setup: dict[str, Any], assignment: Assignment
+) -> None:
+    """A version applying zero scored leaves can never be fully graded.
+
+    Without this guard the student reported ``complete`` with total
+    ``0.00`` and became an export target writing zero to the LMS —
+    ``start_export`` selects exactly ``state == "complete"`` rows with a
+    non-null total from the approval snapshot.
+    """
+    version = versioned_setup["version_b"]
+    version.applicable_questions = []
+    version.save(update_fields=["applicable_questions"])
+
+    dataset = services.review_dataset(assignment=assignment)
+    row = dataset["students"][0]
+    assert row["state"] == "incomplete"
+    assert row["total"] is None
+    assert set(row["scores"].values()) == {"n/a"}
+    assert dataset["counts"]["incomplete"] == 1
+    assert dataset["complete_count"] == 0
+    # No statistics may be computed over an empty applicable population.
+    assert dataset["totals"]["count"] == 0
+    assert dataset["histogram"] == []
+
+
 def test_matrix_cell_n_a(
     versioned_setup: dict[str, Any], assignment: Assignment, leaf_b: Question
 ) -> None:
