@@ -33,6 +33,7 @@ function makeProject(overrides: Partial<CodeProject> = {}): CodeProject {
     attempt_limit: null,
     cooldown: null,
     required_packages: [],
+    allow_student_dependencies: true,
     description: "",
     group_submissions: false,
     group_max_size: null,
@@ -374,6 +375,21 @@ describe("CodeProjectPage", () => {
         group_submissions: true,
         group_max_size: 4,
       });
+    });
+  });
+
+  it("saves the student-dependencies toggle", async () => {
+    const { requests } = stubFetch();
+    renderPage();
+    await screen.findByText("unit");
+    fireEvent.click(screen.getByLabelText("Allow students to add dependencies"));
+    fireEvent.submit(document.getElementById("ps-description")!.closest("form")!);
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/code-projects/2/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({ allow_student_dependencies: false });
     });
   });
 

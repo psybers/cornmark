@@ -129,6 +129,7 @@ class LearnerProjectSerializer(serializers.Serializer[dict[str, Any]]):
     cooldown = serializers.DurationField(allow_null=True, read_only=True)
     group_submissions = serializers.BooleanField(read_only=True)
     group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
+    allow_student_dependencies = serializers.BooleanField(read_only=True)
     description = serializers.CharField(read_only=True)
     attempts_used = serializers.IntegerField(read_only=True)
     attempts_remaining = serializers.IntegerField(allow_null=True, read_only=True)
@@ -413,6 +414,7 @@ def _learner_project_dict(
         "cooldown": project.cooldown,
         "group_submissions": project.group_submissions,
         "group_max_size": project.group_max_size,
+        "allow_student_dependencies": project.allow_student_dependencies,
         # Draft/unpublished projects keep their description staff-side;
         # students only see it once a version is in force.
         "description": project.description if published else "",

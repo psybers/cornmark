@@ -180,6 +180,7 @@ def create_project(
     attempt_limit: int | None = None,
     cooldown: Any = None,
     required_packages: Any = None,
+    allow_student_dependencies: bool = True,
     description: Any = None,
     group_submissions: bool = False,
     group_max_size: int | None = None,
@@ -216,6 +217,7 @@ def create_project(
             attempt_limit=attempt_limit,
             cooldown=cooldown,
             required_packages=packages,
+            allow_student_dependencies=allow_student_dependencies,
             description=description,
             group_submissions=group_submissions,
             group_max_size=group_max_size,
@@ -253,6 +255,7 @@ def duplicate_project(
             attempt_limit=source.attempt_limit,
             cooldown=source.cooldown,
             required_packages=source.required_packages,
+            allow_student_dependencies=source.allow_student_dependencies,
             description=source.description,
             group_submissions=source.group_submissions,
             group_max_size=source.group_max_size,
@@ -301,6 +304,8 @@ def update_project(
     cooldown_set: bool = False,
     required_packages: Any = None,
     required_packages_set: bool = False,
+    allow_student_dependencies: bool | None = None,
+    allow_student_dependencies_set: bool = False,
     description: Any = None,
     description_set: bool = False,
     group_submissions: bool | None = None,
@@ -344,6 +349,9 @@ def update_project(
                 required_packages, languages.get_language(locked.language)
             )
             fields.append("required_packages")
+        if allow_student_dependencies_set:
+            locked.allow_student_dependencies = bool(allow_student_dependencies)
+            fields.append("allow_student_dependencies")
         if description_set:
             locked.description = _validate_description(description)
             fields.append("description")
@@ -805,6 +813,7 @@ def configuration_snapshot(project: CodeProject) -> dict[str, Any]:
             "attempt_limit": project.attempt_limit,
             "cooldown_seconds": (project.cooldown.total_seconds() if project.cooldown else None),
             "required_packages": project.required_packages,
+            "allow_student_dependencies": project.allow_student_dependencies,
             "description": project.description,
             "group_submissions": project.group_submissions,
             "group_max_size": project.group_max_size,

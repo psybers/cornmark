@@ -113,6 +113,8 @@ def test_create_project_links_existing_assignment(course: Course, assignment: As
     assert project.state == CodeProject.State.DRAFT
     assert project.assignment_id == assignment.id
     assert project.required_packages == ["numpy>=1.0"]
+    # Student dependencies are allowed unless the instructor opts out.
+    assert project.allow_student_dependencies is True
 
 
 def test_create_project_rejects_foreign_assignment(course: Course, assignment: Assignment) -> None:
@@ -280,6 +282,45 @@ def test_publish_snapshot_records_description(project: CodeProject, owner: User)
     _publishable(project)
     version = services.publish_project(project=project, actor=owner)
     assert version.snapshot["configuration"]["description"] == "# Brief"
+
+
+def test_allow_student_dependencies_lifecycle(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    owner: User,
+) -> None:
+    """The toggle is a live setting: create, PATCH, snapshot, duplicate."""
+    project = services.create_project(
+        course=course, assignment=assignment, allow_student_dependencies=False
+    )
+    assert project.allow_student_dependencies is False
+
+    client.force_login(instructor)
+    resp = client.patch(
+        _detail(course, project),
+        data=json.dumps({"allow_student_dependencies": True}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["allow_student_dependencies"] is True
+    project.refresh_from_db()
+    assert project.allow_student_dependencies is True
+
+    _publishable(project)
+    version = services.publish_project(project=project, actor=owner)
+    assert version.snapshot["configuration"]["allow_student_dependencies"] is True
+
+    other_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-p2",
+        name="Project 2",
+        points_possible=Decimal("10"),
+    )
+    copy = services.duplicate_project(source=project, course=course, assignment=other_assignment)
+    assert copy.allow_student_dependencies is True
 
 
 def test_assignment_list_marks_code_project_linked_assignment(

@@ -75,6 +75,14 @@ class CodeProject(models.Model):
         blank=True,
         help_text="Instructor-mandated package requirements every submission must satisfy.",
     )
+    allow_student_dependencies = models.BooleanField(
+        default=True,
+        help_text=(
+            "When false, learners cannot specify additional dependencies "
+            "(form field or manifest member in the upload); only the "
+            "instructor-required packages are installed."
+        ),
+    )
     description = models.TextField(
         blank=True,
         default="",
