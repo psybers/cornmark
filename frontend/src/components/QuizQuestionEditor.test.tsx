@@ -206,6 +206,35 @@ describe("QuizQuestionEditor", () => {
     });
   });
 
+  it("sends randomize_options for multiple choice only", async () => {
+    const requests = stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/11/": () => jsonResponse(doc(), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
+    fireEvent.change(await screen.findByLabelText("Question kind"), {
+      target: { value: "multiple_choice" },
+    });
+    fireEvent.click(screen.getByLabelText("Randomize option order"));
+    fireEvent.click(screen.getByRole("button", { name: "+ Option" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Option" }));
+    fireEvent.change(screen.getByLabelText("Option 1 text"), { target: { value: "A" } });
+    fireEvent.change(screen.getByLabelText("Option 2 text"), { target: { value: "B" } });
+    fireEvent.click(screen.getByLabelText("Option 1 correct"));
+    fireEvent.click(screen.getByRole("button", { name: "Save question" }));
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/quizzes/7/questions/11/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({
+        question_type: "multiple_choice",
+        randomize_options: true,
+      });
+    });
+  });
+
   it("publishes the quiz and reports validation errors", async () => {
     const requests = stubFetch({
       "/api/v1/courses/1/quizzes/7/publish/": () =>
