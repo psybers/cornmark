@@ -766,8 +766,12 @@ def test_grading_groups_mc_order_and_numeric_canonical(
     opts = list(q_mc.options.order_by("position"))
     enrollments = _extra_enrollments(course, 2)
     # Same MC selection in different orders → one group.
-    _attempt_with_response(quiz, enrollments[0], q_mc, {"option_ids": [opts[0].id, opts[1].id]})
-    _attempt_with_response(quiz, enrollments[1], q_mc, {"option_ids": [opts[1].id, opts[0].id]})
+    _attempt_with_response(
+        quiz, enrollments[0], q_mc, {"option_ids": [str(opts[0].public_id), str(opts[1].public_id)]}
+    )
+    _attempt_with_response(
+        quiz, enrollments[1], q_mc, {"option_ids": [str(opts[1].public_id), str(opts[0].public_id)]}
+    )
     # Numeric formatting variants → one group.
     _attempt_with_response(quiz, enrollments[0], q_n, {"value": "2.0"})
     _attempt_with_response(quiz, enrollments[1], q_n, {"value": "2.00"})
