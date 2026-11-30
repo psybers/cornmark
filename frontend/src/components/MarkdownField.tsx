@@ -17,6 +17,7 @@ export function MarkdownField({
   placeholder,
   disabled = false,
   preview = true,
+  ariaLabel,
 }: {
   id: string;
   value: string;
@@ -26,6 +27,7 @@ export function MarkdownField({
   disabled?: boolean;
   /** Show a Write/Preview toggle rendering the Markdown. */
   preview?: boolean;
+  ariaLabel?: string;
 }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showPreview, setShowPreview] = useState(false);
@@ -74,6 +76,7 @@ export function MarkdownField({
         <textarea
           id={id}
           ref={inputRef}
+          aria-label={ariaLabel}
           rows={rows}
           value={value}
           disabled={disabled}

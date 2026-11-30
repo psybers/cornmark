@@ -346,6 +346,58 @@ def test_multiple_choice_modes_and_correct_counts(quiz: Quiz) -> None:
         )
 
 
+def test_randomize_options_multiple_choice_only(quiz: Quiz) -> None:
+    mc = services.create_question(
+        quiz=quiz,
+        title="MC",
+        points="5",
+        question_type=QuizQuestion.Type.MULTIPLE_CHOICE,
+        selection_mode=QuizQuestion.SelectionMode.SINGLE,
+        randomize_options=True,
+        options=[{"text": "A", "is_correct": True}, {"text": "B"}],
+    )
+    assert mc.randomize_options is True
+    node = next(n for n in services.questions_document(quiz) if n["id"] == mc.id)
+    assert node["randomize_options"] is True
+
+    # Non-MC leaves and groups reject the flag.
+    with pytest.raises(exceptions.ValidationError):
+        services.create_question(
+            quiz=quiz,
+            title="Essay",
+            points="5",
+            question_type=QuizQuestion.Type.ESSAY,
+            randomize_options=True,
+        )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_question(quiz=quiz, title="Group", randomize_options=True)
+
+    # Toggling off via update; a type change away from MC clears it.
+    services.update_question(
+        quiz=quiz,
+        question=mc,
+        randomize_options=False,
+        randomize_options_set=True,
+    )
+    mc.refresh_from_db()
+    assert mc.randomize_options is False
+    services.update_question(
+        quiz=quiz,
+        question=mc,
+        randomize_options=True,
+        randomize_options_set=True,
+    )
+    services.update_question(
+        quiz=quiz,
+        question=mc,
+        question_type=QuizQuestion.Type.ESSAY,
+        question_type_set=True,
+    )
+    mc.refresh_from_db()
+    assert mc.question_type == QuizQuestion.Type.ESSAY
+    assert mc.randomize_options is False
+
+
 def test_ordering_and_matching_items(quiz: Quiz) -> None:
     ordering = services.create_question(
         quiz=quiz,

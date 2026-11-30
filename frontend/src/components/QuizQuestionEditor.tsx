@@ -490,6 +490,7 @@ function QuestionEditForm({
   const [body, setBody] = useState(q.body);
   const [points, setPoints] = useState(q.points ?? "");
   const [selectionMode, setSelectionMode] = useState<string>(q.selection_mode ?? "single");
+  const [randomize, setRandomize] = useState(q.randomize_options === true);
   const [expected, setExpected] = useState<ExpectedState | null>(
     (q.expected as ExpectedState | null) ?? null,
   );
@@ -530,6 +531,8 @@ function QuestionEditForm({
         kind === "multiple_choice"
           ? (selectionMode as QuizQuestionUpdateBody["selection_mode"])
           : null;
+      patch.randomize_options =
+        kind === "multiple_choice" ? randomize : null;
       patch.points = points.trim() === "" ? null : points.trim();
       if (kind === "group" || MANUAL_TYPES.has(kind) || KEY_ON_ITEMS.has(kind)) {
         patch.expected = null;
@@ -602,18 +605,29 @@ function QuestionEditForm({
               />
             </label>
             {kind === "multiple_choice" ? (
-              <label className="block text-xs font-medium text-slate-600">
-                Selection
-                <select
-                  aria-label="Selection mode"
-                  value={selectionMode}
-                  onChange={(e) => setSelectionMode(e.target.value)}
-                  className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 text-sm"
-                >
-                  <option value="single">Select one</option>
-                  <option value="multi">Select many</option>
-                </select>
-              </label>
+              <>
+                <label className="block text-xs font-medium text-slate-600">
+                  Selection
+                  <select
+                    aria-label="Selection mode"
+                    value={selectionMode}
+                    onChange={(e) => setSelectionMode(e.target.value)}
+                    className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 text-sm"
+                  >
+                    <option value="single">Select one</option>
+                    <option value="multi">Select many</option>
+                  </select>
+                </label>
+                <label className="flex items-center gap-2 self-end pb-1 text-xs font-medium text-slate-600">
+                  <input
+                    type="checkbox"
+                    aria-label="Randomize option order"
+                    checked={randomize}
+                    onChange={(e) => setRandomize(e.target.checked)}
+                  />
+                  Randomize option order for learners
+                </label>
+              </>
             ) : null}
           </>
         ) : null}

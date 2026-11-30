@@ -474,10 +474,11 @@ def _validate_leaf_payload(
     *,
     question_type: Any,
     selection_mode: Any,
-    points: Any,
-    expected: Any,
-    options: Any,
-    match_items: Any,
+    randomize_options: Any = None,
+    points: Any = None,
+    expected: Any = None,
+    options: Any = None,
+    match_items: Any = None,
 ) -> dict[str, Any]:
     """Cross-field validation for a leaf's full type-specific payload."""
     if question_type not in QuizQuestion.Type.values:
@@ -488,10 +489,19 @@ def _validate_leaf_payload(
             raise exceptions.ValidationError(
                 {"selection_mode": "Multiple choice requires 'single' or 'multi'."}
             )
-    elif selection_mode is not None:
-        raise exceptions.ValidationError(
-            {"selection_mode": "Only multiple choice uses a selection mode."}
-        )
+        if randomize_options is not None and not isinstance(randomize_options, bool):
+            raise exceptions.ValidationError({"randomize_options": "Must be true or false."})
+        clean_randomize = bool(randomize_options)
+    else:
+        if selection_mode is not None:
+            raise exceptions.ValidationError(
+                {"selection_mode": "Only multiple choice uses a selection mode."}
+            )
+        if randomize_options:
+            raise exceptions.ValidationError(
+                {"randomize_options": "Only multiple choice can randomize option order."}
+            )
+        clean_randomize = False
     if question_type in _MANUAL_TYPES and expected is not None:
         raise exceptions.ValidationError(
             {"expected": f"Question type '{question_type}' is always manually graded."}
@@ -510,6 +520,7 @@ def _validate_leaf_payload(
         "selection_mode": selection_mode
         if question_type == QuizQuestion.Type.MULTIPLE_CHOICE
         else None,
+        "randomize_options": clean_randomize,
         "expected": clean_expected,
         "options": _validate_options_payload(question_type, selection_mode, options),
         "match_items": _validate_match_items_payload(question_type, match_items),
@@ -624,6 +635,7 @@ def question_document(question: QuizQuestion) -> dict[str, Any]:
         "kind": "leaf" if is_leaf else "group",
         "question_type": question.question_type,
         "selection_mode": question.selection_mode,
+        "randomize_options": question.randomize_options,
         "points": str(question.points) if question.points is not None else None,
         "expected": question.expected,
         "options": [
@@ -667,6 +679,7 @@ def create_question(
     points: Any = None,
     question_type: Any = None,
     selection_mode: Any = None,
+    randomize_options: Any = None,
     expected: Any = None,
     options: Any = None,
     match_items: Any = None,
@@ -680,6 +693,7 @@ def create_question(
         _reject_group_leaf_fields(
             points=points,
             selection_mode=selection_mode,
+            randomize_options=randomize_options,
             expected=expected,
             options=options,
             match_items=match_items,
@@ -688,6 +702,7 @@ def create_question(
         clean = _validate_leaf_payload(
             question_type=question_type,
             selection_mode=selection_mode,
+            randomize_options=randomize_options,
             points=points,
             expected=expected,
             options=options,
@@ -710,6 +725,7 @@ def create_question(
             position=_POSITION_OFFSET * 2,
             question_type=None if is_group else question_type,
             selection_mode=None if is_group else clean.get("selection_mode"),
+            randomize_options=False if is_group else clean["randomize_options"],
             points=None if is_group else clean["points"],
             expected=None if is_group else clean.get("expected"),
         )
@@ -740,6 +756,8 @@ def update_question(
     question_type_set: bool = False,
     selection_mode: Any = None,
     selection_mode_set: bool = False,
+    randomize_options: Any = None,
+    randomize_options_set: bool = False,
     expected: Any = None,
     expected_set: bool = False,
     options: Any = None,
@@ -771,6 +789,7 @@ def update_question(
                 points_set,
                 question_type_set,
                 selection_mode_set,
+                randomize_options_set,
                 expected_set,
                 options_set,
                 match_items_set,
@@ -785,6 +804,7 @@ def update_question(
             _reject_group_leaf_fields(
                 points=points if points_set else None,
                 selection_mode=selection_mode if selection_mode_set else None,
+                randomize_options=randomize_options if randomize_options_set else None,
                 expected=expected if expected_set else None,
                 options=options if options_set else None,
                 match_items=match_items if match_items_set else None,
@@ -800,6 +820,7 @@ def update_question(
                     for flag in (
                         points_set,
                         selection_mode_set,
+                        randomize_options_set,
                         expected_set,
                         options_set,
                         match_items_set,
@@ -835,6 +856,15 @@ def update_question(
                         else None
                     )
                 )
+                new_randomize = (
+                    randomize_options
+                    if randomize_options_set
+                    else (
+                        node.randomize_options
+                        if new_type == QuizQuestion.Type.MULTIPLE_CHOICE
+                        else False
+                    )
+                )
                 new_expected = (
                     expected
                     if expected_set
@@ -859,6 +889,7 @@ def update_question(
                 clean = _validate_leaf_payload(
                     question_type=new_type,
                     selection_mode=new_selection,
+                    randomize_options=new_randomize,
                     points=new_points,
                     expected=new_expected,
                     options=new_options,
@@ -867,6 +898,7 @@ def update_question(
                 node.question_type = new_type
                 node.points = clean["points"]
                 node.selection_mode = clean["selection_mode"]
+                node.randomize_options = clean["randomize_options"]
                 node.expected = clean["expected"]
                 # Rewrite child rows on type change (sets or clears each
                 # collection) or when the client sent a replacement list —
@@ -888,6 +920,7 @@ def update_question(
             node.question_type = None
             node.points = None
             node.selection_mode = None
+            node.randomize_options = False
             node.expected = None
             node.options.all().delete()
             node.match_items.all().delete()
@@ -1042,6 +1075,7 @@ def _validate_publishable_tree(quiz: Quiz) -> list[str]:
                 _validate_leaf_payload(
                     question_type=node.question_type,
                     selection_mode=node.selection_mode,
+                    randomize_options=node.randomize_options,
                     points=node.points,
                     expected=node.expected,
                     options=_existing_options_payload(node),

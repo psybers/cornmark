@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
     dependencies = [
         ('jobs', '0003_job_lms_connection_alter_job_course'),
         ('lms', '0015_remove_submission_unique_assignment_submission_and_more'),
-        ('quizzes', '0006_quizanswergrade_quizgradeentry_quizrelease_and_more'),
+        ('quizzes', '0007_quizquestion_randomize_options'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
