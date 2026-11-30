@@ -4,7 +4,9 @@ Learner routes (``learner/courses/<id>/quizzes/...``) resolve the
 caller's roster-linked approved ``Enrollment`` — everyone else gets
 404. Staff routes reuse the quiz membership check. Learner payloads
 never contain expected answers, correctness flags, points, or scores
-(pre-release); staff attempt payloads carry grades per Phase 28.
+pre-release; after release on a submitted attempt they may carry the
+configured auto-grading answer keys (ADR 0087). Staff attempt payloads
+carry grades per Phase 28.
 """
 
 from typing import Any, cast
@@ -68,6 +70,7 @@ class QuizLearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     responses = serializers.DictField(read_only=True)
     released = serializers.BooleanField(read_only=True)
     grades = serializers.DictField(read_only=True)
+    correct_answers = serializers.DictField(read_only=True)
     grade_totals = serializers.DictField(read_only=True, allow_null=True)
     regrade_requests = serializers.DictField(read_only=True)
 

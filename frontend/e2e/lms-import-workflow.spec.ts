@@ -245,7 +245,7 @@ test.describe("LMS import golden path", () => {
 
     // --- UI spot-checks: roster and matrix render the imported data. ---
     await page.goto(`/courses/${courseId}/roster`);
-    await expect(page.getByText("Blake Student")).toBeVisible();
+    await expect(page.getByText("Blake Student").first()).toBeVisible();
     await page.goto(
       `/courses/${courseId}/assignments/${assignmentId}/grading-matrix`,
     );
