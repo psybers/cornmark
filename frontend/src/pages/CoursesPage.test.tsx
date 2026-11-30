@@ -725,7 +725,7 @@ describe("CourseOverviewPage", () => {
   it("shows roster/join stats and assignment mapping status with grade links", async () => {
     stubApi({
       "/api/v1/courses/c1/assignments/": {
-        count: 5,
+        count: 6,
         next: null,
         previous: null,
         results: [
@@ -791,6 +791,18 @@ describe("CourseOverviewPage", () => {
             has_code_project: false,
             has_pdf_assignment: true,
           },
+          {
+            id: "16",
+            name: "Capstone",
+            points_possible: "40.00",
+            published: true,
+            external_assignment_id: "ext-16",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: true,
+          },
         ],
       },
       "/api/v1/courses/c1/roster/": {
@@ -835,6 +847,34 @@ describe("CourseOverviewPage", () => {
           active_version: null,
           combined_total: "20.00",
           points_match: true,
+          group_submissions: false,
+          group_max_size: null,
+          submitted_count: 0,
+          enrolled_count: 2,
+        },
+        {
+          id: 8,
+          assignment_id: 16,
+          assignment_name: "Capstone",
+          points_possible: "40.00",
+          state: "published",
+          language: "python",
+          open_at: null,
+          due_at: null,
+          attempt_limit: 3,
+          revision: 1,
+          active_version: {
+            id: 3,
+            version: 1,
+            published_at: "2026-01-02T00:00:00Z",
+            published_by_email: "instructor@example.edu",
+          },
+          combined_total: "40.00",
+          points_match: true,
+          group_submissions: false,
+          group_max_size: null,
+          submitted_count: 2,
+          enrolled_count: 2,
         },
       ],
       "/api/v1/courses/c1/pdf-assignments/": [
@@ -926,26 +966,33 @@ describe("CourseOverviewPage", () => {
     // Canvas published flag.
     expect(screen.getByRole("cell", { name: "Build a parser Draft" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Exam" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "Code project" })).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("cell", { name: "Code project" }),
+    ).toHaveLength(2);
     expect(screen.getByRole("cell", { name: "Quiz" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "PDF assignment" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Unmapped" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Quiz 1 Draft" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Lab report Open" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Capstone Open" })).toBeInTheDocument();
 
+    // Grade shows only for the published code project with submissions;
+    // the draft project gets View alone.
     const gradeLinks = screen
       .getAllByRole("link", { name: "Grade" })
       .map((link) => link.getAttribute("href"));
     expect(gradeLinks).toEqual([
       "/courses/c1/assignments/11/grading-matrix",
-      "/courses/c1/code-projects/7/submissions",
+      "/courses/c1/code-projects/8/submissions",
     ]);
     const viewLinks = screen
       .getAllByRole("link", { name: "View" })
       .map((link) => link.getAttribute("href"));
     expect(viewLinks).toEqual([
+      "/courses/c1/code-projects/7",
       "/courses/c1/quizzes/9",
       "/courses/c1/pdf-assignments/4",
+      "/courses/c1/code-projects/8",
     ]);
     expect(screen.getByRole("link", { name: "Set up" })).toHaveAttribute(
       "href",
