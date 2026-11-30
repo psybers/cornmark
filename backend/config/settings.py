@@ -418,6 +418,9 @@ CODE_PROJECT_C_VERSION = _env_str("CORNMARK_CODE_PROJECT_C_VERSION", "14")
 CODE_PROJECT_CPP_VERSION = _env_str("CORNMARK_CODE_PROJECT_CPP_VERSION", "14")
 # Node.js major version for JavaScript code projects (node:{ver} image, ADR 0088).
 CODE_PROJECT_JAVASCRIPT_VERSION = _env_str("CORNMARK_CODE_PROJECT_JAVASCRIPT_VERSION", "22")
+# Node.js major version for TypeScript code projects (node:{ver} image +
+# baked tsc, ADR 0090); shares the JavaScript toolchain pin.
+CODE_PROJECT_TYPESCRIPT_VERSION = _env_str("CORNMARK_CODE_PROJECT_TYPESCRIPT_VERSION", "22")
 CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS = _env_int(
     "CORNMARK_CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS", 60
 )

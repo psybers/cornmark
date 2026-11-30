@@ -1,4 +1,4 @@
-# ADR 0090: D2L Brightspace provider and OAuth2 credential kind
+# ADR 0091: D2L Brightspace provider and OAuth2 credential kind
 
 - Status: Accepted.
 - Source: ADR 0089 (multi-LMS provider abstraction); user direction to add D2L Brightspace with an OAuth2 auth-code flow rather than a user-supplied token.

@@ -140,12 +140,33 @@ const JAVASCRIPT: LanguageUi = {
     "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { add } from '../src/calculator.js';\n\ntest('adds', () => {\n  assert.equal(add(1, 2), 3);\n});",
 };
 
+const TYPESCRIPT: LanguageUi = {
+  name: "typescript",
+  label: "TypeScript",
+  dependencyLabel: "TypeScript packages (npm)",
+  supportsDependencies: true,
+  requirementsPlaceholder: "npm package specs, one per line, e.g. lodash@4.17.21",
+  argumentHint:
+    "Each argument is a Python-style literal (strings quoted, lists/dicts supported) or a JSON value; dict arguments arrive as plain objects with string keys; validated server-side.",
+  // Only CommonJS-compiled files can carry the main guard; ESM
+  // entrypoints must be named explicitly.
+  entrypointGuard: "if (require.main === module) { ... }",
+  matcherHint:
+    "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
+  unitTestRunner: "node:test",
+  unitTestSourceHint:
+    "Write a node:test suite in TypeScript — it is transpiled and run under Node's built-in test runner (type errors are not checked). Import student modules with a relative path like '../src/myModule.js', using the emitted extension (.js for .ts, .mjs for .mts, .cjs for .cts).",
+  unitTestSourcePlaceholder:
+    "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { add } from '../src/calculator.js';\n\ntest('adds', () => {\n  const sum: number = add(1, 2);\n  assert.equal(sum, 3);\n});",
+};
+
 const REGISTRY: Record<string, LanguageUi> = {
   python: PYTHON,
   java: JAVA,
   c: C,
   cpp: CPP,
   javascript: JAVASCRIPT,
+  typescript: TYPESCRIPT,
 };
 
 /**
