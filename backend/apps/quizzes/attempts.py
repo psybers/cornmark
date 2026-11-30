@@ -461,7 +461,9 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
                 }
             payload = {
                 **payload,
-                "option_ids": [option_public_ids.get(i, i) for i in payload["option_ids"]],
+                # ``str`` keeps the learner contract string-only even for
+                # orphaned stored ids (options replaced after the save).
+                "option_ids": [str(option_public_ids.get(i, i)) for i in payload["option_ids"]],
             }
         responses[r.question_id] = {
             "question_id": r.question_id,

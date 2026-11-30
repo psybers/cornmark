@@ -541,6 +541,8 @@ def test_payload_validation_per_type(course: Course, members: None) -> None:
     opt_b = q["mc_single"].options.get(text="B")
     pub_a, pub_b = str(opt_a.public_id), str(opt_b.public_id)
     assert put(q["mc_single"].id, {"option_ids": [pub_a]}).status_code == 200
+    # Equivalent UUID spellings (uppercase) resolve to the same option.
+    assert put(q["mc_single"].id, {"option_ids": [pub_a.upper()]}).status_code == 200
     assert put(q["mc_single"].id, {"option_ids": [pub_a, pub_b]}).status_code == 400
     # Raw sequential DB ids and non-uuid strings are rejected.
     assert put(q["mc_single"].id, {"option_ids": [opt_a.id]}).status_code == 400
