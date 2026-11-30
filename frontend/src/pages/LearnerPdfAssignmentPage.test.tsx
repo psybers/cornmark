@@ -1,9 +1,33 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LearnerPdfAssignmentPage } from "./LearnerPdfAssignmentPage";
+
+// react-pdf/pdf.js cannot run in jsdom; mock Document/Page with simple
+// elements (same convention as PdfPane/LearnerExamPage tests).
+vi.mock("react-pdf", () => ({
+  pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
+  Document: ({
+    children,
+    file,
+  }: {
+    children: ReactNode;
+    file?: unknown;
+  }) => (
+    <div
+      data-testid="pdf-document"
+      data-file={typeof file === "string" ? file : undefined}
+    >
+      {children}
+    </div>
+  ),
+  Page: ({ pageNumber }: { pageNumber: number }) => (
+    <div data-testid="pdf-page" data-page={pageNumber} />
+  ),
+}));
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -332,30 +356,31 @@ describe("LearnerPdfAssignmentPage", () => {
     expect(screen.queryByText("latest — graded")).not.toBeInTheDocument();
   });
 
-  it("renders page pickers and saves a leaf question's pages", async () => {
+  it("renders page thumbnails and saves a leaf question's pages", async () => {
     const requests = stubFetch();
     renderPage();
     expect(
       await screen.findByRole("heading", { name: "Page selections" }),
     ).toBeInTheDocument();
-    // Problem 1 starts on "Whole document"; narrowing to page 1 enables save.
-    const p1 = screen.getByRole("group", { name: "Pages for Problem 1" });
+    // Q1 starts on "Whole document"; clicking page 1 excludes it, so
+    // the saved subset is pages 2-4 of the 4-page attempt.
     await userEvent.click(
-      p1.querySelector('input[type="checkbox"]') as HTMLElement,
+      screen.getByRole("button", { name: /^Page 1 —/ }),
     );
-    const saveButtons = screen.getAllByRole("button", { name: "Save selection" });
-    // Only the edited question is dirty.
-    expect(saveButtons[0]).toBeEnabled();
-    expect(saveButtons[1]).toBeDisabled();
-    await userEvent.click(saveButtons[0]);
+    const saveButton = screen.getByRole("button", {
+      name: "Save selections",
+    });
+    expect(saveButton).toBeEnabled();
+    await userEvent.click(saveButton);
     await waitFor(() =>
       expect(
         requests.some(
           (r) =>
             r.url === "/api/v1/learner/courses/1/pdf-assignments/7/selections/" &&
             r.method === "PUT" &&
-            (r.body as { question_id: number; pages: number[] }).question_id === 21 &&
-            (r.body as { pages: number[] }).pages.join() === "1",
+            (r.body as { question_id: number; pages: number[] }).question_id ===
+              21 &&
+            (r.body as { pages: number[] }).pages.join() === "2,3,4",
         ),
       ).toBe(true),
     );
@@ -373,11 +398,13 @@ describe("LearnerPdfAssignmentPage", () => {
       screen.getByText(/Selections are frozen/),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Save selection" }),
+      screen.queryByRole("button", { name: "Save selections" }),
     ).not.toBeInTheDocument();
-    const p1 = screen.getByRole("group", { name: "Pages for Problem 1" });
     expect(
-      p1.querySelector('input[type="checkbox"]'),
+      screen.getByRole("button", { name: /^Page 1 —/ }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("checkbox", { name: "Whole document" }),
     ).toBeDisabled();
   });
 
