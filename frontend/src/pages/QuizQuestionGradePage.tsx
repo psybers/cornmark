@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import {
@@ -62,6 +62,11 @@ export function QuizQuestionGradePage() {
     regradeRequestParam !== null && /^\d+$/.test(regradeRequestParam)
       ? Number(regradeRequestParam)
       : null;
+  const attemptParam = searchParams.get("attempt");
+  const attemptParamId =
+    attemptParam !== null && /^\d+$/.test(attemptParam)
+      ? Number(attemptParam)
+      : null;
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [courseName, setCourseName] = useState("");
@@ -94,25 +99,58 @@ export function QuizQuestionGradePage() {
     void Promise.resolve().then(load);
   }, [load]);
 
+  const refreshRegradeRequest = useCallback(() => {
+    if (
+      !courseId ||
+      Number.isNaN(qid) ||
+      Number.isNaN(questionNum) ||
+      regradeRequestId === null ||
+      !Number.isSafeInteger(regradeRequestId)
+    ) {
+      return;
+    }
+    getQuizRegradeRequest(courseId, qid, regradeRequestId)
+      .then((detail) => {
+        if (
+          detail.id === regradeRequestId &&
+          detail.question.id === questionNum &&
+          (attemptParamId === null || detail.attempt.id === attemptParamId)
+        ) {
+          setRegradeRequest(detail);
+        }
+      })
+      .catch(() => undefined);
+  }, [courseId, qid, questionNum, regradeRequestId, attemptParamId]);
+
   useEffect(() => {
     let cancelled = false;
     void Promise.resolve().then(() => {
       if (cancelled) return;
       setRegradeRequest(null);
       setRegradeRequestError(null);
-      if (!courseId || Number.isNaN(qid) || regradeRequestId === null) {
+      if (
+        !courseId ||
+        Number.isNaN(qid) ||
+        Number.isNaN(questionNum) ||
+        regradeRequestId === null ||
+        !Number.isSafeInteger(regradeRequestId)
+      ) {
         return;
       }
       getQuizRegradeRequest(courseId, qid, regradeRequestId)
         .then((detail) => {
           if (cancelled) return;
-          if (detail.question.id === questionNum) {
-            setRegradeRequest(detail);
-          } else {
+          if (
+            detail.id !== regradeRequestId ||
+            detail.question.id !== questionNum ||
+            (attemptParamId !== null && detail.attempt.id !== attemptParamId)
+          ) {
             setRegradeRequestError(
-              "This regrade request belongs to a different question.",
+              "This regrade request belongs to a different question or attempt.",
             );
+            return;
           }
+          setRegradeRequest(detail);
         })
         .catch((e) => {
           if (!cancelled)
@@ -124,7 +162,7 @@ export function QuizQuestionGradePage() {
     return () => {
       cancelled = true;
     };
-  }, [courseId, qid, questionNum, regradeRequestId]);
+  }, [courseId, qid, questionNum, regradeRequestId, attemptParamId]);
 
   if (error && !doc) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -134,6 +172,13 @@ export function QuizQuestionGradePage() {
   }
 
   const question = doc.question;
+  const visibleRegradeRequest =
+    regradeRequest !== null &&
+    regradeRequestId !== null &&
+    regradeRequest.id === regradeRequestId &&
+    regradeRequest.question.id === questionNum
+      ? regradeRequest
+      : null;
   const gradedCount = doc.groups
     .flatMap((g) => g.members)
     .filter((m) => m.grade && (m.grade.state === "graded" || m.grade.state === "excluded"))
@@ -169,23 +214,23 @@ export function QuizQuestionGradePage() {
         </p>
       </div>
 
-      {regradeRequest ? (
+      {visibleRegradeRequest ? (
         <RegradeRequestContext
-          request={regradeRequest}
+          request={visibleRegradeRequest}
           itemLabel={question.title}
         >
           <div className="mt-3 text-sm text-slate-700">
             <p>
-              {regradeRequest.target.grade === null
+              {visibleRegradeRequest.target.grade === null
                 ? "No grade on this attempt yet."
-                : regradeRequest.target.grade.state === "excluded"
+                : visibleRegradeRequest.target.grade.state === "excluded"
                   ? "Excluded from grading."
-                  : regradeRequest.target.grade.state !== "graded" ||
-                      regradeRequest.target.grade.points === null
+                  : visibleRegradeRequest.target.grade.state !== "graded" ||
+                      visibleRegradeRequest.target.grade.points === null
                     ? "Not yet graded."
-                    : `Current score ${regradeRequest.target.grade.points} / ${regradeRequest.target.grade.max_points}`}
-              {regradeRequest.target.grade?.last_grader_email
-                ? ` · last graded by ${regradeRequest.target.grade.last_grader_email}`
+                    : `Current score ${visibleRegradeRequest.target.grade.points} / ${visibleRegradeRequest.target.grade.max_points}`}
+              {visibleRegradeRequest.target.grade?.last_grader_email
+                ? ` · last graded by ${visibleRegradeRequest.target.grade.last_grader_email}`
                 : ""}
             </p>
           </div>
@@ -217,8 +262,11 @@ export function QuizQuestionGradePage() {
               questionId={question.id}
               question={question}
               group={group}
-              focusAttemptId={regradeRequest?.attempt.id ?? null}
-              onChanged={() => void load()}
+              focusAttemptId={visibleRegradeRequest?.attempt.id ?? null}
+              onChanged={() => {
+                void load();
+                refreshRegradeRequest();
+              }}
             />
           ))}
         </div>
@@ -260,10 +308,15 @@ function AnswerGroupCard({
       : null,
   );
 
+  const autoFocusedRef = useRef<number | null>(null);
+
   useEffect(() => {
-    if (focusAttemptId === null) return;
+    if (focusAttemptId === null || autoFocusedRef.current === focusAttemptId) {
+      return;
+    }
     void Promise.resolve().then(() => {
       if (group.members.some((m) => m.attempt_id === focusAttemptId)) {
+        autoFocusedRef.current = focusAttemptId;
         setExpanded(focusAttemptId);
       }
     });

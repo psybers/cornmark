@@ -246,6 +246,7 @@ function stubApi(
     questionRegions?: Record<string, { page: number; rect: number[] }[]>;
     packet?: boolean;
     pageSelections?: unknown;
+    regradeDetail?: unknown;
   } = {},
 ) {
   const calls: RecordedCall[] = [];
@@ -265,7 +266,8 @@ function stubApi(
       return Promise.resolve(jsonResponse({ csrf_token: "test-token" }));
     }
     if (url === `${base}/grading/regrade-requests/11/`) {
-      return Promise.resolve(jsonResponse(REGRADE_DETAIL));
+      calls.push({ method, url, body });
+      return Promise.resolve(jsonResponse(opts.regradeDetail ?? REGRADE_DETAIL));
     }
     if (url.includes("/grading/versions/") && url.endsWith("/workspace/")) {
       return Promise.resolve(
@@ -446,6 +448,66 @@ describe("GradingPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Current score 0\.00/)).toBeInTheDocument();
     expect(screen.getByText(/last graded by ta@example\.com/)).toBeInTheDocument();
+  });
+
+  it("rejects a regrade request filed on a different version", async () => {
+    stubApi({
+      regradeDetail: {
+        ...REGRADE_DETAIL,
+        version: { id: 99, attempt: 1 },
+        target: { ...REGRADE_DETAIL.target, version_id: 99 },
+      },
+    });
+    renderApp(
+      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+    );
+
+    expect(
+      await screen.findByText(
+        "This regrade request belongs to a different attempt version.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Regrade request #11")).not.toBeInTheDocument();
+  });
+
+  it("links a superseded regrade request to the current attempt", async () => {
+    stubApi({
+      regradeDetail: {
+        ...REGRADE_DETAIL,
+        superseded: true,
+        target: { ...REGRADE_DETAIL.target, version_id: 12 },
+      },
+    });
+    renderApp(
+      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+    );
+
+    expect(await screen.findByText("Regrade request #11")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Open the current attempt" }),
+    ).toHaveAttribute(
+      "href",
+      "/courses/c1/assignments/7/grading/12?question=2&regrade_request=11",
+    );
+  });
+
+  it("hides the regrade banner when the request is for another question", async () => {
+    const { calls } = stubApi({
+      regradeDetail: {
+        ...REGRADE_DETAIL,
+        question: { id: 3, title: "Question 2", scoring_mode: "additive" },
+      },
+    });
+    renderApp(
+      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+    );
+    await screen.findByText(/Stu Dent/);
+    await waitFor(() =>
+      expect(
+        calls.some((c) => c.url.includes("/grading/regrade-requests/11/")),
+      ).toBe(true),
+    );
+    expect(screen.queryByText("Regrade request #11")).not.toBeInTheDocument();
   });
 
   it("navigates pages and zooms", async () => {
