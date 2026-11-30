@@ -23,8 +23,10 @@ user (default on):
 
 Audience refinements from the requester: join requests go to course
 instructors only (TAs cannot decide them); regrade requests go to
-instructors plus the staff member who last graded the disputed item;
-grade releases go to all course staff.
+instructors plus the staff member who last graded the disputed item
+(project test disputes have no human grader, so any course staff may
+resolve them and the full staff roster is notified); grade releases
+go to all course staff.
 
 ## Options considered
 
@@ -54,8 +56,11 @@ grade releases go to all course staff.
   `/api/v1/notifications/preferences/` endpoint, and a Celery beat
   task `notifications.sweep_open_windows` (60s) that emails course
   learners when a published quiz, PDF assignment, or published code
-  project's effective open (`open_at` override else LMS `unlock_at`)
-  crosses into a 15-minute lookback window.
+  project's open time crosses into a 15-minute lookback window. The
+  effective open mirrors each model's own gate: quizzes and PDF
+  assignments resolve `open_at` else LMS `unlock_at`
+  (`effective_window()`); code projects gate submissions on `open_at`
+  alone, so the sweep does not apply the `unlock_at` fallback there.
 - Wiring lives at the domain service layer: `request_join` (pending
   only — auto-approved links send nothing), `release_exam_grades`,
   `release_quiz`, `release_project`, the three `file_*_regrade_request`
@@ -63,7 +68,8 @@ grade releases go to all course staff.
   `test_rerun` worker settle for project test disputes).
 - Regrade-file recipients are course instructors plus the item’s last
   grader (`GradingResultEntry`/`QuizGradeEntry` latest actor,
-  `ManualScore.last_grader`; `None` for automated test disputes).
+  `ManualScore.last_grader`); project test disputes have no human
+  grader, so the full course staff roster is notified for those.
 - Email transport is env-configured Django mail settings
   (`DJANGO_EMAIL_*`); debug defaults to the console backend, production
   defaults to SMTP.
@@ -88,8 +94,8 @@ state on domain objects.
   one-shot events, and sweep misses beyond the lookback window are not
   recovered. PLAN.md keeps in-app state as the authoritative record.
 - `transaction.on_commit` sends synchronously after commit in the
-  request/worker path; SMTP latency is bounded by the MTA and failures
-  cannot break the triggering action.
+  request/worker path; `EMAIL_TIMEOUT` (default 10s, env-tunable) bounds
+  each SMTP attempt and failures cannot break the triggering action.
 - The sweep notifies *all* approved learners in a course when an item
   opens, including learners who may never attempt it; preference
   toggles bound the volume.

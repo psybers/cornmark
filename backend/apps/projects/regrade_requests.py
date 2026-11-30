@@ -231,9 +231,10 @@ def last_grader_user(request: ProjectRegradeRequest) -> User | None:
     """The staff user who last graded the disputed criterion, if any.
 
     Test disputes have no human grader (automated outcomes) — returns
-    ``None`` so callers notify instructors only. Mirrors
+    ``None``; the notification layer then fans out to all course staff
+    since any of them may resolve a test dispute. Mirrors
     ``_ta_may_resolve``: a missing score row or null ``last_grader``
-    means instructor-only.
+    means instructor-only for criterion disputes.
     """
     if request.target_kind == ProjectRegradeRequest.TargetKind.TEST:
         return None

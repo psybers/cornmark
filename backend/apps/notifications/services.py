@@ -75,8 +75,15 @@ def update_preferences(user: User, *, data: dict[str, Any]) -> dict[str, bool]:
 
 
 def user_allows(user: User, kind: str) -> bool:
-    """Effective preference for ``kind``; a missing row means enabled."""
-    return bool(getattr(preference_for(user), kind))
+    """Effective preference for ``kind``; a missing row means enabled.
+
+    Read-only lookup (no ``get_or_create``) so hot paths like the
+    open-window sweep never write preference rows as a side effect.
+    """
+    preference = NotificationPreference.objects.filter(user=user).only(*PREFERENCE_FIELDS).first()
+    if preference is None:
+        return True
+    return bool(getattr(preference, kind))
 
 
 def notify(
@@ -140,7 +147,10 @@ def _deliver(*, user: User, subject: str, body: str, dedupe_key: str | None) -> 
         logger.exception("notification email failed (kind delivery dedupe_key=%s)", dedupe_key)
         if dedupe_key is not None:
             # Release the claim so a retried trigger can send again.
-            NotificationDelivery.objects.filter(dedupe_key=dedupe_key).delete()
+            try:
+                NotificationDelivery.objects.filter(dedupe_key=dedupe_key).delete()
+            except Exception:
+                logger.exception("failed to release notification claim (dedupe_key=%s)", dedupe_key)
 
 
 # --- recipient resolution -------------------------------------------------
@@ -206,6 +216,10 @@ def course_learners(course: Course) -> QuerySet[User]:
 
 
 def learner_user_for_enrollment(enrollment: Enrollment) -> User | None:
+    from apps.lms.models import Enrollment
+
+    if enrollment.state != Enrollment.State.ACTIVE:
+        return None
     join = (
         CourseJoinRequest.objects.filter(
             enrollment=enrollment, status=CourseJoinRequest.Status.APPROVED
@@ -268,8 +282,10 @@ def _grade_release(
         f"Grades for {item_label} in {_course_label(course)} are now "
         "available. Sign in to review them."
     )
+    # The releasing actor is excluded from staff mail above; mirror that
+    # for the learner fan-out in case they are also an enrolled learner.
     notify_users(
-        learner_users,
+        learner_users.exclude(pk=actor.pk),
         kind=KIND_LEARNER_GRADE_RELEASE,
         subject=subject,
         body=learner_body,
@@ -342,7 +358,7 @@ def _regrade_filed(
     request_id: int,
     domain: str,
     item_label: str,
-    extra_user: User | None = None,
+    extra_users: Iterable[User] = (),
 ) -> None:
     subject = f"New regrade request — {item_label}"
     body = (
@@ -351,8 +367,10 @@ def _regrade_filed(
     )
     recipients = list(course_instructors(course))
     seen = {u.pk for u in recipients}
-    if extra_user is not None and extra_user.pk not in seen and extra_user.is_active:
-        recipients.append(extra_user)
+    for user in extra_users:
+        if user.pk not in seen and user.is_active:
+            recipients.append(user)
+            seen.add(user.pk)
     notify_users(
         recipients,
         kind=KIND_STAFF_REGRADE_REQUEST,
@@ -370,7 +388,7 @@ def exam_regrade_filed(request: ExamRegradeRequest) -> None:
         request_id=request.pk,
         domain="exam",
         item_label=f"exam '{request.assignment.name}'",
-        extra_user=grading_regrade.last_grader_user(request),
+        extra_users=[u] if (u := grading_regrade.last_grader_user(request)) else [],
     )
 
 
@@ -382,19 +400,29 @@ def quiz_regrade_filed(request: QuizRegradeRequest) -> None:
         request_id=request.pk,
         domain="quiz",
         item_label=f"quiz '{request.quiz.assignment.name}'",
-        extra_user=quiz_regrade.last_grader_user(request),
+        extra_users=[u] if (u := quiz_regrade.last_grader_user(request)) else [],
     )
 
 
 def project_regrade_filed(request: ProjectRegradeRequest) -> None:
     from apps.projects import regrade_requests as project_regrade
+    from apps.projects.models import ProjectRegradeRequest
 
+    grader = project_regrade.last_grader_user(request)
+    if grader is not None:
+        extra: Iterable[User] = [grader]
+    elif request.target_kind == ProjectRegradeRequest.TargetKind.TEST:
+        # Test disputes have no human grader and any course staff may
+        # resolve them, so the full staff roster is notified.
+        extra = course_staff(request.project.course)
+    else:
+        extra = ()
     _regrade_filed(
         course=request.project.course,
         request_id=request.pk,
         domain="project",
         item_label=f"project '{request.project.assignment.name}'",
-        extra_user=project_regrade.last_grader_user(request),
+        extra_users=extra,
     )
 
 
@@ -478,15 +506,23 @@ def project_regrade_resolved(request: ProjectRegradeRequest) -> None:
 # --- open-window sweep ------------------------------------------------------
 
 
-def _effective_open_q() -> Q:
-    """Q matching rows whose effective open falls in the sweep window."""
+def _effective_open_q(*, unlock_fallback: bool = True) -> Q:
+    """Q matching rows whose effective open falls in the sweep window.
+
+    ``unlock_fallback`` mirrors each model's own resolution: quizzes and
+    PDF assignments open at ``open_at`` else the LMS-cached
+    ``assignment.unlock_at`` (``effective_window()``); code projects gate
+    submissions on ``open_at`` alone, so they pass ``False``.
+    """
     now = timezone.now()
     since = now - OPEN_SWEEP_LOOKBACK
-    return Q(
-        Q(open_at__gte=since, open_at__lte=now)
-        | Q(open_at__isnull=True, assignment__unlock_at__gte=since)
-        & Q(assignment__unlock_at__lte=now)
+    override_open = Q(open_at__gte=since, open_at__lte=now)
+    if not unlock_fallback:
+        return override_open
+    inherited_open = Q(open_at__isnull=True) & Q(
+        assignment__unlock_at__gte=since, assignment__unlock_at__lte=now
     )
+    return override_open | inherited_open
 
 
 def sweep_open_windows() -> dict[str, int]:
@@ -509,7 +545,7 @@ def sweep_open_windows() -> dict[str, int]:
         .select_related("course", "assignment")
     )
     for quiz in quizzes:
-        open_at = quiz.open_at or quiz.assignment.unlock_at
+        open_at, _due_at = quiz.effective_window()
         counts["quiz"] += notify_users(
             course_learners(quiz.course),
             kind=KIND_LEARNER_ASSIGNMENT_OPEN,
@@ -525,7 +561,7 @@ def sweep_open_windows() -> dict[str, int]:
         "course", "assignment"
     )
     for pdf in pdf_assignments:
-        open_at = pdf.open_at or pdf.assignment.unlock_at
+        open_at, _due_at = pdf.effective_window()
         counts["pdf_assignment"] += notify_users(
             course_learners(pdf.course),
             kind=KIND_LEARNER_ASSIGNMENT_OPEN,
@@ -539,11 +575,13 @@ def sweep_open_windows() -> dict[str, int]:
 
     projects = (
         CodeProject.objects.filter(state=CodeProject.State.PUBLISHED)
-        .filter(_effective_open_q())
+        .filter(_effective_open_q(unlock_fallback=False))
         .select_related("course", "assignment")
     )
     for project in projects:
-        open_at = project.open_at or project.assignment.unlock_at
+        # CodeProject.open_at is the only availability gate — submissions
+        # check it directly and ignore assignment.unlock_at.
+        open_at = project.open_at
         counts["project"] += notify_users(
             course_learners(project.course),
             kind=KIND_LEARNER_ASSIGNMENT_OPEN,

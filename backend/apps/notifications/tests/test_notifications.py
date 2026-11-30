@@ -507,6 +507,47 @@ def test_sweep_uses_lms_unlock_at_when_no_override(
     assert len(_emails_to("learner@example.com")) == 2
 
 
+def test_sweep_project_open_ignores_lms_unlock_at(
+    db: None,
+    django_capture_on_commit_callbacks: Any,
+    course: Course,
+    members: None,
+    enrollment: Enrollment,
+    learner: User,
+) -> None:
+    """CodeProject gates submissions on ``open_at`` alone — a passing
+    ``assignment.unlock_at`` must not trigger an open notification."""
+    from apps.projects.models import CodeProject
+
+    unlocked = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-proj-unlocked",
+        name="Unlocked Project",
+        points_possible=Decimal("10"),
+        unlock_at=timezone.now() - timedelta(minutes=2),
+    )
+    CodeProject.objects.create(
+        course=course, assignment=unlocked, state=CodeProject.State.PUBLISHED
+    )
+    gated_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-proj-gated",
+        name="Gated Project",
+        points_possible=Decimal("10"),
+    )
+    CodeProject.objects.create(
+        course=course,
+        assignment=gated_assignment,
+        state=CodeProject.State.PUBLISHED,
+        open_at=timezone.now() - timedelta(minutes=3),
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        counts = notification_services.sweep_open_windows()
+    assert counts["project"] == 1
+    subjects = [m.subject for m in _emails_to("learner@example.com")]
+    assert subjects == ["Project 'Gated Project' is now open — " + course.name]
+
+
 def test_sweep_respects_learner_preference(
     db: None,
     django_capture_on_commit_callbacks: Any,

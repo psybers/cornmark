@@ -502,6 +502,9 @@ EMAIL_PORT = _env_int("DJANGO_EMAIL_PORT", 25)
 EMAIL_HOST_USER = _env_str("DJANGO_EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = _env_str("DJANGO_EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = _env_flag("DJANGO_EMAIL_USE_TLS")
+# Bound each SMTP attempt so a hung relay cannot stall a request or
+# worker thread (notifications send synchronously on commit).
+EMAIL_TIMEOUT = _env_int("DJANGO_EMAIL_TIMEOUT", 10)
 DEFAULT_FROM_EMAIL = _env_str("DJANGO_DEFAULT_FROM_EMAIL", "CornMark <noreply@cornmark.local>")
 
 # Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
