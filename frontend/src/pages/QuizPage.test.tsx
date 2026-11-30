@@ -39,6 +39,7 @@ const QUIZ = {
   description: "Answer all questions.",
   state: "draft",
   revision: 2,
+  export: { released: false, results_revision: 0, destination: null },
   can_delete: true,
 };
 
