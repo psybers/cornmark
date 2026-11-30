@@ -23,7 +23,7 @@ from apps.courses import services as course_services
 from apps.courses.models import Course
 from apps.quizzes import attempts
 from apps.quizzes.api import _quiz
-from apps.quizzes.models import Quiz, QuizAttempt, QuizResponse
+from apps.quizzes.models import Quiz, QuizAttempt, QuizRelease, QuizResponse
 
 _UPLOAD_FRAMING_ALLOWANCE = 64 * 1024
 
@@ -45,6 +45,7 @@ class LearnerQuizSummarySerializer(serializers.Serializer[dict[str, Any]]):
     opens_at = serializers.DateTimeField(read_only=True, allow_null=True)
     due_at = serializers.DateTimeField(read_only=True, allow_null=True)
     attempt_state = serializers.CharField(read_only=True, allow_null=True)
+    released = serializers.BooleanField(read_only=True)
 
 
 class LearnerQuizListSerializer(serializers.Serializer[dict[str, Any]]):
@@ -198,10 +199,16 @@ class LearnerQuizListView(APIView):
         enrollment = course_services.learner_enrollment_for(cast(User, request.user), course)
         if enrollment is None:
             raise Http404
+        quizzes = list(
+            Quiz.objects.filter(course=course, state=Quiz.State.PUBLISHED).select_related(
+                "assignment"
+            )
+        )
+        released_ids = set(
+            QuizRelease.objects.filter(quiz__in=quizzes).values_list("quiz_id", flat=True)
+        )
         rows = []
-        for quiz in Quiz.objects.filter(course=course, state=Quiz.State.PUBLISHED).select_related(
-            "assignment"
-        ):
+        for quiz in quizzes:
             open_at, due_at = quiz.effective_window()
             attempt = attempts.attempt_for(quiz, enrollment.id)
             rows.append(
@@ -214,6 +221,13 @@ class LearnerQuizListView(APIView):
                     "opens_at": open_at,
                     "due_at": due_at,
                     "attempt_state": attempt.state if attempt else None,
+                    # Mirrors learner_attempt_document: scores are visible
+                    # only for a submitted attempt after grade release.
+                    "released": (
+                        quiz.id in released_ids
+                        and attempt is not None
+                        and attempt.state == QuizAttempt.State.SUBMITTED
+                    ),
                 }
             )
         return Response({"quizzes": rows})

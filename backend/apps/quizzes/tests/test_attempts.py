@@ -16,7 +16,7 @@ from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
 from apps.quizzes import services
-from apps.quizzes.models import Quiz, QuizAttempt, QuizQuestion, QuizResponse
+from apps.quizzes.models import Quiz, QuizAttempt, QuizQuestion, QuizRelease, QuizResponse
 
 BASE = "/api/v1/courses/{course}/quizzes"
 LEARNER = "/api/v1/learner/courses/{course}/quizzes"
@@ -112,6 +112,34 @@ def test_learner_quiz_list_only_published(course: Course, members: None, quiz: Q
     _publish(quiz)
     resp = client.get(f"/api/v1/learner/courses/{course.pk}/quizzes/")
     assert [q["id"] for q in resp.json()["quizzes"]] == [quiz.pk]
+
+
+def test_learner_quiz_list_reports_release(course: Course, members: None, quiz: Quiz) -> None:
+    """``released`` is true only for a submitted attempt after grade release."""
+    user, _e = _learner(course)
+    client = _client(user)
+    _publish(quiz)
+    url = f"/api/v1/learner/courses/{course.pk}/quizzes/"
+
+    assert client.get(url).json()["quizzes"][0]["released"] is False
+
+    # In-progress attempt + released grades -> still not released for them.
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    QuizRelease.objects.create(quiz=quiz, released_at=timezone.now())
+    row = client.get(url).json()["quizzes"][0]
+    assert row["attempt_state"] == "in_progress"
+    assert row["released"] is False
+
+    # Submitting the attempt flips released on.
+    client.post(_quiz_url(course, quiz, "attempt/submit/"))
+    row = client.get(url).json()["quizzes"][0]
+    assert row["attempt_state"] == "submitted"
+    assert row["released"] is True
+
+    # A learner with no attempt never sees released grades.
+    other, _e2 = _learner(course, email="learner2@example.com")
+    row = _client(other).get(url).json()["quizzes"][0]
+    assert row["released"] is False
 
 
 def test_learner_detail_hides_answers_and_points(course: Course, members: None, quiz: Quiz) -> None:
