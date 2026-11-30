@@ -105,7 +105,7 @@ const FEATURES: { title: string; body: string; icon: ReactNode }[] = [
   },
   {
     title: "Code project grading",
-    body: "Students submit projects in Python, Java, C, C++, JavaScript, or TypeScript, your tests and criteria run in an isolated grader, and you release feedback when you're ready.",
+    body: "Students submit projects in Python, Java, C, C++, JavaScript, TypeScript, or Haskell, your tests and criteria run in an isolated grader, and you release feedback when you're ready.",
     icon: (
       <FeatureIcon>
         <path d="M8 6 3 12l5 6M16 6l5 6-5 6" />
@@ -177,7 +177,7 @@ const SHOWCASE: { file: string; title: string; caption: string }[] = [
     file: "code-project-submissions.png",
     title: "Code projects",
     caption:
-      "Students' Python, Java, C, C++, JavaScript, and TypeScript submissions run your tests in an isolated grader; you review runs and manual criteria, then release.",
+      "Students' Python, Java, C, C++, JavaScript, TypeScript, and Haskell submissions run your tests in an isolated grader; you review runs and manual criteria, then release.",
   },
   {
     file: "review-totals.png",
@@ -402,8 +402,8 @@ export function HomePage() {
         </div>
         <p className="text-slate-600">
           Grade PDF exam submissions with question-based rubrics, and code
-          projects in Python, Java, C, C++, JavaScript, and TypeScript with isolated test
-          grading. Course rosters and submissions are imported from Canvas;
+          projects in Python, Java, C, C++, JavaScript, TypeScript, and
+          Haskell with isolated test grading. Course rosters and submissions are imported from Canvas;
           scanned exams are split and matched to students before grading.
         </p>
       </section>

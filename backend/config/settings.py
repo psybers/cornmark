@@ -421,6 +421,9 @@ CODE_PROJECT_JAVASCRIPT_VERSION = _env_str("CORNMARK_CODE_PROJECT_JAVASCRIPT_VER
 # Node.js major version for TypeScript code projects (node:{ver} image +
 # baked tsc, ADR 0090); shares the JavaScript toolchain pin.
 CODE_PROJECT_TYPESCRIPT_VERSION = _env_str("CORNMARK_CODE_PROJECT_TYPESCRIPT_VERSION", "22")
+# GHC version for Haskell code projects (backend/sandbox.haskell.Dockerfile,
+# ADR 0092); the runner image tag is RUNNER_HASKELL_IMAGE_TEMPLATE:haskell{version}.
+CODE_PROJECT_HASKELL_VERSION = _env_str("CORNMARK_CODE_PROJECT_HASKELL_VERSION", "9.12.4")
 CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS = _env_int(
     "CORNMARK_CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS", 60
 )
