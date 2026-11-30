@@ -305,6 +305,57 @@ class TestServiceCalls:
         assert by_id["u1"].login_id == "ada@example.com"
         assert by_id["u3"].role == "instructor"
 
+    def test_nrps_paginates(self, link: LtiCourseLink) -> None:
+        requests: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            if request.url.path == "/token":
+                return httpx.Response(200, json={"access_token": "t", "expires_in": 60})
+            page = int(request.url.params.get("page", "1"))
+            if page == 1:
+                members = [
+                    {"user_id": f"u{i}", "name": f"User {i}", "roles": [], "status": "Active"}
+                    for i in range(100)
+                ]
+            else:
+                members = [{"user_id": "u-last", "name": "Last", "roles": [], "status": "Active"}]
+            return httpx.Response(200, json={"members": members})
+
+        users = lti.nrps_members(link, transport=httpx.MockTransport(handler))
+        assert len(users) == 101
+        member_requests = [r for r in requests if r.url.path == "/nrps/members"]
+        assert [r.url.params["page"] for r in member_requests] == ["1", "2"]
+
+    def test_nrps_staff_wins_over_learner_order(self, link: LtiCourseLink) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/token":
+                return httpx.Response(200, json={"access_token": "t", "expires_in": 60})
+            return httpx.Response(
+                200,
+                json={
+                    "members": [
+                        {
+                            "user_id": "u1",
+                            "name": "Both Roles",
+                            "roles": [
+                                "http://purl.imsglobal.org/vocab/lis/v2/membership#Learner",
+                                "http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor",
+                            ],
+                            "status": "Active",
+                        }
+                    ]
+                },
+            )
+
+        users = lti.nrps_members(link, transport=httpx.MockTransport(handler))
+        assert users[0].role == "instructor"
+
+    def test_service_url_off_issuer_host_rejected(self, link: LtiCourseLink) -> None:
+        link.nrps_members_url = "https://evil.example.com/nrps"
+        with pytest.raises(LMSProviderError):
+            lti.nrps_members(link, transport=httpx.MockTransport(lambda r: httpx.Response(500)))
+
     def test_token_cached(self, link: LtiCourseLink, deployment: LtiDeployment) -> None:
         requests: list[httpx.Request] = []
         members = [{"user_id": "u1", "name": "A", "roles": [], "status": "Active"}]

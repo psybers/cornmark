@@ -20,13 +20,14 @@ Routes (mounted under ``/api/v1/lti/``):
   passback.
 """
 
+import contextlib
 import secrets
 from decimal import Decimal, InvalidOperation
 from typing import Any, cast
 
 from django.contrib.auth import login as auth_login
 from django.core import signing
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
@@ -225,6 +226,13 @@ class LtiLaunchView(APIView):
         if not context_id:
             return _error_page("LTI launch is missing a course context.")
 
+        # Resolve the launching user BEFORE any mutation: the platform's
+        # custom claim is echoed data, not authorization — a course bind
+        # must never happen for a launch whose user cannot be matched.
+        user = _user_for_claims(claims)
+        if user is None or not user.is_active:
+            return _error_page("No CornMark account matches this LMS user's email address.")
+
         # Resolve the CornMark course: deep-link custom claim first,
         # then an existing context link.
         course: Course | None = None
@@ -242,6 +250,15 @@ class LtiLaunchView(APIView):
                 return _error_page(
                     "This LMS context is already linked to a different CornMark course."
                 )
+            # The custom claim is echoed by the platform — anyone able to
+            # influence the tool placement could point it at an arbitrary
+            # course. Only honor it when the launching user actually
+            # instructs that course (same rule as the deep-link picker).
+            is_course_instructor = CourseMember.objects.filter(
+                course=course, user=user, role=CourseMember.Role.INSTRUCTOR
+            ).exists()
+            if not is_course_instructor:
+                return _error_page("You are not an instructor of the selected CornMark course.")
         elif link is not None:
             course = link.course
         if course is None:
@@ -253,42 +270,57 @@ class LtiLaunchView(APIView):
             return _error_page("This LMS course is not linked to CornMark.", status=404)
 
         # (Re)bind/refresh the link with endpoints from this launch.
-        LtiCourseLink.objects.update_or_create(
-            deployment=deployment,
-            context_id=context_id,
-            defaults={
-                "course": course,
-                "context_title": context["title"],
-                "context_label": context["label"],
-                "nrps_members_url": lti.nrps_url_from_claims(claims),
-                "ags_lineitems_url": lti.ags_lineitems_url_from_claims(claims),
-                "last_launch_at": timezone.now(),
-            },
-        )
-        # Keep the course's sync anchor pointed at the deployment
-        # connection + context id so roster sync and export work.
-        Course.objects.filter(pk=course.pk).update(
-            lms_connection=deployment.connection,
-            external_course_id=context_id,
-            lms_provider=LmsConnection.Provider.LTI,
-            lms_institution=deployment.issuer,
-            last_sync_error="",
-        )
+        try:
+            LtiCourseLink.objects.update_or_create(
+                deployment=deployment,
+                context_id=context_id,
+                defaults={
+                    "course": course,
+                    "context_title": context["title"],
+                    "context_label": context["label"],
+                    "nrps_members_url": lti.nrps_url_from_claims(claims),
+                    "ags_lineitems_url": lti.ags_lineitems_url_from_claims(claims),
+                    "last_launch_at": timezone.now(),
+                },
+            )
+            # Keep the course's sync anchor pointed at the deployment
+            # connection + context id so roster sync and export work.
+            Course.objects.filter(pk=course.pk).update(
+                lms_connection=deployment.connection,
+                external_course_id=context_id,
+                lms_provider=LmsConnection.Provider.LTI,
+                lms_institution=deployment.issuer,
+                last_sync_error="",
+            )
+        except IntegrityError:
+            # LtiCourseLink.course is OneToOne: this CornMark course is
+            # already bound to a different LMS context.
+            return _error_page("This CornMark course is already linked to another LMS context.")
         course.refresh_from_db()
 
-        user = _user_for_claims(claims)
-        if user is None:
-            return _error_page("No CornMark account matches this LMS user's email address.")
         _ensure_membership(course, user, claims)
         user.backend = _MODEL_BACKEND
         auth_login(request._request, user)
-        return HttpResponseRedirect(f"/courses/{course.pk}")
+        response = HttpResponseRedirect(f"/courses/{course.pk}")
+        # Burn the single-use OIDC state so a captured launch cannot be
+        # replayed within the state's validity window.
+        response.delete_cookie(_OIDC_COOKIE)
+        return response
 
 
 def _user_for_claims(claims: dict[str, Any]) -> User | None:
-    """Resolve the launching platform user to a CornMark account by email."""
+    """Resolve the launching platform user to a CornMark account by email.
+
+    Platforms that assert ``email_verified`` get it honored; when the
+    claim is absent the match is accepted (ADR 0095 documents the
+    residual email-match risk — there is no durable sub→user binding in
+    v1).
+    """
     email = claims.get("email")
     if not isinstance(email, str) or not email:
+        return None
+    verified = claims.get("email_verified")
+    if verified is not None and str(verified).lower() not in ("true", "1"):
         return None
     return User.objects.filter(email__iexact=email.strip()).first()
 
@@ -364,7 +396,9 @@ class LtiDeepLinkCompleteView(APIView):
         ).exists()
         if not is_instructor:
             raise PermissionDenied("You can only link courses you instruct.")
-        deployment = get_object_or_404(LtiDeployment, pk=payload["d"])
+        deployment = get_object_or_404(
+            LtiDeployment, pk=payload["d"], status=LtiDeployment.Status.ACTIVE
+        )
 
         content_item = {
             "type": "ltiResourceLink",
@@ -419,28 +453,39 @@ class LtiLineItemCreateView(APIView):
             raise ValidationError(
                 {"points_possible": "A numeric point value is required."}
             ) from None
+        if not points_dec.is_finite() or points_dec <= 0:
+            raise ValidationError({"points_possible": "Points possible must be a positive number."})
         try:
             points_dec = ensure_point_precision(points_dec)
         except Exception as exc:
             raise ValidationError({"points_possible": str(exc)}) from exc
 
-        with transaction.atomic():
-            body = lti.create_lineitem(link, label=name, score_maximum=points_dec)
-            line_item = LtiLineItem.objects.create(
-                link=link,
-                lineitem_id=str(body["id"]),
-                label=name,
-                score_maximum=points_dec,
-            )
-            key = f"{lti.LINEITEM_KEY_PREFIX}{line_item.pk}"
-            assignment = Assignment.objects.create(
-                course=course,
-                external_assignment_id=key,
-                name=name,
-                points_possible=points_dec,
-            )
-            line_item.assignment = assignment
-            line_item.save(update_fields=["assignment"])
+        # The platform call happens outside any DB transaction; if the
+        # local write fails afterwards, best-effort delete the orphaned
+        # lineitem so a retry does not stack duplicates.
+        body = lti.create_lineitem(link, label=name, score_maximum=points_dec)
+        lineitem_url = str(body["id"])
+        try:
+            with transaction.atomic():
+                line_item = LtiLineItem.objects.create(
+                    link=link,
+                    lineitem_id=lineitem_url,
+                    label=name,
+                    score_maximum=points_dec,
+                )
+                key = f"{lti.LINEITEM_KEY_PREFIX}{line_item.pk}"
+                assignment = Assignment.objects.create(
+                    course=course,
+                    external_assignment_id=key,
+                    name=name,
+                    points_possible=points_dec,
+                )
+                line_item.assignment = assignment
+                line_item.save(update_fields=["assignment"])
+        except Exception:
+            with contextlib.suppress(LMSError):
+                lti.delete_lineitem(link, lineitem_url)
+            raise
         return Response(
             {
                 "id": assignment.pk,
