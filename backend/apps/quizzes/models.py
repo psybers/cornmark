@@ -597,6 +597,11 @@ class QuizExportItem(models.Model):
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     attempts = models.PositiveIntegerField(default=0)
     error = models.TextField(blank=True, default="")
+    # ADR 0085: set when the learner's current total diverges from the
+    # ``intended_total`` Canvas accepted — staff see the mark and run a
+    # fresh export batch (quiz re-export is a full idempotent upsert,
+    # not a targeted write like exams).
+    needs_reexport = models.BooleanField(default=False)
     sent_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -607,3 +612,99 @@ class QuizExportItem(models.Model):
 
     def __str__(self) -> str:
         return f"QuizExportItem {self.pk} (batch {self.batch_id})"
+
+
+class QuizRegradeRequest(models.Model):
+    """Learner dispute of one released quiz item (ADR 0085).
+
+    Mirrors ``ExamRegradeRequest`` (ADR 0071) on the quiz domain: the
+    target is one leaf ``QuizQuestion`` on the learner's *submitted*
+    ``QuizAttempt`` — attempts freeze at submit, so there is no
+    superseding version to pin; the attempt FK is the pinned target.
+    At most one ``pending`` request exists per (attempt, question),
+    enforced by a partial unique constraint; a ``denied`` item may be
+    re-disputed as a new request linked through ``previous``.
+    Requests never gate grading or export; an ``adjusted`` resolution
+    re-saves the ``QuizAnswerGrade`` through ``set_manual_grade`` so
+    CAS, audit entries, and the ``results_revision`` bump apply
+    unchanged.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        UPHELD = "upheld", "Upheld"
+        ADJUSTED = "adjusted", "Adjusted"
+        DENIED = "denied", "Denied"
+
+    quiz = models.ForeignKey(Quiz, on_delete=models.CASCADE, related_name="regrade_requests")
+    attempt = models.ForeignKey(
+        QuizAttempt, on_delete=models.CASCADE, related_name="regrade_requests"
+    )
+    enrollment = models.ForeignKey(
+        "lms.Enrollment", on_delete=models.CASCADE, related_name="quiz_regrade_requests"
+    )
+    question = models.ForeignKey(
+        QuizQuestion, on_delete=models.CASCADE, related_name="regrade_requests"
+    )
+    previous = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="redisputes",
+    )
+    reason = models.TextField()
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    resolution_note = models.TextField(blank=True, default="")
+    resolved_by = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("attempt", "question"),
+                condition=models.Q(status="pending"),
+                name="unique_open_quiz_regrade_request",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"quiz regrade request {self.pk} ({self.status})"
+
+
+class QuizRegradeRequestEvent(models.Model):
+    """Append-only history entry for one quiz regrade request.
+
+    ``filed`` records the learner's dispute (reason snapshot);
+    ``resolved`` records the staff outcome, note, and — for ``adjusted``
+    resolutions — the grade revision/score before and after produced by
+    the transactional save path. Rows are never updated or deleted by
+    application code.
+    """
+
+    class Kind(models.TextChoices):
+        FILED = "filed", "Filed"
+        RESOLVED = "resolved", "Resolved"
+
+    request = models.ForeignKey(QuizRegradeRequest, on_delete=models.CASCADE, related_name="events")
+    actor = models.ForeignKey(
+        "accounts.User", on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    payload = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+
+    def __str__(self) -> str:
+        return f"{self.kind} on quiz regrade request {self.request_id}"

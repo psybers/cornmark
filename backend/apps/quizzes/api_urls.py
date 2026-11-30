@@ -35,6 +35,12 @@ from apps.quizzes.questions_api import (
     QuizQuestionsView,
     QuizUnpublishView,
 )
+from apps.quizzes.regrade_api import (
+    LearnerQuizRegradeRequestCreateView,
+    QuizRegradeRequestDetailView,
+    QuizRegradeRequestListView,
+    QuizRegradeRequestResolveView,
+)
 from apps.quizzes.sync_prompts_api import (
     QuizSyncPromptListView,
     QuizSyncPromptResolveView,
@@ -193,5 +199,26 @@ urlpatterns = [
         "courses/<str:course_id>/quizzes/<int:quiz_id>/responses.csv",
         QuizResponsesCsvView.as_view(),
         name="quiz-responses-csv",
+    ),
+    # ADR 0085: learner disputes + staff regrade-request queue.
+    path(
+        "learner/courses/<str:course_id>/quizzes/<int:quiz_id>/regrade-requests/",
+        LearnerQuizRegradeRequestCreateView.as_view(),
+        name="learner-quiz-regrade-request-create",
+    ),
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/regrade-requests/",
+        QuizRegradeRequestListView.as_view(),
+        name="quiz-regrade-request-list",
+    ),
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/regrade-requests/<int:request_id>/",
+        QuizRegradeRequestDetailView.as_view(),
+        name="quiz-regrade-request-detail",
+    ),
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/regrade-requests/<int:request_id>/resolve/",
+        QuizRegradeRequestResolveView.as_view(),
+        name="quiz-regrade-request-resolve",
     ),
 ]

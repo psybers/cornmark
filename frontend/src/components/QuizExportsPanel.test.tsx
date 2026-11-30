@@ -166,6 +166,23 @@ describe("QuizExportsPanel", () => {
     expect(screen.getByText("accepted")).toBeInTheDocument();
   });
 
+  it("flags accepted items whose grade changed after export", async () => {
+    const batch = { ...BATCH, needs_reexport_count: 1 };
+    const detail = {
+      ...BATCH_DETAIL,
+      needs_reexport_count: 1,
+      items: [{ ...BATCH_DETAIL.items[0], needs_reexport: true }],
+    };
+    stubFetch({
+      "/api/v1/courses/1/quizzes/7/exports/": { body: [batch] },
+      "/api/v1/courses/1/quizzes/7/exports/11/": { body: detail },
+    });
+    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor />);
+    expect(await screen.findByText(/1 need re-export/)).toBeInTheDocument();
+    await userEvent.click(screen.getByText(/Batch #11/));
+    expect(await screen.findByText("stale")).toBeInTheDocument();
+  });
+
   it("shows reconcile/retry actions to instructors on uncertain/failed items", async () => {
     const detail = {
       ...BATCH_DETAIL,

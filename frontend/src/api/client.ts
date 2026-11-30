@@ -3602,12 +3602,21 @@ export interface LearnerQuizGrade {
   comment: string;
 }
 
+export interface LearnerQuizRegradeSummary {
+  id: number;
+  status: string;
+  resolution_note: string;
+  created_at: string;
+  resolved_at: string | null;
+}
+
 export interface LearnerQuizAttemptView
-  extends Omit<QuizLearnerAttempt, "responses" | "grades" | "grade_totals"> {
+  extends Omit<QuizLearnerAttempt, "responses" | "grades" | "grade_totals" | "regrade_requests"> {
   responses: Record<string, LearnerQuizSavedResponse>;
   released: boolean;
   grades: Record<string, LearnerQuizGrade>;
   grade_totals: QuizGradeTotals | null;
+  regrade_requests: Record<string, LearnerQuizRegradeSummary>;
 }
 
 export interface QuizResponseFileResult {
@@ -3720,6 +3729,18 @@ export function learnerQuizResponseFileUrl(
   questionId: number,
 ): string {
   return `${learnerQuizBase(courseId, quizId)}/attempt/responses/${questionId}/file/download/`;
+}
+
+/** Learner: file a regrade request on one released quiz item (ADR 0085). */
+export function createLearnerQuizRegradeRequest(
+  courseId: string,
+  quizId: number,
+  body: { question_id: number; reason: string },
+): Promise<LearnerQuizRegradeSummary> {
+  return apiFetch<LearnerQuizRegradeSummary>(
+    `${learnerQuizBase(courseId, quizId)}/regrade-requests/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
 }
 
 /** Staff: all attempts for a quiz (no score fields pre-release). */
@@ -3855,6 +3876,102 @@ export function applyQuizQuestionGrade(
 ): Promise<QuizGroupGradeApplyResult> {
   return apiFetch<QuizGroupGradeApplyResult>(
     `${quizQuestionsBase(courseId, quizId)}/${questionId}/grades/apply/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+// --- Quiz regrade requests (ADR 0085) ----------------------------------------
+
+export interface QuizRegradeQuestionRef {
+  id: number;
+  title: string;
+  question_type: string | null;
+}
+
+export interface QuizRegradeAttemptRef {
+  id: number;
+  state: string;
+  submitted_at: string | null;
+}
+
+export interface QuizRegradeGradeSnapshot {
+  id: number | null;
+  state: string;
+  points: string | null;
+  max_points: string;
+  source: string | null;
+  comment: string;
+  revision: number;
+  last_grader_email: string | null;
+}
+
+export interface QuizRegradeTarget {
+  attempt_id: number;
+  attempt_state: string;
+  grade: QuizRegradeGradeSnapshot | null;
+}
+
+type QuizRegradeRequestSchema = components["schemas"]["QuizRegradeRequest"];
+type QuizRegradeRequestDetailSchema =
+  components["schemas"]["QuizRegradeRequestDetail"];
+
+export interface QuizRegradeRequestSummary
+  extends Omit<QuizRegradeRequestSchema, "question" | "attempt"> {
+  question: QuizRegradeQuestionRef;
+  attempt: QuizRegradeAttemptRef;
+}
+
+export interface QuizRegradeRequestDetail
+  extends Omit<
+    QuizRegradeRequestDetailSchema,
+    "question" | "attempt" | "target"
+  > {
+  question: QuizRegradeQuestionRef;
+  attempt: QuizRegradeAttemptRef;
+  target: QuizRegradeTarget;
+}
+
+export type QuizRegradeRequestResolveBody =
+  components["schemas"]["QuizRegradeRequestResolve"];
+export type QuizRegradeResolutionOutcome =
+  QuizRegradeRequestResolveBody["outcome"];
+
+function quizRegradeRequestsBase(courseId: string, quizId: number): string {
+  return `${quizzesBase(courseId)}/${quizId}/regrade-requests`;
+}
+
+/** Staff: the quiz's regrade-request queue (pending first). */
+export function listQuizRegradeRequests(
+  courseId: string,
+  quizId: number,
+  status?: string,
+): Promise<QuizRegradeRequestSummary[]> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  return apiFetch<QuizRegradeRequestSummary[]>(
+    `${quizRegradeRequestsBase(courseId, quizId)}/${qs}`,
+  );
+}
+
+/** Staff: one request with event history and current grade context. */
+export function getQuizRegradeRequest(
+  courseId: string,
+  quizId: number,
+  requestId: number,
+): Promise<QuizRegradeRequestDetail> {
+  return apiFetch<QuizRegradeRequestDetail>(
+    `${quizRegradeRequestsBase(courseId, quizId)}/${requestId}/`,
+  );
+}
+
+/** Staff: resolve a pending request (upheld/adjusted/denied). */
+export function resolveQuizRegradeRequest(
+  courseId: string,
+  quizId: number,
+  requestId: number,
+  body: QuizRegradeRequestResolveBody,
+): Promise<QuizRegradeRequestDetail> {
+  return apiFetch<QuizRegradeRequestDetail>(
+    `${quizRegradeRequestsBase(courseId, quizId)}/${requestId}/resolve/`,
     { method: "POST", body: JSON.stringify(body) },
   );
 }
