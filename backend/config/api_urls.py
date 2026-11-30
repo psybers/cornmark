@@ -23,10 +23,11 @@ from apps.lms.api_urls import urlpatterns as lms_urlpatterns
 from apps.pdfassignments.api_urls import urlpatterns as pdfassignment_urlpatterns
 from apps.projects.api_urls import urlpatterns as project_urlpatterns
 from apps.quizzes.api_urls import urlpatterns as quiz_urlpatterns
-from config.views import HealthView
+from config.views import AppConfigView, HealthView
 
 urlpatterns = [
     path("health/", HealthView.as_view(), name="health"),
+    path("config/", AppConfigView.as_view(), name="app-config"),
     path("auth/csrf/", CsrfTokenView.as_view(), name="auth-csrf"),
     path("auth/login/", LoginView.as_view(), name="auth-login"),
     path("auth/logout/", LogoutView.as_view(), name="auth-logout"),

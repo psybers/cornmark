@@ -90,9 +90,13 @@ export async function apiFetch<T>(path: string, init?: RequestInit, retried = fa
     // than surface a raw auth error on whatever page they were on.
     // Auth endpoints are exempt: /auth/me/ is the session probe and
     // /auth/login/ reports bad credentials as an error to display.
+    // Public infra endpoints (health/config) are exempt too — they are
+    // AllowAny, so a 401 there cannot mean an expired session.
     if (
       response.status === 401 &&
       !path.startsWith("/api/v1/auth/") &&
+      !path.startsWith("/api/v1/health/") &&
+      !path.startsWith("/api/v1/config/") &&
       typeof window !== "undefined"
     ) {
       window.dispatchEvent(new CustomEvent("cornmark:unauthenticated"));
@@ -116,6 +120,14 @@ export async function apiFetch<T>(path: string, init?: RequestInit, retried = fa
 
 export function getHealth(): Promise<HealthResponse> {
   return apiFetch<HealthResponse>("/api/v1/health/");
+}
+
+export type AppConfig =
+  paths["/api/v1/config/"]["get"]["responses"][200]["content"]["application/json"];
+
+/** Public deployment flags (demo mode etc.) for pre-auth UI. */
+export function getAppConfig(): Promise<AppConfig> {
+  return apiFetch<AppConfig>("/api/v1/config/");
 }
 
 export function getCsrfToken(): Promise<CsrfTokenResponse> {

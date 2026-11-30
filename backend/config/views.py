@@ -36,6 +36,22 @@ class HealthView(APIView):
         return Response({"status": "ok"})
 
 
+class AppConfigSerializer(serializers.Serializer[Any]):
+    """Public deployment flags the SPA needs before authentication."""
+
+    demo_mode = serializers.BooleanField()
+
+
+class AppConfigView(APIView):
+    """Return non-sensitive client configuration (e.g. demo-mode notice)."""
+
+    permission_classes = (AllowAny,)
+
+    @extend_schema(responses={200: AppConfigSerializer, 401: ErrorEnvelopeSerializer})
+    def get(self, request: Request) -> Response:
+        return Response({"demo_mode": settings.DEMO_MODE})
+
+
 @require_GET
 def spa_index(request: HttpRequest) -> HttpResponse:
     """Serve the built React app for client-side routes (ADR 0013).

@@ -89,4 +89,37 @@ describe("LoginPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Invalid email or password.");
     expect(screen.getByRole("button", { name: "Log in" })).toBeEnabled();
   });
+
+  it("lists seeded demo accounts when the deployment reports demo mode", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url === "/api/v1/config/") return Promise.resolve(jsonResponse({ demo_mode: true }));
+        return Promise.resolve(jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404));
+      }),
+    );
+
+    renderLogin();
+
+    expect(await screen.findByText("Demo mode is enabled.")).toBeInTheDocument();
+    expect(screen.getByText("instructor@demo.cornmark.com")).toBeInTheDocument();
+    expect(screen.getByText("ta@demo.cornmark.com")).toBeInTheDocument();
+    expect(screen.getByText("blake.student@demo.cornmark.com")).toBeInTheDocument();
+    expect(screen.getByText("cornmark-demo")).toBeInTheDocument();
+  });
+
+  it("hides the demo note when demo mode is off", async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url === "/api/v1/config/") return Promise.resolve(jsonResponse({ demo_mode: false }));
+      return Promise.resolve(jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderLogin();
+
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => url === "/api/v1/config/")).toBe(true),
+    );
+    expect(screen.queryByText("Demo mode is enabled.")).not.toBeInTheDocument();
+  });
 });

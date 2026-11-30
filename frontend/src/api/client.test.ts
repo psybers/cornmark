@@ -49,6 +49,46 @@ describe("api client", () => {
   });
 });
 
+describe("unauthenticated redirect", () => {
+  function unauthorized(): Response {
+    return new Response(
+      JSON.stringify({
+        code: "unauthenticated",
+        detail: "Authentication credentials were not provided.",
+        request_id: "abc123",
+      }),
+      { status: 401, headers: { "Content-Type": "application/json" } },
+    );
+  }
+
+  it("dispatches cornmark:unauthenticated on 401 for protected paths", async () => {
+    const { apiFetch } = await import("./client");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(unauthorized()));
+    const listener = vi.fn();
+    window.addEventListener("cornmark:unauthenticated", listener);
+    try {
+      await apiFetch("/api/v1/courses/").catch(() => {});
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("cornmark:unauthenticated", listener);
+    }
+  });
+
+  it("does not dispatch for the public health/config endpoints", async () => {
+    const { getAppConfig, getHealth } = await import("./client");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(unauthorized()));
+    const listener = vi.fn();
+    window.addEventListener("cornmark:unauthenticated", listener);
+    try {
+      await getHealth().catch(() => {});
+      await getAppConfig().catch(() => {});
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("cornmark:unauthenticated", listener);
+    }
+  });
+});
+
 describe("CSRF handling", () => {
   function jsonResponse(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), {
