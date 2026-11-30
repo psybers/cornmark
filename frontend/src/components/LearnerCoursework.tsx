@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
@@ -59,8 +59,8 @@ function openLabel(opensAt: string, timeZone: string | null, now: number) {
     : `Opened ${formatDateTimeInTimeZone(opensAt, timeZone)}`;
 }
 
-function itemDetails(item: CourseworkItem, now: number): string[] {
-  const parts: string[] = [];
+function itemDetails(item: CourseworkItem, now: number): ReactNode[] {
+  const parts: ReactNode[] = [];
   if (item.dueAt) {
     parts.push(`Due ${formatDateTimeInTimeZone(item.dueAt, item.timeZone)}`);
   } else {
@@ -105,11 +105,13 @@ function itemDetails(item: CourseworkItem, now: number): string[] {
       parts.unshift(openLabel(q.opens_at, item.timeZone, now));
     }
     parts.push(
-      q.attempt_state === "submitted"
-        ? "Submitted"
-        : q.attempt_state === "in_progress"
-          ? "In progress"
-          : "Not started",
+      q.attempt_state === "submitted" ? (
+        "Submitted"
+      ) : q.attempt_state === "in_progress" ? (
+        <span className="font-semibold text-emerald-700">In progress</span>
+      ) : (
+        "Not started"
+      ),
     );
   }
   return parts;
@@ -154,7 +156,9 @@ function CourseworkCard({
         to={`/learner/courses/${courseId}/quizzes/${item.quiz.id}`}
         className={actionClass}
       >
-        Open quiz
+        {item.quiz.attempt_state === "in_progress"
+          ? "Continue quiz"
+          : "Open quiz"}
       </Link>
     );
   } else if (item.exam && item.exam.grade_released) {
@@ -173,7 +177,12 @@ function CourseworkCard({
         <div>
           <h3 className="text-lg font-semibold">{item.title}</h3>
           <p className="text-sm text-slate-600">
-            {itemDetails(item, now).join(" · ")}
+            {itemDetails(item, now).map((part, i) => (
+              <Fragment key={i}>
+                {i > 0 ? " · " : null}
+                {part}
+              </Fragment>
+            ))}
           </p>
         </div>
         {notYetOpen ? null : action}
