@@ -114,3 +114,25 @@ def test_conflicting_member_paths_rejected(tmp_path: Path) -> None:
         zf.writestr("a/b.py", "y=1")
     with pytest.raises(archive.ArchiveError):
         archive.extract_archive(buf.getvalue(), tmp_path / "out")
+
+
+def test_duplicate_member_names_rejected() -> None:
+    """Two entries with the same name would silently overwrite each
+    other on extraction — the archive is ambiguous and must be refused."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("main.py", "x = 1\n")
+        zf.writestr("main.py", "x = 2\n")
+        zf.writestr("ok.py", "y = 1\n")
+    with pytest.raises(archive.ArchiveError, match="duplicate"):
+        archive.validate_archive(buf.getvalue())
+
+
+def test_normalized_duplicate_member_names_rejected() -> None:
+    """``./x.py`` and ``x.py`` normalize to the same target path."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("./x.py", "x = 1\n")
+        zf.writestr("x.py", "x = 2\n")
+    with pytest.raises(archive.ArchiveError, match="duplicate"):
+        archive.validate_archive(buf.getvalue())

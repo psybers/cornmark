@@ -28,6 +28,7 @@ from apps.lms.models import (
     SubmissionVersion,
 )
 from apps.lms.pdf_fixtures import PdfPage, build_pdf
+from config.exceptions import ConflictError
 
 
 @pytest.fixture
@@ -289,3 +290,42 @@ def test_csv_shows_n_a(
     dataset = services.review_dataset(assignment=assignment)
     csv_text = services.review_csv(assignment=assignment, dataset=dataset)
     assert "n/a" in csv_text
+
+
+def test_update_version_questions_blocks_removal_after_grading(
+    versioned_setup: dict[str, Any],
+    assignment: Assignment,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+) -> None:
+    """PLAN.md §3 lock-after-grading: once a (version, question) pair has
+    a persisted GradingResult, removing that question from the version's
+    applicable set is rejected — it would silently change denominators.
+    Removing an ungraded question stays allowed."""
+    version_b = versioned_setup["version_b"]  # applies [leaf_a] only
+    sv = versioned_setup["sv"]
+    services.create_result(version=sv, question=leaf_a, actor=instructor, adjustment="8.00")
+
+    with pytest.raises(ConflictError, match="graded results"):
+        exam_services.update_version_questions(
+            version=version_b,
+            actor=instructor,
+            expected_revision=version_b.revision,
+            question_ids=[],
+        )
+    version_b.refresh_from_db()
+    assert version_b.applicable_questions == [leaf_a.pk]
+
+    # Version A applies both leaves; leaf_b has no graded result, so
+    # dropping it is permitted.
+    template = versioned_setup["template"]
+    version_a = template.versions.order_by("position", "id").first()
+    assert version_a is not None
+    updated = exam_services.update_version_questions(
+        version=version_a,
+        actor=instructor,
+        expected_revision=version_a.revision,
+        question_ids=[leaf_a.pk],
+    )
+    assert updated.applicable_questions == [leaf_a.pk]
