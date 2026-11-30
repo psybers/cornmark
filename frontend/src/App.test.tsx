@@ -39,7 +39,7 @@ describe("AppShell", () => {
     renderAt("/");
     expect(
       await screen.findByRole("heading", {
-        name: "Grade exams and code projects without the spreadsheet gymnastics",
+        name: "Grade exams, quizzes, and code projects without the spreadsheet gymnastics",
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "CornMark" })).toBeInTheDocument();
@@ -97,7 +97,7 @@ describe("AppShell", () => {
     fireEvent.click(screen.getByRole("link", { name: "CornMark" }));
     expect(
       await screen.findByRole("heading", {
-        name: "Grade exams and code projects without the spreadsheet gymnastics",
+        name: "Grade exams, quizzes, and code projects without the spreadsheet gymnastics",
       }),
     ).toBeInTheDocument();
     expect(document.activeElement).toBe(main);
