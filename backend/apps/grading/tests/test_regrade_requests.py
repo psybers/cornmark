@@ -712,6 +712,48 @@ def test_instructor_adjusted_resolution_flows_through_save_path(
 
 
 @pytest.mark.django_db
+def test_adjusted_resolution_without_comment_preserves_stored_comment(
+    client: Client,
+    course: Course,
+    instructor: User,
+    learner: User,
+    members: None,
+    assignment: Assignment,
+    leaf: Question,
+    version: SubmissionVersion,
+    result: GradingResult,
+    released: None,
+) -> None:
+    """ADR 0071 parity with ADR 0085: an adjusted resolve that omits
+    ``comment`` must not wipe the student-visible comment on the result."""
+    result = grading_services.update_result(
+        result=result,
+        actor=instructor,
+        expected_revision=result.revision,
+        comment="See the rubric note.",
+    )
+
+    client.force_login(learner)
+    request_id = _file(client, course, assignment, leaf.pk).json()["id"]
+
+    client.force_login(instructor)
+    response = _resolve(
+        client,
+        course,
+        assignment,
+        request_id,
+        outcome="adjusted",
+        note="Adjustment applied.",
+        expected_revision=result.revision,
+        adjustment="1.00",
+    )
+    assert response.status_code == 200, response.content
+
+    result.refresh_from_db()
+    assert result.comment == "See the rubric note."
+
+
+@pytest.mark.django_db
 def test_adjusted_requires_expected_revision_and_rejects_stale(
     client: Client,
     course: Course,
