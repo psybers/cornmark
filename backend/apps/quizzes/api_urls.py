@@ -14,6 +14,13 @@ from apps.quizzes.attempts_api import (
     StaffAttemptFileView,
     StaffAttemptListView,
 )
+from apps.quizzes.export_api import (
+    QuizExportDetailView,
+    QuizExportListCreateView,
+    QuizExportReconcileView,
+    QuizExportRetryView,
+    QuizResponsesCsvView,
+)
 from apps.quizzes.grading_api import QuizAttemptGradeView, QuizReleaseView
 from apps.quizzes.images_api import QuizImageDetailView, QuizImagesView
 from apps.quizzes.questions_api import (
@@ -137,5 +144,31 @@ urlpatterns = [
         "courses/<str:course_id>/quizzes/<int:quiz_id>/release/",
         QuizReleaseView.as_view(),
         name="quiz-release",
+    ),
+    # Phase 29: Canvas grade export + responses CSV.
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/exports/",
+        QuizExportListCreateView.as_view(),
+        name="quiz-export-list",
+    ),
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/exports/<int:batch_id>/",
+        QuizExportDetailView.as_view(),
+        name="quiz-export-detail",
+    ),
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/exports/<int:batch_id>/reconcile/",
+        QuizExportReconcileView.as_view(),
+        name="quiz-export-reconcile",
+    ),
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/exports/<int:batch_id>/retry/",
+        QuizExportRetryView.as_view(),
+        name="quiz-export-retry",
+    ),
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/responses.csv",
+        QuizResponsesCsvView.as_view(),
+        name="quiz-responses-csv",
     ),
 ]
