@@ -6,8 +6,8 @@ supplies every language-specific behaviour — archive source-file rules,
 entrypoint shape, dependency (package manifest) policy, sandbox/env image
 naming, install/freeze commands, and the in-sandbox harness invocation.
 
-``python``, ``java``, ``c``, ``cpp``, and ``javascript`` are
-implemented; adding a language means adding one module here and
+``python``, ``java``, ``c``, ``cpp``, ``javascript``, and ``typescript``
+are implemented; adding a language means adding one module here and
 registering it — the contract, service orchestration, and evaluation
 pipeline stay unchanged.
 """
@@ -56,9 +56,11 @@ from cornmark_runner.languages import cpp as _cpp  # noqa: E402
 from cornmark_runner.languages import java as _java  # noqa: E402
 from cornmark_runner.languages import javascript as _javascript  # noqa: E402
 from cornmark_runner.languages import python as _python  # noqa: E402
+from cornmark_runner.languages import typescript as _typescript  # noqa: E402
 
 register(_python.PythonRuntime())
 register(_java.JavaRuntime())
 register(_c.CRuntime())
 register(_cpp.CppRuntime())
 register(_javascript.JavaScriptRuntime())
+register(_typescript.TypeScriptRuntime())
