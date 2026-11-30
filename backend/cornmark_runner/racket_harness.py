@@ -38,6 +38,7 @@ import re
 import secrets
 import shutil
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -56,7 +57,171 @@ RACO_BIN = "raco"
 _PROBE_MODULE_TIMEOUT = 20.0
 _PROBE_WORKERS = 4
 _PROBE_MAX_OUTPUT = 1024 * 1024
+# Aggregate wall-clock budget for the whole discovery pass: without it,
+# MAX_ARCHIVE_MEMBERS modules x per-probe timeout could exceed the exec
+# container's max_run_seconds and turn bounded per-test failures into
+# a whole-run infrastructure timeout.
+_PROBE_DISCOVERY_BUDGET = 120.0
 _ENTRYPOINT_RE = re.compile(rb"\(\s*module\+\s+main(?![A-Za-z0-9_\-])")
+
+
+def _mask_racket_noncode(data: bytes) -> bytes:
+    """Blank comments, strings, and datum comments so lexical scans only
+    see code. Output is the same length; newlines are preserved.
+
+    Handles ``;`` line comments, nested ``#|...|#`` block comments,
+    ``#;`` datum comments (including chains and datums containing
+    parens), ``"..."`` strings with backslash escapes, and ``#\\``
+    character literals (so ``#\\;`` cannot fake a comment and
+    ``#\\(`` cannot fake a paren).
+    """
+    n = len(data)
+    out = bytearray(data)
+
+    def blank(a: int, b: int) -> None:
+        for k in range(a, b):
+            if out[k] != 0x0A:
+                out[k] = 0x20
+
+    def skip_string(i: int) -> int:
+        i += 1
+        while i < n:
+            c = data[i]
+            if c == 0x5C:
+                i += 2
+                continue
+            if c == 0x22:
+                return i + 1
+            i += 1
+        return n
+
+    def skip_block(i: int) -> int:
+        # i points at '#' of a '#|' opener; block comments nest.
+        depth = 1
+        i += 2
+        while i < n and depth:
+            if data[i : i + 2] == b"#|":
+                depth += 1
+                i += 2
+            elif data[i : i + 2] == b"|#":
+                depth -= 1
+                i += 2
+            else:
+                i += 1
+        return i
+
+    def skip_charlit(i: int) -> int:
+        # i points at '#' of '#\\'; consume the character or name.
+        i += 2
+        if i < n and (0x41 <= data[i] <= 0x5A or 0x61 <= data[i] <= 0x7A):
+            while i < n and (
+                0x41 <= data[i] <= 0x5A or 0x61 <= data[i] <= 0x7A or 0x30 <= data[i] <= 0x39
+            ):
+                i += 1
+        elif i < n:
+            i += 1
+        return i
+
+    def skip_line(i: int) -> int:
+        j = data.find(b"\n", i)
+        return n if j < 0 else j
+
+    def skip_atom(i: int) -> int:
+        while i < n and data[i] not in b' \t\r\n()[]{}";':
+            i += 1
+        return i
+
+    def skip_balanced(i: int) -> int:
+        # i at an opening bracket; returns just past the match.
+        depth = 1
+        i += 1
+        while i < n and depth:
+            c = data[i]
+            two = data[i : i + 2]
+            if c == 0x3B:
+                i = skip_line(i)
+            elif two == b"#|":
+                i = skip_block(i)
+            elif two == b"#;":
+                i = skip_datum(i + 2)
+            elif c == 0x22:
+                i = skip_string(i)
+            elif two == b"#\\":
+                i = skip_charlit(i)
+            elif c in b"([{":
+                depth += 1
+                i += 1
+            elif c in b")]}":
+                depth -= 1
+                i += 1
+            else:
+                i += 1
+        return i
+
+    def skip_trivia(i: int) -> int:
+        # Whitespace plus comments (including datum comments).
+        while i < n:
+            c = data[i]
+            if c in b" \t\r\n":
+                i += 1
+            elif c == 0x3B:
+                i = skip_line(i)
+            elif data[i : i + 2] == b"#|":
+                i = skip_block(i)
+            elif data[i : i + 2] == b"#;":
+                i = skip_datum(i + 2)
+            else:
+                return i
+        return i
+
+    def skip_datum(i: int) -> int:
+        i = skip_trivia(i)
+        if i >= n:
+            return i
+        c = data[i]
+        if c in b"([{":
+            return skip_balanced(i)
+        if c == 0x22:
+            return skip_string(i)
+        if data[i : i + 2] == b"#\\":
+            i = skip_charlit(i)
+        elif c == 0x23:
+            # '#'-prefixed datum: skip the head atom, then any bracket
+            # or string immediately attached (``#hash(...)]``,
+            # ``#rx"..."``, ``#"..."``). Only '#' datums get this —
+            # ``foo(bar)`` is two datums in Racket.
+            i = skip_atom(i)
+            while i < n and data[i] in b'([{"':
+                if data[i] == 0x22:
+                    i = skip_string(i)
+                elif data[i] in b"([{":
+                    i = skip_balanced(i)
+                else:
+                    break
+        else:
+            i = skip_atom(i)
+        return i
+
+    i = 0
+    while i < n:
+        c = data[i]
+        two = data[i : i + 2]
+        start = i
+        if c == 0x3B:
+            i = skip_line(i)
+        elif two == b"#|":
+            i = skip_block(i)
+        elif two == b"#;":
+            i = skip_datum(i + 2)
+        elif c == 0x22:
+            i = skip_string(i)
+        elif two == b"#\\":
+            i = skip_charlit(i)
+        else:
+            i += 1
+            continue
+        blank(start, i)
+    return bytes(out)
 
 
 def _racket_env(spec: dict[str, Any]) -> dict[str, str]:
@@ -100,8 +265,10 @@ def _module_root(spec: dict[str, Any]) -> Path:
 
 def _iter_rkt_files(root: Path) -> list[Path]:
     files: list[Path] = []
-    for path in sorted(root.rglob("*.rkt")):
-        if path.is_file() and "compiled" not in path.parts:
+    for path in sorted(root.rglob("*")):
+        # ``.RKT`` counts as source (the adapter accepts it case-
+        # insensitively); skip anything under a ``compiled`` dir.
+        if path.is_file() and path.suffix.lower() == ".rkt" and "compiled" not in path.parts:
             files.append(path)
     return files
 
@@ -142,22 +309,42 @@ def _probe_modules(spec: dict[str, Any], modules: list[Path], names: list[str]) 
     """
     env = _racket_env(spec)
     result: dict[str, Any] = {"modules": {}, "errors": {}}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=_PROBE_WORKERS) as pool:
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=_PROBE_WORKERS)
+    try:
         futures = {pool.submit(_probe_one, spec, module, names, env): module for module in modules}
-        for future in concurrent.futures.as_completed(futures):
-            module = futures[future]
-            try:
-                parsed = future.result()
-            except Exception as exc:  # harness bug must not kill discovery
-                result["errors"][str(module)] = f"probe crashed: {type(exc).__name__}"
-                continue
-            key = str(module)
-            if parsed.get("ok"):
-                bound = parsed.get("bound") or []
-                result["modules"][key] = [n for n in bound if isinstance(n, str)]
-            else:
-                err = parsed.get("error") or {}
-                result["errors"][key] = str(err.get("message") or "probe failed")[:500]
+        pending = set(futures)
+        deadline = time.monotonic() + _PROBE_DISCOVERY_BUDGET
+        while pending:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            done, pending = concurrent.futures.wait(
+                pending,
+                timeout=remaining,
+                return_when=concurrent.futures.FIRST_COMPLETED,
+            )
+            for future in done:
+                module = futures[future]
+                try:
+                    parsed = future.result()
+                except Exception as exc:  # harness bug must not kill discovery
+                    result["errors"][str(module)] = f"probe crashed: {type(exc).__name__}"
+                    continue
+                key = str(module)
+                if parsed.get("ok"):
+                    bound = parsed.get("bound") or []
+                    result["modules"][key] = [n for n in bound if isinstance(n, str)]
+                else:
+                    err = parsed.get("error") or {}
+                    result["errors"][key] = str(err.get("message") or "probe failed")[:500]
+        for future in pending:
+            result["errors"][str(futures[future])] = "probe budget exceeded"
+            future.cancel()
+    finally:
+        # Queued probes are cancelled; running ones still finish inside
+        # their own 20s per-probe cap so the worker process does not
+        # linger past the exec stage.
+        pool.shutdown(wait=False, cancel_futures=True)
     return result
 
 
@@ -199,7 +386,10 @@ def _discover_entrypoint_racket(root: Path) -> tuple[str | None, str | None]:
             data = path.read_bytes()
         except OSError:
             continue
-        if _ENTRYPOINT_RE.search(data):
+        # Mask comments/strings/datum comments first so a ``(module+
+        # main`` appearing in a docstring or commented-out code cannot
+        # fake (or hide) the real entrypoint.
+        if _ENTRYPOINT_RE.search(_mask_racket_noncode(data)):
             found.append(str(path.relative_to(root)))
     if len(found) == 1:
         return found[0], None
@@ -238,10 +428,16 @@ def _run_unit_test_racket(
     jt_base.mkdir(parents=True, exist_ok=True)
     test_dir = jt_base / f"rkt-{_h._sanitize_test_id(test['id'])}"
     source = test.get("source") or ""
-    test_path = test_dir / "cornmark_test.rkt"
     nonce = secrets.token_hex(16)
+    # Nonce-unique name: a student module literally named
+    # ``cornmark_test.rkt`` would otherwise be symlinked into the farm
+    # and ``write_text`` would follow the link into student source.
+    test_path = test_dir / f"cornmark_test_{nonce}.rkt"
     outcome: dict[str, Any]
     try:
+        # Drop stale state from a killed previous run before linking.
+        shutil.rmtree(test_dir, ignore_errors=True)
+        test_dir.mkdir(parents=True, exist_ok=True)
         _link_farm(root, test_dir)
         test_path.write_text(source, encoding="utf-8")
         payload = json.dumps({"module": str(test_path), "nonce": nonce}).encode("utf-8")

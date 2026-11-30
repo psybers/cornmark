@@ -33,28 +33,28 @@
   (when (> (bytes-length raw) MAX-SPEC-BYTES)
     (emit-plain "SpecTooLarge" "worker spec too large" #f)
     (exit 2))
-  (json->jsexpr raw))
+  (string->jsexpr (bytes->string/utf-8 raw)))
 
 (define (jstr j key fallback)
-  (define v (hash-ref j key #f))
+  (define v (hash-ref j (string->symbol key) #f))
   (if (string? v) v fallback))
 
 (define (jlist j key)
-  (define v (hash-ref j key '()))
+  (define v (hash-ref j (string->symbol key) '()))
   (if (list? v) v '()))
 
 (define (emit nonce payload)
   (displayln
-   (string-append RESULT-MARKER " " (or nonce "") " "
+   (string-append RESULT-MARKER (or nonce "") " "
                   (jsexpr->string payload)))
   (flush-output))
 
 (define (emit-plain err-type message nonce)
   (emit nonce
-        (hash "ok" #f
-              "error" (hash "type" err-type
-                            "message" (substring (or message "") 0
-                                                  (min 2000 (string-length (or message "")))))))
+        (hash 'ok #f
+              'error (hash 'type err-type
+                           'message (substring (or message "") 0
+                                               (min 2000 (string-length (or message ""))))))))
 
 (define (emit-error err-type message nonce)
   (emit-plain err-type message nonce)
@@ -70,10 +70,10 @@
 ;; Tagged-literal decoding (tagged doc -> Racket value)
 
 (define (decode-tagged node)
-  (unless (and (hash? node) (string? (hash-ref node "t" #f)))
+  (unless (and (hash? node) (string? (hash-ref node 't #f)))
     (error 'decode-tagged "malformed tagged value"))
-  (define t (hash-ref node "t"))
-  (define v (hash-ref node "v" 'null))
+  (define t (hash-ref node 't))
+  (define v (hash-ref node 'v 'null))
   (case t
     [("none") '()]
     [("bool") (if v #t #f)]
@@ -97,18 +97,23 @@
     [("tuple") (list->vector (map decode-tagged (if (list? v) v '())))]
     [("set") (list->set (map decode-tagged (if (list? v) v '())))]
     [("dict")
-     (map (lambda (pair)
-            (if (and (list? pair) (= 2 (length pair)))
-                (cons (decode-tagged (first pair)) (decode-tagged (second pair)))
-                (error 'decode-tagged "malformed dict payload")))
-          (if (list? v) v '()))]
+     ;; JSON objects decode to immutable hashes — Racket's native
+     ;; dictionary. (An alist cannot round-trip: ``(cons k v)`` with a
+     ;; list ``v`` degenerates into a plain longer list, so a nested
+     ;; dict echoed back would encode as "list", not "dict".)
+     (make-immutable-hash
+      (for/list ([pair (in-list (if (list? v) v '()))])
+        (if (and (list? pair) (= 2 (length pair)))
+            (cons (decode-tagged (first pair)) (decode-tagged (second pair)))
+            (error 'decode-tagged "malformed dict payload"))))]
     [else (error 'decode-tagged "unknown tag ~a" t)]))
 
 (define (parse-python-complex s)
   ;; Accepts "(a+bj)", "a+bj", "bj", "-bj" style reprs. The real/imag
-  ;; separator is the LAST '+'/'-' before the trailing 'j' — earlier
-  ;; signs can only come from exponent notation, which the guard below
-  ;; detects (a real part can never end in 'e').
+  ;; separator is the last '+'/'-' that is NOT an exponent sign — a
+  ;; sign immediately preceded by 'e'/'E' belongs to a mantissa like
+  ;; "1e-05" or "2e+06", never to the real/imaginary boundary (a real
+  ;; part can never end in 'e').
   (define str
     (cond [(and (string? s) (regexp-match? #rx"^\\(.*\\)$" s))
            (substring s 1 (sub1 (string-length s)))]
@@ -118,15 +123,20 @@
   (unless (and (> n 0) (char=? (string-ref str (sub1 n)) #\j))
     (error 'decode-tagged "malformed complex payload"))
   (define body (substring str 0 (sub1 n)))
+  ;; Scanning right-to-left, the first non-exponent sign is the
+  ;; separator (it is the last such sign in the string).
   (define idx
     (let loop ([i (sub1 (string-length body))])
       (cond [(< i 0) #f]
-            [(memv (string-ref body i) '(#\+ #\-)) i]
+            [(and (memv (string-ref body i) '(#\+ #\-))
+                  (or (= i 0)
+                      (let ([p (string-ref body (sub1 i))])
+                        (and (not (char=? p #\e)) (not (char=? p #\E))))))
+             i]
             [else (loop (sub1 i))])))
   (define-values (re-str im-str)
     (cond
       [(not idx) (values "0" body)]
-      [(regexp-match? #rx"[eE]$" (substring body 0 idx)) (values "0" body)]
       [else (values (substring body 0 idx) (substring body idx))]))
   (define re (string->number (if (zero? (string-length re-str)) "0" re-str)))
   (define im (string->number (if (zero? (string-length im-str)) "0" im-str)))
@@ -139,44 +149,29 @@
 
 (define (encode-tagged v)
   (cond
-    [(eq? v #f) (hash "t" "bool" "v" #f)]
-    [(eq? v #t) (hash "t" "bool" "v" #t)]
-    [(null? v) (hash "t" "none" "v" 'null)]
-    [(exact-integer? v) (hash "t" "int" "v" v)]
-    [(real? v) (hash "t" "float" "v" (if (inexact? v) v (exact->inexact v)))]
-    [(string? v) (hash "t" "str" "v" v)]
-    [(bytes? v) (hash "t" "bytes" "v" (bytes->string/utf-8 (base64-encode v)))]
-    [(complex? v) (hash "t" "complex" "v" (python-complex-repr v))]
+    [(eq? v #f) (hash 't "bool" 'v #f)]
+    [(eq? v #t) (hash 't "bool" 'v #t)]
+    [(null? v) (hash 't "none" 'v 'null)]
+    [(exact-integer? v) (hash 't "int" 'v v)]
+    [(real? v) (hash 't "float" 'v (if (inexact? v) v (exact->inexact v)))]
+    [(string? v) (hash 't "str" 'v v)]
+    [(bytes? v) (hash 't "bytes" 'v (bytes->string/utf-8 (base64-encode v)))]
+    [(complex? v) (hash 't "complex" 'v (python-complex-repr v))]
     [(hash? v)
-     (hash "t" "dict"
-           "v" (for/list ([(k val) (in-hash v)])
+     (hash 't "dict"
+           'v (for/list ([(k val) (in-hash v)])
                  (list (encode-tagged k) (encode-tagged val))))]
     [(vector? v)
-     (hash "t" "tuple" "v" (map encode-tagged (vector->list v)))]
+     (hash 't "tuple" 'v (map encode-tagged (vector->list v)))]
     [(set? v)
-     (hash "t" "set" "v" (for/list ([e (in-set v)]) (encode-tagged e)))]
-    [(flat-alist? v)
-     (hash "t" "dict"
-           "v" (for/list ([pair (in-list v)])
-                 (list (encode-tagged (car pair)) (encode-tagged (cdr pair)))))]
+     (hash 't "set" 'v (for/list ([e (in-set v)]) (encode-tagged e)))]
     [(list? v)
-     (hash "t" "list" "v" (map encode-tagged v))]
+     (hash 't "list" 'v (map encode-tagged v))]
     [(pair? v)
      ;; Improper pair: no faithful tagged encoding exists; emit a
      ;; two-element list as the closest literal-safe approximation.
-     (hash "t" "list" "v" (list (encode-tagged (car v)) (encode-tagged (cdr v))))]
-    [else (error 'encode-tagged "unsupported result type ~a" (if (struct? v) 'struct 'opaque))])
-
-(define (proper-list? v)
-  (or (null? v) (and (pair? v) (proper-list? (cdr v)))))
-
-;; A non-empty proper list whose elements are all ``(key . value)``
-;; pairs with a non-pair tail encodes as a dict — the inverse of the
-;; documented dict->alist argument mapping.
-(define (flat-alist? v)
-  (and (pair? v)
-       (proper-list? v)
-       (andmap (lambda (e) (and (pair? e) (not (pair? (cdr e))))) v)))
+     (hash 't "list" 'v (list (encode-tagged (car v)) (encode-tagged (cdr v))))]
+    [else (error 'encode-tagged "unsupported result type ~a" (if (struct? v) 'struct 'opaque))]))
 
 (define (python-num-str x)
   (cond [(exact-integer? x) (number->string x)]
@@ -196,7 +191,7 @@
 ;; Module loading and binding lookup
 
 (define (module-path-for file)
-  `(file ,(->path file)))
+  `(file ,file))
 
 (define (load-module! file)
   (define mp (module-path-for file))
@@ -232,7 +227,7 @@
                            (let ([v (lookup-binding mp n)])
                              (not (eq? v unbound-sentinel)))))
       n))
-  (emit nonce (hash "ok" #t "bound" bound))
+  (emit nonce (hash 'ok #t 'bound bound))
   (exit 0))
 
 ;; ------------------------------------------------------------------
@@ -264,7 +259,7 @@
      (define encoded
        (with-handlers ([exn:fail? (lambda (e) (emit-error (exn-type e) (exn-message e) nonce))])
          (encode-tagged result)))
-     (emit nonce (hash "ok" #t "result" encoded))
+     (emit nonce (hash 'ok #t 'result encoded))
      (exit 0)]))
 
 ;; ------------------------------------------------------------------
@@ -291,9 +286,9 @@
   (hash-set! unit-name-counts key (add1 n))
   (define name (if (zero? n) key (format "~a ~a" key (add1 n))))
   (set! unit-results
-        (cons (hash "name" (clip-str name 200)
-                    "status" status
-                    "detail" (clip-str detail 500))
+        (cons (hash 'name (clip-str name 200)
+                    'status status
+                    'detail (clip-str detail 500))
               unit-results)))
 
 (define (check-info-val stack key)
@@ -315,20 +310,24 @@
       (string-append head ": " body)
       head))
 
+;; rackunit provides ``current-check-around``/``current-test-case-around``
+;; but NOT ``plain-check-around`` (it is private to rackunit's own
+;; modules) and has no skip exception — define the pass-through locally;
+;; it is exactly what rackunit's test-case machinery parameterizes
+;; ``current-check-around`` to inside case bodies.
+(define (plain-check-around thunk) (thunk))
+
 (define (install-unit-listeners!)
   ;; Bare top-level checks go through current-check-around. Inside a
   ;; test-case/test-begin, run-test-case re-parameterizes this to
   ;; plain-check-around so failures propagate to the case boundary —
-  ;; our case listener below records them once.
+  ;; our case listener below records them once. rackunit has no skip
+  ;; concept, so "skipped" is never produced here.
   (current-check-around
    (lambda (thunk)
      (parameterize ([current-check-around plain-check-around])
        (with-handlers
            ([exn:break? (lambda (e) (raise e))]
-            ;; exn:test:skip is an exn:test:check subtype — match first.
-            [exn:test:skip? (lambda (e)
-                              (record-case! "skipped" "" (current-test-name))
-                              (void))]
             [exn:test:check? (lambda (e)
                                (record-case! "failed"
                                              (check-detail e)
@@ -343,16 +342,14 @@
    (lambda (thunk)
      (with-handlers
          ([exn:break? (lambda (e) (raise e))]
-          [exn:test:skip? (lambda (e)
-                            (record-case! "skipped" "" (current-test-name))
-                            (void))]
           [exn:test:check? (lambda (e)
                              (record-case! "failed"
                                            (check-detail e)
-                                           (current-test-name))
+                                           (or (current-test-name) "test-case"))
                              (void))]
           [exn:fail? (lambda (e)
-                       (record-case! "error" (exn-message e) (current-test-name))
+                       (record-case! "error" (exn-message e)
+                                     (or (current-test-name) "test-case"))
                        (void))])
        (thunk)
        (record-case! "passed" "" (or (current-test-name) "test-case"))))))
@@ -363,24 +360,24 @@
   (with-handlers
       ([exn:break? (lambda (e) (raise e))]
        [exn:fail? (lambda (e)
-                    (emit nonce (hash "ok" #f
-                                      "error" (hash "type" (exn-type e)
-                                                    "message" (clip-str (exn-message e) 2000))
-                                      "cases" (reverse unit-results)))
+                    (emit nonce (hash 'ok #f
+                                      'error (hash 'type (exn-type e)
+                                                    'message (clip-str (exn-message e) 2000))
+                                      'cases (reverse unit-results)))
                     (exit 1))])
     (load-module! file))
   (define cases (reverse unit-results))
-  (emit nonce (hash "ok" #t "cases" cases))
+  (emit nonce (hash 'ok #t 'cases cases))
   (define all-pass?
     (and (pair? cases)
-         (andmap (lambda (c) (memq (hash-ref c "status") '("passed" "skipped")))
+         (andmap (lambda (c) (memq (hash-ref c 'status) '("passed" "skipped")))
                  cases)))
   (exit (if all-pass? 0 1)))
 
 ;; ------------------------------------------------------------------
 
 (define spec (read-spec))
-(define nonce (let ([n (hash-ref spec "nonce" #f)]) (if (string? n) n "")))
+(define nonce (let ([n (hash-ref spec 'nonce #f)]) (if (string? n) n "")))
 (define cli-args (current-command-line-arguments))
 (define mode
   (if (and (vector? cli-args) (> (vector-length cli-args) 0))

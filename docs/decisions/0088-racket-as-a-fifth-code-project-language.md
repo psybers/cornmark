@@ -39,17 +39,20 @@ User-approved semantics (clarified before implementation):
 - `function` tests: the harness **loads modules and resolves the
   target as a top-level binding** (any `#lang` the image ships);
   missing/ambiguous targets are config errors.
-- `unit_test` tests use **rackunit** (`#lang rackunit` or racket +
-  `rackunit` require), which ships in the base distribution — no
-  per-run test-framework pin.
+- `unit_test` tests use **rackunit** (`#lang racket` + `rackunit`
+  require — upstream rackunit ships no `#lang rackunit` language),
+  which ships in the base distribution — no per-run test-framework
+  pin.
 - CLI `entrypoint` is a **relative path to a `.rkt` file** in the
   archive; when omitted, discovery looks for a `(module+ main ...)`
   submodule — the idiomatic Racket entrypoint — across sources.
 - Test arguments keep the shared Python-literal/JSON authoring contract,
-  but map to **Racket-native values**: JSON objects become association
-  lists, arrays become lists, strings stay strings, numbers become
-  exact/inexact rationals as appropriate, `true`/`false` become `#t`/`#f`,
-  `null` becomes `'()`. This is a documented contract-semantics choice
+  but map to **Racket-native values**: JSON objects become immutable
+  hashes (Racket's native dictionary — an alist cannot round-trip
+  nested values), arrays become lists, strings stay strings, numbers
+  become exact/inexact rationals as appropriate, `true`/`false` become
+  `#t`/`#f`, `null` becomes `'()`. This is a documented
+  contract-semantics choice
   per language, consistent with how Java/C/C++ already reinterpret the
   same literal surface into native types.
 

@@ -134,7 +134,7 @@ const RACKET: LanguageUi = {
     "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
   unitTestRunner: "rackunit",
   unitTestSourceHint:
-    "Write rackunit checks (check-equal?, test, test-begin, ...) in a #lang racket or #lang rackunit module. The module is loaded and each executed check is reported individually; test-suite forms are lazy and are not run.",
+    "Write rackunit checks (check-equal?, test, test-begin, ...) in a #lang racket module with (require rackunit). The module is loaded and each executed check is reported individually; test-suite forms are lazy and are not run.",
   unitTestSourcePlaceholder:
     '#lang racket\n(require rackunit "student.rkt")\n\n(check-equal? (add 1 2) 3 "adds")',
 };

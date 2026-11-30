@@ -84,9 +84,11 @@ def _workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str
     """Lay out a fake sandbox: src/ sources, writable work/ dir."""
     src = tmp_path / "src"
     work = tmp_path / "work"
-    src.mkdir(parents=True)
-    (work / "jt").mkdir(parents=True)
-    (src / "student.rkt").write_text(CALC_RKT)
+    src.mkdir(parents=True, exist_ok=True)
+    (work / "jt").mkdir(parents=True, exist_ok=True)
+    student = src / "student.rkt"
+    if not student.exists():
+        student.write_text(CALC_RKT)
     monkeypatch.setattr(racket_harness, "WORKER", str(WORKER))
     return {"src_dir": str(src), "work_dir": str(work)}
 
@@ -172,17 +174,9 @@ def test_function_string_and_list_args(tmp_path: Path, monkeypatch: pytest.Monke
     }
 
 
-def test_function_dict_arg_maps_to_assoc_and_back(
+def test_function_dict_arg_maps_to_hash_and_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    src = tmp_path / "src"
-    src.mkdir(parents=True)
-    (src / "student.rkt").write_text(
-        """#lang racket
-
-(define (swap m) m)
-"""
-    )
     spec = _spec(
         tmp_path,
         monkeypatch,
@@ -196,11 +190,19 @@ def test_function_dict_arg_maps_to_assoc_and_back(
             }
         ],
     )
+    src = Path(json.loads(Path(spec).read_text())["src_dir"])
+    (src / "student.rkt").write_text(
+        """#lang racket
+
+(define (swap m) m)
+"""
+    )
     doc = racket_harness.run(spec)
     worker = doc["tests"][0]["cases"][0]["worker"]
     assert worker["ok"] is True
-    # The dict argument decodes to an assoc list; returning it encodes
-    # straight back to the same tagged dict (order canonicalized).
+    # The dict argument decodes to an immutable hash; returning it
+    # encodes straight back to the same tagged dict (order
+    # canonicalized).
     assert worker["result"] == {
         "t": "dict",
         "v": [[{"t": "str", "v": "a"}, {"t": "int", "v": 1}]],

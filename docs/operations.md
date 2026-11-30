@@ -732,7 +732,7 @@ nothing; there is no fallback runtime.
    `passed`/`failed`/`error`/`skipped` cases; `test-suite` forms are
    lazy and do not run. Function tests resolve top-level module
    bindings (no `provide` required) and map the shared Python-literal
-   arguments onto Racket values (dicts → assoc lists, `null` → `'()`,
+   arguments onto Racket values (dicts → immutable hashes, `null` → `'()`,
    `true` → `#t`, complex → `make-rectangular`). CLI tests run
    `racket <file.rkt> <args>` with `(module+ main ...)` discovery when
    the spec omits `entrypoint`. Note the upstream `racket/racket` image

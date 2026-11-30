@@ -94,7 +94,7 @@ class RacketRuntime(LanguageRuntime):
             or "\x00" in ep
             or any(c.isspace() for c in ep)
             or any(part in {"", ".", ".."} for part in ep.split("/"))
-            or not ep.endswith(".rkt")
+            or not ep.lower().endswith(".rkt")
         ):
             raise LanguageError(
                 "entrypoint must be a safe relative path to a Racket module (.rkt) "
@@ -199,7 +199,14 @@ class RacketRuntime(LanguageRuntime):
             "export PATH=" + _TOOLCHAIN_PATH + "; "
             f"export PLTADDONDIR={_PKG_SCOPE_DIR}; "
             "cp -a /work/src/. /work/build/ && "
-            "find /work/build -type f -name '*.rkt' -print0 "
+            # Student-shipped bytecode is never trusted: ``compiled/``
+            # dirs and stray ``*.zo``/``*.dep`` files are removed before
+            # ``raco make`` so only harness-produced bytecode can be
+            # loaded (a forged ``.dep`` could otherwise make the loader
+            # run code that diverges from the reviewed ``.rkt`` source).
+            "find /work/build -type d -name compiled -prune -exec rm -rf {} + && "
+            "find /work/build -type f \\( -name '*.zo' -o -name '*.dep' \\) -delete && "
+            "find /work/build -type f -iname '*.rkt' -print0 "
             "| xargs -0 -r raco make",
         ]
 
