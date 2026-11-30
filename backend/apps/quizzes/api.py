@@ -27,6 +27,7 @@ from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment, Enrollment
+from apps.quizzes import export as quiz_export
 from apps.quizzes import services
 from apps.quizzes.models import Quiz, QuizAttempt
 
@@ -56,6 +57,20 @@ def _quiz(request: Request, course_id: str, quiz_id: int) -> tuple[Course, Quiz,
 # --- Serializers ---
 
 
+class QuizExportDestinationSerializer(serializers.Serializer[dict[str, Any]]):
+    provider = serializers.CharField(read_only=True)
+    base_url = serializers.CharField(read_only=True)
+    external_course_id = serializers.CharField(read_only=True, allow_null=True)
+    external_assignment_id = serializers.CharField(read_only=True, allow_null=True)
+    name = serializers.CharField(read_only=True)
+
+
+class QuizExportStateSerializer(serializers.Serializer[dict[str, Any]]):
+    released = serializers.BooleanField(read_only=True)
+    results_revision = serializers.IntegerField(read_only=True)
+    destination = QuizExportDestinationSerializer(read_only=True, allow_null=True)
+
+
 class QuizSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.IntegerField(read_only=True)
     assignment_id = serializers.IntegerField(read_only=True)
@@ -71,6 +86,7 @@ class QuizSerializer(serializers.Serializer[dict[str, Any]]):
     description = serializers.CharField(read_only=True)
     state = serializers.ChoiceField(choices=Quiz.State.choices, read_only=True)
     revision = serializers.IntegerField(read_only=True)
+    export = QuizExportStateSerializer(read_only=True)
     can_delete = serializers.BooleanField(read_only=True)
 
 
@@ -135,6 +151,7 @@ def quiz_document(quiz: Quiz) -> dict[str, Any]:
         "description": quiz.description,
         "state": quiz.state,
         "revision": quiz.revision,
+        "export": quiz_export.export_state(quiz),
         "can_delete": True,
     }
 

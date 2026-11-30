@@ -23,7 +23,7 @@ finish manual review.
 import csv
 import io
 import json
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from django.db import transaction
@@ -42,6 +42,7 @@ from apps.quizzes.models import (
     QuizAttempt,
     QuizExportBatch,
     QuizExportItem,
+    QuizQuestion,
     QuizResponse,
 )
 from config.exceptions import ConflictError
@@ -52,16 +53,20 @@ KIND_EXPORT = "quizzes.export"
 def _export_destination(quiz: Quiz) -> dict[str, Any] | None:
     """The LMS write target an export batch binds to.
 
-    Identity is provider + connection base URL + the linked assignment's
-    external id — the fields that determine where totals would be
-    written (same rule as ``grading.services._export_destination``).
+    Identity is provider + connection base URL + external course id +
+    the linked assignment's external id — the fields that determine
+    where totals would be written. Unlike the project/grading version
+    this also binds ``external_course_id`` so a course relink to a
+    different Canvas course on the same connection is detected.
     """
-    connection = quiz.course.lms_connection
+    course = quiz.course
+    connection = course.lms_connection
     if connection is None:
         return None
     return {
         "provider": connection.provider,
         "base_url": connection.base_url,
+        "external_course_id": course.external_course_id,
         "external_assignment_id": quiz.assignment.external_assignment_id,
     }
 
@@ -78,8 +83,57 @@ def export_state(quiz: Quiz) -> dict[str, Any]:
     }
 
 
+_POINTS_QUANTUM = Decimal("0.01")
+
+
 def _attempt_totals(attempt: QuizAttempt) -> dict[str, Any]:
     return grading.grade_totals(attempt)
+
+
+def _quiz_attempt_totals(quiz: Quiz, attempts: list[QuizAttempt]) -> dict[int, dict[str, Any]]:
+    """Bulk equivalent of ``grading.grade_totals`` for one quiz's attempts.
+
+    Same semantics — excluded rows leave both totals, ungraded rows count
+    toward ``possible`` and ``ungraded``, and leaves with no grade row
+    count as ungraded — computed in two queries instead of 2N. Used on
+    roster-wide paths that run under the quiz row lock or serve the
+    staff CSV.
+    """
+    attempt_ids = [a.id for a in attempts]
+    leaf_ids = set(
+        QuizQuestion.objects.filter(quiz=quiz, question_type__isnull=False).values_list(
+            "id", flat=True
+        )
+    )
+    grades_by_attempt: dict[int, list[QuizAnswerGrade]] = {}
+    for g in QuizAnswerGrade.objects.filter(attempt_id__in=attempt_ids):
+        grades_by_attempt.setdefault(g.attempt_id, []).append(g)
+    out: dict[int, dict[str, Any]] = {}
+    for attempt in attempts:
+        earned = Decimal("0")
+        possible = Decimal("0")
+        ungraded = 0
+        seen: set[int] = set()
+        for g in grades_by_attempt.get(attempt.id, []):
+            # ``seen`` tracks every grade row (excluded included) so a
+            # leaf whose only row is excluded is not double-counted as
+            # missing — matching ``grading.grade_totals``.
+            seen.add(g.question_id)
+            if g.state == QuizAnswerGrade.State.EXCLUDED:
+                continue
+            possible += g.max_points
+            if g.state == QuizAnswerGrade.State.GRADED and g.points is not None:
+                earned += g.points
+            else:
+                ungraded += 1
+        ungraded += len(leaf_ids - seen)
+        out[attempt.id] = {
+            "earned": str(earned.quantize(_POINTS_QUANTUM, rounding=ROUND_HALF_UP)),
+            "possible": str(possible.quantize(_POINTS_QUANTUM, rounding=ROUND_HALF_UP)),
+            "ungraded": ungraded,
+            "complete": ungraded == 0,
+        }
+    return out
 
 
 def _roster_dispositions(quiz: Quiz) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -101,6 +155,7 @@ def _roster_dispositions(quiz: Quiz) -> tuple[list[dict[str, Any]], list[dict[st
         a.enrollment_id: a
         for a in QuizAttempt.objects.filter(quiz=quiz, enrollment__in=enrollments)
     }
+    totals_by_attempt = _quiz_attempt_totals(quiz, list(attempts.values()))
     targets: list[dict[str, Any]] = []
     rows: list[dict[str, Any]] = []
     for enrollment in enrollments:
@@ -116,7 +171,7 @@ def _roster_dispositions(quiz: Quiz) -> tuple[list[dict[str, Any]], list[dict[st
         if attempt is not None:
             row["attempt_id"] = attempt.id
             if attempt.state == QuizAttempt.State.SUBMITTED:
-                totals = _attempt_totals(attempt)
+                totals = totals_by_attempt[attempt.id]
                 if totals["complete"]:
                     row["disposition"] = "exported"
                     row["total"] = totals["earned"]
@@ -692,6 +747,8 @@ def _response_summary(response: QuizResponse | None, node: dict[str, Any]) -> st
     if response.file_object_key:
         return response.file_filename or "(file)"
     payload = response.payload or {}
+    if not payload:
+        return ""
     qtype = node.get("question_type")
     if qtype in {"short_answer", "essay", "numeric"}:
         return str(payload.get("text") or payload.get("value") or "")
@@ -700,12 +757,27 @@ def _response_summary(response: QuizResponse | None, node: dict[str, Any]) -> st
         return {True: "True", False: "False"}.get(answer, "")  # type: ignore[arg-type]
     if qtype in {"multiple_choice", "ordering"}:
         option_ids = payload.get("option_ids") or []
-        labels = {o["id"]: o["text"] for o in node.get("options") or []}
-        return "; ".join(str(labels.get(int(oid), oid)) for oid in option_ids)
+        labels = {str(o["id"]): o["text"] for o in node.get("options") or []}
+        return "; ".join(str(labels.get(str(oid), oid)) for oid in option_ids)
     if qtype == "matching":
         matches = payload.get("matches") or {}
-        return "; ".join(f"{k}={v}" for k, v in sorted(matches.items()))
+        items = {str(m["id"]): m for m in node.get("match_items") or []}
+        pairs = []
+        for item_id, right in sorted(
+            matches.items(),
+            key=lambda kv: items.get(kv[0], {}).get("position", 0),
+        ):
+            item = items.get(item_id, {})
+            pairs.append(f"{item.get('left', item_id)}={right}")
+        return "; ".join(pairs)
     return json.dumps(payload, sort_keys=True)[:500]
+
+
+def _write_csv_row(writer: Any, values: list[Any]) -> None:
+    """Write one CSV row with spreadsheet-formula escaping on every cell."""
+    from apps.grading.services import _formula_escape
+
+    writer.writerow([_formula_escape(str(v)) for v in values])
 
 
 def attempts_csv(*, quiz: Quiz) -> str:
@@ -723,10 +795,15 @@ def attempts_csv(*, quiz: Quiz) -> str:
     leaf_ids = [node["id"] for node in leaves]
     leaf_by_id = {node["id"]: node for node in leaves}
     attempts = list(
-        QuizAttempt.objects.filter(quiz=quiz)
-        .select_related("enrollment__student", "enrollment__course")
-        .order_by("enrollment__student__name", "id")
+        QuizAttempt.objects.filter(quiz=quiz).select_related(
+            "enrollment__student", "enrollment__course"
+        )
     )
+    # Sort by display name in Python: ordering by the real name would
+    # leak the real-name ordering to staff under anonymous grading
+    # (same rule as ``grading.services.review_csv``, ADR 0065).
+    attempts.sort(key=lambda a: a.enrollment.display_name.lower())
+    totals_by_attempt = _quiz_attempt_totals(quiz, attempts)
     responses = {
         (r.attempt_id, r.question_id): r
         for r in QuizResponse.objects.filter(
@@ -739,7 +816,8 @@ def attempts_csv(*, quiz: Quiz) -> str:
     }
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(
+    _write_csv_row(
+        writer,
         [
             "student_name",
             "anon_id",
@@ -756,14 +834,15 @@ def attempts_csv(*, quiz: Quiz) -> str:
             "grade_state",
             "grade_source",
             "grade_comment",
-        ]
+        ],
     )
     for attempt in attempts:
-        totals = grading.grade_totals(attempt)
+        totals = totals_by_attempt[attempt.id]
         for qid in leaf_ids:
             node = leaf_by_id[qid]
             grade = grades.get((attempt.id, qid))
-            writer.writerow(
+            _write_csv_row(
+                writer,
                 [
                     attempt.enrollment.display_name,
                     attempt.enrollment.anon_id or "",
@@ -780,7 +859,7 @@ def attempts_csv(*, quiz: Quiz) -> str:
                     grade.state if grade else "ungraded",
                     grade.source if grade and grade.source else "",
                     (grade.comment or "") if grade else "",
-                ]
+                ],
             )
     return buf.getvalue()
 

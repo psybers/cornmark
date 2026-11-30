@@ -19,6 +19,7 @@ from django.test import Client
 from apps.accounts.models import User
 from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
+from apps.jobs.models import JobItem
 from apps.jobs.tasks import _run_job_body
 from apps.lms.adapter import LMSAmbiguousError, ProviderPage, ProviderSubmission
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
@@ -421,12 +422,56 @@ def test_export_item_recheck_blocks_write_after_grade_change(
         expected_revision=grade.revision,
         actor=instructor,
     )
-    from apps.jobs.models import JobItem
-
     export_mod.export_quiz_item(JobItem.objects.get(job=batch.job, key=str(item.pk)), batch.job)
     item.refresh_from_db()
     assert item.status == QuizExportItem.Status.NOT_SENT
     assert "revision_changed" in item.error
+    assert recorder.calls == []
+
+
+def test_export_item_recheck_blocks_after_membership_loss(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+    learner: Any,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+) -> None:
+    _released_quiz(quiz, instructor, [learner])
+    batch = export_mod.start_export(quiz=quiz, actor=instructor)
+    assert batch.job is not None
+    _learner_user, enrollment = learner
+    enrollment.state = Enrollment.State.INACTIVE
+    enrollment.save()
+    _run_job_body(batch.job.pk)
+    item = batch.items.get()
+    item.refresh_from_db()
+    assert item.status == QuizExportItem.Status.NOT_SENT
+    assert "membership_changed" in item.error
+    assert recorder.calls == []
+
+
+def test_export_sent_redelivery_marks_uncertain(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+    learner: Any,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+) -> None:
+    """Worker loss after SENT: redelivery must not rewrite — it marks the
+    item UNCERTAIN for read-back reconciliation."""
+    _released_quiz(quiz, instructor, [learner])
+    batch = export_mod.start_export(quiz=quiz, actor=instructor)
+    assert batch.job is not None
+    item = batch.items.get()
+    QuizExportItem.objects.filter(pk=item.pk).update(status=QuizExportItem.Status.SENT)
+    job_item = JobItem.objects.get(job=batch.job, key=str(item.pk))
+    export_mod.export_quiz_item(job_item, batch.job)
+    item.refresh_from_db()
+    assert item.status == QuizExportItem.Status.UNCERTAIN
     assert recorder.calls == []
 
 
@@ -460,6 +505,88 @@ def test_export_uncertain_item_reconciles_via_readback(
     assert "Reconciled" in (item.error or "")
     assert len(rec.calls) == 1  # reconciliation is read-only
     assert rec.reads
+
+
+def _uncertain_item(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    learner: Any,
+    lms_connection: LmsConnection,
+    monkeypatch: pytest.MonkeyPatch,
+    remote: dict[str, Decimal | None] | None = None,
+) -> tuple[Any, _Recorder]:
+    """Build a released+submitted quiz, run an ambiguous export to
+    UNCERTAIN, and return (batch, recorder)."""
+    _released_quiz(quiz, instructor, [learner])
+    rec = _Recorder(
+        behavior=lambda uid: (_ for _ in ()).throw(LMSAmbiguousError("timeout after send")),
+        remote=remote or {},
+    )
+    monkeypatch.setattr("apps.lms.registry.adapter_for_connection", lambda conn: rec)
+    batch = export_mod.start_export(quiz=quiz, actor=instructor)
+    assert batch.job is not None
+    assert _run_job_body(batch.job.pk) is True
+    item = batch.items.get()
+    item.refresh_from_db()
+    assert item.status == QuizExportItem.Status.UNCERTAIN
+    return batch, rec
+
+
+def test_reconcile_marks_failed_when_remote_missing_or_mismatched(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+    learner: Any,
+    lms_connection: LmsConnection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    batch, rec = _uncertain_item(course, quiz, instructor, learner, lms_connection, monkeypatch)
+    item = batch.items.get()
+
+    # No remote submission → the write did not land → FAILED (retryable).
+    export_mod.reconcile_export(quiz=quiz, batch_id=batch.pk)
+    item.refresh_from_db()
+    assert item.status == QuizExportItem.Status.FAILED
+    assert "no remote submission" in (item.error or "")
+
+    # Remote score differs from the approved total → FAILED.
+    QuizExportItem.objects.filter(pk=item.pk).update(status=QuizExportItem.Status.UNCERTAIN)
+    rec.remote = {"s1": Decimal("4.00")}
+    export_mod.reconcile_export(quiz=quiz, batch_id=batch.pk)
+    item.refresh_from_db()
+    assert item.status == QuizExportItem.Status.FAILED
+    assert "differs" in (item.error or "")
+
+
+def test_reconcile_skips_when_destination_changed(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+    learner: Any,
+    lms_connection: LmsConnection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    batch, rec = _uncertain_item(
+        course,
+        quiz,
+        instructor,
+        learner,
+        lms_connection,
+        monkeypatch,
+        remote={"s1": Decimal("10.00")},
+    )
+    item = batch.items.get()
+    course.external_course_id = "course-other"
+    course.save()
+
+    export_mod.reconcile_export(quiz=quiz, batch_id=batch.pk)
+    item.refresh_from_db()
+    assert item.status == QuizExportItem.Status.UNCERTAIN
+    assert "Reconciliation skipped" in (item.error or "")
+    assert rec.reads == []  # never reads back against the wrong course
 
 
 def test_export_failed_item_retries_only_failed(
@@ -614,3 +741,91 @@ def test_csv_covers_in_progress_attempts(
     assert essay_row[2] == "in_progress"
     assert essay_row[9] == "partial"
     assert essay_row[12] == "ungraded"
+
+
+def test_reconcile_retry_are_instructor_only(
+    client: Client,
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    ta: User,
+    members: None,
+    learner: Any,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+) -> None:
+    _released_quiz(quiz, instructor, [learner])
+    batch = export_mod.start_export(quiz=quiz, actor=instructor)
+    base = _exports_url(course, quiz)
+    client.force_login(ta)
+    assert client.post(f"{base}{batch.pk}/reconcile/").status_code == 403
+    assert client.post(f"{base}{batch.pk}/retry/").status_code == 403
+    # Instructor can reach both endpoints (reconcile is a no-op here).
+    client.force_login(instructor)
+    assert client.post(f"{base}{batch.pk}/reconcile/").status_code == 200
+    assert client.post(f"{base}{batch.pk}/retry/").status_code == 409
+
+
+def test_export_batch_with_no_submitted_attempts(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+    learner: Any,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+) -> None:
+    """A released quiz whose roster never attempted still produces an
+    accounted batch: every enrollment is snapshot no_attempt, zero items,
+    and no remote writes ever happen."""
+    _published_quiz(
+        quiz,
+        [
+            {
+                "title": "SA",
+                "points": "10",
+                "question_type": "short_answer",
+                "expected": {"accepted": ["yes"], "lowercase": True},
+            }
+        ],
+    )
+    grading.release_quiz(quiz=quiz, actor=instructor)
+    batch = export_mod.start_export(quiz=quiz, actor=instructor)
+    assert batch.items.count() == 0
+    rows = batch.snapshot["students"]
+    assert {r["disposition"] for r in rows} == {"no_attempt"}
+    job = batch.job
+    assert job is not None
+    assert _run_job_body(job.pk) is True
+    job.refresh_from_db()
+    assert export_mod.export_batch_status(batch) == "succeeded"
+    assert recorder.calls == []
+
+
+def test_csv_escapes_formula_leading_cells(
+    client: Client,
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+    learner: Any,
+) -> None:
+    _published_quiz(
+        quiz,
+        [{"title": "Essay", "points": "10", "question_type": "essay"}],
+    )
+    user, _e = learner
+    client.force_login(user)
+    client.post(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/")
+    leaf = quiz.questions.get(question_type="essay")
+    client.put(
+        f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/responses/{leaf.pk}/",
+        data=json.dumps({"payload": {"text": '=HYPERLINK("http://evil")'}}),
+        content_type="application/json",
+    )
+    client.force_login(instructor)
+    resp = client.get(f"{BASE.format(course=course.pk)}/{quiz.pk}/responses.csv")
+    assert resp.status_code == 200
+    rows = list(csv.reader(io.StringIO(resp.content.decode())))
+    essay_row = next(r for r in rows[1:] if r[7] == "Essay")
+    assert essay_row[9] == '\'=HYPERLINK("http://evil")'

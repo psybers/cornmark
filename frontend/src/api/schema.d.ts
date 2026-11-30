@@ -6578,6 +6578,7 @@ export interface components {
              */
             readonly state: "draft" | "published";
             readonly revision: number;
+            readonly export: components["schemas"]["QuizExportState"];
             readonly can_delete: boolean;
         };
         /** @description Shared profile-config input fields. */
@@ -6629,6 +6630,13 @@ export interface components {
             readonly release_id: number | null;
             readonly items: components["schemas"]["QuizExportItem"][];
         };
+        QuizExportDestination: {
+            readonly provider: string;
+            readonly base_url: string;
+            readonly external_course_id: string | null;
+            readonly external_assignment_id: string | null;
+            readonly name: string;
+        };
         QuizExportItem: {
             readonly id: number;
             readonly attempt_id: number | null;
@@ -6639,6 +6647,11 @@ export interface components {
             readonly status: string;
             readonly attempts: number;
             readonly error: string | null;
+        };
+        QuizExportState: {
+            readonly released: boolean;
+            readonly results_revision: number;
+            readonly destination: components["schemas"]["QuizExportDestination"] | null;
         };
         QuizGrade: {
             readonly state: string;
