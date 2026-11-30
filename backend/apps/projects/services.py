@@ -448,7 +448,7 @@ def _validate_test_fields(
             raise exceptions.ValidationError({"source": "Source is only used by unit tests."})
         # Structured case schema: literal args/expected outputs, matcher
         # expressions, NaN/Infinity guard (see case_validation.py).
-        cases = case_validation.validate_cases(kind, cases)
+        cases = case_validation.validate_cases(kind, cases, language=lang.name)
     if kind == ProjectTest.Kind.FUNCTION:
         # PLAN.md §3: function tests name a target function discovered
         # across submitted files; the language adapter defines what a

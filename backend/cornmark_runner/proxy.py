@@ -180,16 +180,48 @@ class _ProxyHandler(BaseHTTPRequestHandler):
             headers["Host"] = parsed.netloc
             conn.request(self.command, path, body=body or None, headers=headers)
             resp = conn.getresponse()
-            payload = resp.read(8 * 1024 * 1024)
+            # Stream the body: http.client de-chunks transparently, and
+            # capping the read (e.g. at a fixed buffer size) silently
+            # truncates large plain-HTTP artifacts — the Haskell
+            # 01-index.tar.gz (~135 MB) over http://hackage.haskell.org
+            # exceeded any small bound and failed hash verification.
+            hop_by_hop = {
+                "transfer-encoding",
+                "connection",
+                "content-length",
+                "keep-alive",
+                "proxy-authenticate",
+                "proxy-authorization",
+                "te",
+                "trailer",
+                "upgrade",
+            }
+            content_length = resp.getheader("Content-Length")
             self.send_response(resp.status)
             for key, value in resp.getheaders():
-                if key.lower() in {"transfer-encoding", "connection", "content-length"}:
+                if key.lower() in hop_by_hop:
                     continue
                 self.send_header(key, value)
-            self.send_header("Content-Length", str(len(payload)))
+            try:
+                declared = int(content_length) if content_length is not None else None
+            except ValueError:
+                declared = None
+            if declared is not None:
+                self.send_header("Content-Length", str(declared))
+            else:
+                # Length unknown (chunked or close-delimited upstream):
+                # omit framing headers and close-delimit the body.
+                self.close_connection = True
             self.end_headers()
             if self.command != "HEAD":
-                self.wfile.write(payload)
+                try:
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                except OSError:
+                    pass
             conn.close()
         except OSError as exc:
             self._deny(502, f"upstream error: {exc}")

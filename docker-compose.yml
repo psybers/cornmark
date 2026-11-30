@@ -63,6 +63,7 @@ x-backend-env: &backend-env
   CORNMARK_CODE_PROJECT_TYPESCRIPT_VERSION: ${CORNMARK_CODE_PROJECT_TYPESCRIPT_VERSION:-}
   CORNMARK_CODE_PROJECT_HASKELL_VERSION: ${CORNMARK_CODE_PROJECT_HASKELL_VERSION:-}
   CORNMARK_CODE_PROJECT_RACKET_VERSION: ${CORNMARK_CODE_PROJECT_RACKET_VERSION:-}
+  CORNMARK_CODE_PROJECT_PROLOG_VERSION: ${CORNMARK_CODE_PROJECT_PROLOG_VERSION:-}
   # Plain-HTTP localhost reference deployment: disable the production
   # secure-cookie/SSL defaults until TLS termination exists (Phase 10).
   DJANGO_SESSION_COOKIE_SECURE: "0"
@@ -233,6 +234,7 @@ services:
       RUNNER_TYPESCRIPT_IMAGE_TEMPLATE: ${RUNNER_TYPESCRIPT_IMAGE_TEMPLATE:-cornmark-runner-sandbox:ts{version}${SANDBOX_TAG_SUFFIX:-}}
       RUNNER_HASKELL_IMAGE_TEMPLATE: ${RUNNER_HASKELL_IMAGE_TEMPLATE:-cornmark-runner-sandbox:haskell{version}${SANDBOX_TAG_SUFFIX:-}}
       RUNNER_RACKET_IMAGE_TEMPLATE: ${RUNNER_RACKET_IMAGE_TEMPLATE:-cornmark-runner-sandbox:racket{version}${SANDBOX_TAG_SUFFIX:-}}
+      RUNNER_PROLOG_IMAGE_TEMPLATE: ${RUNNER_PROLOG_IMAGE_TEMPLATE:-cornmark-runner-sandbox:prolog{version}${SANDBOX_TAG_SUFFIX:-}}
       # Host path mounted into this container at the identical path so
       # per-request workspaces are visible to the Docker daemon when it
       # resolves bind-mount sources (see RUNNER_WORK_DIR in
