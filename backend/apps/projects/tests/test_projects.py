@@ -800,6 +800,7 @@ def test_code_languages_endpoint_lists_enabled_only(
         "haskell",
         "java",
         "javascript",
+        "prolog",
         "python",
         "racket",
         "typescript",
@@ -817,6 +818,7 @@ def test_code_languages_endpoint_lists_enabled_only(
         "haskell",
         "java",
         "javascript",
+        "prolog",
         "racket",
         "typescript",
     ]
@@ -833,6 +835,7 @@ def test_code_languages_endpoint_lists_enabled_only(
         "haskell": "Haskell",
         "java": "Java",
         "javascript": "JavaScript",
+        "prolog": "Prolog",
         "python": "Python 3",
         "racket": "Racket",
         "typescript": "TypeScript",
@@ -847,6 +850,7 @@ def test_code_languages_endpoint_lists_enabled_only(
     assert placeholders["c"] == "(C projects do not support external packages)"
     assert placeholders["cpp"] == "(C++ projects do not support external packages)"
     assert "checksum" in placeholders["racket"]
+    assert placeholders["prolog"] == "(Prolog projects do not support external packages)"
 
 
 def test_code_languages_endpoint_requires_membership(
@@ -884,6 +888,7 @@ def test_disabled_language_keeps_existing_project_usable(
         "typescript",
         "haskell",
         "racket",
+        "prolog",
     ):
         config = ProjectLanguageConfig.objects.get_or_create(name=name)[0]
         config.enabled = False
@@ -1270,6 +1275,48 @@ def test_create_haskell_project(course: Course, assignment: Assignment) -> None:
     )
     assert project.language == "haskell"
     assert project.required_packages == ["text"]
+
+
+def test_prolog_language_adapter_rules() -> None:
+    """PrologProjectLanguage: .pl/.plt/.pro sources, name/arity targets,
+    no packages (ADR 0094)."""
+    lang = languages.get_language("prolog")
+    assert lang.name == "prolog" and lang.label == "Prolog"
+    assert lang.is_source_filename("main.pl")
+    assert lang.is_source_filename("tests/calc.plt")
+    assert lang.is_source_filename("solver.pro")
+    assert not lang.is_source_filename("main.py")
+    assert lang.is_source_member("src/calc.pl")
+    assert lang.requirements_member_name() == "dependencies.txt"
+    from cornmark_runner.requirements import RequirementsError
+
+    with pytest.raises(RequirementsError, match="Prolog"):
+        lang.validate_dependencies("library(lists)")
+    assert lang.is_valid_target_function("add/2")
+    assert lang.is_valid_target_function("'my pred'/3")
+    assert not lang.is_valid_target_function("add")
+    assert not lang.is_valid_target_function("/2")
+
+
+def test_prolog_normalize_archive_strips_wrapper() -> None:
+    """Wrapper dirs are stripped wholesale — same rule as C/C++/Java."""
+    import io
+    import zipfile
+
+    lang = languages.get_language("prolog")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("proj/src/calc.pl", "add(X, Y, Z) :- Z is X + Y.\n")
+        zf.writestr("proj/src/util.pl", "helper(X) :- X = 1.\n")
+    files = zipfile.ZipFile(io.BytesIO(buf.getvalue())).infolist()
+    out = lang.normalize_archive(buf.getvalue(), files)
+    names = set(zipfile.ZipFile(io.BytesIO(out)).namelist())
+    assert names == {"calc.pl", "util.pl"}
+
+
+def test_create_prolog_project(course: Course, assignment: Assignment) -> None:
+    project = services.create_project(course=course, assignment=assignment, language="prolog")
+    assert project.language == "prolog"
 
 
 def test_language_config_admin_superuser_only(db: None) -> None:
