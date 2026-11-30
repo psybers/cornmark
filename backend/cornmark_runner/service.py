@@ -1644,7 +1644,19 @@ class RunnerService:
                 "error_code": "bad_expected_literal",
                 "message": str(exc)[:300],
             }
-        passed = literals.encoded_equal(encoded_expected, encoded)
+        try:
+            # Re-encode the decoded result: dict/set member order inside the
+            # worker's tagged JSON is implementation-defined (JS sorts
+            # differently than literals.encode_result), so only the
+            # canonical re-encoding is comparable.
+            encoded_actual = literals.encode_result(decoded)
+        except literals.LiteralError as exc:
+            return "error", {
+                "actual": actual,
+                "error_code": "bad_result_encoding",
+                "message": str(exc)[:300],
+            }
+        passed = literals.encoded_equal(encoded_expected, encoded_actual)
         detail = {"actual": actual}
         if not passed:
             detail["mismatched"] = ["result"]

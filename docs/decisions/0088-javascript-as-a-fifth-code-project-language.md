@@ -109,10 +109,16 @@ the same four layers as the other languages:
     entrypoints must be named explicitly); each case a fresh
     `node <file> <args>` subprocess.
   - `unit_test` — the instructor's `.mjs` source is written to
-    `/work/jt/<id>.test.mjs` and run via `node --test
-    --test-reporter=tap`; top-level `ok`/`not ok` TAP lines become
-    per-case outcomes (SKIP/TODO directives → `skipped`). Student
-    modules are imported by relative path (`../src/...`).
+    `/work/jt/<id>.test.mjs` and run directly as
+    `node --test-reporter=tap <file>` (executing the file emits the
+    `node:test` TAP stream at top level — `node --test <file>` would
+    wrap it as an indented subtest); top-level `ok`/`not ok` TAP
+    lines become per-case outcomes (SKIP/TODO directives →
+    `skipped`). Student modules are imported by relative path
+    (`../src/...`). TAP `ok` lines are parsed from student stdout, so
+    a test file printing forged `ok N -` lines at column 0 can add
+    phantom display cases — the pass/fail verdict still comes from
+    the process exit code, so this cannot flip a result.
 
 ## Rationale
 
@@ -139,6 +145,9 @@ makes the distinction unambiguous.
   `Number.MAX_SAFE_INTEGER` lose precision in arguments and results
   (documented; `bigint` results encode only within the safe range).
   There is no arbitrary-precision decimal like Python's `Decimal`.
+  Expected literals are compared with the shared tagged encoding, so
+  a JS integral return encodes as `int` — authors should write
+  expected values without a trailing `.0` (`2`, not `2.0`).
 - **Dict fidelity:** dict arguments become plain objects — non-string
   keys are stringified, so `{1: 'a'}` arrives as `{'1': 'a'}`.
   Instructors should use string keys (the UI hint says so).

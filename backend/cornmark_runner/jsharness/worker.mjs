@@ -119,7 +119,22 @@ class LiteralParser {
       this.pos += prefixMatch[1].length;
       return this.parseString({ raw: prefix.includes("r"), isBytes: prefix.includes("b") });
     }
-    if (ch === "'" || ch === '"') return this.parseString({ raw: false, isBytes: false });
+    if (ch === "'" || ch === '"') {
+      // Implicit concatenation ('a' 'b') is valid literal_eval syntax.
+      let value = this.parseString({ raw: false, isBytes: false });
+      for (;;) {
+        const save = this.pos;
+        this.skipWs();
+        const next = this.peek();
+        if (next !== "'" && next !== '"') {
+          this.pos = save;
+          break;
+        }
+        const more = this.parseString({ raw: false, isBytes: false });
+        value += more;
+      }
+      return value;
+    }
     if (/[0-9]/.test(ch) || (ch === "." && /[0-9]/.test(this.src[this.pos + 1] || ""))) {
       return this.parseNumber();
     }
@@ -221,6 +236,10 @@ class LiteralParser {
           if (!/^[0-9a-fA-F]{8}$/.test(hex)) this.error("bad \\U escape");
           this.pos += 8;
           push(String.fromCodePoint(parseInt(hex, 16)));
+        } else if (esc === "N") {
+          // \N{...} named escapes exist in Python but have no compact JS
+          // equivalent; fail loudly rather than silently mis-parsing.
+          this.error("unsupported \\N escape");
         } else {
           // Python keeps unknown escapes literally (\d → backslash+d).
           push("\\");
@@ -554,9 +573,11 @@ async function loadModule(file, srcDir) {
 function resolveExport(mod, name) {
   const candidates = [];
   if (isModuleObject(mod)) {
-    if (name in mod) candidates.push(mod[name]);
+    // Own properties only: `in` would match Object.prototype members
+    // (constructor, toString, …) on plain-object CJS exports.
+    if (Object.hasOwn(mod, name)) candidates.push(mod[name]);
     // ESM default-export object: export default { add } → ns.default.add
-    if (mod.default && isModuleObject(mod.default) && name in mod.default) {
+    if (mod.default && isModuleObject(mod.default) && Object.hasOwn(mod.default, name)) {
       candidates.push(mod.default[name]);
     }
     // module.exports = function add / export default function add
@@ -569,8 +590,9 @@ function resolveExport(mod, name) {
   if (callable.length === 0) {
     fail("MissingFunction", `'${name}' is not exported as a function`);
   }
-  // Prefer a direct named export over default-object fallbacks.
-  return candidates[0];
+  // Prefer a direct named export over default-object fallbacks; only
+  // callables are candidates so a non-function export cannot shadow one.
+  return candidates.find((c) => typeof c === "function");
 }
 
 // ---------------------------------------------------------------------------
@@ -585,17 +607,37 @@ async function main() {
     if (size > MAX_SPEC_BYTES) fail("SpecTooLarge", "worker spec too large");
     chunks.push(chunk);
   }
+  const raw = Buffer.concat(chunks).toString("utf8");
+  // Recover the nonce even when the spec fails to parse so the last-resort
+  // marker still matches the harness's expected prefix.
+  const earlyNonce = /"nonce"\s*:\s*"([^"]{1,128})"/.exec(raw.slice(0, 65536));
+  const fallbackNonce = earlyNonce ? earlyNonce[1] : "";
   let spec;
   try {
-    spec = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    spec = JSON.parse(raw);
   } catch {
     fail("BadSpec", "worker spec is not valid JSON");
   }
   if (!spec || typeof spec !== "object") fail("BadSpec", "worker spec must be an object");
-  const nonce = typeof spec.nonce === "string" ? spec.nonce : "";
+  const nonce = typeof spec.nonce === "string" ? spec.nonce : fallbackNonce;
 
+  // Student code may leave timers/handles pending; exit explicitly once the
+  // result line is flushed so the case is not killed at its timeout.
   const emit = (payload) => {
-    process.stdout.write(`${RESULT_MARKER}${nonce} ${JSON.stringify(payload)}\n`);
+    const line = `${RESULT_MARKER}${nonce} ${JSON.stringify(payload)}\n`;
+    let exited = false;
+    const done = () => {
+      if (!exited) {
+        exited = true;
+        process.exit(0);
+      }
+    };
+    try {
+      process.stdout.write(line, done);
+    } catch {
+      done();
+    }
+    setTimeout(done, 250).unref();
   };
 
   try {
@@ -636,12 +678,18 @@ async function main() {
 
 main().catch((err) => {
   // Last-resort: even a harness bug must emit a parseable marker.
+  const line = `${RESULT_MARKER} ${JSON.stringify({ ok: false, error: { type: "ProtocolError", message: String(err && err.message ? err.message : err).slice(0, 500) } })}\n`;
+  let exited = false;
+  const done = () => {
+    if (!exited) {
+      exited = true;
+      process.exit(0);
+    }
+  };
   try {
-    process.stdout.write(
-      `${RESULT_MARKER} ${JSON.stringify({ ok: false, error: { type: "ProtocolError", message: String(err && err.message ? err.message : err).slice(0, 500) } })}\n`
-    );
+    process.stdout.write(line, done);
   } catch {
-    // stdout already broken — nothing more we can do.
+    done();
   }
-  process.exitCode = 0;
+  setTimeout(done, 250).unref();
 });

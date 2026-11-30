@@ -8,7 +8,7 @@ CI backend jobs do not ship one; run them locally with node on PATH.
 import json
 import shutil
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -90,7 +90,7 @@ def _function_spec(
         ],
     )
     doc: dict[str, Any] = javascript_harness.run(spec)
-    return doc["tests"][0]["cases"][0]["worker"]
+    return cast(dict[str, Any], doc["tests"][0]["cases"][0]["worker"])
 
 
 # --- function tests -----------------------------------------------------------
@@ -163,6 +163,42 @@ export function first(pair) { return pair[0]; }
 def test_function_async_result_is_awaited(tmp_path: Path) -> None:
     ws = _workspace(tmp_path, {"misc.mjs": MISC_MJS})
     worker = _function_spec(tmp_path, ws, "asyncAdd", ["2", "3"])
+    assert worker["ok"] is True
+    assert worker["result"] == {"t": "int", "v": 5}
+
+
+def test_function_default_ident_export(tmp_path: Path) -> None:
+    # ``export default add`` (bare identifier) is discoverable and the
+    # worker resolves it through ``mod.default.name``.
+    ws = _workspace(
+        tmp_path,
+        {"calc.mjs": "function add(a, b) { return a + b; }\nexport default add\n"},
+    )
+    worker = _function_spec(tmp_path, ws, "add", ["2", "3"])
+    assert worker["ok"] is True
+    assert worker["result"] == {"t": "int", "v": 5}
+
+
+def test_function_leaked_timer_does_not_hang(tmp_path: Path) -> None:
+    # Student code that leaves a pending timer must not keep the worker
+    # alive until the case timeout — the worker exits after emitting.
+    src = "setInterval(() => {}, 60000);\nexport function add(a, b) { return a + b; }\n"
+    ws = _workspace(tmp_path, {"leak.mjs": src})
+    spec = _spec(
+        tmp_path,
+        ws,
+        [
+            {
+                "id": "t1",
+                "kind": "function",
+                "target_function": "add",
+                "timeout_seconds": 10,
+                "cases": [{"arguments": ["2", "3"]}],
+            }
+        ],
+    )
+    doc = javascript_harness.run(spec)
+    worker = doc["tests"][0]["cases"][0]["worker"]
     assert worker["ok"] is True
     assert worker["result"] == {"t": "int", "v": 5}
 

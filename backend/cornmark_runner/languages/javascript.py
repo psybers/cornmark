@@ -139,6 +139,9 @@ class JavaScriptRuntime(LanguageRuntime):
             "cd /opt/cornmark-node; "
             f"{_NPMRC}"
             f"{_NPM_CACHE} {_NPM_INSTALL}; "
+            # The generated .npmrc embeds the internal proxy URL; drop it
+            # so it is not committed into the env image layers.
+            "rm -f .npmrc; "
             "ln -sfn /opt/cornmark-node/node_modules /node_modules; "
             f"node {_TOOLS} freeze /opt/cornmark-node/node_modules > /work/freeze.txt"
         )

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from cornmark_runner import jsdeps
+from cornmark_runner import javascript_harness, jsdeps
 from cornmark_runner.languages import get_language
 from cornmark_runner.languages import javascript as javascript_module
 from cornmark_runner.languages.base import LanguageError, LanguageRuntime
@@ -219,3 +219,37 @@ def test_javascript_npmrc_fragment_no_proxy_writes_nothing(tmp_path: Path) -> No
     env = {"PATH": os.defpath}
     subprocess.run(["sh", "-c", frag], env=env, capture_output=True, text=True, check=True)
     assert not target.exists()
+
+
+# --- javascript_harness source scanning (no node required) -------------------
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        # Regex literals must not corrupt scanning (quotes/braces/commas
+        # inside them are blanked like strings/comments).
+        ('const re = /"/;\nexport function add() {}', {"add"}),
+        ("const re = /'/;\nexport const x = 1;", {"x"}),
+        ("const re = /{,}/;\nexport function f() {}", {"f"}),
+        ("const r = /[/}]{2}/g;\nexport function j() {}", {"j"}),
+        ("foo(/a\\/b/);\nexport function i() {}", {"i"}),
+        # Division is not a regex and must leave code intact.
+        ("const y = a / b / c;\nexport function g() {}", {"g"}),
+        ("function t() { return 1 / 2; }\nexport function h() {}", {"h"}),
+        # ``export default <ident>`` discovery.
+        ("function add() {}\nexport default add", {"add"}),
+        ("function add() {}\nexport default add; // trailing", {"add"}),
+        # Destructured exports bind the right-hand names only.
+        ("const o = {};\nexport const { a, b: c } = o;", {"a", "c"}),
+        ("export const [p, , [q]] = arr;", {"p", "q"}),
+        # Quoted CommonJS keys and defineProperty names.
+        ("module.exports = { \"add\": function(a,b){}, 'sub': s };", {"add", "sub"}),
+        ("module.exports = { add(x) { return x; }, mul: f };", {"add", "mul"}),
+        ("Object.defineProperty(exports, 'mul', { value: m });", {"mul"}),
+        # Method params are not keys.
+        ("module.exports = { add(a, b) { return a + b; } };", {"add"}),
+    ],
+)
+def test_js_export_names_scanning(source: str, expected: set[str]) -> None:
+    assert javascript_harness._js_export_names(source) == expected
