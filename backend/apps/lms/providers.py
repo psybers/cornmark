@@ -1,29 +1,55 @@
 """Provider registry: per-provider connection rules and adapter factories.
 
 ``LmsConnection.provider`` selects a ``ProviderSpec`` here; connection
-lifecycle code (``services.py``, ``registry.py``) never branches on
-provider keys. Adding an LMS provider means registering a spec (plus a
-``LmsConnection.Provider`` choice and an ``LMSAdapter`` implementation)
-— no shared-code edits.
+lifecycle code (``services.py``, ``registry.py``, ``oauth.py``) never
+branches on provider keys. Adding an LMS provider means registering a
+spec (plus a ``LmsConnection.Provider`` choice and an ``LMSAdapter``
+implementation) — no shared-code edits.
 
 Credential kinds: ``token`` providers store an encrypted bearer token in
 ``credentials_encrypted`` and are verified synchronously at connect
-time; ``none`` providers (the offline fake today, LTI deployments
-later) take no per-user credential. LTI-style platform credentials are
-a separate concern tracked by the multi-LMS ADR — the encrypted
-credential blob is opaque to this layer either way.
+time; ``none`` providers (the offline fake) take no per-user credential;
+``oauth2`` providers (D2L Brightspace) complete an authorization-code
+flow — ``credentials_encrypted`` then holds an encrypted JSON token
+bundle (access/refresh/expiry) managed by ``apps.lms.oauth``. LTI-style
+platform credentials are a separate concern tracked by the multi-LMS
+ADR — the encrypted credential blob is opaque to this layer either way.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from apps.lms.adapter import LMSAdapter
 
+if TYPE_CHECKING:
+    from apps.lms.models import LmsConnection
+
 # How a provider authenticates at connect time. ``token`` stores an
 # encrypted bearer token in ``credentials_encrypted``; ``none`` takes no
-# per-user credential. Future kinds (e.g. LTI key material) extend this.
-CredentialKind = Literal["token", "none"]
+# per-user credential; ``oauth2`` runs an authorization-code redirect
+# flow and stores an encrypted token bundle. Future kinds (e.g. LTI key
+# material) extend this.
+CredentialKind = Literal["token", "none", "oauth2"]
+
+
+@dataclass(frozen=True)
+class OAuthConfig:
+    """OAuth 2.0 authorization-code settings for a provider.
+
+    ``client_id_setting``/``client_secret_setting`` name the Django
+    settings attributes holding the deployment's registered OAuth app
+    credentials (one OAuth app per D2L instance, registered by an
+    admin). ``scopes`` is the space-delimited scope string requested at
+    authorize time — it must be a subset of the scopes declared on the
+    registered app.
+    """
+
+    authorize_url: str
+    token_url: str
+    scopes: str
+    client_id_setting: str
+    client_secret_setting: str
 
 
 @dataclass(frozen=True)
@@ -45,24 +71,66 @@ class ProviderSpec:
     # ``fake://offline``); ``None`` means the user must supply one.
     default_base_url: str | None
     # Build an adapter for a connection. ``credential`` is the decrypted
-    # token for ``token`` providers and ``None`` otherwise.
+    # token (or OAuth token-bundle JSON) for credentialed providers and
+    # ``None`` otherwise. ``connection`` is the persisted row when the
+    # adapter may need to rewrite stored credentials (token refresh);
+    # it is ``None`` for pre-persistence verification.
     build_adapter: Callable[..., LMSAdapter]
+    # OAuth settings for ``oauth2`` providers; ``None`` otherwise.
+    oauth: OAuthConfig | None = None
 
 
-def _build_canvas(*, connection_id: str, base_url: str, credential: str | None) -> LMSAdapter:
+def _build_canvas(
+    *,
+    connection_id: str,
+    base_url: str,
+    credential: str | None,
+    connection: "LmsConnection | None" = None,
+) -> LMSAdapter:
     from apps.lms.canvas import CanvasAdapter
 
     assert credential is not None  # token providers always pass one
     return CanvasAdapter(connection_id=connection_id, base_url=base_url, token=credential)
 
 
-def _build_fake(*, connection_id: str, base_url: str, credential: str | None) -> LMSAdapter:
+def _build_fake(
+    *,
+    connection_id: str,
+    base_url: str,
+    credential: str | None,
+    connection: "LmsConnection | None" = None,
+) -> LMSAdapter:
     from apps.lms.fake import FakeLMSAdapter
 
     return FakeLMSAdapter(connection_id=connection_id)
 
 
+def _build_d2l(
+    *,
+    connection_id: str,
+    base_url: str,
+    credential: str | None,
+    connection: "LmsConnection | None" = None,
+) -> LMSAdapter:
+    from apps.lms.d2l import D2LAdapter
+
+    assert credential is not None  # oauth2 providers always pass the token bundle
+    return D2LAdapter(
+        connection_id=connection_id,
+        base_url=base_url,
+        credentials_json=credential,
+        connection=connection,
+    )
+
+
 def _validate_canvas_base_url(base_url: str) -> str:
+    from apps.lms.canvas import validate_base_url
+
+    return validate_base_url(base_url)
+
+
+def _validate_d2l_base_url(base_url: str) -> str:
+    # Same egress policy as Canvas: https + approved host + public IPs.
     from apps.lms.canvas import validate_base_url
 
     return validate_base_url(base_url)
@@ -77,6 +145,34 @@ PROVIDERS: dict[str, ProviderSpec] = {
         validate_base_url=_validate_canvas_base_url,
         default_base_url=None,
         build_adapter=_build_canvas,
+    ),
+    "d2l": ProviderSpec(
+        key="d2l",
+        name="D2L Brightspace",
+        credential="oauth2",
+        demo_allowed=False,
+        validate_base_url=_validate_d2l_base_url,
+        default_base_url=None,
+        oauth=OAuthConfig(
+            authorize_url="https://auth.brightspace.com/oauth2/auth",
+            token_url="https://auth.brightspace.com/core/connect/token",
+            scopes=(
+                "core:*:* "
+                "users:userdata:read "
+                "enrollment:own_enrollment:read "
+                "enrollment:orgunit:read "
+                "organizations:organization:read "
+                "orgunits:course:read "
+                "role:detail:read "
+                "dropbox:folders:read "
+                "grades:gradeobjects:read "
+                "grades:gradevalues:read "
+                "grades:gradevalues:write"
+            ),
+            client_id_setting="D2L_CLIENT_ID",
+            client_secret_setting="D2L_CLIENT_SECRET",
+        ),
+        build_adapter=_build_d2l,
     ),
     "fake": ProviderSpec(
         key="fake",

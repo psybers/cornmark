@@ -11,7 +11,7 @@ import io
 from typing import Any, BinaryIO, ClassVar, cast
 
 from django.db.models import QuerySet
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
@@ -32,6 +32,7 @@ from apps.jobs.models import Job
 from apps.lms import services
 from apps.lms.models import LmsConnection, SubmissionFile, SubmissionVersion
 from apps.storage import UnsafeObjectKeyError, default_store
+from config.authentication import CornMarkSessionAuthentication
 
 
 class LmsConnectionSerializer(serializers.ModelSerializer[LmsConnection]):
@@ -106,6 +107,59 @@ class ConnectionDetailView(APIView):
     def delete(self, request: Request, connection_id: int) -> Response:
         services.delete_connection(_owned_connection(request, connection_id))
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ConnectionAuthorizeView(APIView):
+    """Return the provider authorize URL for an OAuth connection.
+
+    Owner-only. Used both for fresh ``pending`` connections (after
+    create) and to restart the flow for a ``revoked``/``error`` one.
+    """
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request: Request, connection_id: int) -> Response:
+        from apps.lms import oauth
+
+        connection = _owned_connection(request, connection_id)
+        return Response({"authorization_url": oauth.authorization_url(connection, request)})
+
+
+@extend_schema(exclude=True)
+class OAuthCallbackView(APIView):
+    """OAuth redirect target: exchange ``code`` and activate the connection.
+
+    Authentication is the Django session cookie (the owner's browser is
+    redirected here top-level); ``state`` additionally binds the flow to
+    a specific connection and is single-use-ish via its signature+expiry.
+    On success the browser is sent back to the frontend settings page;
+    failures redirect with an ``lms_oauth_error`` query flag rather than
+    rendering an API error page the user can't act on.
+    """
+
+    # Session auth populates request.user for the owner check; GET is a
+    # safe method so no CSRF token is required. Permission stays open —
+    # the signed state + owner match inside complete_oauth_connection is
+    # the authorization.
+    authentication_classes = (CornMarkSessionAuthentication,)
+    permission_classes = ()
+
+    def get(self, request: Request) -> HttpResponse:
+        from django.shortcuts import redirect
+
+        from apps.lms import oauth
+
+        code = str(request.query_params.get("code") or "")
+        state = str(request.query_params.get("state") or "")
+        error = str(request.query_params.get("error") or "")
+        if error or not code or not state:
+            return redirect("/?lms_oauth_error=1")
+        try:
+            oauth.complete_oauth_connection(
+                code=code, state=state, request_user=request.user, request=request
+            )
+        except Exception:
+            return redirect("/?lms_oauth_error=1")
+        return redirect("/?lms_oauth_connected=1")
 
 
 class ConnectionSyncView(APIView):

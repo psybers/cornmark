@@ -35,11 +35,14 @@ class LmsConnection(models.Model):
     class Provider(models.TextChoices):
         FAKE = "fake", _("Offline fake")
         CANVAS = "canvas", _("Canvas")
+        D2L = "d2l", _("D2L Brightspace")
 
     class Status(models.TextChoices):
         ACTIVE = "active", _("Active")
         ERROR = "error", _("Error")
         REVOKED = "revoked", _("Revoked")
+        # OAuth providers sit here between create and callback completion.
+        PENDING = "pending", _("Pending authorization")
 
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,

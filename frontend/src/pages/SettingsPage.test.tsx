@@ -67,6 +67,13 @@ function stubApi(
               default_base_url: null,
             },
             {
+              key: "d2l",
+              name: "D2L Brightspace",
+              credential: "oauth2",
+              demo_allowed: false,
+              default_base_url: null,
+            },
+            {
               key: "fake",
               name: "offline fake",
               credential: "none",
@@ -96,6 +103,14 @@ function stubApi(
     }
     if (url === "/api/v1/lms/connections/" && method === "POST") {
       return Promise.resolve(jsonResponse({ ...CONNECTION, id: "8" }, 201));
+    }
+    if (url === "/api/v1/lms/connections/8/authorize/") {
+      return Promise.resolve(
+        jsonResponse({
+          authorization_url:
+            "https://auth.brightspace.com/oauth2/auth?client_id=x&state=y",
+        }),
+      );
     }
     if (url === "/api/v1/lms/connections/7/" && method === "DELETE") {
       return Promise.resolve(jsonResponse(null, 204));
@@ -287,6 +302,45 @@ describe("SettingsPage", () => {
             !("token" in body)
           );
         }),
+      ).toBe(true),
+    );
+  });
+
+  it("creates an OAuth connection then fetches the authorize URL", async () => {
+    const user = userEvent.setup();
+    const calls = stubApi([CONNECTION]);
+    renderSettings();
+    await screen.findByText("Canvas connection");
+
+    await user.selectOptions(screen.getByLabelText("Provider"), "d2l");
+    // OAuth providers take no inline token field.
+    expect(screen.queryByLabelText(/API token/)).not.toBeInTheDocument();
+    await user.type(
+      screen.getByLabelText(/Base URL/),
+      "https://d2l.example.edu",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Authorize with provider" }),
+    );
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            c.url === "/api/v1/lms/connections/" &&
+            (c.body as Record<string, unknown>).provider === "d2l" &&
+            !("token" in (c.body as Record<string, unknown>)),
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "GET" &&
+            c.url === "/api/v1/lms/connections/8/authorize/",
+        ),
       ).toBe(true),
     );
   });
