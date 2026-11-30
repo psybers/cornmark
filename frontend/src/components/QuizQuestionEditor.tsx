@@ -472,6 +472,7 @@ function QuestionEditForm({
   node,
   busy,
   uploadingImage,
+  readOnly = false,
   onSave,
   onCancel,
   onInsertImage,
@@ -479,6 +480,8 @@ function QuestionEditForm({
   node: TreeNode;
   busy: boolean;
   uploadingImage: boolean;
+  /** Published quizzes: show settings without editable controls. */
+  readOnly?: boolean;
   onSave: (patch: QuizQuestionUpdateBody) => Promise<boolean>;
   onCancel: () => void;
   onInsertImage: (file: File) => Promise<string | null>;
@@ -561,6 +564,9 @@ function QuestionEditForm({
 
   return (
     <div className="mt-2 space-y-3 rounded border border-sky-200 bg-sky-50/40 p-3">
+      {/* fieldset[disabled] freezes every nested control (inputs, selects,
+          MarkdownField toolbar, options/match editors) in one shot. */}
+      <fieldset disabled={readOnly} className="contents">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-xs font-medium text-slate-600">
           Title
@@ -682,6 +688,7 @@ function QuestionEditForm({
       {MANUAL_TYPES.has(kind) ? (
         <p className="text-xs text-slate-500">This question type is always manually graded.</p>
       ) : null}
+      </fieldset>
 
       {savedError ? (
         <p role="alert" className="text-sm text-red-700">
@@ -689,21 +696,33 @@ function QuestionEditForm({
         </p>
       ) : null}
       <div className="flex items-center gap-2">
-        <button
-          type="button"
-          disabled={busy || !title.trim()}
-          onClick={() => void save()}
-          className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
-        >
-          {busy ? "Saving…" : "Save question"}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-600"
-        >
-          Cancel
-        </button>
+        {readOnly ? (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-600"
+          >
+            Close
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              disabled={busy || !title.trim()}
+              onClick={() => void save()}
+              className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+            >
+              {busy ? "Saving…" : "Save question"}
+            </button>
+            <button
+              type="button"
+              onClick={onCancel}
+              className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-600"
+            >
+              Cancel
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -870,13 +889,25 @@ function QuestionNodeView({
               </button>
             )}
           </span>
-        ) : null}
+        ) : (
+          <span className="ml-auto">
+            <button
+              type="button"
+              aria-label={`${editing ? "Close" : "View"} ${q.title}`}
+              onClick={() => handlers.onToggleEdit(q.id)}
+              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600"
+            >
+              {editing ? "Close" : "View"}
+            </button>
+          </span>
+        )}
       </div>
       {editing ? (
         <QuestionEditForm
           node={node}
           busy={busy}
           uploadingImage={uploadingImage}
+          readOnly={!canEdit}
           onInsertImage={handlers.onInsertImage}
           onSave={(patch) => handlers.onSave(q, patch)}
           onCancel={() => handlers.onToggleEdit(q.id)}
@@ -1044,11 +1075,13 @@ export function QuizQuestionEditor({
       );
     },
     onToggleEdit: (id) => setEditingId((cur) => (cur === id ? null : id)),
-    onSave: (q, patch) => {
-      if (revision === undefined) return Promise.resolve(false);
-      return run(() =>
+    onSave: async (q, patch) => {
+      if (revision === undefined) return false;
+      const ok = await run(() =>
         updateQuizQuestion(courseId, quizId, q.id, { ...patch, expected_revision: revision }),
       );
+      if (ok) setEditingId(null);
+      return ok;
     },
     onInsertImage: async (file) => {
       setUploadingImage(true);
