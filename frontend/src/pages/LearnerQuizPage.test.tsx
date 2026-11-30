@@ -122,6 +122,17 @@ function stubFetch({
         jsonResponse({ attempt: attemptDoc({ state: "submitted", submitted_at: "2026-01-02T00:00:00Z", writable: false }) }),
       );
     }
+    if (url === "/api/v1/learner/courses/1/quizzes/5/regrade-requests/" && method === "POST") {
+      return Promise.resolve(
+        jsonResponse({
+          id: 9,
+          status: "pending",
+          resolution_note: "",
+          created_at: "2026-01-03T00:00:00Z",
+          resolved_at: null,
+        }),
+      );
+    }
     if (url.includes("/attempt/responses/") && url.endsWith("/file/")) {
       if (method === "DELETE") {
         return Promise.resolve(
@@ -324,6 +335,97 @@ describe("LearnerQuizPage", () => {
     expect(screen.getByText("Score: 10.00 / 10.00")).toBeInTheDocument();
     expect(screen.getByText(/Nice/)).toBeInTheDocument();
     expect(screen.getByText("Not yet graded.")).toBeInTheDocument();
+  });
+
+  it("lets the learner dispute a released grade and shows the request status", async () => {
+    const calls = stubFetch({
+      attempt: attemptDoc({
+        state: "submitted",
+        submitted_at: "2026-01-02T00:00:00Z",
+        writable: false,
+        released: true,
+        grades: {
+          "11": { state: "graded", points: "0.00", max_points: "10.00", comment: "" },
+          "12": { state: "ungraded", points: null, max_points: "10.00", comment: "" },
+        },
+        grade_totals: { earned: "0.00", possible: "20.00", ungraded: 1, complete: false },
+        responses: {},
+      }),
+    });
+    renderPage();
+
+    // Only the decided grade (11) offers a dispute; the ungraded item (12) does not.
+    const disputeButtons = await screen.findAllByRole("button", {
+      name: "Request a regrade",
+    });
+    expect(disputeButtons).toHaveLength(1);
+
+    await userEvent.click(disputeButtons[0]);
+    await userEvent.type(
+      screen.getByLabelText(/Why should this grade be reviewed/),
+      "I think this was graded incorrectly.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Submit request" }));
+
+    await waitFor(() => {
+      const post = calls.find(
+        (c) =>
+          c.method === "POST" &&
+          c.url === "/api/v1/learner/courses/1/quizzes/5/regrade-requests/",
+      );
+      expect(post).toBeDefined();
+      expect(post!.body).toEqual({
+        question_id: 11,
+        reason: "I think this was graded incorrectly.",
+      });
+    });
+    expect(
+      await screen.findByText("Regrade requested — under review"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows an existing regrade status and allows re-dispute only after denial", async () => {
+    stubFetch({
+      attempt: attemptDoc({
+        state: "submitted",
+        submitted_at: "2026-01-02T00:00:00Z",
+        writable: false,
+        released: true,
+        grades: {
+          "11": { state: "graded", points: "5.00", max_points: "10.00", comment: "" },
+          "12": { state: "graded", points: "5.00", max_points: "10.00", comment: "" },
+        },
+        grade_totals: { earned: "10.00", possible: "20.00", ungraded: 0, complete: true },
+        regrade_requests: {
+          "11": {
+            id: 9,
+            status: "denied",
+            resolution_note: "Applied as written.",
+            created_at: "2026-01-03T00:00:00Z",
+            resolved_at: "2026-01-04T00:00:00Z",
+          },
+          "12": {
+            id: 10,
+            status: "pending",
+            resolution_note: "",
+            created_at: "2026-01-03T00:00:00Z",
+            resolved_at: null,
+          },
+        },
+        responses: {},
+      }),
+    });
+    renderPage();
+
+    expect(await screen.findByText("Regrade request denied")).toBeInTheDocument();
+    expect(screen.getByText("Regrade requested — under review")).toBeInTheDocument();
+    // Denied → re-dispute offered; pending → no dispute action.
+    expect(
+      screen.queryAllByRole("button", { name: "Request a regrade" }),
+    ).toHaveLength(0);
+    expect(
+      screen.getAllByRole("button", { name: "Dispute this decision" }),
+    ).toHaveLength(1);
   });
 
   it("locks an in-progress attempt read-only past the deadline", async () => {

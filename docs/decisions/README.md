@@ -102,6 +102,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0082](0082-upload-time-scan-version-detection.md) | Upload-time scan version detection with held batches | Accepted |
 | [0083](0083-quiz-grading-semantics-and-release.md) | Quiz auto-grading semantics, manual overrides, and grade release | Accepted |
 | [0084](0084-quiz-grading-matrix-and-answer-groups.md) | Quiz grading matrix and exact-match answer groups | Accepted |
+| [0085](0085-quiz-regrade-requests.md) | Quiz regrade requests | Accepted |
 
 ## Pending decisions
 

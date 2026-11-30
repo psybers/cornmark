@@ -124,6 +124,11 @@ function ExportBatchRow({
       >
         <span className="text-sm font-medium text-slate-800">
           Batch #{batch.id} — results revision {batch.results_revision}
+          {batch.needs_reexport_count > 0 ? (
+            <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+              {batch.needs_reexport_count} need re-export
+            </span>
+          ) : null}
         </span>
         <span className="text-xs text-slate-500">
           {new Date(batch.created_at).toLocaleString()} ·{" "}
@@ -188,6 +193,14 @@ function ExportBatchRow({
                       <td className="px-3 py-2">{item.intended_total}</td>
                       <td className="px-3 py-2">
                         <ExportStatusBadge status={item.status} />
+                        {item.needs_reexport ? (
+                          <span
+                            className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800"
+                            title="Grade changed after this item was accepted"
+                          >
+                            stale
+                          </span>
+                        ) : null}
                       </td>
                       <td className="px-3 py-2">{item.attempts}</td>
                       <td className="max-w-48 truncate px-3 py-2 text-red-700">

@@ -73,7 +73,7 @@ class QuizAttemptGradeView(APIView):
             question=question,
             points=points,
             points_provided="points" in data,
-            comment=data.get("comment", ""),
+            comment=data.get("comment"),
             excluded=bool(data.get("excluded")),
             expected_revision=data.get("expected_revision"),
             actor=request.user,  # type: ignore[arg-type]
@@ -201,7 +201,7 @@ class QuizGroupGradeApplyView(APIView):
             targets=list(data["targets"]),
             points=points,
             points_provided="points" in data,
-            comment=data.get("comment", ""),
+            comment=data.get("comment"),
             excluded=data.get("excluded"),
             actor=request.user,  # type: ignore[arg-type]
         )

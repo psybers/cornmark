@@ -38,6 +38,7 @@ class QuizExportItemSerializer(serializers.Serializer[dict[str, Any]]):
     status = serializers.CharField(read_only=True)
     attempts = serializers.IntegerField(read_only=True)
     error = serializers.CharField(allow_null=True, read_only=True)
+    needs_reexport = serializers.BooleanField(read_only=True)
 
 
 class QuizExportBatchSerializer(serializers.Serializer[dict[str, Any]]):
@@ -50,6 +51,7 @@ class QuizExportBatchSerializer(serializers.Serializer[dict[str, Any]]):
     created_at = serializers.DateTimeField(read_only=True)
     outcome_counts = serializers.DictField(read_only=True)
     snapshot_counts = serializers.DictField(read_only=True)
+    needs_reexport_count = serializers.IntegerField(read_only=True)
 
 
 class QuizExportBatchDetailSerializer(QuizExportBatchSerializer):

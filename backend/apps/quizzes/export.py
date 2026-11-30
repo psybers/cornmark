@@ -314,6 +314,62 @@ def _finish_export_item(export_item: QuizExportItem, status: str, *, error: str 
         finished_at=timezone.now(),
         updated_at=timezone.now(),
     )
+    if status == QuizExportItem.Status.ACCEPTED:
+        # ADR 0085: an accepted write supersedes this learner's stale
+        # marks — but only proves Canvas holds THIS item's
+        # intended_total. When grading state moved while the write was
+        # in flight (e.g. a regrade resolution landed), re-derive the
+        # mark against the now-latest accepted item so a newer
+        # divergence is never silently erased.
+        QuizExportItem.objects.filter(
+            batch__quiz_id=export_item.batch.quiz_id,
+            provider_user_id=export_item.provider_user_id,
+            needs_reexport=True,
+        ).update(needs_reexport=False, updated_at=timezone.now())
+        quiz = Quiz.objects.filter(pk=export_item.batch.quiz_id).first()
+        attempt = export_item.attempt
+        if (
+            quiz is not None
+            and attempt is not None
+            and quiz.results_revision != export_item.batch.results_revision
+        ):
+            mark_reexport_if_changed(quiz=quiz, attempt=attempt)
+
+
+def mark_reexport_if_changed(*, quiz: Quiz, attempt: QuizAttempt) -> None:
+    """Flag the learner's latest accepted export item when their current
+    total differs from what Canvas received (ADR 0085).
+
+    "Previously exported" means the learner's latest ``ACCEPTED``
+    ``QuizExportItem`` across this quiz's batches — in-flight, failed,
+    and unreconciled items are not exported state and resolve through
+    the existing reconcile path. The comparison is against the item's
+    stored ``intended_total`` snapshot, so a resolution that nets to
+    the same total marks nothing — and a later resolution that
+    reconverges the total clears the mark. An incomplete grading state
+    cannot reproduce an approved total, so it always marks.
+    """
+    enrollment = attempt.enrollment
+    provider_user_id = enrollment.student.provider_user_id if enrollment is not None else ""
+    if not provider_user_id:
+        return
+    item = (
+        QuizExportItem.objects.filter(
+            batch__quiz=quiz,
+            provider_user_id=provider_user_id,
+            status=QuizExportItem.Status.ACCEPTED,
+        )
+        .order_by("-id")
+        .first()
+    )
+    if item is None:
+        return
+    totals = _attempt_totals(attempt)
+    current = Decimal(str(totals["earned"])) if totals["complete"] else None
+    QuizExportItem.objects.filter(pk=item.pk).update(
+        needs_reexport=current != item.intended_total,
+        updated_at=timezone.now(),
+    )
 
 
 def _export_item_recheck(export_item: QuizExportItem) -> str | None:
@@ -501,13 +557,23 @@ def _export_items_abandoned(job: Any, keys: Any, reason: str) -> None:
     )
 
 
+def _needs_reexport_counts(batch_ids: list[int]) -> dict[int, int]:
+    return {
+        row["batch_id"]: row["n"]
+        for row in QuizExportItem.objects.filter(batch_id__in=batch_ids, needs_reexport=True)
+        .values("batch_id")
+        .annotate(n=Count("id"))
+    }
+
+
 def export_batches(*, quiz: Quiz) -> list[dict[str, Any]]:
     """Export batch summaries newest-first for the staff UI."""
-    batches = (
+    batches = list(
         QuizExportBatch.objects.filter(quiz=quiz)
         .select_related("job", "release", "requested_by", "quiz__assignment")
         .order_by("-created_at", "-pk")[:20]
     )
+    reexport_counts = _needs_reexport_counts([b.pk for b in batches])
     return [
         {
             "id": b.pk,
@@ -519,6 +585,7 @@ def export_batches(*, quiz: Quiz) -> list[dict[str, Any]]:
             "created_at": b.created_at,
             "outcome_counts": _batch_outcome_counts(b),
             "snapshot_counts": _snapshot_counts(b.snapshot),
+            "needs_reexport_count": reexport_counts.get(b.pk, 0),
         }
         for b in batches
     ]
@@ -564,6 +631,7 @@ def export_batch_detail(*, quiz: Quiz, batch_id: int) -> dict[str, Any] | None:
             "status": i.status,
             "attempts": i.attempts,
             "error": i.error or None,
+            "needs_reexport": i.needs_reexport,
         }
         for i in batch.items.select_related(
             "enrollment__student",
@@ -584,6 +652,7 @@ def export_batch_detail(*, quiz: Quiz, batch_id: int) -> dict[str, Any] | None:
         "created_at": batch.created_at,
         "outcome_counts": _batch_outcome_counts(batch),
         "snapshot_counts": _snapshot_counts(batch.snapshot),
+        "needs_reexport_count": sum(1 for i in items if i["needs_reexport"]),
         "items": items,
     }
 
@@ -880,6 +949,7 @@ __all__ = [
     "export_batches",
     "export_quiz_item",
     "export_state",
+    "mark_reexport_if_changed",
     "reconcile_export",
     "retry_export",
     "start_export",

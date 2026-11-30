@@ -12,6 +12,7 @@ import {
 import { CourseTabs } from "../components/CourseTabs";
 import { QuizExportsPanel } from "../components/QuizExportsPanel";
 import { QuizReleaseControl } from "../components/QuizReleaseControl";
+import { QuizRegradeRequestsPanel } from "../components/QuizRegradeRequestsPanel";
 import { ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -116,6 +117,18 @@ export function QuizReviewPage() {
           </p>
         ) : null}
       </section>
+
+      {isStaff ? (
+        <section
+          aria-labelledby="quiz-regrade-heading"
+          className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+        >
+          <h2 id="quiz-regrade-heading" className="text-lg font-semibold">
+            Regrade requests
+          </h2>
+          <QuizRegradeRequestsPanel courseId={courseId} quizId={quiz.id} />
+        </section>
+      ) : null}
 
       {isStaff ? (
         <QuizExportsPanel courseId={courseId} quiz={quiz} isInstructor={isInstructor} />
