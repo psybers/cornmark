@@ -356,6 +356,10 @@ LMS_SYNC_STALE_SECONDS = _env_int("CORNMARK_LMS_SYNC_STALE_SECONDS", 24 * 60 * 6
 # differs from what Django sees (reverse proxies).
 D2L_CLIENT_ID = _env_str("CORNMARK_D2L_CLIENT_ID", "")
 D2L_CLIENT_SECRET = _env_str("CORNMARK_D2L_CLIENT_SECRET", "")
+# Blackboard Learn REST API integration: the registered app's Key and
+# Secret (one integration per Learn instance, enabled by a site admin).
+BLACKBOARD_CLIENT_ID = _env_str("CORNMARK_BLACKBOARD_CLIENT_ID", "")
+BLACKBOARD_CLIENT_SECRET = _env_str("CORNMARK_BLACKBOARD_CLIENT_SECRET", "")
 LMS_OAUTH_REDIRECT_URI = _env_str("CORNMARK_LMS_OAUTH_REDIRECT_URI", "")
 # Imported submission-PDF limits enforced by the file-import job (P02-06).
 # The byte cap bounds download buffering; the page cap bounds downstream
@@ -427,6 +431,9 @@ CODE_PROJECT_HASKELL_VERSION = _env_str("CORNMARK_CODE_PROJECT_HASKELL_VERSION",
 # Racket release for Racket code projects (racket/racket:<ver>-full,
 # ADR 0093); the "-full" variant is required for raco pkg/make/setup.
 CODE_PROJECT_RACKET_VERSION = _env_str("CORNMARK_CODE_PROJECT_RACKET_VERSION", "9.3")
+# SWI-Prolog major version for Prolog code projects (ADR 0094); Debian
+# trixie ships the 9.x series via the swi-prolog package.
+CODE_PROJECT_PROLOG_VERSION = _env_str("CORNMARK_CODE_PROJECT_PROLOG_VERSION", "9")
 CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS = _env_int(
     "CORNMARK_CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS", 60
 )

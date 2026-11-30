@@ -151,7 +151,11 @@ def test_haskell_package_stage_and_env_scripts() -> None:
     assert rt.test_runner_in_environment_image(cfg) is False
     script = rt.package_install_script(cfg, system_site=True, extra_requirements=["HUnit-1.6.2.0"])
     assert "cabal update" in script
-    assert "cabal install --lib --package-env=/work/home/cornmark.environment" in script
+    # --store-dir is a cabal global option: it must precede the subcommand.
+    assert (
+        "cabal --store-dir=/work/home/store install -j2 --lib "
+        "--package-env=/work/home/cornmark.environment" in script
+    )
     assert "/work/dependencies.txt" in script
     assert "HUnit-1.6.2.0" in script
     # Env-image runs seed the per-run store/index/cache from the image so
@@ -161,7 +165,10 @@ def test_haskell_package_stage_and_env_scripts() -> None:
     cold = rt.package_install_script(cfg, system_site=False, extra_requirements=[])
     assert "cp -a /opt/cornmark-haskell" not in cold
     build = rt.environment_build_script(cfg, ["text"])
-    assert "cabal install --lib --package-env=/opt/cornmark-haskell/cornmark.environment" in build
+    assert (
+        "cabal --store-dir=/opt/cornmark-haskell/store install -j2 --lib "
+        "--package-env=/opt/cornmark-haskell/cornmark.environment" in build
+    )
     assert "HUnit-1.6.2.0" in build and "aeson-2.2.5.1" in build and "text-" not in build
     assert "text" in build  # unpinned spec installs newest compatible release
     assert rt.freeze_filename() == "freeze.txt"

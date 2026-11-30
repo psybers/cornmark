@@ -42,7 +42,15 @@ from typing import Any
 
 import httpx
 
-from cornmark_runner import archive, contract, debug, languages, literals, matchers
+from cornmark_runner import (
+    archive,
+    contract,
+    debug,
+    languages,
+    literals,
+    matchers,
+    prologterm,
+)
 from cornmark_runner.dockerapi import DockerClient, DockerError
 from cornmark_runner.languages.base import LanguageRuntime
 from cornmark_runner.proxy import PackageProxy, proxy_env
@@ -120,7 +128,7 @@ class RunnerConfig:
     # default template is the same ``c{version}`` tag (ADR 0062).
     cpp_image_template: str = "cornmark-runner-sandbox:c{version}"
     # JavaScript formats its own template (``js{version}``) since the
-    # Python-shaped default cannot express it (ADR 0088).
+    # Python-shaped default cannot express it (ADR 0094).
     javascript_image_template: str = "cornmark-runner-sandbox:js{version}"
     # TypeScript formats its own template (``ts{version}``) — same Node
     # major pin as JavaScript plus a baked tsc (ADR 0090).
@@ -131,6 +139,9 @@ class RunnerConfig:
     # Racket submissions format their own template (``racket{version}``)
     # since the Python-shaped default cannot express it (ADR 0093).
     racket_image_template: str = "cornmark-runner-sandbox:racket{version}"
+    # Prolog formats its own template (``prolog{version}``) since the
+    # Python-shaped default cannot express it (ADR 0094).
+    prolog_image_template: str = "cornmark-runner-sandbox:prolog{version}"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
     # the runner itself runs containerized this must be a path mounted
@@ -267,6 +278,10 @@ class RunnerConfig:
             racket_image_template=s(
                 "RUNNER_RACKET_IMAGE_TEMPLATE",
                 "cornmark-runner-sandbox:racket{version}",
+            ),
+            prolog_image_template=s(
+                "RUNNER_PROLOG_IMAGE_TEMPLATE",
+                "cornmark-runner-sandbox:prolog{version}",
             ),
             work_dir=s("RUNNER_WORK_DIR", ""),
             package_network=s("RUNNER_PACKAGE_NETWORK", "cornmark-runner-pkg"),
@@ -1306,7 +1321,14 @@ class RunnerService:
             binds.append(f"{env_bind[0]}:{env_bind[1]}")
         tmpfs = {
             "/tmp": f"rw,size={cfg.tmpfs_size}",
-            "/work/jt": f"rw,size={cfg.jt_tmpfs_size}",
+            # Compiled-language harnesses (C/C++/Haskell) link test
+            # binaries under /work/jt and exec them in this stage;
+            # Docker tmpfs defaults to noexec, which makes every
+            # compiled binary fail with EACCES. Student code can
+            # already execute arbitrary native code, so exec here
+            # grants no new capability — same reasoning as the
+            # package stage's exec /tmp.
+            "/work/jt": f"rw,exec,size={cfg.jt_tmpfs_size}",
         }
         env = list(lang.exec_env())
         code, err_kind, log_tail = self._timed_container(
@@ -1416,10 +1438,12 @@ class RunnerService:
         out = []
         for spec in request.tests:
             raw = by_id.get(spec.id)
-            out.append(self._evaluate_test(spec, raw))
+            out.append(self._evaluate_test(spec, raw, request.language))
         return out
 
-    def _evaluate_test(self, spec: contract.TestSpec, raw: dict[str, Any] | None) -> dict[str, Any]:
+    def _evaluate_test(
+        self, spec: contract.TestSpec, raw: dict[str, Any] | None, language: str
+    ) -> dict[str, Any]:
         if raw is None:
             return {"id": spec.id, "status": "error", "error_code": "missing_result"}
         base: dict[str, Any] = {"id": spec.id, "kind": spec.kind}
@@ -1431,7 +1455,7 @@ class RunnerService:
         if spec.kind == "cli":
             return self._eval_cli(spec, raw, base)
         if spec.kind == "function":
-            return self._eval_function(spec, raw, base)
+            return self._eval_function(spec, raw, base, language)
         return {**base, "status": "error", "error_code": "unknown_kind"}
 
     @staticmethod
@@ -1542,11 +1566,18 @@ class RunnerService:
             "AmbiguousFunction",
             "BadLiteral",
             "FileNotFound",
+            # Prolog driver: malformed ``name/arity`` target_function or
+            # case arity mismatch — authoring errors, not student bugs.
+            "ArityMismatch",
         }
     )
 
     def _eval_function(
-        self, spec: contract.TestSpec, raw: dict[str, Any], base: dict[str, Any]
+        self,
+        spec: contract.TestSpec,
+        raw: dict[str, Any],
+        base: dict[str, Any],
+        language: str,
     ) -> dict[str, Any]:
         if raw.get("error"):
             return {**base, "status": "error", "error_code": str(raw["error"])[:80]}
@@ -1593,7 +1624,9 @@ class RunnerService:
                     }
                 )
                 continue
-            outcome_status, detail = self._check_function_case(expected_case, worker.get("result"))
+            outcome_status, detail = self._check_function_case(
+                expected_case, worker.get("result"), language
+            )
             mismatched = list(detail.pop("mismatched", None) or [])
             if outcome_status in ("passed", "failed"):
                 # Optional stream assertions: exact match against the
@@ -1621,7 +1654,7 @@ class RunnerService:
         return {**base, "status": status, "cases": results}
 
     def _check_function_case(
-        self, expected_case: dict[str, Any], encoded: Any
+        self, expected_case: dict[str, Any], encoded: Any, language: str = ""
     ) -> tuple[str, dict[str, Any]]:
         """Compare one function case; returns (status, detail).
 
@@ -1630,6 +1663,23 @@ class RunnerService:
         naming which expectations failed (``result`` for the return
         check; stream mismatches are added by ``_eval_function``).
         """
+        if language == "prolog":
+            # Prolog results are canonical term text in the shared
+            # ``str`` tag; expected literals are raw Prolog term source
+            # canonicalized by the same prologterm parser (ADR 0094).
+            try:
+                term_text = literals.decode_result(encoded)
+            except literals.LiteralError as exc:
+                return "error", {
+                    "error_code": "bad_result_encoding",
+                    "message": str(exc)[:300],
+                }
+            if not isinstance(term_text, str):
+                return "error", {
+                    "error_code": "bad_result_encoding",
+                    "message": "prolog result is not a string",
+                }
+            return self._check_prolog_case(expected_case, term_text)
         expected = expected_case.get("expected") or {}
         try:
             decoded = literals.decode_result(encoded)
@@ -1690,3 +1740,64 @@ class RunnerService:
         if not passed:
             detail["mismatched"] = ["result"]
         return ("passed" if passed else "failed"), detail
+
+    def _check_prolog_case(
+        self, expected_case: dict[str, Any], term_text: str
+    ) -> tuple[str, dict[str, Any]]:
+        """Compare one Prolog function case (ADR 0094).
+
+        ``term_text`` is the worker's canonical Prolog term rendering;
+        the expected side is the author's raw term source. Both are
+        canonicalized by :mod:`cornmark_runner.prologterm` so equality
+        is canonical-term equality. Matcher expressions see ``$result``
+        bound to the canonical term text (a Python ``str``).
+        """
+        try:
+            observed = prologterm.canonicalize(term_text)
+        except prologterm.PrologTermError as exc:
+            return "error", {
+                "error_code": "bad_result_encoding",
+                "message": str(exc)[:300],
+            }
+        actual = _detail_head(observed, DETAIL_VALUE_CHARS)
+        expected = expected_case.get("expected") or {}
+        if "matcher" in expected:
+            expression = expected["matcher"]
+            try:
+                passed = matchers.eval_matcher(str(expression), observed)
+            except matchers.MatcherError as exc:
+                return "error", {
+                    "actual": actual,
+                    "error_code": "matcher_error",
+                    "message": str(exc)[:300],
+                }
+            except Exception as exc:  # evaluation error (e.g. TypeError)
+                return "error", {
+                    "actual": actual,
+                    "error_code": "matcher_eval_error",
+                    "message": f"{type(exc).__name__}: {exc}"[:300],
+                }
+            detail: dict[str, Any] = {"actual": actual}
+            if not passed:
+                detail["mismatched"] = ["result"]
+            return ("passed" if passed else "failed"), detail
+        literal_source = expected.get("literal")
+        if not isinstance(literal_source, str):
+            return "error", {
+                "actual": actual,
+                "error_code": "bad_expected_literal",
+                "message": "expected literal is not a string",
+            }
+        try:
+            expected_canonical = prologterm.canonicalize(literal_source)
+        except prologterm.PrologTermError as exc:
+            return "error", {
+                "actual": actual,
+                "error_code": "bad_expected_literal",
+                "message": str(exc)[:300],
+            }
+        detail = {"actual": actual}
+        if expected_canonical != observed:
+            detail["mismatched"] = ["result"]
+            return "failed", detail
+        return "passed", detail

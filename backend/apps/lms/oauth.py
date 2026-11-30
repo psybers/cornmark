@@ -19,7 +19,7 @@ provider's ``OAuthConfig`` (one registered OAuth app per LMS instance).
 import json
 import secrets
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import httpx
 from django.conf import settings
@@ -30,6 +30,7 @@ from rest_framework import exceptions
 
 from apps.lms import crypto
 from apps.lms.adapter import LMSAuthError, LMSProviderError
+from apps.lms.canvas import _approved_hosts, _assert_public_destination
 from apps.lms.crypto import LMSCredentialError
 from apps.lms.models import LmsConnection
 from apps.lms.providers import OAuthConfig, get_provider
@@ -83,6 +84,19 @@ def _load_state(state: str) -> dict[str, Any]:
     return {"c": connection_id, "p": provider}
 
 
+def _endpoint(config: OAuthConfig, connection: LmsConnection, *, path: str, url: str) -> str:
+    """Resolve an OAuth endpoint: instance-relative path or absolute URL."""
+    relative = getattr(config, path)
+    if relative:
+        return f"{connection.base_url.rstrip('/')}{relative}"
+    absolute = getattr(config, url)
+    if not absolute:
+        raise exceptions.ValidationError(
+            {"provider": "OAuth endpoint is not configured for this provider."}
+        )
+    return str(absolute)
+
+
 def authorization_url(connection: LmsConnection, request: Any) -> str:
     """Build the provider authorize URL for ``connection`` (owner flow)."""
     spec = get_provider(connection.provider)
@@ -96,17 +110,33 @@ def authorization_url(connection: LmsConnection, request: Any) -> str:
         "scope": spec.oauth.scopes,
         "state": _state(connection),
     }
-    return f"{spec.oauth.authorize_url}?{urlencode(params)}"
+    url = _endpoint(spec.oauth, connection, path="authorize_path", url="authorize_url")
+    return f"{url}?{urlencode(params)}"
 
 
-def _token_request(config: OAuthConfig, data: dict[str, str]) -> dict[str, Any]:
+def _token_request(
+    config: OAuthConfig, data: dict[str, str], *, connection: LmsConnection
+) -> dict[str, Any]:
     client_id, client_secret = _client_credentials(config)
+    url = _endpoint(config, connection, path="token_path", url="token_url")
+    if config.token_path:
+        # Instance-relative endpoints resolve to the tenant host, which is
+        # user-supplied: apply the same approved-host/public-IP policy as
+        # adapter calls at request time (absolute token URLs like D2L's
+        # fixed auth host are deployment config, not tenant input).
+        host = (urlparse(url).hostname or "").lower()
+        if not host or host not in _approved_hosts():
+            raise LMSProviderError("OAuth token endpoint host is not approved.")
+        _assert_public_destination(host)
+    kwargs: dict[str, Any] = {"timeout": _TIMEOUT}
+    if config.token_auth == "basic":
+        # Credentials ride in the Authorization header (Blackboard).
+        kwargs["auth"] = (client_id, client_secret)
+        body = data
+    else:
+        body = {**data, "client_id": client_id, "client_secret": client_secret}
     try:
-        response = httpx.post(
-            config.token_url,
-            data={**data, "client_id": client_id, "client_secret": client_secret},
-            timeout=_TIMEOUT,
-        )
+        response = httpx.post(url, data=body, **kwargs)
     except httpx.HTTPError as exc:
         raise LMSProviderError(f"OAuth token request failed: {exc}") from exc
     if response.status_code != 200:
@@ -179,6 +209,7 @@ def complete_oauth_connection(
             "code": code,
             "redirect_uri": redirect_uri(request),
         },
+        connection=connection,
     )
     expires_in = int(token_body.get("expires_in") or 0)
     bundle = {
@@ -247,7 +278,9 @@ def refresh_token_bundle(connection: LmsConnection) -> dict[str, Any]:
 
     try:
         token_body = _token_request(
-            spec.oauth, {"grant_type": "refresh_token", "refresh_token": refresh_token}
+            spec.oauth,
+            {"grant_type": "refresh_token", "refresh_token": refresh_token},
+            connection=connection,
         )
     except LMSAuthError:
         # Re-read the row: ``connection`` may hold a stale bundle if

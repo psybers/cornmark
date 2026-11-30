@@ -823,7 +823,30 @@ nothing; there is no fallback runtime.
    per attempt (ADR 0092). `unit_test` sources define
    `cornmarkTests :: Test` (HUnit) and report per-case `CMCASE` lines;
    function tests use the shared Python-literal argument format encoded
-   through aeson tagged JSON.
+   through aeson tagged JSON. **Resource note:** a cold Hackage
+   resolution (first publish env-build, or any run before the env
+   image exists) compiles dozens of GHC packages — observed to exceed
+   the default `RUNNER_MEMORY=512m` (parallel `$ncpus` jobs are capped
+   at `-j2`, but even serial GHC builds of e.g. `vector`/`primitive`
+   need >512 MB) and `RUNNER_PACKAGE_TIMEOUT_SECONDS=600`. Deployments
+   serving Haskell should raise `RUNNER_MEMORY` (≥2g recommended) and
+   `RUNNER_PACKAGE_TIMEOUT_SECONDS`, and prefer the publish-time env
+   image so attempts reuse the seeded Cabal store instead of
+   recompiling.
+
+   **Prolog:** `backend/sandbox.prolog.Dockerfile` (Debian trixie
+   `swi-prolog` + python3 for the trusted harness control plane) builds
+   `cornmark-runner-sandbox:prolog<ver>` via `RUNNER_PROLOG_IMAGE_TEMPLATE`
+   (default `prolog{version}`); set `SANDBOX_DOCKERFILE` +
+   `SANDBOX_IMAGE`/`RUNNER_PROLOG_IMAGE_TEMPLATE` together when building
+   it through the Compose `sandbox-image` target.
+   `CORNMARK_CODE_PROJECT_PROLOG_VERSION` selects the SWI-Prolog major
+   (`9` on trixie). Prolog has **no compile stage and no packages** —
+   `dependencies.txt` is rejected at validation (ADR 0094). Function
+   tests target `name/arity` predicates with raw Prolog term arguments;
+   `unit_test` cases are plunit sources run through the in-sandbox
+   `prolog_driver.pl` control plane; CLI cases run
+   `swipl -q -s <entrypoint> -- <argv>`.
 
    **Supported Python version:** `CORNMARK_CODE_PROJECT_PYTHON_VERSION`
    (default `3.13`) is recorded into each published `ProjectVersion`
@@ -1033,7 +1056,10 @@ three levels:
   stage uses the larger, executable `RUNNER_PACKAGE_TMPFS_SIZE`
   scratch because pip stages downloads and build-isolation overlays
   under `TMPDIR` and must `dlopen` build backends (Docker tmpfs
-  defaults to `noexec`, which `runc` enforces); wall clocks are
+  defaults to `noexec`, which `runc` enforces); the exec stage's
+  `/work/jt` tmpfs is likewise `exec` because compiled-language
+  harnesses (C/C++/Haskell) link and run test binaries from it —
+  `/tmp` there stays `noexec`; wall clocks are
   `RUNNER_PACKAGE_TIMEOUT_SECONDS` (install stage) and
   `RUNNER_MAX_RUN_SECONDS` (whole execution), with
   `RUNNER_MAX_TEST_TIMEOUT_SECONDS` capping each test and

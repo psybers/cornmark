@@ -36240,11 +36240,12 @@
                             "fake",
                             "canvas",
                             "d2l",
-                            "moodle"
+                            "moodle",
+                            "blackboard"
                         ],
                         "type": "string",
-                        "description": "* `fake` - fake\n* `canvas` - canvas\n* `d2l` - d2l\n* `moodle` - moodle",
-                        "x-spec-enum-id": "f2a3252cddbf6aa3"
+                        "description": "* `fake` - fake\n* `canvas` - canvas\n* `d2l` - d2l\n* `moodle` - moodle\n* `blackboard` - blackboard",
+                        "x-spec-enum-id": "a6e3e4f99e92d038"
                     },
                     "base_url": {
                         "type": "string",
@@ -39970,11 +39971,12 @@
                             "fake",
                             "canvas",
                             "d2l",
-                            "moodle"
+                            "moodle",
+                            "blackboard"
                         ],
                         "type": "string",
-                        "description": "* `fake` - Offline fake\n* `canvas` - Canvas\n* `d2l` - D2L Brightspace\n* `moodle` - Moodle",
-                        "x-spec-enum-id": "e80639ea20e09a20",
+                        "description": "* `fake` - Offline fake\n* `canvas` - Canvas\n* `d2l` - D2L Brightspace\n* `moodle` - Moodle\n* `blackboard` - Blackboard Learn",
+                        "x-spec-enum-id": "c8afa012343c0b23",
                         "readOnly": true
                     },
                     "base_url": {
