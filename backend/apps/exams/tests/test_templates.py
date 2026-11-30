@@ -810,7 +810,7 @@ def test_revision_unique_constraint(template: ExamTemplate) -> None:
 
 @pytest.mark.django_db
 def test_ingestion_mode_field_choices(assignment: Assignment) -> None:
-    assert assignment.ingestion_mode == "canvas_submissions"
+    assert assignment.ingestion_mode == "lms_submissions"
     field = Assignment._meta.get_field("ingestion_mode")
     choices = dict(field.choices or [])
-    assert set(choices) == {"canvas_submissions", "uploaded_scans", "student_uploads"}
+    assert set(choices) == {"lms_submissions", "uploaded_scans", "student_uploads"}

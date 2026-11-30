@@ -1,4 +1,4 @@
-# ADR 0087: Haskell as a fifth code-project language
+# ADR 0091: Haskell as a seventh code-project language
 
 - Status: Accepted.
 - Source: User-approved language semantics for the code-project language extension; `docs/code-language-support.md`; ADR 0051 (language abstraction), ADR 0044 (environment images), ADR 0053 (compile stage), ADR 0061/0062 (compiled-language harness precedent).
@@ -8,7 +8,7 @@
 
 ## Context and problem
 
-CornMark supports `python`, `java`, `c`, and `cpp` through paired Django/runner adapters plus a frontend `LanguageUi`. Adding Haskell is not a label-only change: it needs a GHC/cabal-install sandbox image, a Hackage dependency policy, a compilation model for `.hs` modules, and in-sandbox harnesses for `cli`, `function`, and `unit_test` kinds.
+CornMark supports `python`, `java`, `c`, `cpp`, `javascript`, and `typescript` through paired Django/runner adapters plus a frontend `LanguageUi`. Adding Haskell is not a label-only change: it needs a GHC/cabal-install sandbox image, a Hackage dependency policy, a compilation model for `.hs` modules, and in-sandbox harnesses for `cli`, `function`, and `unit_test` kinds.
 
 User-approved semantics: language key `haskell`; `dependencies.txt` backed by Hackage; full test-kind parity (`unit_test`, `cli`, `function`); `unit_test` uses HUnit; default runtime pin GHC `9.12.4` via `CODE_PROJECT_HASKELL_VERSION`.
 

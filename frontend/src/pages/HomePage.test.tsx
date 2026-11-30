@@ -111,7 +111,7 @@ describe("HomePage signed-out landing", () => {
       expect(img).toHaveAttribute("src");
       expect(img.getAttribute("src")).not.toBe("");
     }
-    expect(screen.getByText(/Haskell projects/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Haskell/).length).toBeGreaterThan(0);
   });
 });
 

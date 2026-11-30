@@ -9,7 +9,7 @@ or smuggle a URL/path/shell syntax is rejected:
 - URLs, schemes, ``@`` references, local/relative paths;
 - shell metacharacters, quotes, whitespace inside a spec.
 
-Accepted line shapes are deliberately small (ADR 0087):
+Accepted line shapes are deliberately small (ADR 0091):
 
 - ``name`` — newest compatible Hackage release at install time;
 - ``name==version`` — an exact package version.

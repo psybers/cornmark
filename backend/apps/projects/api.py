@@ -144,6 +144,7 @@ class ProjectListItemSerializer(serializers.Serializer[dict[str, Any]]):
     revision = serializers.IntegerField(read_only=True)
     group_submissions = serializers.BooleanField(read_only=True)
     group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
+    allow_student_dependencies = serializers.BooleanField(read_only=True)
     active_version = ProjectVersionRefSerializer(allow_null=True, read_only=True)
     combined_total = serializers.CharField(read_only=True)
     points_match = serializers.BooleanField(read_only=True)
@@ -183,6 +184,7 @@ class CodeProjectSerializer(serializers.Serializer[dict[str, Any]]):
     attempt_limit = serializers.IntegerField(allow_null=True, read_only=True)
     cooldown = serializers.DurationField(allow_null=True, read_only=True)
     required_packages = serializers.ListField(child=serializers.CharField(), read_only=True)
+    allow_student_dependencies = serializers.BooleanField(read_only=True)
     description = serializers.CharField(read_only=True)
     group_submissions = serializers.BooleanField(read_only=True)
     group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
@@ -217,6 +219,7 @@ class _ProjectFieldsMixin(serializers.Serializer[dict[str, Any]]):
     required_packages = serializers.ListField(
         child=serializers.CharField(max_length=200), required=False
     )
+    allow_student_dependencies = serializers.BooleanField(required=False)
     description = serializers.CharField(allow_blank=True, required=False)
     group_submissions = serializers.BooleanField(required=False)
     group_max_size = serializers.IntegerField(min_value=2, allow_null=True, required=False)
@@ -362,6 +365,7 @@ def project_document(project: CodeProject) -> dict[str, Any]:
         "attempt_limit": project.attempt_limit,
         "cooldown": project.cooldown,
         "required_packages": project.required_packages,
+        "allow_student_dependencies": project.allow_student_dependencies,
         "description": project.description,
         "group_submissions": project.group_submissions,
         "group_max_size": project.group_max_size,
@@ -395,6 +399,7 @@ def _project_list_item(
         "attempt_limit": project.attempt_limit,
         "group_submissions": project.group_submissions,
         "group_max_size": project.group_max_size,
+        "allow_student_dependencies": project.allow_student_dependencies,
         "revision": project.revision,
         "active_version": _version_ref(project.active_version),
         "combined_total": totals["combined_total"],
@@ -455,6 +460,7 @@ class ProjectListCreateView(APIView):
             attempt_limit=data.get("attempt_limit"),
             cooldown=data.get("cooldown"),
             required_packages=data.get("required_packages"),
+            allow_student_dependencies=bool(data.get("allow_student_dependencies", True)),
             description=data.get("description"),
             group_submissions=bool(data.get("group_submissions") or False),
             group_max_size=data.get("group_max_size"),
@@ -536,6 +542,8 @@ class ProjectDetailView(APIView):
             cooldown_set="cooldown" in data,
             required_packages=data.get("required_packages"),
             required_packages_set="required_packages" in data,
+            allow_student_dependencies=data.get("allow_student_dependencies"),
+            allow_student_dependencies_set="allow_student_dependencies" in data,
             description=data.get("description"),
             description_set="description" in data,
             group_submissions=data.get("group_submissions"),

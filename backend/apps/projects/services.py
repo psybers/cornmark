@@ -4,7 +4,7 @@ Owns the draft/publish invariants for ``CodeProject``: project fields
 validate against the linked LMS assignment and operator limits;
 ``ProjectTest``/``ManualCriterion`` rows are the mutable draft
 configuration; ``publish_project`` validates the combined points total
-against the Canvas assignment's ``points_possible`` and appends an
+against the LMS assignment's ``points_possible`` and appends an
 immutable ``ProjectVersion`` snapshot (tests, criteria with stable
 identities, configuration, and operator environment info).
 
@@ -180,6 +180,7 @@ def create_project(
     attempt_limit: int | None = None,
     cooldown: Any = None,
     required_packages: Any = None,
+    allow_student_dependencies: bool = True,
     description: Any = None,
     group_submissions: bool = False,
     group_max_size: int | None = None,
@@ -216,6 +217,7 @@ def create_project(
             attempt_limit=attempt_limit,
             cooldown=cooldown,
             required_packages=packages,
+            allow_student_dependencies=allow_student_dependencies,
             description=description,
             group_submissions=group_submissions,
             group_max_size=group_max_size,
@@ -253,6 +255,7 @@ def duplicate_project(
             attempt_limit=source.attempt_limit,
             cooldown=source.cooldown,
             required_packages=source.required_packages,
+            allow_student_dependencies=source.allow_student_dependencies,
             description=source.description,
             group_submissions=source.group_submissions,
             group_max_size=source.group_max_size,
@@ -301,6 +304,8 @@ def update_project(
     cooldown_set: bool = False,
     required_packages: Any = None,
     required_packages_set: bool = False,
+    allow_student_dependencies: bool | None = None,
+    allow_student_dependencies_set: bool = False,
     description: Any = None,
     description_set: bool = False,
     group_submissions: bool | None = None,
@@ -344,6 +349,9 @@ def update_project(
                 required_packages, languages.get_language(locked.language)
             )
             fields.append("required_packages")
+        if allow_student_dependencies_set:
+            locked.allow_student_dependencies = bool(allow_student_dependencies)
+            fields.append("allow_student_dependencies")
         if description_set:
             locked.description = _validate_description(description)
             fields.append("description")
@@ -730,7 +738,7 @@ def configuration_totals(project: CodeProject) -> dict[str, Any]:
     """Derived points totals and publish blockers for the draft config.
 
     The combined total (test points + manual-criterion maxima) must equal
-    the linked Canvas assignment's ``points_possible`` — the same
+    the linked LMS assignment's ``points_possible`` — the same
     publish rule as the outline's leaf-total/LMS-maximum match (PLAN.md
     §3 invariant 3 applied to the code-project score scale).
     """
@@ -747,7 +755,7 @@ def configuration_totals(project: CodeProject) -> dict[str, Any]:
         blockers.append("the project has no tests or manual criteria")
     elif combined != possible:
         blockers.append(
-            f"combined points {combined} do not match the Canvas maximum {_decimal_str(possible)}"
+            f"combined points {combined} do not match the LMS maximum {_decimal_str(possible)}"
         )
     return {
         "test_total": _decimal_str(test_total),
@@ -805,6 +813,7 @@ def configuration_snapshot(project: CodeProject) -> dict[str, Any]:
             "attempt_limit": project.attempt_limit,
             "cooldown_seconds": (project.cooldown.total_seconds() if project.cooldown else None),
             "required_packages": project.required_packages,
+            "allow_student_dependencies": project.allow_student_dependencies,
             "description": project.description,
             "group_submissions": project.group_submissions,
             "group_max_size": project.group_max_size,
@@ -830,7 +839,7 @@ def publish_project(
     """Validate and publish an immutable configuration version.
 
     Whole-project validation runs under the project row lock: the
-    combined test + criterion points must equal the linked Canvas
+    combined test + criterion points must equal the linked LMS
     assignment's maximum. Each publish appends a ``ProjectVersion``
     snapshot (never updated or deleted), points ``active_version`` at
     it, and flips the project to ``published``. Draft edits stay

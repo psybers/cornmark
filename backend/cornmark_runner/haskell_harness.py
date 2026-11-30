@@ -948,7 +948,7 @@ def _run_function_test_haskell(
         max_output=max_output,
         # The trusted worker imports aeson's dependency modules directly;
         # a Cabal package environment only exposes the packages it names,
-        # so request the support libraries explicitly (ADR 0087).
+        # so request the support libraries explicitly (ADR 0091).
         extra_packages=["aeson", "bytestring", "text", "vector", "scientific"],
     )
     if compile_out["spawn_error"] or compile_out["timed_out"] or compile_out["exit_code"] != 0:

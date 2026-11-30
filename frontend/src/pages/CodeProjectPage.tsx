@@ -328,7 +328,7 @@ export function CodeProjectPage() {
                 <span className="text-slate-500">Draft — not accepting submissions</span>
               )}
               {" · "}
-              Canvas max {project.points_possible} pts
+              LMS max {project.points_possible} pts
               {" · "}
               {getLanguageUi(project.language).label} project
             </p>
@@ -565,15 +565,15 @@ export function CodeProjectPage() {
           <dd className="text-right font-medium">{totals.criteria_total}</dd>
           <dt className="text-slate-600">Combined</dt>
           <dd className="text-right font-medium">{totals.combined_total}</dd>
-          <dt className="text-slate-600">Canvas assignment max</dt>
+          <dt className="text-slate-600">LMS assignment max</dt>
           <dd className="text-right font-medium">{totals.points_possible}</dd>
         </dl>
         {totals.points_match ? (
-          <p className="text-sm text-emerald-700">Combined total matches the Canvas maximum.</p>
+          <p className="text-sm text-emerald-700">Combined total matches the LMS maximum.</p>
         ) : (
           <div className="text-sm text-amber-700">
             <p>
-              Combined total does not match the Canvas maximum; publishing is blocked until
+              Combined total does not match the LMS maximum; publishing is blocked until
               they agree.
             </p>
             {totals.publish_blockers.length > 0 ? (
@@ -587,7 +587,7 @@ export function CodeProjectPage() {
         )}
         {zeroPointAssignment ? (
           <p className="text-sm text-amber-700">
-            This Canvas assignment is worth 0 points. Publishing requires every test at 0
+            This LMS assignment is worth 0 points. Publishing requires every test at 0
             points and no manual criteria (criteria must have a positive maximum).
           </p>
         ) : null}
@@ -711,6 +711,7 @@ interface ProjectSettingsFormProps {
     attempt_limit: number | null;
     cooldown: string | null;
     required_packages: string[];
+    allow_student_dependencies: boolean;
     description: string;
     group_submissions: boolean;
     group_max_size: number | null;
@@ -726,6 +727,9 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
   );
   const [cooldown, setCooldown] = useState(cooldownSeconds(project.cooldown));
   const [packages, setPackages] = useState(project.required_packages.join("\n"));
+  const [allowStudentDeps, setAllowStudentDeps] = useState(
+    project.allow_student_dependencies,
+  );
   const [description, setDescription] = useState(project.description);
   const [groupSubmissions, setGroupSubmissions] = useState(project.group_submissions);
   const [groupMaxSize, setGroupMaxSize] = useState(
@@ -768,6 +772,7 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
             .map((line) => line.trim())
             .filter((line) => line.length > 0)
         : [],
+      allow_student_dependencies: allowStudentDeps,
       description,
       group_submissions: groupSubmissions,
       group_max_size: groupSubmissions ? maxSize : null,
@@ -875,23 +880,42 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
           </div>
         </div>
         {getLanguageUi(project.language).supportsDependencies ? (
-          <div className="sm:col-span-2">
-            <label htmlFor="ps-packages" className={labelClass}>
-              Required packages (one per line)
+          <div className="sm:col-span-2 space-y-3">
+            <div>
+              <label htmlFor="ps-packages" className={labelClass}>
+                Required packages (one per line)
+              </label>
+              <textarea
+                id="ps-packages"
+                value={packages}
+                onChange={(e) => {
+                  setPackages(e.target.value);
+                  setSavedTick(false);
+                }}
+                rows={3}
+                className={`${inputClass} font-mono`}
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                Mandatory for every submission; students may add requirements on top unless
+                disabled below. Package resolution against the approved index arrives with the
+                runner phase.
+              </p>
+            </div>
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={allowStudentDeps}
+                onChange={(e) => {
+                  setAllowStudentDeps(e.target.checked);
+                  setSavedTick(false);
+                }}
+              />
+              Allow students to add dependencies
             </label>
-            <textarea
-              id="ps-packages"
-              value={packages}
-              onChange={(e) => {
-                setPackages(e.target.value);
-                setSavedTick(false);
-              }}
-              rows={3}
-              className={`${inputClass} font-mono`}
-            />
-            <p className="mt-1 text-xs text-slate-500">
-              Mandatory for every submission; students may add requirements on top. Package
-              resolution against the approved index arrives with the runner phase.
+            <p className="text-xs text-slate-500">
+              When off, students cannot specify extra packages — neither in the submission
+              form nor via a manifest file in their upload — and only the required packages
+              above are installed.
             </p>
           </div>
         ) : null}

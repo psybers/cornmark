@@ -711,6 +711,68 @@ nothing; there is no fallback runtime.
    definitions. Mutable references, namespaces, classes/templates, and
    other constructs outside the subset report `unsupported_signature`.
 
+   **JavaScript:** `backend/sandbox.javascript.Dockerfile` (official
+   `node:<major>-bookworm-slim` + python3 for the trusted harness
+   control plane; `node:test` is built in so unit tests need no
+   framework install) builds `cornmark-runner-sandbox:js<ver>` via
+   `RUNNER_JAVASCRIPT_IMAGE_TEMPLATE` (default `js{version}`); set
+   `SANDBOX_DOCKERFILE` + `SANDBOX_IMAGE`/`RUNNER_JAVASCRIPT_IMAGE_TEMPLATE`
+   together when building it through the Compose `sandbox-image`
+   target. The Dockerfile's `NODE_VERSION` must match
+   `CORNMARK_CODE_PROJECT_JAVASCRIPT_VERSION` (default `"22"`, the
+   active LTS line). JavaScript submissions run interpreted — there is
+   no compile stage — and resolve `name[@range]` npm specs through the
+   same allowlisting proxy (`registry.npmjs.org` is included in the
+   `RUNNER_PACKAGE_ALLOWED_HOSTS` default for this reason, ADR 0088).
+   Per-run deps install into `/work/node_modules`; env-image deps are
+   built into `/opt/cornmark-node` and exposed via a committed
+   `/node_modules` symlink, so student-added packages shadow
+   instructor-mandated ones exactly like pip's layering. Both CommonJS
+   and ESM student code are supported — `.js` module format follows
+   the nearest `package.json` `"type"` field, which a student ZIP may
+   itself carry. `unit_test` cases are `.mjs` sources run under
+   `node:test` (import student modules via `../src/...` relative
+   paths); function tests use the shared Python-literal argument
+   format with dict→plain-object, tuple→array-subclass, and
+   `Uint8Array`↔bytes mappings (ADR 0088).
+
+   **TypeScript:** `backend/sandbox.typescript.Dockerfile` (official
+   `node:<major>-bookworm-slim` + the pinned `typescript` compiler
+   installed under `/opt/cornmark-ts` + python3 for the trusted harness
+   control plane) builds `cornmark-runner-sandbox:ts<ver>` via
+   `RUNNER_TYPESCRIPT_IMAGE_TEMPLATE` (default `ts{version}`); set
+   `SANDBOX_DOCKERFILE` + `SANDBOX_IMAGE`/`RUNNER_TYPESCRIPT_IMAGE_TEMPLATE`
+   together when building it through the Compose `sandbox-image`
+   target. The Dockerfile's `NODE_VERSION` must match
+   `CORNMARK_CODE_PROJECT_TYPESCRIPT_VERSION` (default `"22"`); the
+   `TYPESCRIPT_VERSION` build arg pins the compiler. Unlike JavaScript
+   there **is** a compile stage: the service mounts `src` read-only at
+   `/work/src` and `build` read-write at `/work/build` and runs the
+   trusted `tsharness/compile.mjs` under `node` — per-file
+   `ts.transpileModule` (ES2022 target; `.mts`→`.mjs` ESM,
+   `.cts`→`.cjs` CJS, `.ts` module kind from the nearest
+   `package.json` `"type"`, exactly Node's rule) with no type-checking,
+   copying non-TS files (including `.js` helpers and `package.json`)
+   verbatim and skipping `node_modules`/`*.d.ts`; the compiled tree is
+   then mounted read-only into the exec stage where the JS harness
+   control plane runs against `/work/build` (`build_dir` in the spec).
+   Type errors are never diagnosed — transpile-only emit — so
+   `compile_error` only covers harness-level failures (unreadable or
+   oversized trees, or output-path collisions such as `foo.ts` +
+   `foo.js` both emitting `foo.js`), never student syntax (ADR 0090).
+   Source membership requires at least one `.ts`/`.mts`/`.cts` file —
+   no `.tsx`, and `.d.ts` files are never runnable source or
+   entrypoints — though `.js`/`.mjs`/`.cjs` helpers and `.js`
+   entrypoints are legal in mixed submissions; dependencies reuse the
+   JavaScript `dependencies.txt` `name[@range]` npm policy via
+   `cornmark_runner/jsdeps`, and `unit_test`/`function` targets are
+   discovered by scanning the *sources* (CJS emit would lose
+   `export default <ident>` names; `export =` whole-module exports are
+   not discoverable) while execution resolves the compiled tree —
+   instructor tests keep the `../src/…` import convention (emitted
+   extension, or the TS source extension which `compile.mjs test`
+   maps), rewritten to `../build/…`.
+
    **Haskell:** `backend/sandbox.haskell.Dockerfile` (GHC/cabal-install
    toolchain symlinked into `/opt/cornmark-haskell/bin`, python3 for the
    trusted harness control plane) builds
@@ -729,7 +791,7 @@ nothing; there is no fallback runtime.
    package environment. Because package environments cannot be layered
    onto the committed env image, run payloads carry the merged
    instructor+student requirement set and the runner resolves all of it
-   per attempt (ADR 0087). `unit_test` sources define
+   per attempt (ADR 0091). `unit_test` sources define
    `cornmarkTests :: Test` (HUnit) and report per-case `CMCASE` lines;
    function tests use the shared Python-literal argument format encoded
    through aeson tagged JSON.
@@ -762,7 +824,7 @@ nothing; there is no fallback runtime.
 3. The `runner-pkg` Compose network is `internal: true` — package-install
    containers have **no external route** and can reach exactly one peer:
    the `runner-proxy` service, an allowlisting HTTP/CONNECT proxy
-   (`RUNNER_PACKAGE_ALLOWED_HOSTS`, default `pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,hackage.haskell.org`,
+   (`RUNNER_PACKAGE_ALLOWED_HOSTS`, default `pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,registry.npmjs.org,hackage.haskell.org`,
    ports 80/443 only, `RUNNER_PACKAGE_INDEX_URL` pinned). The proxy is a
    separate container precisely so hostile package-build code on
    `runner-pkg` can never reach the runner's `/v1/runs` API — the `runner`

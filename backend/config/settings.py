@@ -337,7 +337,7 @@ SESSION_SAVE_EVERY_REQUEST = True
 # Fernet key encrypting secrets at rest — LMS provider tokens and course
 # join invite codes (ADR 0059). Generate with `uv run python -c "from
 # cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
-# Required for credentialed (Canvas) connections and for course join
+# Required for credentialed (token-based) connections and for course join
 # invites; the fake provider needs none.
 LMS_TOKEN_KEY = _env_str("CORNMARK_LMS_TOKEN_KEY", "")
 # Comma-separated approved LMS API hosts. A connection's base_url and any
@@ -408,8 +408,13 @@ CODE_PROJECT_C_VERSION = _env_str("CORNMARK_CODE_PROJECT_C_VERSION", "14")
 # GCC major version for C++ code projects (ADR 0062); shares the C
 # sandbox image, so it should name the same GCC major.
 CODE_PROJECT_CPP_VERSION = _env_str("CORNMARK_CODE_PROJECT_CPP_VERSION", "14")
-# GHC version for Haskell code projects (ADR 0087); the sandbox image
-# tag is RUNNER_HASKELL_IMAGE_TEMPLATE:haskell{version}.
+# Node.js major version for JavaScript code projects (node:{ver} image, ADR 0088).
+CODE_PROJECT_JAVASCRIPT_VERSION = _env_str("CORNMARK_CODE_PROJECT_JAVASCRIPT_VERSION", "22")
+# Node.js major version for TypeScript code projects (node:{ver} image +
+# baked tsc, ADR 0090); shares the JavaScript toolchain pin.
+CODE_PROJECT_TYPESCRIPT_VERSION = _env_str("CORNMARK_CODE_PROJECT_TYPESCRIPT_VERSION", "22")
+# GHC version for Haskell code projects (backend/sandbox.haskell.Dockerfile,
+# ADR 0091); the runner image tag is RUNNER_HASKELL_IMAGE_TEMPLATE:haskell{version}.
 CODE_PROJECT_HASKELL_VERSION = _env_str("CORNMARK_CODE_PROJECT_HASKELL_VERSION", "9.12.4")
 CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS = _env_int(
     "CORNMARK_CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS", 60

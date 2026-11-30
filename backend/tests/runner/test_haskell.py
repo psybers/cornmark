@@ -1,5 +1,5 @@
 """Unit tests for the Haskell language runtime, Hackage policy, and the
-in-sandbox harness's pure source/discovery helpers (ADR 0087).
+in-sandbox harness's pure source/discovery helpers (ADR 0091).
 
 Live ``ghc``/``cabal`` verification requires the sandbox image; these
 tests cover the contract and generated-source shape without a toolchain.

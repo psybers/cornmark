@@ -581,6 +581,140 @@ def test_finish_serializes_against_concurrent_item_enqueue(
 
 
 @pytest.mark.django_db
+def test_run_job_cancel_during_last_item_still_cancels(
+    course: Course, instructor: User, kind: str
+) -> None:
+    """A cancel committed by the last item's handler is observed by the
+    post-loop status refresh — the job ends CANCELLED, not SUCCEEDED."""
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    JobItem.objects.filter(job=job, key="main").delete()
+    JobItem.objects.create(job=job, key="u0", position=0)
+    JobItem.objects.create(job=job, key="u1", position=1)
+
+    def _cancel_on_last(item: JobItem, _job: Job) -> None:
+        if item.key == "u1":
+            services.request_cancel(Job.objects.get(pk=job.pk))
+
+    registry.register_job_kind("test.cancel-last", _cancel_on_last)
+    try:
+        Job.objects.filter(pk=job.pk).update(kind="test.cancel-last")
+        assert _run_job_body(job.pk) is True
+    finally:
+        registry.unregister_job_kind("test.cancel-last")
+    job.refresh_from_db()
+    assert job.status == Job.Status.CANCELLED
+    statuses = dict(JobItem.objects.filter(job=job).values_list("key", "status"))
+    assert statuses == {"u0": JobItem.Status.SUCCEEDED, "u1": JobItem.Status.SUCCEEDED}
+
+
+@pytest.mark.django_db
+def test_run_job_cancel_before_finish_lock_wins(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cancel landing between the post-loop refresh and the finish
+    block's row read must be caught by the in-block recheck.
+
+    ``Job.objects.select_for_update`` is taken twice per delivery — once
+    at dispatch (PENDING→RUNNING) and once inside the finish block.
+    Injecting the cancel on the second acquisition lands it in exactly
+    the window the lock was added for: the job must end CANCELLED. The
+    injected ``request_cancel`` runs on the same connection inside the
+    finish transaction, so this pins the recheck branch; the committed
+    cross-connection ordering is covered by the threaded test below.
+    """
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    JobItem.objects.filter(job=job, key="main").delete()
+    JobItem.objects.create(job=job, key="u0", position=0)
+
+    real_select_for_update = Job.objects.select_for_update
+    calls = 0
+
+    def _cancel_on_finish_lock(*args: Any, **kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            services.request_cancel(Job.objects.get(pk=job.pk))
+        return real_select_for_update(*args, **kwargs)
+
+    monkeypatch.setattr(Job.objects, "select_for_update", _cancel_on_finish_lock)
+    assert _run_job_body(job.pk) is True
+    job.refresh_from_db()
+    assert job.status == Job.Status.CANCELLED
+
+
+@pytest.mark.django_db(transaction=True)
+def test_run_job_cancel_during_finish_commit_loses_race(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cancel that arrives while the finish block holds the job row
+    lock blocks until commit, then finds the job terminal: it must
+    surface ConflictError and leave the job SUCCEEDED — the two
+    outcomes are serialized, never interleaved."""
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: None)
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    JobItem.objects.filter(job=job, key="main").delete()
+    JobItem.objects.create(job=job, key="u0", position=0)
+
+    in_finish = threading.Event()
+    release_finish = threading.Event()
+    real_finish = job_tasks._finish
+
+    def _pausing_finish(j: Job, status: str) -> None:
+        in_finish.set()
+        release_finish.wait(timeout=30)
+        real_finish(j, status)
+
+    monkeypatch.setattr(job_tasks, "_finish", _pausing_finish)
+
+    errors: list[BaseException] = []
+    cancel_result: dict[str, Any] = {}
+
+    def _deliver() -> None:
+        try:
+            _run_job_body(job.pk)
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            connections.close_all()
+
+    def _cancel() -> None:
+        try:
+            services.request_cancel(Job.objects.get(pk=job.pk))
+        except BaseException as exc:
+            cancel_result["error"] = exc
+        else:
+            cancel_result["cancelled"] = True
+        finally:
+            connections.close_all()
+
+    worker = threading.Thread(target=_deliver)
+    canceller = threading.Thread(target=_cancel)
+    try:
+        worker.start()
+        assert in_finish.wait(timeout=30), "delivery never reached finish"
+        canceller.start()
+        # The cancel's UPDATE must block on the job row lock held by the
+        # finishing delivery — it cannot slip in mid-commit.
+        time.sleep(1.0)
+        assert canceller.is_alive()
+        release_finish.set()
+        worker.join(timeout=30)
+        canceller.join(timeout=30)
+    finally:
+        release_finish.set()
+        worker.join(timeout=30)
+        canceller.join(timeout=30)
+
+    assert not errors
+    job.refresh_from_db()
+    assert job.status == Job.Status.SUCCEEDED
+    # The blocked cancel re-evaluated its WHERE after commit, found no
+    # active row, and raised ConflictError rather than reporting success.
+    assert isinstance(cancel_result.get("error"), ConflictError)
+    assert "cancelled" not in cancel_result
+
+
+@pytest.mark.django_db
 def test_run_job_cancelled_before_start_does_nothing(
     course: Course, instructor: User, kind: str
 ) -> None:
@@ -680,6 +814,52 @@ def test_dispatch_failure_leaves_pending_for_sweep(
     monkeypatch.setattr("apps.jobs.tasks.run_job.delay", _boom)
     job, _ = services.create_job(course=course, kind=kind, actor=instructor)
     assert job.dispatch_pending is True
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("queue", ["sync", "heavy", "runner"])
+def test_dispatch_publishes_id_only_task_messages(
+    course: Course, instructor: User, monkeypatch: pytest.MonkeyPatch, queue: str
+) -> None:
+    """Published Celery messages carry only the job record id.
+
+    TESTING.md's broker contract: task messages contain record IDs,
+    never files, credentials, or domain payloads. ``delay`` is the
+    publish seam — ``dispatch_job`` must call it with exactly the job
+    id and nothing else, on every routed queue.
+    """
+    kind = f"test.queue.{queue}"
+    registry.register_job_kind(kind, _ok_handler, queue=queue)
+    published: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
+    tasks = {
+        "sync": job_tasks.run_job,
+        "heavy": job_tasks.run_job_heavy,
+        "runner": job_tasks.run_job_runner,
+    }
+    try:
+        for task in tasks.values():
+            monkeypatch.setattr(
+                task,
+                "delay",
+                lambda *a, _t=task, **k: published.append((_t.name, a, k)),
+            )
+        job, created = services.create_job(course=course, kind=kind, actor=instructor)
+    finally:
+        registry.unregister_job_kind(kind)
+
+    assert created
+    assert len(published) == 1
+    name, args, kwargs = published[0]
+    assert (
+        name
+        == {
+            "sync": "jobs.run_job",
+            "heavy": "jobs.run_job_heavy",
+            "runner": "jobs.run_job_runner",
+        }[queue]
+    )
+    assert args == (job.pk,)
+    assert kwargs == {}
 
 
 # --- API ---------------------------------------------------------------------

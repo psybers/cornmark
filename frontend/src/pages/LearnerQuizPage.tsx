@@ -18,6 +18,7 @@ import {
   type LearnerQuizRegradeSummary,
 } from "../api/client";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
+import { QuizCorrectAnswer } from "../components/QuizCorrectAnswer";
 import { HelpLink } from "../components/HelpLink";
 import {
   initialAnswerDraft,
@@ -489,15 +490,21 @@ export function LearnerQuizPage() {
                     quizId={qid}
                   />
                   {attempt.released && attempt.state === "submitted" ? (
-                    <ReleasedQuestionGrade
-                      courseId={cid}
-                      quizId={qid}
-                      questionId={node.id}
-                      title={node.title}
-                      grade={attempt.grades?.[String(node.id)]}
-                      summary={attempt.regrade_requests?.[String(node.id)]}
-                      onFiled={onRegradeFiled}
-                    />
+                    <>
+                      <QuizCorrectAnswer
+                        node={node}
+                        answer={attempt.correct_answers?.[String(node.id)]}
+                      />
+                      <ReleasedQuestionGrade
+                        courseId={cid}
+                        quizId={qid}
+                        questionId={node.id}
+                        title={node.title}
+                        grade={attempt.grades?.[String(node.id)]}
+                        summary={attempt.regrade_requests?.[String(node.id)]}
+                        onFiled={onRegradeFiled}
+                      />
+                    </>
                   ) : null}
                 </li>
               ),

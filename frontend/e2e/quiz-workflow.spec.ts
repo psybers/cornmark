@@ -6,14 +6,14 @@ import { expect, test, type Page } from "@playwright/test";
  * "Quiz 1 - Cells" in Biology 101 is a published quiz (short-answer,
  * numeric, and multiple-choice auto-graded leaves plus one manual essay
  * leaf, 10 points total) with no attempts, so the full learner → staff →
- * release → Canvas-export path runs end to end. The export job is
+ * release → LMS-export path runs end to end. The export job is
  * executed by a real Celery worker on the sync queue against the fake
  * LMS adapter, which records payloads without contacting any live LMS.
  *
  * Covers the Phase 29 flow: a new registrant joins via invite approval,
  * takes the quiz (autosave + submit), auto-grading scores the objective
  * leaves, staff grades the essay manually, grades release to the
- * learner, and the instructor exports the approved totals to Canvas.
+ * learner, and the instructor exports the approved totals to the LMS.
  *
  * Run:
  *   cd backend && DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo
@@ -118,7 +118,7 @@ test.describe("Quiz workflow", () => {
     // Export panel (Review & export section): destination shown, CSV
     // link present, but no export button until grades are released.
     await page.goto(`/courses/${courseId}/quizzes/${quizId}/review`);
-    const exportsSection = page.getByRole("region", { name: "Canvas export" });
+    const exportsSection = page.getByRole("region", { name: "LMS export" });
     await expect(exportsSection).toBeVisible();
     await expect(
       exportsSection.getByRole("link", { name: "Download responses CSV" }),
@@ -127,7 +127,7 @@ test.describe("Quiz workflow", () => {
       exportsSection.getByText(/Release grades to students before exporting/),
     ).toBeVisible();
     await expect(
-      exportsSection.getByRole("button", { name: "Export grades to Canvas" }),
+      exportsSection.getByRole("button", { name: "Export grades to LMS" }),
     ).toHaveCount(0);
   });
 
@@ -310,15 +310,15 @@ test.describe("Quiz workflow", () => {
     await expect(page.getByText(/Grades released/)).toBeVisible();
   });
 
-  test("instructor exports released totals to Canvas", async ({ page }) => {
+  test("instructor exports released totals to the LMS", async ({ page }) => {
     // The export job runs on the real Celery worker; allow for polling.
     test.setTimeout(90_000);
     await login(page, INSTRUCTOR);
     await page.goto(`/courses/${courseId}/quizzes/${quizId}/review`);
 
-    const exportsSection = page.getByRole("region", { name: "Canvas export" });
+    const exportsSection = page.getByRole("region", { name: "LMS export" });
     const exportButton = exportsSection.getByRole("button", {
-      name: "Export grades to Canvas",
+      name: "Export grades to LMS",
     });
     await expect(exportButton).toBeVisible({ timeout: 15_000 });
     await exportButton.click();

@@ -1,4 +1,4 @@
-"""Canvas-metadata change prompts for code projects (ADR 0075).
+"""LMS-metadata change prompts for code projects (ADR 0075).
 
 Course metadata sync (``apps.lms.sync.sync_course_metadata``) calls
 ``record_assignment_changes`` after upserting each ``lms.Assignment`` row.
@@ -10,7 +10,7 @@ accept or dismiss it.
 Remembering decisions: ``provider_value`` always holds the provider value
 last surfaced or decided. A later sync re-opens a decided prompt only when
 the provider value differs from that snapshot — answering "no" (or "yes")
-is not re-asked until Canvas changes the field again.
+is not re-asked until LMS changes the field again.
 
 Only assignments with a linked ``CodeProject`` produce prompts; exam-mapped
 assignments have no project settings to update.
@@ -79,7 +79,7 @@ def project_value_for(project: CodeProject, field: str) -> Any:
         return _encode(field, project.open_at)
     if field == ProjectSyncPrompt.Field.DUE_AT:
         return _encode(field, project.due_at)
-    # points_possible has no project setting; the Canvas maximum lives on
+    # points_possible has no project setting; the LMS maximum lives on
     # the assignment and already reflects the new provider value.
     return None
 

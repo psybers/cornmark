@@ -339,7 +339,7 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
                 submission=submission_obj,
                 attempt=attempt.attempt,
                 defaults={
-                    "source_type": SubmissionVersion.SourceType.CANVAS,
+                    "source_type": SubmissionVersion.SourceType.LMS,
                     "provider_submission_id": attempt.provider_submission_id,
                     "submitted_at": attempt.submitted_at,
                     "score": attempt.score,
@@ -411,7 +411,7 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
 
     # Phase 24 demo data: a populated PDF assignment (group + individual
     # uploads, page selections, graded results) on the dedicated spare
-    # Canvas assignment so "Problem Set 1 - PDF" stays unclaimed for the
+    # LMS assignment so "Problem Set 1 - PDF" stays unclaimed for the
     # staff-create e2e flow. Model/service-layer and idempotent.
     from apps.pdfassignments import demo_seed as pdf_demo_seed
 
@@ -426,7 +426,7 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
         )
 
     # Phase 29 demo data: a published quiz (auto-graded + manual
-    # questions, no attempts) on the dedicated spare Canvas assignment
+    # questions, no attempts) on the dedicated spare LMS assignment
     # so learners can take it and staff can grade/release/export.
     # Model/service-layer and idempotent.
     from apps.quizzes import demo_seed as quiz_demo_seed

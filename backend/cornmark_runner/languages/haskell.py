@@ -1,4 +1,4 @@
-"""Haskell (GHC/cabal-install) runtime for the code-project runner (ADR 0087).
+"""Haskell (GHC/cabal-install) runtime for the code-project runner (ADR 0091).
 
 Mirrors the other compiled-language adapters: ``.hs`` source detection,
 ``.hs`` entrypoints containing ``main :: IO ()``, Hackage dependency
@@ -228,7 +228,7 @@ class HaskellRuntime(LanguageRuntime):
 
     def compile_argv(self, *, src_dir: str, build_dir: str) -> list[str] | None:
         # The harness compiles generated Main/worker wrappers per test;
-        # there is no whole-submission compile stage (ADR 0087).
+        # there is no whole-submission compile stage (ADR 0091).
         del src_dir, build_dir
         return None
 

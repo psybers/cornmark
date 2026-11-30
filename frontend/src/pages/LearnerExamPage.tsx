@@ -429,7 +429,7 @@ export function LearnerExamPage() {
     importedFiles.find((f) => f.id === fileId) ?? null;
 
   // Packet-backed versions expose an ink-enhanced PDF variant (same
-  // page count/order, handwriting tinted dark red). Canvas-imported
+  // page count/order, handwriting tinted dark red). LMS-imported
   // files have no packet and keep the plain URL.
   const pdfUrl = useMemo(() => {
     if (fileId === null || !courseId || aid === 0) return null;

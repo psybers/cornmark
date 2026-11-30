@@ -356,7 +356,7 @@ def _assignment_exam_annotations() -> dict[str, Any]:
             ExamPacket.objects.filter(assignment=OuterRef("pk"), status=PacketStatus.CONFIRMED)
         ),
         # Any outline node means exam grading setup has started, including
-        # Canvas-submission exams that never get a scan template.
+        # LMS-submission exams that never get a scan template.
         "has_outline": Exists(Question.objects.filter(assignment=OuterRef("pk"))),
         # Only results on the live attempt count: superseded versions
         # keep their rows as audit history after batches are deleted or
@@ -923,7 +923,7 @@ class LearnerExamListView(APIView):
     learner coursework list. ``grade_released``
     is true once staff have released the exam's grades course-wide
     (``ExamGradeRelease``, ADR 0070) — the point the learner exam view
-    opens. It is independent of Canvas export acceptance.
+    opens. It is independent of LMS export acceptance.
     """
 
     serializer_class = LearnerExamSerializer
@@ -1225,7 +1225,7 @@ class LearnerExamFileView(APIView):
     returns the ink-tinted render, and under course anonymous grading
     the identity regions are blacked out on every variant (ADR 0066) —
     the raw scan's pixels carry the student's handwritten name/ID.
-    Canvas-imported files carry no marked regions and serve unchanged.
+    LMS-imported files carry no marked regions and serve unchanged.
     """
 
     @extend_schema(

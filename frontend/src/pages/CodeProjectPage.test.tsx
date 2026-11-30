@@ -33,6 +33,7 @@ function makeProject(overrides: Partial<CodeProject> = {}): CodeProject {
     attempt_limit: null,
     cooldown: null,
     required_packages: [],
+    allow_student_dependencies: true,
     description: "",
     group_submissions: false,
     group_max_size: null,
@@ -150,7 +151,7 @@ describe("CodeProjectPage", () => {
     renderPage();
     expect(await screen.findByText("unit")).toBeInTheDocument();
     expect(screen.getByText("Style")).toBeInTheDocument();
-    expect(screen.getByText("Combined total matches the Canvas maximum.")).toBeInTheDocument();
+    expect(screen.getByText("Combined total matches the LMS maximum.")).toBeInTheDocument();
     const publish = screen.getByRole("button", { name: /Publish version 2/ });
     expect(publish).toBeEnabled();
     // Draft state shown; version list rendered.
@@ -166,13 +167,13 @@ describe("CodeProjectPage", () => {
         combined_total: "9.00",
         points_match: false,
         publish_blockers: [
-          "combined points 9.00 do not match the Canvas maximum 10.00",
+          "combined points 9.00 do not match the LMS maximum 10.00",
         ],
       },
     });
     stubFetch({ project });
     renderPage();
-    expect(await screen.findByText(/does not match the Canvas maximum/)).toBeInTheDocument();
+    expect(await screen.findByText(/does not match the LMS maximum/)).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Publish version/ }),
     ).toBeDisabled();
@@ -374,6 +375,21 @@ describe("CodeProjectPage", () => {
         group_submissions: true,
         group_max_size: 4,
       });
+    });
+  });
+
+  it("saves the student-dependencies toggle", async () => {
+    const { requests } = stubFetch();
+    renderPage();
+    await screen.findByText("unit");
+    fireEvent.click(screen.getByLabelText("Allow students to add dependencies"));
+    fireEvent.submit(document.getElementById("ps-description")!.closest("form")!);
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/code-projects/2/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({ allow_student_dependencies: false });
     });
   });
 

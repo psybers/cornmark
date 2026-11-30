@@ -51,7 +51,7 @@ class Course(models.Model):
     # another instructor's connection.
     lms_provider = models.CharField(max_length=32, null=True, blank=True)
     lms_institution = models.CharField(max_length=2048, null=True, blank=True)
-    # Provider course timezone (IANA name) cached at sync; Canvas displays
+    # Provider course timezone (IANA name) cached at sync; LMS displays
     # assignment availability dates in this zone, so the UI uses it to
     # prefill project open/due times.
     lms_time_zone = models.CharField(max_length=64, null=True, blank=True)
@@ -142,7 +142,7 @@ _TERM_ALIASES = {"autumn": Course.Term.FALL}
 def parse_term_name(term_name: str | None) -> tuple[str, int | None]:
     """Best-effort parse of a provider term label into ``(term, year)``.
 
-    Provider term names are free text (Canvas enrollment terms are
+    Provider term names are free text (LMS enrollment terms are
     institution-defined, e.g. "Fall 2025" or "2026 Spring"). Returns
     ``("", None)`` when no recognizable season appears; the year is the
     first ``19xx``/``20xx`` match (academic-year labels like "2025-2026"

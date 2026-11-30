@@ -190,6 +190,75 @@ def auto_score(question: QuizQuestion, payload: dict[str, Any] | None) -> Decima
     return None
 
 
+def correct_answer_document(question: QuizQuestion) -> dict[str, Any] | None:
+    """Learner-facing answer key for one auto-gradable leaf.
+
+    Returns ``None`` for manual-only leaves and auto types without a
+    usable configured key. Option ids are ``public_id`` UUIDs so the
+    document never exposes the sequential ids that can reconstruct the
+    ordering key (ADR 0086); matching maps reuse the left-item ids the
+    learner question document already exposes.
+    """
+    qtype = question.question_type
+    if qtype in _MANUAL_TYPES or qtype not in _AUTO_TYPES:
+        return None
+    expected = question.expected or {}
+    if qtype == QuizQuestion.Type.SHORT_ANSWER:
+        accepted = expected.get("accepted") or []
+        pattern = expected.get("regex")
+        if not accepted and not pattern:
+            return None
+        return {
+            "question_type": qtype,
+            "accepted": accepted,
+            "strip_spaces": bool(expected.get("strip_spaces")),
+            "lowercase": bool(expected.get("lowercase")),
+            "regex": pattern,
+        }
+    if qtype == QuizQuestion.Type.NUMERIC:
+        if "value" not in expected:
+            return None
+        return {
+            "question_type": qtype,
+            "value": expected["value"],
+            "tolerance": expected.get("tolerance"),
+        }
+    if qtype == QuizQuestion.Type.TRUE_FALSE:
+        if "answer" not in expected:
+            return None
+        return {"question_type": qtype, "answer": expected["answer"]}
+    if qtype in (QuizQuestion.Type.MULTIPLE_CHOICE, QuizQuestion.Type.ORDERING):
+        options = list(question.options.all())
+        if qtype == QuizQuestion.Type.ORDERING:
+            if not options:
+                return None
+            option_ids = [str(o.public_id) for o in options]
+        else:
+            option_ids = [str(o.public_id) for o in options if o.is_correct]
+            if not option_ids:
+                return None
+        return {"question_type": qtype, "option_ids": option_ids}
+    if qtype == QuizQuestion.Type.MATCHING:
+        items = list(question.match_items.all())
+        if not items:
+            return None
+        return {
+            "question_type": qtype,
+            "matches": {str(m.id): m.right for m in items},
+        }
+    return None
+
+
+def correct_answers_document(quiz: Quiz) -> dict[str, dict[str, Any]]:
+    """All configured auto-grading keys on a quiz, keyed by question id."""
+    out: dict[str, dict[str, Any]] = {}
+    for question in _leaf_questions(quiz):
+        doc = correct_answer_document(question)
+        if doc is not None:
+            out[str(question.id)] = doc
+    return out
+
+
 def _grade_snapshot(grade: QuizAnswerGrade | None) -> dict[str, Any] | None:
     if grade is None:
         return None

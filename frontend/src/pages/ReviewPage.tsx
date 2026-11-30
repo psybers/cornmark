@@ -13,7 +13,7 @@ import { Link, useParams } from "react-router";
 import {
   ApiError,
   approveReview,
-  canvasGradebookExportUrl,
+  gradebookExportUrl,
   getCourse,
   getExportPreview,
   getGradeExport,
@@ -362,11 +362,11 @@ export function ReviewPage() {
           </a>
           {isInstructor && (
             <a
-              href={canvasGradebookExportUrl(courseId!, aid)}
+              href={gradebookExportUrl(courseId!, aid)}
               title="Canvas gradebook-import format — real student names and IDs"
               className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
             >
-              Download Canvas CSV
+              Download gradebook CSV
             </a>
           )}
         </div>
@@ -736,7 +736,7 @@ export function ReviewPage() {
           </div>
 
           {/* Learner grade release (ADR 0070): a separate, permanent
-              control — independent of Canvas export — that exposes each
+              control — independent of LMS export — that exposes each
               learner's own per-question results, rubric selections, and
               feedback on the learner exam view. Hidden for assignment
               kinds without a release surface (e.g. PDF assignments). */}

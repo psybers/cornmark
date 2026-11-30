@@ -360,7 +360,12 @@ export function getConnectionJob(
   return apiFetch<JobDetail>(`/api/v1/lms/connections/${connectionId}/jobs/${jobId}/`);
 }
 
-export type ConnectionCreate = components["schemas"]["ConnectionCreate"];
+// Provider keys come from the backend registry and grow over time, so
+// the client treats them as open strings rather than the generated enum.
+export type ConnectionCreate = Omit<
+  components["schemas"]["ConnectionCreate"],
+  "provider"
+> & { provider: string };
 export type ConnectionUpdate = components["schemas"]["PatchedConnectionUpdate"];
 
 export function createConnection(data: ConnectionCreate): Promise<Connection> {
@@ -1510,11 +1515,11 @@ export function reviewExportUrl(courseId: string, assignmentId: number): string 
   return `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/review/export/`;
 }
 
-export function canvasGradebookExportUrl(
+export function gradebookExportUrl(
   courseId: string,
   assignmentId: number,
 ): string {
-  return `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/review/canvas-export/`;
+  return `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/review/gradebook-export/`;
 }
 
 // --- Review approval + export preview (P09-02) ------------------------------
@@ -1867,7 +1872,7 @@ export function listCodeLanguages(courseId: string): Promise<CodeLanguage[]> {
   return apiFetch<CodeLanguage[]>(`/api/v1/courses/${courseId}/code-languages/`);
 }
 
-// Canvas-metadata change prompts surfaced by course sync (ADR 0075).
+// LMS-metadata change prompts surfaced by course sync (ADR 0075).
 export type SyncPrompt = components["schemas"]["SyncPrompt"];
 export type SyncPromptResolveBody = components["schemas"]["SyncPromptResolve"];
 
@@ -3416,7 +3421,7 @@ export function deleteQuiz(
   });
 }
 
-/** Staff: pending Canvas-metadata change prompts for quizzes (ADR 0076). */
+/** Staff: pending LMS-metadata change prompts for quizzes (ADR 0076). */
 export function listQuizSyncPrompts(courseId: string): Promise<QuizSyncPrompt[]> {
   return apiFetch<QuizSyncPrompt[]>(`/api/v1/courses/${courseId}/quiz-sync-prompts/`);
 }
@@ -3633,6 +3638,37 @@ export interface LearnerQuizGrade {
   comment: string;
 }
 
+/** Post-release answer key for one auto-gradable leaf (ADR 0087). */
+export type LearnerQuizCorrectAnswer =
+  | {
+      question_type: "short_answer";
+      accepted: string[];
+      strip_spaces: boolean;
+      lowercase: boolean;
+      regex: string | null;
+    }
+  | {
+      question_type: "numeric";
+      value: string;
+      tolerance: string | null;
+    }
+  | {
+      question_type: "true_false";
+      answer: boolean;
+    }
+  | {
+      question_type: "multiple_choice";
+      option_ids: string[];
+    }
+  | {
+      question_type: "ordering";
+      option_ids: string[];
+    }
+  | {
+      question_type: "matching";
+      matches: Record<string, string>;
+    };
+
 export interface LearnerQuizRegradeSummary {
   id: number;
   status: string;
@@ -3642,10 +3678,14 @@ export interface LearnerQuizRegradeSummary {
 }
 
 export interface LearnerQuizAttemptView
-  extends Omit<QuizLearnerAttempt, "responses" | "grades" | "grade_totals" | "regrade_requests"> {
+  extends Omit<
+    QuizLearnerAttempt,
+    "responses" | "grades" | "correct_answers" | "grade_totals" | "regrade_requests"
+  > {
   responses: Record<string, LearnerQuizSavedResponse>;
   released: boolean;
   grades: Record<string, LearnerQuizGrade>;
+  correct_answers: Record<string, LearnerQuizCorrectAnswer>;
   grade_totals: QuizGradeTotals | null;
   regrade_requests: Record<string, LearnerQuizRegradeSummary>;
 }
@@ -3815,7 +3855,7 @@ export function releaseQuiz(courseId: string, quizId: number): Promise<QuizRelea
   });
 }
 
-// --- Canvas grade export + responses CSV (P29) -------------------------------
+// --- LMS grade export + responses CSV (P29) -------------------------------
 
 export type QuizExportBatch = components["schemas"]["QuizExportBatch"];
 export type QuizExportBatchDetail = components["schemas"]["QuizExportBatchDetail"];

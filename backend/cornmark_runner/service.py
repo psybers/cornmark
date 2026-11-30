@@ -119,8 +119,14 @@ class RunnerConfig:
     # C++ shares the C sandbox image (g++ + baked GoogleTest), so the
     # default template is the same ``c{version}`` tag (ADR 0062).
     cpp_image_template: str = "cornmark-runner-sandbox:c{version}"
-    # Haskell submissions format their own template (``haskell{version}``)
-    # since the Python-shaped default cannot express it (ADR 0087).
+    # JavaScript formats its own template (``js{version}``) since the
+    # Python-shaped default cannot express it (ADR 0088).
+    javascript_image_template: str = "cornmark-runner-sandbox:js{version}"
+    # TypeScript formats its own template (``ts{version}``) — same Node
+    # major pin as JavaScript plus a baked tsc (ADR 0090).
+    typescript_image_template: str = "cornmark-runner-sandbox:ts{version}"
+    # Haskell formats its own template (``haskell{version}``) since the
+    # Python-shaped default cannot express it (ADR 0091).
     haskell_image_template: str = "cornmark-runner-sandbox:haskell{version}"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
@@ -136,6 +142,7 @@ class RunnerConfig:
         "files.pythonhosted.org",
         "repo.maven.apache.org",
         "repo1.maven.org",
+        "registry.npmjs.org",
         "hackage.haskell.org",
     )
     proxy_host: str = "runner"
@@ -216,7 +223,7 @@ class RunnerConfig:
             for h in s(
                 "RUNNER_PACKAGE_ALLOWED_HOSTS",
                 "pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,"
-                "hackage.haskell.org",
+                "registry.npmjs.org,hackage.haskell.org",
             ).split(",")
             if h.strip()
         )
@@ -236,6 +243,14 @@ class RunnerConfig:
             cpp_image_template=s(
                 "RUNNER_CPP_IMAGE_TEMPLATE",
                 "cornmark-runner-sandbox:c{version}",
+            ),
+            javascript_image_template=s(
+                "RUNNER_JAVASCRIPT_IMAGE_TEMPLATE",
+                "cornmark-runner-sandbox:js{version}",
+            ),
+            typescript_image_template=s(
+                "RUNNER_TYPESCRIPT_IMAGE_TEMPLATE",
+                "cornmark-runner-sandbox:ts{version}",
             ),
             haskell_image_template=s(
                 "RUNNER_HASKELL_IMAGE_TEMPLATE",
@@ -554,18 +569,16 @@ class RunnerService:
             for p in (workdir / "src").rglob("*"):
                 os.chmod(p, 0o755 if p.is_dir() else 0o644)
 
-            test_kinds = {t.kind for t in request.tests}
-            # With a prebuilt env image the mandated packages and (for
-            # languages that can layer them) the test runner are already
-            # installed, so only student-added requirements — or a
-            # language whose per-run package environment must carry the
-            # test pins itself — can require the package stage.
+            has_unit = any(t.kind == "unit_test" for t in request.tests)
+            # With a prebuilt env image the mandated packages and the
+            # language's test runner are already installed, so only
+            # student-added requirements (or a missing env image's
+            # test-runner pin) can require the package stage.
             system_site = request.environment_image is not None
+            test_runner_req = lang.test_runner_requirement(cfg) if has_unit else None
             extra_requirements = (
-                lang.test_runner_requirements(cfg, test_kinds) if test_kinds else []
+                [test_runner_req] if test_runner_req is not None and not system_site else []
             )
-            if system_site and lang.test_runner_in_environment_image(cfg):
-                extra_requirements = []
             needs_packages = bool(req_lines) or bool(extra_requirements)
             package_seconds = 0.0
             execution_seconds = 0.0
@@ -1646,7 +1659,19 @@ class RunnerService:
                 "error_code": "bad_expected_literal",
                 "message": str(exc)[:300],
             }
-        passed = literals.encoded_equal(encoded_expected, encoded)
+        try:
+            # Re-encode the decoded result: dict/set member order inside the
+            # worker's tagged JSON is implementation-defined (JS sorts
+            # differently than literals.encode_result), so only the
+            # canonical re-encoding is comparable.
+            encoded_actual = literals.encode_result(decoded)
+        except literals.LiteralError as exc:
+            return "error", {
+                "actual": actual,
+                "error_code": "bad_result_encoding",
+                "message": str(exc)[:300],
+            }
+        passed = literals.encoded_equal(encoded_expected, encoded_actual)
         detail = {"actual": actual}
         if not passed:
             detail["mismatched"] = ["result"]

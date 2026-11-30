@@ -96,7 +96,7 @@ export function AssignmentSetupPage() {
     return (
       <EmptyState
         title="Assignment not found"
-        description="This Canvas assignment is not synced to the course, or it has already been removed."
+        description="This LMS assignment is not synced to the course, or it has already been removed."
       />
     );
   }
@@ -120,7 +120,7 @@ export function AssignmentSetupPage() {
           </span>
         </h2>
         <p className="mt-1 text-sm text-slate-600">
-          Choose how students submit work for this Canvas assignment. CornMark
+          Choose how students submit work for this LMS assignment. CornMark
           links to the existing LMS assignment; it never creates one.
         </p>
         {alreadyMapped ? (
