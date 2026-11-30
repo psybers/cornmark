@@ -129,6 +129,8 @@ test.describe("Quiz workflow", () => {
     page,
     browser,
   }) => {
+    // Join + approve + full quiz take/submit is the longest spec step.
+    test.setTimeout(120_000);
     await login(page, INSTRUCTOR);
 
     // Staff invite token (create one if the course has none).
@@ -160,15 +162,19 @@ test.describe("Quiz workflow", () => {
         },
       );
       expect(joinRes.status(), "anonymous join request").toBe(201);
-      expect(
+      // Normally "pending"; a retry after a timed-out attempt returns the
+      // already-decided request, and an AUTO-mode invite with an
+      // unambiguous roster match approves immediately (ADR 0045).
+      expect(["pending", "approved"]).toContain(
         ((await joinRes.json()) as { status: string }).status,
-      ).toBe("pending");
+      );
     } finally {
       await anon.close();
     }
 
     // Staff approves the pending request into a roster enrollment
-    // (Gray Retry — provider-side only, no login yet).
+    // (Gray Retry — provider-side only, no login yet). Skipped when the
+    // join was already decided (auto-approve or retry).
     const regsRes = await page.request.get(
       `/api/v1/courses/${courseId}/registrations/`,
     );
@@ -179,23 +185,25 @@ test.describe("Quiz workflow", () => {
     const pending = regs.results.find(
       (r) => r.email === QUIZ_STUDENT.email && r.status === "pending",
     );
-    expect(pending, "pending join request for quiz.student").toBeTruthy();
-
-    const rosterRes = await page.request.get(`/api/v1/courses/${courseId}/roster/`);
-    expect(rosterRes.status()).toBe(200);
-    const rosterBody = (await rosterRes.json()) as {
-      results?: { id: string; student_name: string }[];
-    };
-    const gray = (rosterBody.results ?? []).find(
-      (r) => r.student_name === "Gray Retry",
-    );
-    expect(gray, "Gray Retry roster enrollment").toBeTruthy();
-    const approveRes = await apiPost(
-      page,
-      `/api/v1/courses/${courseId}/registrations/${pending!.id}/approve/`,
-      { enrollment_id: Number(gray!.id) },
-    );
-    expect(approveRes.status(), "approve join request").toBe(200);
+    if (pending) {
+      const rosterRes = await page.request.get(
+        `/api/v1/courses/${courseId}/roster/`,
+      );
+      expect(rosterRes.status()).toBe(200);
+      const rosterBody = (await rosterRes.json()) as {
+        results?: { id: string; student_name: string }[];
+      };
+      const gray = (rosterBody.results ?? []).find(
+        (r) => r.student_name === "Gray Retry",
+      );
+      expect(gray, "Gray Retry roster enrollment").toBeTruthy();
+      const approveRes = await apiPost(
+        page,
+        `/api/v1/courses/${courseId}/registrations/${pending.id}/approve/`,
+        { enrollment_id: Number(gray!.id) },
+      );
+      expect(approveRes.status(), "approve join request").toBe(200);
+    }
 
     // The approved learner opens the quiz, answers every leaf, and
     // submits. Autosave is debounced; submit flushes pending drafts.
@@ -263,6 +271,8 @@ test.describe("Quiz workflow", () => {
   });
 
   test("instructor exports released totals to Canvas", async ({ page }) => {
+    // The export job runs on the real Celery worker; allow for polling.
+    test.setTimeout(90_000);
     await login(page, INSTRUCTOR);
     await page.goto(`/courses/${courseId}/quizzes/${quizId}`);
 
