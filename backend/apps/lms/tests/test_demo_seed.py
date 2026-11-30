@@ -305,7 +305,7 @@ def test_seed_quiz_fixture(db: None, demo_env: Path) -> None:
         ("Membrane transport", QuizQuestion.Type.MULTIPLE_CHOICE, Decimal("2")),
         ("Explain osmosis", QuizQuestion.Type.ESSAY, Decimal("2")),
     ]
-    assert sum(q.points for q in leaves) == quiz_assignment.points_possible
+    assert sum(q.points or Decimal("0") for q in leaves) == quiz_assignment.points_possible
     assert not QuizAttempt.objects.filter(quiz=quiz).exists()
 
     # Re-seeding leaves the populated quiz untouched.
