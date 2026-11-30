@@ -119,8 +119,30 @@ function ExportBatchRow({
     }
   }
 
-  const hasRetryable = detail?.items.some((i) => i.status === "failed" || i.status === "not_sent");
-  const hasUncertain = detail?.items.some((i) => i.status === "uncertain" || i.status === "pending");
+  // An expanded batch keeps polling while its job or items are still in
+  // flight so outcomes appear without collapse/reopen. UNCERTAIN items
+  // are not polled — they only move via an explicit reconcile.
+  const detailInFlight =
+    open &&
+    (batch.status === "pending" ||
+      batch.status === "running" ||
+      (detail?.items ?? []).some(
+        (i) => i.status === "pending" || i.status === "sent",
+      ));
+  useEffect(() => {
+    if (!detailInFlight) return;
+    const timer = window.setInterval(() => {
+      void getProjectExport(courseId, projectId, batch.id)
+        .then(setDetail)
+        .catch(() => undefined);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [detailInFlight, courseId, projectId, batch.id]);
+
+  // Backend rules: reconcile only touches UNCERTAIN items, retry only
+  // FAILED ones (NOT_SENT is terminal, PENDING/SENT are in flight).
+  const hasRetryable = detail?.items.some((i) => i.status === "failed");
+  const hasUncertain = detail?.items.some((i) => i.status === "uncertain");
 
   return (
     <li className="border-b border-slate-100 px-4 py-3 last:border-b-0">

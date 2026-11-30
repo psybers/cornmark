@@ -65,6 +65,9 @@ function stubFetch() {
     if (url === "/api/v1/courses/1/quizzes/7/questions/" && method === "GET") {
       return Promise.resolve(jsonResponse({ questions: [], revision: 2 }));
     }
+    if (url === "/api/v1/courses/1/quizzes/7/exports/" && method === "GET") {
+      return Promise.resolve(jsonResponse([]));
+    }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
   });
   vi.stubGlobal("fetch", fetchMock);
