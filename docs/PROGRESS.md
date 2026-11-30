@@ -3510,3 +3510,15 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `test_courses_api.py` gains `test_assignment_list_has_grades_ignores_superseded_versions` (live version → `has_grades` true; superseded-only → false).
 - **Verification** — `pytest apps/courses/tests/test_courses_api.py` → 18 passed; `ruff check`/`ruff format`/`mypy apps/courses/api.py` clean.
 - **Not done / next** — land per worktree workflow; backend-only change, rebuild/redeploy stack after merge (`docker compose up -d --build`).
+
+### P28-GATE — Phase 28 acceptance verification (branch `docs/p28-gate`, issue #359)
+
+- **Scope verified** — Phase 28 (auto-grading, manual grading, grade release) landed via #386 (P28-01 grading backend) and #389 (P28-02 staff grading UI + learner post-release view; replaces #388, auto-closed when its stacked base was deleted).
+- **Per-type auto-grading** — `apps/quizzes/tests/test_grading.py`: `test_auto_score_short_answer_variants` (normalize → accepted alternates → `re.fullmatch`), `test_auto_score_numeric_tolerance`, `test_auto_score_true_false`, `test_auto_score_mc_partial_credit` (`max(0,hits-misses)/correct`), `test_auto_score_ordering_and_matching` (position/pair fractions), `test_auto_score_manual_types` (essay → manual; `auto_score` returns `None` for non-auto-gradable payloads).
+- **Grade lifecycle** — `test_autosave_creates_auto_grade`, `test_submit_recomputes_all_leaves`, `test_manual_grade_survives_autosave` (sticky manual source), `test_manual_grade_cas_and_audit` (expected_revision 409 + append-only `QuizGradeEntry`), `test_comment_only_grade_edit_preserves_score` (points-presence semantics).
+- **Release gating** — `test_release_gates_learner_scores` (pre-release learner payload score-free; post-release totals/grades), `test_released_grades_hidden_until_submit` (in-progress attempts never receive grades — no correctness oracle while writable), `test_staff_grade_routes_require_membership`, `test_grade_totals_ungraded_vs_zero_vs_excluded` (ungraded ≠ zero ≠ excluded).
+- **Frontend** — `QuizAttemptsPanel.test.tsx` (6): manual-grade PUT with CAS + release confirm flow + review rendering; `LearnerQuizPage.test.tsx` (8): released totals/per-question score/comment/ungraded states gated on `attempt.released`.
+- **ADR** — `docs/decisions/0083-quiz-grading-semantics-and-release.md` (renumbered from 0082 after a main-branch collision with upload-time scan detection): partial-credit formulas, manual-stickiness, missing/zero/excluded semantics, permanent `QuizRelease` (ProjectRelease parity), `re` timeout tradeoff.
+- **Verification run** — `DJANGO_DEBUG=1 uv run pytest apps/quizzes tests/test_api_authorization_audit.py -q` → 123 passed; `pnpm exec vitest run` on the four quiz specs → 21 passed; contract artifacts current on every constituent PR; CI green on #386 and #389.
+- **Gate status** — Phase 28 gate PASS pending CI green on this PR.
+- **Next task** — Phase 29 (#360+) Canvas grade export, CSV export, e2e coverage, docs.
