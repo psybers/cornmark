@@ -47,6 +47,13 @@ export function PasswordChangeForm() {
       setConfirmPassword("");
       setSaved(true);
     } catch (err) {
+      // /auth/* responses are exempt from the client's automatic
+      // unauthenticated redirect, so an expired session surfaces here as a
+      // raw 401 — route it through the same event AppShell listens for.
+      if (err instanceof ApiError && err.status === 401) {
+        window.dispatchEvent(new CustomEvent("cornmark:unauthenticated"));
+        return;
+      }
       setError(errorDetail(err));
     } finally {
       setSaving(false);

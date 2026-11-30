@@ -360,6 +360,57 @@ def test_change_password_success(csrf_client: Client, user: User) -> None:
 
 
 @pytest.mark.django_db
+def test_change_password_invalidates_other_sessions(csrf_client: Client, user: User) -> None:
+    """Session auth stores the password hash, so a change must log out
+    every session except the one that made it."""
+    other = Client(enforce_csrf_checks=True)
+    other.force_login(user)
+    assert other.get(ME_URL).status_code == 200
+
+    csrf_client.force_login(user)
+    response = _change_password(
+        csrf_client,
+        "correct-horse",
+        "a-brand-new-passphrase",
+        csrf_token=_csrf_token(csrf_client),
+    )
+    assert response.status_code == 204
+    assert other.get(ME_URL).status_code == 401
+
+
+@pytest.mark.django_db
+def test_change_password_is_throttled_per_account(
+    csrf_client: Client, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from django.core.cache import cache
+
+    from apps.accounts.api import PasswordChangeThrottle
+
+    csrf_client.force_login(user)
+    cache.clear()
+    monkeypatch.setattr(PasswordChangeThrottle, "THROTTLE_RATES", {"password_change": "2/min"})
+    try:
+        for _ in range(2):
+            response = _change_password(
+                csrf_client,
+                "wrong-password",
+                "a-brand-new-passphrase",
+                csrf_token=_csrf_token(csrf_client),
+            )
+            assert response.status_code == 400
+        response = _change_password(
+            csrf_client,
+            "wrong-password",
+            "a-brand-new-passphrase",
+            csrf_token=_csrf_token(csrf_client),
+        )
+        assert response.status_code == 429
+        assert _json(response)["code"] == "throttled"
+    finally:
+        cache.clear()
+
+
+@pytest.mark.django_db
 def test_change_password_wrong_current_is_400(csrf_client: Client, user: User) -> None:
     csrf_client.force_login(user)
     response = _change_password(

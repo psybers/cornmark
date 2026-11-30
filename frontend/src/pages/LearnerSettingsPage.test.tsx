@@ -21,7 +21,7 @@ const USER = {
   is_learner: true,
 };
 
-function stubApi(passwordStatus = 204) {
+function stubApi(passwordStatus = 204, user: unknown = USER) {
   const calls: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -35,7 +35,12 @@ function stubApi(passwordStatus = 204) {
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
     if (url === "/api/v1/auth/me/") {
-      return Promise.resolve(jsonResponse(USER));
+      return Promise.resolve(jsonResponse(user));
+    }
+    if (url === "/api/v1/lms/connections/" && method === "GET") {
+      return Promise.resolve(
+        jsonResponse({ count: 0, next: null, previous: null, results: [] }),
+      );
     }
     if (url === "/api/v1/auth/me/password/" && method === "POST") {
       if (passwordStatus === 204) {
@@ -139,6 +144,15 @@ describe("LearnerSettingsPage", () => {
         (c) => c.method === "POST" && c.url === "/api/v1/auth/me/password/",
       ),
     ).toBe(false);
+  });
+
+  it("redirects staff to the full settings page", async () => {
+    stubApi(204, { ...USER, is_learner: false });
+    renderLearnerSettings();
+    expect(
+      await screen.findByRole("heading", { name: "Your profile" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "LMS connections" })).toBeInTheDocument();
   });
 
   it("surfaces the API error when the current password is wrong", async () => {

@@ -434,21 +434,18 @@ def reject_join_request(*, join_request: CourseJoinRequest, actor: User) -> Cour
         return locked
 
 
-def change_password(*, user: User, current_password: str, new_password: str) -> None:
-    """Change a signed-in account's password after verifying the current one.
+def sync_open_registration_password_hashes(user: User, *, actor: User | None) -> None:
+    """Copy the account's current password hash onto its open claims.
 
-    The caller (the ``auth/me/password/`` endpoint) has already validated
-    ``new_password`` against Django's password validators; this service owns
-    the credential write and the registration-hash sync so every path shares
-    the same invariant: an open ``StudentRegistration`` claim's stored hash
-    must match the account password, or an anonymous join submission that
-    reuses the claim would fail its ``existing_password`` proof.
+    An open ``StudentRegistration`` claim's stored hash must match the
+    account password, or an anonymous join submission that reuses the
+    claim fails its ``existing_password`` proof — and worse, a stale hash
+    keeps validating the *old* password. Every credential-write path
+    (self-service change, admin password reset) must call this after
+    ``user.password`` changes; the ``changepassword`` management command
+    cannot be hooked and remains a documented bypass.
     """
-    if not user.check_password(current_password):
-        raise exceptions.ValidationError({"current_password": "The current password is incorrect."})
     with transaction.atomic():
-        user.set_password(new_password)
-        user.save(update_fields=["password"])
         registrations = StudentRegistration.objects.select_for_update().filter(
             user=user,
             status__in=(
@@ -462,9 +459,26 @@ def change_password(*, user: User, current_password: str, new_password: str) -> 
             _event(
                 registration,
                 StudentRegistrationEvent.Action.EDITED,
-                actor=user,
+                actor=actor,
                 detail="password changed",
             )
+
+
+def change_password(*, user: User, current_password: str, new_password: str) -> None:
+    """Change a signed-in account's password after verifying the current one.
+
+    The caller (the ``auth/me/password/`` endpoint) has already validated
+    ``new_password`` against Django's password validators; this service owns
+    the credential write and the registration-hash sync so every path shares
+    the same invariant: an open ``StudentRegistration`` claim's stored hash
+    must match the account password.
+    """
+    if not user.check_password(current_password):
+        raise exceptions.ValidationError({"current_password": "The current password is incorrect."})
+    with transaction.atomic():
+        user.set_password(new_password)
+        user.save(update_fields=["password"])
+        sync_open_registration_password_hashes(user, actor=user)
 
 
 def revoke_join_request(*, join_request: CourseJoinRequest, actor: User) -> CourseJoinRequest:

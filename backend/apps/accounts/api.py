@@ -27,7 +27,7 @@ from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle
+from rest_framework.throttling import AnonRateThrottle, SimpleRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts import services as registration_services
@@ -201,9 +201,29 @@ class ChangePasswordSerializer(serializers.Serializer[Any]):
         return attrs
 
 
+class PasswordChangeThrottle(SimpleRateThrottle):
+    """Per-account throttle on password changes.
+
+    ``current_password`` verification is a password oracle for anyone
+    holding a session, so guesses are bounded per user (rate from DRF
+    settings, ``DJANGO_PASSWORD_CHANGE_THROTTLE_RATE``).
+    """
+
+    scope = "password_change"
+
+    def get_cache_key(self, request: Request, view: object) -> str | None:
+        user = request.user
+        if user is not None and user.is_authenticated:
+            ident = f"user-{user.pk}"
+        else:
+            ident = self.get_ident(request)
+        return self.cache_format % {"scope": self.scope, "ident": ident}
+
+
 class ChangePasswordView(APIView):
     """Change the authenticated user's password (staff and learners)."""
 
+    throttle_classes = (PasswordChangeThrottle,)
     serializer_class = ChangePasswordSerializer
 
     @extend_schema(request=ChangePasswordSerializer, responses={204: None})
