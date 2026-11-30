@@ -156,7 +156,9 @@ _BARE_ATOM_RE = re.compile(r"[a-z][A-Za-z0-9_]*\Z")
 # Signs are never part of a number token: '-4' parses as the prefix
 # operator applied to 4, matching read_term (which displays '-(4)' as -4).
 _INT_RE = re.compile(r"\d+")
-_FLOAT_RE = re.compile(r"\d+\.\d+(?:[eE][+-]?\d+)?|\d+\.\d*[eE][+-]?\d+")
+# Exponent notation is valid with or without a decimal point
+# (``1e10``, ``2E5`` — verified against swipl number_string/2).
+_FLOAT_RE = re.compile(r"\d+\.\d+(?:[eE][+-]?\d+)?|\d+\.\d*[eE][+-]?\d+|\d+[eE][+-]?\d+")
 _HEX_RE = re.compile(r"0[xX][0-9a-fA-F]+")
 _OCT_RE = re.compile(r"0[oO][0-7]+")
 _BIN_RE = re.compile(r"0[bB][01]+")
@@ -727,7 +729,20 @@ def _write(node: Term, *, depth: int = 0) -> str:
     if kind == "str":
         return _quote_string(node[1])
     if kind == "list":
-        items, tail = node[1], node[2]
+        # SWI treats every cons cell uniformly: [a|[b,c]] is the same
+        # term as [a,b,c], so canonical form flattens list tails that
+        # are themselves lists — including tails written with the
+        # explicit '[|]'/2 cons functor. A non-list tail stays improper.
+        items, tail = list(node[1]), node[2]
+        while isinstance(tail, tuple):
+            if tail[0] == "list":
+                items.extend(tail[1])
+                tail = tail[2]
+            elif tail[0] == "comp" and tail[1] == "[|]" and len(tail[2]) == 2:
+                items.append(tail[2][0])
+                tail = tail[2][1]
+            else:
+                break
         body = ", ".join(_write(item, depth=depth + 1) for item in items)
         if tail is not None:
             tail_text = _write(tail, depth=depth + 1)
@@ -735,6 +750,9 @@ def _write(node: Term, *, depth: int = 0) -> str:
         return "[" + body + "]"
     if kind == "comp":
         functor, args = node[1], node[2]
+        # '[|]'/2 is the list cons functor — the same term as [H|T].
+        if functor == "[|]" and len(args) == 2:
+            return _write(("list", [args[0]], args[1]), depth=depth + 1)
         if not args:
             return _quote_atom(functor)
         return (

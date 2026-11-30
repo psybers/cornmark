@@ -1775,8 +1775,14 @@ class RunnerService:
                 detail["mismatched"] = ["result"]
             return ("passed" if passed else "failed"), detail
         literal_source = expected.get("literal")
+        if not isinstance(literal_source, str):
+            return "error", {
+                "actual": actual,
+                "error_code": "bad_expected_literal",
+                "message": "expected literal is not a string",
+            }
         try:
-            expected_canonical = prologterm.canonicalize(str(literal_source))
+            expected_canonical = prologterm.canonicalize(literal_source)
         except prologterm.PrologTermError as exc:
             return "error", {
                 "actual": actual,

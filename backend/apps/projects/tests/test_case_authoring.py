@@ -552,13 +552,24 @@ def test_prolog_target_function_requires_name_arity(prolog_project: CodeProject)
         _prolog_test(prolog_project, [{"arguments": [], "expected": "true"}], "add")
     with pytest.raises(exceptions.ValidationError):
         _prolog_test(prolog_project, [{"arguments": [], "expected": "true"}], "/2")
-    # name/arity accepted, including quoted names.
+    # Malformed shapes the driver would reject anyway are caught here:
+    # ``a/b/2`` and ``a//2`` are not ``name/arity``.
+    for bad in ("a/b/2", "a//2", "add/x"):
+        with pytest.raises(exceptions.ValidationError):
+            _prolog_test(prolog_project, [{"arguments": [], "expected": "true"}], bad)
+    # name/arity accepted, including quoted names (which may contain /).
     test = _prolog_test(
         prolog_project,
         [{"arguments": [], "expected": "true"}],
         "'my pred'/3",
     )
     assert test.target_function == "'my pred'/3"
+    test = _prolog_test(
+        prolog_project,
+        [{"arguments": [], "expected": "true"}],
+        "'a/b'/2",
+    )
+    assert test.target_function == "'a/b'/2"
 
 
 def test_prolog_dependencies_rejected(project: CodeProject) -> None:

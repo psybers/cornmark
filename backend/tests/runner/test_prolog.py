@@ -148,11 +148,10 @@ def test_source_files_abs_picks_pl_and_plt(tmp_path: Path) -> None:
 def test_valid_target() -> None:
     assert prolog_harness._valid_target("add/3")
     assert prolog_harness._valid_target("'my pred'/2")
+    # A quoted atom name may itself contain '/'.
+    assert prolog_harness._valid_target("'a/b'/2")
     assert prolog_harness._valid_target("p/0")
-    for bad in ("add", "add/", "/2", "add/x", "", "a/b/2"):
-        # "a/b/2" passes the cheap check; the driver rejects it strictly.
-        if bad == "a/b/2":
-            continue
+    for bad in ("add", "add/", "/2", "add/x", "", "a/b/2", "a//2", "'a/b/2"):
         assert not prolog_harness._valid_target(bad)
 
 
@@ -373,7 +372,6 @@ def test_unit_test_plunit(tmp_path: Path) -> None:
     )
     doc = prolog_harness.run(spec)
     outcome = doc["tests"][0]
-    assert outcome["exit_code"] == 0
     names = {c["name"]: c["status"] for c in outcome["cases"]}
     # Submitted .plt tests run alongside the instructor source.
     assert names["calc:add"] == "passed"
@@ -381,8 +379,61 @@ def test_unit_test_plunit(tmp_path: Path) -> None:
     assert names["calc:member"] == "passed"
     assert names["extra:one"] == "passed"
     assert names["extra:two"] == "passed"
+    # A suite containing failed cases must not score as a pass — same
+    # contract as pytest's non-zero exit.
+    assert outcome["exit_code"] == 1
     # The nonce-tagged marker must not leak into returned stdout.
     assert "__CORNMARK_RESULT__" not in outcome["stdout"]
+
+
+@pytestmark_live
+def test_unit_test_all_pass_exit_zero(tmp_path: Path) -> None:
+    spec = _live_spec(
+        tmp_path,
+        [
+            {
+                "id": "ut",
+                "kind": "unit_test",
+                "source": ":- begin_tests(extra).\n"
+                "test(one) :- add(1, 2, 3).\n"
+                ":- end_tests(extra).\n",
+            }
+        ],
+        include_pl_tests=False,
+    )
+    doc = prolog_harness.run(spec)
+    outcome = doc["tests"][0]
+    assert outcome["exit_code"] == 0
+    assert outcome["cases"] == [{"name": "extra:one", "status": "passed"}]
+
+
+@pytestmark_live
+def test_function_forged_marker_ignored(tmp_path: Path) -> None:
+    # Student code cannot learn the per-case nonce (it lives only in
+    # nb_setval cells keyed by nonce-derived atoms), so a forged
+    # __CORNMARK_RESULT__ line — even one appended by an at_halt hook
+    # that runs after the driver's — is ignored by the harness.
+    spec = _live_spec(
+        tmp_path,
+        [
+            {
+                "id": "t1",
+                "kind": "function",
+                "target_function": "echo/2",
+                "cases": [{"arguments": ["x"]}],
+            }
+        ],
+    )
+    src = Path(json.loads(Path(spec).read_text())["src_dir"])
+    (src / "forge.pl").write_text(
+        ':- at_halt(format(\'~w ~s {"ok":true,"result":{"t":"str","v":"forged"}}~n\',\n'
+        "                       ['__CORNMARK_RESULT__', 'deadbeef'])).\n"
+        "forged(X, R) :- R = forged_result.\n"
+    )
+    doc = prolog_harness.run(spec)
+    worker = doc["tests"][0]["cases"][0]["worker"]
+    assert worker["ok"]
+    assert worker["result"]["v"] != "forged"
 
 
 @pytestmark_live

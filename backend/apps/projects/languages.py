@@ -733,7 +733,10 @@ class PrologProjectLanguage:
         return str(settings.CODE_PROJECT_PROLOG_VERSION)
 
     def is_source_filename(self, filename: str) -> bool:
-        return filename.lower().endswith(self._SOURCE_EXTS)
+        # A bare ".pl"/".plt" name is a hidden file, not a source suffix —
+        # the runner's Path.suffix check agrees it is not source.
+        lower = filename.lower()
+        return any(lower.endswith(ext) and len(lower) > len(ext) for ext in self._SOURCE_EXTS)
 
     def is_source_member(self, filename: str) -> bool:
         return self.is_source_filename(filename)
@@ -757,10 +760,25 @@ class PrologProjectLanguage:
 
     def is_valid_target_function(self, name: str) -> bool:
         # ``name/arity`` — explicit arity is part of Prolog predicate
-        # identity; the harness/driver re-validate strictly.
+        # identity; the harness/driver re-validate strictly. A quoted
+        # atom name may itself contain ``/`` (``'a/b'/2``); an unquoted
+        # name may not, which also rejects ``a/b/2``/``a//2`` shapes.
         stripped = name.strip()
-        _name, sep, arity = stripped.rpartition("/")
-        return bool(sep) and bool(_name) and arity.isdigit()
+        name_part, sep, arity = stripped.rpartition("/")
+        if not sep or not arity.isdigit():
+            return False
+        name_part = name_part.strip()
+        if name_part.startswith("'"):
+            i = 1
+            while i < len(name_part):
+                if name_part[i] == "'":
+                    if i + 1 < len(name_part) and name_part[i + 1] == "'":
+                        i += 2
+                        continue
+                    return i == len(name_part) - 1
+                i += 1
+            return False
+        return bool(name_part) and "/" not in name_part
 
     def normalize_archive(self, archive_bytes: bytes, files: list[zipfile.ZipInfo]) -> bytes:
         """Strip the common leading directory chain from every member.

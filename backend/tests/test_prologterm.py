@@ -80,6 +80,19 @@ from cornmark_runner.prologterm import PrologTermError
         ("is(X)", "is(_G0)"),
         # '.' is the yfx100 cons operator: 1.2.3 == '.'(1.2,3).
         ("1.2.3", "'.'(1.2, 3)"),
+        # Exponent floats canonicalize through float repr.
+        ("1e10", "10000000000.0"),
+        ("1e+10", "10000000000.0"),
+        ("1E5", "100000.0"),
+        ("1e16", "1e+16"),
+        ("2.5e-3", "0.0025"),
+        ("-1.5e2", "-150.0"),
+        # '[|]'/2 is the cons functor — identical to [H|T] syntax, and
+        # list tails that are themselves lists flatten like swipl.
+        ("'[|]'(a, b)", "[a | b]"),
+        ("f('[|]'(x, y))", "f([x | y])"),
+        ("[a|[b,c]]", "[a, b, c]"),
+        ("[a|[]]", "[a]"),
         # Comments.
         ("f(a) % comment\n", "f(a)"),
     ],
@@ -110,6 +123,7 @@ def test_canonicalize(source: str, expected: str) -> None:
         "f(a b)",  # two operands
         "f(a,)",  # trailing comma
         "[a|b,c]",  # comma after list tail (swipl syntax error)
+        "[a|b|[]]",  # bar after list tail (swipl syntax error)
         "=",  # operator without operands
         "is X",  # 'is' cannot start a term
         "f(a)).",

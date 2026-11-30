@@ -63,10 +63,25 @@ _DRIVER_PATH = Path(__file__).resolve().with_name("prolog_driver.pl")
 
 # ``name/arity`` — the driver (prolog_driver.pl) is the strict
 # validator; this cheap pre-check only rejects obvious garbage before
-# spawning swipl once per case. Quoted atom names may contain spaces.
+# spawning swipl once per case. A quoted atom name may itself contain
+# ``/`` (``'a/b'/2``); an unquoted name may not, which also rejects
+# ``a/b/2`` and ``a//2`` shapes.
 def _valid_target(target: str) -> bool:
-    name, sep, arity = target.rpartition("/")
-    return bool(sep) and bool(name) and arity.isdigit()
+    name, sep, arity = target.strip().rpartition("/")
+    if not sep or not arity.isdigit():
+        return False
+    name = name.strip()
+    if name.startswith("'"):
+        i = 1
+        while i < len(name):
+            if name[i] == "'":
+                if i + 1 < len(name) and name[i + 1] == "'":
+                    i += 2
+                    continue
+                return i == len(name) - 1
+            i += 1
+        return False
+    return bool(name) and "/" not in name
 
 
 # Entrypoint discovery: a file counts as a CLI entrypoint when it has an
@@ -334,6 +349,14 @@ def _run_unit_test(
                     if len(cases) >= 1000:
                         break
     outcome["cases"] = cases
+    if worker.get("ok") and cases and any(c["status"] in ("failed", "error") for c in cases):
+        # plunit enumerates and reports per-test statuses; a suite with
+        # failures must not score as a pass (same contract as pytest's
+        # non-zero exit). ``skipped`` stays non-fatal.
+        outcome["exit_code"] = 1
+        outcome["stderr"] = (
+            str(outcome.get("stderr") or "") + "\n[cornmark] one or more plunit tests failed\n"
+        )
     if worker.get("ok") and not cases:
         # A clean driver run that enumerated zero plunit tests means no
         # begin_tests block was found — fail loudly rather than scoring
