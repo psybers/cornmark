@@ -11,6 +11,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router";
 
 import {
   ApiError,
@@ -23,36 +24,11 @@ import {
   type QuizRegradeResolutionOutcome,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "./states";
+import { RegradeStatusChip } from "./RegradeRequestContext";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
   return fallback;
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  pending: "Pending",
-  upheld: "Upheld",
-  adjusted: "Adjusted",
-  denied: "Denied",
-};
-
-const STATUS_CLASS: Record<string, string> = {
-  pending: "border-amber-300 bg-amber-50 text-amber-800",
-  upheld: "border-emerald-300 bg-emerald-50 text-emerald-800",
-  adjusted: "border-emerald-300 bg-emerald-50 text-emerald-800",
-  denied: "border-slate-300 bg-slate-100 text-slate-600",
-};
-
-function StatusChip({ status }: { status: string }) {
-  return (
-    <span
-      className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
-        STATUS_CLASS[status] ?? "border-slate-300 bg-slate-100 text-slate-600"
-      }`}
-    >
-      {STATUS_LABEL[status] ?? status}
-    </span>
-  );
 }
 
 function gradeLabel(detail: QuizRegradeRequestDetail): string {
@@ -278,6 +254,18 @@ function RequestDetail({
 
       <div>
         <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+          Grading view
+        </p>
+        <Link
+          to={`/courses/${courseId}/quizzes/${quizId}/grading/${detail.question.id}?attempt=${detail.attempt.id}&regrade_request=${detail.id}`}
+          className="mt-1 inline-block text-sm font-medium text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
+        >
+          Open question grading view
+        </Link>
+      </div>
+
+      <div>
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
           Current grading state
         </p>
         <p className="mt-1 text-slate-700">
@@ -392,27 +380,35 @@ export function QuizRegradeRequestsPanel({
             key={r.id}
             className="rounded border border-slate-200 bg-white px-3 py-2 text-sm"
           >
-            <button
-              type="button"
-              onClick={() => setExpanded(open ? null : r.id)}
-              aria-expanded={open}
-              className="flex w-full flex-wrap items-center gap-2 text-left"
-            >
-              <StatusChip status={r.status} />
-              <span className="font-medium text-slate-800">{r.student_label}</span>
-              <span className="text-slate-600">
-                {r.question.title}
-                {r.question.question_type ? ` · ${r.question.question_type}` : ""}
-              </span>
-              {r.previous_request_id !== null ? (
-                <span className="text-xs text-slate-500">
-                  re-dispute of #{r.previous_request_id}
+            <div className="flex items-start gap-2">
+              <button
+                type="button"
+                onClick={() => setExpanded(open ? null : r.id)}
+                aria-expanded={open}
+                className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-left"
+              >
+                <RegradeStatusChip status={r.status} />
+                <span className="font-medium text-slate-800">{r.student_label}</span>
+                <span className="text-slate-600">
+                  {r.question.title}
+                  {r.question.question_type ? ` · ${r.question.question_type}` : ""}
                 </span>
-              ) : null}
-              <span className="ml-auto text-xs text-slate-500">
-                {new Date(r.created_at).toLocaleString()}
-              </span>
-            </button>
+                {r.previous_request_id !== null ? (
+                  <span className="text-xs text-slate-500">
+                    re-dispute of #{r.previous_request_id}
+                  </span>
+                ) : null}
+                <span className="ml-auto text-xs text-slate-500">
+                  {new Date(r.created_at).toLocaleString()}
+                </span>
+              </button>
+              <Link
+                to={`/courses/${courseId}/quizzes/${quizId}/grading/${r.question.id}?attempt=${r.attempt.id}&regrade_request=${r.id}`}
+                className="shrink-0 rounded border border-sky-600 px-2 py-1 text-xs font-medium text-sky-700 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+              >
+                Open grading view
+              </Link>
+            </div>
             {open ? (
               <RequestDetail
                 courseId={courseId}

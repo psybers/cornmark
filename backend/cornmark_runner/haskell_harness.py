@@ -177,12 +177,33 @@ def _module_name(text: str, path: Path) -> str | None:
     return None
 
 
-# Matches ``exposed-modules:``/``reexported-modules:`` anywhere on a line —
-# ``.conf`` files and ``ghc-pkg dump`` both emit ``key: value`` lines, but
-# tolerating prefixes/indentation keeps the parse fail-safe (over-matching
-# only ever over-denies; under-matching is the unsafe direction).
-_MODULE_FIELD_RE = re.compile(r"\b(?:exposed|reexported)-modules:[ \t]*([^\n]*)")
+# ``ghc-pkg dump`` and ``.conf`` files emit ``exposed-modules:`` /
+# ``reexported-modules:`` as a ``key:`` line whose module list wraps onto
+# indented continuation lines, so the value spans every following line
+# that is blank or begins with whitespace (the next field starts at
+# column 0). Matching the field name liberally only ever over-denies;
+# under-matching is the unsafe direction.
+_MODULE_FIELD_RE = re.compile(r"^[ \t]*(?:exposed|reexported)-modules:[ \t]*(.*)$")
 _MODULE_TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)*")
+
+
+def _module_names_in_fields(text: str) -> set[str]:
+    names: set[str] = set()
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines):
+        match = _MODULE_FIELD_RE.match(lines[i])
+        if not match:
+            i += 1
+            continue
+        chunk = match.group(1)
+        j = i + 1
+        while j < len(lines) and (not lines[j].strip() or lines[j][0] in " \t"):
+            chunk += " " + lines[j].strip()
+            j += 1
+        names.update(_MODULE_TOKEN_RE.findall(chunk))
+        i = j
+    return names
 
 
 def _package_db_modules(db_dir: Path) -> set[str]:
@@ -197,8 +218,7 @@ def _package_db_modules(db_dir: Path) -> set[str]:
             text = conf.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        for field in _MODULE_FIELD_RE.finditer(text):
-            names.update(_MODULE_TOKEN_RE.findall(field.group(1)))
+        names.update(_module_names_in_fields(text))
     return names
 
 
@@ -230,9 +250,7 @@ def _installed_module_names(spec: dict[str, Any]) -> set[str] | None:
         or out.get("output_exceeded")
     ):
         return None
-    names: set[str] = set()
-    for field in _MODULE_FIELD_RE.finditer(str(out["stdout"])):
-        names.update(_MODULE_TOKEN_RE.findall(field.group(1)))
+    names = _module_names_in_fields(str(out["stdout"]))
     # Canary: base always exposes Prelude/Data.List — an empty or
     # differently-shaped dump must fail closed, not silently under-deny.
     if not {"Prelude", "Data.List"} <= names:

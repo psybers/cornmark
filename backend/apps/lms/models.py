@@ -39,7 +39,7 @@ class LmsConnection(models.Model):
         MOODLE = "moodle", _("Moodle")
         BLACKBOARD = "blackboard", _("Blackboard Learn")
         # LTI deployments are platform-level, not user credentials; the
-        # connection row only anchors sync scope (ADR 0095).
+        # connection row only anchors sync scope (ADR 0096).
         LTI = "lti", _("LTI 1.3")
 
     class Status(models.TextChoices):
@@ -458,7 +458,7 @@ class LtiDeployment(models.Model):
 
     Managed by staff (Django admin); instructors never create these.
     Each deployment owns exactly one ``LmsConnection(provider="lti")``
-    that anchors roster/grade sync scope (ADR 0095) — the connection's
+    that anchors roster/grade sync scope (ADR 0096) — the connection's
     ``credentials_encrypted`` holds non-secret deployment JSON (endpoint
     URLs, deployment id), never platform secrets.
     """
@@ -559,7 +559,7 @@ class LtiLineItem(models.Model):
     The AGS lineitem ``id`` is a platform URL that can exceed
     ``Assignment.external_assignment_id``'s 255-char cap, so the link is
     stored here and the assignment carries the short ``lti-li-<pk>`` key
-    (ADR 0095).
+    (ADR 0096).
     """
 
     link = models.ForeignKey(LtiCourseLink, on_delete=models.CASCADE, related_name="line_items")

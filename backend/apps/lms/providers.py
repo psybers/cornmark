@@ -105,7 +105,7 @@ class ProviderSpec:
     # Whether instructors may create/manage connections for this provider
     # through the connections API. ``False`` for platform-level providers
     # like LTI whose "connection" is a staff-managed deployment, not a
-    # user credential (ADR 0095).
+    # user credential (ADR 0096).
     user_connectable: bool = True
 
 
@@ -304,7 +304,7 @@ PROVIDERS: dict[str, ProviderSpec] = {
         default_base_url=None,
         build_adapter=_build_lti,
         # Platform-level deployments are staff-managed; instructors
-        # cannot create LTI "connections" (ADR 0095).
+        # cannot create LTI "connections" (ADR 0096).
         user_connectable=False,
     ),
     "fake": ProviderSpec(

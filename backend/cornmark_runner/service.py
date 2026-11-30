@@ -1321,7 +1321,14 @@ class RunnerService:
             binds.append(f"{env_bind[0]}:{env_bind[1]}")
         tmpfs = {
             "/tmp": f"rw,size={cfg.tmpfs_size}",
-            "/work/jt": f"rw,size={cfg.jt_tmpfs_size}",
+            # Compiled-language harnesses (C/C++/Haskell) link test
+            # binaries under /work/jt and exec them in this stage;
+            # Docker tmpfs defaults to noexec, which makes every
+            # compiled binary fail with EACCES. Student code can
+            # already execute arbitrary native code, so exec here
+            # grants no new capability — same reasoning as the
+            # package stage's exec /tmp.
+            "/work/jt": f"rw,exec,size={cfg.jt_tmpfs_size}",
         }
         env = list(lang.exec_env())
         code, err_kind, log_tail = self._timed_container(

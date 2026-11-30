@@ -136,6 +136,9 @@ def file_quiz_regrade_request(
         if constraint != "unique_open_quiz_regrade_request":
             raise
         raise ConflictError("An open regrade request already exists for this item.") from None
+    from apps.notifications import services as notification_services
+
+    notification_services.quiz_regrade_filed(request)
     return request
 
 
@@ -156,6 +159,21 @@ def _ta_may_resolve(request: QuizRegradeRequest, actor: User) -> bool:
         return False
     latest = grade.entries.order_by("-id").first()
     return latest is not None and latest.actor_id == actor.pk
+
+
+def last_grader_user(request: QuizRegradeRequest) -> User | None:
+    """The staff user who last saved the disputed item's grade, if any.
+
+    Mirrors ``_ta_may_resolve``: a null/missing entry actor means
+    instructor-only — callers treat ``None`` as "no extra TA recipient".
+    """
+    grade = QuizAnswerGrade.objects.filter(
+        attempt=request.attempt, question=request.question
+    ).first()
+    if grade is None:
+        return None
+    latest = grade.entries.order_by("-id").first()
+    return latest.actor if latest is not None else None
 
 
 def resolve_quiz_regrade_request(
@@ -268,6 +286,9 @@ def resolve_quiz_regrade_request(
             from apps.quizzes import export as quiz_export  # local: avoids cycle
 
             quiz_export.mark_reexport_if_changed(quiz=locked.quiz, attempt=locked.attempt)
+    from apps.notifications import services as notification_services
+
+    notification_services.quiz_regrade_resolved(locked)
     return locked
 
 
