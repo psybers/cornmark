@@ -53,7 +53,12 @@ const QUIZ = {
   can_delete: false,
 };
 
-function stubFetch(role: string = "instructor") {
+const QUIZ_RELEASED = {
+  ...QUIZ,
+  export: { ...QUIZ.export, released: true },
+};
+
+function stubFetch(role: string = "instructor", quiz: unknown = QUIZ) {
   const fetchMock = vi.fn().mockImplementation((url: string) => {
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
@@ -61,10 +66,16 @@ function stubFetch(role: string = "instructor") {
     if (url === "/api/v1/courses/1/") {
       return Promise.resolve(jsonResponse({ ...COURSE, role }));
     }
-    if (url === "/api/v1/courses/1/quizzes/7/") return Promise.resolve(jsonResponse(QUIZ));
+    if (url === "/api/v1/courses/1/quizzes/7/") {
+      return Promise.resolve(jsonResponse(quiz));
+    }
     if (url === "/api/v1/courses/1/quizzes/7/release/") {
       return Promise.resolve(
-        jsonResponse({ released: false, released_at: null, released_by: null }),
+        jsonResponse({
+          released: (quiz as typeof QUIZ).export.released,
+          released_at: null,
+          released_by: null,
+        }),
       );
     }
     if (url === "/api/v1/courses/1/quizzes/7/exports/") {
@@ -103,6 +114,16 @@ describe("QuizReviewPage", () => {
     expect(
       screen.getByRole("link", { name: "Download responses CSV" }),
     ).toHaveAttribute("href", "/api/v1/courses/1/quizzes/7/responses.csv");
+  });
+
+  it("enables the Canvas export action once grades are released", async () => {
+    stubFetch("instructor", QUIZ_RELEASED);
+    renderPage();
+
+    expect(await screen.findByText("Canvas export")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Export grades to Canvas" }),
+    ).toBeEnabled();
   });
 
   it("shows the export panel to TAs without instructor actions", async () => {
