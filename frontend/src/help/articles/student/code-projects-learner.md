@@ -17,7 +17,7 @@ Your approved courses appear as tabs on the home page. The selected course is ke
 
 The coursework panel groups items into four sections:
 
-- **Currently open** — quizzes, projects, and PDF assignments you can work on now.
+- **Currently open** — quizzes, projects, and PDF assignments you can work on now (see [Quizzes for students](quizzes-learner.md) and [PDF assignments for students](pdf-assignments-learner.md)).
 - **Upcoming** — published items whose open date is still in the future; they are listed but have no open button until then.
 - **Grades pending** — exams, and past-due items, whose grade has not been released yet.
 - **Grades released** — exams and past-due projects whose grade has been released to you.

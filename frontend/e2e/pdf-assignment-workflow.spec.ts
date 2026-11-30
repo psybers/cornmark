@@ -88,7 +88,7 @@ test.describe("PDF assignment workflow", () => {
 
     await page.goto(`/courses/${courseId}/pdf-assignments`);
     await expect(
-      page.getByRole("link", { name: "Assignments" }).first(),
+      page.getByRole("link", { name: "Assignments", exact: true }).first(),
     ).toHaveAttribute("aria-current", "page");
     // P24-01: the demo seed populates "Problem Set 2 - PDF" (outline,
     // group + individual uploads, selections, grades); "Problem Set 1

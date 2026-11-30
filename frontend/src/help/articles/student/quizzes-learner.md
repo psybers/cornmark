@@ -1,0 +1,28 @@
+---
+title: Quizzes for students
+description: Starting and taking a quiz, autosave, submitting, released scores, and regrade requests.
+category: Quizzes
+order: 10
+---
+
+Quizzes are timed assessments your instructor publishes inside CornMark — everything from short answers and multiple choice to essays and file uploads. Each quiz links to a Canvas assignment and has an open date and due date set by your instructor (or inherited from Canvas).
+
+## Taking a quiz
+
+Published quizzes appear in your coursework list under **Currently open**; scheduled ones show under **Upcoming** until their open date. Open the quiz and choose **Start quiz** — you get **one attempt**, so start when you're ready.
+
+- Questions are grouped and ordered by your instructor; each shows its point value.
+- Answers **save automatically** as you type — a per-question save indicator shows the status. If you lose connection or your session expires, your saved answers are preserved.
+- **File upload** questions accept a file through the same picker; the upload saves like any other answer.
+- The quiz **freezes at the due time** — after that, answers are locked even if you haven't submitted.
+- Choose **Submit quiz** and confirm to finalize. After submitting you can't change answers, and the attempt shows as submitted with its timestamp.
+
+## Grades
+
+Auto-graded question types (short answer, numeric, choice, ordering, matching, true/false) are scored when you submit; essays and file uploads are graded by staff. You see **no scores** until your instructor or TA releases grades — after release, reopening the quiz shows a per-question score breakdown on your attempt (with a note if some questions aren't graded yet).
+
+## Regrade requests
+
+If a released grade looks wrong, use **Request a regrade** on that question with a short reason. The request and its resolution — upheld, adjusted, or denied, with the staff member's note — appear in the same panel. A denied request can be disputed again, and a pending one blocks duplicates.
+
+See [Coursework for students](code-projects-learner.md) for how the coursework list works.

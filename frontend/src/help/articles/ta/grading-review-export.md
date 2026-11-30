@@ -7,6 +7,8 @@ order: 13
 
 ## Grading matrix and workspace
 
+This pipeline also grades **PDF assignments** — same matrix, workspace, and review totals (there is no learner grade release for PDFs; grades reach students via Canvas export). See [PDF assignments as a TA](pdf-assignments-staff.md).
+
 Open a submission from the grading matrix to grade leaf-by-leaf. The matrix can filter by submission state (submitted, missing, excluded, import-failed, pending replacement, and so on) and grading result, and its cells distinguish graded, draft, ungraded, and not-applicable answers.
 
 In the workspace:
@@ -16,6 +18,14 @@ In the workspace:
 - **Keyboard:** arrows move between submissions, `PageUp`/`PageDown` turn pages, `,`/`.` switch questions, `1`–`9` toggle rubric items, `z` jumps to the next ungraded submission, `?` shows shortcuts.
 
 Results autosave after a short debounce; every persisted result is graded on save — graded zero, missing, and excluded are distinct.
+
+## Multi-grader work
+
+Several staff can grade the same assignment at once:
+
+- The matrix's **Next ungraded →** button and each question column's next-ungraded link jump to the first unfinished cell; in the workspace, `z` or the **Next ungraded** button does the same for the current question. It's advisory only — it never reserves work, and it reports clearly when nothing remains.
+- Each saved result shows who graded it last. If a teammate saves the same result while you have unsaved edits, a conflict panel compares your edits field-by-field against the server version — choose **Use server version**, **Reapply my edits**, or **Keep editing**. Nothing is silently overwritten and your local edits are preserved.
+- Every result keeps an append-only save history (who saved what, when) that course staff can open from the grading controls.
 
 ## Answer groups
 
