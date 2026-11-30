@@ -387,6 +387,21 @@ def test_module_shadowing_helpers(tmp_path: Path) -> None:
     assert {"Data.Aeson", "Data.Aeson.Types", "Data.Aeson.Key"} <= names
     assert "Internal" not in names
 
+    # ghc-pkg/.conf wrap long module lists onto indented continuation
+    # lines — the parser must not stop at the first line.
+    (store / "wrapped-1.0.conf").write_text(
+        "name: wrapped\n"
+        "exposed-modules:\n"
+        "    Data.Wrapped.One Data.Wrapped.Two\n"
+        "    Data.Wrapped.Three\n"
+        "\n"
+        "hidden-modules:       Internal.Only\n",
+        encoding="utf-8",
+    )
+    names = hh._package_db_modules(store)
+    assert {"Data.Wrapped.One", "Data.Wrapped.Two", "Data.Wrapped.Three"} <= names
+    assert "Internal.Only" not in names
+
 
 def test_compile_haskell_adds_package_env_and_extra_packages(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
