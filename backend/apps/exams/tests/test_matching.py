@@ -561,3 +561,55 @@ def test_api_match_endpoints_require_instructor(
         ).status_code
         == 403
     )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_confirms_for_same_enrollment_serialize(
+    packets: list[ExamPacket],
+    student_a: Student,
+    course: Course,
+    instructor: User,
+) -> None:
+    """Two candidate packets racing to confirm the same student.
+
+    Both serialize on the assignment row lock; the loser must see the
+    winner's confirmed packet and raise ConflictError rather than
+    double-confirming the enrollment.
+    """
+    import threading
+
+    from django.db import connection
+
+    enrollment = _enrollment(student_a, course)
+    packet_a, packet_b = packets[0], packets[1]
+    barrier = threading.Barrier(2)
+    outcomes: dict[str, str] = {}
+
+    def confirmer(key: str, packet: ExamPacket) -> None:
+        try:
+            barrier.wait(timeout=10)
+            matching.confirm_packet(packet=packet, enrollment=enrollment, actor=instructor)
+            outcomes[key] = "ok"
+        except ConflictError:
+            outcomes[key] = "conflict"
+        except Exception as exc:  # pragma: no cover - diagnostic only
+            outcomes[key] = f"err:{exc}"
+        finally:
+            connection.close()
+
+    threads = [
+        threading.Thread(target=confirmer, args=("a", packet_a)),
+        threading.Thread(target=confirmer, args=("b", packet_b)),
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+
+    assert sorted(outcomes.values()) == ["conflict", "ok"]
+    confirmed = ExamPacket.objects.filter(
+        assignment=packet_a.assignment,
+        enrollment=enrollment,
+        status=PacketStatus.CONFIRMED,
+    )
+    assert confirmed.count() == 1
