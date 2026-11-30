@@ -37,7 +37,13 @@ from rest_framework import exceptions
 from apps.quizzes import grading
 from apps.quizzes import regrade as regrade_services
 from apps.quizzes import services as quiz_services
-from apps.quizzes.models import Quiz, QuizAttempt, QuizQuestion, QuizResponse
+from apps.quizzes.models import (
+    Quiz,
+    QuizAttempt,
+    QuizQuestion,
+    QuizQuestionOption,
+    QuizResponse,
+)
 from apps.storage import UnsafeObjectKeyError, default_store
 from config.exceptions import ConflictError
 
@@ -201,17 +207,28 @@ def _validate_payload(question: QuizQuestion, payload: Any) -> dict[str, Any]:
         if set(payload) - {"option_ids"}:
             raise exceptions.ValidationError({"payload": "Unknown keys."})
         raw_ids = payload.get("option_ids")
-        valid_ids = {o.id for o in question.options.all()}
-        if (
-            not isinstance(raw_ids, list)
-            or not raw_ids
-            or any(not isinstance(i, int) or isinstance(i, bool) for i in raw_ids)
-            or any(i not in valid_ids for i in raw_ids)
-        ):
+        options = list(question.options.all())
+        by_public: dict[uuid.UUID, int] = {o.public_id: o.id for o in options}
+        valid_ids = set(by_public.values())
+        if not (isinstance(raw_ids, list) and raw_ids and all(isinstance(i, str) for i in raw_ids)):
             raise exceptions.ValidationError(
                 {"payload": {"option_ids": "Must be option ids belonging to this question."}}
             )
-        ids = list(dict.fromkeys(raw_ids))
+        try:
+            parsed = [uuid.UUID(i) for i in raw_ids]
+        except (ValueError, AttributeError, TypeError):
+            raise exceptions.ValidationError(
+                {"payload": {"option_ids": "Must be option ids belonging to this question."}}
+            ) from None
+        resolved: list[int] = []
+        for public in parsed:
+            real = by_public.get(public)
+            if real is None:
+                raise exceptions.ValidationError(
+                    {"payload": {"option_ids": "Must be option ids belonging to this question."}}
+                )
+            resolved.append(real)
+        ids = list(dict.fromkeys(resolved))
         if qtype == "multiple_choice" and question.selection_mode == "single" and len(ids) != 1:
             raise exceptions.ValidationError(
                 {"payload": {"option_ids": "Select-one questions take exactly one option."}}
@@ -430,16 +447,29 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
     open_at, due_at = quiz.effective_window()
     now = _now()
     writable = attempt.state == QuizAttempt.State.IN_PROGRESS and (due_at is None or now <= due_at)
-    responses = {
-        r.question_id: {
+    option_public_ids: dict[int, str] | None = None
+    responses: dict[int, dict[str, Any]] = {}
+    for r in attempt.responses.select_related("question"):
+        payload = r.payload
+        if isinstance(payload, dict) and isinstance(payload.get("option_ids"), list):
+            if option_public_ids is None:
+                option_public_ids = {
+                    oid: str(pid)
+                    for oid, pid in QuizQuestionOption.objects.filter(
+                        question__quiz=quiz
+                    ).values_list("id", "public_id")
+                }
+            payload = {
+                **payload,
+                "option_ids": [option_public_ids.get(i, i) for i in payload["option_ids"]],
+            }
+        responses[r.question_id] = {
             "question_id": r.question_id,
             "revision": r.revision,
-            "payload": r.payload,
+            "payload": payload,
             "has_file": r.file_object_key is not None,
             "file_filename": r.file_filename,
         }
-        for r in attempt.responses.select_related("question")
-    }
     # Grades are learner-visible only for submitted attempts: an
     # in-progress attempt would otherwise get a live correctness oracle
     # (autosave -> see auto-score -> edit -> repeat) after release.
@@ -489,14 +519,18 @@ def learner_questions_document(quiz: Quiz) -> list[dict[str, Any]]:
             node["match_rights"] = sorted({m["right"] for m in items})
         else:
             node.pop("match_items", None)
-            options = [{"id": o["id"], "text": o["text"]} for o in node["options"]]
+            # Options carry the opaque ``public_id`` UUID, never the
+            # sequential DB ``id`` — for ordering questions the authored
+            # order IS the key, and ids bulk-created in that order would
+            # let a learner sort by id to recover it (ADR 0086).
+            options = [{"id": o["public_id"], "text": o["text"]} for o in node["options"]]
             if node["question_type"] == "ordering" or (
                 node["question_type"] == "multiple_choice" and node.get("randomize_options")
             ):
                 # Ordering's authored order IS the key — always shuffle and
                 # drop position so neither array order nor rank leaks it.
                 # Multiple-choice shuffles only when the author opted in;
-                # either way ids (not positions) carry the response.
+                # either way public ids (not positions) carry the response.
                 random.SystemRandom().shuffle(options)
             node["options"] = options
         out.append(node)
