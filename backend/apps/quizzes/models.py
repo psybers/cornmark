@@ -11,6 +11,7 @@ Question trees (P26-01), attempts, responses, grades, releases, and
 images (P26-02) build on this profile.
 """
 
+import uuid
 from datetime import datetime
 
 from django.db import models
@@ -287,6 +288,11 @@ class QuizQuestionOption(models.Model):
     position = models.PositiveIntegerField(default=0)
     text = models.CharField(max_length=500)
     is_correct = models.BooleanField(default=False)
+    # Opaque learner-facing identifier. Sequential ``id``/``position`` can
+    # reconstruct authored order (the ordering key), so learner documents
+    # expose ``public_id`` and response payloads carry it back; the save
+    # path resolves it to ``id`` before storage (ADR 0086).
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -398,7 +404,9 @@ class QuizResponse(models.Model):
     ``payload`` is a per-type JSON document validated by the service
     layer: ``{"text": ...}`` for short answer/essay, ``{"value": ...}``
     decimal string for numeric, ``{"answer": bool}`` for true/false,
-    ``{"option_ids": [...]}`` for multiple choice/ordering, and
+    ``{"option_ids": [...]}`` for multiple choice/ordering (internal DB
+    ids; the learner API speaks ``public_id`` UUIDs and the save path
+    resolves them), and
     ``{"matches": {"<match_item_id>": "<right>"}}`` for matching.
     ``file_upload`` answers instead populate the ``file_*`` columns —
     bytes live in the private store and are served through the

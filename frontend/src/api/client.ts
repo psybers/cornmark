@@ -3556,7 +3556,8 @@ export interface QuizStaffAttemptView
 
 /** Learner-safe question node: no expected answers, points, or keys. */
 export interface LearnerQuizQuestionOption {
-  id: number;
+  /** Opaque UUID (`public_id`); never the sequential DB id. */
+  id: string;
   text: string;
 }
 

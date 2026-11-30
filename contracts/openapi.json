@@ -43693,6 +43693,11 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "public_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
                     "position": {
                         "type": "integer",
                         "readOnly": true
@@ -43710,6 +43715,7 @@
                     "id",
                     "is_correct",
                     "position",
+                    "public_id",
                     "text"
                 ]
             },

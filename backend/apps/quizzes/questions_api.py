@@ -29,6 +29,7 @@ from apps.quizzes.models import Quiz, QuizQuestion
 
 class QuizQuestionOptionOutSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.IntegerField(read_only=True)
+    public_id = serializers.UUIDField(read_only=True)
     position = serializers.IntegerField(read_only=True)
     text = serializers.CharField(read_only=True)
     is_correct = serializers.BooleanField(read_only=True)

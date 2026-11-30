@@ -21,7 +21,7 @@ export type QuizAnswerDraft =
   | { text: string }
   | { value: string }
   | { answer: boolean | null }
-  | { optionIds: number[] }
+  | { optionIds: string[] }
   | { matches: Record<string, string> };
 
 export function draftFromSaved(
@@ -39,7 +39,7 @@ export function draftFromSaved(
       return { answer: typeof p.answer === "boolean" ? p.answer : null };
     case "multiple_choice":
     case "ordering": {
-      const ids = Array.isArray(p.option_ids) ? (p.option_ids as number[]) : [];
+      const ids = Array.isArray(p.option_ids) ? (p.option_ids as string[]) : [];
       return { optionIds: ids };
     }
     case "matching": {
@@ -84,13 +84,13 @@ export function payloadFromDraft(
       return answer === null ? null : { answer };
     }
     case "multiple_choice": {
-      const ids = (draft as { optionIds: number[] }).optionIds;
+      const ids = (draft as { optionIds: string[] }).optionIds;
       if (ids.length === 0) return null;
       if (node.selection_mode === "single" && ids.length !== 1) return null;
       return { option_ids: ids };
     }
     case "ordering": {
-      const ids = (draft as { optionIds: number[] }).optionIds;
+      const ids = (draft as { optionIds: string[] }).optionIds;
       const all = node.options.map((o) => o.id);
       if (ids.length !== all.length || !all.every((id) => ids.includes(id))) return null;
       return { option_ids: ids };
@@ -119,7 +119,7 @@ function OrderingEditor({
   onDraft: (d: QuizAnswerDraft) => void;
   disabled: boolean;
 }) {
-  const ids = (draft as { optionIds: number[] }).optionIds;
+  const ids = (draft as { optionIds: string[] }).optionIds;
   const byId = useMemo(() => new Map(node.options.map((o) => [o.id, o])), [node.options]);
   const move = (index: number, delta: number) => {
     const next = [...ids];
@@ -337,8 +337,8 @@ export function QuizQuestionAnswer({
       break;
     }
     case "multiple_choice": {
-      const d = draft as { optionIds: number[] };
-      const toggle = (id: number) => {
+      const d = draft as { optionIds: string[] };
+      const toggle = (id: string) => {
         if (node.selection_mode === "single") {
           onDraft({ optionIds: [id] });
           return;
