@@ -7449,6 +7449,8 @@ export interface components {
                 [key: string]: unknown;
             };
             readonly total: string | null;
+            readonly version_id: number;
+            readonly first_ungraded_question_id: number | null;
         };
         /** @description Review document: only fully graded eligible submissions score. */
         ReviewTotals: {

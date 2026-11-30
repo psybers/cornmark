@@ -889,7 +889,18 @@ export function ReviewPage() {
             <tbody>
               {students.map((s) => (
                 <tr key={s.submission_id} className="border-t border-slate-100">
-                  <td className="px-3 py-2">{s.student_name}</td>
+                  <td className="px-3 py-2">
+                    <Link
+                      to={`/courses/${courseId}/assignments/${aid}/grading/${s.version_id}${
+                        s.first_ungraded_question_id !== null
+                          ? `?question=${s.first_ungraded_question_id}`
+                          : ""
+                      }`}
+                      className="text-sky-800 hover:underline"
+                    >
+                      {s.student_name}
+                    </Link>
+                  </td>
                   <td className="px-3 py-2">
                     <span
                       className={

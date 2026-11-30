@@ -45176,14 +45176,25 @@
                         "type": "string",
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "version_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "first_ungraded_question_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
+                    "first_ungraded_question_id",
                     "scores",
                     "state",
                     "student_name",
                     "submission_id",
-                    "total"
+                    "total",
+                    "version_id"
                 ]
             },
             "ReviewTotals": {

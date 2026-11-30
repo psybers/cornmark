@@ -1414,6 +1414,9 @@ def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
             counts["incomplete"] += 1
             total = None
             state_label = "incomplete"
+        # First scored leaf with no graded result — the same jump target
+        # the grading matrix exposes per row (None when fully graded).
+        first_ungraded = next((qid for qid in leaf_ids if per_q.get(qid) is None), None)
         students.append(
             {
                 "submission_id": submission.pk,
@@ -1421,6 +1424,8 @@ def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
                 "state": state_label,
                 "scores": {str(qid): per_q.get(qid) for qid in leaf_ids},
                 "total": _q2(total) if total is not None else None,
+                "version_id": version.pk,
+                "first_ungraded_question_id": first_ungraded,
             }
         )
 
