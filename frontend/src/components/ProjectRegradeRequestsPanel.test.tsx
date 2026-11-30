@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -152,13 +153,23 @@ afterEach(() => {
 describe("ProjectRegradeRequestsPanel", () => {
   it("lists disputes with target labels, group context, and attempt info", async () => {
     stubFetch();
-    render(<ProjectRegradeRequestsPanel courseId="c1" projectId={7} />);
+    render(
+      <MemoryRouter>
+        <ProjectRegradeRequestsPanel courseId="c1" projectId={7} />
+      </MemoryRouter>,
+    );
 
     expect(await screen.findByText("Amy First")).toBeInTheDocument();
     expect(screen.getByText("Cid Third")).toBeInTheDocument();
     expect(screen.getByText(/Test: Hidden 2/)).toBeInTheDocument();
     expect(screen.getByText(/Criterion: style/)).toBeInTheDocument();
     expect(screen.getByText("group")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("link", { name: "Open grading view" })[0],
+    ).toHaveAttribute(
+      "href",
+      "/courses/c1/code-projects/7/submissions/42?regrade_request=21",
+    );
 
     await userEvent.click(screen.getByRole("button", { name: /Amy First/ }));
     expect(
@@ -170,7 +181,11 @@ describe("ProjectRegradeRequestsPanel", () => {
 
   it("triggers a forced re-execution for a test dispute", async () => {
     const requests = stubFetch();
-    render(<ProjectRegradeRequestsPanel courseId="c1" projectId={7} />);
+    render(
+      <MemoryRouter>
+        <ProjectRegradeRequestsPanel courseId="c1" projectId={7} />
+      </MemoryRouter>,
+    );
 
     await userEvent.click(
       await screen.findByRole("button", { name: /Amy First/ }),
@@ -203,7 +218,11 @@ describe("ProjectRegradeRequestsPanel", () => {
 
   it("adjusts a criterion dispute with score and CAS revision", async () => {
     const requests = stubFetch();
-    render(<ProjectRegradeRequestsPanel courseId="c1" projectId={7} />);
+    render(
+      <MemoryRouter>
+        <ProjectRegradeRequestsPanel courseId="c1" projectId={7} />
+      </MemoryRouter>,
+    );
 
     await userEvent.click(
       await screen.findByRole("button", { name: /Cid Third/ }),

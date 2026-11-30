@@ -142,6 +142,32 @@ const RESULT = {
   updated_at: "2026-01-01T00:00:00Z",
 };
 
+const REGRADE_DETAIL = {
+  id: 11,
+  status: "pending",
+  reason: "Rubric item 2 should have applied here.",
+  resolution_note: "",
+  student_label: "Stu Dent",
+  question: { id: 2, title: "Question 1", scoring_mode: "additive" },
+  version: { id: 11, attempt: 1 },
+  previous_request_id: null,
+  resolved_by_email: null,
+  resolved_at: null,
+  created_at: "2026-01-03T12:00:00Z",
+  updated_at: "2026-01-03T12:00:00Z",
+  superseded: false,
+  target: {
+    version_id: 11,
+    version_attempt: 1,
+    result_id: 77,
+    score: "0.00",
+    revision: 3,
+    last_grader_email: "ta@example.com",
+    rubric_items: [],
+  },
+  events: [],
+};
+
 const QUEUE = {
   versions: [
     {
@@ -220,6 +246,7 @@ function stubApi(
     questionRegions?: Record<string, { page: number; rect: number[] }[]>;
     packet?: boolean;
     pageSelections?: unknown;
+    regradeDetail?: unknown;
   } = {},
 ) {
   const calls: RecordedCall[] = [];
@@ -237,6 +264,10 @@ function stubApi(
     }
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "test-token" }));
+    }
+    if (url === `${base}/grading/regrade-requests/11/`) {
+      calls.push({ method, url, body });
+      return Promise.resolve(jsonResponse(opts.regradeDetail ?? REGRADE_DETAIL));
     }
     if (url.includes("/grading/versions/") && url.endsWith("/workspace/")) {
       return Promise.resolve(
@@ -404,6 +435,79 @@ describe("GradingPage", () => {
     const select = screen.getByLabelText("Question");
     await waitFor(() => expect(select).toHaveValue("2"));
     expect(await screen.findByTestId("pdf-page")).toHaveAttribute("data-page", "1");
+  });
+
+  it("shows the linked regrade request for the selected question", async () => {
+    renderApp(
+      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+    );
+
+    expect(await screen.findByText("Regrade request #11")).toBeInTheDocument();
+    expect(
+      screen.getByText("Rubric item 2 should have applied here."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Current score 0\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/last graded by ta@example\.com/)).toBeInTheDocument();
+  });
+
+  it("rejects a regrade request filed on a different version", async () => {
+    stubApi({
+      regradeDetail: {
+        ...REGRADE_DETAIL,
+        version: { id: 99, attempt: 1 },
+        target: { ...REGRADE_DETAIL.target, version_id: 99 },
+      },
+    });
+    renderApp(
+      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+    );
+
+    expect(
+      await screen.findByText(
+        "This regrade request belongs to a different attempt version.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Regrade request #11")).not.toBeInTheDocument();
+  });
+
+  it("links a superseded regrade request to the current attempt", async () => {
+    stubApi({
+      regradeDetail: {
+        ...REGRADE_DETAIL,
+        superseded: true,
+        target: { ...REGRADE_DETAIL.target, version_id: 12 },
+      },
+    });
+    renderApp(
+      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+    );
+
+    expect(await screen.findByText("Regrade request #11")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Open the current attempt" }),
+    ).toHaveAttribute(
+      "href",
+      "/courses/c1/assignments/7/grading/12?question=2&regrade_request=11",
+    );
+  });
+
+  it("hides the regrade banner when the request is for another question", async () => {
+    const { calls } = stubApi({
+      regradeDetail: {
+        ...REGRADE_DETAIL,
+        question: { id: 3, title: "Question 2", scoring_mode: "additive" },
+      },
+    });
+    renderApp(
+      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+    );
+    await screen.findByText(/Stu Dent/);
+    await waitFor(() =>
+      expect(
+        calls.some((c) => c.url.includes("/grading/regrade-requests/11/")),
+      ).toBe(true),
+    );
+    expect(screen.queryByText("Regrade request #11")).not.toBeInTheDocument();
   });
 
   it("navigates pages and zooms", async () => {

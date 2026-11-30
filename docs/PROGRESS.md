@@ -3833,6 +3833,15 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Deploy note** — rollout is staged: create a **disabled** `ProjectLanguageConfig` row for `racket` before/with deploy (a missing row means enabled); `cornmark-runner-sandbox:racket9.3` is already built locally but must be rebuilt on amd64 runner hosts (`docker build -f backend/sandbox.racket.Dockerfile -t cornmark-runner-sandbox:racket9.3 .` or `SANDBOX_DOCKERFILE` + `RUNNER_RACKET_IMAGE_TEMPLATE` through the Compose `sandbox-image` target) before enabling; keep old tags for regrades.
 - **Next task** — run checks, land per worktree workflow (PR + review + CI + merge), then disable-config row + image build + redeploy.
 
+### Regrade requests link into grading context (branch `feat/regrade-grading-links`)
+
+- **Scope** — user request: wherever staff see regrade requests, provide a link back to the grading view for that student/question and show the request details there to support decisions. No backend/API contract change; existing request-detail endpoints already expose the needed target context.
+- **Request queues** — exam, code-project, and quiz regrade panels now render an "Open grading view" link on each row (and in expanded detail where applicable) targeting the exact grading surface: exam version + question + request id, project attempt + request id, or quiz question + attempt + request id.
+- **Grading surfaces** — `GradingPage`, `CodeProjectAttemptPage`, and `QuizQuestionGradePage` read `regrade_request`, fetch the staff request detail, validate it belongs to the displayed question/attempt, and render a shared `RegradeRequestContext` banner with status, student, filed date, dispute reason, resolution note, and current grade context. Exam grading also links to the current attempt when the request is superseded; project attempts mark the disputed test/criterion; quiz grading expands and marks the disputed attempt.
+- **Tests** — panel tests assert the new links; page tests cover loading `regrade_request`, rendering the banner/context, and the quiz/project focus markers.
+- **Verification** — frontend `pnpm exec eslint .` and `pnpm build` (includes `tsc --noEmit`) clean; focused Vitest files for the three panels and three grading pages pass (86 tests); `scripts/check-api-drift.sh` reports contract artifacts up to date. Full `pnpm test` has one unrelated existing failure in `src/lib/help.test.ts` (`searchHelpArticles("canvas export")` no longer matches `grading-review-export`); no help files were changed by this branch.
+- **Next task** — land per worktree workflow (PR + review + CI + merge), then redeploy if the running frontend assets are served by the stack.
+
 ### Blackboard Learn provider with OAuth2 (branch `feat/blackboard-provider`)
 
 - **Scope** — user request: add Blackboard Learn as a fourth live LMS provider. User-approved auth model: OAuth2 authorization-code flow per instructor (same as D2L). No new ADR — ADR 0089's registry + ADR 0091's oauth2 credential kind absorbed it; `OAuthConfig` gained per-instance endpoint paths and Basic token auth to fit Blackboard's shape.
