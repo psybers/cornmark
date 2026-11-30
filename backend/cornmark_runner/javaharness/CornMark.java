@@ -136,7 +136,8 @@ public final class CornMark {
         // Kept as a worker()-local: it is passed to fail/printResult by
         // parameter and never stored in a field a reflective student
         // could read back.
-        String nonce = (String) spec.get("nonce");
+        Object nonceValue = spec.get("nonce");
+        String nonce = nonceValue instanceof String ? (String) nonceValue : null;
 
         URLClassLoader loader = new URLClassLoader(
                 new URL[]{Paths.get(buildDir).toUri().toURL()},

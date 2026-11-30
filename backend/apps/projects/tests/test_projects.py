@@ -187,6 +187,12 @@ def test_required_packages_validated_against_language_policy(
     every submission intake or the version's env build."""
     with pytest.raises(exceptions.ValidationError):
         services.create_project(course=course, assignment=assignment, required_packages=["foo/bar"])
+    # A newline inside one item would be stored as a single requirement
+    # but validated as multiple lines — reject it outright.
+    with pytest.raises(exceptions.ValidationError):
+        services.create_project(
+            course=course, assignment=assignment, required_packages=["numpy\npytest"]
+        )
     project = services.create_project(course=course, assignment=assignment)
     with pytest.raises(exceptions.ValidationError):
         services.update_project(

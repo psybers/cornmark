@@ -96,7 +96,13 @@ def _validate_packages(packages: Any, lang: ProjectLanguage) -> list[str]:
         raise exceptions.ValidationError({"required_packages": "Too many package requirements."})
     clean: list[str] = []
     for item in packages:
-        if not isinstance(item, str) or not item.strip() or len(item) > 200:
+        if (
+            not isinstance(item, str)
+            or not item.strip()
+            or len(item) > 200
+            or "\n" in item
+            or "\r" in item
+        ):
             raise exceptions.ValidationError(
                 {"required_packages": "Each requirement must be a non-empty string."}
             )

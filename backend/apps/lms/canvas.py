@@ -11,6 +11,7 @@ read smoke optional); behavior is covered by mocked-transport tests.
 """
 
 import ipaddress
+import math
 import socket
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -563,7 +564,7 @@ def _retry_after_seconds(response: httpx.Response) -> float | None:
         seconds = float(raw)
     except ValueError:
         seconds = -1.0
-    if seconds >= 0:
+    if math.isfinite(seconds) and seconds >= 0:
         return seconds
     try:
         when = parsedate_to_datetime(raw)
