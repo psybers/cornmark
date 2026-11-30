@@ -6986,6 +6986,9 @@ export interface components {
             readonly grades: {
                 [key: string]: unknown;
             };
+            readonly correct_answers: {
+                [key: string]: unknown;
+            };
             readonly grade_totals: {
                 [key: string]: unknown;
             } | null;
