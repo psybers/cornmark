@@ -54,6 +54,29 @@ function stubApi(
       method,
       body: init?.body ? JSON.parse(String(init.body)) : null,
     });
+    if (url === "/api/v1/config/") {
+      return Promise.resolve(
+        jsonResponse({
+          demo_mode: false,
+          lms_providers: [
+            {
+              key: "canvas",
+              name: "Canvas",
+              credential: "token",
+              demo_allowed: false,
+              default_base_url: null,
+            },
+            {
+              key: "fake",
+              name: "offline fake",
+              credential: "none",
+              demo_allowed: true,
+              default_base_url: "fake://offline",
+            },
+          ],
+        }),
+      );
+    }
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }

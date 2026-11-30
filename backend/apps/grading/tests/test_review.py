@@ -318,7 +318,7 @@ def test_review_csv_escapes_formula_leading_question_titles(
     ]
 
 
-def test_canvas_gradebook_csv_layout_and_complete_only(
+def test_gradebook_csv_layout_and_complete_only(
     course: Course,
     assignment: Assignment,
     leaf_a: Question,
@@ -342,7 +342,7 @@ def test_canvas_gradebook_csv_layout_and_complete_only(
 
     data = services.review_dataset(assignment=assignment)
     rows = list(
-        csv.reader(io.StringIO(services.canvas_gradebook_csv(assignment=assignment, dataset=data)))
+        csv.reader(io.StringIO(services.gradebook_csv(assignment=assignment, dataset=data)))
     )
 
     # Canvas gradebook layout: identity block, Points Possible row,
@@ -366,7 +366,7 @@ def test_canvas_gradebook_csv_layout_and_complete_only(
     assert by_name["Bob"][5] == "12.00"
 
 
-def test_canvas_gradebook_csv_endpoint_instructor_only(
+def test_gradebook_csv_endpoint_instructor_only(
     client: Client,
     course: Course,
     assignment: Assignment,
@@ -381,7 +381,9 @@ def test_canvas_gradebook_csv_endpoint_instructor_only(
     _s, v = _submission(assignment, course, instructor, name="Api")
     _grade(v, leaf_a, instructor, adjustment="5.00")
     _grade(v, leaf_b, instructor, adjustment="5.00")
-    url = f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}/grading/review/canvas-export/"
+    url = (
+        f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}/grading/review/gradebook-export/"
+    )
 
     client.force_login(instructor)
     resp = client.get(url)

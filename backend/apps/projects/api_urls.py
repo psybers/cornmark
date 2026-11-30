@@ -97,7 +97,7 @@ urlpatterns = [
         ProjectDuplicateView.as_view(),
         name="code-project-duplicate",
     ),
-    # ADR 0075: Canvas-metadata change prompts for linked projects.
+    # ADR 0075: LMS-metadata change prompts for linked projects.
     path(
         "courses/<str:course_id>/code-project-sync-prompts/",
         SyncPromptListView.as_view(),
@@ -272,7 +272,7 @@ urlpatterns = [
         StaffGroupMembersView.as_view(),
         name="code-project-group-members",
     ),
-    # P17-02: best-attempt review approval, regrade trigger, Canvas export.
+    # P17-02: best-attempt review approval, regrade trigger, LMS export.
     path(
         "courses/<str:course_id>/code-projects/<int:project_id>/review/",
         ProjectReviewView.as_view(),

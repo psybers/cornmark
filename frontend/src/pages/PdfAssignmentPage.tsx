@@ -297,7 +297,7 @@ function PdfAssignmentSettingsForm({
         ) : null}
         <div>
           <label htmlFor="pdfs-open" className={labelClass}>
-            Opens at (blank = Canvas date)
+            Opens at (blank = LMS date)
           </label>
           <input
             id="pdfs-open"
@@ -312,7 +312,7 @@ function PdfAssignmentSettingsForm({
         </div>
         <div>
           <label htmlFor="pdfs-due" className={labelClass}>
-            Due at (blank = Canvas date)
+            Due at (blank = LMS date)
           </label>
           <input
             id="pdfs-due"

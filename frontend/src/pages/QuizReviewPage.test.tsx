@@ -30,8 +30,8 @@ const QUIZ = {
   assignment_name: "Chapter 3 quiz",
   external_assignment_id: "ext-5",
   points_possible: "10.00",
-  canvas_open_at: null,
-  canvas_due_at: null,
+  lms_open_at: null,
+  lms_due_at: null,
   open_at: null,
   due_at: null,
   effective_open_at: null,
@@ -104,25 +104,25 @@ afterEach(() => {
 });
 
 describe("QuizReviewPage", () => {
-  it("shows the release control and the Canvas export panel", async () => {
+  it("shows the release control and the LMS export panel", async () => {
     stubFetch();
     renderPage();
 
     expect(await screen.findByText("Grade release")).toBeInTheDocument();
     // QuizExportsPanel renders its own section + CSV link.
-    expect(await screen.findByText("Canvas export")).toBeInTheDocument();
+    expect(await screen.findByText("LMS export")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Download responses CSV" }),
     ).toHaveAttribute("href", "/api/v1/courses/1/quizzes/7/responses.csv");
   });
 
-  it("enables the Canvas export action once grades are released", async () => {
+  it("enables the LMS export action once grades are released", async () => {
     stubFetch("instructor", QUIZ_RELEASED);
     renderPage();
 
-    expect(await screen.findByText("Canvas export")).toBeInTheDocument();
+    expect(await screen.findByText("LMS export")).toBeInTheDocument();
     expect(
-      await screen.findByRole("button", { name: "Export grades to Canvas" }),
+      await screen.findByRole("button", { name: "Export grades to LMS" }),
     ).toBeEnabled();
   });
 
@@ -131,10 +131,10 @@ describe("QuizReviewPage", () => {
     renderPage();
 
     expect(await screen.findByText("Grade release")).toBeInTheDocument();
-    expect(await screen.findByText("Canvas export")).toBeInTheDocument();
+    expect(await screen.findByText("LMS export")).toBeInTheDocument();
     // TA sees batches/CSV but not the start-export action (panel gates on isInstructor).
     expect(
-      screen.queryByRole("button", { name: "Export grades to Canvas" }),
+      screen.queryByRole("button", { name: "Export grades to LMS" }),
     ).not.toBeInTheDocument();
   });
 });

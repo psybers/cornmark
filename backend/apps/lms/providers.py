@@ -37,6 +37,9 @@ class ProviderSpec:
     # Optional base-URL policy applied at connect/update; ``None``
     # stores the stripped value as given.
     validate_base_url: Callable[[str], str] | None
+    # Suggested base URL for credential-less providers (e.g. the fake's
+    # ``fake://offline``); ``None`` means the user must supply one.
+    default_base_url: str | None
     # Build an adapter for a connection. ``credential`` is the decrypted
     # token for ``token`` providers and ``None`` otherwise.
     build_adapter: Callable[..., LMSAdapter]
@@ -68,6 +71,7 @@ PROVIDERS: dict[str, ProviderSpec] = {
         credential="token",
         demo_allowed=False,
         validate_base_url=_validate_canvas_base_url,
+        default_base_url=None,
         build_adapter=_build_canvas,
     ),
     "fake": ProviderSpec(
@@ -76,6 +80,7 @@ PROVIDERS: dict[str, ProviderSpec] = {
         credential="none",
         demo_allowed=True,
         validate_base_url=None,
+        default_base_url="fake://offline",
         build_adapter=_build_fake,
     ),
 }
@@ -98,6 +103,7 @@ def provider_choices() -> list[dict[str, object]]:
             "name": spec.name,
             "credential": spec.credential,
             "demo_allowed": spec.demo_allowed,
+            "default_base_url": spec.default_base_url,
         }
         for spec in PROVIDERS.values()
     ]

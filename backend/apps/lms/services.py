@@ -1,7 +1,7 @@
 """LMS connection lifecycle domain rules (P02-01).
 
 Connections belong to one instructor-owner. Credentialed providers
-(Canvas) require an approved https host, a token stored Fernet-encrypted
+(e.g. Canvas) require an approved https host, a token stored Fernet-encrypted
 server-side, and synchronous token verification at create/update so the
 ``status`` field immediately reflects the reconnect state
 (PLAN.md "revoked/expired tokens produce a reconnect state, not data

@@ -479,18 +479,18 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
 def _submission_import_item_keys(
     course: Course | None, lms_connection: LmsConnection | None
 ) -> list[str]:
-    """One JobItem per Canvas-submission Assignment in the course.
+    """One JobItem per LMS-submission Assignment in the course.
 
-    Assignments whose ``ingestion_mode`` is not ``canvas_submissions``
+    Assignments whose ``ingestion_mode`` is not ``lms_submissions``
     (uploaded exam scans, student PDF uploads) get their work from
     CornMark-side flows, never from provider submission imports.
     """
     assert course is not None
     return [
         f"{_ASSIGNMENT_ITEM_PREFIX}{a.pk}"
-        for a in Assignment.objects.filter(course=course, ingestion_mode="canvas_submissions")
+        for a in Assignment.objects.filter(course=course, ingestion_mode="lms_submissions")
         # Quiz-linked assignments (M8) collect answers through the quiz
-        # flow, never through Canvas submission import.
+        # flow, never through LMS submission import.
         .exclude(quiz__isnull=False)
         .order_by("pk")
     ]
@@ -624,7 +624,7 @@ def _import_provider_submission(
             version = SubmissionVersion.objects.create(
                 submission=submission,
                 attempt=provider_submission.attempt,
-                source_type=SubmissionVersion.SourceType.CANVAS,
+                source_type=SubmissionVersion.SourceType.LMS,
                 provider_submission_id=provider_submission_id,
                 submitted_at=provider_submission.submitted_at,
                 score=score,
@@ -671,7 +671,7 @@ def _import_provider_submission(
 
 
 def sync_submission_import(item: JobItem, job: Job) -> None:
-    """Import Canvas submission attempts for one assignment (P02-05).
+    """Import LMS submission attempts for one assignment (P02-05).
 
     All provider submission pages are fetched before any write so a
     partial pagination failure leaves prior data untouched. Upserts are
@@ -727,7 +727,7 @@ def sync_submission_import(item: JobItem, job: Job) -> None:
 
         locked_assignment = Assignment.objects.select_for_update().get(pk=assignment.pk)
         if (
-            locked_assignment.ingestion_mode != "canvas_submissions"
+            locked_assignment.ingestion_mode != "lms_submissions"
             or Quiz.objects.filter(assignment=locked_assignment).exists()
         ):
             return

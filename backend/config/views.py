@@ -43,6 +43,7 @@ class LmsProviderSerializer(serializers.Serializer[Any]):
     name = serializers.CharField()
     credential = serializers.ChoiceField(choices=("none", "token"))
     demo_allowed = serializers.BooleanField()
+    default_base_url = serializers.CharField(allow_null=True)
 
 
 class AppConfigSerializer(serializers.Serializer[Any]):
