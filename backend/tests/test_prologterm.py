@@ -1,7 +1,7 @@
-"""Tests for cornmark_runner.prologterm (ADR 0088).
+"""Tests for cornmark_runner.prologterm (ADR 0091).
 
 Canonical outputs were verified against SWI-Prolog's
-``write_canonical/1`` for the same inputs (see ADR 0088).
+``write_canonical/1`` for the same inputs (see ADR 0091).
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Prolog term source parsing and canonicalization (ADR 0088).
+"""Prolog term source parsing and canonicalization (ADR 0091).
 
 CornMark's ``prolog`` language carries case arguments and expected
 results as *Prolog term source*, not Python literals. Inside the

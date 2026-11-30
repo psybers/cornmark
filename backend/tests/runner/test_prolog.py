@@ -1,5 +1,5 @@
 """Unit tests for the Prolog language runtime, the prologterm parser,
-and the swipl-backed harness helpers (ADR 0088).
+and the swipl-backed harness helpers (ADR 0091).
 """
 
 import json

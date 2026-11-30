@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Student-code sandbox image for SWI-Prolog submissions (ADR 0088).
+# Student-code sandbox image for SWI-Prolog submissions (ADR 0091).
 #
 # Same isolation contract as sandbox.python.Dockerfile: launched only
 # with --runtime=runsc, --network none for execution, an unprivileged
