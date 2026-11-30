@@ -324,6 +324,17 @@ class Submission(models.Model):
             return self.enrollment.display_name
         return f"Group {self.submission_group_id}"
 
+    @property
+    def record_name(self) -> str:
+        """Name for permanent records and re-import artifacts (the
+        review CSV): the real student name even while the course's
+        anonymous-grading setting anonymizes staff-facing surfaces.
+        Group submissions keep the stable ``Group <id>`` label — it
+        reveals no member identity."""
+        if self.enrollment_id is not None and self.enrollment is not None:
+            return self.enrollment.student.name
+        return f"Group {self.submission_group_id}"
+
     def __str__(self) -> str:
         subject = (
             self.enrollment.student.name
