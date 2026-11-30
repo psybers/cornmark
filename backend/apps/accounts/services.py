@@ -206,6 +206,9 @@ def request_join(
                 # leaves the request pending for manual review rather
                 # than failing the public join submission.
                 join_request.refresh_from_db()
+    from apps.notifications import services as notification_services
+
+    notification_services.join_request_pending(join_request)
     return join_request
 
 

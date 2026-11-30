@@ -2811,10 +2811,14 @@ def release_exam_grades(*, assignment: Assignment, actor: User) -> ExamGradeRele
     returns the existing row unchanged. Release never writes to the LMS
     and never un-releases.
     """
-    release, _created = ExamGradeRelease.objects.get_or_create(
+    release, created = ExamGradeRelease.objects.get_or_create(
         assignment=assignment,
         defaults={"released_at": timezone.now(), "released_by": actor},
     )
+    if created:
+        from apps.notifications import services as notification_services
+
+        notification_services.exam_grades_released(assignment=assignment, actor=actor)
     return release
 
 

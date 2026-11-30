@@ -99,6 +99,8 @@ Per-version environment images (ADR 0044) need no extra setup: publishing a code
 
 Keep local environment files ignored. Do not put secrets into frontend-prefixed/public variables, generated schema examples, test output, CI artifacts, or logs. Session identifiers, LMS tokens, credential-bearing URLs, identity OCR, PDFs, and comments must not leak through diagnostic output. Document encryption-key rotation and credential reconnect procedures before release.
 
+- **Email notifications (ADR 0095)**: `DJANGO_EMAIL_BACKEND`/`DJANGO_EMAIL_HOST`/`DJANGO_EMAIL_PORT`/`DJANGO_EMAIL_HOST_USER`/`DJANGO_EMAIL_HOST_PASSWORD`/`DJANGO_EMAIL_USE_TLS`/`DJANGO_EMAIL_TIMEOUT`/`DJANGO_DEFAULT_FROM_EMAIL` configure Django's mail settings; blank `DJANGO_EMAIL_BACKEND` uses the console backend in debug mode and SMTP otherwise. Delivery is best-effort (`transaction.on_commit` + `send_mail`, failures logged) — it never fails the triggering request. The `notifications.sweep_open_windows` Celery beat task (60s) emails learners when quizzes/PDF assignments/code projects cross their effective open time; it runs on the default `celery` queue via the `beat` service in Compose.
+
 ## Development data and account access
 
 Only the Django superadmin creates staff/instructor login accounts through protected admin (`/admin/` requires a staff login; the accounts admin additionally requires `is_superuser`, so ordinary model permissions cannot grant account administration). Initial credentials must use the documented handoff/reset procedure; do not commit default production passwords. Instructors manage course membership among existing users. Canvas student records remain independent of login users.

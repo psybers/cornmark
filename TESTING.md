@@ -31,6 +31,8 @@ Offline workflows use fake LMS and stub OCR adapters with controlled errors/pagi
 
 CI runs the backend suite in parallel with pytest-xdist (`-n auto --dist loadfile`), so tests must be worker-isolated: no reliance on serial ordering, shared mutable files/ports/queues across workers, or global process state; pytest-django provides per-worker test databases, and file-level grouping keeps tests that spawn real workers or brokers on one worker. New tests that touch shared infrastructure (real broker, fixed ports, shared temp paths) must preserve that isolation.
 
+Email notification tests (ADR 0095) assert on Django's locmem `mail.outbox` with `EMAIL_BACKEND` overridden and execute deferred sends via `django_capture_on_commit_callbacks` — plain `db` fixtures never fire `transaction.on_commit` callbacks. Recipient assertions must cover preference-off suppression, dedupe-key at-most-once delivery, and the staff/learner audience rules per event kind.
+
 ## Required behavioral coverage
 
 ### Authorization and security
