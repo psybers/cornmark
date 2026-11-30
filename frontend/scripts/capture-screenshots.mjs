@@ -7,7 +7,8 @@
  * shots (page, demo user, setup actions, output file). For each shot it
  * logs in as the configured demo user (once per user), resolves course /
  * assignment / grading-version / question / code-project / attempt /
- * learner-course / learner-exam / learner-project IDs through the live API
+ * quiz / pdf-assignment / learner-course / learner-exam / learner-project /
+ * learner-quiz / learner-pdf IDs through the live API
  * so the manifest never hardcodes database IDs,
  * performs any declared actions, waits for the page to settle, and writes
  * a PNG under `outputDir` (`src/help/images/`). Help articles reference
@@ -149,7 +150,14 @@ async function resolveShot(page, shot) {
   const vars = {};
   const spec = shot.resolve ?? {};
 
-  if (spec.course || spec.assignment || spec.project || spec.attempt) {
+  if (
+    spec.course ||
+    spec.assignment ||
+    spec.project ||
+    spec.attempt ||
+    spec.quiz ||
+    spec.pdf
+  ) {
     const courses = await apiGetAll(page, "/api/v1/courses/");
     if (spec.course) {
       vars.course = pickByName(courses, spec.course.nameContains, "course");
@@ -178,6 +186,28 @@ async function resolveShot(page, shot) {
         spec.project.nameContains,
         "code project",
         spec.project.field ?? "assignment_name",
+      );
+    }
+    if (spec.quiz) {
+      const quizzes = await apiGetAll(page, `/api/v1/courses/${course.id}/quizzes/`);
+      // List rows carry the linked assignment's name, not a quiz title.
+      vars.quiz = pickByName(
+        quizzes,
+        spec.quiz.nameContains,
+        "quiz",
+        spec.quiz.field ?? "assignment_name",
+      );
+    }
+    if (spec.pdf) {
+      const pdfs = await apiGetAll(
+        page,
+        `/api/v1/courses/${course.id}/pdf-assignments/`,
+      );
+      vars.pdf = pickByName(
+        pdfs,
+        spec.pdf.nameContains,
+        "pdf assignment",
+        spec.pdf.field ?? "assignment_name",
       );
     }
     if (spec.attempt) {
@@ -288,11 +318,41 @@ async function resolveShot(page, shot) {
       "learner course",
     );
   }
-  if (spec.learnerExam || spec.learnerProject) {
+  if (
+    spec.learnerExam ||
+    spec.learnerProject ||
+    spec.learnerQuiz ||
+    spec.learnerPdf
+  ) {
     const cid = vars.learnerCourse?.id;
     if (cid === undefined) {
       throw new Error(
-        `Shot "${shot.id}" resolves learnerExam/learnerProject but has no learnerCourse`,
+        `Shot "${shot.id}" resolves learnerExam/learnerProject/learnerQuiz/learnerPdf but has no learnerCourse`,
+      );
+    }
+    if (spec.learnerQuiz) {
+      const res = await page.request.get(
+        `/api/v1/learner/courses/${cid}/quizzes/`,
+      );
+      if (!res.ok()) throw new Error(`GET learner quizzes -> ${res.status()}`);
+      const body = await res.json();
+      vars.learnerQuiz = pickByName(
+        body.quizzes ?? [],
+        spec.learnerQuiz.nameContains,
+        "learner quiz",
+        "title",
+      );
+    }
+    if (spec.learnerPdf) {
+      const pdfs = await apiGetAll(
+        page,
+        `/api/v1/learner/courses/${cid}/pdf-assignments/`,
+      );
+      vars.learnerPdf = pickByName(
+        pdfs,
+        spec.learnerPdf.nameContains,
+        "learner pdf assignment",
+        "name",
       );
     }
     if (spec.learnerExam) {
