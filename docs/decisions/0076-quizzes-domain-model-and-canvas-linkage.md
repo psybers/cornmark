@@ -1,6 +1,6 @@
 # ADR 0076: Quizzes — domain model, Canvas linkage, and metadata sync prompts
 
-- Status: Accepted (product decisions confirmed by the user; implementation verification in progress).
+- Status: Accepted (product decisions confirmed by the user; implemented and verified through Phase 29 — see `docs/PROGRESS.md` P25-01 through P29-GATE).
 - Source: PLAN.md §1 (M8), §3 "Quizzes", Phases 25–29.
 - Affected phases: 25–29 (M8 acceptance gates).
 - Supersedes: None.
