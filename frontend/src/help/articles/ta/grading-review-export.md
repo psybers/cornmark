@@ -33,6 +33,8 @@ For uploaded exams, run the per-question similar-answer analysis to propose grou
 
 If groups are still unfinalized, the page warns before opening the grading workspace because grading may not reflect the latest grouping.
 
+![Answer groups](images/answer-groups.png)
+
 ## Review totals and learner release
 
 **Review totals** summarizes eligible submissions, complete/incomplete/missing/excluded counts, per-question statistics, and a downloadable CSV. Statistics cover only fully graded eligible submissions — missing and incomplete work is never counted as zero. You can view review totals, but approving a revision and exporting to Canvas are instructor-only.

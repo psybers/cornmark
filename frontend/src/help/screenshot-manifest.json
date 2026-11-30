@@ -450,6 +450,7 @@
   },
   {
    "id": "answer-groups",
+   "article": "grading-review-export",
    "description": "Answer groups page: OCR-suggested look-alike answers clustered per question so a whole group can be graded at once. Optional: requires a succeeded answer-grouping run on the resolved question (seeded on Exam 3).",
    "optional": true,
    "login": "instructor",
@@ -481,6 +482,7 @@
   },
   {
    "id": "quizzes",
+   "article": "quizzes-staff",
    "description": "Quizzes course tab: quiz profiles linked to Canvas assignments with effective windows, points, and submission counts.",
    "login": "instructor",
    "resolve": {
@@ -506,6 +508,7 @@
   },
   {
    "id": "quiz-rubric",
+   "article": "quizzes-staff",
    "description": "Quiz rubric page: the question tree editor \u2014 leaf questions carry points and a response type; parents only group.",
    "login": "instructor",
    "resolve": {
@@ -531,6 +534,7 @@
   },
   {
    "id": "quiz-grading",
+   "article": "quizzes-staff",
    "description": "Quiz grading page: per-question attempt/response review where staff score essays and file uploads and override auto-grades.",
    "login": "instructor",
    "resolve": {
@@ -556,6 +560,7 @@
   },
   {
    "id": "quiz-review",
+   "article": "quizzes-staff",
    "description": "Quiz review & export page: release grades course-wide, resolve regrade requests, and export totals to Canvas.",
    "login": "instructor",
    "resolve": {
@@ -581,6 +586,7 @@
   },
   {
    "id": "pdf-assignments",
+   "article": "pdf-assignments-staff",
    "description": "PDF assignments course tab: direct-upload assignments linked to Canvas assignments with group settings and submission counts.",
    "login": "instructor",
    "resolve": {
@@ -599,6 +605,7 @@
   },
   {
    "id": "pdf-submissions",
+   "article": "pdf-assignments-staff",
    "description": "PDF assignment submissions: every submission subject \u2014 individual learners and shared groups \u2014 with attempt history and page selections.",
    "login": "instructor",
    "resolve": {
@@ -624,6 +631,7 @@
   },
   {
    "id": "learner-quiz",
+   "article": "quizzes-learner",
    "description": "Learner quiz page: the quiz-taking form with autosave, plus the released per-question scores and feedback after publish.",
    "login": "learner",
    "resolve": {
@@ -650,6 +658,7 @@
   },
   {
    "id": "learner-pdf-assignment",
+   "article": "pdf-assignments-learner",
    "description": "Learner PDF-assignment page: upload/resubmit a single PDF before the deadline, with attempt history and group status.",
    "login": "learner",
    "resolve": {

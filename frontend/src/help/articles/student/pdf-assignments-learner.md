@@ -11,6 +11,8 @@ PDF assignments are take-home work where you upload a **PDF file** — for examp
 
 Open the assignment from your coursework list. Before the deadline you can upload a single PDF and **resubmit as often as you like** — the newest upload is the one that gets graded, and every attempt stays in your **Your attempts** history. The file must be a valid PDF; uploads close at the effective due time.
 
+![PDF assignment upload page](images/learner-pdf-assignment.png)
+
 ## Groups
 
 If the assignment enables **group submissions**, use the **Your group** section to start or manage a group up to the configured size. The whole group shares one submitted PDF, attempt history, and the exported grade; staff can also place you in a group.
