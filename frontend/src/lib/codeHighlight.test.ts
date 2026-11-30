@@ -9,6 +9,8 @@ import {
 describe("languageForPath", () => {
   it("maps common extensions", () => {
     expect(languageForPath("src/solution.py")).toBe("python");
+    expect(languageForPath("src/Calc.hs")).toBe("haskell");
+    expect(languageForPath("src/Notes.lhs")).toBe("haskell");
     expect(languageForPath("main.tsx")).toBe("tsx");
     expect(languageForPath("dir.with.dots/file")).toBeNull();
     expect(languageForPath("Makefile")).toBeNull();
@@ -56,6 +58,7 @@ describe("highlightCode", () => {
     expect(await highlightCode("x", "js")).not.toBeNull();
     expect(await highlightCode("echo hi", "shell")).not.toBeNull();
     expect(await highlightCode("x = 1", "golang")).not.toBeNull();
+    expect(await highlightCode("main = putStrLn \"hi\"", "hs")).not.toBeNull();
   });
 
   it("returns null for unknown or plain-text languages", async () => {
