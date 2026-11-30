@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 import shutil
 import sys
 import xml.etree.ElementTree as ET
@@ -497,12 +498,19 @@ def run(spec_path: str) -> dict[str, Any]:
                             else ""
                             for item in case.get("arguments") or []
                         ]
+                        nonce = secrets.token_hex(16)
                         worker_spec = json.dumps(
                             {
                                 "build_dir": spec.get("build_dir"),
                                 "class_name": class_name,
                                 "method": target,
                                 "arguments": arg_sources,
+                                # Per-case nonce echoed in the result
+                                # marker (same protocol as the C/C++
+                                # and CPython workers) so student code
+                                # cannot forge ``__CORNMARK_RESULT__``
+                                # lines — it never learns the nonce.
+                                "nonce": nonce,
                             }
                         ).encode("utf-8")
                         outcome = _run(
@@ -518,13 +526,13 @@ def run(spec_path: str) -> dict[str, Any]:
                             env=_java_env(spec),
                             timeout=timeout,
                             max_output=max_output,
-                            marker_prefix=_h.RESULT_MARKER,
+                            marker_prefix=_h.RESULT_MARKER + nonce + " ",
                         )
                         marker = outcome.get("marker")
                         worker = (
                             _h._parse_worker_payload(marker)
                             if marker is not None
-                            else _h._extract_worker_result(outcome["stdout"])
+                            else _h._extract_worker_result_nonce(outcome["stdout"], nonce)
                         )
                         _trace_java_function(
                             class_name, target, arg_sources, case_index, outcome, worker

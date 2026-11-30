@@ -130,6 +130,14 @@ public final class CornMark {
         String className = (String) spec.get("class_name");
         String method = (String) spec.get("method");
         List<Object> argSpecs = (List<Object>) spec.get("arguments");
+        // Per-case nonce echoed in the result marker so student code
+        // cannot forge ``__CORNMARK_RESULT__`` lines — it never learns
+        // the nonce (same protocol as the C/C++ and CPython workers).
+        // Kept as a worker()-local: it is passed to fail/printResult by
+        // parameter and never stored in a field a reflective student
+        // could read back.
+        Object nonceValue = spec.get("nonce");
+        String nonce = nonceValue instanceof String ? (String) nonceValue : null;
 
         URLClassLoader loader = new URLClassLoader(
                 new URL[]{Paths.get(buildDir).toUri().toURL()},
@@ -145,7 +153,7 @@ public final class CornMark {
                 }
             }
             if (candidates.isEmpty()) {
-                fail("MissingFunction", "no method '" + method + "' on " + className);
+                fail("MissingFunction", "no method '" + method + "' on " + className, nonce);
                 return;
             }
             // Parse literals first so a bad argument reports BadLiteral even
@@ -154,7 +162,7 @@ public final class CornMark {
             try {
                 for (Object src : argSpecs) literals.add(Literals.parse((String) src));
             } catch (IllegalArgumentException e) {
-                fail("BadLiteral", e.getMessage());
+                fail("BadLiteral", e.getMessage(), nonce);
                 return;
             }
             // Overload resolution: score every arity-compatible candidate
@@ -204,7 +212,7 @@ public final class CornMark {
                 // genuine ambiguity (same-signature duplicates cannot
                 // exist, so every entry is a distinct overload).
                 fail("AmbiguousFunction",
-                        "ambiguous overloads for '" + method + "' on " + className);
+                        "ambiguous overloads for '" + method + "' on " + className, nonce);
                 return;
             }
             if (chosen == null || coerced == null) {
@@ -212,7 +220,7 @@ public final class CornMark {
                 // the student's bug, not broken authoring (mirrors Python's
                 // TypeError → failed rather than MissingFunction → error).
                 fail("TypeError",
-                        "no compatible signature for '" + method + "' on " + className);
+                        "no compatible signature for '" + method + "' on " + className, nonce);
                 return;
             }
             chosen.setAccessible(true);
@@ -227,27 +235,27 @@ public final class CornMark {
                     // enum (IllegalArgument). A constructor that throws
                     // is InvocationTargetException — handled below as a
                     // student error, not a signature problem.
-                    fail("TypeError", "no no-arg constructor for " + className);
+                    fail("TypeError", "no no-arg constructor for " + className, nonce);
                     return;
                 }
             }
             Object result = chosen.invoke(receiver, coerced);
             Object encoded = encode(result);
-            printResult("{\"ok\":true,\"result\":" + Json.write(encoded) + "}");
+            printResult("{\"ok\":true,\"result\":" + Json.write(encoded) + "}", nonce);
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause() != null ? e.getCause() : e;
             String msg = cause.getMessage();
             printResult("{\"ok\":false,\"error\":{\"type\":" + Json.quote(
                     cause.getClass().getSimpleName())
-                    + ",\"message\":" + Json.quote(msg == null ? "" : msg) + "}}");
+                    + ",\"message\":" + Json.quote(msg == null ? "" : msg) + "}}", nonce);
         } catch (ClassNotFoundException e) {
-            fail("FileNotFound", "class not found: " + className);
+            fail("FileNotFound", "class not found: " + className, nonce);
         } catch (Throwable e) {
             // Student Errors (ExceptionInInitializerError, StackOverflow,
             // NoClassDefFoundError) and even System.exit-adjacent Throwables
             // must still emit the result marker — a missing marker would be
             // scored ProtocolError (config) instead of a student failure.
-            fail(e.getClass().getSimpleName(), String.valueOf(e.getMessage()));
+            fail(e.getClass().getSimpleName(), String.valueOf(e.getMessage()), nonce);
         }
     }
 
@@ -257,13 +265,16 @@ public final class CornMark {
         return ctor.newInstance();
     }
 
-    private static void fail(String type, String message) {
+    private static void fail(String type, String message, String nonce) {
         printResult("{\"ok\":false,\"error\":{\"type\":" + Json.quote(type)
-                + ",\"message\":" + Json.quote(message) + "}}");
+                + ",\"message\":" + Json.quote(message) + "}}", nonce);
     }
 
-    private static void printResult(String json) {
-        System.out.println("__CORNMARK_RESULT__ " + json);
+    private static void printResult(String json, String nonce) {
+        // The nonce is never stored in a field — student code sharing
+        // this JVM cannot recover it by reflection.
+        System.out.println("__CORNMARK_RESULT__ "
+                + (nonce == null ? "" : nonce + " ") + json);
     }
 
     // ------------------------------------------------------------------
