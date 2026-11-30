@@ -149,6 +149,13 @@ def _validate_lms_base_url(base_url: str) -> str:
     return validate_base_url(base_url)
 
 
+def _validate_moodle_base_url(base_url: str) -> str:
+    # Same policy, Moodle-worded errors.
+    from apps.lms.moodle import validate_base_url
+
+    return validate_base_url(base_url)
+
+
 PROVIDERS: dict[str, ProviderSpec] = {
     "canvas": ProviderSpec(
         key="canvas",
@@ -192,7 +199,7 @@ PROVIDERS: dict[str, ProviderSpec] = {
         name="Moodle",
         credential="token",
         demo_allowed=False,
-        validate_base_url=_validate_lms_base_url,
+        validate_base_url=_validate_moodle_base_url,
         default_base_url=None,
         build_adapter=_build_moodle,
     ),
