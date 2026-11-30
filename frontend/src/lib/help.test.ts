@@ -151,7 +151,7 @@ describe("searchHelpArticles", () => {
   });
 
   it("requires every term to match", () => {
-    expect(searchHelpArticles("canvas zebra", articles)).toEqual([]);
+    expect(searchHelpArticles("lms zebra", articles)).toEqual([]);
   });
 });
 

@@ -39,17 +39,41 @@ class OAuthConfig:
 
     ``client_id_setting``/``client_secret_setting`` name the Django
     settings attributes holding the deployment's registered OAuth app
-    credentials (one OAuth app per D2L instance, registered by an
+    credentials (one OAuth app per LMS instance, registered by an
     admin). ``scopes`` is the space-delimited scope string requested at
     authorize time — it must be a subset of the scopes declared on the
     registered app.
+
+    Endpoints come in two shapes: ``authorize_url``/``token_url`` are
+    absolute (D2L Brightspace hosts them on auth.brightspace.com), while
+    ``authorize_path``/``token_path`` are resolved against the
+    connection's ``base_url`` for providers whose OAuth endpoints live
+    on each instance (Blackboard Learn's ``/learn/api/public`` tree).
+    Exactly one of each pair must be set. ``token_auth`` selects how
+    client credentials are presented at the token endpoint: ``"post"``
+    (credentials in the form body, D2L) or ``"basic"`` (HTTP Basic,
+    Blackboard).
     """
 
-    authorize_url: str
-    token_url: str
     scopes: str
     client_id_setting: str
     client_secret_setting: str
+    authorize_url: str | None = None
+    token_url: str | None = None
+    authorize_path: str | None = None
+    token_path: str | None = None
+    token_auth: Literal["post", "basic"] = "post"
+
+    def __post_init__(self) -> None:
+        for absolute, relative in (
+            (self.authorize_url, self.authorize_path),
+            (self.token_url, self.token_path),
+        ):
+            if bool(absolute) == bool(relative):
+                raise ValueError(
+                    "OAuthConfig requires exactly one of each endpoint pair "
+                    "(absolute URL or instance-relative path)."
+                )
 
 
 @dataclass(frozen=True)
@@ -136,6 +160,24 @@ def _build_moodle(
     return MoodleAdapter(connection_id=connection_id, base_url=base_url, token=credential)
 
 
+def _build_blackboard(
+    *,
+    connection_id: str,
+    base_url: str,
+    credential: str | None,
+    connection: "LmsConnection | None" = None,
+) -> LMSAdapter:
+    from apps.lms.blackboard import BlackboardAdapter
+
+    assert credential is not None  # oauth2 providers always pass the token bundle
+    return BlackboardAdapter(
+        connection_id=connection_id,
+        base_url=base_url,
+        credentials_json=credential,
+        connection=connection,
+    )
+
+
 def _validate_canvas_base_url(base_url: str) -> str:
     from apps.lms.canvas import validate_base_url
 
@@ -152,6 +194,13 @@ def _validate_lms_base_url(base_url: str) -> str:
 def _validate_moodle_base_url(base_url: str) -> str:
     # Same policy, Moodle-worded errors.
     from apps.lms.moodle import validate_base_url
+
+    return validate_base_url(base_url)
+
+
+def _validate_blackboard_base_url(base_url: str) -> str:
+    # Same policy, Blackboard-worded errors.
+    from apps.lms.blackboard import validate_base_url
 
     return validate_base_url(base_url)
 
@@ -202,6 +251,27 @@ PROVIDERS: dict[str, ProviderSpec] = {
         validate_base_url=_validate_moodle_base_url,
         default_base_url=None,
         build_adapter=_build_moodle,
+    ),
+    "blackboard": ProviderSpec(
+        key="blackboard",
+        name="Blackboard Learn",
+        credential="oauth2",
+        demo_allowed=False,
+        validate_base_url=_validate_blackboard_base_url,
+        default_base_url=None,
+        oauth=OAuthConfig(
+            # Endpoints live on each Learn instance under /learn/api/public.
+            authorize_path="/learn/api/public/v1/oauth2/authorizationcode",
+            token_path="/learn/api/public/v1/oauth2/token",
+            # "offline" is required for a refresh_token to be issued.
+            scopes="read write offline",
+            # Blackboard uses HTTP Basic (app key:secret) at the token
+            # endpoint; client_id is the registered app's Key.
+            token_auth="basic",
+            client_id_setting="BLACKBOARD_CLIENT_ID",
+            client_secret_setting="BLACKBOARD_CLIENT_SECRET",
+        ),
+        build_adapter=_build_blackboard,
     ),
     "fake": ProviderSpec(
         key="fake",
