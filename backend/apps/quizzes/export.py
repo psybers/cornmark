@@ -148,9 +148,10 @@ def _roster_dispositions(quiz: Quiz) -> tuple[list[dict[str, Any]], list[dict[st
     """
     enrollments = list(
         Enrollment.objects.filter(course=quiz.course, state=Enrollment.State.ACTIVE)
-        .select_related("student")
-        .order_by("student__name", "id")
+        .select_related("student", "course")
+        .order_by("id")
     )
+    enrollments.sort(key=lambda e: (e.display_name.casefold(), e.id))
     attempts = {
         a.enrollment_id: a
         for a in QuizAttempt.objects.filter(quiz=quiz, enrollment__in=enrollments)
@@ -871,7 +872,7 @@ def attempts_csv(*, quiz: Quiz) -> str:
     # Sort by display name in Python: ordering by the real name would
     # leak the real-name ordering to staff under anonymous grading
     # (same rule as ``grading.services.review_csv``, ADR 0065).
-    attempts.sort(key=lambda a: a.enrollment.display_name.lower())
+    attempts.sort(key=lambda a: (a.enrollment.display_name.casefold(), a.id))
     totals_by_attempt = _quiz_attempt_totals(quiz, attempts)
     responses = {
         (r.attempt_id, r.question_id): r

@@ -72,8 +72,8 @@ const ATTEMPT = {
   submitted_at: "2026-01-02T12:00:00Z",
   created_at: "2026-01-01T00:00:00Z",
   enrollment_id: 42,
-  student_name: "Learner One",
-  anon_id: "AB12CD345",
+  student_name: "AB12 CD34",
+  anon_id: "AB12 CD34",
   responses: [
     {
       question_id: 11,
@@ -166,8 +166,8 @@ describe("QuizAttemptsPanel", () => {
     stubFetch();
     renderPanel();
 
-    expect(await screen.findByText("Learner One")).toBeInTheDocument();
-    expect(screen.getByText(/AB12CD345/)).toBeInTheDocument();
+    expect(await screen.findByText("AB12 CD34")).toBeInTheDocument();
+    expect(screen.getAllByText("AB12 CD34")).toHaveLength(1);
     expect(screen.getByText(/Submitted/)).toBeInTheDocument();
     // Staff see grades regardless of release; learners do not.
     expect(screen.getByText(/cannot see scores until grades are released/)).toBeInTheDocument();

@@ -377,7 +377,7 @@ class StaffAttemptListView(APIView):
         _course, quiz, _membership = _staff_quiz(request, course_id, quiz_id)
         attempts_qs = (
             QuizAttempt.objects.filter(quiz=quiz)
-            .select_related("enrollment__student")
+            .select_related("enrollment__student", "enrollment__course")
             .prefetch_related("responses__question", "grades__question")
         )
         return Response({"attempts": [attempts.staff_attempt_document(a) for a in attempts_qs]})
