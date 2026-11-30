@@ -605,6 +605,7 @@ def test_concurrent_confirms_for_same_enrollment_serialize(
         t.start()
     for t in threads:
         t.join(timeout=30)
+    assert not any(t.is_alive() for t in threads)
 
     assert sorted(outcomes.values()) == ["conflict", "ok"]
     confirmed = ExamPacket.objects.filter(

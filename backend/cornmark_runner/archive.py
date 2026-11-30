@@ -85,6 +85,8 @@ def validate_archive(
         if len(infos) > MAX_ARCHIVE_MEMBERS:
             _fail("archive has too many members.")
         files: list[zipfile.ZipInfo] = []
+        # POSIX path comparison: case variants and Windows trailing-dot
+        # names are not normalized (the sandbox filesystem is Linux).
         seen_targets: set[PurePosixPath] = set()
         total = 0
         has_source = False
