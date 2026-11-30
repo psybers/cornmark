@@ -357,6 +357,9 @@ def _resolve_after_rerun(
                 "job_item_id": item.pk,
             },
         )
+        from apps.notifications import services as notification_services
+
+        notification_services.project_regrade_resolved(locked)
 
 
 def run_test_rerun_item(item: JobItem, job: Job) -> None:

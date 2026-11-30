@@ -37,6 +37,18 @@ function stubApi(passwordStatus = 204, user: unknown = USER) {
     if (url === "/api/v1/auth/me/") {
       return Promise.resolve(jsonResponse(user));
     }
+    if (url === "/api/v1/notifications/preferences/" && method === "GET") {
+      return Promise.resolve(
+        jsonResponse({
+          staff_join_request: true,
+          staff_regrade_request: true,
+          staff_grade_release: true,
+          learner_assignment_open: true,
+          learner_grade_release: true,
+          learner_regrade_request: true,
+        }),
+      );
+    }
     if (url === "/api/v1/lms/connections/" && method === "GET") {
       return Promise.resolve(
         jsonResponse({ count: 0, next: null, previous: null, results: [] }),
@@ -85,11 +97,15 @@ afterEach(() => {
 });
 
 describe("LearnerSettingsPage", () => {
-  it("shows only the password change form", async () => {
+  it("shows notification preferences and the password change form", async () => {
     renderLearnerSettings();
     expect(
       await screen.findByRole("heading", { name: "Change password" }),
     ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Email notifications" }),
+    ).toBeInTheDocument();
+    expect(await screen.findAllByRole("checkbox")).toHaveLength(6);
     expect(screen.getByLabelText(/Current password/)).toBeInTheDocument();
     expect(screen.getByLabelText(/New password/)).toBeInTheDocument();
     expect(screen.getByLabelText(/Confirm new password/)).toBeInTheDocument();
