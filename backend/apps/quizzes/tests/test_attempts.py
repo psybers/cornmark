@@ -1,6 +1,7 @@
 """P27-01 quiz attempt/response tests: windows, freeze, autosave, files."""
 
 import json
+import uuid
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
@@ -15,7 +16,7 @@ from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
 from apps.quizzes import services
-from apps.quizzes.models import Quiz, QuizAttempt, QuizQuestion
+from apps.quizzes.models import Quiz, QuizAttempt, QuizQuestion, QuizResponse
 
 BASE = "/api/v1/courses/{course}/quizzes"
 LEARNER = "/api/v1/learner/courses/{course}/quizzes"
@@ -535,19 +536,33 @@ def test_payload_validation_per_type(course: Course, members: None) -> None:
     # true/false: strict bool.
     assert put(q["tf"].id, {"answer": True}).status_code == 200
     assert put(q["tf"].id, {"answer": "true"}).status_code == 400
-    # MC select-one: exactly one valid option id.
+    # MC select-one: exactly one valid option public_id.
     opt_a = q["mc_single"].options.get(text="A")
     opt_b = q["mc_single"].options.get(text="B")
-    assert put(q["mc_single"].id, {"option_ids": [opt_a.id]}).status_code == 200
-    assert put(q["mc_single"].id, {"option_ids": [opt_a.id, opt_b.id]}).status_code == 400
+    pub_a, pub_b = str(opt_a.public_id), str(opt_b.public_id)
+    assert put(q["mc_single"].id, {"option_ids": [pub_a]}).status_code == 200
+    # Equivalent UUID spellings (uppercase) resolve to the same option.
+    assert put(q["mc_single"].id, {"option_ids": [pub_a.upper()]}).status_code == 200
+    assert put(q["mc_single"].id, {"option_ids": [pub_a, pub_b]}).status_code == 400
+    # Raw sequential DB ids and non-uuid strings are rejected.
+    assert put(q["mc_single"].id, {"option_ids": [opt_a.id]}).status_code == 400
+    assert put(q["mc_single"].id, {"option_ids": ["not-a-uuid"]}).status_code == 400
+    # A public_id from another question's options is rejected.
+    ordering_first = q["ordering"].options.order_by("position").first()
+    assert ordering_first is not None
+    foreign = str(ordering_first.public_id)
+    assert put(q["mc_single"].id, {"option_ids": [foreign]}).status_code == 400
     # MC select-many: subset of valid ids allowed.
     m_opts = list(q["mc_multi"].options.order_by("position"))
-    assert put(q["mc_multi"].id, {"option_ids": [m_opts[0].id, m_opts[1].id]}).status_code == 200
-    assert put(q["mc_multi"].id, {"option_ids": [99999]}).status_code == 400
+    pubs = [str(o.public_id) for o in m_opts]
+    assert put(q["mc_multi"].id, {"option_ids": pubs[:2]}).status_code == 200
+    unknown = "99999999-9999-4999-8999-999999999999"
+    assert put(q["mc_multi"].id, {"option_ids": [unknown]}).status_code == 400
     # ordering: full permutation required.
     o_opts = list(q["ordering"].options.order_by("position"))
-    assert put(q["ordering"].id, {"option_ids": [o.id for o in o_opts]}).status_code == 200
-    assert put(q["ordering"].id, {"option_ids": [o_opts[0].id]}).status_code == 400
+    o_pubs = [str(o.public_id) for o in o_opts]
+    assert put(q["ordering"].id, {"option_ids": o_pubs}).status_code == 200
+    assert put(q["ordering"].id, {"option_ids": o_pubs[:1]}).status_code == 400
     # matching: every left mapped to a valid right.
     items = list(q["matching"].match_items.order_by("position"))
     good = {str(items[0].id): "R1", str(items[1].id): "R2"}
@@ -564,7 +579,8 @@ def test_ordering_options_do_not_leak_key(course: Course, members: None, monkeyp
     """Ordering authored order is the answer key — the learner document
     must shuffle options and drop position/is_correct (review H1)."""
     quiz, q = _typed_quiz(course)
-    authored_ids = [o.id for o in q["ordering"].options.order_by("position")]
+    authored = [str(o.public_id) for o in q["ordering"].options.order_by("position")]
+    real_ids = {o.id for o in q["ordering"].options.all()}
 
     class _Reverse:
         @staticmethod
@@ -576,9 +592,37 @@ def test_ordering_options_do_not_leak_key(course: Course, members: None, monkeyp
     resp = _client(user).get(_quiz_url(course, quiz))
     node = next(n for n in resp.json()["questions"] if n["id"] == q["ordering"].id)
     emitted = node["options"]
-    assert [o["id"] for o in emitted] == list(reversed(authored_ids))
+    assert [o["id"] for o in emitted] == list(reversed(authored))
     for opt in emitted:
         assert set(opt) == {"id", "text"}
+        # Learner-facing ids are opaque UUIDs, never the sequential DB ids
+        # that would reveal authored (key) order when sorted.
+        assert opt["id"] not in {str(i) for i in real_ids}
+        uuid.UUID(opt["id"])
+
+
+def test_option_response_round_trips_public_ids(course: Course, members: None) -> None:
+    """Learner submits ``public_id`` UUIDs; storage/grading keep real ids
+    and the learner attempt document translates back (ADR 0086)."""
+    quiz, q = _typed_quiz(course)
+    ordering = q["ordering"]
+    opts = list(ordering.options.order_by("position"))
+    pubs = [str(o.public_id) for o in opts]
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    resp = client.put(
+        _resp_url(course, quiz, ordering.id),
+        data=json.dumps({"payload": {"option_ids": pubs}}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    # Stored payload keeps internal DB ids so grading/export are unchanged.
+    stored = QuizResponse.objects.get(question=ordering).payload["option_ids"]
+    assert stored == [o.id for o in opts]
+    # The learner-facing attempt doc returns the public ids they submitted.
+    saved = resp.json()["attempt"]["responses"][str(ordering.id)]
+    assert saved["payload"]["option_ids"] == pubs
 
 
 def test_mc_randomize_options_shuffle(course: Course, members: None, monkeypatch: Any) -> None:
@@ -626,12 +670,12 @@ def test_mc_randomize_options_shuffle(course: Course, members: None, monkeypatch
     user, _e = _learner(course)
     resp = _client(user).get(_quiz_url(course, quiz))
     nodes = {n["id"]: n for n in resp.json()["questions"]}
-    authored = [o.id for o in shuffled.options.order_by("position")]
+    authored = [str(o.public_id) for o in shuffled.options.order_by("position")]
     emitted = nodes[shuffled.id]["options"]
     assert [o["id"] for o in emitted] == list(reversed(authored))
     for opt in emitted:
         assert set(opt) == {"id", "text"}
-    fixed_authored = [o.id for o in fixed.options.order_by("position")]
+    fixed_authored = [str(o.public_id) for o in fixed.options.order_by("position")]
     assert [o["id"] for o in nodes[fixed.id]["options"]] == fixed_authored
 
 

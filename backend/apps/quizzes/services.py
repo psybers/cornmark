@@ -639,7 +639,13 @@ def question_document(question: QuizQuestion) -> dict[str, Any]:
         "points": str(question.points) if question.points is not None else None,
         "expected": question.expected,
         "options": [
-            {"id": o.id, "position": o.position, "text": o.text, "is_correct": o.is_correct}
+            {
+                "id": o.id,
+                "public_id": str(o.public_id),
+                "position": o.position,
+                "text": o.text,
+                "is_correct": o.is_correct,
+            }
             for o in question.options.all()
         ]
         if is_leaf and question.question_type in _TYPES_WITH_OPTIONS

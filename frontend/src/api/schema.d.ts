@@ -7046,6 +7046,8 @@ export interface components {
         };
         QuizQuestionOptionOut: {
             readonly id: number;
+            /** Format: uuid */
+            readonly public_id: string;
             readonly position: number;
             readonly text: string;
             readonly is_correct: boolean;
