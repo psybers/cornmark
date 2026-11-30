@@ -496,6 +496,27 @@ def learner_questions_document(quiz: Quiz) -> list[dict[str, Any]]:
     return out
 
 
+def staff_response_entry(attempt: QuizAttempt, response: QuizResponse) -> dict[str, Any]:
+    """One staff-facing response payload (payload + authenticated file link)."""
+    return {
+        "question_id": response.question_id,
+        "revision": response.revision,
+        "payload": response.payload,
+        "file": (
+            {
+                "filename": response.file_filename,
+                "content_type": response.file_content_type,
+                "size": response.file_size,
+                "url": f"/api/v1/courses/{attempt.quiz.course_id}/quizzes/"
+                f"{attempt.quiz_id}/attempts/{attempt.id}/responses/"
+                f"{response.question_id}/file/",
+            }
+            if response.file_object_key
+            else None
+        ),
+    }
+
+
 def staff_attempt_document(attempt: QuizAttempt) -> dict[str, Any]:
     """Staff view of one attempt — payloads, files, and grades.
 
@@ -524,23 +545,7 @@ def staff_attempt_document(attempt: QuizAttempt) -> dict[str, Any]:
         "student_name": student.name if student else "",
         "anon_id": enrollment.anon_id or "",
         "responses": [
-            {
-                "question_id": r.question_id,
-                "revision": r.revision,
-                "payload": r.payload,
-                "file": (
-                    {
-                        "filename": r.file_filename,
-                        "content_type": r.file_content_type,
-                        "size": r.file_size,
-                        "url": f"/api/v1/courses/{attempt.quiz.course_id}/quizzes/"
-                        f"{attempt.quiz_id}/attempts/{attempt.id}/responses/"
-                        f"{r.question_id}/file/",
-                    }
-                    if r.file_object_key
-                    else None
-                ),
-            }
+            staff_response_entry(attempt, r)
             for r in attempt.responses.select_related("question").order_by("question__position")
         ],
         "grades": grades,

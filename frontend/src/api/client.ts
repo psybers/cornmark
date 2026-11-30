@@ -3759,3 +3759,125 @@ export function releaseQuiz(courseId: string, quizId: number): Promise<QuizRelea
 }
 
 /** Same-origin URL for staff review of one learner's file answer. */
+
+// --- Quiz per-question grading groups + Canvas export (staff) ---------------
+
+/** One attempt's membership in a same-answer group for a leaf question. */
+export interface QuizGroupMember {
+  attempt_id: number;
+  enrollment_id: number;
+  student_name: string;
+  anon_id: string;
+  attempt_state: string;
+  submitted_at: string | null;
+  response: QuizStaffResponse;
+  grade: QuizStaffGrade | null;
+}
+
+/** Attempts that gave the identical (canonically equal) answer. */
+export interface QuizAnswerGroup {
+  key: string | null;
+  label: string;
+  members: QuizGroupMember[];
+}
+
+/** GET .../questions/<qid>/grading-groups/ document. */
+export interface QuizQuestionGradeGroups {
+  question: QuizQuestionNode;
+  groups: QuizAnswerGroup[];
+}
+
+export type QuizGroupGradeApplyBody = components["schemas"]["QuizGroupGradeApply"];
+export type QuizGroupGradeApplyResult =
+  components["schemas"]["QuizGroupGradeApplyResult"];
+export type QuizGroupGradeResult = components["schemas"]["QuizGroupGradeResult"];
+
+/** Staff: one leaf question's attempts grouped by identical answer. */
+export function getQuizQuestionGradeGroups(
+  courseId: string,
+  quizId: number,
+  questionId: number,
+): Promise<QuizQuestionGradeGroups> {
+  return apiFetch<QuizQuestionGradeGroups>(
+    `${quizQuestionsBase(courseId, quizId)}/${questionId}/grading-groups/`,
+  );
+}
+
+/** Staff: apply one grade (points/comment/exclude) to many attempts. */
+export function applyQuizQuestionGrade(
+  courseId: string,
+  quizId: number,
+  questionId: number,
+  body: QuizGroupGradeApplyBody,
+): Promise<QuizGroupGradeApplyResult> {
+  return apiFetch<QuizGroupGradeApplyResult>(
+    `${quizQuestionsBase(courseId, quizId)}/${questionId}/grades/apply/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export type QuizExportBatch = components["schemas"]["QuizExportBatch"];
+export type QuizExportBatchDetail = components["schemas"]["QuizExportBatchDetail"];
+export type QuizExportItem = components["schemas"]["QuizExportItem"];
+
+function quizExportsBase(courseId: string, quizId: number): string {
+  return `${quizzesBase(courseId)}/${quizId}/exports`;
+}
+
+/** Staff: export batch history for a quiz (members read; instructors act). */
+export function listQuizExports(
+  courseId: string,
+  quizId: number,
+): Promise<QuizExportBatch[]> {
+  return apiFetch<QuizExportBatch[]>(`${quizExportsBase(courseId, quizId)}/`);
+}
+
+/** Staff: one export batch with per-learner outcomes. */
+export function getQuizExport(
+  courseId: string,
+  quizId: number,
+  batchId: number,
+): Promise<QuizExportBatchDetail> {
+  return apiFetch<QuizExportBatchDetail>(
+    `${quizExportsBase(courseId, quizId)}/${batchId}/`,
+  );
+}
+
+/** Instructor: start a Canvas grade export (202; job runs async). */
+export function startQuizExport(
+  courseId: string,
+  quizId: number,
+): Promise<QuizExportBatch> {
+  return apiFetch<QuizExportBatch>(`${quizExportsBase(courseId, quizId)}/`, {
+    method: "POST",
+  });
+}
+
+/** Instructor: reconcile a batch's uncertain items via provider read-back. */
+export function reconcileQuizExport(
+  courseId: string,
+  quizId: number,
+  batchId: number,
+): Promise<QuizExportBatchDetail> {
+  return apiFetch<QuizExportBatchDetail>(
+    `${quizExportsBase(courseId, quizId)}/${batchId}/reconcile/`,
+    { method: "POST" },
+  );
+}
+
+/** Instructor: retry a batch's definite-failure items. */
+export function retryQuizExport(
+  courseId: string,
+  quizId: number,
+  batchId: number,
+): Promise<QuizExportBatch> {
+  return apiFetch<QuizExportBatch>(
+    `${quizExportsBase(courseId, quizId)}/${batchId}/retry/`,
+    { method: "POST" },
+  );
+}
+
+/** Same-origin URL for the staff responses/scores CSV download. */
+export function quizResponsesCsvUrl(courseId: string, quizId: number): string {
+  return `${quizzesBase(courseId)}/${quizId}/responses.csv`;
+}

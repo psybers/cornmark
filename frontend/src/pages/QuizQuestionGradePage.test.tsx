@@ -1,0 +1,262 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { QuizQuestionGradePage } from "./QuizQuestionGradePage";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const COURSE = {
+  id: "1",
+  name: "Bio 101",
+  role: "instructor",
+  has_lms: true,
+  lms_connection: null,
+  lms_time_zone: null,
+  last_sync_at: null,
+  last_sync_error: "",
+  last_roster_sync_at: null,
+  sync_stale: false,
+};
+
+const QUIZ = {
+  id: 7,
+  assignment_id: 5,
+  assignment_name: "Chapter 3 quiz",
+  external_assignment_id: "ext-5",
+  points_possible: "10.00",
+  canvas_open_at: null,
+  canvas_due_at: null,
+  open_at: null,
+  due_at: null,
+  effective_open_at: null,
+  effective_due_at: null,
+  description: "",
+  state: "published",
+  revision: 4,
+  export: { released: false, results_revision: 0, destination: null },
+  can_delete: false,
+};
+
+const QUESTION = {
+  id: 11,
+  parent_id: null,
+  position: 0,
+  depth: 0,
+  title: "Define osmosis",
+  body: "",
+  kind: "leaf",
+  question_type: "short_answer",
+  selection_mode: null,
+  points: "5.00",
+  expected: null,
+  options: [],
+  match_items: [],
+};
+
+const GROUPS = {
+  question: QUESTION,
+  groups: [
+    {
+      key: '{"text":"water"}',
+      label: '{"text":"water"}',
+      members: [
+        {
+          attempt_id: 7,
+          enrollment_id: 42,
+          student_name: "Learner One",
+          anon_id: "AB12CD345",
+          attempt_state: "submitted",
+          submitted_at: "2026-01-02T12:00:00Z",
+          response: {
+            question_id: 11,
+            revision: 1,
+            payload: { text: "water" },
+            file: null,
+          },
+          grade: {
+            state: "graded",
+            points: "5.00",
+            max_points: "5.00",
+            source: "auto",
+            comment: "",
+            revision: 2,
+          },
+        },
+        {
+          attempt_id: 8,
+          enrollment_id: 43,
+          student_name: "Learner Two",
+          anon_id: "ZZ99YY888",
+          attempt_state: "submitted",
+          submitted_at: "2026-01-02T12:00:00Z",
+          response: {
+            question_id: 11,
+            revision: 1,
+            payload: { text: "water" },
+            file: null,
+          },
+          grade: {
+            state: "graded",
+            points: "0.00",
+            max_points: "5.00",
+            source: "auto",
+            comment: "",
+            revision: 1,
+          },
+        },
+      ],
+    },
+    {
+      key: null,
+      label: "No answer",
+      members: [
+        {
+          attempt_id: 9,
+          enrollment_id: 44,
+          student_name: "Learner Three",
+          anon_id: "",
+          attempt_state: "in_progress",
+          submitted_at: null,
+          response: { question_id: 11, revision: 0, payload: {}, file: null },
+          grade: null,
+        },
+      ],
+    },
+  ],
+};
+
+function stubFetch() {
+  const requests: { url: string; method: string; body: unknown }[] = [];
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    const parsed =
+      init?.body && typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+    requests.push({ url, method, body: parsed });
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    if (url === "/api/v1/courses/1/") return Promise.resolve(jsonResponse(COURSE));
+    if (url === "/api/v1/courses/1/quizzes/7/") return Promise.resolve(jsonResponse(QUIZ));
+    if (
+      url === "/api/v1/courses/1/quizzes/7/questions/11/grading-groups/" &&
+      method === "GET"
+    ) {
+      return Promise.resolve(jsonResponse(GROUPS));
+    }
+    if (
+      url === "/api/v1/courses/1/quizzes/7/questions/11/grades/apply/" &&
+      method === "POST"
+    ) {
+      const body = parsed as { targets: { attempt_id: number }[] };
+      return Promise.resolve(
+        jsonResponse({
+          results: body.targets.map((t) => ({
+            attempt_id: t.attempt_id,
+            status: "saved",
+            grade: null,
+          })),
+        }),
+      );
+    }
+    return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return requests;
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={["/courses/1/quizzes/7/grading/11"]}>
+      <Routes>
+        <Route
+          path="/courses/:courseId/quizzes/:quizId/grading/:questionId"
+          element={<QuizQuestionGradePage />}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("QuizQuestionGradePage", () => {
+  it("renders same-answer groups with members and shared answer", async () => {
+    stubFetch();
+    renderPage();
+
+    expect(await screen.findByText("Define osmosis")).toBeInTheDocument();
+    expect(screen.getByText(/2 students gave this answer/)).toBeInTheDocument();
+    expect(screen.getByText("water")).toBeInTheDocument();
+    expect(screen.getByText("Learner One")).toBeInTheDocument();
+    expect(screen.getByText("Learner Two")).toBeInTheDocument();
+    // Unanswered bucket renders separately.
+    expect(screen.getByText(/1 student — No answer/)).toBeInTheDocument();
+    // Per-member grade summaries.
+    expect(screen.getAllByText("Auto: 5.00 / 5.00").length).toBeGreaterThan(0);
+  });
+
+  it("applies a shared grade to the selected group members", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByText("Define osmosis");
+
+    // Uncheck Learner Two so only Learner One is targeted.
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "Include Learner Two in shared grade" }),
+    );
+    await userEvent.type(
+      screen.getAllByLabelText("Shared points for this answer group")[0],
+      "4",
+    );
+    await userEvent.type(
+      screen.getAllByLabelText("Shared grade comment for this answer group")[0],
+      "good",
+    );
+    await userEvent.click(
+      screen.getAllByRole("button", { name: /Apply to 1 selected/ })[0],
+    );
+
+    await waitFor(() => {
+      const post = requests.find(
+        (r) => r.url.includes("/grades/apply/") && r.method === "POST",
+      );
+      expect(post).toBeDefined();
+      expect(post?.body).toMatchObject({
+        points: "4",
+        comment: "good",
+        excluded: false,
+        targets: [{ attempt_id: 7, expected_revision: 2 }],
+      });
+    });
+    expect(await screen.findByText(/Applied to 1 attempt/)).toBeInTheDocument();
+  });
+
+  it("edits an individual member grade through the shared editor", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByText("Define osmosis");
+
+    await userEvent.click(screen.getAllByRole("button", { name: "Edit grade" })[0]);
+    const editor = await screen.findByLabelText("Points for question 11");
+    await userEvent.clear(editor);
+    await userEvent.type(editor, "3");
+    await userEvent.click(screen.getByRole("button", { name: "Save grade" }));
+
+    await waitFor(() => {
+      const put = requests.find(
+        (r) => r.url.includes("/grades/11/") && r.method === "PUT",
+      );
+      expect(put).toBeDefined();
+      expect(String(put?.url)).toContain("/attempts/7/grades/11/");
+    });
+  });
+});

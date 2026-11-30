@@ -1,0 +1,411 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
+
+import {
+  ApiError,
+  applyQuizQuestionGrade,
+  getCourse,
+  getQuiz,
+  getQuizQuestionGradeGroups,
+  type Quiz,
+  type QuizAnswerGroup,
+  type QuizGroupMember,
+  type QuizQuestionGradeGroups,
+} from "../api/client";
+import { CourseTabs } from "../components/CourseTabs";
+import { QuizGradeEditor, quizGradeSummary } from "../components/QuizGradeEditor";
+import { QuizResponseValue } from "../components/QuizResponseValue";
+import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
+import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { usePageTitle } from "../lib/usePageTitle";
+
+function errorDetail(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) {
+    const fieldErrors = e.fieldErrors
+      ? Object.entries(e.fieldErrors)
+          .map(([field, msgs]) => `${field}: ${msgs.join(" ")}`)
+          .join("; ")
+      : "";
+    return fieldErrors ? `${e.message} (${fieldErrors})` : e.message;
+  }
+  return e instanceof Error ? e.message : fallback;
+}
+
+const TYPE_LABELS: Record<string, string> = {
+  short_answer: "Short answer",
+  essay: "Essay",
+  numeric: "Numeric",
+  true_false: "True/False",
+  multiple_choice: "Multiple choice",
+  ordering: "Ordering",
+  matching: "Matching",
+  file_upload: "File upload",
+};
+
+export function QuizQuestionGradePage() {
+  usePageTitle("Quiz question grading");
+  const { courseId: courseIdParam, quizId, questionId } = useParams<{
+    courseId: string;
+    quizId: string;
+    questionId: string;
+  }>();
+  const courseId = courseIdParam ?? "";
+  const qid = Number(quizId ?? "");
+  const questionNum = Number(questionId ?? "");
+
+  const [quiz, setQuiz] = useState<Quiz | null>(null);
+  const [courseName, setCourseName] = useState("");
+  const [doc, setDoc] = useState<QuizQuestionGradeGroups | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!courseId || Number.isNaN(qid) || Number.isNaN(questionNum)) return;
+    try {
+      const [q, c, groups] = await Promise.all([
+        getQuiz(courseId, qid),
+        getCourse(courseId),
+        getQuizQuestionGradeGroups(courseId, qid, questionNum),
+      ]);
+      setQuiz(q);
+      setCourseName(c.name);
+      setDoc(groups);
+      setError(null);
+    } catch (e) {
+      setError(errorDetail(e, "Failed to load question grading."));
+    }
+  }, [courseId, qid, questionNum]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  if (error && !doc) {
+    return <ErrorState detail={error} onRetry={() => void load()} />;
+  }
+  if (!quiz || !doc) {
+    return <LoadingState label="Loading question grading…" />;
+  }
+
+  const question = doc.question;
+  const gradedCount = doc.groups
+    .flatMap((g) => g.members)
+    .filter((m) => m.grade && (m.grade.state === "graded" || m.grade.state === "excluded"))
+    .length;
+  const totalCount = doc.groups.reduce((n, g) => n + g.members.length, 0);
+
+  return (
+    <div className="space-y-4">
+      <CourseTabs courseName={courseName} active="quizzes" />
+      <div>
+        <Link
+          to={`/courses/${courseId}/quizzes/${quiz.id}/grading`}
+          className="text-sm text-sky-700 hover:underline"
+        >
+          ← Grading matrix
+        </Link>
+        <div className="mt-1 flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-semibold text-slate-900">{question.title}</h1>
+          <span className="text-sm text-slate-500">
+            {question.points ?? "—"} pts · {TYPE_LABELS[question.question_type ?? ""] ?? question.question_type}
+          </span>
+        </div>
+        {question.body ? (
+          <div className="mt-2 max-w-3xl text-sm text-slate-600">
+            <AnnotationMarkdown text={question.body} />
+          </div>
+        ) : null}
+        <p className="mt-1 text-sm text-slate-600">
+          {totalCount} attempt{totalCount === 1 ? "" : "s"} · {gradedCount} graded or
+          excluded · {doc.groups.length} answer group
+          {doc.groups.length === 1 ? "" : "s"}. Students with the same answer are
+          grouped so one grade can be applied to the whole group.
+        </p>
+      </div>
+
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+
+      {doc.groups.length === 0 ? (
+        <EmptyState
+          title="No attempts yet"
+          description="Learner attempts will appear here once students answer this question."
+        />
+      ) : (
+        <div className="space-y-4">
+          {doc.groups.map((group) => (
+            <AnswerGroupCard
+              key={group.key ?? "__unanswered__"}
+              courseId={courseId}
+              quizId={quiz.id}
+              questionId={question.id}
+              question={question}
+              group={group}
+              onChanged={() => void load()}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AnswerGroupCard({
+  courseId,
+  quizId,
+  questionId,
+  question,
+  group,
+  onChanged,
+}: {
+  courseId: string;
+  quizId: number;
+  questionId: number;
+  question: QuizQuestionGradeGroups["question"];
+  group: QuizAnswerGroup;
+  onChanged: () => void;
+}) {
+  const isShared = group.key !== null && !group.key.startsWith("file:");
+  const [selected, setSelected] = useState<Set<number>>(
+    () => new Set(group.members.map((m) => m.attempt_id)),
+  );
+  const [points, setPoints] = useState("");
+  const [comment, setComment] = useState("");
+  const [excluded, setExcluded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<number | null>(null);
+
+  const toggle = (attemptId: number) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(attemptId)) next.delete(attemptId);
+      else next.add(attemptId);
+      return next;
+    });
+  };
+
+  const apply = async () => {
+    if (selected.size === 0) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const trimmed = points.trim();
+      const body: Parameters<typeof applyQuizQuestionGrade>[3] = {
+        targets: group.members
+          .filter((m) => selected.has(m.attempt_id))
+          .map((m) => ({
+            attempt_id: m.attempt_id,
+            ...(m.grade ? { expected_revision: m.grade.revision } : {}),
+          })),
+        comment,
+        excluded,
+      };
+      if (!excluded && trimmed !== "") body.points = trimmed;
+      const res = await applyQuizQuestionGrade(courseId, quizId, questionId, body);
+      const saved = res.results.filter((r) => r.status === "saved").length;
+      const conflicts = res.results.filter((r) => r.status === "conflict").length;
+      const invalid = res.results.filter(
+        (r) => r.status === "invalid" || r.status === "missing",
+      ).length;
+      const parts = [`Applied to ${saved} attempt${saved === 1 ? "" : "s"}.`];
+      if (conflicts) parts.push(`${conflicts} had a stale grade — reload and retry.`);
+      if (invalid) parts.push(`${invalid} could not be graded.`);
+      setNotice(parts.join(" "));
+      onChanged();
+    } catch (e) {
+      setError(errorDetail(e, "Could not apply the grade."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const first = group.members[0];
+
+  return (
+    <section className="rounded-lg border border-slate-200 bg-white">
+      <div className="border-b border-slate-200 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-slate-800">
+            {group.members.length} student{group.members.length === 1 ? "" : "s"}
+            {isShared ? " gave this answer" : ` — ${group.label}`}
+          </h2>
+          {isShared && first ? (
+            <div className="min-w-0 max-w-xl flex-1 text-sm text-slate-700">
+              <QuizResponseValue node={question} response={first.response} />
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="space-y-3 px-4 py-3">
+        <fieldset>
+          <legend className="text-xs font-medium text-slate-500">
+            Apply a shared grade to selected students
+          </legend>
+          <div className="mt-2 flex flex-wrap items-end gap-3">
+            <label className="text-sm">
+              <span className="mb-1 block text-slate-600">
+                Points (blank = keep current scores, comment only)
+              </span>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={points}
+                disabled={excluded}
+                onChange={(e) => setPoints(e.target.value)}
+                className="w-28 rounded border border-slate-300 px-2 py-1 disabled:bg-slate-100"
+                aria-label="Shared points for this answer group"
+              />
+            </label>
+            <label className="min-w-48 flex-1 text-sm">
+              <span className="mb-1 block text-slate-600">Comment</span>
+              <input
+                type="text"
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                className="w-full rounded border border-slate-300 px-2 py-1"
+                aria-label="Shared grade comment for this answer group"
+              />
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={excluded}
+                onChange={(e) => setExcluded(e.target.checked)}
+              />
+              Exclude
+            </label>
+            <button
+              type="button"
+              disabled={busy || selected.size === 0}
+              onClick={() => void apply()}
+              className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+            >
+              {busy
+                ? "Applying…"
+                : `Apply to ${selected.size} selected`}
+            </button>
+          </div>
+          {error ? (
+            <p role="alert" className="mt-2 text-sm text-red-700">
+              {error}
+            </p>
+          ) : null}
+          {notice ? (
+            <p role="status" className="mt-2 text-sm text-green-700">
+              {notice}
+            </p>
+          ) : null}
+        </fieldset>
+
+        <ul className="divide-y divide-slate-100">
+          {group.members.map((member) => (
+            <GroupMemberRow
+              key={member.attempt_id}
+              member={member}
+              showResponse={!isShared}
+              question={question}
+              checked={selected.has(member.attempt_id)}
+              expanded={expanded === member.attempt_id}
+              onToggle={() => toggle(member.attempt_id)}
+              onExpand={() =>
+                setExpanded((prev) =>
+                  prev === member.attempt_id ? null : member.attempt_id,
+                )
+              }
+              courseId={courseId}
+              quizId={quizId}
+              questionId={questionId}
+              maxPoints={question.points}
+              onSaved={onChanged}
+            />
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function GroupMemberRow({
+  member,
+  showResponse,
+  question,
+  checked,
+  expanded,
+  onToggle,
+  onExpand,
+  courseId,
+  quizId,
+  questionId,
+  maxPoints,
+  onSaved,
+}: {
+  member: QuizGroupMember;
+  showResponse: boolean;
+  question: QuizQuestionGradeGroups["question"];
+  checked: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  onExpand: () => void;
+  courseId: string;
+  quizId: number;
+  questionId: number;
+  maxPoints: string | null;
+  onSaved: () => void;
+}) {
+  const name = member.student_name || `Learner #${member.enrollment_id}`;
+  return (
+    <li className="py-2">
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={onToggle}
+          aria-label={`Include ${name} in shared grade`}
+        />
+        <span className="font-medium">{name}</span>
+        {member.anon_id ? (
+          <span className="text-slate-500">({member.anon_id})</span>
+        ) : null}
+        <span className="text-slate-600">
+          {member.attempt_state === "submitted" ? "Submitted" : "In progress"}
+          {member.submitted_at
+            ? ` · ${formatDateTimeInTimeZone(member.submitted_at, null)}`
+            : ""}
+        </span>
+        <span className="text-slate-600">{quizGradeSummary(member.grade)}</span>
+        <button
+          type="button"
+          onClick={onExpand}
+          aria-expanded={expanded}
+          className="text-sky-700 hover:underline"
+        >
+          {expanded ? "Hide grade editor" : "Edit grade"}
+        </button>
+      </div>
+      {showResponse ? (
+        <div className="mt-1 pl-7 text-sm text-slate-700">
+          <QuizResponseValue node={question} response={member.response} />
+        </div>
+      ) : null}
+      {expanded ? (
+        <QuizGradeEditor
+          key={`${member.attempt_id}:${member.grade?.revision ?? 0}`}
+          courseId={courseId}
+          quizId={quizId}
+          attemptId={member.attempt_id}
+          questionId={questionId}
+          maxPoints={maxPoints}
+          grade={member.grade ?? undefined}
+          onSaved={onSaved}
+        />
+      ) : null}
+    </li>
+  );
+}

@@ -10,8 +10,6 @@ import {
   type Quiz,
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
-import { QuizAttemptsPanel } from "../components/QuizAttemptsPanel";
-import { QuizQuestionEditor } from "../components/QuizQuestionEditor";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { MarkdownField } from "../components/MarkdownField";
 import { ErrorState, LoadingState } from "../components/states";
@@ -129,6 +127,32 @@ export function QuizPage() {
             : "no deadline"}
           {quiz.open_at || quiz.due_at ? " (overrides set)" : ""}
         </p>
+        <nav aria-label="Quiz sections" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <Link
+            to={`/courses/${courseId}/quizzes/${quiz.id}/rubric`}
+            className="text-sky-700 hover:underline"
+          >
+            Rubric →
+          </Link>
+          <Link
+            to={`/courses/${courseId}/quizzes/${quiz.id}/submissions`}
+            className="text-sky-700 hover:underline"
+          >
+            Submissions →
+          </Link>
+          <Link
+            to={`/courses/${courseId}/quizzes/${quiz.id}/grading`}
+            className="text-sky-700 hover:underline"
+          >
+            Grading →
+          </Link>
+          <Link
+            to={`/courses/${courseId}/quizzes/${quiz.id}/review`}
+            className="text-sky-700 hover:underline"
+          >
+            Review &amp; export →
+          </Link>
+        </nav>
       </div>
 
       {error ? (
@@ -147,14 +171,6 @@ export function QuizPage() {
       ) : (
         <AnnotationMarkdown text={quiz.description} />
       )}
-
-      {isStaff ? (
-        <QuizQuestionEditor courseId={courseId} quiz={quiz} onQuizChange={setQuiz} />
-      ) : null}
-
-      {isStaff ? (
-        <QuizAttemptsPanel courseId={courseId} quizId={quiz.id} timeZone={lmsTimeZone} />
-      ) : null}
 
       {isStaff && quiz.can_delete ? (
         <section className="rounded-lg border border-red-200 bg-red-50 p-4">

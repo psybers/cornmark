@@ -602,3 +602,284 @@ def test_grade_totals_ungraded_vs_zero_vs_excluded(course: Course, quiz: Quiz) -
     )
     totals = grading.grade_totals(attempt)
     assert totals["possible"] == "4.00" and totals["complete"] is True
+
+
+# --- Per-question grading groups + bulk apply -------------------------------
+
+
+def _extra_enrollments(course: Course, count: int, prefix: str = "x") -> list[Enrollment]:
+    connection = LmsConnection.objects.create(
+        owner=User.objects.create_user(email=f"conn-{prefix}@example.com", password="pw"),
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://z.fake.invalid",
+    )
+    out = []
+    for i in range(count):
+        out.append(
+            Enrollment.objects.create(
+                course=course,
+                student=Student.objects.create(
+                    connection=connection,
+                    provider_user_id=f"{prefix}{i}",
+                    name=f"{prefix.upper()}{i}",
+                ),
+            )
+        )
+    return out
+
+
+def _attempt_with_response(
+    quiz: Quiz, enrollment: Enrollment, question: QuizQuestion, payload: dict[str, Any]
+) -> QuizAttempt:
+    attempt, _ = attempts_svc.get_or_create_attempt(quiz=quiz, enrollment_id=enrollment.id)
+    attempts_svc.save_response(
+        quiz=quiz,
+        attempt=attempt,
+        question_id=question.id,
+        payload=payload,
+        expected_revision=None,
+    )
+    return attempt
+
+
+def _groups_url(course: Course, quiz: Quiz, qid: int) -> str:
+    return f"{BASE.format(course=course.pk)}/{quiz.pk}/questions/{qid}/grading-groups/"
+
+
+def _apply_url(course: Course, quiz: Quiz, qid: int) -> str:
+    return f"{BASE.format(course=course.pk)}/{quiz.pk}/questions/{qid}/grades/apply/"
+
+
+def test_grading_groups_exact_match_and_unanswered(
+    course: Course, quiz: Quiz, instructor: User, members: None, learner: tuple[User, Enrollment]
+) -> None:
+    _published_quiz_with(
+        quiz,
+        [
+            {
+                "title": "SA",
+                "points": "10",
+                "question_type": "short_answer",
+                "expected": {"accepted": ["water"], "lowercase": True, "strip_spaces": True},
+            }
+        ],
+    )
+    q = QuizQuestion.objects.get(quiz=quiz)
+    enrollments = _extra_enrollments(course, 3)
+    # Two learners give the same answer modulo the lowercase flag.
+    _attempt_with_response(quiz, learner[1], q, {"text": "Water"})
+    _attempt_with_response(quiz, enrollments[0], q, {"text": " water "})
+    # One gives a different answer; one never responds.
+    _attempt_with_response(quiz, enrollments[1], q, {"text": "fire"})
+    attempts_svc.get_or_create_attempt(quiz=quiz, enrollment_id=enrollments[2].id)
+
+    client = _client(instructor)
+    resp = client.get(_groups_url(course, quiz, q.id))
+    assert resp.status_code == 200
+    doc = resp.json()
+    assert doc["question"]["id"] == q.id
+    assert doc["question"]["question_type"] == "short_answer"
+    groups = doc["groups"]
+    # Largest group first: the two "water" answers (normalized equal).
+    assert len(groups[0]["members"]) == 2
+    assert {m["student_name"] for m in groups[0]["members"]} == {"S1", "X0"}
+    assert len(groups) == 3
+    unanswered = [g for g in groups if g["key"] is None]
+    assert len(unanswered) == 1 and unanswered[0]["label"] == "No answer"
+    assert len(unanswered[0]["members"]) == 1
+    # Shared response rendered once per group.
+    assert groups[0]["members"][0]["response"]["payload"] == {"text": "Water"}
+
+
+def test_grading_groups_mc_order_and_numeric_canonical(
+    course: Course, quiz: Quiz, instructor: User, members: None
+) -> None:
+    _published_quiz_with(
+        quiz,
+        [
+            {
+                "title": "MC",
+                "points": "5",
+                "question_type": "multiple_choice",
+                "selection_mode": "multi",
+                "options": [
+                    {"text": "A", "is_correct": True},
+                    {"text": "B", "is_correct": True},
+                    {"text": "C", "is_correct": False},
+                ],
+            },
+            {
+                "title": "N",
+                "points": "5",
+                "question_type": "numeric",
+                "expected": {"value": "2"},
+            },
+        ],
+    )
+    q_mc = QuizQuestion.objects.get(quiz=quiz, title="MC")
+    q_n = QuizQuestion.objects.get(quiz=quiz, title="N")
+    opts = list(q_mc.options.order_by("position"))
+    enrollments = _extra_enrollments(course, 2)
+    # Same MC selection in different orders → one group.
+    _attempt_with_response(quiz, enrollments[0], q_mc, {"option_ids": [opts[0].id, opts[1].id]})
+    _attempt_with_response(quiz, enrollments[1], q_mc, {"option_ids": [opts[1].id, opts[0].id]})
+    # Numeric formatting variants → one group.
+    _attempt_with_response(quiz, enrollments[0], q_n, {"value": "2.0"})
+    _attempt_with_response(quiz, enrollments[1], q_n, {"value": "2.00"})
+
+    client = _client(instructor)
+    mc_doc = client.get(_groups_url(course, quiz, q_mc.id)).json()
+    assert len(mc_doc["groups"]) == 1
+    assert len(mc_doc["groups"][0]["members"]) == 2
+    n_doc = client.get(_groups_url(course, quiz, q_n.id)).json()
+    assert len(n_doc["groups"]) == 1
+    assert len(n_doc["groups"][0]["members"]) == 2
+
+
+def test_grading_groups_file_uploads_never_group(
+    course: Course, quiz: Quiz, instructor: User, members: None
+) -> None:
+    _published_quiz_with(quiz, [{"title": "F", "points": "10", "question_type": "file_upload"}])
+    q = QuizQuestion.objects.get(quiz=quiz)
+    enrollments = _extra_enrollments(course, 2)
+    for e in enrollments:
+        attempt, _ = attempts_svc.get_or_create_attempt(quiz=quiz, enrollment_id=e.id)
+        # Simulate an uploaded file answer directly (bytes not needed here).
+        from apps.quizzes.models import QuizResponse
+
+        QuizResponse.objects.create(
+            attempt=attempt,
+            question=q,
+            payload={},
+            file_object_key=f"quiz-files/{attempt.id}/{q.id}.pdf",
+            file_filename="ans.pdf",
+            file_size=10,
+        )
+    client = _client(instructor)
+    doc = client.get(_groups_url(course, quiz, q.id)).json()
+    assert len(doc["groups"]) == 2
+    assert all(g["label"] == "File upload" for g in doc["groups"])
+    assert all(len(g["members"]) == 1 for g in doc["groups"])
+
+
+def test_grading_groups_permissions_and_leaf_only(
+    course: Course, quiz: Quiz, instructor: User, members: None, learner: tuple[User, Enrollment]
+) -> None:
+    group_q = _leaf(quiz, title="Group")
+    _leaf(quiz, title="Nested", parent_id=group_q.id, points="10", question_type="essay")
+    services.publish_quiz(quiz=quiz)
+    quiz.refresh_from_db()
+    q = QuizQuestion.objects.get(quiz=quiz, title="Nested")
+    client = _client(instructor)
+    # Group (non-leaf) question → 404.
+    assert client.get(_groups_url(course, quiz, group_q.id)).status_code == 404
+    # Outsider (learner, no membership) → 404.
+    learner_client = _client(learner[0])
+    assert learner_client.get(_groups_url(course, quiz, q.id)).status_code == 404
+    # Unrelated user → 404.
+    stranger = _client(User.objects.create_user(email="stranger@example.com", password="pw"))
+    assert stranger.get(_groups_url(course, quiz, q.id)).status_code == 404
+    assert (
+        stranger.post(
+            _apply_url(course, quiz, q.id),
+            data=json.dumps({"targets": [{"attempt_id": 1}], "points": "1"}),
+            content_type="application/json",
+        ).status_code
+        == 404
+    )
+
+
+def test_apply_group_grade_bulk_cas_and_audit(
+    course: Course, quiz: Quiz, instructor: User, members: None, learner: tuple[User, Enrollment]
+) -> None:
+    _published_quiz_with(quiz, [{"title": "Essay", "points": "10", "question_type": "essay"}])
+    q = QuizQuestion.objects.get(quiz=quiz)
+    enrollments = _extra_enrollments(course, 2)
+    attempts = [
+        _attempt_with_response(quiz, learner[1], q, {"text": "same"}),
+        _attempt_with_response(quiz, enrollments[0], q, {"text": "same"}),
+        _attempt_with_response(quiz, enrollments[1], q, {"text": "other"}),
+    ]
+    client = _client(instructor)
+    # Current revisions from the groups document.
+    doc = client.get(_groups_url(course, quiz, q.id)).json()
+    revs = {
+        m["attempt_id"]: (m["grade"] or {}).get("revision", 0)
+        for g in doc["groups"]
+        for m in g["members"]
+    }
+    targets = [{"attempt_id": a.id, "expected_revision": revs[a.id]} for a in attempts[:2]]
+    # One stale target mixed in → conflict, others still save.
+    targets.append({"attempt_id": attempts[2].id, "expected_revision": 999})
+    targets.append({"attempt_id": 999999})
+    resp = client.post(
+        _apply_url(course, quiz, q.id),
+        data=json.dumps(
+            {
+                "targets": targets,
+                "points": "7.5",
+                "comment": "common feedback",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    results = {r["attempt_id"]: r for r in resp.json()["results"]}
+    assert results[attempts[0].id]["status"] == "saved"
+    assert results[attempts[1].id]["status"] == "saved"
+    assert results[attempts[2].id]["status"] == "conflict"
+    assert results[999999]["status"] == "missing"
+    for a in attempts[:2]:
+        grade = QuizAnswerGrade.objects.get(attempt=a, question=q)
+        assert grade.state == "graded"
+        assert grade.points == Decimal("7.50")
+        assert grade.source == "manual"
+        assert grade.comment == "common feedback"
+        assert grade.graded_by == instructor
+    # Audit rows exist for each saved grade.
+    assert QuizGradeEntry.objects.filter(grade__attempt__in=attempts[:2]).count() >= 2
+    # results_revision bumped per save.
+    quiz.refresh_from_db()
+
+
+def test_apply_group_grade_comment_only_and_bounds(
+    course: Course, quiz: Quiz, instructor: User, members: None, learner: tuple[User, Enrollment]
+) -> None:
+    _published_quiz_with(
+        quiz,
+        [
+            {
+                "title": "SA",
+                "points": "10",
+                "question_type": "short_answer",
+                "expected": {"accepted": ["x"]},
+            }
+        ],
+    )
+    q = QuizQuestion.objects.get(quiz=quiz)
+    attempt = _attempt_with_response(quiz, learner[1], q, {"text": "x"})
+    grade = QuizAnswerGrade.objects.get(attempt=attempt, question=q)
+    assert grade.state == "graded" and grade.points == Decimal("10.00")
+    client = _client(instructor)
+    # Comment-only apply (no points key) preserves the auto score.
+    resp = client.post(
+        _apply_url(course, quiz, q.id),
+        data=json.dumps({"targets": [{"attempt_id": attempt.id}], "comment": "well done"}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    grade.refresh_from_db()
+    assert grade.points == Decimal("10.00")
+    assert grade.comment == "well done"
+    assert grade.source == "manual"
+    # Out-of-bounds points → per-target invalid, no write.
+    resp = client.post(
+        _apply_url(course, quiz, q.id),
+        data=json.dumps({"targets": [{"attempt_id": attempt.id}], "points": "99"}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    result = resp.json()["results"][0]
+    assert result["status"] == "invalid"
+    grade.refresh_from_db()
+    assert grade.points == Decimal("10.00")
