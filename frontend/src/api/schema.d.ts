@@ -3071,6 +3071,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/quizzes/{quiz_id}/exports/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET export batches / POST start an export (instructor only).
+         *
+         *     The batch binds ``results_revision``, destination, and immutable
+         *     per-learner targets captured from the released grading state; the
+         *     worker re-verifies all of it before each remote write.
+         */
+        get: operations["courses_quizzes_exports_list"];
+        put?: never;
+        /**
+         * @description GET export batches / POST start an export (instructor only).
+         *
+         *     The batch binds ``results_revision``, destination, and immutable
+         *     per-learner targets captured from the released grading state; the
+         *     worker re-verifies all of it before each remote write.
+         */
+        post: operations["courses_quizzes_exports_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/quizzes/{quiz_id}/exports/{batch_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET one export batch with per-learner outcomes (members read). */
+        get: operations["courses_quizzes_exports_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/quizzes/{quiz_id}/exports/{batch_id}/reconcile/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST reconcile a batch's uncertain items via provider read-back.
+         *
+         *     Instructor-only. Reads the remote score back for each ``uncertain``
+         *     item and reclassifies it ``accepted``/``failed``; it never triggers
+         *     a remote write (ADR 0035).
+         */
+        post: operations["courses_quizzes_exports_reconcile_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/quizzes/{quiz_id}/exports/{batch_id}/retry/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST retry a batch's definite-failure items.
+         *
+         *     Instructor-only. Resets ``failed`` items to pending and re-enqueues
+         *     them on the course export job — accepted/sent outcomes are never
+         *     repeated. ``uncertain`` items must be reconciled first; a stale
+         *     release, revision, destination, or active job returns 409.
+         */
+        post: operations["courses_quizzes_exports_retry_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/quizzes/{quiz_id}/images/": {
         parameters: {
             query?: never;
@@ -3172,6 +3266,23 @@ export interface paths {
         put?: never;
         /** @description GET release state; POST finalizes grade release (idempotent). */
         post: operations["courses_quizzes_release_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/quizzes/{quiz_id}/responses.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET the quiz's responses/scores as CSV (staff members). */
+        get: operations["courses_quizzes_responses.csv_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6468,6 +6579,7 @@ export interface components {
              */
             readonly state: "draft" | "published";
             readonly revision: number;
+            readonly export: components["schemas"]["QuizExportState"];
             readonly can_delete: boolean;
         };
         /** @description Shared profile-config input fields. */
@@ -6479,6 +6591,68 @@ export interface components {
             description?: string;
             expected_revision?: number;
             assignment_id: number;
+        };
+        QuizExportBatch: {
+            readonly id: number;
+            readonly quiz_id: number;
+            readonly status: string;
+            readonly results_revision: number;
+            readonly destination: {
+                [key: string]: unknown;
+            };
+            readonly requested_by_email: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly outcome_counts: {
+                [key: string]: unknown;
+            };
+            readonly snapshot_counts: {
+                [key: string]: unknown;
+            };
+        };
+        QuizExportBatchDetail: {
+            readonly id: number;
+            readonly quiz_id: number;
+            readonly status: string;
+            readonly results_revision: number;
+            readonly destination: {
+                [key: string]: unknown;
+            };
+            readonly requested_by_email: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly outcome_counts: {
+                [key: string]: unknown;
+            };
+            readonly snapshot_counts: {
+                [key: string]: unknown;
+            };
+            readonly job_status: string | null;
+            readonly release_id: number | null;
+            readonly items: components["schemas"]["QuizExportItem"][];
+        };
+        QuizExportDestination: {
+            readonly provider: string;
+            readonly base_url: string;
+            readonly external_course_id: string | null;
+            readonly external_assignment_id: string | null;
+            readonly name: string;
+        };
+        QuizExportItem: {
+            readonly id: number;
+            readonly attempt_id: number | null;
+            readonly enrollment_id: number | null;
+            readonly student_name: string;
+            readonly provider_user_id: string;
+            readonly intended_total: string;
+            readonly status: string;
+            readonly attempts: number;
+            readonly error: string | null;
+        };
+        QuizExportState: {
+            readonly released: boolean;
+            readonly results_revision: number;
+            readonly destination: components["schemas"]["QuizExportDestination"] | null;
         };
         QuizGrade: {
             readonly state: string;
@@ -24976,6 +25150,430 @@ export interface operations {
             };
         };
     };
+    courses_quizzes_exports_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                quiz_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizExportBatch"][];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_quizzes_exports_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                quiz_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizExportBatch"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_quizzes_exports_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+                course_id: string;
+                quiz_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizExportBatchDetail"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_quizzes_exports_reconcile_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+                course_id: string;
+                quiz_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizExportBatchDetail"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_quizzes_exports_retry_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+                course_id: string;
+                quiz_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizExportBatch"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     courses_quizzes_images_retrieve: {
         parameters: {
             query?: never;
@@ -25908,6 +26506,76 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    "courses_quizzes_responses.csv_retrieve": {
+        parameters: {
+            query?: {
+                /** @description Ignored */
+                format?: string;
+            };
+            header?: never;
+            path: {
+                course_id: string;
+                quiz_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

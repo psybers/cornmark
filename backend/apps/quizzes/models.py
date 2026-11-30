@@ -529,3 +529,81 @@ class QuizRelease(models.Model):
 
     def __str__(self) -> str:
         return f"quiz release for {self.quiz_id}"
+
+
+class QuizExportBatch(models.Model):
+    """One explicit instructor-triggered Canvas grade export (Phase 29).
+
+    Mirrors ``ProjectExportBatch``/``ExportBatch``: created only while
+    the quiz is released, bound to ``results_revision`` + LMS destination
+    + a ``snapshot`` accounting for every active enrollment (exported
+    total, no submitted attempt, or incomplete grading — PLAN.md §3
+    "every roster learner accounted"). ``QuizRelease`` is permanent so
+    there is no approval currency to check; ``results_revision``
+    equality subsumes every post-export grade change because each grade
+    write bumps it atomically.
+    """
+
+    quiz = models.ForeignKey(Quiz, on_delete=models.CASCADE, related_name="export_batches")
+    release = models.ForeignKey(
+        QuizRelease, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    job = models.ForeignKey(
+        "jobs.Job", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    requested_by = models.ForeignKey(
+        "accounts.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    results_revision = models.PositiveIntegerField()
+    destination = models.JSONField(default=dict)
+    snapshot = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+
+    def __str__(self) -> str:
+        return f"QuizExportBatch {self.pk} (quiz {self.quiz_id})"
+
+
+class QuizExportItem(models.Model):
+    """One approved learner total and its remote outcome (Phase 29).
+
+    Same outcome taxonomy as ``ProjectExportItem``/``ExportItem``:
+    ``SENT`` records dispatch before the provider call so worker loss
+    leaves an auditable ambiguous state reconciled to ``UNCERTAIN`` —
+    never blindly rewritten (ADR 0035/0036).
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        SENT = "sent", "Sent"
+        ACCEPTED = "accepted", "Accepted"
+        FAILED = "failed", "Failed"
+        UNCERTAIN = "uncertain", "Uncertain"
+        NOT_SENT = "not_sent", "Not sent"
+
+    batch = models.ForeignKey(QuizExportBatch, on_delete=models.CASCADE, related_name="items")
+    attempt = models.ForeignKey(
+        QuizAttempt, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    enrollment = models.ForeignKey(
+        "lms.Enrollment", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    position = models.PositiveIntegerField(default=0)
+    student_name = models.CharField(max_length=255)
+    provider_user_id = models.CharField(max_length=255)
+    intended_total = models.DecimalField(max_digits=8, decimal_places=2)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    attempts = models.PositiveIntegerField(default=0)
+    error = models.TextField(blank=True, default="")
+    sent_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("position", "id")
+
+    def __str__(self) -> str:
+        return f"QuizExportItem {self.pk} (batch {self.batch_id})"

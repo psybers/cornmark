@@ -27,6 +27,7 @@ const QUIZ: Quiz = {
   description: "",
   state: "draft",
   revision: 3,
+  export: { released: false, results_revision: 0, destination: null },
   can_delete: true,
 };
 
