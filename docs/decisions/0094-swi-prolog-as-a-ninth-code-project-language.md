@@ -22,8 +22,8 @@ User-approved semantics (clarified before implementation):
 
 - Language key `prolog`; dialect **SWI-Prolog**; runtime pinned by
   `CODE_PROJECT_PROLOG_VERSION` (SWI-Prolog major, default `"9"`).
-- Sources: `.pl` files; `.plt` also counts as source (plunit test-file
-  convention).
+- Sources: `.pl` files; `.plt` (plunit test-file convention) and `.pro`
+  also count as source.
 - Dependencies: none — the `dependencies.txt` manifest is rejected
   outright, reusing the shared no-packages policy (`cdeps`).
 - No compilation stage: SWI-Prolog compiles to VM bytecode at load
@@ -45,10 +45,11 @@ User-approved semantics (clarified before implementation):
   equality is canonical-term equality. Matcher expressions see `$result`
   bound to the canonical term text (a Python `str`).
 - `unit_test` tests use **plunit**: the instructor's `source` is a
-  `.pl` file containing `begin_tests` blocks; the harness loads all
-  submitted `.pl`/`.plt` sources plus the test source and runs
+  Prolog source file containing `begin_tests` blocks; the harness loads all
+  submitted `.pl`/`.plt`/`.pro` sources plus the test source and runs
   `run_tests`, reporting per-case outcomes.
-- `cli` tests: `entrypoint` is an archive-relative `.pl` path; the
+- `cli` tests: `entrypoint` is an archive-relative `.pl`/`.plt`/`.pro`
+  path; the
   harness runs `swipl -q -s <entrypoint> -- <argv>` once per case with
   stdin forwarded, capturing bounded exit code/stdout/stderr.
 - Authoring-time validation of term syntax is deliberately light

@@ -11,7 +11,7 @@ specs, invokes ``swipl``, and shapes outcomes — the same split as the
 C worker/generated-``worker.c`` design.
 
 - ``function`` — one ``swipl`` process per case loads every submitted
-  ``.pl``/``.plt`` source, parses the case's Prolog term arguments via
+  ``.pl``/``.plt``/``.pro`` source, parses the case's Prolog term arguments via
   ``term_string/3``, calls ``name/arity`` (last-arg output convention
   or ``true``/``false``), and returns the result as canonical term
   text in the shared tagged-JSON ``str`` encoding.
@@ -95,13 +95,13 @@ def _iter_source_files(src_dir: Path) -> list[Path]:
     for path in sorted(src_dir.rglob("*")):
         if not path.is_file():
             continue
-        if path.suffix.lower() in (".pl", ".plt"):
+        if path.suffix.lower() in (".pl", ".plt", ".pro"):
             files.append(path)
     return files[:MAX_SOURCE_FILES]
 
 
 def _source_files_abs(spec: dict[str, Any]) -> list[str]:
-    """Absolute paths of every submitted ``.pl``/``.plt`` source."""
+    """Absolute paths of every submitted ``.pl``/``.plt``/``.pro`` source."""
     cached = spec.get("_prolog_files")
     if isinstance(cached, list):
         return cached
@@ -210,7 +210,7 @@ def _has_main_init(text: str) -> bool:
 
 
 def _resolve_entrypoint(spec: dict[str, Any]) -> tuple[str | None, str | None]:
-    """Explicit ``entrypoint`` (a .pl path) or sole-main discovery."""
+    """Explicit ``entrypoint`` (a .pl/.plt/.pro path) or sole-main discovery."""
     src_dir = Path(spec["src_dir"])
     explicit = spec.get("entrypoint")
     if explicit:
@@ -221,7 +221,7 @@ def _resolve_entrypoint(spec: dict[str, Any]) -> tuple[str | None, str | None]:
         except ValueError:
             return None, "entrypoint_not_found"
         if (
-            candidate.suffix.lower() not in (".pl", ".plt")
+            candidate.suffix.lower() not in (".pl", ".plt", ".pro")
             or "\x00" in ep
             or "\\" in ep
             or not candidate.is_file()

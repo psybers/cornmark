@@ -213,7 +213,7 @@ const PROLOG: LanguageUi = {
     "Safe Python expression evaluated with $result bound to the canonical Prolog term text; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
   unitTestRunner: "plunit",
   unitTestSourceHint:
-    "Write a plunit test file: begin_tests(Unit) ... test(name) :- body ... end_tests(Unit) blocks. Submitted .pl/.plt sources (including their own begin_tests blocks) are loaded alongside it.",
+    "Write a plunit test file: begin_tests(Unit) ... test(name) :- body ... end_tests(Unit) blocks. Submitted .pl/.plt/.pro sources (including their own begin_tests blocks) are loaded alongside it.",
   unitTestSourcePlaceholder:
     ":- begin_tests(calc).\n\ntest(add) :- add(1, 2, 3).\ntest(member) :- member(a, [a, b]).\n\n:- end_tests(calc).",
 };

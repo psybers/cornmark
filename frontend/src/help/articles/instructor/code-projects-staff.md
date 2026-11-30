@@ -19,7 +19,7 @@ The **Duplicate** button copies any existing project's settings — schedule, li
 
 Tests support three kinds: unit-test source, CLI cases (argv/stdin → stdout/exit), and function cases (typed arguments → result). Each test has points, visibility, a timeout, and controls for which input/output details students can see. Hidden tests and their details are never exposed to students — before or after release; the server enforces this on every endpoint.
 
-Language notes: Python supports pip requirements and pytest unit tests; Java supports Maven coordinates and JUnit; C and C++ accept no external packages (any `dependencies.txt` content is rejected) and use GoogleTest unit tests; Prolog accepts no packages either, runs unit tests through plunit (`begin_tests`/`test` blocks in `.pl`/`.plt` sources), and names function-test targets as `name/arity` with Prolog term arguments and expected results.
+Language notes: Python supports pip requirements and pytest unit tests; Java supports Maven coordinates and JUnit; C and C++ accept no external packages (any `dependencies.txt` content is rejected) and use GoogleTest unit tests; Prolog accepts no packages either, runs unit tests through plunit (`begin_tests`/`test` blocks in `.pl`/`.plt`/`.pro` sources), and names function-test targets as `name/arity` with Prolog term arguments and expected results.
 
 Manual rubric criteria are configured separately for instructor-graded aspects. The combined test + criteria total must match the LMS assignment maximum before publishing; zero-point LMS assignments require all tests at 0 points and no manual criteria.
 

@@ -720,21 +720,21 @@ class HaskellProjectLanguage:
 
 
 class PrologProjectLanguage:
-    """SWI-Prolog: ``.pl``/``.plt`` sources, no external packages (ADR 0094)."""
+    """SWI-Prolog: ``.pl``/``.plt``/``.pro`` sources, no external packages (ADR 0094)."""
 
     name = "prolog"
     label = "Prolog"
-    source_label = "Prolog (.pl/.plt)"
+    source_label = "Prolog (.pl/.plt/.pro)"
     required_packages_placeholder = "(Prolog projects do not support external packages)"
 
-    _SOURCE_EXTS = (".pl", ".plt")
+    _SOURCE_EXTS = (".pl", ".plt", ".pro")
 
     def runtime_version(self) -> str:
         return str(settings.CODE_PROJECT_PROLOG_VERSION)
 
     def is_source_filename(self, filename: str) -> bool:
-        # A bare ".pl"/".plt" name is a hidden file, not a source suffix —
-        # the runner's Path.suffix check agrees it is not source.
+        # A bare ".pl"/".plt"/".pro" name is a hidden file, not a source
+        # suffix — the runner's Path.suffix check agrees it is not source.
         lower = filename.lower()
         return any(lower.endswith(ext) and len(lower) > len(ext) for ext in self._SOURCE_EXTS)
 
@@ -742,7 +742,7 @@ class PrologProjectLanguage:
         return self.is_source_filename(filename)
 
     def upload_error(self) -> str:
-        return "Upload a Prolog (.pl) file or ZIP."
+        return "Upload a Prolog (.pl/.pro) file or ZIP."
 
     def requirements_member_name(self) -> str:
         # Kept so a stray manifest member is read and explicitly

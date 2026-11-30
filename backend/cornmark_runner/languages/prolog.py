@@ -1,9 +1,9 @@
 """SWI-Prolog runtime for the code-project runner (ADR 0094).
 
 Everything Prolog-specific on the execution path lives here: ``.pl`` /
-``.plt`` source detection, archive-relative ``.pl``/``.plt``
-entrypoints containing an ``initialization`` directive that mentions
-``main``, the no-dependencies policy (delegated to
+``.plt`` / ``.pro`` source detection, archive-relative
+``.pl``/``.plt``/``.pro`` entrypoints containing an ``initialization``
+directive that mentions ``main``, the no-dependencies policy (delegated to
 :mod:`cornmark_runner.cdeps`), ``prolog<version>`` sandbox/env image
 naming, and the :mod:`cornmark_runner.prolog_harness` in-sandbox entry
 point. SWI-Prolog compiles to VM bytecode at load time, so there is no
@@ -31,12 +31,12 @@ _PROLOG_VERSION = re.compile(r"^\d+$")
 # exec_env asserts it explicitly for the same reason C/Java do.
 _TOOLCHAIN_PATH = "/usr/local/bin:/usr/bin:/bin"
 
-_SOURCE_SUFFIXES = (".pl", ".plt")
+_SOURCE_SUFFIXES = (".pl", ".plt", ".pro")
 
 
 class PrologRuntime(LanguageRuntime):
     name = "prolog"
-    source_label = "Prolog (.pl/.plt)"
+    source_label = "Prolog (.pl/.plt/.pro)"
 
     # -- contract validation -------------------------------------------
 
@@ -57,7 +57,8 @@ class PrologRuntime(LanguageRuntime):
             or not ep.lower().endswith(_SOURCE_SUFFIXES)
         ):
             raise LanguageError(
-                "entrypoint must be a safe relative path to a .pl or .plt file inside the archive."
+                "entrypoint must be a safe relative path to a .pl, .plt, "
+                "or .pro file inside the archive."
             )
         return ep
 

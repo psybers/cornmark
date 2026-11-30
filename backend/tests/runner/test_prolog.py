@@ -28,6 +28,7 @@ def test_prolog_runtime_registered() -> None:
     assert rt.name == "prolog"
     assert rt.is_source_member("src/main.pl")
     assert rt.is_source_member("tests/calc.plt")
+    assert rt.is_source_member("solver.pro")
     assert rt.is_source_member("MAIN.PL")
     assert not rt.is_source_member("main.py")
     assert not rt.is_source_member("main.c")
@@ -44,6 +45,7 @@ def test_prolog_entrypoint_rules() -> None:
     rt = _prolog()
     assert rt.validate_entrypoint("src/main.pl") == "src/main.pl"
     assert rt.validate_entrypoint("prog.plt") == "prog.plt"
+    assert rt.validate_entrypoint("solver.pro") == "solver.pro"
     for bad in (
         "main.py",
         "main.c",
@@ -130,19 +132,20 @@ def _src(tmp_path: Path, files: dict[str, str]) -> dict[str, str]:
     return {"src_dir": str(src)}
 
 
-def test_source_files_abs_picks_pl_and_plt(tmp_path: Path) -> None:
+def test_source_files_abs_picks_pl_plt_and_pro(tmp_path: Path) -> None:
     spec = _src(
         tmp_path,
         {
             "a.pl": "p.",
             "sub/b.plt": ":- begin_tests(t).\n:- end_tests(t).\n",
+            "solver.pro": "solve :- true.\n",
             "c.py": "x = 1\n",
             "README.md": "hi\n",
         },
     )
     files = prolog_harness._source_files_abs(spec)
-    assert len(files) == 2
-    assert all(f.endswith((".pl", ".plt")) for f in files)
+    assert len(files) == 3
+    assert all(f.endswith((".pl", ".plt", ".pro")) for f in files)
 
 
 def test_valid_target() -> None:

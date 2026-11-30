@@ -88,6 +88,7 @@ const EXT_LANGUAGE: Record<string, string> = {
   lhs: "haskell",
   pl: "prolog",
   plt: "prolog",
+  pro: "prolog",
   cs: "csharp",
   go: "go",
   rs: "rust",

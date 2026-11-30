@@ -13,6 +13,7 @@ describe("languageForPath", () => {
     expect(languageForPath("src/Notes.lhs")).toBe("haskell");
     expect(languageForPath("main.pl")).toBe("prolog");
     expect(languageForPath("tests/calc.plt")).toBe("prolog");
+    expect(languageForPath("solver.pro")).toBe("prolog");
     expect(languageForPath("main.tsx")).toBe("tsx");
     expect(languageForPath("dir.with.dots/file")).toBeNull();
     expect(languageForPath("Makefile")).toBeNull();
