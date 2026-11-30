@@ -34,7 +34,7 @@ Open a project to see its description, due date, attempt limit, and cooldown. Th
 
 If the project enables **group submissions**, use the **Your group** section to start or manage a group up to the configured size. Group members share submissions, attempt limits, cooldowns, and the exported grade; a group attempt is attributed to the member who submitted it.
 
-Upload your project files or a ZIP archive. A dependency manifest is available only for languages that support one. Track progress while the run executes; certain failed attempts (for example dependency-resolution, compile-error, or infrastructure failures) do not count against your attempt limit.
+Upload your project files or a ZIP archive — Haskell projects submit `.hs` sources and use the project's configured Hackage packages where required. A dependency manifest is available only for languages that support one. Track progress while the run executes; certain failed attempts (for example dependency-resolution, compile-error, or infrastructure failures) do not count against your attempt limit.
 
 ![Learner project page](images/learner-project.png)
 

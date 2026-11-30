@@ -105,7 +105,7 @@ const FEATURES: { title: string; body: string; icon: ReactNode }[] = [
   },
   {
     title: "Code project grading",
-    body: "Students submit Python projects, your tests and criteria run in an isolated grader, and you release feedback when you're ready.",
+    body: "Students submit Python, Java, C, C++, or Haskell projects, your tests and criteria run in an isolated grader, and you release feedback when you're ready.",
     icon: (
       <FeatureIcon>
         <path d="M8 6 3 12l5 6M16 6l5 6-5 6" />
@@ -177,7 +177,7 @@ const SHOWCASE: { file: string; title: string; caption: string }[] = [
     file: "code-project-submissions.png",
     title: "Code projects",
     caption:
-      "Students' Python submissions run your tests in an isolated grader; you review runs and manual criteria, then release.",
+      "Students' Python, Java, C, C++, and Haskell submissions run your tests in an isolated grader; you review runs and manual criteria, then release.",
   },
   {
     file: "review-totals.png",
@@ -401,10 +401,10 @@ export function HomePage() {
           <HelpLink slug="welcome" />
         </div>
         <p className="text-slate-600">
-          Grade PDF exam submissions with question-based rubrics, and Python
-          code projects with isolated test grading. Course rosters and
-          submissions are imported from Canvas; scanned exams are split and
-          matched to students before grading.
+          Grade PDF exam submissions with question-based rubrics, and Python,
+          Java, C, C++, or Haskell code projects with isolated test grading.
+          Course rosters and submissions are imported from Canvas; scanned
+          exams are split and matched to students before grading.
         </p>
       </section>
       {anonymous === null ? null : (

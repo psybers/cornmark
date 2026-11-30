@@ -120,11 +120,30 @@ const CPP: LanguageUi = {
     '#include <gtest/gtest.h>\n\nint add(int a, int b);\n\nTEST(CalcTest, Adds) {\n    EXPECT_EQ(add(1, 2), 3);\n}\n\nint main(int argc, char** argv) {\n    ::testing::InitGoogleTest(&argc, argv);\n    return RUN_ALL_TESTS();\n}',
 };
 
+const HASKELL: LanguageUi = {
+  name: "haskell",
+  label: "Haskell",
+  dependencyLabel: "Haskell packages (Hackage)",
+  supportsDependencies: true,
+  requirementsPlaceholder: "aeson==2.2.5.1\ntext",
+  argumentHint:
+    "Each argument is a Python-style literal (int, float, bool, string, or null) or a JSON value; validated server-side.",
+  entrypointGuard: null,
+  matcherHint:
+    "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
+  unitTestRunner: "HUnit",
+  unitTestSourceHint:
+    "Write a Haskell module that imports the project modules under test and defines cornmarkTests :: Test. The suite is compiled with ghc and run through the HUnit runner; dependencies come from the project's Hackage requirements.",
+  unitTestSourcePlaceholder:
+    'module CalcTest where\n\nimport Test.HUnit\nimport qualified Calc as Calc\n\ncornmarkTests :: Test\ncornmarkTests = TestList\n  [ testCase "adds" $ assertEqual "sum" 3 (Calc.add 1 2)\n  ]',
+};
+
 const REGISTRY: Record<string, LanguageUi> = {
   python: PYTHON,
   java: JAVA,
   c: C,
   cpp: CPP,
+  haskell: HASKELL,
 };
 
 /**

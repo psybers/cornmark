@@ -119,6 +119,9 @@ class RunnerConfig:
     # C++ shares the C sandbox image (g++ + baked GoogleTest), so the
     # default template is the same ``c{version}`` tag (ADR 0062).
     cpp_image_template: str = "cornmark-runner-sandbox:c{version}"
+    # Haskell submissions format their own template (``haskell{version}``)
+    # since the Python-shaped default cannot express it (ADR 0087).
+    haskell_image_template: str = "cornmark-runner-sandbox:haskell{version}"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
     # the runner itself runs containerized this must be a path mounted
@@ -133,6 +136,7 @@ class RunnerConfig:
         "files.pythonhosted.org",
         "repo.maven.apache.org",
         "repo1.maven.org",
+        "hackage.haskell.org",
     )
     proxy_host: str = "runner"
     proxy_port: int = 8899
@@ -211,7 +215,8 @@ class RunnerConfig:
             h.strip()
             for h in s(
                 "RUNNER_PACKAGE_ALLOWED_HOSTS",
-                "pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org",
+                "pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,"
+                "hackage.haskell.org",
             ).split(",")
             if h.strip()
         )
@@ -231,6 +236,10 @@ class RunnerConfig:
             cpp_image_template=s(
                 "RUNNER_CPP_IMAGE_TEMPLATE",
                 "cornmark-runner-sandbox:c{version}",
+            ),
+            haskell_image_template=s(
+                "RUNNER_HASKELL_IMAGE_TEMPLATE",
+                "cornmark-runner-sandbox:haskell{version}",
             ),
             work_dir=s("RUNNER_WORK_DIR", ""),
             package_network=s("RUNNER_PACKAGE_NETWORK", "cornmark-runner-pkg"),
@@ -545,16 +554,18 @@ class RunnerService:
             for p in (workdir / "src").rglob("*"):
                 os.chmod(p, 0o755 if p.is_dir() else 0o644)
 
-            has_unit = any(t.kind == "unit_test" for t in request.tests)
-            # With a prebuilt env image the mandated packages and the
-            # language's test runner are already installed, so only
-            # student-added requirements (or a missing env image's
-            # test-runner pin) can require the package stage.
+            test_kinds = {t.kind for t in request.tests}
+            # With a prebuilt env image the mandated packages and (for
+            # languages that can layer them) the test runner are already
+            # installed, so only student-added requirements — or a
+            # language whose per-run package environment must carry the
+            # test pins itself — can require the package stage.
             system_site = request.environment_image is not None
-            test_runner_req = lang.test_runner_requirement(cfg) if has_unit else None
             extra_requirements = (
-                [test_runner_req] if test_runner_req is not None and not system_site else []
+                lang.test_runner_requirements(cfg, test_kinds) if test_kinds else []
             )
+            if system_site and lang.test_runner_in_environment_image(cfg):
+                extra_requirements = []
             needs_packages = bool(req_lines) or bool(extra_requirements)
             package_seconds = 0.0
             execution_seconds = 0.0

@@ -322,6 +322,31 @@ def test_run_environment_returns_image_and_student_reqs(
     assert reqs == "six==1.16.0\n"
 
 
+def test_run_environment_haskell_merges_instructor_and_student_reqs(
+    _stub_env_images: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+) -> None:
+    """Cabal package environments cannot layer onto the env image, so
+    Haskell runs resolve the merged instructor+student set (ADR 0087)."""
+    _real_env(monkeypatch, _stub_env_images)
+    project = _published_project(
+        course,
+        assignment,
+        owner,
+        language="haskell",
+        required_packages=["text"],
+    )
+    version = project.active_version
+    assert version is not None
+    _mark_built(version, "cornmark-runner-env:haskell9.12.4-img")
+    image, reqs = envbuild.run_environment(version, "bytestring==1.0.2\n# comment\n")
+    assert image == "cornmark-runner-env:haskell9.12.4-img"
+    assert reqs == "text\nbytestring==1.0.2\n"
+
+
 def test_run_environment_not_ready_raises_and_enqueues(
     _stub_env_images: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,

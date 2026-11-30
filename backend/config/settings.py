@@ -408,6 +408,9 @@ CODE_PROJECT_C_VERSION = _env_str("CORNMARK_CODE_PROJECT_C_VERSION", "14")
 # GCC major version for C++ code projects (ADR 0062); shares the C
 # sandbox image, so it should name the same GCC major.
 CODE_PROJECT_CPP_VERSION = _env_str("CORNMARK_CODE_PROJECT_CPP_VERSION", "14")
+# GHC version for Haskell code projects (ADR 0087); the sandbox image
+# tag is RUNNER_HASKELL_IMAGE_TEMPLATE:haskell{version}.
+CODE_PROJECT_HASKELL_VERSION = _env_str("CORNMARK_CODE_PROJECT_HASKELL_VERSION", "9.12.4")
 CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS = _env_int(
     "CORNMARK_CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS", 60
 )

@@ -108,6 +108,29 @@ class LanguageRuntime(ABC):
         """Extra pinned requirement a test-runner kind needs (e.g. the
         pytest pin), or ``None`` when the language needs none."""
 
+    def test_runner_requirements(self, config: RunnerConfig, kinds: set[str]) -> list[str]:
+        """Extra pinned requirements for the test kinds present.
+
+        The default preserves the historical ``unit_test``-only pin;
+        languages whose framework needs differ per kind (Haskell's HUnit
+        vs aeson worker protocol — ADR 0087) override this.
+        """
+        if "unit_test" not in kinds:
+            return []
+        req = self.test_runner_requirement(config)
+        return [req] if req is not None else []
+
+    def test_runner_in_environment_image(self, config: RunnerConfig) -> bool:
+        """Whether prebuilt env images already contain the test runner.
+
+        When true the service drops per-run test-runner pins on
+        ``environment_image`` runs (pip/venv and Maven classpath can
+        layer them); languages that resolve one merged package
+        environment per run override this to keep installing the pins.
+        """
+        del config
+        return True
+
     @abstractmethod
     def package_install_script(
         self,

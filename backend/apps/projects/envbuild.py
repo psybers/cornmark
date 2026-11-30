@@ -107,6 +107,18 @@ def run_environment(version: ProjectVersion, student_requirements: str | None) -
     if image is None:
         ensure_env_build(version)
         raise EnvironmentNotReady("the grading environment for this project version is not ready")
+    language, _runtime_version = _language_and_runtime(version)
+    from apps.projects import languages
+
+    lang = languages.get_language(language)
+    if getattr(lang, "environment_uses_merged_requirements", False):
+        # Languages whose dependency environments cannot be layered
+        # (Cabal package environments — ADR 0087) resolve the full
+        # instructor+student set per run instead of layering student
+        # additions onto the committed image.
+        configuration = _snapshot(version).get("configuration") or {}
+        instructor_required = configuration.get("required_packages") or []
+        return image, runner_services.merge_requirements(instructor_required, student_requirements)
     return image, student_requirements or ""
 
 
