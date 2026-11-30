@@ -39724,6 +39724,10 @@
                         "type": "string",
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "released": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -39733,6 +39737,7 @@
                     "id",
                     "opens_at",
                     "points_possible",
+                    "released",
                     "state",
                     "title"
                 ]
