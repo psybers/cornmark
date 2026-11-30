@@ -77,6 +77,7 @@ function attemptDoc(overrides: Record<string, unknown> = {}) {
     opens_at: null,
     due_at: "2099-01-01T00:00:00Z",
     responses: {},
+    correct_answers: {},
     ...overrides,
   };
 }
@@ -335,6 +336,37 @@ describe("LearnerQuizPage", () => {
     expect(screen.getByText("Score: 10.00 / 10.00")).toBeInTheDocument();
     expect(screen.getByText(/Nice/)).toBeInTheDocument();
     expect(screen.getByText("Not yet graded.")).toBeInTheDocument();
+  });
+
+  it("shows released answer keys only for auto-gradable questions", async () => {
+    stubFetch({
+      attempt: attemptDoc({
+        state: "submitted",
+        submitted_at: "2026-01-02T00:00:00Z",
+        writable: false,
+        released: true,
+        grades: {
+          "11": { state: "graded", points: "10.00", max_points: "10.00", comment: "" },
+          "12": { state: "ungraded", points: null, max_points: "10.00", comment: "" },
+        },
+        correct_answers: {
+          "11": {
+            question_type: "short_answer",
+            accepted: ["water"],
+            strip_spaces: false,
+            lowercase: false,
+            regex: null,
+          },
+        },
+        grade_totals: { earned: "10.00", possible: "20.00", ungraded: 1, complete: false },
+        responses: {},
+      }),
+    });
+    renderPage();
+
+    expect(await screen.findByText("Correct answer")).toBeInTheDocument();
+    expect(screen.getByText("Accepted answers: water")).toBeInTheDocument();
+    expect(screen.getAllByText("Correct answer")).toHaveLength(1);
   });
 
   it("lets the learner dispute a released grade and shows the request status", async () => {
