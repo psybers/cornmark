@@ -13,8 +13,9 @@ read smoke optional); behavior is covered by mocked-transport tests.
 import ipaddress
 import socket
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
+from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import parse_qs, urlparse, urlunparse
 
@@ -321,7 +322,9 @@ class CanvasAdapter:
         if response.status_code == 404:
             raise LMSNotFoundError(f"Canvas resource not found: {path}")
         if response.status_code == 429:
-            raise LMSRateLimitError("Canvas rate limit exceeded.")
+            raise LMSRateLimitError(
+                "Canvas rate limit exceeded.", retry_after=_retry_after_seconds(response)
+            )
         if response.status_code >= 500:
             # The write may have been applied before the failure.
             raise LMSAmbiguousError(f"Canvas error {response.status_code} on {path}.")
@@ -544,6 +547,32 @@ class CanvasAdapter:
             f"/courses/{course_id}/assignments/{assignment_id}/submissions/{user_id}",
             json={"submission": submission},
         )
+
+
+def _retry_after_seconds(response: httpx.Response) -> float | None:
+    """Parse a ``Retry-After`` header into seconds (RFC 9110).
+
+    Accepts delta-seconds and HTTP-dates; anything missing, malformed,
+    or already past yields ``None`` so callers use their own backoff.
+    """
+    raw = response.headers.get("Retry-After")
+    if not raw:
+        return None
+    raw = raw.strip()
+    try:
+        seconds = float(raw)
+    except ValueError:
+        seconds = -1.0
+    if seconds >= 0:
+        return seconds
+    try:
+        when = parsedate_to_datetime(raw)
+    except (TypeError, ValueError):
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    delta = (when - datetime.now(UTC)).total_seconds()
+    return delta if delta > 0 else None
 
 
 def _course_term_name(term: Any) -> str | None:
