@@ -172,6 +172,13 @@ class ConnectionSyncView(APIView):
     @extend_schema(request=None, responses={201: JobSerializer, 200: JobSerializer})
     def post(self, request: Request, connection_id: int) -> Response:
         connection = _owned_connection(request, connection_id)
+        if connection.provider == LmsConnection.Provider.LTI:
+            # LTI connections are platform anchors: there is no
+            # "my courses" enumeration — sync is course-scoped via the
+            # deep-linked LtiCourseLink (ADR 0095).
+            raise exceptions.ValidationError(
+                {"connection": "LTI connections sync per-course, not per-connection."}
+            )
         job, created = job_services.create_job(
             kind="lms.connection_metadata",
             actor=cast(User, request.user),

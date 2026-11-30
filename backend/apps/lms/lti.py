@@ -24,12 +24,12 @@ re-validates the destination is https + public-IP (same egress policy
 as the REST adapters).
 """
 
-import base64
+import hashlib
 import json
 import time
 import uuid
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlparse
 
 import httpx
@@ -169,6 +169,17 @@ def _assert_https_public(url: str) -> None:
     _assert_public_destination(host)
 
 
+def _assert_service_url(deployment: Any, url: str) -> None:
+    """Platform service URLs (NRPS/AGS) must stay on the deployment's
+    issuer host — claim-supplied endpoints could otherwise exfiltrate
+    the service bearer token to an arbitrary public host."""
+    _assert_https_public(url)
+    issuer_host = (urlparse(str(deployment.issuer)).hostname or "").lower()
+    host = (urlparse(url).hostname or "").lower()
+    if issuer_host and host != issuer_host and not host.endswith(f".{issuer_host}"):
+        raise LMSProviderError("LTI service endpoint is not on the deployment issuer host.")
+
+
 def _platform_request(
     method: str,
     url: str,
@@ -283,6 +294,9 @@ def verify_launch_token(
         raise LMSAuthError(f"LTI launch token rejected: {exc}") from exc
     if claims.get("nonce") != nonce:
         raise LMSAuthError("LTI launch nonce mismatch.")
+    expected_deployment = str(getattr(deployment, "deployment_id", "") or "")
+    if expected_deployment and claims.get(DEPLOYMENT_ID) != expected_deployment:
+        raise LMSAuthError("LTI launch deployment_id mismatch.")
     return claims
 
 
@@ -311,7 +325,8 @@ def service_access_token(
     cached per (deployment, scope-set) until shortly before expiry.
     """
     scope_key = " ".join(sorted(scopes))
-    cache_key = f"lti:svc-token:{deployment.pk}:{hash(scope_key)}"
+    scope_hash = hashlib.sha256(scope_key.encode()).hexdigest()[:16]
+    cache_key = f"lti:svc-token:{deployment.pk}:{scope_hash}"
     cached = cache.get(cache_key)
     if isinstance(cached, dict) and cached.get("access_token"):
         return str(cached["access_token"])
@@ -368,17 +383,39 @@ def nrps_members(link: Any, *, transport: httpx.BaseTransport | None = None) -> 
     if not link.nrps_members_url:
         raise LMSProviderError("LTI course link has no NRPS members endpoint.")
     deployment = link.deployment
+    _assert_service_url(deployment, link.nrps_members_url)
     token = service_access_token(deployment, [NRPS_SCOPE], transport=transport)
-    response = _platform_request(
-        "GET", link.nrps_members_url, token=token, transport=transport, params={"limit": 100}
-    )
-    try:
-        body = response.json()
-    except ValueError as exc:
-        raise LMSProviderError("NRPS response is not JSON.") from exc
-    members = body.get("members") if isinstance(body, dict) else None
-    if not isinstance(members, list):
-        raise LMSProviderError("NRPS response is malformed.")
+    # NRPS endpoints may paginate via a `page` parameter; fetch until a
+    # short page, a repeated page (server ignoring `page`), or the cap.
+    members: list[Any] = []
+    seen_ids: set[str] = set()
+    for page_no in range(1, 51):
+        response = _platform_request(
+            "GET",
+            link.nrps_members_url,
+            token=token,
+            transport=transport,
+            params={"limit": 100, "page": page_no},
+        )
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise LMSProviderError("NRPS response is not JSON.") from exc
+        page_members = body.get("members") if isinstance(body, dict) else None
+        if not isinstance(page_members, list):
+            raise LMSProviderError("NRPS response is malformed.")
+        new_on_page = 0
+        for member in page_members:
+            if isinstance(member, dict) and member.get("user_id") is not None:
+                uid = str(member["user_id"])
+                if uid not in seen_ids:
+                    seen_ids.add(uid)
+                    new_on_page += 1
+            members.append(member)
+        if len(page_members) < 100 or new_on_page == 0:
+            break
+    else:
+        raise LMSProviderError("NRPS roster exceeds the 50-page safety cap.")
     users: list[ProviderUser] = []
     for member in members:
         if not isinstance(member, dict):
@@ -400,14 +437,16 @@ def nrps_members(link: Any, *, transport: httpx.BaseTransport | None = None) -> 
         if not name:
             name = str(member.get("name") or member.get("user_id"))
         roles = member.get("roles") or []
+        mapped_roles = {
+            _ROLE_MAP[str(r)]
+            for r in (roles if isinstance(roles, list) else [])
+            if str(r) in _ROLE_MAP
+        }
         role: ProviderRole = "other"
-        for r in roles if isinstance(roles, list) else []:
-            mapped = _ROLE_MAP.get(str(r))
-            if mapped == "student":
-                role = "student"
+        for candidate in ("instructor", "ta", "student"):
+            if candidate in mapped_roles:
+                role = cast(ProviderRole, candidate)
                 break
-            if mapped in ("instructor", "ta") and role == "other":
-                role = mapped
         users.append(
             ProviderUser(
                 provider_user_id=str(user_id)[:255],
@@ -432,9 +471,11 @@ def ags_score(
     """POST an AGS score result to a lineitem's ``/results`` endpoint."""
     if not link.ags_lineitems_url:
         raise LMSProviderError("LTI course link has no AGS lineitems endpoint.")
+    deployment = link.deployment
+    _assert_service_url(deployment, link.ags_lineitems_url)
+    _assert_service_url(deployment, lineitem_id)
     # The lineitem ``id`` is itself a URL; scores go to <id>/results.
     results_url = f"{lineitem_id.rstrip('/')}/results"
-    deployment = link.deployment
     token = service_access_token(
         deployment, [AGS_SCOPE_LINEITEM, AGS_SCOPE_LINEITEM_READONLY], transport=transport
     )
@@ -465,6 +506,7 @@ def create_lineitem(
     if not link.ags_lineitems_url:
         raise LMSProviderError("LTI course link has no AGS lineitems endpoint.")
     deployment = link.deployment
+    _assert_service_url(deployment, link.ags_lineitems_url)
     token = service_access_token(deployment, [AGS_SCOPE_LINEITEM], transport=transport)
     response = _platform_request(
         "POST",
@@ -483,7 +525,23 @@ def create_lineitem(
         raise LMSProviderError("AGS lineitem response is not JSON.") from exc
     if not isinstance(body, dict) or not body.get("id"):
         raise LMSProviderError("AGS lineitem response is malformed.")
-    return body
+    lineitem_url = str(body["id"])
+    _assert_service_url(deployment, lineitem_url)
+    return {**body, "id": lineitem_url}
+
+
+def delete_lineitem(
+    link: Any,
+    lineitem_id: str,
+    *,
+    transport: httpx.BaseTransport | None = None,
+) -> None:
+    """Best-effort AGS lineitem DELETE (orphan cleanup after a failed
+    CornMark-side write)."""
+    deployment = link.deployment
+    _assert_service_url(deployment, lineitem_id)
+    token = service_access_token(deployment, [AGS_SCOPE_LINEITEM], transport=transport)
+    _platform_request("DELETE", lineitem_id, token=token, transport=transport)
 
 
 class LtiAdapter:
@@ -510,16 +568,9 @@ class LtiAdapter:
         self.connection_id = connection_id
         self.base_url = base_url
         self._connection = connection
-        from apps.lms.models import LtiDeployment
-
-        if connection is not None:
-            self._deployment = _deployment_for_connection(connection)
-        else:
-            # Pre-persistence verification path: resolve by issuer.
-            try:
-                self._deployment = LtiDeployment.objects.get(issuer=base_url)
-            except LtiDeployment.DoesNotExist as exc:
-                raise LMSProviderError("No LTI deployment for this issuer.") from exc
+        if connection is None:
+            raise LMSProviderError("LTI adapter requires a deployment connection.")
+        self._deployment = _deployment_for_connection(connection)
         self._transport = transport
 
     def close(self) -> None:
@@ -577,7 +628,9 @@ class LtiAdapter:
                 points_possible=ensure_point_precision(li.score_maximum),
                 published=True,
             )
-            for li in LtiLineItem.objects.filter(link=link).select_related("assignment")
+            for li in LtiLineItem.objects.filter(
+                link=link, assignment__isnull=False
+            ).select_related("assignment")
         ]
         return ProviderPage(items=items, next_page=None)
 
@@ -696,20 +749,3 @@ def roles_from_claims(claims: dict[str, Any]) -> list[ProviderRole]:
 
 def is_staff_launch(claims: dict[str, Any]) -> bool:
     return any(r in _STAFF_ROLES for r in roles_from_claims(claims))
-
-
-def _b64url_decode(segment: str) -> bytes:
-    return base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4))
-
-
-def decode_jwt_unverified(token: str) -> dict[str, Any]:
-    """Decode a JWT payload without verification (picker state only —
-    the state is itself a signed Django value, this is for diagnostics)."""
-    parts = token.split(".")
-    if len(parts) != 3:
-        raise LMSAuthError("Malformed JWT.")
-    try:
-        payload: dict[str, Any] = json.loads(_b64url_decode(parts[1]))
-    except (ValueError, json.JSONDecodeError) as exc:
-        raise LMSAuthError("Malformed JWT payload.") from exc
-    return payload

@@ -236,9 +236,14 @@ class TestLaunch:
         student: User,
     ) -> None:
         _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
-        # Deep-linked launches echo the CornMark course id in `custom`.
+        # Deep-linked launches echo the CornMark course id in `custom`;
+        # it is honored only when the launching user instructs the course.
         token = _platform_token(
-            _launch_claims(nonce=nonce, **{lti.CUSTOM: {lti.CUSTOM_COURSE_KEY: str(course.pk)}})
+            _launch_claims(
+                nonce=nonce,
+                email="instructor@example.com",
+                **{lti.CUSTOM: {lti.CUSTOM_COURSE_KEY: str(course.pk)}},
+            )
         )
         response = _post_launch(client, token, state)
         assert response.status_code == 302
@@ -340,6 +345,91 @@ class TestLaunch:
         assert CourseMember.objects.filter(
             course=link.course, user=owner, role=CourseMember.Role.INSTRUCTOR
         ).exists()
+
+    def test_custom_claim_denied_for_non_instructor(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        course: Course,
+        student: User,
+    ) -> None:
+        """A learner (or anyone not instructing the course) cannot bind an
+        arbitrary course via the platform-echoed custom claim."""
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                **{lti.CUSTOM: {lti.CUSTOM_COURSE_KEY: str(course.pk)}},
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 400
+        assert not LtiCourseLink.objects.filter(deployment=deployment).exists()
+        course.refresh_from_db()
+        assert course.lms_connection_id is None
+
+    def test_custom_claim_denied_for_unknown_course(
+        self, client: Client, deployment: LtiDeployment, owner: User
+    ) -> None:
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                email="instructor@example.com",
+                **{lti.CUSTOM: {lti.CUSTOM_COURSE_KEY: "999999"}},
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 404
+
+    def test_duplicate_course_binding_rejected(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        owner: User,
+    ) -> None:
+        """A course already bound to one context cannot bind to another."""
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                email="instructor@example.com",
+                **{
+                    lti.CONTEXT: {"id": "ctx-2", "title": "Other"},
+                    lti.CUSTOM: {lti.CUSTOM_COURSE_KEY: str(link.course_id)},
+                },
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 400
+        assert b"already linked" in response.content
+
+    def test_deployment_id_mismatch_rejected(
+        self, client: Client, deployment: LtiDeployment, link: LtiCourseLink
+    ) -> None:
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(_launch_claims(nonce=nonce, **{lti.DEPLOYMENT_ID: "other-dep"}))
+        response = _post_launch(client, token, state)
+        assert response.status_code == 400
+
+    def test_unverified_email_rejected(
+        self, client: Client, deployment: LtiDeployment, link: LtiCourseLink, student: User
+    ) -> None:
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(_launch_claims(nonce=nonce, email_verified=False))
+        response = _post_launch(client, token, state)
+        assert response.status_code == 400
+
+    def test_inactive_user_rejected(
+        self, client: Client, deployment: LtiDeployment, link: LtiCourseLink, student: User
+    ) -> None:
+        student.is_active = False
+        student.save(update_fields=["is_active"])
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(_launch_claims(nonce=nonce))
+        response = _post_launch(client, token, state)
+        assert response.status_code == 400
 
 
 class TestDeepLinking:
@@ -494,6 +584,21 @@ class TestLineItemCreate:
         line_item = LtiLineItem.objects.get()
         assert line_item.lineitem_id.endswith("/li-1")
         assert line_item.assignment_id is not None
+
+    def test_rejects_non_finite_points(
+        self, client: Client, owner: User, link: LtiCourseLink
+    ) -> None:
+        client.force_login(owner)
+        csrf = client.get("/api/v1/auth/csrf/").json()["csrf_token"]
+        for bad in ("NaN", "Infinity", "-5", "0"):
+            response = client.post(
+                f"/api/v1/courses/{link.course_id}/lti/lineitems/",
+                {"name": "A1", "points_possible": bad},
+                content_type="application/json",
+                HTTP_X_CSRFTOKEN=csrf,
+            )
+            assert response.status_code == 400, bad
+        assert not LtiLineItem.objects.exists()
 
     def test_rejects_unlinked_course(self, client: Client, owner: User, course: Course) -> None:
         client.force_login(owner)

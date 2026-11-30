@@ -17,7 +17,7 @@ from apps.courses.models import Course, CourseMember
 from apps.lms import crypto
 from apps.lms.adapter import LMSAdapter, LMSAuthError, LMSError, LMSProviderError
 from apps.lms.crypto import LMSCredentialError
-from apps.lms.models import LmsConnection
+from apps.lms.models import LmsConnection, LtiDeployment
 from apps.lms.providers import ProviderSpec, get_provider
 from config.exceptions import ConflictError
 
@@ -225,3 +225,56 @@ def designate_course_connection(
             )
     course.lms_connection = connection
     course.save(update_fields=["lms_connection"])
+
+
+def create_lti_deployment(
+    *,
+    owner: User,
+    name: str,
+    issuer: str,
+    client_id: str,
+    auth_login_url: str,
+    auth_token_url: str,
+    deployment_id: str = "",
+    jwks_url: str = "",
+    public_key_pem: str = "",
+    status: str = "active",
+) -> LtiDeployment:
+    """Register an LTI 1.3 platform deployment (staff-only, ADR 0095).
+
+    Creates the ``LmsConnection(provider="lti")`` anchor and the
+    ``LtiDeployment`` row atomically. ``owner`` becomes the connection
+    owner — used for audit/ownership display only; LTI connections are
+    excluded from the connections API and connection-level sync.
+    """
+    from urllib.parse import urlparse
+
+    parsed = urlparse(issuer.strip())
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise exceptions.ValidationError({"issuer": "Issuer must be an https URL."})
+    normalized_issuer = f"https://{parsed.hostname}" + (f":{parsed.port}" if parsed.port else "")
+    try:
+        with transaction.atomic():
+            connection = LmsConnection.objects.create(
+                owner=owner,
+                provider=LmsConnection.Provider.LTI,
+                base_url=normalized_issuer,
+                status=LmsConnection.Status.ACTIVE,
+            )
+            return LtiDeployment.objects.create(
+                name=name,
+                issuer=issuer.strip(),
+                client_id=client_id,
+                deployment_id=deployment_id,
+                auth_login_url=auth_login_url,
+                auth_token_url=auth_token_url,
+                jwks_url=jwks_url,
+                public_key_pem=public_key_pem,
+                status=status,
+                connection=connection,
+                created_by=owner,
+            )
+    except IntegrityError as exc:
+        raise ConflictError(
+            "An LTI deployment or connection with these details already exists."
+        ) from exc
