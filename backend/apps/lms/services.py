@@ -82,6 +82,10 @@ def create_connection(
 ) -> LmsConnection:
     """Create a connection owned by ``owner`` and verify it synchronously."""
     spec = _spec_for(provider)
+    if not spec.user_connectable:
+        raise exceptions.ValidationError(
+            {"provider": f"The {spec.name} provider is not user-connectable."}
+        )
     if not spec.demo_allowed and settings.DEMO_MODE:
         raise exceptions.ValidationError(
             {"provider": "Live LMS connections are disabled in demo mode."}
@@ -134,6 +138,10 @@ def update_connection(
     """Reconnect/update credentials or host, then re-verify the token."""
     update_fields = []
     spec = _spec_for(connection.provider)
+    if not spec.user_connectable:
+        raise exceptions.ValidationError(
+            {"provider": f"The {spec.name} provider is not user-manageable."}
+        )
     if not spec.demo_allowed and settings.DEMO_MODE:
         # Any update triggers a synchronous provider verification, which
         # would contact the live LMS — refused in demo mode like create.

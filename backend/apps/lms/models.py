@@ -38,6 +38,9 @@ class LmsConnection(models.Model):
         D2L = "d2l", _("D2L Brightspace")
         MOODLE = "moodle", _("Moodle")
         BLACKBOARD = "blackboard", _("Blackboard Learn")
+        # LTI deployments are platform-level, not user credentials; the
+        # connection row only anchors sync scope (ADR 0095).
+        LTI = "lti", _("LTI 1.3")
 
     class Status(models.TextChoices):
         ACTIVE = "active", _("Active")
@@ -448,3 +451,129 @@ class SubmissionFile(models.Model):
 
     def __str__(self) -> str:
         return f"{self.filename} ({self.version})"
+
+
+class LtiDeployment(models.Model):
+    """One LTI 1.3 platform deployment CornMark is registered with.
+
+    Managed by staff (Django admin); instructors never create these.
+    Each deployment owns exactly one ``LmsConnection(provider="lti")``
+    that anchors roster/grade sync scope (ADR 0095) — the connection's
+    ``credentials_encrypted`` holds non-secret deployment JSON (endpoint
+    URLs, deployment id), never platform secrets.
+    """
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", _("Active")
+        DISABLED = "disabled", _("Disabled")
+
+    name = models.CharField(max_length=255)
+    issuer = models.CharField(max_length=2048)
+    client_id = models.CharField(max_length=255)
+    # Platforms may omit deployment_id; blank is a valid single value.
+    deployment_id = models.CharField(max_length=255, blank=True, default="")
+    # Platform OIDC endpoints from registration/dynamic registration.
+    auth_login_url = models.URLField(max_length=2048)
+    auth_token_url = models.URLField(max_length=2048)
+    # Platform public keys for launch JWT validation: JWKS URL preferred;
+    # ``public_key_pem`` is a static-key fallback for platforms without
+    # a JWKS endpoint.
+    jwks_url = models.URLField(max_length=2048, blank=True, default="")
+    public_key_pem = models.TextField(blank=True, default="")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
+    connection = models.OneToOneField(
+        LmsConnection,
+        on_delete=models.PROTECT,
+        related_name="lti_deployment",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="lti_deployments",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("issuer", "client_id", "deployment_id"),
+                name="unique_lti_deployment",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.issuer})"
+
+
+class LtiCourseLink(models.Model):
+    """Binding between a CornMark course and an LTI context.
+
+    Created by the deep-linking flow; caches the per-context Advantage
+    endpoints (NRPS members URL, AGS lineitems URL) captured from launch
+    claims so sync/export jobs can call them without a live launch.
+    """
+
+    course = models.OneToOneField(
+        "courses.Course",
+        on_delete=models.CASCADE,
+        related_name="lti_link",
+    )
+    deployment = models.ForeignKey(
+        LtiDeployment, on_delete=models.CASCADE, related_name="course_links"
+    )
+    context_id = models.CharField(max_length=255)
+    context_title = models.CharField(max_length=255, blank=True, default="")
+    context_label = models.CharField(max_length=255, blank=True, default="")
+    # LTI NRPS: members endpoint for this context.
+    nrps_members_url = models.URLField(max_length=2048, blank=True, default="")
+    # LTI AGS: lineitems collection endpoint for this context.
+    ags_lineitems_url = models.URLField(max_length=2048, blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="lti_course_links",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_launch_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("course__name",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("deployment", "context_id"), name="unique_lti_context_link"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.course.name} ↔ {self.deployment.name}:{self.context_id}"
+
+
+class LtiLineItem(models.Model):
+    """An AGS lineitem created for a CornMark assignment.
+
+    The AGS lineitem ``id`` is a platform URL that can exceed
+    ``Assignment.external_assignment_id``'s 255-char cap, so the link is
+    stored here and the assignment carries the short ``lti-li-<pk>`` key
+    (ADR 0095).
+    """
+
+    link = models.ForeignKey(LtiCourseLink, on_delete=models.CASCADE, related_name="line_items")
+    assignment = models.OneToOneField(
+        "lms.Assignment",
+        on_delete=models.CASCADE,
+        related_name="lti_line_item",
+        null=True,
+        blank=True,
+    )
+    lineitem_id = models.URLField(max_length=2048)
+    label = models.CharField(max_length=255)
+    score_maximum = models.DecimalField(max_digits=8, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.label} ({self.lineitem_id})"

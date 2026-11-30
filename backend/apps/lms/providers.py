@@ -102,6 +102,11 @@ class ProviderSpec:
     build_adapter: Callable[..., LMSAdapter]
     # OAuth settings for ``oauth2`` providers; ``None`` otherwise.
     oauth: OAuthConfig | None = None
+    # Whether instructors may create/manage connections for this provider
+    # through the connections API. ``False`` for platform-level providers
+    # like LTI whose "connection" is a staff-managed deployment, not a
+    # user credential (ADR 0095).
+    user_connectable: bool = True
 
 
 def _build_canvas(
@@ -174,6 +179,23 @@ def _build_blackboard(
         connection_id=connection_id,
         base_url=base_url,
         credentials_json=credential,
+        connection=connection,
+    )
+
+
+def _build_lti(
+    *,
+    connection_id: str,
+    base_url: str,
+    credential: str | None,
+    connection: "LmsConnection | None" = None,
+) -> LMSAdapter:
+    from apps.lms.lti import LtiAdapter
+
+    return LtiAdapter(
+        connection_id=connection_id,
+        base_url=base_url,
+        credential=credential,
         connection=connection,
     )
 
@@ -273,6 +295,18 @@ PROVIDERS: dict[str, ProviderSpec] = {
         ),
         build_adapter=_build_blackboard,
     ),
+    "lti": ProviderSpec(
+        key="lti",
+        name="LTI 1.3",
+        credential="none",
+        demo_allowed=False,
+        validate_base_url=None,
+        default_base_url=None,
+        build_adapter=_build_lti,
+        # Platform-level deployments are staff-managed; instructors
+        # cannot create LTI "connections" (ADR 0095).
+        user_connectable=False,
+    ),
     "fake": ProviderSpec(
         key="fake",
         name="offline fake",
@@ -305,4 +339,5 @@ def provider_choices() -> list[dict[str, object]]:
             "default_base_url": spec.default_base_url,
         }
         for spec in PROVIDERS.values()
+        if spec.user_connectable
     ]

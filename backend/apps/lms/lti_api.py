@@ -1,0 +1,452 @@
+"""LTI 1.3 tool HTTP endpoints (ADR 0095).
+
+These are *platform-facing* routes — the LMS platform, not a CornMark
+session, is the caller. They are intentionally unauthenticated: launch
+JWTs are the authorization, and deep-link picker state is a signed,
+expiring token (same capability pattern as the OAuth callback).
+
+Routes (mounted under ``/api/v1/lti/``):
+
+- ``jwks.json`` — the tool's public JWKS for platform registration.
+- ``login/`` — OIDC third-party login initiation; redirects to the
+  platform auth endpoint.
+- ``launch/`` — ``id_token`` validation + dispatch (resource link or
+  deep-linking request).
+- ``deep-link/courses/`` + ``deep-link/complete/`` — the picker backend:
+  list the launching instructor's CornMark courses and return a signed
+  ``DeepLinkingResponse`` auto-submit form.
+- ``courses/<id>/lti/lineitems/`` — authenticated instructor endpoint
+  that creates an AGS lineitem + CornMark assignment for grade
+  passback.
+"""
+
+import secrets
+from decimal import Decimal, InvalidOperation
+from typing import Any, cast
+
+from django.contrib.auth import login as auth_login
+from django.core import signing
+from django.db import transaction
+from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
+from django.shortcuts import get_object_or_404
+from django.template.loader import render_to_string
+from django.urls import reverse
+from django.utils import timezone
+from django.views import View
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import AllowAny
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.models import User
+from apps.courses.models import Course, CourseMember
+from apps.lms import lti
+from apps.lms.adapter import LMSError, ensure_point_precision
+from apps.lms.models import (
+    Assignment,
+    LmsConnection,
+    LtiCourseLink,
+    LtiDeployment,
+    LtiLineItem,
+)
+
+_OIDC_STATE_SALT = "cornmark-lti-oidc-state"
+_OIDC_STATE_MAX_AGE = 600
+_DL_STATE_SALT = "cornmark-lti-dl-state"
+_DL_STATE_MAX_AGE = 3600
+_OIDC_COOKIE = "cornmark_lti_oidc"
+_MODEL_BACKEND = "django.contrib.auth.backends.ModelBackend"
+
+
+def _error_page(message: str, status: int = 400) -> HttpResponse:
+    html = render_to_string("lms/lti_error.html", {"message": message})
+    return HttpResponse(html, status=status, content_type="text/html")
+
+
+def _find_deployment(*, issuer: str, client_id: str, deployment_id: str) -> LtiDeployment | None:
+    qs = LtiDeployment.objects.filter(
+        issuer=issuer, client_id=client_id, status=LtiDeployment.Status.ACTIVE
+    )
+    qs = qs.filter(deployment_id=deployment_id)
+    return qs.first()
+
+
+class LtiJwksView(View):
+    """Public JWKS for platform tool registration."""
+
+    def get(self, request: Any) -> JsonResponse | HttpResponse:
+        try:
+            return JsonResponse(lti.tool_jwks())
+        except LMSError as exc:
+            return _error_page(str(exc), status=503)
+
+
+class LtiLoginView(View):
+    """OIDC third-party login initiation (GET with query params)."""
+
+    def get(self, request: Any) -> HttpResponse:
+        params = request.GET
+        issuer = params.get("iss", "")
+        client_id = params.get("client_id", "")
+        deployment_id = params.get("lti_deployment_id", "")
+        target_link_uri = params.get("target_link_uri", "")
+        login_hint = params.get("login_hint", "")
+        if not issuer or not client_id or not target_link_uri:
+            return _error_page("Malformed LTI login request.")
+        deployment = _find_deployment(
+            issuer=issuer, client_id=client_id, deployment_id=deployment_id
+        )
+        if deployment is None:
+            return _error_page("Unknown LTI deployment.", status=404)
+        nonce = secrets.token_urlsafe(24)
+        state = secrets.token_urlsafe(24)
+        state_value = signing.dumps(
+            {"d": deployment.pk, "n": nonce, "s": state, "t": target_link_uri},
+            salt=_OIDC_STATE_SALT,
+            compress=True,
+        )
+        from urllib.parse import urlencode
+
+        auth_params = urlencode(
+            {
+                "response_type": "id_token",
+                "response_mode": "form_post",
+                "scope": "openid",
+                "client_id": client_id,
+                "redirect_uri": request.build_absolute_uri(reverse("lti-launch")),
+                "login_hint": login_hint,
+                "state": state,
+                "nonce": nonce,
+                "prompt": "none",
+            }
+        )
+        response = HttpResponseRedirect(f"{deployment.auth_login_url}?{auth_params}")
+        response.set_cookie(
+            _OIDC_COOKIE,
+            state_value,
+            max_age=_OIDC_STATE_MAX_AGE,
+            httponly=True,
+            samesite="None",
+            secure=request.is_secure(),
+        )
+        return response
+
+
+class LtiLaunchView(APIView):
+    """Validate the launch ``id_token`` and dispatch by message type."""
+
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+
+    def post(self, request: Request) -> HttpResponse:
+        data = cast(dict[str, Any], request.data)
+        id_token = data.get("id_token")
+        state = data.get("state")
+        if not id_token or not state:
+            return _error_page("Malformed LTI launch.")
+        cookie_value = request.COOKIES.get(_OIDC_COOKIE, "")
+        try:
+            state_payload = signing.loads(
+                cookie_value, salt=_OIDC_STATE_SALT, max_age=_OIDC_STATE_MAX_AGE
+            )
+        except signing.BadSignature:
+            return _error_page("LTI login state expired or invalid; relaunch from the LMS.")
+        if not isinstance(state_payload, dict) or state_payload.get("s") != state:
+            return _error_page("LTI login state mismatch.")
+        try:
+            deployment = LtiDeployment.objects.get(
+                pk=int(state_payload["d"]), status=LtiDeployment.Status.ACTIVE
+            )
+        except (LtiDeployment.DoesNotExist, KeyError, TypeError, ValueError):
+            return _error_page("Unknown LTI deployment.", status=404)
+        try:
+            claims = lti.verify_launch_token(
+                str(id_token), deployment, nonce=str(state_payload["n"])
+            )
+        except LMSError as exc:
+            return _error_page(str(exc))
+
+        message_type = claims.get(lti.MESSAGE_TYPE)
+        if message_type == "LtiDeepLinkingRequest":
+            return self._deep_linking(request, deployment, claims, state_payload)
+        if message_type == "LtiResourceLinkRequest":
+            return self._resource_link(request, deployment, claims)
+        return _error_page(f"Unsupported LTI message type: {message_type}")
+
+    # -- deep linking -------------------------------------------------
+
+    def _deep_linking(
+        self,
+        request: Request,
+        deployment: LtiDeployment,
+        claims: dict[str, Any],
+        state_payload: dict[str, Any],
+    ) -> HttpResponse:
+        """Serve the course picker: match the platform user to a CornMark
+        account, then hand off to the SPA deep-link page."""
+        user = _user_for_claims(claims)
+        if user is None:
+            return _error_page(
+                "No CornMark account matches this LMS user's email address. "
+                "Ask your instructor to add you, or register first."
+            )
+        context = lti.context_from_claims(claims)
+        dl_settings = claims.get(lti.DL_SETTINGS)
+        dl_settings = dl_settings if isinstance(dl_settings, dict) else {}
+        dl_data = dl_settings.get("data")
+        dl_return_url = str(dl_settings.get("deep_link_return_url") or "")
+        target_link_uri = str(state_payload.get("t") or "")
+        if not dl_return_url or not target_link_uri:
+            return _error_page("Deep-linking request is missing required URLs.")
+        picker_state = signing.dumps(
+            {
+                "d": deployment.pk,
+                "c": context["id"],
+                "u": user.pk,
+                "r": dl_return_url,
+                "a": dl_data if isinstance(dl_data, str) else "",
+                "t": target_link_uri,
+                "ct": context["title"],
+                "cl": context["label"],
+            },
+            salt=_DL_STATE_SALT,
+            compress=True,
+        )
+        return HttpResponseRedirect(f"/lti/deep-link?state={picker_state}")
+
+    # -- resource link ------------------------------------------------
+
+    def _resource_link(
+        self, request: Request, deployment: LtiDeployment, claims: dict[str, Any]
+    ) -> HttpResponse:
+        context = lti.context_from_claims(claims)
+        context_id = context["id"]
+        if not context_id:
+            return _error_page("LTI launch is missing a course context.")
+
+        # Resolve the CornMark course: deep-link custom claim first,
+        # then an existing context link.
+        course: Course | None = None
+        custom_course_id = lti.decode_custom_course(claims)
+        link = (
+            LtiCourseLink.objects.filter(deployment=deployment, context_id=context_id)
+            .select_related("course")
+            .first()
+        )
+        if custom_course_id:
+            course = Course.objects.filter(pk=custom_course_id).first()
+            if course is None:
+                return _error_page("Deep-linked CornMark course no longer exists.", status=404)
+            if link is not None and link.course_id != course.pk:
+                return _error_page(
+                    "This LMS context is already linked to a different CornMark course."
+                )
+        elif link is not None:
+            course = link.course
+        if course is None:
+            if lti.is_staff_launch(claims):
+                return _error_page(
+                    "This LMS course is not linked to CornMark yet. "
+                    "Use the CornMark deep-linking option in your LMS to link it."
+                )
+            return _error_page("This LMS course is not linked to CornMark.", status=404)
+
+        # (Re)bind/refresh the link with endpoints from this launch.
+        LtiCourseLink.objects.update_or_create(
+            deployment=deployment,
+            context_id=context_id,
+            defaults={
+                "course": course,
+                "context_title": context["title"],
+                "context_label": context["label"],
+                "nrps_members_url": lti.nrps_url_from_claims(claims),
+                "ags_lineitems_url": lti.ags_lineitems_url_from_claims(claims),
+                "last_launch_at": timezone.now(),
+            },
+        )
+        # Keep the course's sync anchor pointed at the deployment
+        # connection + context id so roster sync and export work.
+        Course.objects.filter(pk=course.pk).update(
+            lms_connection=deployment.connection,
+            external_course_id=context_id,
+            lms_provider=LmsConnection.Provider.LTI,
+            lms_institution=deployment.issuer,
+            last_sync_error="",
+        )
+        course.refresh_from_db()
+
+        user = _user_for_claims(claims)
+        if user is None:
+            return _error_page("No CornMark account matches this LMS user's email address.")
+        _ensure_membership(course, user, claims)
+        user.backend = _MODEL_BACKEND
+        auth_login(request._request, user)
+        return HttpResponseRedirect(f"/courses/{course.pk}")
+
+
+def _user_for_claims(claims: dict[str, Any]) -> User | None:
+    """Resolve the launching platform user to a CornMark account by email."""
+    email = claims.get("email")
+    if not isinstance(email, str) or not email:
+        return None
+    return User.objects.filter(email__iexact=email.strip()).first()
+
+
+def _ensure_membership(course: Course, user: User, claims: dict[str, Any]) -> None:
+    """Grant course access matching the launch roles.
+
+    Staff roles become instructor/TA course members; learner roles do
+    not create staff memberships — learners reach course work through
+    the learner enrollment flow.
+    """
+    roles = lti.roles_from_claims(claims)
+    if "instructor" in roles:
+        CourseMember.objects.get_or_create(
+            course=course, user=user, defaults={"role": CourseMember.Role.INSTRUCTOR}
+        )
+    elif "ta" in roles:
+        CourseMember.objects.get_or_create(
+            course=course, user=user, defaults={"role": CourseMember.Role.TA}
+        )
+
+
+class LtiDeepLinkCoursesView(APIView):
+    """List the picker user's instructor courses for deep linking."""
+
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+
+    def get(self, request: Request) -> Response:
+        payload = _load_dl_state(request.query_params.get("state", ""))
+        if payload is None:
+            raise ValidationError({"state": "Invalid or expired deep-link state."})
+        courses = (
+            Course.objects.filter(
+                members__user_id=payload["u"], members__role=CourseMember.Role.INSTRUCTOR
+            )
+            .order_by("name")
+            .values("id", "name", "name_override")[:200]
+        )
+        return Response(
+            {
+                "courses": [
+                    {
+                        "id": c["id"],
+                        "name": c["name_override"] or c["name"],
+                    }
+                    for c in courses
+                ],
+                "context": {"id": payload.get("c", ""), "title": payload.get("ct", "")},
+            }
+        )
+
+
+class LtiDeepLinkCompleteView(APIView):
+    """Build + return the auto-submit DeepLinkingResponse form."""
+
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+
+    def post(self, request: Request) -> HttpResponse:
+        data = cast(dict[str, Any], request.data)
+        payload = _load_dl_state(str(data.get("state") or ""))
+        if payload is None:
+            return _error_page("Invalid or expired deep-link state.")
+        try:
+            course = Course.objects.get(pk=int(str(data.get("course_id"))))
+        except (Course.DoesNotExist, TypeError, ValueError):
+            return _error_page("Selected course not found.", status=404)
+        # The picker state binds a specific user; only their instructor
+        # courses may be linked.
+        is_instructor = CourseMember.objects.filter(
+            course=course, user_id=payload["u"], role=CourseMember.Role.INSTRUCTOR
+        ).exists()
+        if not is_instructor:
+            raise PermissionDenied("You can only link courses you instruct.")
+        deployment = get_object_or_404(LtiDeployment, pk=payload["d"])
+
+        content_item = {
+            "type": "ltiResourceLink",
+            "url": payload.get("t") or "",
+            "title": course.display_name,
+            "custom": {lti.CUSTOM_COURSE_KEY: str(course.pk)},
+        }
+        issuer = lti.tool_issuer(request)
+        response_jwt = lti.sign_tool_jwt(
+            {
+                "sub": issuer,
+                "aud": deployment.issuer,
+                "nonce": "",
+                lti.MESSAGE_TYPE: "LtiDeepLinkingResponse",
+                lti.VERSION: "1.3.0",
+                lti.DEPLOYMENT_ID: deployment.deployment_id,
+                lti.DL_DATA: payload.get("a") or "",
+                lti.DL_CONTENT_ITEMS: [content_item],
+            },
+            issuer=issuer,
+        )
+        # JSON payload; the SPA auto-submits a form_post to return_url.
+        return Response({"return_url": payload["r"], "jwt": response_jwt})
+
+
+def _load_dl_state(state: str) -> dict[str, Any] | None:
+    try:
+        payload = signing.loads(state, salt=_DL_STATE_SALT, max_age=_DL_STATE_MAX_AGE)
+    except signing.BadSignature:
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+class LtiLineItemCreateView(APIView):
+    """Create an AGS lineitem + CornMark assignment (instructor only)."""
+
+    def post(self, request: Request, course_id: str) -> Response:
+        from apps.courses.api import _course_and_member, _require_instructor
+
+        course, membership = _course_and_member(request, course_id)
+        _require_instructor(membership)
+        link = getattr(course, "lti_link", None)
+        if link is None:
+            raise ValidationError({"course": "Course is not linked to an LTI context."})
+        data = cast(dict[str, Any], request.data)
+        name = str(data.get("name") or "").strip()
+        if not name:
+            raise ValidationError({"name": "Assignment name is required."})
+        try:
+            points_dec = Decimal(str(data.get("points_possible")))
+        except (InvalidOperation, TypeError):
+            raise ValidationError(
+                {"points_possible": "A numeric point value is required."}
+            ) from None
+        try:
+            points_dec = ensure_point_precision(points_dec)
+        except Exception as exc:
+            raise ValidationError({"points_possible": str(exc)}) from exc
+
+        with transaction.atomic():
+            body = lti.create_lineitem(link, label=name, score_maximum=points_dec)
+            line_item = LtiLineItem.objects.create(
+                link=link,
+                lineitem_id=str(body["id"]),
+                label=name,
+                score_maximum=points_dec,
+            )
+            key = f"{lti.LINEITEM_KEY_PREFIX}{line_item.pk}"
+            assignment = Assignment.objects.create(
+                course=course,
+                external_assignment_id=key,
+                name=name,
+                points_possible=points_dec,
+            )
+            line_item.assignment = assignment
+            line_item.save(update_fields=["assignment"])
+        return Response(
+            {
+                "id": assignment.pk,
+                "name": assignment.name,
+                "points_possible": str(assignment.points_possible),
+                "external_assignment_id": key,
+            },
+            status=201,
+        )

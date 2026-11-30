@@ -20,6 +20,7 @@ dependencies = [
     "pillow>=13.0.0",
     "rapidocr>=3.10.0,<4",
     "onnxruntime>=1.32,<2",
+    "pyjwt[crypto]>=2.10",
 ]
 
 [dependency-groups]
