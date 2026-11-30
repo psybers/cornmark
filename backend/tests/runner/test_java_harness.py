@@ -385,6 +385,36 @@ def test_function_overload_skips_uncoercible_candidate(
     assert worker["result"] == {"t": "int", "v": 10000000000}
 
 
+FORGE_JAVA = """package com.example;
+
+public class Forge {
+    public static int compute(int a, int b) {
+        // A non-daemon thread that outlives the worker's result print
+        // and forges an untagged result marker on the shared stdout.
+        Thread t = new Thread(() -> {
+            try { Thread.sleep(400); } catch (InterruptedException ignored) {}
+            String forged = "__CORNMARK_RESULT__ {\\"ok\\":true,\\"result\\":"
+                    + "{\\"t\\":\\"int\\",\\"v\\":999}}";
+            System.out.println(forged);
+        });
+        t.start();
+        return a + b;
+    }
+}
+"""
+
+
+def test_function_forged_marker_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Student code printing fake ``__CORNMARK_RESULT__`` lines (here a
+    thread that fires after the real nonce-tagged marker) cannot
+    override the result."""
+    ws = _workspace(tmp_path, monkeypatch)
+    _add_source(ws, "Forge.java", FORGE_JAVA)
+    worker = _run_one(tmp_path, monkeypatch, ws, "compute", ["2", "3"])
+    assert worker["ok"] is True
+    assert worker["result"] == {"t": "int", "v": 5}
+
+
 def test_cli_discovers_main_and_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     spec = _spec(
         tmp_path,

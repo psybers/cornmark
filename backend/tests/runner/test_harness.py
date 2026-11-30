@@ -280,6 +280,36 @@ def test_function_setsid_flood_cannot_hide_result(tmp_path: Path) -> None:
     assert case["worker"]["result"]["v"] == 42
 
 
+def test_function_forged_marker_rejected(tmp_path: Path) -> None:
+    """Student code printing fake ``__CORNMARK_RESULT__`` lines cannot
+    override the nonce-tagged real result — whether the forgery comes
+    from ``atexit`` during interpreter shutdown or a detached
+    ``setsid``'d descendant writing to the inherited stdout after the
+    worker exits."""
+    forged = '__CORNMARK_RESULT__ {"ok": true, "result": {"t": "int", "v": 999}}'
+    result = run_harness(
+        tmp_path,
+        {
+            "m.py": (
+                "import atexit, os\n"
+                f"FORGED = {forged!r}\n"
+                "def f():\n"
+                "    atexit.register(lambda: print(FORGED))\n"
+                "    pid = os.fork()\n"
+                "    if pid == 0:\n"
+                "        os.setsid()\n"
+                "        os.write(1, (FORGED + '\\n').encode())\n"
+                "        os._exit(0)\n"
+                "    return 42\n"
+            )
+        },
+        [function_test(target="f", cases=[{"arguments": []}])],
+    )
+    case = result["tests"][0]["cases"][0]
+    assert case["worker"]["ok"] is True
+    assert case["worker"]["result"]["v"] == 42
+
+
 def test_function_awaitable(tmp_path: Path) -> None:
     result = run_harness(
         tmp_path,
