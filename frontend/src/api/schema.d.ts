@@ -4825,6 +4825,7 @@ export interface components {
             readonly attempt_limit: number | null;
             readonly cooldown: string | null;
             readonly required_packages: string[];
+            readonly allow_student_dependencies: boolean;
             readonly description: string;
             readonly group_submissions: boolean;
             readonly group_max_size: number | null;
@@ -5807,6 +5808,7 @@ export interface components {
             readonly cooldown: string | null;
             readonly group_submissions: boolean;
             readonly group_max_size: number | null;
+            readonly allow_student_dependencies: boolean;
             readonly description: string;
             readonly attempts_used: number;
             readonly attempts_remaining: number | null;
@@ -6322,6 +6324,7 @@ export interface components {
             attempt_limit?: number | null;
             cooldown?: string | null;
             required_packages?: string[];
+            allow_student_dependencies?: boolean;
             description?: string;
             group_submissions?: boolean;
             group_max_size?: number | null;
@@ -6503,6 +6506,7 @@ export interface components {
             attempt_limit?: number | null;
             cooldown?: string | null;
             required_packages?: string[];
+            allow_student_dependencies?: boolean;
             description?: string;
             group_submissions?: boolean;
             group_max_size?: number | null;
@@ -6591,6 +6595,7 @@ export interface components {
             readonly revision: number;
             readonly group_submissions: boolean;
             readonly group_max_size: number | null;
+            readonly allow_student_dependencies: boolean;
             readonly active_version: components["schemas"]["ProjectVersionRef"] | null;
             readonly combined_total: string;
             readonly points_match: boolean;

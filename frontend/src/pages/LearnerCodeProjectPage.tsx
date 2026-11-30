@@ -834,7 +834,7 @@ export function LearnerCodeProjectPage() {
                 className="mt-1"
               />
             </div>
-            {lang.supportsDependencies ? (
+            {lang.supportsDependencies && project.allow_student_dependencies ? (
               <div>
                 <label htmlFor="project-requirements" className="block text-sm font-medium">
                   Additional {lang.dependencyLabel} (optional)
