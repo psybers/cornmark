@@ -154,6 +154,7 @@ export function LearnerPdfAssignmentPage() {
           courseId={courseId}
           pdfId={pid}
           pageCount={versions[0]?.page_count ?? null}
+          fileId={versions[0]?.files[0]?.id ?? null}
         />
       ) : null}
 

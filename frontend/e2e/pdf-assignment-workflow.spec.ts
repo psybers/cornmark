@@ -250,17 +250,23 @@ test.describe("PDF assignment workflow", () => {
       has: page.getByRole("heading", { name: "Page selections" }),
     });
     await expect(
-      selections.locator("fieldset", { hasText: "Problem 1" }),
+      selections.getByRole("button", { name: /Q1 Problem 1/ }),
     ).toBeVisible();
-    const picker = selections.getByRole("group", {
-      name: "Pages for Problem 1",
-    });
-    await picker.getByLabel("p2").check();
+    // Leave "Whole document" and mark only page 2 for the question.
     await selections
-      .getByRole("button", { name: "Save selection" })
+      .getByRole("checkbox", { name: "Whole document" })
+      .click();
+    await selections.getByRole("button", { name: /^Page 2 —/ }).click();
+    await selections
+      .getByRole("button", { name: "Save selections" })
       .click();
     await expect(selections.getByText("Saved.")).toBeVisible();
-    await expect(picker.getByLabel("p2")).toBeChecked();
+    await expect(
+      selections.getByRole("button", { name: /^Page 2 —/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      selections.getByRole("button", { name: /^Page 1 —/ }),
+    ).toHaveAttribute("aria-pressed", "false");
   });
 
   test("staff reviews the group submission with both attempts", async ({
@@ -295,18 +301,19 @@ test.describe("PDF assignment workflow", () => {
     const attempt2 = page
       .locator("li")
       .filter({ has: page.getByRole("heading", { name: /Attempt 2/ }) });
-    const staffPicker = attempt2.getByRole("group", {
-      name: "Pages for Problem 1",
-    });
-    await expect(staffPicker.getByLabel("p2")).toBeChecked();
-    await staffPicker.getByLabel("p2").uncheck();
-    await staffPicker.getByLabel("p1").check();
+    const staffPage2 = attempt2.getByRole("button", { name: /^Page 2 —/ });
+    const staffPage1 = attempt2.getByRole("button", { name: /^Page 1 —/ });
+    await expect(staffPage2).toHaveAttribute("aria-pressed", "true");
+    await expect(staffPage1).toHaveAttribute("aria-pressed", "false");
+    // Add page 1, then remove page 2 → selection is p1 only.
+    await staffPage1.click();
+    await staffPage2.click();
     await attempt2
-      .getByRole("button", { name: "Save selection" })
+      .getByRole("button", { name: "Save selections" })
       .click();
     await expect(attempt2.getByText("Saved.")).toBeVisible();
-    await expect(staffPicker.getByLabel("p1")).toBeChecked();
-    await expect(staffPicker.getByLabel("p2")).not.toBeChecked();
+    await expect(staffPage1).toHaveAttribute("aria-pressed", "true");
+    await expect(staffPage2).toHaveAttribute("aria-pressed", "false");
   });
 
   test("new registrant joins via invite approval and uploads individually", async ({
