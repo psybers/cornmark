@@ -3236,6 +3236,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/quizzes/{quiz_id}/questions/{question_id}/grades/apply/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST apply one grade (points/comment/exclude) to many attempts.
+         *
+         *     Same semantics as the single-grade PUT, fanned out per target with
+         *     independent CAS checks — a stale target reports ``conflict`` without
+         *     aborting the rest.
+         */
+        post: operations["courses_quizzes_questions_grades_apply_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/quizzes/{quiz_id}/questions/{question_id}/grading-groups/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET one leaf question's attempts grouped by identical answer. */
+        get: operations["courses_quizzes_questions_grading_groups_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/quizzes/{quiz_id}/questions/{quiz_question_id}/": {
         parameters: {
             query?: never;
@@ -6582,6 +6622,11 @@ export interface components {
             readonly export: components["schemas"]["QuizExportState"];
             readonly can_delete: boolean;
         };
+        QuizAnswerGroup: {
+            readonly key: string | null;
+            readonly label: string;
+            readonly members: components["schemas"]["QuizGroupMember"][];
+        };
         /** @description Shared profile-config input fields. */
         QuizCreate: {
             /** Format: date-time */
@@ -6669,6 +6714,58 @@ export interface components {
             /** @default false */
             excluded: boolean;
             expected_revision?: number;
+        };
+        QuizGradeTarget: {
+            attempt_id: number;
+            expected_revision?: number;
+        };
+        QuizGradingGroupsDocument: {
+            readonly question: components["schemas"]["QuizQuestionNode"];
+            readonly groups: components["schemas"]["QuizAnswerGroup"][];
+        };
+        QuizGroupFile: {
+            readonly filename: string;
+            readonly content_type: string | null;
+            readonly size: number | null;
+            readonly url: string;
+        };
+        QuizGroupGradeApply: {
+            targets: components["schemas"]["QuizGradeTarget"][];
+            /** Format: decimal */
+            points?: string | null;
+            comment?: string;
+            excluded?: boolean | null;
+        };
+        QuizGroupGradeApplyResult: {
+            readonly results: components["schemas"]["QuizGroupGradeResult"][];
+        };
+        QuizGroupGradeResult: {
+            attempt_id?: number | null;
+            status?: string;
+            revision?: number | null;
+            detail?: string | null;
+            grade?: {
+                [key: string]: unknown;
+            };
+        };
+        QuizGroupMember: {
+            readonly attempt_id: number;
+            readonly enrollment_id: number;
+            readonly student_name: string;
+            readonly anon_id: string;
+            readonly attempt_state: string;
+            /** Format: date-time */
+            readonly submitted_at: string | null;
+            readonly response: components["schemas"]["QuizGroupResponse"];
+            readonly grade: components["schemas"]["QuizGrade"] | null;
+        };
+        QuizGroupResponse: {
+            readonly question_id: number;
+            readonly revision: number;
+            readonly payload: {
+                [key: string]: unknown;
+            };
+            readonly file: components["schemas"]["QuizGroupFile"] | null;
         };
         QuizImage: {
             readonly id: number;
@@ -26144,6 +26241,175 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_quizzes_questions_grades_apply_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                question_id: number;
+                quiz_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuizGroupGradeApply"];
+                "application/x-www-form-urlencoded": components["schemas"]["QuizGroupGradeApply"];
+                "multipart/form-data": components["schemas"]["QuizGroupGradeApply"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizGroupGradeApplyResult"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_quizzes_questions_grading_groups_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                question_id: number;
+                quiz_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizGradingGroupsDocument"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

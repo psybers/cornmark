@@ -1,0 +1,208 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { QuizGradingPage } from "./QuizGradingPage";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const COURSE = {
+  id: "1",
+  name: "Bio 101",
+  role: "instructor",
+  has_lms: true,
+  lms_connection: null,
+  lms_time_zone: null,
+  last_sync_at: null,
+  last_sync_error: "",
+  last_roster_sync_at: null,
+  sync_stale: false,
+};
+
+const QUIZ = {
+  id: 7,
+  assignment_id: 5,
+  assignment_name: "Chapter 3 quiz",
+  external_assignment_id: "ext-5",
+  points_possible: "10.00",
+  canvas_open_at: null,
+  canvas_due_at: null,
+  open_at: null,
+  due_at: null,
+  effective_open_at: null,
+  effective_due_at: null,
+  description: "",
+  state: "published",
+  revision: 4,
+  export: { released: false, results_revision: 0, destination: null },
+  can_delete: false,
+};
+
+const QUESTIONS = {
+  revision: 4,
+  questions: [
+    {
+      id: 11,
+      parent_id: null,
+      position: 0,
+      depth: 0,
+      title: "Define osmosis",
+      body: "",
+      kind: "leaf",
+      question_type: "short_answer",
+      selection_mode: null,
+      points: "5.00",
+      expected: null,
+      options: [],
+      match_items: [],
+    },
+    {
+      id: 12,
+      parent_id: null,
+      position: 1,
+      depth: 0,
+      title: "Essay",
+      body: "",
+      kind: "leaf",
+      question_type: "essay",
+      selection_mode: null,
+      points: "5.00",
+      expected: null,
+      options: [],
+      match_items: [],
+    },
+  ],
+};
+
+const ATTEMPTS = {
+  attempts: [
+    {
+      id: 7,
+      state: "submitted",
+      submitted_at: "2026-01-02T12:00:00Z",
+      created_at: "2026-01-01T00:00:00Z",
+      enrollment_id: 42,
+      student_name: "Learner One",
+      anon_id: "AB12CD345",
+      responses: [],
+      grades: {
+        "11": {
+          state: "graded",
+          points: "5.00",
+          max_points: "5.00",
+          source: "auto",
+          comment: "",
+          revision: 1,
+        },
+      },
+      grade_totals: { earned: "5.00", possible: "10.00", ungraded: 1, complete: false },
+    },
+    {
+      id: 8,
+      state: "in_progress",
+      submitted_at: null,
+      created_at: "2026-01-01T00:00:00Z",
+      enrollment_id: 43,
+      student_name: "Learner Two",
+      anon_id: "ZZ99YY888",
+      responses: [],
+      grades: {},
+      grade_totals: { earned: "0.00", possible: "10.00", ungraded: 2, complete: false },
+    },
+  ],
+};
+
+function stubFetch(attempts: unknown = ATTEMPTS) {
+  const fetchMock = vi.fn().mockImplementation((url: string) => {
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    if (url === "/api/v1/courses/1/") return Promise.resolve(jsonResponse(COURSE));
+    if (url === "/api/v1/courses/1/quizzes/7/") return Promise.resolve(jsonResponse(QUIZ));
+    if (url === "/api/v1/courses/1/quizzes/7/attempts/") {
+      return Promise.resolve(jsonResponse(attempts));
+    }
+    if (url === "/api/v1/courses/1/quizzes/7/questions/") {
+      return Promise.resolve(jsonResponse(QUESTIONS));
+    }
+    return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={["/courses/1/quizzes/7/grading"]}>
+      <Routes>
+        <Route
+          path="/courses/:courseId/quizzes/:quizId/grading"
+          element={<QuizGradingPage />}
+        />
+        <Route
+          path="/courses/:courseId/quizzes/:quizId/grading/:questionId"
+          element={<div>question grading</div>}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("QuizGradingPage", () => {
+  it("renders the attempts × questions matrix with grade cells", async () => {
+    stubFetch();
+    renderPage();
+
+    expect(await screen.findByText("Learner One")).toBeInTheDocument();
+    expect(screen.getByText("Learner Two")).toBeInTheDocument();
+    // Question columns link into per-question grading.
+    const qLink = screen.getByRole("link", { name: "Define osmosis" });
+    expect(qLink).toHaveAttribute("href", "/courses/1/quizzes/7/grading/11");
+    // Auto-graded cell shows source + points; ungraded shows red state.
+    expect(screen.getByText("Auto: 5.00 / 5.00")).toBeInTheDocument();
+    expect(screen.getAllByText("Ungraded").length).toBeGreaterThan(0);
+    // Student names link to the submissions page.
+    expect(screen.getByRole("link", { name: "Learner One" })).toHaveAttribute(
+      "href",
+      "/courses/1/quizzes/7/submissions",
+    );
+  });
+
+  it("filters attempts by state", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByText("Learner One");
+
+    await userEvent.selectOptions(screen.getByLabelText(/Attempt state/i), "submitted");
+    expect(screen.getByText("Learner One")).toBeInTheDocument();
+    expect(screen.queryByText("Learner Two")).not.toBeInTheDocument();
+  });
+
+  it("shows the empty state when there are no leaf questions", async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url === "/api/v1/auth/csrf/") return Promise.resolve(jsonResponse({ csrf_token: "t" }));
+      if (url === "/api/v1/courses/1/") return Promise.resolve(jsonResponse(COURSE));
+      if (url === "/api/v1/courses/1/quizzes/7/") return Promise.resolve(jsonResponse(QUIZ));
+      if (url === "/api/v1/courses/1/quizzes/7/attempts/") {
+        return Promise.resolve(jsonResponse({ attempts: [] }));
+      }
+      if (url === "/api/v1/courses/1/quizzes/7/questions/") {
+        return Promise.resolve(jsonResponse({ revision: 4, questions: [] }));
+      }
+      return Promise.resolve(jsonResponse({ code: "nf" }, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+    expect(await screen.findByText("No questions yet")).toBeInTheDocument();
+  });
+});

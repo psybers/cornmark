@@ -1,0 +1,140 @@
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { QuizReviewPage } from "./QuizReviewPage";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const COURSE = {
+  id: "1",
+  name: "Bio 101",
+  role: "instructor",
+  has_lms: true,
+  lms_connection: null,
+  lms_time_zone: null,
+  last_sync_at: null,
+  last_sync_error: "",
+  last_roster_sync_at: null,
+  sync_stale: false,
+};
+
+const QUIZ = {
+  id: 7,
+  assignment_id: 5,
+  assignment_name: "Chapter 3 quiz",
+  external_assignment_id: "ext-5",
+  points_possible: "10.00",
+  canvas_open_at: null,
+  canvas_due_at: null,
+  open_at: null,
+  due_at: null,
+  effective_open_at: null,
+  effective_due_at: null,
+  description: "",
+  state: "published",
+  revision: 4,
+  export: {
+    released: false,
+    results_revision: 0,
+    destination: {
+      provider: "fake",
+      base_url: "https://z.fake.invalid",
+      external_course_id: "C1",
+      external_assignment_id: "A1",
+      name: "Chapter 3 quiz",
+    },
+  },
+  can_delete: false,
+};
+
+const QUIZ_RELEASED = {
+  ...QUIZ,
+  export: { ...QUIZ.export, released: true },
+};
+
+function stubFetch(role: string = "instructor", quiz: unknown = QUIZ) {
+  const fetchMock = vi.fn().mockImplementation((url: string) => {
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    if (url === "/api/v1/courses/1/") {
+      return Promise.resolve(jsonResponse({ ...COURSE, role }));
+    }
+    if (url === "/api/v1/courses/1/quizzes/7/") {
+      return Promise.resolve(jsonResponse(quiz));
+    }
+    if (url === "/api/v1/courses/1/quizzes/7/release/") {
+      return Promise.resolve(
+        jsonResponse({
+          released: (quiz as typeof QUIZ).export.released,
+          released_at: null,
+          released_by: null,
+        }),
+      );
+    }
+    if (url === "/api/v1/courses/1/quizzes/7/exports/") {
+      return Promise.resolve(jsonResponse([]));
+    }
+    return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={["/courses/1/quizzes/7/review"]}>
+      <Routes>
+        <Route
+          path="/courses/:courseId/quizzes/:quizId/review"
+          element={<QuizReviewPage />}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("QuizReviewPage", () => {
+  it("shows the release control and the Canvas export panel", async () => {
+    stubFetch();
+    renderPage();
+
+    expect(await screen.findByText("Grade release")).toBeInTheDocument();
+    // QuizExportsPanel renders its own section + CSV link.
+    expect(await screen.findByText("Canvas export")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Download responses CSV" }),
+    ).toHaveAttribute("href", "/api/v1/courses/1/quizzes/7/responses.csv");
+  });
+
+  it("enables the Canvas export action once grades are released", async () => {
+    stubFetch("instructor", QUIZ_RELEASED);
+    renderPage();
+
+    expect(await screen.findByText("Canvas export")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Export grades to Canvas" }),
+    ).toBeEnabled();
+  });
+
+  it("shows the export panel to TAs without instructor actions", async () => {
+    stubFetch("ta");
+    renderPage();
+
+    expect(await screen.findByText("Grade release")).toBeInTheDocument();
+    expect(await screen.findByText("Canvas export")).toBeInTheDocument();
+    // TA sees batches/CSV but not the start-export action (panel gates on isInstructor).
+    expect(
+      screen.queryByRole("button", { name: "Export grades to Canvas" }),
+    ).not.toBeInTheDocument();
+  });
+});

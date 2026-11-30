@@ -30,6 +30,7 @@ staff own those until they edit or clear them. Every write appends a
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
@@ -283,7 +284,7 @@ def set_manual_grade(
     points: Decimal | None,
     points_provided: bool,
     comment: str,
-    excluded: bool,
+    excluded: bool | None,
     expected_revision: int | None,
     actor: User,
 ) -> QuizAnswerGrade:
@@ -293,6 +294,9 @@ def set_manual_grade(
     existing graded score so comment-only edits cannot wipe it; explicit
     ``null`` clears back to ``ungraded`` (still manual-sourced so
     autosave cannot refill it until staff act); a value sets the score.
+    ``excluded`` semantics: ``True`` excludes, ``False`` clears exclusion,
+    ``None`` preserves the current exclusion state (bulk apply omits the
+    field so a shared comment/score cannot silently un-exclude members).
     """
     _ensure_leaf(quiz, question)
     if attempt.quiz_id != quiz.id:
@@ -311,7 +315,7 @@ def set_manual_grade(
                 "state": QuizAnswerGrade.State.UNGRADED,
             },
         )
-        if excluded:
+        if excluded or (excluded is None and grade.state == QuizAnswerGrade.State.EXCLUDED):
             new_state = QuizAnswerGrade.State.EXCLUDED
             new_points = None
         elif not points_provided:
@@ -402,6 +406,184 @@ def grade_totals(attempt: QuizAttempt) -> dict[str, Any]:
 
 def release_for(quiz: Quiz) -> QuizRelease | None:
     return QuizRelease.objects.filter(quiz=quiz).first()
+
+
+# --- Per-question grading groups (staff review aid) -------------------------
+#
+# Typed responses make "same answer" grouping exact: members share a
+# canonical key derived from the response payload. Canonicalization is
+# deliberately narrow — it only erases representation differences that
+# cannot change the graded answer (option-id order for select-many,
+# numeric formatting, the short-answer normalization flags). File-upload
+# answers are never grouped: bytes are not comparable, so each upload is
+# its own group. This is a review/grade-propagation aid only — it never
+# scores anything by itself.
+
+
+def _response_group_key(question: QuizQuestion, response: QuizResponse) -> str | None:
+    """Canonical group key for one response; ``None`` = unanswered."""
+    payload = response.payload or {}
+    if response.file_object_key is not None:
+        # File contents are opaque — each upload stands alone.
+        return f"file:{response.attempt_id}"
+    if not payload:
+        return None
+    qtype = question.question_type
+    canon: dict[str, Any] = dict(payload)
+    if qtype == QuizQuestion.Type.MULTIPLE_CHOICE:
+        ids = payload.get("option_ids") or []
+        canon["option_ids"] = sorted(ids, key=lambda i: (isinstance(i, str), i))
+    elif qtype == QuizQuestion.Type.NUMERIC:
+        raw = payload.get("value")
+        try:
+            canon["value"] = format(Decimal(str(raw)).normalize(), "f")
+        except Exception:
+            canon["value"] = str(raw)
+    elif qtype == QuizQuestion.Type.SHORT_ANSWER:
+        text = payload.get("text")
+        if isinstance(text, str):
+            expected = question.expected or {}
+            canon["text"] = _normalize_text(
+                text,
+                strip_spaces=bool(expected.get("strip_spaces")),
+                lowercase=bool(expected.get("lowercase")),
+            )
+    return json.dumps(canon, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def question_grading_groups(*, quiz: Quiz, question: QuizQuestion) -> dict[str, Any]:
+    """Group every attempt's response to one leaf question by identical answer.
+
+    Each group carries the shared response once plus per-member attempt
+    identity, grade snapshot, and response entry (same shape as the
+    staff attempt document). Groups sort by size descending; the
+    unanswered bucket sorts last.
+    """
+    from apps.quizzes import attempts as attempt_services  # local: avoids cycle
+    from apps.quizzes import services as quiz_services
+
+    _ensure_leaf(quiz, question)
+    attempt_qs = (
+        QuizAttempt.objects.filter(quiz=quiz)
+        .select_related("enrollment__student", "quiz")
+        .order_by("enrollment__student__name", "id")
+    )
+    attempts = list(attempt_qs)
+    responses = {
+        r.attempt_id: r
+        for r in QuizResponse.objects.filter(attempt__in=attempts, question=question)
+    }
+    grades = {
+        g.attempt_id: g
+        for g in QuizAnswerGrade.objects.filter(attempt__in=attempts, question=question)
+    }
+    buckets: dict[str | None, list[dict[str, Any]]] = {}
+    for attempt in attempts:
+        enrollment = attempt.enrollment
+        student = getattr(enrollment, "student", None)
+        response = responses.get(attempt.id)
+        key = _response_group_key(question, response) if response is not None else None
+        member = {
+            "attempt_id": attempt.id,
+            "enrollment_id": enrollment.id,
+            "student_name": student.name if student else "",
+            "anon_id": enrollment.anon_id or "",
+            "attempt_state": attempt.state,
+            "submitted_at": attempt.submitted_at,
+            "response": (
+                attempt_services.staff_response_entry(attempt, response)
+                if response is not None
+                else {
+                    "question_id": question.id,
+                    "revision": 0,
+                    "payload": {},
+                    "file": None,
+                }
+            ),
+            "grade": _grade_snapshot(grades.get(attempt.id)),
+        }
+        buckets.setdefault(key, []).append(member)
+    groups: list[dict[str, Any]] = []
+    for key, members in buckets.items():
+        if key is None:
+            label = "No answer"
+        elif key.startswith("file:"):
+            label = "File upload"
+        else:
+            label = key
+        groups.append({"key": key, "label": label, "members": members})
+    groups.sort(key=lambda g: (g["key"] is None, -len(g["members"]), g["label"] or ""))
+    return {
+        "question": {**quiz_services.question_document(question), "depth": 0},
+        "groups": groups,
+    }
+
+
+def apply_group_grade(
+    *,
+    quiz: Quiz,
+    question: QuizQuestion,
+    targets: list[dict[str, Any]],
+    points: Decimal | None,
+    points_provided: bool,
+    comment: str,
+    excluded: bool | None,
+    actor: User,
+) -> list[dict[str, Any]]:
+    """Apply one grade (points/comment/exclude) to many attempts.
+
+    Each target is ``{"attempt_id", "expected_revision"?}`` and goes
+    through ``set_manual_grade`` unchanged — per-attempt transactions,
+    CAS checks, bounds, and ``QuizGradeEntry`` audit rows are identical
+    to the single-grade PUT. A stale/missing/invalid target does not
+    abort the rest; results report a per-target status so the client can
+    refresh and retry only what failed.
+    """
+    _ensure_leaf(quiz, question)
+    results: list[dict[str, Any]] = []
+    for target in targets:
+        attempt_id = target.get("attempt_id")
+        if not isinstance(attempt_id, int) or isinstance(attempt_id, bool):
+            results.append({"attempt_id": attempt_id, "status": "invalid"})
+            continue
+        try:
+            attempt = QuizAttempt.objects.get(pk=attempt_id, quiz=quiz)
+        except (QuizAttempt.DoesNotExist, ValueError, TypeError):
+            results.append({"attempt_id": attempt_id, "status": "missing"})
+            continue
+        try:
+            grade = set_manual_grade(
+                quiz=quiz,
+                attempt=attempt,
+                question=question,
+                points=points,
+                points_provided=points_provided,
+                comment=comment,
+                excluded=excluded,
+                expected_revision=target.get("expected_revision"),
+                actor=actor,
+            )
+        except ConflictError as exc:
+            revision = (exc.payload or {}).get("revision")
+            results.append({"attempt_id": attempt_id, "status": "conflict", "revision": revision})
+        except exceptions.ValidationError as exc:
+            detail = exc.detail
+            results.append(
+                {
+                    "attempt_id": attempt_id,
+                    "status": "invalid",
+                    "detail": str(detail)[:500],
+                }
+            )
+        else:
+            results.append(
+                {
+                    "attempt_id": attempt_id,
+                    "status": "saved",
+                    "grade": _grade_snapshot(grade),
+                }
+            )
+    return results
 
 
 def release_quiz(*, quiz: Quiz, actor: User) -> QuizRelease:
