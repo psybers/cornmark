@@ -251,6 +251,16 @@ describe("LearnerCoursework", () => {
             due_at: "2099-06-01T23:59:00Z",
             attempt_state: "in_progress",
           },
+          {
+            id: 32,
+            title: "Untouched quiz",
+            description: "",
+            state: "published",
+            points_possible: "10.00",
+            opens_at: null,
+            due_at: "2099-06-02T23:59:00Z",
+            attempt_state: "not_started",
+          },
         ],
       },
     });
@@ -259,10 +269,17 @@ describe("LearnerCoursework", () => {
       "li",
     ) as HTMLElement;
     expect(within(card).getByText(/15\.00 pts/)).toBeInTheDocument();
-    expect(within(card).getByText(/In progress/)).toBeInTheDocument();
+    const status = within(card).getByText("In progress");
+    expect(status).toHaveClass("font-semibold", "text-emerald-700");
     expect(
-      within(card).getByRole("link", { name: "Open quiz" }),
+      within(card).getByRole("link", { name: "Continue quiz" }),
     ).toHaveAttribute("href", "/learner/courses/1/quizzes/31");
+    const untouched = screen
+      .getByRole("heading", { name: "Untouched quiz" })
+      .closest("li") as HTMLElement;
+    expect(
+      within(untouched).getByRole("link", { name: "Open quiz" }),
+    ).toHaveAttribute("href", "/learner/courses/1/quizzes/32");
   });
 
   it("lists not-yet-open items under Upcoming without an open action", async () => {
@@ -327,7 +344,7 @@ describe("LearnerCoursework", () => {
     for (const [title, action] of [
       ["Build a parser", "Open project"],
       ["Lab report", "Open assignment"],
-      ["Cell biology quiz", "Open quiz"],
+      ["Cell biology quiz", "Continue quiz"],
     ] as const) {
       const card = within(openSection)
         .getByRole("heading", { name: title })
