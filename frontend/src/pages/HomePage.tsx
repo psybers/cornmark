@@ -144,10 +144,28 @@ const SHOWCASE: { file: string; title: string; caption: string }[] = [
       "OCR suggests the student for every scanned packet. You confirm or override each match before anything becomes gradable.",
   },
   {
+    file: "answer-groups.png",
+    title: "Similar answers, grouped",
+    caption:
+      "Look-alike handwritten answers cluster per question so you grade a whole group at once — every student's result stays individually editable.",
+  },
+  {
     file: "learner-coursework.png",
     title: "A portal for students too",
     caption:
       "Approved students sign in with their own account to see every assignment, upload PDFs, take quizzes, and check released grades.",
+  },
+  {
+    file: "quiz-grading.png",
+    title: "Quizzes that grade themselves",
+    caption:
+      "Typed questions auto-score where you configure expected answers; staff review the rest question-by-question before releasing grades.",
+  },
+  {
+    file: "pdf-submissions.png",
+    title: "PDFs students upload themselves",
+    caption:
+      "Individual and group submissions land in the same outline-and-rubric pipeline as scanned exams — resubmissions keep full history.",
   },
   {
     file: "grading-workspace.png",
@@ -177,7 +195,13 @@ const SHOWCASE: { file: string; title: string; caption: string }[] = [
     file: "grading-matrix.png",
     title: "The whole class at a glance",
     caption:
-      "Every student's score on every question in one matrix — spot who needs attention and jump straight to grading.",
+      "Every student's score on every question in one matrix — each cell links straight into grading. Spot who needs attention fast.",
+  },
+  {
+    file: "learner-quiz.png",
+    title: "Students see real feedback",
+    caption:
+      "After you release grades, students get per-question scores and comments on their own attempt — nothing leaks before then.",
   },
 ];
 
