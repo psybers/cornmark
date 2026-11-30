@@ -356,23 +356,24 @@ def seed_review_quiz_demo(
     blake_enrollment = (
         enrollments.get((course_key, "fake-student-001")) if course_key is not None else None
     )
-    if (
-        blake_attempt is not None
-        and blake_enrollment is not None
-        and not QuizRegradeRequest.objects.filter(
-            attempt=blake_attempt,
-            question=essay,
-            status=QuizRegradeRequest.Status.PENDING,
-        ).exists()
-    ):
-        quiz_regrade.file_quiz_regrade_request(
-            quiz=quiz,
-            attempt=blake_attempt,
-            enrollment_id=blake_enrollment.pk,
-            user=learner,
-            question=essay,
-            reason="I described the mechanism; please re-check the score.",
+    if blake_attempt is not None and blake_enrollment is not None:
+        # Re-file only when nothing is on record or the latest was denied
+        # (re-disputes after upheld/adjusted resolutions are rejected by
+        # the service, so a resolved request must not be re-seeded).
+        latest = (
+            QuizRegradeRequest.objects.filter(attempt=blake_attempt, question=essay)
+            .order_by("-id")
+            .first()
         )
+        if latest is None or latest.status == QuizRegradeRequest.Status.DENIED:
+            quiz_regrade.file_quiz_regrade_request(
+                quiz=quiz,
+                attempt=blake_attempt,
+                enrollment_id=blake_enrollment.pk,
+                user=learner,
+                question=essay,
+                reason="I described the mechanism; please re-check the score.",
+            )
 
     return {
         "review_quiz_attempts": QuizAttempt.objects.filter(quiz=quiz).count(),
