@@ -691,6 +691,51 @@ def test_grading_groups_exact_match_and_unanswered(
     assert groups[0]["members"][0]["response"]["payload"] == {"text": "Water"}
 
 
+def test_grading_groups_use_display_name_order_when_anonymous(
+    course: Course, quiz: Quiz, instructor: User, members: None, learner: tuple[User, Enrollment]
+) -> None:
+    _published_quiz_with(
+        quiz,
+        [
+            {
+                "title": "SA",
+                "points": "10",
+                "question_type": "short_answer",
+                "expected": {"accepted": ["water"], "lowercase": True},
+            }
+        ],
+    )
+    q = QuizQuestion.objects.get(quiz=quiz)
+    connection = LmsConnection.objects.create(
+        owner=User.objects.create_user(email="conn-anon@example.com", password="pw"),
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://z.fake.invalid",
+    )
+    student = Student.objects.create(
+        connection=connection, provider_user_id="anon-s", name="Zed Last"
+    )
+    anon_first = Enrollment.objects.create(course=course, student=student, anon_id="AAAA AAAA")
+    learner_enrollment = learner[1]
+    Enrollment.objects.filter(pk=learner_enrollment.pk).update(anon_id="ZZZZ ZZZZ")
+    learner_enrollment.anon_id = "ZZZZ ZZZZ"
+    learner_enrollment.student.name = "Amy Able"
+    learner_enrollment.student.save(update_fields=["name"])
+
+    _attempt_with_response(quiz, learner_enrollment, q, {"text": "water"})
+    _attempt_with_response(quiz, anon_first, q, {"text": "water"})
+    course.anonymous_grading = True
+    course.save(update_fields=["anonymous_grading"])
+
+    client = _client(instructor)
+    resp = client.get(_groups_url(course, quiz, q.id))
+    assert resp.status_code == 200
+    doc = cast(dict[str, Any], resp.json())
+    group_members = cast(list[dict[str, Any]], doc["groups"][0]["members"])
+    assert [m["student_name"] for m in group_members] == ["AAAA AAAA", "ZZZZ ZZZZ"]
+    assert "Amy Able" not in json.dumps(doc)
+    assert "Zed Last" not in json.dumps(doc)
+
+
 def test_grading_groups_mc_order_and_numeric_canonical(
     course: Course, quiz: Quiz, instructor: User, members: None
 ) -> None:

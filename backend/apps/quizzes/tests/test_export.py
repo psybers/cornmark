@@ -393,6 +393,37 @@ def test_export_skips_non_submitters_never_zeroes(
     assert recorder.calls[0]["user_id"] == "s1"
 
 
+def test_export_detail_and_csv_use_display_name_after_anonymous_toggle(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+    learner: Any,
+    learner2: Any,
+    lms_connection: LmsConnection,
+) -> None:
+    _released_quiz(quiz, instructor, [learner, learner2])
+    Enrollment.objects.filter(pk=learner[1].pk).update(anon_id="ZZZZ ZZZZ")
+    Enrollment.objects.filter(pk=learner2[1].pk).update(anon_id="AAAA AAAA")
+
+    batch = export_mod.start_export(quiz=quiz, actor=instructor)
+    course.anonymous_grading = True
+    course.save(update_fields=["anonymous_grading"])
+
+    detail = export_mod.export_batch_detail(quiz=quiz, batch_id=batch.pk)
+    assert detail is not None
+    assert [i["student_name"] for i in detail["items"]] == ["AAAA AAAA", "ZZZZ ZZZZ"]
+    detail_json = json.dumps(detail, default=str)
+    assert "Learner One" not in detail_json
+    assert "Learner Two" not in detail_json
+
+    csv_text = export_mod.attempts_csv(quiz=quiz)
+    rows = list(csv.reader(io.StringIO(csv_text)))
+    assert [r[0] for r in rows[1:]] == ["AAAA AAAA", "ZZZZ ZZZZ"]
+    assert "Learner One" not in csv_text
+    assert "Learner Two" not in csv_text
+
+
 def test_export_item_recheck_blocks_write_after_grade_change(
     course: Course,
     quiz: Quiz,
