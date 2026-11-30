@@ -590,21 +590,27 @@ export function CourseOverviewPage() {
                       </td>
                       <td className="px-4 py-3">
                         {mapping === "code-project" ? (
-                          project ? (
+                          <>
                             <Link
-                              to={`/courses/${courseId}/code-projects/${project.id}/submissions`}
+                              to={
+                                project
+                                  ? `/courses/${courseId}/code-projects/${project.id}`
+                                  : `/courses/${courseId}/code-projects`
+                              }
                               className="text-sky-700 hover:underline"
                             >
-                              Grade
+                              View
                             </Link>
-                          ) : (
-                            <Link
-                              to={`/courses/${courseId}/code-projects`}
-                              className="text-sky-700 hover:underline"
-                            >
-                              Open projects
-                            </Link>
-                          )
+                            {project?.state === "published" &&
+                              project.submitted_count > 0 && (
+                                <Link
+                                  to={`/courses/${courseId}/code-projects/${project.id}/submissions`}
+                                  className="ml-3 text-sky-700 hover:underline"
+                                >
+                                  Grade
+                                </Link>
+                              )}
+                          </>
                         ) : mapping === "pdf-assignment" ? (
                           <Link
                             to={
