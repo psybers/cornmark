@@ -153,7 +153,7 @@ def test_haskell_package_stage_and_env_scripts() -> None:
     assert "cabal update" in script
     # --store-dir is a cabal global option: it must precede the subcommand.
     assert (
-        "cabal --store-dir=/work/home/store install --lib "
+        "cabal --store-dir=/work/home/store install -j2 --lib "
         "--package-env=/work/home/cornmark.environment" in script
     )
     assert "/work/dependencies.txt" in script
@@ -166,7 +166,7 @@ def test_haskell_package_stage_and_env_scripts() -> None:
     assert "cp -a /opt/cornmark-haskell" not in cold
     build = rt.environment_build_script(cfg, ["text"])
     assert (
-        "cabal --store-dir=/opt/cornmark-haskell/store install --lib "
+        "cabal --store-dir=/opt/cornmark-haskell/store install -j2 --lib "
         "--package-env=/opt/cornmark-haskell/cornmark.environment" in build
     )
     assert "HUnit-1.6.2.0" in build and "aeson-2.2.5.1" in build and "text-" not in build
