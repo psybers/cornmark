@@ -337,7 +337,7 @@ SESSION_SAVE_EVERY_REQUEST = True
 # Fernet key encrypting secrets at rest — LMS provider tokens and course
 # join invite codes (ADR 0059). Generate with `uv run python -c "from
 # cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
-# Required for credentialed (Canvas) connections and for course join
+# Required for credentialed (token-based) connections and for course join
 # invites; the fake provider needs none.
 LMS_TOKEN_KEY = _env_str("CORNMARK_LMS_TOKEN_KEY", "")
 # Comma-separated approved LMS API hosts. A connection's base_url and any
@@ -349,6 +349,14 @@ LMS_ALLOWED_HOSTS = [
 ]
 # Cached LMS metadata older than this is flagged stale in the UI (P02-03).
 LMS_SYNC_STALE_SECONDS = _env_int("CORNMARK_LMS_SYNC_STALE_SECONDS", 24 * 60 * 60)
+# OAuth 2.0 providers (e.g. D2L Brightspace, ADR pending): the registered
+# OAuth app's client credentials, one app per LMS instance. The redirect
+# URI sent to the provider defaults to the request's absolute callback
+# URL; set CORNMARK_LMS_OAUTH_REDIRECT_URI when the public API URL
+# differs from what Django sees (reverse proxies).
+D2L_CLIENT_ID = _env_str("CORNMARK_D2L_CLIENT_ID", "")
+D2L_CLIENT_SECRET = _env_str("CORNMARK_D2L_CLIENT_SECRET", "")
+LMS_OAUTH_REDIRECT_URI = _env_str("CORNMARK_LMS_OAUTH_REDIRECT_URI", "")
 # Imported submission-PDF limits enforced by the file-import job (P02-06).
 # The byte cap bounds download buffering; the page cap bounds downstream
 # PDF/OCR processing. Both are configurable because scanned exam packets
@@ -408,8 +416,13 @@ CODE_PROJECT_C_VERSION = _env_str("CORNMARK_CODE_PROJECT_C_VERSION", "14")
 # GCC major version for C++ code projects (ADR 0062); shares the C
 # sandbox image, so it should name the same GCC major.
 CODE_PROJECT_CPP_VERSION = _env_str("CORNMARK_CODE_PROJECT_CPP_VERSION", "14")
+# Node.js major version for JavaScript code projects (node:{ver} image, ADR 0088).
+CODE_PROJECT_JAVASCRIPT_VERSION = _env_str("CORNMARK_CODE_PROJECT_JAVASCRIPT_VERSION", "22")
+# Node.js major version for TypeScript code projects (node:{ver} image +
+# baked tsc, ADR 0090); shares the JavaScript toolchain pin.
+CODE_PROJECT_TYPESCRIPT_VERSION = _env_str("CORNMARK_CODE_PROJECT_TYPESCRIPT_VERSION", "22")
 # Racket release for Racket code projects (racket/racket:<ver>-full,
-# ADR 0088); the "-full" variant is required for raco pkg/make/setup.
+# ADR 0092); the "-full" variant is required for raco pkg/make/setup.
 CODE_PROJECT_RACKET_VERSION = _env_str("CORNMARK_CODE_PROJECT_RACKET_VERSION", "9.3")
 CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS = _env_int(
     "CORNMARK_CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS", 60

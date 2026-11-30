@@ -576,7 +576,7 @@ def active_version(submission: Submission) -> SubmissionVersion | None:
 def _exam_version_applicable_ids(version: SubmissionVersion | None) -> set[int] | None:
     """Leaf-question ids applicable on the exam version behind ``version``.
 
-    ``None`` means unrestricted: Canvas-imported submissions have no
+    ``None`` means unrestricted: LMS-imported submissions have no
     exam packet, and versions whose template predates versioning resolve
     to a default version that applies every leaf question (ADR 0058).
     """
@@ -798,7 +798,7 @@ def grading_queue(*, assignment: Assignment) -> dict[str, Any]:
                 "graded_question_ids": graded.get(v.pk, []),
                 # ADR 0058: questions absent from the student's exam
                 # version are never "ungraded work" — ``None`` means
-                # unrestricted (Canvas imports / single-version exams).
+                # unrestricted (LMS imports / single-version exams).
                 "applicable_question_ids": (
                     sorted(a) if (a := _applicable(v)) is not None else None
                 ),
@@ -1510,7 +1510,7 @@ def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
     return buf.getvalue()
 
 
-def canvas_gradebook_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
+def gradebook_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
     """Canvas gradebook-import CSV for this assignment's approved totals.
 
     Emits the wide gradebook layout Canvas's importer accepts
@@ -1588,7 +1588,7 @@ def identity_blockers(*, assignment: Assignment) -> list[dict[str, Any]]:
     queued/processing or failed mid-split — matches that are not yet
     visible. Individual CANDIDATE packets are *not* blockers: packets
     the instructor never confirms are simply ignored for grading
-    (PLAN.md §3). Canvas-imported assignments have no packet surface
+    (PLAN.md §3). LMS-imported assignments have no packet surface
     and therefore no identity blockers.
     """
     if assignment.ingestion_mode != "uploaded_scans":
@@ -1675,7 +1675,7 @@ def _per_version_point_totals(*, assignment: Assignment) -> list[dict[str, Any]]
 
     A question absent from a version is excluded from that version's
     denominator, so versions can have different totals (ADR 0058). The
-    Canvas assignment has one fixed point value — exports send the raw
+    LMS assignment has one fixed point value — exports send the raw
     earned score, so differing totals are surfaced as a warning.
     """
     from apps.exams import services as exam_services
@@ -1761,7 +1761,7 @@ def export_preview(*, assignment: Assignment) -> dict[str, Any]:
                 for s in dataset["students"]
                 if s["state"] == "complete"
             ],
-            # ADR 0072: accepted Canvas writes made stale by post-export
+            # ADR 0072: accepted LMS writes made stale by post-export
             # regrade resolutions — explicit divergence until the
             # instructor re-approves and runs the targeted re-export.
             "needs_reexport": len(
@@ -1868,7 +1868,7 @@ def _export_subject_students(submission: Submission) -> list[Student]:
 
     Individual submissions resolve to their enrollment's student; group
     submissions fan out to every current group member — each member's
-    Canvas row receives the shared total.
+    LMS row receives the shared total.
     """
     if submission.enrollment_id is not None:
         enrollment = submission.enrollment
@@ -1952,7 +1952,7 @@ def start_export(*, assignment: Assignment, actor: User) -> ExportBatch:
 
 def mark_reexport_if_changed(*, assignment: Assignment, submission: Submission) -> None:
     """Flag the student's latest accepted export item when their current
-    total differs from what Canvas received (ADR 0072).
+    total differs from what LMS received (ADR 0072).
 
     "Previously exported" means the student's latest ``ExportItem``
     reached ``ACCEPTED`` — in-flight, failed, and unreconciled items are
@@ -1968,7 +1968,7 @@ def mark_reexport_if_changed(*, assignment: Assignment, submission: Submission) 
     )
     current_total = Decimal(str(current)) if current is not None else None
     # Group submissions fan the shared total out to every member's
-    # Canvas row, so each member's latest accepted item is evaluated.
+    # LMS row, so each member's latest accepted item is evaluated.
     for student in _export_subject_students(submission):
         item = (
             ExportItem.objects.filter(
@@ -2140,7 +2140,7 @@ def _finish_export_item(export_item: ExportItem, status: str, *, error: str = ""
     )
     if status == ExportItem.Status.ACCEPTED:
         # ADR 0072: an accepted write supersedes this student's stale
-        # marks — but only proves Canvas holds THIS item's intended_total.
+        # marks — but only proves LMS holds THIS item's intended_total.
         # When grading state moved while the write was in flight (a newer
         # resolution landed), re-derive the mark against the now-latest
         # accepted item so a newer divergence is never silently erased.
@@ -2567,7 +2567,7 @@ def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
     # view. Regions come from the template's *current* revision — they
     # are instructor-authored view hints on the latest layout, and
     # packets split against an older revision should still pick them
-    # up. Canvas-imported versions have no packet and get an empty map.
+    # up. LMS-imported versions have no packet and get an empty map.
     question_regions: dict[str, list[dict[str, Any]]] = {}
     packet = version.exam_packet
     packet_id = packet.pk if packet is not None else None
@@ -2607,7 +2607,7 @@ def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
             "state": submission.state,
         },
         # Leaf question ids applicable on this student's exam version;
-        # ``None`` means unrestricted (Canvas imports / single-version
+        # ``None`` means unrestricted (LMS imports / single-version
         # exams where every leaf applies). The UI renders the rest as
         # not-applicable rather than gradable cells (ADR 0058).
         "applicable_question_ids": (sorted(applicable) if applicable is not None else None),
@@ -2769,7 +2769,7 @@ def is_exam_mapped_assignment(*, assignment: Assignment) -> bool:
     Mirrors the staff/learner ``isExamMapped`` predicate (template, ready
     scan batches, confirmed packets, outline, or grading results) and
     excludes code-project-mapped assignments. Used to keep the release
-    control from marking plain Canvas assignments as released.
+    control from marking plain LMS assignments as released.
     """
     from apps.exams.models import (
         BatchStatus,

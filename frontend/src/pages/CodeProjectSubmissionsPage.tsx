@@ -452,7 +452,7 @@ export function CodeProjectSubmissionsPage() {
                 onClick={() => void run("export", () => startProjectExport(courseId!, pid))}
                 className="rounded bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
               >
-                Export to Canvas
+                Export to LMS
               </button>
             ) : null}
             {isInstructor &&
@@ -615,7 +615,7 @@ export function CodeProjectSubmissionsPage() {
         {exports.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500">
             No exports yet. Exports require current instructor approval and send
-            approved totals to the linked Canvas assignment.
+            approved totals to the linked LMS assignment.
           </p>
         ) : (
           <ul className="mt-3">

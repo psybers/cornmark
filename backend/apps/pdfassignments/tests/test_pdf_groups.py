@@ -235,7 +235,7 @@ def test_placeholder_group_submission_does_not_block_pdf_delete(
     assert not PdfAssignment.objects.filter(pk=pdf.pk).exists()
     assert not Submission.objects.filter(pk=placeholder.pk).exists()
     assignment.refresh_from_db()
-    assert assignment.ingestion_mode == "canvas_submissions"
+    assert assignment.ingestion_mode == "lms_submissions"
 
 
 def test_staff_set_members_rejects_conflicts_and_oversize(

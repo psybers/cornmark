@@ -108,7 +108,7 @@ def _graded_version(submission: Submission, assignment: Assignment) -> Submissio
     version = SubmissionVersion.objects.create(
         submission=submission,
         attempt=1,
-        source_type=SubmissionVersion.SourceType.CANVAS,
+        source_type=SubmissionVersion.SourceType.LMS,
         provider_submission_id=f"sub-{submission.pk}-1",
     )
     question = Question.objects.get(assignment=assignment)

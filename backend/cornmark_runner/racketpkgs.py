@@ -1,4 +1,4 @@
-"""Racket package-catalog dependency policy (ADR 0088).
+"""Racket package-catalog dependency policy (ADR 0092).
 
 Student- and instructor-supplied Racket dependencies are untrusted input.
 Each ``dependencies.txt`` line names a package from the configured

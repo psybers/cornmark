@@ -373,10 +373,10 @@ describe("ReviewPage", () => {
     );
 
     // Instructor-only Canvas gradebook-import CSV link.
-    const canvasCsv = screen.getByRole("link", { name: "Download Canvas CSV" });
-    expect(canvasCsv).toHaveAttribute(
+    const gradebookCsv = screen.getByRole("link", { name: "Download gradebook CSV" });
+    expect(gradebookCsv).toHaveAttribute(
       "href",
-      "/api/v1/courses/c1/assignments/7/grading/review/canvas-export/",
+      "/api/v1/courses/c1/assignments/7/grading/review/gradebook-export/",
     );
 
     // Export preview shows destination, revision, and score snapshot.
@@ -745,7 +745,7 @@ describe("ReviewPage", () => {
     ).not.toBeInTheDocument();
     // The Canvas gradebook CSV carries real names — instructors only.
     expect(
-      screen.queryByRole("link", { name: "Download Canvas CSV" }),
+      screen.queryByRole("link", { name: "Download gradebook CSV" }),
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Download CSV" }),

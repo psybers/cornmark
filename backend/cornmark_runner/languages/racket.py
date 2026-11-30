@@ -1,4 +1,4 @@
-"""Racket runtime for the code-project runner (ADR 0088).
+"""Racket runtime for the code-project runner (ADR 0092).
 
 Everything Racket-specific on the execution path lives here: ``.rkt``
 source detection, ``.rkt`` entrypoints, catalog-package dependency

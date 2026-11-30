@@ -4,8 +4,10 @@ import { Navigate } from "react-router";
 
 import {
   ApiError,
+  authorizeConnection,
   createConnection,
   deleteConnection,
+  getAppConfig,
   getConnectionJob,
   getMe,
   listConnectionJobs,
@@ -13,6 +15,7 @@ import {
   syncConnectionMetadata,
   updateConnection,
   updateMe,
+  type AppConfig,
   type Connection,
   type CurrentUser,
   type Job,
@@ -40,9 +43,17 @@ function errorDetail(err: unknown): string {
 
 const STATUS_CLASS: Record<Connection["status"], string> = {
   active: "text-emerald-700",
+  pending: "text-amber-700",
   revoked: "text-red-700",
   error: "text-amber-700",
 };
+
+type LmsProviderInfo = AppConfig["lms_providers"][number];
+
+function providerLabel(spec: LmsProviderInfo | undefined, key: string): string {
+  const name = spec?.name ?? key;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
 
 export function SettingsPage() {
   usePageTitle("Settings");
@@ -54,7 +65,10 @@ export function SettingsPage() {
   >({});
   const fetchedJobDetails = useRef<Set<string>>(new Set());
 
-  const [provider, setProvider] = useState<"canvas" | "fake">("canvas");
+  // Provider choices come from the backend registry (/api/v1/config/) so
+  // new LMS providers appear without a frontend change.
+  const [appConfig, setAppConfig] = useState<AppConfig | null>(null);
+  const [provider, setProvider] = useState<string | null>(null);
   const [baseUrl, setBaseUrl] = useState("");
   const [token, setToken] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
@@ -67,7 +81,7 @@ export function SettingsPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   // Learner accounts never see LMS connection settings (instructors own
-  // Canvas sync); fail open on probe errors since this is UX, not authz.
+  // LMS sync); fail open on probe errors since this is UX, not authz.
   const [me, setMe] = useState<CurrentUser | null>(null);
   const [meFailed, setMeFailed] = useState(false);
   const [firstName, setFirstName] = useState("");
@@ -75,6 +89,49 @@ export function SettingsPage() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSaved, setProfileSaved] = useState(false);
+  // One-shot banner for the OAuth redirect-back (?lms_oauth_connected /
+  // ?lms_oauth_error set by the backend callback view). Read once at
+  // mount; the effect below scrubs the query string so refreshes don't
+  // repeat the banner.
+  const [oauthNotice] = useState<string | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("lms_oauth_connected")) return "LMS authorization completed.";
+    if (params.get("lms_oauth_error")) {
+      return "LMS authorization failed or was cancelled — try connecting again.";
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    getAppConfig()
+      .then((config) => {
+        if (!cancelled) setAppConfig(config);
+      })
+      .catch(() => {
+        // Provider list is UX only; the form still works with the
+        // server-side validation as the authority.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const providers = (appConfig?.lms_providers ?? []).filter(
+    (p) => !appConfig?.demo_mode || p.demo_allowed,
+  );
+  const selectedProvider = provider ?? providers[0]?.key ?? "";
+  const providerSpec = providers.find((p) => p.key === selectedProvider);
+  const needsToken = providerSpec?.credential === "token";
+  const needsOAuth = providerSpec?.credential === "oauth2";
+  const specFor = (key: string) => providers.find((p) => p.key === key);
+
+  // Scrub the OAuth redirect-back flags from the URL after mount.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.get("lms_oauth_connected") && !params.get("lms_oauth_error")) return;
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -170,24 +227,42 @@ export function SettingsPage() {
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
     setFormError(null);
-    if (provider === "canvas" && !token.trim()) {
-      setFormError("A Canvas API token is required.");
+    if (needsToken && !token.trim()) {
+      setFormError(`A ${providerSpec?.name ?? "provider"} API token is required.`);
       return;
     }
     setSaving(true);
     try {
-      await createConnection({
-        provider,
-        base_url: provider === "fake" && !baseUrl.trim() ? "fake://offline" : baseUrl.trim(),
-        ...(token.trim() ? { token: token.trim() } : {}),
+      const conn = await createConnection({
+        provider: selectedProvider,
+        base_url:
+          baseUrl.trim() || providerSpec?.default_base_url || "",
+        ...(needsToken && token.trim() ? { token: token.trim() } : {}),
       });
       setToken("");
       setBaseUrl("");
+      if (needsOAuth) {
+        // OAuth providers finish via a browser redirect to the
+        // provider's authorize page; the callback returns here.
+        const { authorization_url } = await authorizeConnection(conn.id);
+        window.location.assign(authorization_url);
+        return;
+      }
       await load();
     } catch (err) {
       setFormError(errorDetail(err));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function startOAuth(conn: Connection) {
+    setActionError(null);
+    try {
+      const { authorization_url } = await authorizeConnection(conn.id);
+      window.location.assign(authorization_url);
+    } catch (err) {
+      setActionError(errorDetail(err));
     }
   }
 
@@ -206,6 +281,12 @@ export function SettingsPage() {
 
   async function handleReconnect(conn: Connection) {
     setActionError(null);
+    if (specFor(conn.provider)?.credential === "oauth2") {
+      // OAuth connections re-authorize in the browser rather than
+      // accepting pasted credentials.
+      void startOAuth(conn);
+      return;
+    }
     try {
       await updateConnection(conn.id, {
         ...(reconnectToken.trim() ? { token: reconnectToken.trim() } : {}),
@@ -341,10 +422,16 @@ export function SettingsPage() {
           submissions. Tokens are stored encrypted and never shown again.
         </p>
 
+        {oauthNotice ? (
+          <p role="status" className="text-sm font-medium text-emerald-700">
+            {oauthNotice}
+          </p>
+        ) : null}
+
         {connections.length === 0 ? (
           <EmptyState
             title="No LMS connections"
-            description="Add a Canvas connection below, or use the offline fake provider for demos."
+            description="Add an LMS connection below, or use the offline fake provider for demos."
           />
         ) : (
           <ul className="space-y-3" aria-label="LMS connections">
@@ -364,7 +451,7 @@ export function SettingsPage() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h2 className="font-semibold">
-                        {conn.provider === "canvas" ? "Canvas" : "Fake (offline)"}{" "}
+                        {providerLabel(specFor(conn.provider), conn.provider)}{" "}
                         connection
                       </h2>
                       <p className="text-sm text-slate-500">{conn.base_url}</p>
@@ -390,6 +477,16 @@ export function SettingsPage() {
                       ) : null}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                      {specFor(conn.provider)?.credential === "oauth2" &&
+                      conn.status !== "active" ? (
+                        <button
+                          type="button"
+                          onClick={() => void startOAuth(conn)}
+                          className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+                        >
+                          Authorize
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         disabled={syncing === conn.id || jobActive}
@@ -401,13 +498,19 @@ export function SettingsPage() {
                       <button
                         type="button"
                         onClick={() => {
+                          if (specFor(conn.provider)?.credential === "oauth2") {
+                            void handleReconnect(conn);
+                            return;
+                          }
                           setReconnectId(reconnectId === conn.id ? null : conn.id);
                           setReconnectToken("");
                           setReconnectBaseUrl("");
                         }}
                         className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
                       >
-                        Reconnect
+                        {specFor(conn.provider)?.credential === "oauth2"
+                          ? "Re-authorize"
+                          : "Reconnect"}
                       </button>
                       {confirmDeleteId === conn.id ? (
                         <>
@@ -446,18 +549,20 @@ export function SettingsPage() {
                         void handleReconnect(conn);
                       }}
                     >
-                      <label className="text-sm">
-                        <span className="mb-1 block text-slate-600">
-                          New API token (optional)
-                        </span>
-                        <input
-                          type="password"
-                          autoComplete="off"
-                          value={reconnectToken}
-                          onChange={(e) => setReconnectToken(e.target.value)}
-                          className="w-64 rounded border border-slate-300 px-3 py-2"
-                        />
-                      </label>
+                      {specFor(conn.provider)?.credential === "token" ? (
+                        <label className="text-sm">
+                          <span className="mb-1 block text-slate-600">
+                            New API token (optional)
+                          </span>
+                          <input
+                            type="password"
+                            autoComplete="off"
+                            value={reconnectToken}
+                            onChange={(e) => setReconnectToken(e.target.value)}
+                            className="w-64 rounded border border-slate-300 px-3 py-2"
+                          />
+                        </label>
+                      ) : null}
                       <label className="text-sm">
                         <span className="mb-1 block text-slate-600">
                           New base URL (optional)
@@ -502,47 +607,58 @@ export function SettingsPage() {
           <label className="text-sm">
             <span className="mb-1 block text-slate-600">Provider</span>
             <select
-              value={provider}
-              onChange={(e) => setProvider(e.target.value as "canvas" | "fake")}
+              value={selectedProvider}
+              onChange={(e) => {
+                // Provider-specific fields don't carry across providers:
+                // a stale token/URL from a token provider must not be
+                // submitted for a credential-less one.
+                setProvider(e.target.value);
+                setBaseUrl("");
+                setToken("");
+                setFormError(null);
+              }}
               className="rounded border border-slate-300 px-3 py-2"
             >
-              <option value="canvas">Canvas</option>
-              <option value="fake">Fake (offline demo)</option>
+              {providers.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {providerLabel(p, p.key)}
+                </option>
+              ))}
             </select>
           </label>
           <label className="grow text-sm">
             <span className="mb-1 block text-slate-600">Base URL</span>
             <input
               type="url"
-              required={provider === "canvas"}
+              required={needsToken || needsOAuth}
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder={
-                provider === "canvas"
-                  ? "https://yourschool.instructure.com"
-                  : "fake://offline"
-              }
+              placeholder={providerSpec?.default_base_url ?? "https://…"}
               className="w-full rounded border border-slate-300 px-3 py-2"
             />
           </label>
-          <label className="grow text-sm">
-            <span className="mb-1 block text-slate-600">
-              API token{provider === "canvas" ? "" : " (optional)"}
-            </span>
-            <input
-              type="password"
-              autoComplete="off"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              className="w-full rounded border border-slate-300 px-3 py-2"
-            />
-          </label>
+          {needsToken ? (
+            <label className="grow text-sm">
+              <span className="mb-1 block text-slate-600">API token</span>
+              <input
+                type="password"
+                autoComplete="off"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                className="w-full rounded border border-slate-300 px-3 py-2"
+              />
+            </label>
+          ) : null}
           <button
             type="submit"
             disabled={saving}
             className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
           >
-            {saving ? "Connecting…" : "Connect"}
+            {saving
+              ? "Connecting…"
+              : needsOAuth
+                ? "Authorize with provider"
+                : "Connect"}
           </button>
         </form>
         {formError ? (
@@ -550,10 +666,22 @@ export function SettingsPage() {
             {formError}
           </p>
         ) : null}
-        <p className="text-sm text-slate-500">
-          In Canvas, create a token under Account → Settings → New Access Token.
-          The token is verified against Canvas when you connect.
-        </p>
+        {needsToken ? (
+          <p className="text-sm text-slate-500">
+            {selectedProvider === "canvas"
+              ? "In Canvas, create a token under Account → Settings → New Access Token. "
+              : ""}
+            The token is verified against {providerSpec?.name ?? "the provider"} when
+            you connect.
+          </p>
+        ) : null}
+        {needsOAuth ? (
+          <p className="text-sm text-slate-500">
+            You will be redirected to {providerSpec?.name ?? "the provider"} to
+            sign in and grant access. The connection is verified when the
+            authorization completes.
+          </p>
+        ) : null}
       </section>
     </div>
   );

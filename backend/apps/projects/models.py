@@ -2,7 +2,7 @@
 
 M5 course-scoped Python projects: staff (instructors *and* TAs — the
 deliberate TA broadening recorded in ADR 0038's scope) configure a
-``CodeProject`` linked to an existing ``lms.Assignment`` (Canvas
+``CodeProject`` linked to an existing ``lms.Assignment`` (LMS
 assignment; CornMark never creates assignments). ``ProjectTest`` and
 ``ManualCriterion`` rows are the mutable draft configuration; publishing
 appends an immutable ``ProjectVersion`` JSON snapshot — the same
@@ -42,7 +42,7 @@ class CodeProject(models.Model):
     course = models.ForeignKey(
         "courses.Course", on_delete=models.CASCADE, related_name="code_projects"
     )
-    # Projects link to an *existing* Canvas assignment (PLAN.md §3); the
+    # Projects link to an *existing* LMS assignment (PLAN.md §3); the
     # one-to-one also guarantees a single project per LMS assignment.
     assignment = models.OneToOneField(
         "lms.Assignment",
@@ -74,6 +74,14 @@ class CodeProject(models.Model):
         default=list,
         blank=True,
         help_text="Instructor-mandated package requirements every submission must satisfy.",
+    )
+    allow_student_dependencies = models.BooleanField(
+        default=True,
+        help_text=(
+            "When false, learners cannot specify additional dependencies "
+            "(form field or manifest member in the upload); only the "
+            "instructor-required packages are installed."
+        ),
     )
     description = models.TextField(
         blank=True,
@@ -241,7 +249,7 @@ class ProjectTest(models.Model):
     points = models.DecimalField(
         max_digits=8,
         decimal_places=2,
-        help_text="Points awarded when the test passes; counts toward the Canvas total.",
+        help_text="Points awarded when the test passes; counts toward the LMS total.",
     )
     visibility = models.CharField(
         max_length=20, choices=Visibility.choices, default=Visibility.HIDDEN
@@ -1219,7 +1227,7 @@ class ProjectRegradeRequestEvent(models.Model):
 
 
 class ProjectSyncPrompt(models.Model):
-    """A pending Canvas-metadata change awaiting a staff decision (ADR 0075).
+    """A pending LMS-metadata change awaiting a staff decision (ADR 0075).
 
     Course metadata sync compares each provider assignment against the
     stored ``lms.Assignment`` row; when a field that maps to a code-project
@@ -1227,10 +1235,10 @@ class ProjectSyncPrompt(models.Model):
     course's code-projects page. ``provider_value`` snapshots the latest
     provider value last surfaced or decided — a later sync only re-opens a
     decided prompt when the provider value differs from that snapshot, so a
-    dismissed change is not re-asked until Canvas changes again.
+    dismissed change is not re-asked until LMS changes again.
 
-    ``open_at``/``due_at`` prompts offer an explicit "match Canvas" apply;
-    ``points_possible`` is a warning only (Canvas points drive the publish
+    ``open_at``/``due_at`` prompts offer an explicit "match the LMS" apply;
+    ``points_possible`` is a warning only (LMS points drive the publish
     total check, which the instructor resolves on the project page).
     """
 

@@ -64,8 +64,8 @@ class PdfAssignmentSerializer(serializers.Serializer[dict[str, Any]]):
     assignment_name = serializers.CharField(read_only=True)
     external_assignment_id = serializers.CharField(read_only=True)
     points_possible = serializers.CharField(read_only=True)
-    canvas_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
-    canvas_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    lms_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    lms_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     open_at = serializers.DateTimeField(allow_null=True, read_only=True)
     due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     effective_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
@@ -133,8 +133,8 @@ def pdf_document(pdf: PdfAssignment) -> dict[str, Any]:
         "assignment_name": pdf.assignment.name,
         "external_assignment_id": pdf.assignment.external_assignment_id,
         "points_possible": str(pdf.assignment.points_possible),
-        "canvas_open_at": pdf.assignment.unlock_at,
-        "canvas_due_at": pdf.assignment.due_at,
+        "lms_open_at": pdf.assignment.unlock_at,
+        "lms_due_at": pdf.assignment.due_at,
         "open_at": pdf.open_at,
         "due_at": pdf.due_at,
         "effective_open_at": effective_open,

@@ -151,7 +151,7 @@ STAFF_PROVIDER_USERS: tuple[ProviderUser, ...] = (
         name="Ada Instructor",
         sis_user_id="W0000001",
         login_id="instructor@demo.cornmark.com",
-        role="teacher",
+        role="instructor",
     ),
     ProviderUser(
         provider_user_id=TA_PROVIDER_ID,

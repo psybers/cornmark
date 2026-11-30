@@ -25,6 +25,7 @@ const PROJECT = {
   due_at: null,
   attempt_limit: 3,
   cooldown: null,
+  allow_student_dependencies: true,
   description: "",
   attempts_used: 1,
   attempts_remaining: 2,
@@ -471,6 +472,18 @@ describe("LearnerCodeProjectPage", () => {
       expect(form.get("file")).toBeInstanceOf(File);
       expect(form.get("requirements")).toBe("requests>=2");
     });
+  });
+
+  it("hides the dependencies input when the project disallows them", async () => {
+    stubFetch({
+      attempts: [],
+      project: { ...PROJECT, allow_student_dependencies: false },
+    });
+    renderPage();
+    expect(await screen.findByText("No submissions yet")).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Additional Python packages (optional)"),
+    ).not.toBeInTheDocument();
   });
 
   it("bundles multiple selected files into a zip archive", async () => {

@@ -4,7 +4,7 @@ Owns the ``Quiz`` lifecycle: creation validates the linked LMS
 assignment is free of any other CornMark grading feature (exam
 template/outline/submissions, code project, PDF assignment, or another
 quiz), and resolves the effective open/due window (override else
-Canvas cached ``unlock_at``/``due_at``).
+LMS-cached ``unlock_at``/``due_at``).
 
 Every mutation serializes on the ``Quiz`` row lock and bumps
 ``revision``; callers may pass ``expected_revision`` for
@@ -233,7 +233,7 @@ def _ensure_config_editable(quiz: Quiz) -> None:
     """Reject question-tree mutations on a published quiz.
 
     Publishing validates the whole tree (leaf-point total equals the
-    Canvas ``points_possible``); edits must unpublish first so the
+    LMS ``points_possible``); edits must unpublish first so the
     published configuration keeps its meaning. Phase 27 adds the
     permanent lock once learner attempts exist.
     """
@@ -1105,7 +1105,7 @@ def _validate_publishable_tree(quiz: Quiz) -> list[str]:
         problems.append("The quiz has no questions.")
     elif leaf_total != quiz.assignment.points_possible:
         problems.append(
-            f"Leaf points total {leaf_total} does not equal the Canvas points "
+            f"Leaf points total {leaf_total} does not equal the LMS points "
             f"({quiz.assignment.points_possible})."
         )
     return problems

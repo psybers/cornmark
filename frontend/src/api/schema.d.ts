@@ -1344,7 +1344,7 @@ export interface paths {
          *     as project release. Release is course-wide and permanent-open: it
          *     exposes each approved learner's own per-question results, rubric
          *     selections, and feedback on the learner exam view, independent of
-         *     Canvas export. There is no unrelease path; POST is idempotent.
+         *     LMS export. There is no unrelease path; POST is idempotent.
          */
         get: operations["courses_assignments_grading_release_retrieve"];
         put?: never;
@@ -1355,7 +1355,7 @@ export interface paths {
          *     as project release. Release is course-wide and permanent-open: it
          *     exposes each approved learner's own per-question results, rubric
          *     selections, and feedback on the learner exam view, independent of
-         *     Canvas export. There is no unrelease path; POST is idempotent.
+         *     LMS export. There is no unrelease path; POST is idempotent.
          */
         post: operations["courses_assignments_grading_release_create"];
         delete?: never;
@@ -1479,29 +1479,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/canvas-export/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * @description GET the Canvas gradebook-import CSV (instructors only).
-         *
-         *     Carries real student names and identifiers for Canvas's gradebook
-         *     importer, so it is restricted to instructors — unlike the review
-         *     CSV, which members may download for record-keeping.
-         */
-        get: operations["courses_assignments_grading_review_canvas_export_retrieve"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/export/": {
         parameters: {
             query?: never;
@@ -1535,6 +1512,29 @@ export interface paths {
          *     verify the reviewed revision before any remote write.
          */
         get: operations["courses_assignments_grading_review_export_preview_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/gradebook-export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET the Canvas gradebook-import CSV (instructors only).
+         *
+         *     Carries real student names and identifiers for Canvas's gradebook
+         *     importer, so it is restricted to instructors — unlike the review
+         *     CSV, which members may download for record-keeping.
+         */
+        get: operations["courses_assignments_grading_review_gradebook_export_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1920,7 +1920,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description GET the course's pending Canvas-change prompts (staff). */
+        /** @description GET the course's pending LMS-change prompts (staff). */
         get: operations["courses_code_project_sync_prompts_list"];
         put?: never;
         post?: never;
@@ -3013,7 +3013,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description GET the course's pending Canvas-change prompts (staff). */
+        /** @description GET the course's pending LMS-change prompts (staff). */
         get: operations["courses_quiz_sync_prompts_list"];
         put?: never;
         post?: never;
@@ -3610,7 +3610,7 @@ export interface paths {
          *     packet serve the redacted raster variant instead of the raw scan —
          *     the scan's pixels contain the student's handwritten name/ID
          *     (ADR 0066). If the packet link was lost (``exam_packet`` is
-         *     SET_NULL), no safe variant exists and the request 404s. Canvas-
+         *     SET_NULL), no safe variant exists and the request 404s. Provider-
          *     imported files carry no marked regions and are served unchanged.
          */
         get: operations["courses_submission_files_retrieve"];
@@ -3888,7 +3888,7 @@ export interface paths {
          *     learner coursework list. ``grade_released``
          *     is true once staff have released the exam's grades course-wide
          *     (``ExamGradeRelease``, ADR 0070) — the point the learner exam view
-         *     opens. It is independent of Canvas export acceptance.
+         *     opens. It is independent of LMS export acceptance.
          */
         get: operations["learner_courses_exams_list"];
         put?: never;
@@ -3938,7 +3938,7 @@ export interface paths {
          *     returns the ink-tinted render, and under course anonymous grading
          *     the identity regions are blacked out on every variant (ADR 0066) —
          *     the raw scan's pixels carry the student's handwritten name/ID.
-         *     Canvas-imported files carry no marked regions and serve unchanged.
+         *     LMS-imported files carry no marked regions and serve unchanged.
          */
         get: operations["learner_courses_exams_files_retrieve"];
         put?: never;
@@ -4351,6 +4351,28 @@ export interface paths {
         patch: operations["lms_connections_partial_update"];
         trace?: never;
     };
+    "/api/v1/lms/connections/{connection_id}/authorize/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Return the provider authorize URL for an OAuth connection.
+         *
+         *     Owner-only. Used both for fresh ``pending`` connections (after
+         *     create) and to restart the flow for a ``revoked``/``error`` one.
+         */
+        get: operations["lms_connections_authorize_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lms/connections/{connection_id}/jobs/": {
         parameters: {
             query?: never;
@@ -4696,6 +4718,7 @@ export interface components {
         /** @description Public deployment flags the SPA needs before authentication. */
         AppConfig: {
             demo_mode: boolean;
+            lms_providers: components["schemas"]["LmsProvider"][];
         };
         Approval: {
             readonly id: number;
@@ -4824,6 +4847,7 @@ export interface components {
             readonly attempt_limit: number | null;
             readonly cooldown: string | null;
             readonly required_packages: string[];
+            readonly allow_student_dependencies: boolean;
             readonly description: string;
             readonly group_submissions: boolean;
             readonly group_max_size: number | null;
@@ -4839,9 +4863,10 @@ export interface components {
             /**
              * @description * `fake` - fake
              *     * `canvas` - canvas
+             *     * `d2l` - d2l
              * @enum {string}
              */
-            provider: "fake" | "canvas";
+            provider: "fake" | "canvas" | "d2l";
             base_url: string;
             token?: string;
         };
@@ -5806,6 +5831,7 @@ export interface components {
             readonly cooldown: string | null;
             readonly group_submissions: boolean;
             readonly group_max_size: number | null;
+            readonly allow_student_dependencies: boolean;
             readonly description: string;
             readonly attempts_used: number;
             readonly attempts_remaining: number | null;
@@ -5909,21 +5935,37 @@ export interface components {
             /**
              * @description * `fake` - Offline fake
              *     * `canvas` - Canvas
+             *     * `d2l` - D2L Brightspace
              * @enum {string}
              */
-            readonly provider: "fake" | "canvas";
+            readonly provider: "fake" | "canvas" | "d2l";
             readonly base_url: string;
             /**
              * @description * `active` - Active
              *     * `error` - Error
              *     * `revoked` - Revoked
+             *     * `pending` - Pending authorization
              * @enum {string}
              */
-            readonly status: "active" | "error" | "revoked";
+            readonly status: "active" | "error" | "revoked" | "pending";
             /** Format: date-time */
             readonly last_synced_at: string | null;
             /** Format: date-time */
             readonly created_at: string;
+        };
+        /** @description Non-sensitive provider metadata from the LMS registry. */
+        LmsProvider: {
+            key: string;
+            name: string;
+            /**
+             * @description * `token` - token
+             *     * `none` - none
+             *     * `oauth2` - oauth2
+             * @enum {string}
+             */
+            credential: "token" | "none" | "oauth2";
+            demo_allowed: boolean;
+            default_base_url: string | null;
         };
         Login: {
             /** Format: email */
@@ -6308,6 +6350,7 @@ export interface components {
             attempt_limit?: number | null;
             cooldown?: string | null;
             required_packages?: string[];
+            allow_student_dependencies?: boolean;
             description?: string;
             group_submissions?: boolean;
             group_max_size?: number | null;
@@ -6431,9 +6474,9 @@ export interface components {
             readonly external_assignment_id: string;
             readonly points_possible: string;
             /** Format: date-time */
-            readonly canvas_open_at: string | null;
+            readonly lms_open_at: string | null;
             /** Format: date-time */
-            readonly canvas_due_at: string | null;
+            readonly lms_due_at: string | null;
             /** Format: date-time */
             readonly open_at: string | null;
             /** Format: date-time */
@@ -6489,6 +6532,7 @@ export interface components {
             attempt_limit?: number | null;
             cooldown?: string | null;
             required_packages?: string[];
+            allow_student_dependencies?: boolean;
             description?: string;
             group_submissions?: boolean;
             group_max_size?: number | null;
@@ -6577,6 +6621,7 @@ export interface components {
             readonly revision: number;
             readonly group_submissions: boolean;
             readonly group_max_size: number | null;
+            readonly allow_student_dependencies: boolean;
             readonly active_version: components["schemas"]["ProjectVersionRef"] | null;
             readonly combined_total: string;
             readonly points_match: boolean;
@@ -6785,9 +6830,9 @@ export interface components {
             readonly external_assignment_id: string;
             readonly points_possible: string;
             /** Format: date-time */
-            readonly canvas_open_at: string | null;
+            readonly lms_open_at: string | null;
             /** Format: date-time */
-            readonly canvas_due_at: string | null;
+            readonly lms_due_at: string | null;
             /** Format: date-time */
             readonly open_at: string | null;
             /** Format: date-time */
@@ -15281,73 +15326,6 @@ export interface operations {
             };
         };
     };
-    courses_assignments_grading_review_canvas_export_retrieve: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                assignment_id: number;
-                course_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
     courses_assignments_grading_review_export_retrieve: {
         parameters: {
             query?: never;
@@ -15433,6 +15411,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExportPreview"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_grading_review_gradebook_export_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
@@ -32016,6 +32061,74 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    lms_connections_authorize_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

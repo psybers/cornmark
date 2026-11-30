@@ -119,8 +119,14 @@ class RunnerConfig:
     # C++ shares the C sandbox image (g++ + baked GoogleTest), so the
     # default template is the same ``c{version}`` tag (ADR 0062).
     cpp_image_template: str = "cornmark-runner-sandbox:c{version}"
+    # JavaScript formats its own template (``js{version}``) since the
+    # Python-shaped default cannot express it (ADR 0088).
+    javascript_image_template: str = "cornmark-runner-sandbox:js{version}"
+    # TypeScript formats its own template (``ts{version}``) — same Node
+    # major pin as JavaScript plus a baked tsc (ADR 0090).
+    typescript_image_template: str = "cornmark-runner-sandbox:ts{version}"
     # Racket submissions format their own template (``racket{version}``)
-    # since the Python-shaped default cannot express it (ADR 0088).
+    # since the Python-shaped default cannot express it (ADR 0092).
     racket_image_template: str = "cornmark-runner-sandbox:racket{version}"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
@@ -136,6 +142,7 @@ class RunnerConfig:
         "files.pythonhosted.org",
         "repo.maven.apache.org",
         "repo1.maven.org",
+        "registry.npmjs.org",
         "pkgs.racket-lang.org",
         "download.racket-lang.org",
         "mirror.racket-lang.org",
@@ -219,7 +226,8 @@ class RunnerConfig:
             for h in s(
                 "RUNNER_PACKAGE_ALLOWED_HOSTS",
                 "pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,"
-                "pkgs.racket-lang.org,download.racket-lang.org,mirror.racket-lang.org,github.com",
+                "registry.npmjs.org,pkgs.racket-lang.org,download.racket-lang.org,"
+                "mirror.racket-lang.org,github.com",
             ).split(",")
             if h.strip()
         )
@@ -239,6 +247,14 @@ class RunnerConfig:
             cpp_image_template=s(
                 "RUNNER_CPP_IMAGE_TEMPLATE",
                 "cornmark-runner-sandbox:c{version}",
+            ),
+            javascript_image_template=s(
+                "RUNNER_JAVASCRIPT_IMAGE_TEMPLATE",
+                "cornmark-runner-sandbox:js{version}",
+            ),
+            typescript_image_template=s(
+                "RUNNER_TYPESCRIPT_IMAGE_TEMPLATE",
+                "cornmark-runner-sandbox:ts{version}",
             ),
             racket_image_template=s(
                 "RUNNER_RACKET_IMAGE_TEMPLATE",
@@ -1647,7 +1663,19 @@ class RunnerService:
                 "error_code": "bad_expected_literal",
                 "message": str(exc)[:300],
             }
-        passed = literals.encoded_equal(encoded_expected, encoded)
+        try:
+            # Re-encode the decoded result: dict/set member order inside the
+            # worker's tagged JSON is implementation-defined (JS sorts
+            # differently than literals.encode_result), so only the
+            # canonical re-encoding is comparable.
+            encoded_actual = literals.encode_result(decoded)
+        except literals.LiteralError as exc:
+            return "error", {
+                "actual": actual,
+                "error_code": "bad_result_encoding",
+                "message": str(exc)[:300],
+            }
+        passed = literals.encoded_equal(encoded_expected, encoded_actual)
         detail = {"actual": actual}
         if not passed:
             detail["mismatched"] = ["result"]

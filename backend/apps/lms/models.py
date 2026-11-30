@@ -35,11 +35,14 @@ class LmsConnection(models.Model):
     class Provider(models.TextChoices):
         FAKE = "fake", _("Offline fake")
         CANVAS = "canvas", _("Canvas")
+        D2L = "d2l", _("D2L Brightspace")
 
     class Status(models.TextChoices):
         ACTIVE = "active", _("Active")
         ERROR = "error", _("Error")
         REVOKED = "revoked", _("Revoked")
+        # OAuth providers sit here between create and callback completion.
+        PENDING = "pending", _("Pending authorization")
 
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -181,7 +184,7 @@ class Assignment(models.Model):
     name = models.CharField(max_length=255)
     points_possible = models.DecimalField(max_digits=8, decimal_places=2)
     published = models.BooleanField(default=True)
-    # Cached provider availability window (Canvas unlock_at/due_at) used
+    # Cached provider availability window (provider ``unlock_at``/``due_at``) used
     # to prefill code-project open/due dates; None when the provider
     # does not set them.
     unlock_at = models.DateTimeField(null=True, blank=True)
@@ -189,11 +192,11 @@ class Assignment(models.Model):
     ingestion_mode = models.CharField(
         max_length=32,
         choices=(
-            ("canvas_submissions", _("Canvas submissions")),
+            ("lms_submissions", _("LMS submissions")),
             ("uploaded_scans", _("Uploaded scans")),
             ("student_uploads", _("Student PDF uploads")),
         ),
-        default="canvas_submissions",
+        default="lms_submissions",
     )
     grading_started_at = models.DateTimeField(
         null=True,
@@ -347,23 +350,23 @@ class Submission(models.Model):
 class SubmissionVersion(models.Model):
     """One immutable attempt of a submission.
 
-    ``source_type`` distinguishes Canvas-imported attempts, uploaded
+    ``source_type`` distinguishes provider-imported attempts, uploaded
     exam packets (Phase 3), and direct student PDF uploads (M7);
-    Canvas imports and the demo seed produce ``canvas`` versions.
+    provider imports and the demo seed produce ``lms`` versions.
     """
 
     class SourceType(models.TextChoices):
-        CANVAS = "canvas", _("Canvas")
+        LMS = "lms", _("LMS")
         UPLOADED_EXAM = "uploaded_exam", _("Uploaded exam")
         STUDENT_UPLOAD = "student_upload", _("Student upload")
 
     submission = models.ForeignKey(Submission, on_delete=models.CASCADE, related_name="versions")
     attempt = models.PositiveIntegerField()
     source_type = models.CharField(
-        max_length=20, choices=SourceType.choices, default=SourceType.CANVAS
+        max_length=20, choices=SourceType.choices, default=SourceType.LMS
     )
     # Provenance for uploaded-exam attempts: the confirmed packet this
-    # version was created from (null for Canvas imports).
+    # version was created from (null for LMS imports).
     exam_packet = models.ForeignKey(
         "exams.ExamPacket",
         on_delete=models.SET_NULL,

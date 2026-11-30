@@ -278,7 +278,7 @@ def _version_checksum(version: SubmissionVersion, packet: ExamPacket | None) -> 
 def create_run(*, assignment: Assignment, question: Question, actor: Any) -> AnswerGroupRun:
     """Create a pinned analysis run for (assignment, leaf question).
 
-    Uploaded-scan ingestion is required — Canvas-imported assignments
+    Uploaded-scan ingestion is required — LMS-imported assignments
     have no answer universe and are rejected rather than approximated.
     """
     if assignment.ingestion_mode != "uploaded_scans":

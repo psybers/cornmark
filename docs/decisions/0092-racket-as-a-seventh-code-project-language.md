@@ -1,4 +1,4 @@
-# ADR 0088: Racket as a fifth code-project language
+# ADR 0092: Racket as a seventh code-project language
 
 - Status: Accepted.
 - Source: User request — add Racket as another programming language for
@@ -89,7 +89,7 @@ User-approved semantics (clarified before implementation):
 
 ## Decision
 
-Add `racket` as a fifth code-project language:
+Add `racket` as a seventh code-project language:
 
 - **App adapter** `RacketProjectLanguage` in
   `backend/apps/projects/languages.py`; `CODE_PROJECT_RACKET_VERSION`

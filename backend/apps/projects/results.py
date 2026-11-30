@@ -24,7 +24,7 @@ side of the code-project workflow —
   total available pre-release and manual feedback added at release
   (ADR 0046).
 
-Best-attempt selection, publish-triggered regrades, and Canvas export
+Best-attempt selection, publish-triggered regrades, and LMS export
 are P17-02 scope; the totals computed here are the inputs it consumes.
 """
 

@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import {
+  getAppConfig,
   listConnections,
   listConnectionJobs,
   listCourses,
   syncConnectionMetadata,
+  type AppConfig,
   type Connection,
   type Course,
   type Job,
@@ -22,6 +24,14 @@ const IDLE_POLL_MS = 30000;
 
 function isActive(job: Job): boolean {
   return ACTIVE_STATUSES.has(job.status);
+}
+
+function providerLabel(
+  providers: AppConfig["lms_providers"],
+  key: string,
+): string {
+  const name = providers.find((p) => p.key === key)?.name ?? key;
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 function ConnectionSyncBadge({
@@ -78,7 +88,7 @@ function CourseCard({ course }: { course: Course }) {
           to={`/courses/${course.id}`}
           className="mt-2 inline-flex w-fit items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-100"
         >
-          {course.pending_sync_prompt_count} Canvas change
+          {course.pending_sync_prompt_count} LMS change
           {course.pending_sync_prompt_count === 1 ? "" : "s"} to review
         </Link>
       ) : null}
@@ -100,6 +110,7 @@ export function CoursesPage() {
   const [courses, setCourses] = useState<Course[] | null>(null);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [connJobs, setConnJobs] = useState<Record<string, Job>>({});
+  const [providers, setProviders] = useState<AppConfig["lms_providers"]>([]);
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const loadingRef = useRef(false);
@@ -141,6 +152,9 @@ export function CoursesPage() {
 
   useEffect(() => {
     void Promise.resolve().then(load);
+    getAppConfig()
+      .then((config) => setProviders(config.lms_providers ?? []))
+      .catch(() => {});
   }, [load]);
 
   // Poll continuously: fast while any connection- or course-level sync is
@@ -221,13 +235,13 @@ export function CoursesPage() {
             return (
               <section
                 key={conn.id}
-                aria-label={`LMS connection ${conn.provider}`}
+                aria-label={`LMS connection ${providerLabel(providers, conn.provider)}`}
                 className="space-y-4"
               >
                 <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white p-4">
                   <div>
                     <h2 className="font-semibold">
-                      {conn.provider} connection
+                      {providerLabel(providers, conn.provider)} connection
                       <span className="ml-2 text-sm font-normal text-slate-500">
                         {conn.status}
                       </span>
