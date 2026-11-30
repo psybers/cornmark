@@ -299,6 +299,32 @@ function stubFetch(
     if (url.startsWith(`${base}/annotations/`) && method === "DELETE") {
       return Promise.resolve(jsonResponse({ ...ANNOTATIONS[0], deleted: true }));
     }
+    if (url === "/api/v1/courses/1/code-projects/2/regrade-requests/21/resolve/" && method === "POST") {
+      const outcome =
+        typeof (body as { outcome?: unknown })?.outcome === "string"
+          ? ((body as { outcome: string }).outcome)
+          : "upheld";
+      return Promise.resolve(
+        jsonResponse({
+          ...REGRADE_DETAIL,
+          status: outcome === "reexecute" ? "pending" : outcome,
+          resolution_note:
+            typeof (body as { note?: unknown })?.note === "string"
+              ? (body as { note: string }).note
+              : "",
+          resolved_by_email: "grader@example.com",
+          resolved_at: "2026-11-23T00:00:00Z",
+          updated_at: "2026-11-23T00:00:00Z",
+          target: {
+            ...REGRADE_DETAIL.target,
+            score:
+              outcome === "adjusted"
+                ? { ...(REGRADE_DETAIL.target.score as object), score: "8.00", revision: 3 }
+                : REGRADE_DETAIL.target.score,
+          },
+        }),
+      );
+    }
     if (url === "/api/v1/courses/1/code-projects/2/regrade-requests/21/") {
       return Promise.resolve(jsonResponse(regradeDetail));
     }
@@ -406,6 +432,39 @@ describe("CodeProjectAttemptPage", () => {
     expect(await screen.findByText("Regrade request #21")).toBeInTheDocument();
     expect(screen.getByText(/Test: unit suite/)).toBeInTheDocument();
     expect(screen.getAllByText("regrade request")).toHaveLength(1);
+  });
+
+  it("resolves a pending regrade request from the attempt view", async () => {
+    const requests = stubFetch();
+    renderPage("/courses/1/code-projects/2/submissions/7?regrade_request=21");
+    expect(await screen.findByText("Regrade request #21")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Resolve" }));
+    await userEvent.selectOptions(screen.getByLabelText("Outcome"), "adjusted");
+    await userEvent.type(screen.getByLabelText("Score"), "8.00");
+    await userEvent.type(
+      screen.getByLabelText(/Resolution note/),
+      "Full credit restored.",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Resolve request" }),
+    );
+
+    await waitFor(() => {
+      const resolve = requests.find(
+        (r) =>
+          r.method === "POST" &&
+          r.url.endsWith("/regrade-requests/21/resolve/"),
+      );
+      expect(resolve?.body).toMatchObject({
+        outcome: "adjusted",
+        note: "Full credit restored.",
+        expected_revision: 2,
+        score: "8.00",
+      });
+    });
+    expect(await screen.findByText("Adjusted")).toBeInTheDocument();
+    expect(screen.getByText("Full credit restored.")).toBeInTheDocument();
   });
 
   it("refreshes the regrade request after saving a manual score", async () => {

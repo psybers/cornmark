@@ -247,6 +247,7 @@ function stubApi(
     packet?: boolean;
     pageSelections?: unknown;
     regradeDetail?: unknown;
+    resolveDetail?: unknown;
   } = {},
 ) {
   const calls: RecordedCall[] = [];
@@ -268,6 +269,32 @@ function stubApi(
     if (url === `${base}/grading/regrade-requests/11/`) {
       calls.push({ method, url, body });
       return Promise.resolve(jsonResponse(opts.regradeDetail ?? REGRADE_DETAIL));
+    }
+    if (
+      url === `${base}/grading/regrade-requests/11/resolve/` &&
+      method === "POST"
+    ) {
+      calls.push({ method, url, body });
+      if (opts.resolveDetail !== undefined) {
+        return Promise.resolve(jsonResponse(opts.resolveDetail));
+      }
+      const outcome =
+        typeof body?.outcome === "string" ? body.outcome : "upheld";
+      return Promise.resolve(
+        jsonResponse({
+          ...REGRADE_DETAIL,
+          status: outcome,
+          resolution_note:
+            typeof body?.note === "string" ? body.note : "",
+          resolved_by_email: "grader@example.com",
+          resolved_at: "2026-01-04T00:00:00Z",
+          updated_at: "2026-01-04T00:00:00Z",
+          target:
+            outcome === "adjusted"
+              ? { ...REGRADE_DETAIL.target, revision: 4, score: "1.00" }
+              : REGRADE_DETAIL.target,
+        }),
+      );
     }
     if (url.includes("/grading/versions/") && url.endsWith("/workspace/")) {
       return Promise.resolve(
@@ -508,6 +535,83 @@ describe("GradingPage", () => {
       ).toBe(true),
     );
     expect(screen.queryByText("Regrade request #11")).not.toBeInTheDocument();
+  });
+
+  it("resolves a pending regrade request from the grading view", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi();
+    renderApp(
+      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+    );
+
+    expect(await screen.findByText("Regrade request #11")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Resolve" }));
+    await user.type(
+      screen.getByLabelText(/Resolution note/),
+      "Original grade stands.",
+    );
+    await user.click(screen.getByRole("button", { name: "Resolve request" }));
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            c.url.endsWith("/regrade-requests/11/resolve/"),
+        ),
+      ).toBe(true),
+    );
+    const resolveCall = calls.find(
+      (c) =>
+        c.method === "POST" && c.url.endsWith("/regrade-requests/11/resolve/"),
+    );
+    expect(resolveCall?.body).toMatchObject({
+      outcome: "upheld",
+      note: "Original grade stands.",
+    });
+    expect(await screen.findByText("Upheld")).toBeInTheDocument();
+    expect(
+      screen.getByText("Original grade stands."),
+    ).toBeInTheDocument();
+  });
+
+  it("resolves an adjusted regrade request with the CAS revision", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi();
+    renderApp(
+      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+    );
+
+    expect(await screen.findByText("Regrade request #11")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Resolve" }));
+    await user.selectOptions(screen.getByLabelText(/Outcome/), "adjusted");
+    await user.type(screen.getByLabelText(/Point adjustment/), "1.00");
+    await user.type(
+      screen.getByLabelText(/Resolution note/),
+      "Adjusted upward.",
+    );
+    await user.click(screen.getByRole("button", { name: "Resolve request" }));
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            c.url.endsWith("/regrade-requests/11/resolve/"),
+        ),
+      ).toBe(true),
+    );
+    const resolveCall = calls.find(
+      (c) =>
+        c.method === "POST" && c.url.endsWith("/regrade-requests/11/resolve/"),
+    );
+    expect(resolveCall?.body).toMatchObject({
+      outcome: "adjusted",
+      note: "Adjusted upward.",
+      expected_revision: 3,
+      adjustment: "1.00",
+    });
+    expect(await screen.findByText("Adjusted")).toBeInTheDocument();
   });
 
   it("navigates pages and zooms", async () => {

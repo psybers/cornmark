@@ -45,6 +45,7 @@ import {
 import { AttemptDebugDialog } from "../components/AttemptDebugDialog";
 import { FileTree } from "../components/FileTree";
 import { HelpLink } from "../components/HelpLink";
+import { ProjectRegradeResolveControls } from "../components/ProjectRegradeResolve";
 import { RegradeRequestContext } from "../components/RegradeRequestContext";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import {
@@ -1305,6 +1306,19 @@ export function CodeProjectAttemptPage() {
                   : ""}
               </p>
             ) : null}
+            <div className="mt-3">
+              <ProjectRegradeResolveControls
+                courseId={courseId!}
+                projectId={pid}
+                detail={visibleRegradeRequest}
+                showResolutionNote={false}
+                onResolved={(updated) => {
+                  setRegradeRequest(updated);
+                  void load();
+                }}
+                onStale={refreshRegradeRequest}
+              />
+            </div>
           </div>
         </RegradeRequestContext>
       ) : regradeRequestError ? (

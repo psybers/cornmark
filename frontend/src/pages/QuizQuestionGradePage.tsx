@@ -16,6 +16,7 @@ import {
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
 import { QuizGradeEditor, quizGradeSummary } from "../components/QuizGradeEditor";
+import { QuizRegradeResolveControls } from "../components/QuizRegradeResolve";
 import { RegradeRequestContext } from "../components/RegradeRequestContext";
 import { QuizResponseValue } from "../components/QuizResponseValue";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
@@ -233,6 +234,19 @@ export function QuizQuestionGradePage() {
                 ? ` · last graded by ${visibleRegradeRequest.target.grade.last_grader_email}`
                 : ""}
             </p>
+            <div className="mt-3">
+              <QuizRegradeResolveControls
+                courseId={courseId}
+                quizId={qid}
+                detail={visibleRegradeRequest}
+                showResolutionNote={false}
+                onResolved={(updated) => {
+                  setRegradeRequest(updated);
+                  void load();
+                }}
+                onStale={refreshRegradeRequest}
+              />
+            </div>
           </div>
         </RegradeRequestContext>
       ) : regradeRequestError ? (

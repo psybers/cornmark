@@ -77,6 +77,9 @@ interface GradingControlsProps {
   /** Called after each server-acknowledged save so the parent can refresh
    * derived state (e.g. the per-leaf status strip). */
   onSaved?: (result: VersionResult) => void;
+  /** Bump to force a reload of rubric/result/comments from the server
+   * (e.g. after an external "adjusted" regrade resolution). */
+  reloadToken?: number;
   /** Suppresses the 1–9 rubric-item shortcuts (modal dialogs open). */
   suppressShortcuts?: boolean;
 }
@@ -90,6 +93,7 @@ export function GradingControls({
   onDirtyChange,
   registerFlush,
   onSaved,
+  reloadToken = 0,
   suppressShortcuts = false,
 }: GradingControlsProps) {
   const [rubric, setRubric] = useState<Rubric | null>(null);
@@ -212,7 +216,7 @@ export function GradingControls({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [courseId, assignmentId, versionId, questionId]);
+  }, [courseId, assignmentId, versionId, questionId, reloadToken]);
 
   const isManual = rubric?.scoring_mode === "manual";
 
