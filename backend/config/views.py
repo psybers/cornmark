@@ -36,10 +36,20 @@ class HealthView(APIView):
         return Response({"status": "ok"})
 
 
+class LmsProviderSerializer(serializers.Serializer[Any]):
+    """Non-sensitive provider metadata from the LMS registry."""
+
+    key = serializers.CharField()
+    name = serializers.CharField()
+    credential = serializers.ChoiceField(choices=("none", "token"))
+    demo_allowed = serializers.BooleanField()
+
+
 class AppConfigSerializer(serializers.Serializer[Any]):
     """Public deployment flags the SPA needs before authentication."""
 
     demo_mode = serializers.BooleanField()
+    lms_providers = LmsProviderSerializer(many=True)
 
 
 class AppConfigView(APIView):
@@ -49,7 +59,9 @@ class AppConfigView(APIView):
 
     @extend_schema(responses={200: AppConfigSerializer, 401: ErrorEnvelopeSerializer})
     def get(self, request: Request) -> Response:
-        return Response({"demo_mode": settings.DEMO_MODE})
+        from apps.lms.providers import provider_choices
+
+        return Response({"demo_mode": settings.DEMO_MODE, "lms_providers": provider_choices()})
 
 
 @require_GET

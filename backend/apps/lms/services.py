@@ -16,18 +16,24 @@ from apps.accounts.models import User
 from apps.courses.models import Course, CourseMember
 from apps.lms import crypto
 from apps.lms.adapter import LMSAdapter, LMSAuthError, LMSError, LMSProviderError
-from apps.lms.canvas import CanvasAdapter, validate_base_url
 from apps.lms.crypto import LMSCredentialError
-from apps.lms.fake import FakeLMSAdapter
 from apps.lms.models import LmsConnection
+from apps.lms.providers import ProviderSpec, get_provider
 from config.exceptions import ConflictError
 
 
-def _normalize_base_url(provider: str, base_url: str) -> str:
-    if provider != LmsConnection.Provider.CANVAS:
+def _spec_for(provider: str) -> ProviderSpec:
+    try:
+        return get_provider(provider)
+    except KeyError:
+        raise exceptions.ValidationError({"provider": "Unsupported provider."}) from None
+
+
+def _normalize_base_url(spec: ProviderSpec, base_url: str) -> str:
+    if spec.validate_base_url is None:
         return base_url.strip()
     try:
-        return validate_base_url(base_url)
+        return spec.validate_base_url(base_url)
     except LMSProviderError as exc:
         raise exceptions.ValidationError({"base_url": str(exc)}) from exc
 
@@ -53,34 +59,37 @@ def _encrypt_token(token: str) -> str:
 
 
 def _unsaved_adapter(
-    connection_id: str, provider: str, base_url: str, token: str | None
+    spec: ProviderSpec, connection_id: str, base_url: str, token: str | None
 ) -> LMSAdapter:
     """Build an adapter for verification of not-yet-persisted values."""
-    if provider == LmsConnection.Provider.FAKE:
-        return FakeLMSAdapter(connection_id=connection_id)
-    if token is None:
-        raise exceptions.ValidationError({"token": "A Canvas token is required."})
-    return CanvasAdapter(connection_id=connection_id, base_url=base_url, token=token)
+    if spec.credential == "token":
+        if token is None:
+            raise exceptions.ValidationError({"token": f"A {spec.name} token is required."})
+        return spec.build_adapter(connection_id=connection_id, base_url=base_url, credential=token)
+    if token is not None:
+        raise exceptions.ValidationError(
+            {"token": f"The {spec.name} provider takes no credentials."}
+        )
+    return spec.build_adapter(connection_id=connection_id, base_url=base_url, credential=None)
 
 
 def create_connection(
     *, owner: User, provider: str, base_url: str, token: str | None = None
 ) -> LmsConnection:
     """Create a connection owned by ``owner`` and verify it synchronously."""
-    if provider not in LmsConnection.Provider.values:
-        raise exceptions.ValidationError({"provider": "Unsupported provider."})
-    if provider == LmsConnection.Provider.CANVAS:
-        if settings.DEMO_MODE:
+    spec = _spec_for(provider)
+    if spec.credential == "token":
+        if not spec.demo_allowed and settings.DEMO_MODE:
             raise exceptions.ValidationError(
                 {"provider": "Live LMS connections are disabled in demo mode."}
             )
         if not token:
-            raise exceptions.ValidationError({"token": "A Canvas token is required."})
-        normalized = _normalize_base_url(provider, base_url)
+            raise exceptions.ValidationError({"token": f"A {spec.name} token is required."})
+        normalized = _normalize_base_url(spec, base_url)
     else:
         if token:
             raise exceptions.ValidationError(
-                {"token": "The offline fake provider takes no credentials."}
+                {"token": f"The {spec.name} provider takes no credentials."}
             )
         normalized = base_url.strip()
 
@@ -99,7 +108,7 @@ def create_connection(
     except IntegrityError as exc:
         raise ConflictError("A connection with these details already exists.") from exc
 
-    adapter = _unsaved_adapter(str(connection.pk), provider, normalized, token)
+    adapter = _unsaved_adapter(spec, str(connection.pk), normalized, token)
     connection.status = _verify(adapter)
     connection.save(update_fields=["status"])
     return connection
@@ -113,13 +122,14 @@ def update_connection(
 ) -> LmsConnection:
     """Reconnect/update credentials or host, then re-verify the token."""
     update_fields = []
+    spec = _spec_for(connection.provider)
     if base_url is not None:
-        connection.base_url = _normalize_base_url(connection.provider, base_url)
+        connection.base_url = _normalize_base_url(spec, base_url)
         update_fields.append("base_url")
     if token is not None:
-        if connection.provider == LmsConnection.Provider.FAKE:
+        if spec.credential != "token":
             raise exceptions.ValidationError(
-                {"token": "The offline fake provider takes no credentials."}
+                {"token": f"The {spec.name} provider takes no credentials."}
             )
         connection.credentials_encrypted = _encrypt_token(token)
         update_fields.append("credentials_encrypted")

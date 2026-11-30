@@ -21,6 +21,7 @@ from apps.lms.adapter import (
     ProviderAssignment,
     ProviderCourse,
     ProviderPage,
+    ProviderRole,
     ProviderSelf,
     ProviderUser,
 )
@@ -74,7 +75,7 @@ class _FakeSyncAdapter:
         raw = (
             self._rosters.get(course_id, [])
             if self._rosters is not None
-            else [ProviderUser(provider_user_id="u1", name="Owner", role="teacher")]
+            else [ProviderUser(provider_user_id="u1", name="Owner", role="instructor")]
         )
         # Values may be a flat list (single page) or a list of pages.
         if raw and isinstance(raw[0], list):
@@ -516,7 +517,7 @@ def test_connection_sync_grants_ta_role_without_instructor_or_fanout(
     adapter = _FakeSyncAdapter(
         courses=[[ProviderCourse("c1", "Bio 101"), ProviderCourse("c2", "Chem 201")]],
         rosters={
-            "c1": [ProviderUser(provider_user_id="u1", name="Owner", role="teacher")],
+            "c1": [ProviderUser(provider_user_id="u1", name="Owner", role="instructor")],
             "c2": [ProviderUser(provider_user_id="u1", name="Owner", role="ta")],
         },
     )
@@ -686,7 +687,7 @@ def test_ta_gets_membership_on_existing_course_without_designation(
         lambda conn: _FakeSyncAdapter(
             courses=[[ProviderCourse("shared-1", "Shared Course")]],
             rosters={
-                "shared-1": [ProviderUser(provider_user_id="u1", name="Owner", role="teacher")]
+                "shared-1": [ProviderUser(provider_user_id="u1", name="Owner", role="instructor")]
             },
         ),
     )
@@ -839,7 +840,7 @@ def test_sync_refreshes_lms_settings_defaults_but_preserves_overrides(
                 ]
             ],
             rosters={
-                "shared-1": [ProviderUser(provider_user_id="u1", name="Owner", role="teacher")]
+                "shared-1": [ProviderUser(provider_user_id="u1", name="Owner", role="instructor")]
             },
         ),
     )
@@ -939,7 +940,7 @@ def _student(
     name: str = "Student",
     sis: str | None = None,
     login: str | None = None,
-    role: str = "student",
+    role: ProviderRole = "student",
 ) -> ProviderUser:
     return ProviderUser(
         provider_user_id=pid,
@@ -967,7 +968,7 @@ def test_roster_sync_upserts_across_pages_and_preserves_ids(
                 [_student("s1", "Ada", sis="00123", login="ada@x.edu")],
                 [
                     _student("s2", "Bob", sis=None, login=None),
-                    _student("t1", "Prof", role="teacher"),
+                    _student("t1", "Prof", role="instructor"),
                 ],
             ]
         }
@@ -1205,7 +1206,7 @@ def test_connection_sync_fans_out_roster_jobs(
         courses=[[ProviderCourse("c1", "Bio 101")]],
         rosters={
             "c1": [
-                ProviderUser(provider_user_id="u1", name="Owner", role="teacher"),
+                ProviderUser(provider_user_id="u1", name="Owner", role="instructor"),
                 _student("s1"),
             ]
         },

@@ -4696,6 +4696,7 @@ export interface components {
         /** @description Public deployment flags the SPA needs before authentication. */
         AppConfig: {
             demo_mode: boolean;
+            lms_providers: components["schemas"]["LmsProvider"][];
         };
         Approval: {
             readonly id: number;
@@ -5924,6 +5925,18 @@ export interface components {
             readonly last_synced_at: string | null;
             /** Format: date-time */
             readonly created_at: string;
+        };
+        /** @description Non-sensitive provider metadata from the LMS registry. */
+        LmsProvider: {
+            key: string;
+            name: string;
+            /**
+             * @description * `none` - none
+             *     * `token` - token
+             * @enum {string}
+             */
+            credential: "none" | "token";
+            demo_allowed: boolean;
         };
         Login: {
             /** Format: email */

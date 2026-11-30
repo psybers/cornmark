@@ -35569,10 +35569,17 @@
                 "properties": {
                     "demo_mode": {
                         "type": "boolean"
+                    },
+                    "lms_providers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LmsProvider"
+                        }
                     }
                 },
                 "required": [
-                    "demo_mode"
+                    "demo_mode",
+                    "lms_providers"
                 ]
             },
             "Approval": {
@@ -39903,6 +39910,36 @@
                     "last_synced_at",
                     "provider",
                     "status"
+                ]
+            },
+            "LmsProvider": {
+                "type": "object",
+                "description": "Non-sensitive provider metadata from the LMS registry.",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "credential": {
+                        "enum": [
+                            "none",
+                            "token"
+                        ],
+                        "type": "string",
+                        "description": "* `none` - none\n* `token` - token",
+                        "x-spec-enum-id": "32321511b6a92fa8"
+                    },
+                    "demo_allowed": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "credential",
+                    "demo_allowed",
+                    "key",
+                    "name"
                 ]
             },
             "Login": {

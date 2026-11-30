@@ -34,6 +34,7 @@ from apps.lms.adapter import (
     ProviderCourse,
     ProviderFile,
     ProviderPage,
+    ProviderRole,
     ProviderSelf,
     ProviderSubmission,
     ProviderUser,
@@ -45,9 +46,9 @@ _API_PREFIX = "/api/v1"
 _TIMEOUT = httpx.Timeout(15.0)
 _MAX_DOWNLOAD_REDIRECTS = 3
 _ENROLLMENT_TYPES = ("StudentEnrollment", "TeacherEnrollment", "TaEnrollment")
-_ENROLLMENT_ROLES = {
+_ENROLLMENT_ROLES: dict[str, ProviderRole] = {
     "StudentEnrollment": "student",
-    "TeacherEnrollment": "teacher",
+    "TeacherEnrollment": "instructor",
     "TaEnrollment": "ta",
 }
 
@@ -441,7 +442,7 @@ class CanvasAdapter:
                         name=str(embedded.get("name") or embedded.get("sortable_name") or ""),
                         sis_user_id=raw.get("sis_user_id"),
                         login_id=embedded.get("login_id"),
-                        role=_ENROLLMENT_ROLES.get(str(raw.get("type")), "student"),
+                        role=_ENROLLMENT_ROLES.get(str(raw.get("type")), "other"),
                     )
                 )
             return users

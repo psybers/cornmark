@@ -50,6 +50,7 @@ from apps.lms.adapter import (
     LMSNotFoundError,
     LMSProviderError,
     LMSRateLimitError,
+    ProviderRole,
     ensure_point_precision,
 )
 from apps.lms.models import (
@@ -205,19 +206,24 @@ def sync_course_metadata(item: JobItem, job: Job) -> None:
         JobItem.objects.filter(pk=item.pk).update(error="; ".join(errors)[:500])
 
 
-_PROVIDER_ROLE_MAP = {
-    "teacher": CourseMember.Role.INSTRUCTOR,
+# Normalized provider staff roles → course membership roles. Learner
+# (``student``) and unmodeled (``other``) provider roles never produce
+# membership (PLAN.md: learners are not login users).
+_MEMBER_ROLE_MAP: dict[ProviderRole, CourseMember.Role] = {
+    "instructor": CourseMember.Role.INSTRUCTOR,
     "ta": CourseMember.Role.TA,
 }
 
 
 def _owner_course_role(
     adapter: Any, connection: LmsConnection, provider_user_id: str, course_id: str
-) -> str | None:
-    """Return the owner's provider-verified role on a course, or None.
+) -> ProviderRole | None:
+    """Return the owner's normalized provider role on a course, or None.
 
     Scans the course roster for the connection owner's enrollment — the
     provider is authoritative for whether they teach or merely assist.
+    Roles arrive already normalized (``ProviderRole``); only staff roles
+    map onto ``CourseMember.Role``.
     """
     page: int | str = 1
     while True:
@@ -227,7 +233,7 @@ def _owner_course_role(
         )
         for user in result.items:
             if user.provider_user_id == provider_user_id:
-                role: str = user.role
+                role: ProviderRole = user.role
                 return role
         if result.next_page is None:
             return None
@@ -291,19 +297,17 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
         for provider_course in result.items:
             _ensure_not_cancelled(job)
             try:
-                member_role = (
-                    _PROVIDER_ROLE_MAP.get(
-                        _owner_course_role(
-                            adapter,
-                            connection,
-                            provider_user_id,
-                            provider_course.provider_course_id,
-                        )
-                        or ""
+                owner_role = (
+                    _owner_course_role(
+                        adapter,
+                        connection,
+                        provider_user_id,
+                        provider_course.provider_course_id,
                     )
                     if actor is not None
                     else None
                 )
+                member_role = _MEMBER_ROLE_MAP.get(owner_role) if owner_role else None
                 course = _find_course(connection, provider_course.provider_course_id)
                 if course is None:
                     # Importing a course requires an instructor connection —
