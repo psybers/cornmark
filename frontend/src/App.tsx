@@ -10,6 +10,7 @@ import { LearnerCourseworkRedirect } from "./pages/LearnerCourseworkRedirect";
 import { LearnerExamPage } from "./pages/LearnerExamPage";
 import { LearnerPdfAssignmentPage } from "./pages/LearnerPdfAssignmentPage";
 import { LearnerQuizPage } from "./pages/LearnerQuizPage";
+import { LearnerSettingsPage } from "./pages/LearnerSettingsPage";
 import { AnswerGroupsPage } from "./pages/AnswerGroupsPage";
 import { AssignmentSetupPage } from "./pages/AssignmentSetupPage";
 import { ExamTemplatePage } from "./pages/ExamTemplatePage";
@@ -131,6 +132,7 @@ export const appRoutes = (
       path="learner/courses/:courseId/quizzes/:quizId"
       element={<LearnerQuizPage />}
     />
+    <Route path="learner/settings" element={<LearnerSettingsPage />} />
     <Route
       path="courses/:courseId/assignments/:assignmentId/setup"
       element={<AssignmentSetupPage />}

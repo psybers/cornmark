@@ -5,6 +5,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.permissions import IsAuthenticated
 
 from apps.accounts.api import (
+    ChangePasswordView,
     CsrfTokenView,
     JoinInviteInfoView,
     JoinRequestCreateView,
@@ -31,6 +32,11 @@ urlpatterns = [
     path("auth/login/", LoginView.as_view(), name="auth-login"),
     path("auth/logout/", LogoutView.as_view(), name="auth-logout"),
     path("auth/me/", MeView.as_view(), name="auth-me"),
+    path(
+        "auth/me/password/",
+        ChangePasswordView.as_view(),
+        name="auth-change-password",
+    ),
     path(
         "registrations/",
         StudentRegistrationCreateView.as_view(),

@@ -1,6 +1,6 @@
 ---
 title: Account and settings
-description: Profile, display name, and session basics.
+description: Profile, display name, password change, and session basics.
 category: Getting started
 order: 3
 ---
@@ -12,6 +12,8 @@ Staff accounts are created by your administrator — there is no public signup f
 ## Settings
 
 The **Settings** page lets staff update their display name (first/last name); learner accounts do not currently have a profile-name editor. Your email address is your login identity and can't be changed there.
+
+Everyone can change their password from Settings: enter your current password, then type the new one twice. Changing your password signs out your other sessions; this session stays signed in.
 
 Staff also use Settings to add and manage LMS connections — for example Canvas or the offline fake provider — including API tokens, base URLs, course syncs, reconnects, and deletion. Tokens are stored encrypted and are never shown again. Learners do not manage LMS connections.
 

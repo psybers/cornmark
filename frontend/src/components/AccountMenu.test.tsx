@@ -111,7 +111,7 @@ describe("AccountMenu", () => {
     expect(help).not.toHaveClass("bg-slate-100");
   });
 
-  it("hides the Settings link for learner accounts", async () => {
+  it("links learners to the learner settings page", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockImplementation((url: string) => {
@@ -123,7 +123,8 @@ describe("AccountMenu", () => {
     );
     renderShell();
     expect(await screen.findByRole("button", { name: "Log out" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+    const settings = screen.getByRole("link", { name: "Settings" });
+    expect(settings).toHaveAttribute("href", "/learner/settings");
   });
 
   it("clears the user when a later /me/ probe returns 401 (expired session)", async () => {

@@ -5,18 +5,24 @@ from datetime import timedelta
 from typing import Any, cast
 
 import pytest
-from django.contrib.auth.hashers import identify_hasher, make_password
+from django.contrib.auth.hashers import check_password, identify_hasher, make_password
 from django.contrib.sessions.models import Session
 from django.test import Client
 from django.utils import timezone
 
-from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
+from apps.accounts.models import (
+    CourseJoinRequest,
+    StudentRegistration,
+    StudentRegistrationEvent,
+    User,
+)
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Enrollment, LmsConnection, Student
 
 LOGIN_URL = "/api/v1/auth/login/"
 LOGOUT_URL = "/api/v1/auth/logout/"
 ME_URL = "/api/v1/auth/me/"
+PASSWORD_URL = "/api/v1/auth/me/password/"
 CSRF_URL = "/api/v1/auth/csrf/"
 
 
@@ -315,6 +321,153 @@ def test_inactive_user_cannot_login(csrf_client: Client) -> None:
     User.objects.create_user(email="off@example.com", password="pw", is_active=False)
     response = _login(csrf_client, email="off@example.com", password="pw")
     assert response.status_code == 401
+
+
+def _change_password(
+    client: Client,
+    current: str,
+    new: str,
+    confirm: str | None = None,
+    csrf_token: str | None = None,
+) -> Any:
+    return _post_json(
+        client,
+        PASSWORD_URL,
+        {
+            "current_password": current,
+            "new_password": new,
+            "new_password_confirm": confirm if confirm is not None else new,
+        },
+        csrf_token=csrf_token,
+    )
+
+
+@pytest.mark.django_db
+def test_change_password_success(csrf_client: Client, user: User) -> None:
+    csrf_client.force_login(user)
+    response = _change_password(
+        csrf_client,
+        "correct-horse",
+        "a-brand-new-passphrase",
+        csrf_token=_csrf_token(csrf_client),
+    )
+    assert response.status_code == 204
+    user.refresh_from_db()
+    assert user.check_password("a-brand-new-passphrase")
+    assert not user.check_password("correct-horse")
+    # The session survives the credential change.
+    assert csrf_client.get(ME_URL).status_code == 200
+
+
+@pytest.mark.django_db
+def test_change_password_wrong_current_is_400(csrf_client: Client, user: User) -> None:
+    csrf_client.force_login(user)
+    response = _change_password(
+        csrf_client,
+        "not-the-password",
+        "a-brand-new-passphrase",
+        csrf_token=_csrf_token(csrf_client),
+    )
+    assert response.status_code == 400
+    body = _json(response)
+    assert body["code"] == "validation_error"
+    assert "current_password" in body["field_errors"]
+    user.refresh_from_db()
+    assert user.check_password("correct-horse")
+
+
+@pytest.mark.django_db
+def test_change_password_mismatched_confirmation_is_400(csrf_client: Client, user: User) -> None:
+    csrf_client.force_login(user)
+    response = _change_password(
+        csrf_client,
+        "correct-horse",
+        "a-brand-new-passphrase",
+        confirm="different-passphrase",
+        csrf_token=_csrf_token(csrf_client),
+    )
+    assert response.status_code == 400
+    body = _json(response)
+    assert "new_password_confirm" in body["field_errors"]
+    user.refresh_from_db()
+    assert user.check_password("correct-horse")
+
+
+@pytest.mark.django_db
+def test_change_password_weak_password_is_400(csrf_client: Client, user: User) -> None:
+    csrf_client.force_login(user)
+    response = _change_password(
+        csrf_client,
+        "correct-horse",
+        "12345678",
+        csrf_token=_csrf_token(csrf_client),
+    )
+    assert response.status_code == 400
+    body = _json(response)
+    assert "new_password" in body["field_errors"]
+    user.refresh_from_db()
+    assert user.check_password("correct-horse")
+
+
+@pytest.mark.django_db
+def test_change_password_requires_authentication_and_csrf(user: User) -> None:
+    client = Client()
+    assert client.post(PASSWORD_URL, data="{}", content_type="application/json").status_code == 401
+    csrf_client = Client(enforce_csrf_checks=True)
+    csrf_client.force_login(user)
+    response = _change_password(csrf_client, "correct-horse", "a-brand-new-passphrase")
+    assert response.status_code == 403
+    assert _json(response)["code"] == "csrf_failed"
+
+
+@pytest.mark.django_db
+def test_change_password_syncs_open_registration_hash(csrf_client: Client, user: User) -> None:
+    """An approved learner claim's stored hash must track the account
+    password, or anonymous join reuse would fail its password proof."""
+    registration = StudentRegistration.objects.create(
+        email=user.email,
+        name="Learner",
+        password_hash=make_password("old-registration-pass"),
+        status=StudentRegistration.Status.APPROVED,
+        user=user,
+    )
+    csrf_client.force_login(user)
+    response = _change_password(
+        csrf_client,
+        "correct-horse",
+        "a-brand-new-passphrase",
+        csrf_token=_csrf_token(csrf_client),
+    )
+    assert response.status_code == 204
+    registration.refresh_from_db()
+    assert check_password("a-brand-new-passphrase", registration.password_hash)
+    assert registration.events.filter(
+        action=StudentRegistrationEvent.Action.EDITED, detail="password changed"
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_change_password_leaves_closed_registration_hash_alone(
+    csrf_client: Client, user: User
+) -> None:
+    registration = StudentRegistration.objects.create(
+        email=user.email,
+        name="Learner",
+        password_hash=make_password("submitted-pass"),
+        status=StudentRegistration.Status.REVOKED,
+        user=user,
+    )
+    original_hash = registration.password_hash
+    csrf_client.force_login(user)
+    response = _change_password(
+        csrf_client,
+        "correct-horse",
+        "a-brand-new-passphrase",
+        csrf_token=_csrf_token(csrf_client),
+    )
+    assert response.status_code == 204
+    registration.refresh_from_db()
+    assert registration.password_hash == original_hash
 
 
 @pytest.mark.django_db

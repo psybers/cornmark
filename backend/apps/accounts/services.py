@@ -434,6 +434,39 @@ def reject_join_request(*, join_request: CourseJoinRequest, actor: User) -> Cour
         return locked
 
 
+def change_password(*, user: User, current_password: str, new_password: str) -> None:
+    """Change a signed-in account's password after verifying the current one.
+
+    The caller (the ``auth/me/password/`` endpoint) has already validated
+    ``new_password`` against Django's password validators; this service owns
+    the credential write and the registration-hash sync so every path shares
+    the same invariant: an open ``StudentRegistration`` claim's stored hash
+    must match the account password, or an anonymous join submission that
+    reuses the claim would fail its ``existing_password`` proof.
+    """
+    if not user.check_password(current_password):
+        raise exceptions.ValidationError({"current_password": "The current password is incorrect."})
+    with transaction.atomic():
+        user.set_password(new_password)
+        user.save(update_fields=["password"])
+        registrations = StudentRegistration.objects.select_for_update().filter(
+            user=user,
+            status__in=(
+                StudentRegistration.Status.PENDING,
+                StudentRegistration.Status.APPROVED,
+            ),
+        )
+        for registration in registrations:
+            registration.password_hash = user.password
+            registration.save(update_fields=["password_hash"])
+            _event(
+                registration,
+                StudentRegistrationEvent.Action.EDITED,
+                actor=user,
+                detail="password changed",
+            )
+
+
 def revoke_join_request(*, join_request: CourseJoinRequest, actor: User) -> CourseJoinRequest:
     """Revoke an approved join request.
 
