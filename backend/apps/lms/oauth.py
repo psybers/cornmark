@@ -83,6 +83,19 @@ def _load_state(state: str) -> dict[str, Any]:
     return {"c": connection_id, "p": provider}
 
 
+def _endpoint(config: OAuthConfig, connection: LmsConnection, *, path: str, url: str) -> str:
+    """Resolve an OAuth endpoint: instance-relative path or absolute URL."""
+    relative = getattr(config, path)
+    if relative:
+        return f"{connection.base_url.rstrip('/')}{relative}"
+    absolute = getattr(config, url)
+    if not absolute:
+        raise exceptions.ValidationError(
+            {"provider": "OAuth endpoint is not configured for this provider."}
+        )
+    return str(absolute)
+
+
 def authorization_url(connection: LmsConnection, request: Any) -> str:
     """Build the provider authorize URL for ``connection`` (owner flow)."""
     spec = get_provider(connection.provider)
@@ -96,17 +109,24 @@ def authorization_url(connection: LmsConnection, request: Any) -> str:
         "scope": spec.oauth.scopes,
         "state": _state(connection),
     }
-    return f"{spec.oauth.authorize_url}?{urlencode(params)}"
+    url = _endpoint(spec.oauth, connection, path="authorize_path", url="authorize_url")
+    return f"{url}?{urlencode(params)}"
 
 
-def _token_request(config: OAuthConfig, data: dict[str, str]) -> dict[str, Any]:
+def _token_request(
+    config: OAuthConfig, data: dict[str, str], *, connection: LmsConnection
+) -> dict[str, Any]:
     client_id, client_secret = _client_credentials(config)
+    url = _endpoint(config, connection, path="token_path", url="token_url")
+    kwargs: dict[str, Any] = {"timeout": _TIMEOUT}
+    if config.token_auth == "basic":
+        # Credentials ride in the Authorization header (Blackboard).
+        kwargs["auth"] = (client_id, client_secret)
+        body = data
+    else:
+        body = {**data, "client_id": client_id, "client_secret": client_secret}
     try:
-        response = httpx.post(
-            config.token_url,
-            data={**data, "client_id": client_id, "client_secret": client_secret},
-            timeout=_TIMEOUT,
-        )
+        response = httpx.post(url, data=body, **kwargs)
     except httpx.HTTPError as exc:
         raise LMSProviderError(f"OAuth token request failed: {exc}") from exc
     if response.status_code != 200:
@@ -179,6 +199,7 @@ def complete_oauth_connection(
             "code": code,
             "redirect_uri": redirect_uri(request),
         },
+        connection=connection,
     )
     expires_in = int(token_body.get("expires_in") or 0)
     bundle = {
@@ -247,7 +268,9 @@ def refresh_token_bundle(connection: LmsConnection) -> dict[str, Any]:
 
     try:
         token_body = _token_request(
-            spec.oauth, {"grant_type": "refresh_token", "refresh_token": refresh_token}
+            spec.oauth,
+            {"grant_type": "refresh_token", "refresh_token": refresh_token},
+            connection=connection,
         )
     except LMSAuthError:
         # Re-read the row: ``connection`` may hold a stale bundle if
