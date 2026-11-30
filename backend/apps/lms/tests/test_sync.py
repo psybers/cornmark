@@ -1171,6 +1171,32 @@ def test_roster_sync_rate_limit_backoff(
     assert Enrollment.objects.filter(course=linked_course).count() == 1
 
 
+def test_rate_limit_backoff_honors_retry_after(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Provider ``Retry-After`` guidance overrides the exponential
+    schedule (bounded by MAX_PROVIDER_WAIT_SECONDS); absent guidance
+    keeps exponential backoff."""
+    import types
+
+    from apps.lms.adapter import LMSRateLimitError
+
+    sleeps: list[float] = []
+    monkeypatch.setattr(sync, "time", types.SimpleNamespace(sleep=lambda s: sleeps.append(s)))
+    calls = {"n": 0}
+
+    def flaky() -> str:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise LMSRateLimitError("slow down", retry_after=7.5)
+        if calls["n"] == 2:
+            raise LMSRateLimitError("slow down", retry_after=9999.0)
+        if calls["n"] == 3:
+            raise LMSRateLimitError("slow down")
+        return "ok"
+
+    assert sync._with_rate_limit_backoff(flaky) == "ok"
+    assert sleeps == [7.5, sync.MAX_PROVIDER_WAIT_SECONDS, 8.0]
+
+
 @pytest.mark.django_db
 def test_connection_sync_fans_out_roster_jobs(
     connection: LmsConnection, owner: User, monkeypatch: pytest.MonkeyPatch

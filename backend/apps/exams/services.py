@@ -45,7 +45,7 @@ from apps.exams.render import (
 from apps.jobs.models import Job, JobItem
 from apps.jobs.services import create_job
 from apps.jobs.tasks import JobAborted
-from apps.lms.models import Assignment, Enrollment, SubmissionVersion
+from apps.lms.models import Assignment, Enrollment, SubmissionFile, SubmissionVersion
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.storage import default_store
 from config.exceptions import ConflictError
@@ -1496,6 +1496,56 @@ def _validate_page_order(batch: ScanBatch, page_order: Any) -> list[int]:
     return list(page_order)
 
 
+def _invalidate_rewritten_packet(*, packet: ExamPacket, actor: Any, now: str) -> None:
+    """Drop evidence derived from a rewritten packet's old bytes.
+
+    Called inside ``_apply_page_order``'s transaction for each existing
+    packet whose PDF changed. Identity reads described the old pixels —
+    deleting them re-pends the packet for OCR (including after a later
+    unconfirm) — and the stored suggestion is cleared rather than
+    recomputed: a zero-read recompute would report "no usable OCR text"
+    for evidence we deliberately discarded. ``match_version`` bumps so
+    an in-flight confirm/unconfirm conflicts, and the match history
+    records the content change. Active submission versions snapshot the
+    packet PDF at confirm time, so their file rows are re-pointed at the
+    new content-addressed object — grading and learner views must serve
+    the corrected pages.
+    """
+    packet.identity_reads.all().delete()
+    packet.suggested_enrollment = None
+    packet.suggestion = {}
+    history = list(packet.match_history or [])
+    history.append(
+        {
+            "action": "page_reorder",
+            "by": getattr(actor, "pk", None),
+            "at": now,
+        }
+    )
+    packet.match_history = history
+    packet.match_version += 1
+    packet.save(
+        update_fields=[
+            "suggested_enrollment",
+            "suggestion",
+            "match_history",
+            "match_version",
+            "updated_at",
+        ]
+    )
+    for version in SubmissionVersion.objects.select_for_update().filter(
+        exam_packet=packet, superseded=False
+    ):
+        SubmissionFile.objects.filter(
+            version=version, status=SubmissionFile.Status.IMPORTED
+        ).update(
+            object_key=packet.object_key,
+            sha256=packet.sha256,
+            size_bytes=packet.size_bytes,
+            page_count=len(packet.page_map),
+        )
+
+
 def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> ScanBatch:
     """Chunk ``new_order`` into fixed-size packets and regenerate PDFs.
 
@@ -1503,6 +1553,10 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
     unchanged packets keep their content-addressed object keys. Every
     changed packet gets an append-only history entry, and the batch
     records the prior effective order in ``page_order_history``.
+    Rewritten packets have their stale OCR evidence dropped and their
+    active submission-file snapshots re-pointed at the new bytes; when
+    a confirmed packet's content changes, the assignment's
+    ``grading_revision`` bumps so review/export snapshots invalidate.
     """
     packet_size = _packet_size(batch)
     if packet_size <= 0:
@@ -1513,14 +1567,32 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
     if len(packet_datas) != len(orders):
         raise TemplateError("Packet extraction count mismatch.")
     template = batch.template
-    course_id = template.assignment.course_id
     assignment_id = template.assignment_id
+    course_id = template.assignment.course_id
     now = timezone.now().isoformat()
     packets_rewritten = False
+    confirmed_rewritten = False
+    expected_version = batch.page_order_version
     with transaction.atomic():
+        # Lock the batch row first and CAS on page_order_version: the
+        # caller computed ``new_order`` (or spliced it from the
+        # effective order) before this lock, so a concurrent reorder
+        # that already committed must conflict rather than be silently
+        # reverted with its history entry dropped.
+        locked_batch = ScanBatch.objects.select_for_update().get(pk=batch.pk)
+        if locked_batch.page_order_version != expected_version:
+            raise ConflictError(
+                "The batch's page order changed since it was loaded; reload and retry."
+            )
+        batch = locked_batch
+        # Assignment row next — the same lock order as confirm_packet
+        # and grading saves — so the grading_revision bump below
+        # serializes with in-flight grading writes.
+        assignment = Assignment.objects.select_for_update().get(pk=assignment_id)
         existing = {
             p.packet_index: p for p in ExamPacket.objects.select_for_update().filter(batch=batch)
         }
+        rewritten_packets: list[ExamPacket] = []
         for packet_index, (order, data) in enumerate(zip(orders, packet_datas, strict=True)):
             digest = hashlib.sha256(data).hexdigest()
             packet = existing.get(packet_index)
@@ -1570,6 +1642,11 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
                         "updated_at",
                     ]
                 )
+                rewritten_packets.append(packet)
+        for packet in rewritten_packets:
+            _invalidate_rewritten_packet(packet=packet, actor=actor, now=now)
+            if packet.status == PacketStatus.CONFIRMED:
+                confirmed_rewritten = True
         history = list(batch.page_order_history or [])
         history.append(
             {
@@ -1583,6 +1660,12 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
         batch.page_order_history = history
         batch.page_order_version += 1
         batch.save(update_fields=["page_order", "page_order_history", "page_order_version"])
+        if confirmed_rewritten:
+            # A confirmed packet's bytes changed — an attempt-content
+            # change that must invalidate review approval/export
+            # snapshots, same as confirm/unconfirm/identity correction.
+            assignment.grading_revision += 1
+            assignment.save(update_fields=["grading_revision"])
     if packets_rewritten:
         # Rewritten packets get new content-addressed PDFs (new sha256),
         # which changes their enhanced-PDF cache keys — re-warm in the
@@ -1600,6 +1683,13 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
             )
         except Exception:
             logger.exception("Grouping staleness marking failed for batch %s", batch.pk)
+        # Rewritten candidate packets lost their identity reads —
+        # re-pend them so fresh OCR reflects the corrected pages.
+        try:
+            if _packets_needing_ocr(assignment.course, assignment=assignment):
+                enqueue_ocr(assignment, actor=actor)
+        except Exception:
+            logger.exception("OCR enqueue failed for reordered batch %s", batch.pk)
     # The batch's page_order_version is material in every enhanced
     # batch-page render key, so any reorder — even one that left every
     # packet PDF untouched — invalidates those entries. Plain keys are

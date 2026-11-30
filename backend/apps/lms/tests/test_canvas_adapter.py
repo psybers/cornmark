@@ -4,6 +4,7 @@ import ipaddress
 import json
 import socket
 from collections.abc import Callable, Iterator
+from datetime import UTC
 from decimal import Decimal
 from typing import Any
 
@@ -192,6 +193,43 @@ class TestRequests:
         adapter = make_adapter(lambda r: httpx.Response(status, json={}))
         with pytest.raises(exc):
             adapter.get_self()
+
+    def test_rate_limit_surfaces_retry_after_seconds(self) -> None:
+        adapter = make_adapter(
+            lambda r: httpx.Response(429, headers={"Retry-After": "17"}, json={})
+        )
+        with pytest.raises(LMSRateLimitError) as exc_info:
+            adapter.get_self()
+        assert exc_info.value.retry_after == 17.0
+
+    def test_rate_limit_surfaces_retry_after_http_date(self) -> None:
+        from datetime import datetime, timedelta
+        from email.utils import format_datetime
+
+        when = datetime.now(UTC) + timedelta(seconds=45)
+        adapter = make_adapter(
+            lambda r: httpx.Response(
+                429, headers={"Retry-After": format_datetime(when, usegmt=True)}, json={}
+            )
+        )
+        with pytest.raises(LMSRateLimitError) as exc_info:
+            adapter.get_self()
+        assert exc_info.value.retry_after is not None
+        assert 40 < exc_info.value.retry_after <= 45
+
+    def test_rate_limit_without_retry_after_is_none(self) -> None:
+        adapter = make_adapter(lambda r: httpx.Response(429, json={}))
+        with pytest.raises(LMSRateLimitError) as exc_info:
+            adapter.get_self()
+        assert exc_info.value.retry_after is None
+
+    def test_rate_limit_malformed_retry_after_is_none(self) -> None:
+        adapter = make_adapter(
+            lambda r: httpx.Response(429, headers={"Retry-After": "not-a-date"}, json={})
+        )
+        with pytest.raises(LMSRateLimitError) as exc_info:
+            adapter.get_self()
+        assert exc_info.value.retry_after is None
 
     def test_list_courses_maps_fields(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:

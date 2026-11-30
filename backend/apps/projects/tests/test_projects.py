@@ -180,6 +180,54 @@ def test_create_project_validates_schedule_and_packages(
         services.create_project(course=course, assignment=assignment, attempt_limit=0)
 
 
+def test_required_packages_validated_against_language_policy(
+    course: Course, assignment: Assignment
+) -> None:
+    """Policy-invalid requirement lines fail at authoring time, not at
+    every submission intake or the version's env build."""
+    with pytest.raises(exceptions.ValidationError):
+        services.create_project(course=course, assignment=assignment, required_packages=["foo/bar"])
+    # A newline inside one item would be stored as a single requirement
+    # but validated as multiple lines — reject it outright.
+    with pytest.raises(exceptions.ValidationError):
+        services.create_project(
+            course=course, assignment=assignment, required_packages=["numpy\npytest"]
+        )
+    project = services.create_project(course=course, assignment=assignment)
+    with pytest.raises(exceptions.ValidationError):
+        services.update_project(
+            project=project,
+            required_packages=["git+https://example.com/repo.git"],
+            required_packages_set=True,
+        )
+    assert project.required_packages == []
+    # C forbids external packages entirely (ADR 0061).
+    c_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-c",
+        name="C project",
+        points_possible=Decimal("5"),
+    )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_project(
+            course=course, assignment=c_assignment, language="c", required_packages=["zlib"]
+        )
+
+
+def test_publish_revalidates_required_packages(project: CodeProject, owner: User) -> None:
+    """A project row whose packages bypassed authoring validation
+    (written directly, predating the check) cannot publish a version
+    whose env build is guaranteed to fail."""
+    _publishable(project)
+    CodeProject.objects.filter(pk=project.pk).update(
+        required_packages=["git+https://example.com/repo.git"]
+    )
+    project.refresh_from_db()
+    with pytest.raises(exceptions.ValidationError):
+        services.publish_project(project=project, actor=owner)
+    assert ProjectVersion.objects.filter(project=project).count() == 0
+
+
 def test_project_description_create_update_and_validation(
     client: Client, course: Course, assignment: Assignment, instructor: User, members: None
 ) -> None:
