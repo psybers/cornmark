@@ -390,9 +390,11 @@ def test_exec_container_is_sandboxed() -> None:
     assert any(b.endswith(":/work/src:ro") for b in binds)
     assert "/work/jt" in host["Tmpfs"]
     assert "/tmp" in host["Tmpfs"]
-    # Execution scratch stays noexec (Docker tmpfs default): only the
-    # package-install stage needs exec for pip build backends.
+    # /tmp stays noexec (Docker tmpfs default); only the package-install
+    # stage needs exec there for pip build backends. /work/jt must be
+    # exec: compiled-language harnesses link and run test binaries from it.
     assert "exec" not in host["Tmpfs"]["/tmp"]
+    assert "exec" in host["Tmpfs"]["/work/jt"]
 
 
 def test_function_literal_case_passes() -> None:
