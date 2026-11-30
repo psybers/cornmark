@@ -36239,11 +36239,12 @@
                         "enum": [
                             "fake",
                             "canvas",
-                            "d2l"
+                            "d2l",
+                            "moodle"
                         ],
                         "type": "string",
-                        "description": "* `fake` - fake\n* `canvas` - canvas\n* `d2l` - d2l",
-                        "x-spec-enum-id": "1273865fb90e4593"
+                        "description": "* `fake` - fake\n* `canvas` - canvas\n* `d2l` - d2l\n* `moodle` - moodle",
+                        "x-spec-enum-id": "f2a3252cddbf6aa3"
                     },
                     "base_url": {
                         "type": "string",
@@ -39968,11 +39969,12 @@
                         "enum": [
                             "fake",
                             "canvas",
-                            "d2l"
+                            "d2l",
+                            "moodle"
                         ],
                         "type": "string",
-                        "description": "* `fake` - Offline fake\n* `canvas` - Canvas\n* `d2l` - D2L Brightspace",
-                        "x-spec-enum-id": "4c0cb2fc5179efca",
+                        "description": "* `fake` - Offline fake\n* `canvas` - Canvas\n* `d2l` - D2L Brightspace\n* `moodle` - Moodle",
+                        "x-spec-enum-id": "e80639ea20e09a20",
                         "readOnly": true
                     },
                     "base_url": {

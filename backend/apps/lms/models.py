@@ -36,6 +36,7 @@ class LmsConnection(models.Model):
         FAKE = "fake", _("Offline fake")
         CANVAS = "canvas", _("Canvas")
         D2L = "d2l", _("D2L Brightspace")
+        MOODLE = "moodle", _("Moodle")
 
     class Status(models.TextChoices):
         ACTIVE = "active", _("Active")

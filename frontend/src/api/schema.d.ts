@@ -4864,9 +4864,10 @@ export interface components {
              * @description * `fake` - fake
              *     * `canvas` - canvas
              *     * `d2l` - d2l
+             *     * `moodle` - moodle
              * @enum {string}
              */
-            provider: "fake" | "canvas" | "d2l";
+            provider: "fake" | "canvas" | "d2l" | "moodle";
             base_url: string;
             token?: string;
         };
@@ -5936,9 +5937,10 @@ export interface components {
              * @description * `fake` - Offline fake
              *     * `canvas` - Canvas
              *     * `d2l` - D2L Brightspace
+             *     * `moodle` - Moodle
              * @enum {string}
              */
-            readonly provider: "fake" | "canvas" | "d2l";
+            readonly provider: "fake" | "canvas" | "d2l" | "moodle";
             readonly base_url: string;
             /**
              * @description * `active` - Active
