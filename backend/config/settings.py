@@ -408,6 +408,9 @@ CODE_PROJECT_C_VERSION = _env_str("CORNMARK_CODE_PROJECT_C_VERSION", "14")
 # GCC major version for C++ code projects (ADR 0062); shares the C
 # sandbox image, so it should name the same GCC major.
 CODE_PROJECT_CPP_VERSION = _env_str("CORNMARK_CODE_PROJECT_CPP_VERSION", "14")
+# Racket release for Racket code projects (racket/racket:<ver>-full,
+# ADR 0088); the "-full" variant is required for raco pkg/make/setup.
+CODE_PROJECT_RACKET_VERSION = _env_str("CORNMARK_CODE_PROJECT_RACKET_VERSION", "9.3")
 CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS = _env_int(
     "CORNMARK_CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS", 60
 )

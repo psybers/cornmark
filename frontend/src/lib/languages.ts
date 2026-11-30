@@ -120,11 +120,31 @@ const CPP: LanguageUi = {
     '#include <gtest/gtest.h>\n\nint add(int a, int b);\n\nTEST(CalcTest, Adds) {\n    EXPECT_EQ(add(1, 2), 3);\n}\n\nint main(int argc, char** argv) {\n    ::testing::InitGoogleTest(&argc, argv);\n    return RUN_ALL_TESTS();\n}',
 };
 
+const RACKET: LanguageUi = {
+  name: "racket",
+  label: "Racket",
+  dependencyLabel: "Racket packages",
+  supportsDependencies: true,
+  requirementsPlaceholder:
+    "Catalog package names, one per line, e.g. data or math-lib:<checksum>",
+  argumentHint:
+    "Each argument is a Python-style literal (int, float, bool, string, list, dict, or null) or a JSON value; validated server-side.",
+  entrypointGuard: "(module+ main",
+  matcherHint:
+    "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
+  unitTestRunner: "rackunit",
+  unitTestSourceHint:
+    "Write rackunit checks (check-equal?, test, test-begin, ...) in a #lang racket or #lang rackunit module. The module is loaded and each executed check is reported individually; test-suite forms are lazy and are not run.",
+  unitTestSourcePlaceholder:
+    '#lang racket\n(require rackunit "student.rkt")\n\n(check-equal? (add 1 2) 3 "adds")',
+};
+
 const REGISTRY: Record<string, LanguageUi> = {
   python: PYTHON,
   java: JAVA,
   c: C,
   cpp: CPP,
+  racket: RACKET,
 };
 
 /**

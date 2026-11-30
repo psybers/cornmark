@@ -371,6 +371,36 @@ def test_prepare_zip_flat_archive_bytes_unchanged(
     assert prepared.archive_bytes == data
 
 
+def test_prepare_racket_project_single_rkt_and_dependencies(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    """Racket projects accept ``.rkt`` uploads and ``dependencies.txt``
+    catalog manifests through the same prepare path (ADR 0088)."""
+    project = _published_project(course, assignment, owner, language="racket")
+    prepared = _prepare(project, "main.rkt", b"#lang racket\n(define (add a b) (+ a b))\n")
+    assert _zip_names(prepared.archive_bytes) == ["main.rkt"]
+
+    data = _zip_bytes(
+        {
+            "proj/src/main.rkt": b"#lang racket\n",
+            "proj/dependencies.txt": b"data\nmath-lib:" + b"a" * 40 + b"\n",
+        }
+    )
+    prepared = _prepare(project, "proj.zip", data)
+    assert _zip_names(prepared.archive_bytes) == ["src/main.rkt", "dependencies.txt"]
+    assert "data" in prepared.requirements_text
+    assert ("a" * 40) in prepared.requirements_text
+
+    with pytest.raises(exceptions.ValidationError):
+        submissions.prepare_submission(
+            project=project,
+            filename="proj.zip",
+            data=_zip_bytes(
+                {"main.rkt": b"#lang racket\n", "dependencies.txt": b"https://evil.example/x\n"}
+            ),
+        )
+
+
 @pytest.mark.parametrize(
     "req",
     [

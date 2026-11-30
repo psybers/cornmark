@@ -13,10 +13,11 @@ harness) live in ``cornmark_runner.languages`` — the runner service's own
 registry — so each side owns its layer while sharing the low-level
 primitives in ``cornmark_runner`` (``archive``, ``requirements``).
 
-``python``, ``java``, ``c``, and ``cpp`` are registered; adding a language means adding one
-adapter here plus one ``cornmark_runner.languages`` runtime and a
-``CodeProject.language`` value — no schema or API-shape change beyond
-the language identifier itself.
+``python``, ``java``, ``c``, ``cpp``, and ``racket`` are registered;
+adding a language means adding one adapter here plus one
+``cornmark_runner.languages`` runtime and a ``CodeProject.language``
+value — no schema or API-shape change beyond the language identifier
+itself.
 """
 
 import ast
@@ -31,6 +32,7 @@ from rest_framework import exceptions
 
 from cornmark_runner import cdeps as runner_cdeps
 from cornmark_runner import maven as runner_maven
+from cornmark_runner import racketpkgs as runner_racketpkgs
 from cornmark_runner import requirements as runner_requirements
 
 DEFAULT_LANGUAGE = "python"
@@ -448,11 +450,89 @@ class CppProjectLanguage:
         return buffer.getvalue()
 
 
+class RacketProjectLanguage:
+    """Racket: ``.rkt`` modules, ``dependencies.txt`` catalog names (ADR 0088)."""
+
+    name = "racket"
+    label = "Racket"
+    source_label = "Racket (.rkt)"
+    required_packages_placeholder = "data\nmath-lib:<40-or-64-hex-checksum>"
+
+    # Racket symbols may use the reader's special constituent characters;
+    # the harness performs the real binding lookup — this only rejects
+    # obviously invalid names early.
+    _TARGET_FN = re.compile(r"^[A-Za-z!$%&*+\-./:<=>?@^_~][A-Za-z0-9!$%&*+\-./:<=>?@^_~]*$")
+
+    def runtime_version(self) -> str:
+        return str(settings.CODE_PROJECT_RACKET_VERSION)
+
+    def is_source_filename(self, filename: str) -> bool:
+        return filename.lower().endswith(".rkt")
+
+    def is_source_member(self, filename: str) -> bool:
+        return self.is_source_filename(filename)
+
+    def upload_error(self) -> str:
+        return "Upload a Racket (.rkt) file or ZIP."
+
+    def requirements_member_name(self) -> str:
+        return "dependencies.txt"
+
+    def validate_dependencies(self, text: str | None) -> list[str]:
+        return runner_racketpkgs.validate_dependencies(text)
+
+    def render_dependencies(self, lines: list[str]) -> str:
+        return runner_racketpkgs.dependencies_to_text(lines)
+
+    def dependency_key(self, line: str) -> str:
+        return runner_racketpkgs.dependency_key(line)
+
+    def is_valid_target_function(self, name: str) -> bool:
+        return bool(self._TARGET_FN.fullmatch(name.strip()))
+
+    def normalize_archive(self, archive_bytes: bytes, files: list[zipfile.ZipInfo]) -> bytes:
+        """Strip the common leading directory chain from every member.
+
+        Same rule as Java/C/C++: relative ``require`` paths resolve
+        against the requiring file, so a shared wrapper prefix is pure
+        noise once removed and relative structure is preserved. Returns
+        the original bytes when no stripping applies.
+        """
+        dir_parts = [PurePosixPath(info.filename).parts[:-1] for info in files]
+        if not dir_parts:
+            return archive_bytes
+        common = dir_parts[0]
+        for parts in dir_parts[1:]:
+            depth = 0
+            while depth < len(common) and depth < len(parts) and common[depth] == parts[depth]:
+                depth += 1
+            common = common[:depth]
+            if not common:
+                return archive_bytes
+        if not common:
+            return archive_bytes
+
+        buffer = io.BytesIO()
+        with (
+            zipfile.ZipFile(io.BytesIO(archive_bytes)) as src,
+            zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as dst,
+        ):
+            for info in files:
+                rel = PurePosixPath(info.filename).parts[len(common) :]
+                if not rel:
+                    continue
+                new_info = zipfile.ZipInfo("/".join(rel), date_time=(1980, 1, 1, 0, 0, 0))
+                new_info.compress_type = zipfile.ZIP_DEFLATED
+                dst.writestr(new_info, src.read(info))
+        return buffer.getvalue()
+
+
 _REGISTRY: dict[str, ProjectLanguage] = {
     PythonProjectLanguage.name: PythonProjectLanguage(),
     JavaProjectLanguage.name: JavaProjectLanguage(),
     CProjectLanguage.name: CProjectLanguage(),
     CppProjectLanguage.name: CppProjectLanguage(),
+    RacketProjectLanguage.name: RacketProjectLanguage(),
 }
 
 

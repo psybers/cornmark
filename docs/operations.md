@@ -711,6 +711,36 @@ nothing; there is no fallback runtime.
    definitions. Mutable references, namespaces, classes/templates, and
    other constructs outside the subset report `unsupported_signature`.
 
+   **Racket:** `backend/sandbox.racket.Dockerfile` (official
+   `racket/racket:<ver>-full` — the `-full` variant is required for
+   `raco make`/`raco pkg`; python3 for the trusted harness control
+   plane) builds `cornmark-runner-sandbox:racket<ver>` via
+   `RUNNER_RACKET_IMAGE_TEMPLATE` (default `racket{version}`); set
+   `SANDBOX_DOCKERFILE` + `SANDBOX_IMAGE`/`RUNNER_RACKET_IMAGE_TEMPLATE`
+   together when building it through the Compose `sandbox-image`
+   target. `CORNMARK_CODE_PROJECT_RACKET_VERSION` (default `9.3`) is
+   recorded into published `ProjectVersion` snapshots. Racket
+   submissions compile with `raco make` over a writable `/work/build`
+   copy in the compile stage; `dependencies.txt` lines are catalog
+   package names with optional `:<40-or-64-hex-checksum>` pins resolved
+   by `raco pkg install` through the same allowlisting proxy —
+   `pkgs.racket-lang.org`, `download.racket-lang.org`,
+   `mirror.racket-lang.org`, and `github.com` are in the
+   `RUNNER_PACKAGE_ALLOWED_HOSTS` default because catalog entries
+   resolve to git checkouts on GitHub (ADR 0088).
+   `unit_test` cases are rackunit modules reporting per-check
+   `passed`/`failed`/`error`/`skipped` cases; `test-suite` forms are
+   lazy and do not run. Function tests resolve top-level module
+   bindings (no `provide` required) and map the shared Python-literal
+   arguments onto Racket values (dicts → assoc lists, `null` → `'()`,
+   `true` → `#t`, complex → `make-rectangular`). CLI tests run
+   `racket <file.rkt> <args>` with `(module+ main ...)` discovery when
+   the spec omits `entrypoint`. Note the upstream `racket/racket` image
+   publishes **linux/amd64 only** — arm64 hosts cannot run it (and
+   amd64-under-Rosetta fails in Racket's boot loader), so Racket code
+   projects require an amd64 runner host or a locally built arm64
+   variant image via `RUNNER_RACKET_IMAGE_TEMPLATE`.
+
    **Supported Python version:** `CORNMARK_CODE_PROJECT_PYTHON_VERSION`
    (default `3.13`) is recorded into each published `ProjectVersion`
    snapshot and sent with every run request; the runner resolves the
@@ -739,7 +769,7 @@ nothing; there is no fallback runtime.
 3. The `runner-pkg` Compose network is `internal: true` — package-install
    containers have **no external route** and can reach exactly one peer:
    the `runner-proxy` service, an allowlisting HTTP/CONNECT proxy
-   (`RUNNER_PACKAGE_ALLOWED_HOSTS`, default `pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org`,
+   (`RUNNER_PACKAGE_ALLOWED_HOSTS`, default `pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,pkgs.racket-lang.org,download.racket-lang.org,mirror.racket-lang.org,github.com`,
    ports 80/443 only, `RUNNER_PACKAGE_INDEX_URL` pinned). The proxy is a
    separate container precisely so hostile package-build code on
    `runner-pkg` can never reach the runner's `/v1/runs` API — the `runner`

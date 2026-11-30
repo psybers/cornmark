@@ -753,15 +753,15 @@ def test_code_languages_endpoint_lists_enabled_only(
     url = f"/api/v1/courses/{course.id}/code-languages/"
     resp = client.get(url)
     assert resp.status_code == 200, resp.content
-    assert {o["name"] for o in resp.json()} == {"c", "cpp", "java", "python"}
+    assert {o["name"] for o in resp.json()} == {"c", "cpp", "java", "python", "racket"}
 
     config = ProjectLanguageConfig.objects.get(name="python")
     config.enabled = False
     config.save()
     resp = client.get(url)
     assert resp.status_code == 200, resp.content
-    # Java/C/C++ have no config rows → still enabled by default.
-    assert [o["name"] for o in resp.json()] == ["c", "cpp", "java"]
+    # Java/C/C++/Racket have no config rows → still enabled by default.
+    assert [o["name"] for o in resp.json()] == ["c", "cpp", "java", "racket"]
 
     config.label = "Python 3"
     config.save()
@@ -769,13 +769,20 @@ def test_code_languages_endpoint_lists_enabled_only(
     config.save()
     resp = client.get(url)
     options = {o["name"]: o["label"] for o in resp.json()}
-    assert options == {"c": "C", "cpp": "C++", "java": "Java", "python": "Python 3"}
+    assert options == {
+        "c": "C",
+        "cpp": "C++",
+        "java": "Java",
+        "python": "Python 3",
+        "racket": "Racket",
+    }
 
     placeholders = {o["name"]: o["required_packages_placeholder"] for o in resp.json()}
     assert placeholders["python"] == "numpy>=1.26\npandas"
     assert placeholders["java"] == "com.google.guava:guava:33.3.1-jre"
     assert placeholders["c"] == "(C projects do not support external packages)"
     assert placeholders["cpp"] == "(C++ projects do not support external packages)"
+    assert "checksum" in placeholders["racket"]
 
 
 def test_code_languages_endpoint_requires_membership(
@@ -804,7 +811,7 @@ def test_disabled_language_keeps_existing_project_usable(
 ) -> None:
     """Disabling a language does not break existing projects."""
     project = services.create_project(course=course, assignment=assignment, language="python")
-    for name in ("python", "java", "c", "cpp"):
+    for name in ("python", "java", "c", "cpp", "racket"):
         config = ProjectLanguageConfig.objects.get_or_create(name=name)[0]
         config.enabled = False
         config.save()
@@ -967,6 +974,59 @@ def test_cpp_normalize_archive_strips_wrapper(tmp_path: Path) -> None:
 def test_create_cpp_project(course: Course, assignment: Assignment) -> None:
     project = services.create_project(course=course, assignment=assignment, language="cpp")
     assert project.language == "cpp"
+
+
+def test_racket_language_adapter_rules() -> None:
+    """RacketProjectLanguage: .rkt sources, catalog deps, Racket idents (ADR 0088)."""
+    lang = languages.get_language("racket")
+    assert lang.name == "racket" and lang.label == "Racket"
+    assert lang.runtime_version() == "9.3"
+    assert lang.is_source_filename("main.rkt")
+    assert lang.is_source_filename("MAIN.RKT")
+    assert not lang.is_source_filename("main.py")
+    assert lang.is_source_member("src/util.rkt")
+    assert lang.requirements_member_name() == "dependencies.txt"
+    assert lang.validate_dependencies("data") == ["data"]
+    assert lang.validate_dependencies(f"math-lib:{'a' * 40}") == [f"math-lib:{'a' * 40}"]
+    from cornmark_runner.requirements import RequirementsError
+
+    with pytest.raises(RequirementsError):
+        lang.validate_dependencies("https://evil.example/pkg")
+    with pytest.raises(RequirementsError):
+        lang.validate_dependencies("git+https://github.com/x/y")
+    assert lang.dependency_key("Data:deadbeef") == "data"
+    assert lang.is_valid_target_function("add")
+    assert lang.is_valid_target_function("add-these")
+    assert lang.is_valid_target_function("+")
+    assert not lang.is_valid_target_function("")
+    assert not lang.is_valid_target_function("add these")
+
+
+def test_racket_normalize_archive_strips_wrapper() -> None:
+    """Wrapper dirs are stripped wholesale — same rule as Java/C/C++."""
+    import io
+    import zipfile
+
+    lang = languages.get_language("racket")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("proj/src/main.rkt", "#lang racket")
+        zf.writestr("proj/src/util.rkt", "#lang racket")
+        zf.writestr("proj/dependencies.txt", "data")
+    buf.seek(0)
+    files = [i for i in zipfile.ZipFile(buf).infolist() if not i.is_dir()]
+    buf.seek(0)
+    out = lang.normalize_archive(buf.read(), files)
+    names = set(zipfile.ZipFile(io.BytesIO(out)).namelist())
+    assert "src/main.rkt" in names
+    assert "src/util.rkt" in names
+    assert "dependencies.txt" in names
+    assert not any(n.startswith("proj/") for n in names)
+
+
+def test_create_racket_project(course: Course, assignment: Assignment) -> None:
+    project = services.create_project(course=course, assignment=assignment, language="racket")
+    assert project.language == "racket"
 
 
 def test_language_config_admin_superuser_only(db: None) -> None:

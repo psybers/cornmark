@@ -119,6 +119,9 @@ class RunnerConfig:
     # C++ shares the C sandbox image (g++ + baked GoogleTest), so the
     # default template is the same ``c{version}`` tag (ADR 0062).
     cpp_image_template: str = "cornmark-runner-sandbox:c{version}"
+    # Racket submissions format their own template (``racket{version}``)
+    # since the Python-shaped default cannot express it (ADR 0088).
+    racket_image_template: str = "cornmark-runner-sandbox:racket{version}"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
     # the runner itself runs containerized this must be a path mounted
@@ -133,6 +136,10 @@ class RunnerConfig:
         "files.pythonhosted.org",
         "repo.maven.apache.org",
         "repo1.maven.org",
+        "pkgs.racket-lang.org",
+        "download.racket-lang.org",
+        "mirror.racket-lang.org",
+        "github.com",
     )
     proxy_host: str = "runner"
     proxy_port: int = 8899
@@ -211,7 +218,8 @@ class RunnerConfig:
             h.strip()
             for h in s(
                 "RUNNER_PACKAGE_ALLOWED_HOSTS",
-                "pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org",
+                "pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,"
+                "pkgs.racket-lang.org,download.racket-lang.org,mirror.racket-lang.org,github.com",
             ).split(",")
             if h.strip()
         )
@@ -231,6 +239,10 @@ class RunnerConfig:
             cpp_image_template=s(
                 "RUNNER_CPP_IMAGE_TEMPLATE",
                 "cornmark-runner-sandbox:c{version}",
+            ),
+            racket_image_template=s(
+                "RUNNER_RACKET_IMAGE_TEMPLATE",
+                "cornmark-runner-sandbox:racket{version}",
             ),
             work_dir=s("RUNNER_WORK_DIR", ""),
             package_network=s("RUNNER_PACKAGE_NETWORK", "cornmark-runner-pkg"),
