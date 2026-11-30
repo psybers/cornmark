@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -120,13 +121,23 @@ afterEach(() => {
 describe("QuizRegradeRequestsPanel", () => {
   it("lists requests and expands detail with grade context and resolve controls", async () => {
     stubFetch();
-    render(<QuizRegradeRequestsPanel courseId="c1" quizId={7} />);
+    render(
+      <MemoryRouter>
+        <QuizRegradeRequestsPanel courseId="c1" quizId={7} />
+      </MemoryRouter>,
+    );
 
     expect(await screen.findByText("Amy First")).toBeInTheDocument();
     expect(screen.getByText("Bob Second")).toBeInTheDocument();
     expect(screen.getAllByText("Pending").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Denied").length).toBeGreaterThan(0);
     expect(screen.getByText(/Question 1/)).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("link", { name: "Open grading view" })[0],
+    ).toHaveAttribute(
+      "href",
+      "/courses/c1/quizzes/7/grading/31?attempt=5&regrade_request=11",
+    );
 
     await userEvent.click(screen.getByRole("button", { name: /Amy First/ }));
     expect(
@@ -141,7 +152,11 @@ describe("QuizRegradeRequestsPanel", () => {
 
   it("resolves adjusted with points/comment and the CAS revision", async () => {
     const requests = stubFetch();
-    render(<QuizRegradeRequestsPanel courseId="c1" quizId={7} />);
+    render(
+      <MemoryRouter>
+        <QuizRegradeRequestsPanel courseId="c1" quizId={7} />
+      </MemoryRouter>,
+    );
 
     await userEvent.click(await screen.findByRole("button", { name: /Amy First/ }));
     await userEvent.click(await screen.findByRole("button", { name: "Resolve" }));
@@ -174,7 +189,11 @@ describe("QuizRegradeRequestsPanel", () => {
 
   it("blocks adjusted with no grading input", async () => {
     stubFetch();
-    render(<QuizRegradeRequestsPanel courseId="c1" quizId={7} />);
+    render(
+      <MemoryRouter>
+        <QuizRegradeRequestsPanel courseId="c1" quizId={7} />
+      </MemoryRouter>,
+    );
 
     await userEvent.click(await screen.findByRole("button", { name: /Amy First/ }));
     await userEvent.click(await screen.findByRole("button", { name: "Resolve" }));
@@ -189,7 +208,11 @@ describe("QuizRegradeRequestsPanel", () => {
 
   it("resolves upheld with note only", async () => {
     const requests = stubFetch();
-    render(<QuizRegradeRequestsPanel courseId="c1" quizId={7} />);
+    render(
+      <MemoryRouter>
+        <QuizRegradeRequestsPanel courseId="c1" quizId={7} />
+      </MemoryRouter>,
+    );
 
     await userEvent.click(await screen.findByRole("button", { name: /Amy First/ }));
     await userEvent.click(await screen.findByRole("button", { name: "Resolve" }));

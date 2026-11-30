@@ -10,6 +10,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router";
 
 import {
   ApiError,
@@ -21,36 +22,11 @@ import {
   type ProjectRegradeRequestResolveBody,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "./states";
+import { RegradeStatusChip } from "./RegradeRequestContext";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
   return fallback;
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  pending: "Pending",
-  upheld: "Upheld",
-  adjusted: "Adjusted",
-  denied: "Denied",
-};
-
-const STATUS_CLASS: Record<string, string> = {
-  pending: "border-amber-300 bg-amber-50 text-amber-800",
-  upheld: "border-emerald-300 bg-emerald-50 text-emerald-800",
-  adjusted: "border-emerald-300 bg-emerald-50 text-emerald-800",
-  denied: "border-slate-300 bg-slate-100 text-slate-600",
-};
-
-function StatusChip({ status }: { status: string }) {
-  return (
-    <span
-      className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
-        STATUS_CLASS[status] ?? "border-slate-300 bg-slate-100 text-slate-600"
-      }`}
-    >
-      {STATUS_LABEL[status] ?? status}
-    </span>
-  );
 }
 
 interface CriterionScoreContext {
@@ -299,6 +275,18 @@ function RequestDetail({
 
       <div>
         <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+          Grading view
+        </p>
+        <Link
+          to={`/courses/${courseId}/code-projects/${projectId}/submissions/${detail.attempt.id}?regrade_request=${detail.id}`}
+          className="mt-1 inline-block text-sm font-medium text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
+        >
+          Open attempt grading view
+        </Link>
+      </div>
+
+      <div>
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
           Current grading state
         </p>
         {isTest ? (
@@ -446,35 +434,43 @@ export function ProjectRegradeRequestsPanel({
             key={r.id}
             className="rounded border border-slate-200 bg-white px-3 py-2 text-sm"
           >
-            <button
-              type="button"
-              onClick={() => setExpanded(open ? null : r.id)}
-              aria-expanded={open}
-              className="flex w-full flex-wrap items-center gap-2 text-left"
-            >
-              <StatusChip status={r.status} />
-              <span className="font-medium text-slate-800">{r.student_label}</span>
-              <span className="text-slate-600">
-                {r.target_kind === "test" ? "Test" : "Criterion"}:{" "}
-                {r.target_label || r.target_ref}
-              </span>
-              <span className="text-xs text-slate-500">
-                attempt #{r.attempt.attempt_number} · v{r.version.version}
-              </span>
-              {r.group ? (
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
-                  group
+            <div className="flex items-start gap-2">
+              <button
+                type="button"
+                onClick={() => setExpanded(open ? null : r.id)}
+                aria-expanded={open}
+                className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-left"
+              >
+                <RegradeStatusChip status={r.status} />
+                <span className="font-medium text-slate-800">{r.student_label}</span>
+                <span className="text-slate-600">
+                  {r.target_kind === "test" ? "Test" : "Criterion"}:{" "}
+                  {r.target_label || r.target_ref}
                 </span>
-              ) : null}
-              {r.previous_request_id !== null ? (
                 <span className="text-xs text-slate-500">
-                  re-dispute of #{r.previous_request_id}
+                  attempt #{r.attempt.attempt_number} · v{r.version.version}
                 </span>
-              ) : null}
-              <span className="ml-auto text-xs text-slate-500">
-                {new Date(r.created_at).toLocaleString()}
-              </span>
-            </button>
+                {r.group ? (
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
+                    group
+                  </span>
+                ) : null}
+                {r.previous_request_id !== null ? (
+                  <span className="text-xs text-slate-500">
+                    re-dispute of #{r.previous_request_id}
+                  </span>
+                ) : null}
+                <span className="ml-auto text-xs text-slate-500">
+                  {new Date(r.created_at).toLocaleString()}
+                </span>
+              </button>
+              <Link
+                to={`/courses/${courseId}/code-projects/${projectId}/submissions/${r.attempt.id}?regrade_request=${r.id}`}
+                className="shrink-0 rounded border border-sky-600 px-2 py-1 text-xs font-medium text-sky-700 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+              >
+                Open grading view
+              </Link>
+            </div>
             {open ? (
               <RequestDetail
                 courseId={courseId}
