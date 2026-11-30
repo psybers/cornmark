@@ -104,6 +104,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0084](0084-quiz-grading-matrix-and-answer-groups.md) | Quiz grading matrix and exact-match answer groups | Accepted |
 | [0085](0085-quiz-regrade-requests.md) | Quiz regrade requests | Accepted |
 | [0086](0086-quiz-option-public-id.md) | Opaque learner-facing quiz option identifiers | Accepted |
+| [0087](0087-multi-lms-provider-abstraction.md) | Multi-LMS provider abstraction — registry, normalized vocabulary, LTI direction | Accepted (abstraction implemented; additional providers and LTI unimplemented) |
 
 ## Pending decisions
 
