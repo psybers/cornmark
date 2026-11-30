@@ -381,7 +381,14 @@ export function QuizQuestionAnswer({
             {hasFile ? (
               <p className="text-sm">
                 Uploaded: {saved?.file_filename ?? "file"}{" "}
-                <span className="text-xs text-slate-500">(preview only)</span>
+                <span className="text-xs text-slate-500">(preview only)</span>{" "}
+                <button
+                  type="button"
+                  onClick={() => onFile(null)}
+                  className="text-red-700 underline"
+                >
+                  Clear
+                </button>
               </p>
             ) : null}
             <FilePicker

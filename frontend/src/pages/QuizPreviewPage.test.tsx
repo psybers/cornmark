@@ -129,5 +129,9 @@ describe("QuizPreviewPage", () => {
     expect(screen.getByText("Preview only — files are not uploaded.")).toBeInTheDocument();
     expect(screen.getByText("Replace file")).toBeInTheDocument();
     expect(calls.some((c) => c.method !== "GET" && c.url !== "/api/v1/auth/csrf/")).toBe(false);
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.queryByText(/Uploaded: diagram\.png/)).not.toBeInTheDocument();
+    expect(screen.getByText("Choose file")).toBeInTheDocument();
   });
 });
