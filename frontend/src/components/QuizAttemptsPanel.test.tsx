@@ -169,8 +169,8 @@ describe("QuizAttemptsPanel", () => {
     expect(await screen.findByText("Learner One")).toBeInTheDocument();
     expect(screen.getByText(/AB12CD345/)).toBeInTheDocument();
     expect(screen.getByText(/Submitted/)).toBeInTheDocument();
-    // No score fields anywhere — only the release disclaimer.
-    expect(screen.getByText(/cannot see scores until you release grades/)).toBeInTheDocument();
+    // Staff see grades regardless of release; learners do not.
+    expect(screen.getByText(/cannot see scores until grades are released/)).toBeInTheDocument();
     expect(screen.queryByText(/points earned|score:/i)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /Review responses/i }));
@@ -250,21 +250,6 @@ describe("QuizAttemptsPanel", () => {
       expect(body.points).toBe("3.5");
       expect(body.expected_revision).toBe(0); // no prior grade row for q12
     });
-  });
-
-  it("releases grades after confirmation", async () => {
-    const fetchMock = stubFetch();
-    renderPanel();
-
-    await userEvent.click(await screen.findByRole("button", { name: "Release grades to learners" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Yes, release grades" }));
-
-    expect(await screen.findByText(/Grades released/)).toBeInTheDocument();
-    expect(
-      fetchMock.mock.calls.some(
-        ([url, init]) => String(url).endsWith("/release/") && (init as RequestInit | undefined)?.method === "POST",
-      ),
-    ).toBe(true);
   });
 
   it("shows unanswered questions as empty", async () => {

@@ -21,7 +21,12 @@ from apps.quizzes.export_api import (
     QuizExportRetryView,
     QuizResponsesCsvView,
 )
-from apps.quizzes.grading_api import QuizAttemptGradeView, QuizReleaseView
+from apps.quizzes.grading_api import (
+    QuizAttemptGradeView,
+    QuizGradingGroupsView,
+    QuizGroupGradeApplyView,
+    QuizReleaseView,
+)
 from apps.quizzes.images_api import QuizImageDetailView, QuizImagesView
 from apps.quizzes.questions_api import (
     QuizPublishView,
@@ -133,6 +138,17 @@ urlpatterns = [
         "courses/<str:course_id>/quizzes/<int:quiz_id>/attempts/<int:attempt_id>/responses/<int:question_id>/file/",
         StaffAttemptFileView.as_view(),
         name="quiz-attempt-response-file",
+    ),
+    # Per-question grading groups + bulk grade apply (staff).
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/questions/<int:question_id>/grading-groups/",
+        QuizGradingGroupsView.as_view(),
+        name="quiz-grading-groups",
+    ),
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/questions/<int:question_id>/grades/apply/",
+        QuizGroupGradeApplyView.as_view(),
+        name="quiz-group-grade-apply",
     ),
     # Phase 28: manual grades + release (staff only).
     path(

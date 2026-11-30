@@ -102,6 +102,28 @@ describe("QuizPage", () => {
     );
   });
 
+  it("links to the rubric, submissions, grading, and review sections", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByText("Chapter 3 quiz");
+    expect(screen.getByRole("link", { name: /Rubric/ })).toHaveAttribute(
+      "href",
+      "/courses/1/quizzes/7/rubric",
+    );
+    expect(screen.getByRole("link", { name: /Submissions/ })).toHaveAttribute(
+      "href",
+      "/courses/1/quizzes/7/submissions",
+    );
+    expect(screen.getByRole("link", { name: /Grading/ })).toHaveAttribute(
+      "href",
+      "/courses/1/quizzes/7/grading",
+    );
+    expect(screen.getByRole("link", { name: /Review & export/ })).toHaveAttribute(
+      "href",
+      "/courses/1/quizzes/7/review",
+    );
+  });
+
   it("saves settings with the current revision", async () => {
     const requests = stubFetch();
     renderPage();

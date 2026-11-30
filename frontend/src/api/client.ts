@@ -3812,3 +3812,44 @@ export function quizResponsesCsvUrl(courseId: string, quizId: number): string {
 }
 
 /** Same-origin URL for staff review of one learner's file answer. */
+
+// --- Quiz per-question grading groups (staff) --------------------------------
+
+/** One attempt's membership in a same-answer group for a leaf question. */
+export type QuizGroupMember = components["schemas"]["QuizGroupMember"];
+
+/** Attempts that gave the identical (canonically equal) answer. */
+export type QuizAnswerGroup = components["schemas"]["QuizAnswerGroup"];
+
+/** GET .../questions/<qid>/grading-groups/ document. */
+export type QuizQuestionGradeGroups =
+  components["schemas"]["QuizGradingGroupsDocument"];
+
+export type QuizGroupGradeApplyBody = components["schemas"]["QuizGroupGradeApply"];
+export type QuizGroupGradeApplyResult =
+  components["schemas"]["QuizGroupGradeApplyResult"];
+export type QuizGroupGradeResult = components["schemas"]["QuizGroupGradeResult"];
+
+/** Staff: one leaf question's attempts grouped by identical answer. */
+export function getQuizQuestionGradeGroups(
+  courseId: string,
+  quizId: number,
+  questionId: number,
+): Promise<QuizQuestionGradeGroups> {
+  return apiFetch<QuizQuestionGradeGroups>(
+    `${quizQuestionsBase(courseId, quizId)}/${questionId}/grading-groups/`,
+  );
+}
+
+/** Staff: apply one grade (points/comment/exclude) to many attempts. */
+export function applyQuizQuestionGrade(
+  courseId: string,
+  quizId: number,
+  questionId: number,
+  body: QuizGroupGradeApplyBody,
+): Promise<QuizGroupGradeApplyResult> {
+  return apiFetch<QuizGroupGradeApplyResult>(
+    `${quizQuestionsBase(courseId, quizId)}/${questionId}/grades/apply/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
