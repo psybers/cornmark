@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
-import { ApiError, login } from "../api/client";
+import { ApiError, getAppConfig, login } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -20,6 +20,21 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAppConfig()
+      .then((config) => {
+        if (!cancelled) setDemoMode(config.demo_mode);
+      })
+      .catch(() => {
+        // Config is advisory only; a failed fetch just hides the notice.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -44,6 +59,26 @@ export function LoginPage() {
       <p className="mt-2 text-sm text-slate-600">
         Accounts are created by your administrator. Contact them if you need access.
       </p>
+      {demoMode ? (
+        <div className="mt-3 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+          <p className="font-medium">Demo mode is enabled.</p>
+          <p className="mt-1">
+            Seeded demo accounts — password <code>cornmark-demo</code> (unless the seed was run
+            with a custom <code>--password</code>):
+          </p>
+          <ul className="mt-1 list-inside list-disc">
+            <li>
+              <code>instructor@demo.cornmark.com</code> — instructor
+            </li>
+            <li>
+              <code>ta@demo.cornmark.com</code> — teaching assistant
+            </li>
+            <li>
+              <code>blake.student@demo.cornmark.com</code> — learner
+            </li>
+          </ul>
+        </div>
+      ) : null}
       {sessionExpired ? (
         <p
           role="status"

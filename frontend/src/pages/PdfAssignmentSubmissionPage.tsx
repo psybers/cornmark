@@ -14,7 +14,7 @@ import {
   type SubmissionVersionFile,
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
-import { PageSelectionsEditor } from "../components/PageSelectionsEditor";
+import { PageSelectionThumbEditor } from "../components/PageSelectionThumbEditor";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
@@ -156,43 +156,53 @@ export function PdfAssignmentSubmissionPage() {
                   </li>
                 ))}
               </ul>
-              <div className="mt-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Question page selections
-                </h3>
-                <div className="mt-1">
-                  <PageSelectionsEditor
-                    items={v.selections ?? EMPTY_SELECTIONS}
-                    pageCount={v.page_count ?? 0}
-                    editable
-                    onSave={async (questionId, pages) => {
-                      const doc = await putPdfVersionSelection(
-                        courseId,
-                        pid,
-                        sid,
-                        v.id,
-                        questionId,
-                        pages,
-                      );
-                      // Keep the embedded per-version selections in sync so
-                      // a later reload cannot resync the editor to stale data.
-                      setSubmission((prev) =>
-                        prev === null
-                          ? prev
-                          : {
-                              ...prev,
-                              versions: prev.versions.map((ver) =>
-                                ver.id === v.id
-                                  ? { ...ver, selections: doc.selections }
-                                  : ver,
-                              ),
-                            },
-                      );
-                      return doc.selections;
-                    }}
-                  />
+              {v.files.length > 0 ? (
+                <div className="mt-3">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Question page selections
+                  </h3>
+                  <div className="mt-1">
+                    <PageSelectionThumbEditor
+                      items={v.selections ?? EMPTY_SELECTIONS}
+                      pageCount={v.page_count ?? 0}
+                      editable
+                      pdfUrl={submissionFileUrl(courseId, v.files[0].id)}
+                      onSaveAll={async (changes) => {
+                        // The API persists one question per PUT; fan out
+                        // in order and keep the freshest selections.
+                        let selections = v.selections ?? EMPTY_SELECTIONS;
+                        for (const change of changes) {
+                          const doc = await putPdfVersionSelection(
+                            courseId,
+                            pid,
+                            sid,
+                            v.id,
+                            change.question_id,
+                            change.pages,
+                          );
+                          selections = doc.selections;
+                        }
+                        // Keep the embedded per-version selections in sync
+                        // so a later reload cannot resync the editor to
+                        // stale data.
+                        setSubmission((prev) =>
+                          prev === null
+                            ? prev
+                            : {
+                                ...prev,
+                                versions: prev.versions.map((ver) =>
+                                  ver.id === v.id
+                                    ? { ...ver, selections }
+                                    : ver,
+                                ),
+                              },
+                        );
+                        return selections;
+                      }}
+                    />
+                  </div>
                 </div>
-              </div>
+              ) : null}
             </li>
           ))}
         </ol>

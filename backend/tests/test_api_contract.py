@@ -5,7 +5,7 @@ from typing import Any, cast
 
 import pytest
 from django.http import Http404
-from django.test import Client
+from django.test import Client, override_settings
 from rest_framework import exceptions, serializers, status
 from rest_framework.renderers import JSONRenderer
 from rest_framework.request import Request
@@ -24,6 +24,19 @@ def test_health_endpoint_is_public_and_minimal(api_client: Client) -> None:
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
     assert response["X-Request-ID"]
+
+
+def test_config_endpoint_is_public_and_reports_demo_mode(api_client: Client) -> None:
+    response = api_client.get("/api/v1/config/")
+    assert response.status_code == 200
+    assert response.json() == {"demo_mode": False}
+
+
+def test_config_endpoint_reports_demo_mode_when_enabled(api_client: Client) -> None:
+    with override_settings(DEMO_MODE=True):
+        response = api_client.get("/api/v1/config/")
+    assert response.status_code == 200
+    assert response.json() == {"demo_mode": True}
 
 
 def test_unauthenticated_error_uses_envelope(api_client: Client) -> None:

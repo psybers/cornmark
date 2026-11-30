@@ -627,6 +627,83 @@
                 }
             }
         },
+        "/api/v1/config/": {
+            "get": {
+                "operationId": "config_retrieve",
+                "description": "Return non-sensitive client configuration (e.g. demo-mode notice).",
+                "tags": [
+                    "config"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppConfig"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/": {
             "get": {
                 "operationId": "courses_list",
@@ -35389,6 +35466,18 @@
                 },
                 "required": [
                     "results"
+                ]
+            },
+            "AppConfig": {
+                "type": "object",
+                "description": "Public deployment flags the SPA needs before authentication.",
+                "properties": {
+                    "demo_mode": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "demo_mode"
                 ]
             },
             "Approval": {
