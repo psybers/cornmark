@@ -45,6 +45,15 @@ go to all course staff.
   `NotificationPreference` row per user (absent row = all enabled)
   beats a JSON blob for schema clarity and matches the codebase's
   explicit-model style.
+- **Audience-scoped settings UI vs. showing all six toggles.** The
+  preferences response carries an `audiences` block (`staff`/`learner`)
+  computed at role granularity — staff = instructor/TA `CourseMember`
+  in ≥1 course (join-request mail is instructor-only, so a TA-only
+  user still sees that staff toggle), learner = approved join backed
+  by an ACTIVE enrollment — and the settings section
+  renders only the groups the caller can actually receive. A
+  dual-role user sees both; `is_learner` on `/auth/me/` stays
+  exclusive and is untouched.
 
 ## Decision
 
@@ -53,7 +62,8 @@ go to all course staff.
   (unique `dedupe_key` claim rows), a service layer that resolves
   recipients and sends via `transaction.on_commit` +
   `django.core.mail.send_mail`, a `GET`/`PATCH`
-  `/api/v1/notifications/preferences/` endpoint, and a Celery beat
+  `/api/v1/notifications/preferences/` endpoint whose response also
+  carries the caller's `audiences` flags, and a Celery beat
   task `notifications.sweep_open_windows` (60s) that emails course
   learners when a published quiz, PDF assignment, or published code
   project's open time crosses into a 15-minute lookback window. The
