@@ -47,6 +47,7 @@ import {
   type ViewerStateResponse,
 } from "../api/client";
 import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
+import { ExamRegradeResolveControls } from "../components/ExamRegradeResolve";
 import { GradingControls } from "../components/GradingControls";
 import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
@@ -239,6 +240,9 @@ export function GradingPage() {
   // Autosave/navigation guard (P07-03): the controls report dirty state
   // and register a flush that persists pending edits before navigation.
   const [controlsDirty, setControlsDirty] = useState(false);
+  // Bumped after an "adjusted" regrade resolution so GradingControls
+  // reloads the server result instead of showing a stale snapshot.
+  const [controlsReloadKey, setControlsReloadKey] = useState(0);
   const flushRef = useRef<(() => Promise<boolean>) | null>(null);
   const registerFlush = useCallback((fn: (() => Promise<boolean>) | null) => {
     flushRef.current = fn;
@@ -454,46 +458,59 @@ export function GradingPage() {
     workspaceQuestionRegions,
   ]);
 
+  // Sequence guard: only the latest refresh may apply its result, so a
+  // slow response cannot overwrite state after params change or a newer
+  // refresh started. Deliberately does not clear the current request —
+  // onStale callers need the banner (and open resolve form) to stay
+  // mounted while the snapshot refreshes.
+  const regradeRequestSeq = useRef(0);
+  const refreshRegradeRequest = useCallback(() => {
+    const seq = ++regradeRequestSeq.current;
+    if (
+      !courseId ||
+      !Number.isInteger(aid) ||
+      !Number.isInteger(vid) ||
+      regradeRequestId === null ||
+      !Number.isSafeInteger(regradeRequestId)
+    ) {
+      return;
+    }
+    getExamRegradeRequest(courseId, aid, regradeRequestId)
+      .then((detail) => {
+        if (seq !== regradeRequestSeq.current) return;
+        if (
+          detail.id !== regradeRequestId ||
+          (detail.version.id !== vid && detail.target.version_id !== vid)
+        ) {
+          setRegradeRequestError(
+            "This regrade request belongs to a different attempt version.",
+          );
+          return;
+        }
+        setRegradeRequest(detail);
+      })
+      .catch((e) => {
+        if (seq !== regradeRequestSeq.current) return;
+        setRegradeRequestError(
+          errorMessage(e, "Could not load the regrade request."),
+        );
+      });
+  }, [courseId, aid, vid, regradeRequestId]);
+
   useEffect(() => {
     let cancelled = false;
     void Promise.resolve().then(() => {
       if (cancelled) return;
+      // Param change: drop any stale banner before refetching.
+      regradeRequestSeq.current += 1;
       setRegradeRequest(null);
       setRegradeRequestError(null);
-      if (
-        !courseId ||
-        !Number.isInteger(aid) ||
-        !Number.isInteger(vid) ||
-        regradeRequestId === null ||
-        !Number.isSafeInteger(regradeRequestId)
-      ) {
-        return;
-      }
-      getExamRegradeRequest(courseId, aid, regradeRequestId)
-        .then((detail) => {
-          if (cancelled) return;
-          if (
-            detail.id !== regradeRequestId ||
-            (detail.version.id !== vid && detail.target.version_id !== vid)
-          ) {
-            setRegradeRequestError(
-              "This regrade request belongs to a different attempt version.",
-            );
-            return;
-          }
-          setRegradeRequest(detail);
-        })
-        .catch((e) => {
-          if (!cancelled)
-            setRegradeRequestError(
-              errorMessage(e, "Could not load the regrade request."),
-            );
-        });
+      refreshRegradeRequest();
     });
     return () => {
       cancelled = true;
     };
-  }, [courseId, aid, vid, regradeRequestId]);
+  }, [refreshRegradeRequest]);
 
   // Per-user rotation preference for the selected file. A failed load is
   // surfaced and Rotate stays disabled so a blind rotate cannot silently
@@ -1179,6 +1196,58 @@ export function GradingPage() {
                 Open the current attempt
               </Link>
             ) : null}
+            <div className="mt-3">
+              <ExamRegradeResolveControls
+                courseId={courseId!}
+                assignmentId={aid}
+                detail={visibleRegradeRequest}
+                showResolutionNote={false}
+                onResolved={(updated) => {
+                  const gradeChanged =
+                    updated.target.result_id !==
+                      visibleRegradeRequest.target.result_id ||
+                    updated.target.revision !==
+                      visibleRegradeRequest.target.revision;
+                  setRegradeRequest(updated);
+                  refreshProgress();
+                  if (gradeChanged) {
+                    // An adjusted resolution re-saves the result as
+                    // graded — keep the per-question status strip in sync.
+                    setWorkspace((ws) =>
+                      ws === null
+                        ? ws
+                        : {
+                            ...ws,
+                            results: ws.results.some(
+                              (x) => x.question_id === updated.question.id,
+                            )
+                              ? ws.results.map((x) =>
+                                  x.question_id === updated.question.id
+                                    ? { ...x, status: "graded" }
+                                    : x,
+                                )
+                              : [
+                                  ...ws.results,
+                                  {
+                                    question_id: updated.question.id,
+                                    status: "graded",
+                                  },
+                                ],
+                          },
+                    );
+                    // Reload the controls only when they hold no
+                    // unacknowledged edits — the reload replaces inputs
+                    // with server state. Dirty editors keep their local
+                    // state and surface the normal CAS conflict flow on
+                    // their next save instead.
+                    if (!controlsDirty) {
+                      setControlsReloadKey((k) => k + 1);
+                    }
+                  }
+                }}
+                onStale={refreshRegradeRequest}
+              />
+            </div>
           </div>
         </RegradeRequestContext>
       ) : regradeRequestError ? (
@@ -1368,6 +1437,7 @@ export function GradingPage() {
                 }
                 onDirtyChange={setControlsDirty}
                 registerFlush={registerFlush}
+                reloadToken={controlsReloadKey}
                 suppressShortcuts={
                   blocker.state === "blocked" || helpOpen || selectionsOpen
                 }

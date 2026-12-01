@@ -174,6 +174,31 @@ function stubFetch(regradeDetail: unknown = REGRADE_DETAIL) {
     }
     if (url === "/api/v1/courses/1/") return Promise.resolve(jsonResponse(COURSE));
     if (url === "/api/v1/courses/1/quizzes/7/") return Promise.resolve(jsonResponse(QUIZ));
+    if (url === "/api/v1/courses/1/quizzes/7/regrade-requests/11/resolve/" && method === "POST") {
+      const outcome =
+        typeof parsed?.outcome === "string" ? parsed.outcome : "upheld";
+      return Promise.resolve(
+        jsonResponse({
+          ...REGRADE_DETAIL,
+          status: outcome,
+          resolution_note: typeof parsed?.note === "string" ? parsed.note : "",
+          resolved_by_email: "grader@example.com",
+          resolved_at: "2026-01-04T00:00:00Z",
+          updated_at: "2026-01-04T00:00:00Z",
+          target: {
+            ...REGRADE_DETAIL.target,
+            grade:
+              outcome === "adjusted"
+                ? {
+                    ...(REGRADE_DETAIL.target.grade as object),
+                    points: "4.00",
+                    revision: 3,
+                  }
+                : REGRADE_DETAIL.target.grade,
+          },
+        }),
+      );
+    }
     if (url === "/api/v1/courses/1/quizzes/7/regrade-requests/11/") {
       return Promise.resolve(jsonResponse(regradeDetail));
     }
@@ -276,6 +301,39 @@ describe("QuizQuestionGradePage", () => {
         "This regrade request belongs to a different question or attempt.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("resolves a pending regrade request from the grading view", async () => {
+    const requests = stubFetch();
+    renderPage("/courses/1/quizzes/7/grading/11?attempt=7&regrade_request=11");
+    expect(await screen.findByText("Regrade request #11")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Resolve" }));
+    await userEvent.selectOptions(screen.getByLabelText("Outcome"), "adjusted");
+    await userEvent.type(screen.getByLabelText("Points"), "4.00");
+    await userEvent.type(
+      screen.getByLabelText(/Resolution note/),
+      "Partial credit applied.",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Resolve request" }),
+    );
+
+    await waitFor(() => {
+      const resolve = requests.find(
+        (r) =>
+          r.method === "POST" &&
+          r.url.endsWith("/regrade-requests/11/resolve/"),
+      );
+      expect(resolve?.body).toMatchObject({
+        outcome: "adjusted",
+        note: "Partial credit applied.",
+        expected_revision: 2,
+        points: "4.00",
+      });
+    });
+    expect(await screen.findByText("Adjusted")).toBeInTheDocument();
+    expect(screen.getByText("Partial credit applied.")).toBeInTheDocument();
   });
 
   it("refreshes the regrade request after a grade change", async () => {
