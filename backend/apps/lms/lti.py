@@ -126,6 +126,9 @@ def _private_key() -> Any:
         raise LMSProviderError(
             "LTI tool private key is not configured (CORNMARK_LTI_TOOL_PRIVATE_KEY)."
         )
+    # Env-file values cannot carry real newlines, so deployments commonly
+    # store the PEM with literal "\n" escapes; normalize before parsing.
+    pem = pem.replace("\\n", "\n")
     try:
         from cryptography.hazmat.primitives import serialization
 
