@@ -8,6 +8,7 @@ strict serializers.
 
 from typing import Any, cast
 
+from drf_spectacular.utils import extend_schema
 from rest_framework import exceptions, serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -44,17 +45,41 @@ class NotificationPreferencesSerializer(_StrictSerializer):
     learner_regrade_request = serializers.BooleanField()
 
 
+class NotificationAudiencesSerializer(serializers.Serializer[dict[str, bool]]):
+    """Which notification audiences the caller can receive mail for."""
+
+    staff = serializers.BooleanField(read_only=True)
+    learner = serializers.BooleanField(read_only=True)
+
+
+class NotificationPreferencesResponseSerializer(_StrictSerializer):
+    """Preference document plus the caller's audience flags (read-only)."""
+
+    staff_join_request = serializers.BooleanField(read_only=True)
+    staff_regrade_request = serializers.BooleanField(read_only=True)
+    staff_grade_release = serializers.BooleanField(read_only=True)
+    learner_assignment_open = serializers.BooleanField(read_only=True)
+    learner_grade_release = serializers.BooleanField(read_only=True)
+    learner_regrade_request = serializers.BooleanField(read_only=True)
+    audiences = NotificationAudiencesSerializer(read_only=True)
+
+
 class NotificationPreferencesView(APIView):
     """Read/update the caller's notification email toggles."""
 
     serializer_class = NotificationPreferencesSerializer
 
+    @extend_schema(responses=NotificationPreferencesResponseSerializer)
     def get(self, request: Request) -> Response:
-        return Response(services.preferences_document(cast(User, request.user)))
+        return Response(services.preferences_payload(cast(User, request.user)))
 
+    @extend_schema(
+        request=NotificationPreferencesSerializer,
+        responses=NotificationPreferencesResponseSerializer,
+    )
     def patch(self, request: Request) -> Response:
         serializer = NotificationPreferencesSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        return Response(
-            services.update_preferences(cast(User, request.user), data=serializer.validated_data)
-        )
+        user = cast(User, request.user)
+        services.update_preferences(user, data=serializer.validated_data)
+        return Response(services.preferences_payload(user))

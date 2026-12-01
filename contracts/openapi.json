@@ -34998,7 +34998,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/NotificationPreferences"
+                                    "$ref": "#/components/schemas/NotificationPreferencesResponse"
                                 }
                             }
                         },
@@ -35091,7 +35091,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/NotificationPreferences"
+                                    "$ref": "#/components/schemas/NotificationPreferencesResponse"
                                 }
                             }
                         },
@@ -41062,30 +41062,63 @@
                     "version_id"
                 ]
             },
-            "NotificationPreferences": {
+            "NotificationAudiences": {
                 "type": "object",
-                "description": "All six toggles; PATCH sends ``partial=True`` so subsets validate.",
+                "description": "Which notification audiences the caller can receive mail for.",
                 "properties": {
-                    "staff_join_request": {
-                        "type": "boolean"
+                    "staff": {
+                        "type": "boolean",
+                        "readOnly": true
                     },
-                    "staff_regrade_request": {
-                        "type": "boolean"
-                    },
-                    "staff_grade_release": {
-                        "type": "boolean"
-                    },
-                    "learner_assignment_open": {
-                        "type": "boolean"
-                    },
-                    "learner_grade_release": {
-                        "type": "boolean"
-                    },
-                    "learner_regrade_request": {
-                        "type": "boolean"
+                    "learner": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
+                    "learner",
+                    "staff"
+                ]
+            },
+            "NotificationPreferencesResponse": {
+                "type": "object",
+                "description": "Preference document plus the caller's audience flags (read-only).",
+                "properties": {
+                    "staff_join_request": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "staff_regrade_request": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "staff_grade_release": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "learner_assignment_open": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "learner_grade_release": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "learner_regrade_request": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "audiences": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/NotificationAudiences"
+                            }
+                        ],
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "audiences",
                     "learner_assignment_open",
                     "learner_grade_release",
                     "learner_regrade_request",

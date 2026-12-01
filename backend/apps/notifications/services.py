@@ -65,6 +65,35 @@ def preferences_document(user: User) -> dict[str, bool]:
     return {field: bool(getattr(preference, field)) for field in PREFERENCE_FIELDS}
 
 
+def audience_flags(user: User) -> dict[str, bool]:
+    """Which notification audiences ``user`` can actually receive mail for.
+
+    Mirrors the recipient rules used by the event helpers: staff means
+    an instructor/TA ``CourseMember`` row in at least one course;
+    learner means an approved join request backed by an ACTIVE roster
+    enrollment (the same gate as ``learner_enrollment_for``). A user can
+    hold both.
+    """
+    from apps.courses.models import CourseMember
+    from apps.lms.models import Enrollment
+
+    staff = CourseMember.objects.filter(
+        user=user,
+        role__in=(CourseMember.Role.INSTRUCTOR, CourseMember.Role.TA),
+    ).exists()
+    learner = Enrollment.objects.filter(
+        state=Enrollment.State.ACTIVE,
+        join_requests__registration__user=user,
+        join_requests__status=CourseJoinRequest.Status.APPROVED,
+    ).exists()
+    return {"staff": staff, "learner": learner}
+
+
+def preferences_payload(user: User) -> dict[str, Any]:
+    """GET/PATCH response: toggles plus the caller's notification audiences."""
+    return {**preferences_document(user), "audiences": audience_flags(user)}
+
+
 def update_preferences(user: User, *, data: dict[str, Any]) -> dict[str, bool]:
     preference = preference_for(user)
     for field in PREFERENCE_FIELDS:

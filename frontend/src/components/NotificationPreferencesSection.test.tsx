@@ -13,6 +13,8 @@ const ALL_ON = {
   learner_regrade_request: true,
 };
 
+const BOTH_AUDIENCES = { staff: true, learner: true };
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -20,7 +22,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function stubApi(prefs: unknown = ALL_ON) {
+function stubApi(prefs: unknown = { ...ALL_ON, audiences: BOTH_AUDIENCES }) {
   const calls: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -39,7 +41,11 @@ function stubApi(prefs: unknown = ALL_ON) {
       }
       if (method === "PATCH") {
         return Promise.resolve(
-          jsonResponse({ ...ALL_ON, ...(calls.at(-1)?.body as object) }),
+          jsonResponse({
+            ...ALL_ON,
+            audiences: BOTH_AUDIENCES,
+            ...(calls.at(-1)?.body as object),
+          }),
         );
       }
     }
@@ -92,6 +98,48 @@ describe("NotificationPreferencesSection", () => {
       ).toBe(true),
     );
     expect(await screen.findByText("Preferences saved.")).toBeInTheDocument();
+  });
+
+  it("shows only the staff group for staff-only users", async () => {
+    stubApi({ ...ALL_ON, audiences: { staff: true, learner: false } });
+    render(<NotificationPreferencesSection />);
+    await screen.findByRole("heading", { name: "Email notifications" });
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    expect(screen.getByText("Student access requests")).toBeInTheDocument();
+    expect(screen.queryByText("New work opens")).not.toBeInTheDocument();
+  });
+
+  it("shows only the learner group for learner-only users", async () => {
+    stubApi({ ...ALL_ON, audiences: { staff: false, learner: true } });
+    render(<NotificationPreferencesSection />);
+    await screen.findByRole("heading", { name: "Email notifications" });
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    expect(screen.getByText("New work opens")).toBeInTheDocument();
+    expect(screen.queryByText("Student access requests")).not.toBeInTheDocument();
+  });
+
+  it("renders nothing when the user has neither audience", async () => {
+    stubApi({ ...ALL_ON, audiences: { staff: false, learner: false } });
+    const { container } = render(<NotificationPreferencesSection />);
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+
+  it("PATCHes only the six toggles, never the audience flags", async () => {
+    const user = userEvent.setup();
+    const calls = stubApi();
+    render(<NotificationPreferencesSection />);
+    await screen.findByRole("heading", { name: "Email notifications" });
+
+    await user.click(screen.getByRole("button", { name: "Save preferences" }));
+
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "PATCH")).toBe(true),
+    );
+    const patch = calls.find((c) => c.method === "PATCH");
+    expect(patch?.body).not.toHaveProperty("audiences");
+    expect(Object.keys(patch?.body as object).sort()).toEqual(
+      Object.keys(ALL_ON).sort(),
+    );
   });
 
   it("renders nothing when the preferences request fails", async () => {

@@ -6165,14 +6165,20 @@ export interface components {
             readonly position: number;
             readonly total: number;
         };
-        /** @description All six toggles; PATCH sends ``partial=True`` so subsets validate. */
-        NotificationPreferences: {
-            staff_join_request: boolean;
-            staff_regrade_request: boolean;
-            staff_grade_release: boolean;
-            learner_assignment_open: boolean;
-            learner_grade_release: boolean;
-            learner_regrade_request: boolean;
+        /** @description Which notification audiences the caller can receive mail for. */
+        NotificationAudiences: {
+            readonly staff: boolean;
+            readonly learner: boolean;
+        };
+        /** @description Preference document plus the caller's audience flags (read-only). */
+        NotificationPreferencesResponse: {
+            readonly staff_join_request: boolean;
+            readonly staff_regrade_request: boolean;
+            readonly staff_grade_release: boolean;
+            readonly learner_assignment_open: boolean;
+            readonly learner_grade_release: boolean;
+            readonly learner_regrade_request: boolean;
+            readonly audiences: components["schemas"]["NotificationAudiences"];
         };
         Outline: {
             readonly questions: components["schemas"]["OutlineQuestion"][];
@@ -32852,7 +32858,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NotificationPreferences"];
+                    "application/json": components["schemas"]["NotificationPreferencesResponse"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
@@ -32922,7 +32928,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NotificationPreferences"];
+                    "application/json": components["schemas"]["NotificationPreferencesResponse"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */

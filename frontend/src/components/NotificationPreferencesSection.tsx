@@ -19,7 +19,19 @@ function errorDetail(err: unknown): string {
   return err instanceof Error ? err.message : "Something went wrong.";
 }
 
-const STAFF_FIELDS: { key: keyof NotificationPreferences; label: string; hint: string }[] = [
+/** The six writable toggles, without the read-only audience flags. */
+type PreferenceValues = Pick<
+  NotificationPreferences,
+  | "staff_join_request"
+  | "staff_regrade_request"
+  | "staff_grade_release"
+  | "learner_assignment_open"
+  | "learner_grade_release"
+  | "learner_regrade_request"
+>;
+type PreferenceKey = keyof PreferenceValues;
+
+const STAFF_FIELDS: { key: PreferenceKey; label: string; hint: string }[] = [
   {
     key: "staff_join_request",
     label: "Student access requests",
@@ -37,7 +49,7 @@ const STAFF_FIELDS: { key: keyof NotificationPreferences; label: string; hint: s
   },
 ];
 
-const LEARNER_FIELDS: { key: keyof NotificationPreferences; label: string; hint: string }[] = [
+const LEARNER_FIELDS: { key: PreferenceKey; label: string; hint: string }[] = [
   {
     key: "learner_assignment_open",
     label: "New work opens",
@@ -55,11 +67,25 @@ const LEARNER_FIELDS: { key: keyof NotificationPreferences; label: string; hint:
   },
 ];
 
+function preferenceValues(prefs: NotificationPreferences): PreferenceValues {
+  return {
+    staff_join_request: prefs.staff_join_request,
+    staff_regrade_request: prefs.staff_regrade_request,
+    staff_grade_release: prefs.staff_grade_release,
+    learner_assignment_open: prefs.learner_assignment_open,
+    learner_grade_release: prefs.learner_grade_release,
+    learner_regrade_request: prefs.learner_regrade_request,
+  };
+}
+
 /**
  * Email notification toggles shared by the staff settings page and the
- * learner-only settings page. All kinds default on; each checkbox maps
- * to one server-side preference. Staff see all six groups — the roles
- * they actually hold decide which events ever reach them.
+ * learner-only settings page. The server reports which audiences the
+ * caller can actually receive mail for (staff = instructor/TA in at
+ * least one course; learner = approved enrollment in at least one
+ * course) and only those groups render — a dual-role user sees both.
+ * All kinds default on; each checkbox maps to one server-side
+ * preference.
  */
 export function NotificationPreferencesSection() {
   const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
@@ -83,7 +109,7 @@ export function NotificationPreferencesSection() {
     load();
   }, [load]);
 
-  function toggle(key: keyof NotificationPreferences, value: boolean) {
+  function toggle(key: PreferenceKey, value: boolean) {
     setPrefs((current) => (current === null ? current : { ...current, [key]: value }));
     setSaved(false);
   }
@@ -95,7 +121,7 @@ export function NotificationPreferencesSection() {
     setError(null);
     setSaved(false);
     try {
-      const updated = await updateNotificationPreferences(prefs);
+      const updated = await updateNotificationPreferences(preferenceValues(prefs));
       setPrefs(updated);
       setSaved(true);
     } catch (err) {
@@ -109,6 +135,10 @@ export function NotificationPreferencesSection() {
     return <LoadingState label="Loading notification settings" />;
   }
   if (prefs === null) {
+    return null;
+  }
+  const { staff: isStaff, learner: isLearner } = prefs.audiences;
+  if (!isStaff && !isLearner) {
     return null;
   }
 
@@ -146,8 +176,8 @@ export function NotificationPreferencesSection() {
         Choose which events email you. All notifications are on by default.
       </p>
       <form className="max-w-2xl space-y-6" onSubmit={(event) => void handleSubmit(event)}>
-        {renderGroup("As course staff", STAFF_FIELDS)}
-        {renderGroup("As a learner", LEARNER_FIELDS)}
+        {isStaff ? renderGroup("As course staff", STAFF_FIELDS) : null}
+        {isLearner ? renderGroup("As a learner", LEARNER_FIELDS) : null}
         <div className="flex items-center gap-3">
           <button
             type="submit"
