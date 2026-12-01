@@ -1,0 +1,612 @@
+"""LTI 1.3 HTTP endpoint tests (ADR 0096).
+
+Covers the public JWKS endpoint, OIDC login initiation, launch token
+dispatch (resource link + deep linking), the picker backend, and the
+authenticated lineitem-creation endpoint.
+"""
+
+import socket
+import time
+from collections.abc import Iterator
+from typing import Any
+
+import httpx
+import jwt
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from django.core import signing
+from django.test import Client, override_settings
+
+from apps.accounts.models import User
+from apps.courses.models import Course, CourseMember
+from apps.lms import lti
+from apps.lms.models import (
+    LmsConnection,
+    LtiCourseLink,
+    LtiDeployment,
+    LtiLineItem,
+)
+
+PUBLIC_IP = "93.184.216.34"
+PLATFORM_ISSUER = "https://lms.platform.test"
+PLATFORM_HOST = "lms.platform.test"
+TOOL_ISSUER = "https://cornmark.test"
+
+
+def _keypair() -> tuple[bytes, bytes]:
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    private = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    public = key.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+    return private, public
+
+
+TOOL_PRIVATE, _TOOL_PUBLIC = _keypair()
+PLATFORM_PRIVATE, PLATFORM_PUBLIC = _keypair()
+
+pytestmark = pytest.mark.django_db
+
+
+def _public_getaddrinfo(host: str, port: Any, **kwargs: Any) -> list[Any]:
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC_IP, 443))]
+
+
+@pytest.fixture(autouse=True)
+def lti_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setattr("apps.lms.canvas.socket.getaddrinfo", _public_getaddrinfo)
+    with override_settings(
+        LTI_TOOL_PRIVATE_KEY=TOOL_PRIVATE.decode(),
+        LTI_TOOL_KID="test-kid",
+        LTI_TOOL_ISSUER=TOOL_ISSUER,
+        DEMO_MODE=False,
+    ):
+        yield
+
+
+@pytest.fixture
+def owner(db: None) -> User:
+    return User.objects.create_user(email="instructor@example.com", password="pw")
+
+
+@pytest.fixture
+def student(db: None) -> User:
+    return User.objects.create_user(email="student@example.com", password="pw")
+
+
+@pytest.fixture
+def connection(db: None, owner: User) -> LmsConnection:
+    return LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.LTI,
+        base_url=TOOL_ISSUER,
+        status=LmsConnection.Status.ACTIVE,
+    )
+
+
+@pytest.fixture
+def deployment(db: None, connection: LmsConnection) -> LtiDeployment:
+    return LtiDeployment.objects.create(
+        name="Test Platform",
+        issuer=PLATFORM_ISSUER,
+        client_id="platform-client",
+        deployment_id="dep-1",
+        auth_login_url=f"https://{PLATFORM_HOST}/auth",
+        auth_token_url=f"https://{PLATFORM_HOST}/token",
+        public_key_pem=PLATFORM_PUBLIC.decode(),
+        connection=connection,
+    )
+
+
+@pytest.fixture
+def course(db: None, owner: User) -> Course:
+    course = Course.objects.create(name="Bio 101")
+    CourseMember.objects.create(course=course, user=owner, role=CourseMember.Role.INSTRUCTOR)
+    return course
+
+
+@pytest.fixture
+def link(db: None, deployment: LtiDeployment, course: Course) -> LtiCourseLink:
+    return LtiCourseLink.objects.create(
+        course=course,
+        deployment=deployment,
+        context_id="ctx-1",
+        context_title="Biology 101",
+        nrps_members_url=f"https://{PLATFORM_HOST}/nrps/members",
+        ags_lineitems_url=f"https://{PLATFORM_HOST}/ags/lineitems",
+    )
+
+
+def _platform_token(claims: dict[str, Any], **overrides: Any) -> str:
+    now = int(time.time())
+    payload = {
+        "iss": PLATFORM_ISSUER,
+        "aud": "platform-client",
+        "exp": now + 300,
+        "iat": now,
+        "nonce": "nonce-1",
+        **claims,
+        **overrides,
+    }
+    return jwt.encode(payload, PLATFORM_PRIVATE, algorithm="RS256", headers={"kid": "pk"})
+
+
+def _launch_claims(**overrides: Any) -> dict[str, Any]:
+    claims = {
+        lti.MESSAGE_TYPE: "LtiResourceLinkRequest",
+        lti.VERSION: "1.3.0",
+        lti.DEPLOYMENT_ID: "dep-1",
+        lti.CONTEXT: {"id": "ctx-1", "title": "Biology 101", "label": "BIO101"},
+        lti.NRPS_MEMBERS: {"context_membership_url": f"https://{PLATFORM_HOST}/nrps/members"},
+        lti.AGS_ENDPOINT: {"lineitems": f"https://{PLATFORM_HOST}/ags/lineitems"},
+        lti.ROLES: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Learner"],
+        "email": "student@example.com",
+    }
+    claims.update(overrides)
+    return claims
+
+
+def _oidc_cookie_and_state(client: Client, deployment: LtiDeployment) -> tuple[str, str, str]:
+    """Drive /lti/login/ and return (cookie, state, nonce) params."""
+    response = client.get(
+        "/api/v1/lti/login/",
+        {
+            "iss": PLATFORM_ISSUER,
+            "client_id": "platform-client",
+            "lti_deployment_id": "dep-1",
+            "target_link_uri": "https://cornmark.test/lti/launch",
+            "login_hint": "student@example.com",
+        },
+    )
+    assert response.status_code == 302
+    assert response["Location"].startswith(deployment.auth_login_url)
+    from urllib.parse import parse_qs, urlparse
+
+    query = parse_qs(urlparse(response["Location"]).query)
+    state = query["state"][0]
+    nonce = query["nonce"][0]
+    morsel = client.cookies.get("cornmark_lti_oidc")
+    assert morsel is not None
+    return morsel.value, state, nonce
+
+
+def _post_launch(client: Client, id_token: str, state: str) -> Any:
+    return client.post(
+        "/api/v1/lti/launch/",
+        {"id_token": id_token, "state": state},
+        content_type="application/json",
+    )
+
+
+class TestJwks:
+    def test_jwks_public(self, client: Client) -> None:
+        response = client.get("/api/v1/lti/jwks.json")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["keys"][0]["kid"] == "test-kid"
+        assert "d" not in body["keys"][0]
+
+
+class TestLogin:
+    def test_redirects_to_platform(self, client: Client, deployment: LtiDeployment) -> None:
+        response = client.get(
+            "/api/v1/lti/login/",
+            {
+                "iss": PLATFORM_ISSUER,
+                "client_id": "platform-client",
+                "lti_deployment_id": "dep-1",
+                "target_link_uri": "https://cornmark.test/launch",
+            },
+        )
+        assert response.status_code == 302
+        location = response["Location"]
+        assert location.startswith(f"https://{PLATFORM_HOST}/auth?")
+        assert "response_type=id_token" in location
+        assert "prompt=none" in location
+        assert client.cookies.get("cornmark_lti_oidc")
+
+    def test_unknown_deployment(self, client: Client) -> None:
+        response = client.get(
+            "/api/v1/lti/login/",
+            {
+                "iss": "https://unknown.test",
+                "client_id": "x",
+                "target_link_uri": "https://cornmark.test/launch",
+            },
+        )
+        assert response.status_code == 404
+
+    def test_missing_params(self, client: Client) -> None:
+        response = client.get("/api/v1/lti/login/", {})
+        assert response.status_code == 400
+
+
+class TestLaunch:
+    def test_resource_link_binds_and_redirects(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        course: Course,
+        student: User,
+    ) -> None:
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        # Deep-linked launches echo the CornMark course id in `custom`;
+        # it is honored only when the launching user instructs the course.
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                email="instructor@example.com",
+                **{lti.CUSTOM: {lti.CUSTOM_COURSE_KEY: str(course.pk)}},
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assert response["Location"] == f"/courses/{course.pk}"
+        link = LtiCourseLink.objects.get(deployment=deployment, context_id="ctx-1")
+        assert link.course_id == course.pk
+        assert link.nrps_members_url.endswith("/nrps/members")
+        # The course's sync anchor points at the deployment connection.
+        course.refresh_from_db()
+        assert course.lms_connection_id == deployment.connection_id
+        assert course.external_course_id == "ctx-1"
+        # Student is NOT made a staff member by a learner launch.
+        assert not CourseMember.objects.filter(course=course, user=student).exists()
+
+    def test_resource_link_existing_link_reuses_course(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        student: User,
+    ) -> None:
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(_launch_claims(nonce=nonce))
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assert f"/courses/{link.course_id}" in response["Location"]
+
+    def test_unlinked_context_staff_gets_guidance(
+        self, client: Client, deployment: LtiDeployment, student: User
+    ) -> None:
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                **{
+                    lti.CONTEXT: {"id": "ctx-new", "title": "New"},
+                    lti.ROLES: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor"],
+                    "email": "instructor@example.com",
+                },
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 400
+        assert b"deep-linking" in response.content
+
+    def test_unlinked_context_learner_404(
+        self, client: Client, deployment: LtiDeployment, student: User
+    ) -> None:
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                **{lti.CONTEXT: {"id": "ctx-new", "title": "New"}},
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 404
+
+    def test_bad_state_rejected(self, client: Client, deployment: LtiDeployment) -> None:
+        _cookie, _state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(_launch_claims(nonce=nonce))
+        response = _post_launch(client, token, "forged-state")
+        assert response.status_code == 400
+
+    def test_missing_cookie_rejected(self, client: Client, deployment: LtiDeployment) -> None:
+        # No login call → no OIDC cookie.
+        token = _platform_token(_launch_claims(nonce="nonce-1"))
+        response = client.post(
+            "/api/v1/lti/launch/",
+            {"id_token": token, "state": "anything"},
+            content_type="application/json",
+        )
+        assert response.status_code == 400
+
+    def test_invalid_token_rejected(self, client: Client, deployment: LtiDeployment) -> None:
+        _cookie, state, _nonce = _oidc_cookie_and_state(client, deployment)
+        response = _post_launch(client, "garbage", state)
+        assert response.status_code == 400
+
+    def test_staff_launch_grants_membership(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        owner: User,
+    ) -> None:
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                **{
+                    lti.ROLES: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor"],
+                    "email": "instructor@example.com",
+                },
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assert CourseMember.objects.filter(
+            course=link.course, user=owner, role=CourseMember.Role.INSTRUCTOR
+        ).exists()
+
+    def test_custom_claim_denied_for_non_instructor(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        course: Course,
+        student: User,
+    ) -> None:
+        """A learner (or anyone not instructing the course) cannot bind an
+        arbitrary course via the platform-echoed custom claim."""
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                **{lti.CUSTOM: {lti.CUSTOM_COURSE_KEY: str(course.pk)}},
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 400
+        assert not LtiCourseLink.objects.filter(deployment=deployment).exists()
+        course.refresh_from_db()
+        assert course.lms_connection_id is None
+
+    def test_custom_claim_denied_for_unknown_course(
+        self, client: Client, deployment: LtiDeployment, owner: User
+    ) -> None:
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                email="instructor@example.com",
+                **{lti.CUSTOM: {lti.CUSTOM_COURSE_KEY: "999999"}},
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 404
+
+    def test_duplicate_course_binding_rejected(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        owner: User,
+    ) -> None:
+        """A course already bound to one context cannot bind to another."""
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                email="instructor@example.com",
+                **{
+                    lti.CONTEXT: {"id": "ctx-2", "title": "Other"},
+                    lti.CUSTOM: {lti.CUSTOM_COURSE_KEY: str(link.course_id)},
+                },
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 400
+        assert b"already linked" in response.content
+
+    def test_deployment_id_mismatch_rejected(
+        self, client: Client, deployment: LtiDeployment, link: LtiCourseLink
+    ) -> None:
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(_launch_claims(nonce=nonce, **{lti.DEPLOYMENT_ID: "other-dep"}))
+        response = _post_launch(client, token, state)
+        assert response.status_code == 400
+
+    def test_unverified_email_rejected(
+        self, client: Client, deployment: LtiDeployment, link: LtiCourseLink, student: User
+    ) -> None:
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(_launch_claims(nonce=nonce, email_verified=False))
+        response = _post_launch(client, token, state)
+        assert response.status_code == 400
+
+    def test_inactive_user_rejected(
+        self, client: Client, deployment: LtiDeployment, link: LtiCourseLink, student: User
+    ) -> None:
+        student.is_active = False
+        student.save(update_fields=["is_active"])
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(_launch_claims(nonce=nonce))
+        response = _post_launch(client, token, state)
+        assert response.status_code == 400
+
+
+class TestDeepLinking:
+    def _dl_claims(self, **overrides: Any) -> dict[str, Any]:
+        claims = _launch_claims(
+            **{
+                lti.MESSAGE_TYPE: "LtiDeepLinkingRequest",
+                lti.DL_SETTINGS: {
+                    "deep_link_return_url": "https://lms.platform.test/dl/return",
+                    "data": "picker-data",
+                },
+                "email": "instructor@example.com",
+                lti.ROLES: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor"],
+            }
+        )
+        claims.update(overrides)
+        return claims
+
+    def test_deep_link_redirects_to_picker(
+        self, client: Client, deployment: LtiDeployment, course: Course, owner: User
+    ) -> None:
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(self._dl_claims(nonce=nonce))
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assert response["Location"].startswith("/lti/deep-link?state=")
+
+    def test_picker_lists_courses(
+        self, client: Client, deployment: LtiDeployment, course: Course, owner: User
+    ) -> None:
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(self._dl_claims(nonce=nonce))
+        launch = _post_launch(client, token, state)
+        picker_state = launch["Location"].split("state=", 1)[1]
+        response = client.get(f"/api/v1/lti/deep-link/courses/?state={picker_state}")
+        assert response.status_code == 200
+        body = response.json()
+        assert [c["name"] for c in body["courses"]] == ["Bio 101"]
+        assert body["context"]["title"] == "Biology 101"
+
+    def test_picker_rejects_bad_state(self, client: Client) -> None:
+        response = client.get("/api/v1/lti/deep-link/courses/?state=forged")
+        assert response.status_code == 400
+
+    def test_complete_returns_signed_response(
+        self, client: Client, deployment: LtiDeployment, course: Course, owner: User
+    ) -> None:
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(self._dl_claims(nonce=nonce))
+        launch = _post_launch(client, token, state)
+        picker_state = launch["Location"].split("state=", 1)[1]
+        csrf = client.get("/api/v1/auth/csrf/").json()["csrf_token"]
+        response = client.post(
+            "/api/v1/lti/deep-link/complete/",
+            {"state": picker_state, "course_id": course.pk},
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["return_url"] == "https://lms.platform.test/dl/return"
+        # Decode (not verify — signature check is covered in test_lti)
+        # the response JWT and confirm the content item echoes the course.
+        claims = jwt.decode(body["jwt"], options={"verify_signature": False})
+        items = claims[lti.DL_CONTENT_ITEMS]
+        assert items[0]["custom"][lti.CUSTOM_COURSE_KEY] == str(course.pk)
+        assert claims[lti.MESSAGE_TYPE] == "LtiDeepLinkingResponse"
+
+    def test_complete_rejects_non_instructor_course(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        course: Course,
+        owner: User,
+        student: User,
+    ) -> None:
+        # Student has no instructor membership; build picker state as if
+        # a student somehow launched deep linking.
+        picker_state = signing.dumps(
+            {
+                "d": deployment.pk,
+                "u": student.pk,
+                "r": "https://lms.platform.test/dl/return",
+                "a": "",
+                "t": "https://cornmark.test/launch",
+                "ct": "",
+                "cl": "",
+            },
+            salt="cornmark-lti-dl-state",
+            compress=True,
+        )
+        csrf = client.get("/api/v1/auth/csrf/").json()["csrf_token"]
+        response = client.post(
+            "/api/v1/lti/deep-link/complete/",
+            {"state": picker_state, "course_id": course.pk},
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        assert response.status_code == 403
+
+
+class TestLineItemCreate:
+    def test_requires_auth(self, client: Client, link: LtiCourseLink) -> None:
+        response = client.post(
+            f"/api/v1/courses/{link.course_id}/lti/lineitems/",
+            {"name": "A1", "points_possible": "10"},
+            content_type="application/json",
+        )
+        assert response.status_code in (401, 403)
+
+    def test_creates_lineitem_and_assignment(
+        self,
+        client: Client,
+        owner: User,
+        link: LtiCourseLink,
+        deployment: LtiDeployment,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        # Mock the platform token + lineitem endpoints.
+        import apps.lms.lti as lti_mod
+
+        def fake_request(method: str, url: str, **kwargs: Any) -> httpx.Response:
+            def handler(request: httpx.Request) -> httpx.Response:
+                if request.url.path == "/token":
+                    return httpx.Response(200, json={"access_token": "svc", "expires_in": 3600})
+                if request.url.path == "/ags/lineitems":
+                    return httpx.Response(
+                        200,
+                        json={"id": f"https://{PLATFORM_HOST}/ags/lineitems/li-1"},
+                    )
+                return httpx.Response(404)
+
+            # The real _platform_request consumes `token`/`transport`
+            # itself; the mock only needs standard request kwargs.
+            request_kwargs = {k: v for k, v in kwargs.items() if k not in ("token", "transport")}
+            return httpx.Client(transport=httpx.MockTransport(handler)).request(
+                method, url, **request_kwargs
+            )
+
+        monkeypatch.setattr(lti_mod, "_platform_request", fake_request)
+        client.force_login(owner)
+        csrf = client.get("/api/v1/auth/csrf/").json()["csrf_token"]
+        response = client.post(
+            f"/api/v1/courses/{link.course_id}/lti/lineitems/",
+            {"name": "Problem Set 1", "points_possible": "25.00"},
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        assert response.status_code == 201, response.content
+        body = response.json()
+        assert body["external_assignment_id"].startswith("lti-li-")
+        line_item = LtiLineItem.objects.get()
+        assert line_item.lineitem_id.endswith("/li-1")
+        assert line_item.assignment_id is not None
+
+    def test_rejects_non_finite_points(
+        self, client: Client, owner: User, link: LtiCourseLink
+    ) -> None:
+        client.force_login(owner)
+        csrf = client.get("/api/v1/auth/csrf/").json()["csrf_token"]
+        for bad in ("NaN", "Infinity", "-5", "0"):
+            response = client.post(
+                f"/api/v1/courses/{link.course_id}/lti/lineitems/",
+                {"name": "A1", "points_possible": bad},
+                content_type="application/json",
+                HTTP_X_CSRFTOKEN=csrf,
+            )
+            assert response.status_code == 400, bad
+        assert not LtiLineItem.objects.exists()
+
+    def test_rejects_unlinked_course(self, client: Client, owner: User, course: Course) -> None:
+        client.force_login(owner)
+        csrf = client.get("/api/v1/auth/csrf/").json()["csrf_token"]
+        response = client.post(
+            f"/api/v1/courses/{course.pk}/lti/lineitems/",
+            {"name": "A1", "points_possible": "10"},
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        assert response.status_code == 400

@@ -12,6 +12,14 @@ from apps.lms.api import (
     OAuthCallbackView,
     SubmissionFileDownloadView,
 )
+from apps.lms.lti_api import (
+    LtiDeepLinkCompleteView,
+    LtiDeepLinkCoursesView,
+    LtiJwksView,
+    LtiLaunchView,
+    LtiLineItemCreateView,
+    LtiLoginView,
+)
 
 urlpatterns = [
     path("lms/connections/", ConnectionListCreateView.as_view(), name="lms-connection-list"),
@@ -26,6 +34,24 @@ urlpatterns = [
         name="lms-connection-authorize",
     ),
     path("lms/oauth/callback/", OAuthCallbackView.as_view(), name="lms-oauth-callback"),
+    path("lti/jwks.json", LtiJwksView.as_view(), name="lti-jwks"),
+    path("lti/login/", LtiLoginView.as_view(), name="lti-login"),
+    path("lti/launch/", LtiLaunchView.as_view(), name="lti-launch"),
+    path(
+        "lti/deep-link/courses/",
+        LtiDeepLinkCoursesView.as_view(),
+        name="lti-deep-link-courses",
+    ),
+    path(
+        "lti/deep-link/complete/",
+        LtiDeepLinkCompleteView.as_view(),
+        name="lti-deep-link-complete",
+    ),
+    path(
+        "courses/<str:course_id>/lti/lineitems/",
+        LtiLineItemCreateView.as_view(),
+        name="lti-lineitem-create",
+    ),
     path(
         "lms/connections/<int:connection_id>/sync/",
         ConnectionSyncView.as_view(),

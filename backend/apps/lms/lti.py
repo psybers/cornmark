@@ -1,0 +1,751 @@
+"""LTI 1.3 tool support (ADR 0096).
+
+CornMark acts as an LTI tool: platforms launch it with signed
+``id_token`` JWTs (OIDC third-party-initiated flow), roster arrives via
+NRPS, and grade passback goes through AGS lineitems/scores. Course
+binding uses LTI Deep Linking — the tool returns a signed
+``DeepLinkingResponse`` whose content items carry a ``custom``
+``cornmark_course_id`` echoed back on later launches.
+
+This module owns the cryptographic and service-call plumbing; the
+HTTP entry points live in ``lti_api.py`` and the provider adapter in
+``LtiAdapter`` below so the existing roster-sync and grade-export
+pipelines work unchanged.
+
+Tool identity: ``settings.LTI_TOOL_PRIVATE_KEY`` (RSA PEM) signs
+Deep Linking responses and OAuth2 ``private_key_jwt`` client
+assertions; ``settings.LTI_TOOL_KID`` is published in the JWKS
+endpoint. ``settings.LTI_TOOL_ISSUER`` overrides the ``iss`` claim —
+otherwise it is derived per-request from the absolute URI.
+
+Platform endpoints (auth/JWKS/token/NRPS/AGS) come from staff-managed
+``LtiDeployment`` rows and signed launch claims; every outbound call
+re-validates the destination is https + public-IP (same egress policy
+as the REST adapters).
+"""
+
+import hashlib
+import json
+import time
+import uuid
+from decimal import Decimal
+from typing import Any, cast
+from urllib.parse import urlparse
+
+import httpx
+import jwt
+from django.conf import settings
+from django.core.cache import cache
+from django.utils import timezone
+from jwt import PyJWK
+from jwt.algorithms import RSAAlgorithm
+
+from apps.lms.adapter import (
+    LMSAmbiguousError,
+    LMSAuthError,
+    LMSNotFoundError,
+    LMSProviderError,
+    LMSRateLimitError,
+    PageToken,
+    ProviderAssignment,
+    ProviderCourse,
+    ProviderPage,
+    ProviderRole,
+    ProviderSelf,
+    ProviderSubmission,
+    ProviderUser,
+    ensure_point_precision,
+)
+from apps.lms.canvas import (
+    _assert_public_destination,
+    _bound_request,
+    _retry_after_seconds,
+    _validated_addresses,
+)
+
+PROVIDER = "lti"
+_TIMEOUT = httpx.Timeout(15.0)
+
+LTI_CLAIM = "https://purl.imsglobal.org/spec/lti/claim"
+DL_CLAIM = "https://purl.imsglobal.org/spec/lti-dl/claim"
+NRPS_CLAIM = "https://purl.imsglobal.org/spec/lti-nrps/claim"
+AGS_CLAIM = "https://purl.imsglobal.org/spec/lti-ags/claim"
+
+MESSAGE_TYPE = f"{LTI_CLAIM}/message_type"
+VERSION = f"{LTI_CLAIM}/version"
+LAUNCH_PRESENTATION = f"{LTI_CLAIM}/launch_presentation"
+ROLES = f"{LTI_CLAIM}/roles"
+CONTEXT = f"{LTI_CLAIM}/context"
+CUSTOM = f"{LTI_CLAIM}/custom"
+DEPLOYMENT_ID = f"{LTI_CLAIM}/deployment_id"
+DL_SETTINGS = f"{DL_CLAIM}/deep_linking_settings"
+DL_DATA = f"{DL_CLAIM}/data"
+DL_CONTENT_ITEMS = f"{DL_CLAIM}/content_items"
+NRPS_MEMBERS = f"{NRPS_CLAIM}/namesroleservice"
+AGS_ENDPOINT = f"{AGS_CLAIM}/endpoint"
+
+AGS_SCOPE_LINEITEM = "https://purl.imsglobal.org/spec/lti-ags/scope/lineitem"
+AGS_SCOPE_LINEITEM_READONLY = "https://purl.imsglobal.org/spec/lti-ags/scope/lineitem.readonly"
+NRPS_SCOPE = "https://purl.imsglobal.org/spec/lti-nrps/scope/contextmembership.readonly"
+
+# LTI role URIs → normalized provider roles.
+_ROLE_MAP: dict[str, ProviderRole] = {
+    "http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor": "instructor",
+    "http://purl.imsglobal.org/vocab/lis/v2/membership#Administrator": "instructor",
+    "http://purl.imsglobal.org/vocab/lis/v2/membership#TeachingAssistant": "ta",
+    "http://purl.imsglobal.org/vocab/lis/v2/membership#Learner": "student",
+    "http://purl.imsglobal.org/vocab/lis/v2/membership#Member": "student",
+}
+# Roles that may bind/manage a course link (instructor-side launches).
+_STAFF_ROLES = {"instructor"}
+
+# Custom claim key carrying the CornMark course id through deep linking.
+CUSTOM_COURSE_KEY = "cornmark_course_id"
+
+# Assignment external-id prefix for AGS lineitems; the real lineitem URL
+# lives on LtiLineItem (it can exceed the 255-char column cap).
+LINEITEM_KEY_PREFIX = "lti-li-"
+
+_JWKS_CACHE_SECONDS = 300
+_SERVICE_TOKEN_SKEW_SECONDS = 30
+
+
+def tool_issuer(request: Any = None) -> str:
+    """Public issuer identifier for tool-signed JWTs."""
+    configured = str(getattr(settings, "LTI_TOOL_ISSUER", "") or "")
+    if configured:
+        return configured.rstrip("/")
+    if request is not None:
+        return str(request.build_absolute_uri("/")).rstrip("/")
+    return ""
+
+
+def _private_key() -> Any:
+    pem = str(getattr(settings, "LTI_TOOL_PRIVATE_KEY", "") or "")
+    if not pem:
+        raise LMSProviderError(
+            "LTI tool private key is not configured (CORNMARK_LTI_TOOL_PRIVATE_KEY)."
+        )
+    try:
+        from cryptography.hazmat.primitives import serialization
+
+        return serialization.load_pem_private_key(pem.encode(), password=None)
+    except Exception as exc:
+        raise LMSProviderError(f"LTI tool private key is invalid: {exc}") from exc
+
+
+def tool_jwk() -> dict[str, Any]:
+    """Public JWK for the tool signing key (served at the JWKS endpoint)."""
+    key = _private_key()
+    jwk: dict[str, Any] = json.loads(RSAAlgorithm.to_jwk(key.public_key()))
+    jwk["kid"] = str(getattr(settings, "LTI_TOOL_KID", "cornmark-lti-1"))
+    jwk["use"] = "sig"
+    jwk["alg"] = "RS256"
+    return jwk
+
+
+def tool_jwks() -> dict[str, Any]:
+    return {"keys": [tool_jwk()]}
+
+
+def sign_tool_jwt(claims: dict[str, Any], *, issuer: str) -> str:
+    """Sign a JWT with the tool private key (RS256)."""
+    now = int(time.time())
+    payload = {"iss": issuer, "iat": now, "exp": now + 300, **claims}
+    return jwt.encode(
+        payload,
+        _private_key(),
+        algorithm="RS256",
+        headers={"kid": str(getattr(settings, "LTI_TOOL_KID", "cornmark-lti-1"))},
+    )
+
+
+def _assert_https_public(url: str) -> None:
+    """Require https and a currently-public destination for platform calls."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host:
+        raise LMSProviderError(f"LTI endpoint must be an https URL: {url[:120]}")
+    _assert_public_destination(host)
+
+
+def _assert_service_url(deployment: Any, url: str) -> None:
+    """Platform service URLs (NRPS/AGS) must stay on the deployment's
+    issuer host — claim-supplied endpoints could otherwise exfiltrate
+    the service bearer token to an arbitrary public host."""
+    _assert_https_public(url)
+    issuer_host = (urlparse(str(deployment.issuer)).hostname or "").lower()
+    host = (urlparse(url).hostname or "").lower()
+    if issuer_host and host != issuer_host and not host.endswith(f".{issuer_host}"):
+        raise LMSProviderError("LTI service endpoint is not on the deployment issuer host.")
+
+
+def _platform_request(
+    method: str,
+    url: str,
+    *,
+    token: str | None = None,
+    transport: httpx.BaseTransport | None = None,
+    **kwargs: Any,
+) -> httpx.Response:
+    """Bound request to a platform-supplied URL (egress-hardened)."""
+    _assert_https_public(url)
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    addresses = _validated_addresses(host)
+    headers = dict(kwargs.pop("headers", None) or {})
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    client = httpx.Client(timeout=_TIMEOUT, follow_redirects=False, transport=transport)
+    try:
+        response = _bound_request(client, method, url, host, addresses, headers=headers, **kwargs)
+    finally:
+        client.close()
+    if response.status_code in (401, 403):
+        raise LMSAuthError(f"LTI platform rejected the request ({response.status_code}).")
+    if response.status_code == 404:
+        raise LMSNotFoundError(f"LTI resource not found: {url}")
+    if response.status_code == 429:
+        raise LMSRateLimitError(
+            "LTI platform rate limit exceeded.", retry_after=_retry_after_seconds(response)
+        )
+    if response.status_code >= 500:
+        raise LMSAmbiguousError(f"LTI platform error {response.status_code}.")
+    if response.status_code >= 400:
+        raise LMSProviderError(f"LTI platform error {response.status_code}.")
+    return response
+
+
+def _platform_jwks(
+    deployment: Any, *, transport: httpx.BaseTransport | None = None
+) -> dict[str, Any]:
+    """Fetch (and briefly cache) the platform's JWKS."""
+    if deployment.public_key_pem:
+        return {}
+    cache_key = f"lti:jwks:{deployment.pk}"
+    cached = cache.get(cache_key)
+    if isinstance(cached, dict):
+        return cached
+    if not deployment.jwks_url:
+        raise LMSProviderError("LTI deployment has no JWKS URL or static public key.")
+    response = _platform_request("GET", deployment.jwks_url, transport=transport)
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise LMSProviderError("LTI platform JWKS response is not JSON.") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("keys"), list):
+        raise LMSProviderError("LTI platform JWKS response is malformed.")
+    cache.set(cache_key, data, _JWKS_CACHE_SECONDS)
+    return data
+
+
+def _platform_key(
+    deployment: Any, kid: str | None, *, transport: httpx.BaseTransport | None = None
+) -> Any:
+    """Resolve the platform public key for launch-JWT verification."""
+    if deployment.public_key_pem:
+        from cryptography.hazmat.primitives import serialization
+
+        try:
+            return serialization.load_pem_public_key(deployment.public_key_pem.encode())
+        except Exception as exc:
+            raise LMSProviderError(f"LTI deployment public key is invalid: {exc}") from exc
+    jwks = _platform_jwks(deployment, transport=transport)
+    for entry in jwks["keys"]:
+        if not isinstance(entry, dict):
+            continue
+        if kid and entry.get("kid") != kid:
+            continue
+        try:
+            return PyJWK.from_dict(entry).key
+        except Exception:
+            continue
+    raise LMSAuthError("No matching platform signing key found.")
+
+
+def verify_launch_token(
+    id_token: str,
+    deployment: Any,
+    *,
+    nonce: str,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    """Validate an LTI launch ``id_token`` and return its claims.
+
+    Checks signature (platform JWKS/static key), ``iss``/``aud``/``exp``/
+    ``nbf``, and the OIDC ``nonce`` bound at login initiation.
+    """
+    try:
+        header = jwt.get_unverified_header(id_token)
+    except jwt.PyJWTError as exc:
+        raise LMSAuthError("Malformed LTI launch token.") from exc
+    kid = header.get("kid") if isinstance(header, dict) else None
+    key = _platform_key(deployment, kid if isinstance(kid, str) else None, transport=transport)
+    try:
+        claims = jwt.decode(
+            id_token,
+            key=key,
+            algorithms=["RS256"],
+            audience=deployment.client_id,
+            issuer=deployment.issuer,
+            options={"require": ["exp", "iat", "iss", "aud", "nonce"]},
+        )
+    except jwt.PyJWTError as exc:
+        raise LMSAuthError(f"LTI launch token rejected: {exc}") from exc
+    if claims.get("nonce") != nonce:
+        raise LMSAuthError("LTI launch nonce mismatch.")
+    expected_deployment = str(getattr(deployment, "deployment_id", "") or "")
+    if expected_deployment and claims.get(DEPLOYMENT_ID) != expected_deployment:
+        raise LMSAuthError("LTI launch deployment_id mismatch.")
+    return claims
+
+
+def _client_assertion(deployment: Any) -> str:
+    """OAuth2 ``private_key_jwt`` client assertion for service calls."""
+    return sign_tool_jwt(
+        {
+            "iss": deployment.client_id,
+            "sub": deployment.client_id,
+            "aud": deployment.auth_token_url,
+            "jti": uuid.uuid4().hex,
+        },
+        issuer=tool_issuer(),
+    )
+
+
+def service_access_token(
+    deployment: Any,
+    scopes: list[str],
+    *,
+    transport: httpx.BaseTransport | None = None,
+) -> str:
+    """OAuth2 client-credentials token for NRPS/AGS service calls.
+
+    LTI services authenticate with ``private_key_jwt``; tokens are
+    cached per (deployment, scope-set) until shortly before expiry.
+    """
+    scope_key = " ".join(sorted(scopes))
+    scope_hash = hashlib.sha256(scope_key.encode()).hexdigest()[:16]
+    cache_key = f"lti:svc-token:{deployment.pk}:{scope_hash}"
+    cached = cache.get(cache_key)
+    if isinstance(cached, dict) and cached.get("access_token"):
+        return str(cached["access_token"])
+    assertion = _client_assertion(deployment)
+    response = _platform_request(
+        "POST",
+        deployment.auth_token_url,
+        transport=transport,
+        data={
+            "grant_type": "client_credentials",
+            "client_assertion_type": ("urn:ietf:params:oauth:client-assertion-type:jwt-bearer"),
+            "client_assertion": assertion,
+            "scope": scope_key,
+        },
+    )
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise LMSProviderError("LTI token endpoint returned non-JSON.") from exc
+    token = body.get("access_token") if isinstance(body, dict) else None
+    if not token:
+        raise LMSProviderError("LTI token endpoint returned no access_token.")
+    expires_in = int(body.get("expires_in") or 0)
+    cache.set(
+        cache_key,
+        {"access_token": token},
+        max(60, expires_in - _SERVICE_TOKEN_SKEW_SECONDS),
+    )
+    return str(token)
+
+
+def _deployment_for_connection(connection: Any) -> Any:
+    from apps.lms.models import LtiDeployment
+
+    try:
+        return LtiDeployment.objects.get(connection=connection)
+    except LtiDeployment.DoesNotExist as exc:
+        raise LMSProviderError("LTI connection has no deployment.") from exc
+
+
+def _link_for_context(deployment: Any, context_id: str) -> Any:
+    from apps.lms.models import LtiCourseLink
+
+    try:
+        return LtiCourseLink.objects.select_related("course").get(
+            deployment=deployment, context_id=context_id
+        )
+    except LtiCourseLink.DoesNotExist as exc:
+        raise LMSNotFoundError("No CornMark course is linked to this LTI context.") from exc
+
+
+def nrps_members(link: Any, *, transport: httpx.BaseTransport | None = None) -> list[ProviderUser]:
+    """Fetch NRPS context memberships for a course link."""
+    if not link.nrps_members_url:
+        raise LMSProviderError("LTI course link has no NRPS members endpoint.")
+    deployment = link.deployment
+    _assert_service_url(deployment, link.nrps_members_url)
+    token = service_access_token(deployment, [NRPS_SCOPE], transport=transport)
+    # NRPS endpoints may paginate via a `page` parameter; fetch until a
+    # short page, a repeated page (server ignoring `page`), or the cap.
+    members: list[Any] = []
+    seen_ids: set[str] = set()
+    for page_no in range(1, 51):
+        response = _platform_request(
+            "GET",
+            link.nrps_members_url,
+            token=token,
+            transport=transport,
+            params={"limit": 100, "page": page_no},
+        )
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise LMSProviderError("NRPS response is not JSON.") from exc
+        page_members = body.get("members") if isinstance(body, dict) else None
+        if not isinstance(page_members, list):
+            raise LMSProviderError("NRPS response is malformed.")
+        new_on_page = 0
+        for member in page_members:
+            if isinstance(member, dict) and member.get("user_id") is not None:
+                uid = str(member["user_id"])
+                if uid not in seen_ids:
+                    seen_ids.add(uid)
+                    new_on_page += 1
+            members.append(member)
+        if len(page_members) < 100 or new_on_page == 0:
+            break
+    else:
+        raise LMSProviderError("NRPS roster exceeds the 50-page safety cap.")
+    users: list[ProviderUser] = []
+    for member in members:
+        if not isinstance(member, dict):
+            continue
+        status = str(member.get("status") or "Active")
+        if status.lower() != "active":
+            continue
+        user_id = member.get("user_id")
+        if user_id is None:
+            continue
+        name = " ".join(
+            part
+            for part in (
+                str(member.get("given_name") or "").strip(),
+                str(member.get("family_name") or "").strip(),
+            )
+            if part
+        ).strip()
+        if not name:
+            name = str(member.get("name") or member.get("user_id"))
+        roles = member.get("roles") or []
+        mapped_roles = {
+            _ROLE_MAP[str(r)]
+            for r in (roles if isinstance(roles, list) else [])
+            if str(r) in _ROLE_MAP
+        }
+        role: ProviderRole = "other"
+        for candidate in ("instructor", "ta", "student"):
+            if candidate in mapped_roles:
+                role = cast(ProviderRole, candidate)
+                break
+        users.append(
+            ProviderUser(
+                provider_user_id=str(user_id)[:255],
+                name=name[:255],
+                sis_user_id=(member.get("sourced_id") or "")[:255] or None,
+                login_id=(member.get("email") or "")[:255] or None,
+                role=role,
+            )
+        )
+    return users
+
+
+def ags_score(
+    link: Any,
+    lineitem_id: str,
+    user_id: str,
+    score: Decimal,
+    score_maximum: Decimal,
+    *,
+    transport: httpx.BaseTransport | None = None,
+) -> None:
+    """POST an AGS score result to a lineitem's ``/results`` endpoint."""
+    if not link.ags_lineitems_url:
+        raise LMSProviderError("LTI course link has no AGS lineitems endpoint.")
+    deployment = link.deployment
+    _assert_service_url(deployment, link.ags_lineitems_url)
+    _assert_service_url(deployment, lineitem_id)
+    # The lineitem ``id`` is itself a URL; scores go to <id>/results.
+    results_url = f"{lineitem_id.rstrip('/')}/results"
+    token = service_access_token(
+        deployment, [AGS_SCOPE_LINEITEM, AGS_SCOPE_LINEITEM_READONLY], transport=transport
+    )
+    _platform_request(
+        "POST",
+        results_url,
+        token=token,
+        transport=transport,
+        json={
+            "userId": user_id,
+            "scoreGiven": float(score),
+            "scoreMaximum": float(score_maximum),
+            "activityProgress": "Completed",
+            "gradingProgress": "FullyGraded",
+            "timestamp": timezone.now().isoformat(),
+        },
+    )
+
+
+def create_lineitem(
+    link: Any,
+    *,
+    label: str,
+    score_maximum: Decimal,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    """Create an AGS lineitem for a CornMark assignment; return its body."""
+    if not link.ags_lineitems_url:
+        raise LMSProviderError("LTI course link has no AGS lineitems endpoint.")
+    deployment = link.deployment
+    _assert_service_url(deployment, link.ags_lineitems_url)
+    token = service_access_token(deployment, [AGS_SCOPE_LINEITEM], transport=transport)
+    response = _platform_request(
+        "POST",
+        link.ags_lineitems_url,
+        token=token,
+        transport=transport,
+        json={
+            "scoreMaximum": float(score_maximum),
+            "label": label,
+            "resourceId": f"cornmark-assignment-{uuid.uuid4().hex[:12]}",
+        },
+    )
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise LMSProviderError("AGS lineitem response is not JSON.") from exc
+    if not isinstance(body, dict) or not body.get("id"):
+        raise LMSProviderError("AGS lineitem response is malformed.")
+    lineitem_url = str(body["id"])
+    _assert_service_url(deployment, lineitem_url)
+    return {**body, "id": lineitem_url}
+
+
+def delete_lineitem(
+    link: Any,
+    lineitem_id: str,
+    *,
+    transport: httpx.BaseTransport | None = None,
+) -> None:
+    """Best-effort AGS lineitem DELETE (orphan cleanup after a failed
+    CornMark-side write)."""
+    deployment = link.deployment
+    _assert_service_url(deployment, lineitem_id)
+    token = service_access_token(deployment, [AGS_SCOPE_LINEITEM], transport=transport)
+    _platform_request("DELETE", lineitem_id, token=token, transport=transport)
+
+
+class LtiAdapter:
+    """LTI 1.3 provider adapter bound to one deployment connection.
+
+    Implements the ``LMSAdapter`` surface the sync/export pipelines
+    actually use for LTI: roster via NRPS, assignments via stored AGS
+    lineitems, grade passback via AGS scores. Submission/file methods
+    are unsupported — LTI carries no submission content (ADR 0096).
+    """
+
+    provider = PROVIDER
+    requires_file_prefetch = False
+
+    def __init__(
+        self,
+        connection_id: str,
+        base_url: str,
+        credential: str | None = None,
+        connection: Any = None,
+        *,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self.connection_id = connection_id
+        self.base_url = base_url
+        self._connection = connection
+        if connection is None:
+            raise LMSProviderError("LTI adapter requires a deployment connection.")
+        self._deployment = _deployment_for_connection(connection)
+        self._transport = transport
+
+    def close(self) -> None:
+        pass
+
+    @property
+    def deployment(self) -> Any:
+        return self._deployment
+
+    def get_self(self) -> ProviderSelf:
+        d = self._deployment
+        return ProviderSelf(
+            provider=self.provider,
+            provider_user_id=d.client_id,
+            name=d.name,
+        )
+
+    def list_courses(self, page: PageToken = 1, per_page: int = 50) -> ProviderPage[ProviderCourse]:
+        # LTI has no "list my courses" API; courses are bound via deep
+        # linking. Return the deployment's known links (single page).
+        from apps.lms.models import LtiCourseLink
+
+        links = LtiCourseLink.objects.filter(deployment=self._deployment).select_related("course")
+        courses = [
+            ProviderCourse(
+                provider_course_id=link.context_id,
+                name=link.course.display_name,
+                course_code=link.context_label or None,
+            )
+            for link in links
+        ]
+        return ProviderPage(items=courses, next_page=None)
+
+    def list_roster(
+        self, course_id: str, page: PageToken = 1, per_page: int = 50
+    ) -> ProviderPage[ProviderUser]:
+        link = _link_for_context(self._deployment, course_id)
+        # NRPS paging uses a `page` parameter when the endpoint supports
+        # it; v1 fetches the first page (members endpoints typically
+        # return the full context membership set).
+        users = nrps_members(link, transport=self._transport)
+        return ProviderPage(items=users, next_page=None)
+
+    def list_assignments(
+        self, course_id: str, page: PageToken = 1, per_page: int = 50
+    ) -> ProviderPage[ProviderAssignment]:
+        from apps.lms.models import LtiLineItem
+
+        link = _link_for_context(self._deployment, course_id)
+        items = [
+            ProviderAssignment(
+                provider_assignment_id=f"{LINEITEM_KEY_PREFIX}{li.pk}",
+                course_id=course_id,
+                name=li.label,
+                points_possible=ensure_point_precision(li.score_maximum),
+                published=True,
+            )
+            for li in LtiLineItem.objects.filter(
+                link=link, assignment__isnull=False
+            ).select_related("assignment")
+        ]
+        return ProviderPage(items=items, next_page=None)
+
+    def list_submissions(
+        self, course_id: str, assignment_id: str, page: PageToken = 1, per_page: int = 50
+    ) -> ProviderPage[ProviderSubmission]:
+        raise LMSProviderError("LTI does not provide submission content.")
+
+    def get_file(self, course_id: str, file_id: str, *, max_bytes: int | None = None) -> bytes:
+        raise LMSProviderError("LTI does not provide submission files.")
+
+    def update_grade(
+        self,
+        course_id: str,
+        assignment_id: str,
+        user_id: str,
+        grade: Decimal,
+        comment: str | None = None,
+    ) -> None:
+        """Write an AGS score for a lineitem-bound assignment.
+
+        ``assignment_id`` is the ``lti-li-<pk>`` key emitted by
+        ``list_assignments``; ``user_id`` is the NRPS/AGS platform user
+        id (``provider_user_id``). Refused in demo mode like every live
+        write.
+        """
+        from django.conf import settings as dj_settings
+
+        if dj_settings.DEMO_MODE:
+            raise LMSProviderError("Live LMS writes are disabled in demo mode.")
+        if not assignment_id.startswith(LINEITEM_KEY_PREFIX):
+            raise LMSProviderError("Malformed LTI lineitem reference.")
+        try:
+            pk = int(assignment_id[len(LINEITEM_KEY_PREFIX) :])
+        except ValueError as exc:
+            raise LMSProviderError("Malformed LTI lineitem reference.") from exc
+        from apps.lms.models import LtiLineItem
+
+        try:
+            line_item = LtiLineItem.objects.select_related("link__deployment").get(
+                pk=pk, link__deployment=self._deployment
+            )
+        except LtiLineItem.DoesNotExist as exc:
+            raise LMSNotFoundError("LTI lineitem not found.") from exc
+        link = line_item.link
+        context_id = link.context_id
+        if course_id != context_id:
+            raise LMSProviderError("LTI lineitem does not belong to this context.")
+        ags_score(
+            link,
+            line_item.lineitem_id,
+            user_id,
+            grade,
+            line_item.score_maximum,
+            transport=self._transport,
+        )
+
+
+def decode_custom_course(claims: dict[str, Any]) -> str | None:
+    """Extract the CornMark course id echoed via deep-link ``custom``."""
+    custom = claims.get(CUSTOM)
+    if isinstance(custom, dict):
+        value = custom.get(CUSTOM_COURSE_KEY)
+        if value:
+            return str(value)
+    return None
+
+
+def nrps_url_from_claims(claims: dict[str, Any]) -> str:
+    """NRPS members endpoint from the launch's namesroleservice claim."""
+    nrps = claims.get(NRPS_MEMBERS)
+    if isinstance(nrps, dict):
+        url = nrps.get("context_membership_url")
+        if isinstance(url, str) and url:
+            return url
+    return ""
+
+
+def ags_lineitems_url_from_claims(claims: dict[str, Any]) -> str:
+    """AGS lineitems collection endpoint from the launch's AGS claim."""
+    ags = claims.get(AGS_ENDPOINT)
+    if isinstance(ags, dict):
+        url = ags.get("lineitems")
+        if isinstance(url, str) and url:
+            return url
+    return ""
+
+
+def context_from_claims(claims: dict[str, Any]) -> dict[str, str]:
+    """Normalize the LTI context claim into id/title/label."""
+    context = claims.get(CONTEXT)
+    if not isinstance(context, dict):
+        return {"id": "", "title": "", "label": ""}
+    return {
+        "id": str(context.get("id") or ""),
+        "title": str(context.get("title") or ""),
+        "label": str(context.get("label") or ""),
+    }
+
+
+def roles_from_claims(claims: dict[str, Any]) -> list[ProviderRole]:
+    """Map the launch ``roles`` claim to normalized provider roles."""
+    raw = claims.get(ROLES)
+    roles: list[str] = []
+    if isinstance(raw, str):
+        roles = [raw]
+    elif isinstance(raw, list):
+        roles = [str(r) for r in raw]
+    mapped = {_ROLE_MAP.get(r, "other") for r in roles}
+    # Staff wins when a user holds multiple roles.
+    for role in ("instructor", "ta", "student", "other"):
+        if role in mapped:
+            return [role]
+    return ["other"]
+
+
+def is_staff_launch(claims: dict[str, Any]) -> bool:
+    return any(r in _STAFF_ROLES for r in roles_from_claims(claims))
