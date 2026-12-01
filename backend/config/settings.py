@@ -368,6 +368,16 @@ D2L_CLIENT_SECRET = _env_str("CORNMARK_D2L_CLIENT_SECRET", "")
 BLACKBOARD_CLIENT_ID = _env_str("CORNMARK_BLACKBOARD_CLIENT_ID", "")
 BLACKBOARD_CLIENT_SECRET = _env_str("CORNMARK_BLACKBOARD_CLIENT_SECRET", "")
 LMS_OAUTH_REDIRECT_URI = _env_str("CORNMARK_LMS_OAUTH_REDIRECT_URI", "")
+# LTI 1.3 tool identity (ADR 0096): the tool's RSA private key (PEM) used
+# to sign Deep Linking responses and OAuth2 private_key_jwt client
+# assertions, plus the key id published in the JWKS endpoint. Generate
+# with `openssl genrsa 2048` / `openssl rsa -pubout`. The public JWKS is
+# served at /api/v1/lti/jwks.json for platform registration.
+LTI_TOOL_PRIVATE_KEY = _env_str("CORNMARK_LTI_TOOL_PRIVATE_KEY", "")
+LTI_TOOL_KID = _env_str("CORNMARK_LTI_TOOL_KID", "cornmark-lti-1")
+# Public issuer URL of this CornMark deployment used as the `iss` claim
+# in tool-signed JWTs; falls back to the request's absolute URI when unset.
+LTI_TOOL_ISSUER = _env_str("CORNMARK_LTI_TOOL_ISSUER", "")
 # Imported submission-PDF limits enforced by the file-import job (P02-06).
 # The byte cap bounds download buffering; the page cap bounds downstream
 # PDF/OCR processing. Both are configurable because scanned exam packets

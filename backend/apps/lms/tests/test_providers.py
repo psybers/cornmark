@@ -36,7 +36,11 @@ def test_get_provider_unknown_raises_keyerror() -> None:
 
 def test_provider_choices_are_non_sensitive() -> None:
     choices = provider_choices()
-    assert {c["key"] for c in choices} == set(LmsConnection.Provider.values)
+    # Only user-connectable providers are exposed; platform-managed
+    # providers like LTI are excluded (ADR 0096).
+    expected = {key for key, spec in PROVIDERS.items() if spec.user_connectable}
+    assert {c["key"] for c in choices} == expected
+    assert "lti" not in {c["key"] for c in choices}
     for choice in choices:
         assert set(choice) == {
             "key",

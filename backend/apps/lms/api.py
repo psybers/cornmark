@@ -72,7 +72,11 @@ class ConnectionListCreateView(ListCreateAPIView[LmsConnection]):
     serializer_class = LmsConnectionSerializer
 
     def get_queryset(self) -> QuerySet[LmsConnection]:
-        return LmsConnection.objects.filter(owner=cast(User, self.request.user))
+        # LTI deployment connections are platform anchors, not user
+        # credentials — hidden from the connections UI (ADR 0096).
+        return LmsConnection.objects.filter(owner=cast(User, self.request.user)).exclude(
+            provider=LmsConnection.Provider.LTI
+        )
 
     @extend_schema(request=ConnectionCreateSerializer, responses={201: LmsConnectionSerializer})
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
@@ -168,6 +172,13 @@ class ConnectionSyncView(APIView):
     @extend_schema(request=None, responses={201: JobSerializer, 200: JobSerializer})
     def post(self, request: Request, connection_id: int) -> Response:
         connection = _owned_connection(request, connection_id)
+        if connection.provider == LmsConnection.Provider.LTI:
+            # LTI connections are platform anchors: there is no
+            # "my courses" enumeration — sync is course-scoped via the
+            # deep-linked LtiCourseLink (ADR 0096).
+            raise exceptions.ValidationError(
+                {"connection": "LTI connections sync per-course, not per-connection."}
+            )
         job, created = job_services.create_job(
             kind="lms.connection_metadata",
             actor=cast(User, request.user),

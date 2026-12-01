@@ -43,6 +43,7 @@ import { CourseSettingsPage } from "./pages/CourseSettingsPage";
 import { RosterPage } from "./pages/RosterPage";
 import { HomePage } from "./pages/HomePage";
 import { JoinCoursePage } from "./pages/JoinCoursePage";
+import { LtiDeepLinkPage } from "./pages/LtiDeepLinkPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -176,6 +177,7 @@ export const appRoutes = (
     <Route path="register" element={<RegisterPage />} />
     <Route path="join" element={<JoinCoursePage />} />
     <Route path="join/:token" element={<JoinCoursePage />} />
+    <Route path="lti/deep-link" element={<LtiDeepLinkPage />} />
     <Route path="*" element={<NotFoundPage />} />
   </Route>
 );
