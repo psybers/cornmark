@@ -166,6 +166,104 @@ def test_preferences_api_get_patch(db: None, instructor: User) -> None:
     assert response.status_code == 400
 
 
+def test_audience_flags_staff_learner_and_dual_role(
+    db: None,
+    course: Course,
+    members: None,
+    connection: LmsConnection,
+    enrollment: Enrollment,
+    learner: User,
+    instructor: User,
+    ta: User,
+) -> None:
+    # Staff member with no enrollment: staff audience only.
+    assert notification_services.audience_flags(instructor) == {
+        "staff": True,
+        "learner": False,
+    }
+    assert notification_services.audience_flags(ta) == {"staff": True, "learner": False}
+    # Approved enrollment, no membership: learner audience only.
+    assert notification_services.audience_flags(learner) == {
+        "staff": False,
+        "learner": True,
+    }
+    # Dual role: both audiences (a second enrollment — one approved
+    # join per enrollment is enforced).
+    other_student = Student.objects.create(
+        connection=connection, provider_user_id="stu-2", name="Other"
+    )
+    other_enrollment = Enrollment.objects.create(course=course, student=other_student)
+    approved_learner_link(user=instructor, enrollment=other_enrollment, name="Instructor")
+    assert notification_services.audience_flags(instructor) == {
+        "staff": True,
+        "learner": True,
+    }
+
+
+def test_audience_flags_pending_join_and_inactive_enrollment(
+    db: None,
+    course: Course,
+    members: None,
+    connection: LmsConnection,
+    enrollment: Enrollment,
+) -> None:
+    pending = User.objects.create_user(email="pending@example.com", password="pw")
+    registration = StudentRegistration.objects.create(
+        email=pending.email, name="Pending", password_hash="x", user=pending
+    )
+    CourseJoinRequest.objects.create(
+        registration=registration,
+        course=course,
+        enrollment=enrollment,
+        status=CourseJoinRequest.Status.PENDING,
+    )
+    assert notification_services.audience_flags(pending) == {
+        "staff": False,
+        "learner": False,
+    }
+
+    # Approved join but the roster enrollment was deactivated: the
+    # learner surfaces 404, so no learner audience either.
+    inactive = User.objects.create_user(email="inactive@example.com", password="pw")
+    approved_learner_link(user=inactive, enrollment=enrollment, name="Inactive")
+    enrollment.state = Enrollment.State.INACTIVE
+    enrollment.save(update_fields=["state"])
+    assert notification_services.audience_flags(inactive) == {
+        "staff": False,
+        "learner": False,
+    }
+
+
+def test_preferences_api_reports_audiences(
+    db: None,
+    course: Course,
+    members: None,
+    enrollment: Enrollment,
+    learner: User,
+    instructor: User,
+) -> None:
+    client = Client(enforce_csrf_checks=True)
+    _send(client, "POST", LOGIN_URL, {"email": "instructor@example.com", "password": "pw"})
+    doc = _json(client.get(PREFS_URL))
+    assert doc["audiences"] == {"staff": True, "learner": False}
+    # PATCH response carries the same audience block.
+    doc = _json(_send(client, "PATCH", PREFS_URL, {"staff_grade_release": False}))
+    assert doc["staff_grade_release"] is False
+    assert doc["audiences"] == {"staff": True, "learner": False}
+    # "audiences" is read-only: rejected as an unknown writable key.
+    assert _send(client, "PATCH", PREFS_URL, {"audiences": {"staff": False}}).status_code == 400
+
+    learner_client = Client(enforce_csrf_checks=True)
+    _send(
+        learner_client,
+        "POST",
+        LOGIN_URL,
+        {"email": "learner@example.com", "password": "pw"},
+    )
+    doc = _json(learner_client.get(PREFS_URL))
+    assert doc["audiences"] == {"staff": False, "learner": True}
+
+
 # --- notify pipeline ---------------------------------------------------------
 
 

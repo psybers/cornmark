@@ -46,6 +46,7 @@ function stubApi(passwordStatus = 204, user: unknown = USER) {
           learner_assignment_open: true,
           learner_grade_release: true,
           learner_regrade_request: true,
+          audiences: { staff: false, learner: true },
         }),
       );
     }
@@ -105,7 +106,9 @@ describe("LearnerSettingsPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Email notifications" }),
     ).toBeInTheDocument();
-    expect(await screen.findAllByRole("checkbox")).toHaveLength(6);
+    // Learner-only audience: the three learner toggles, no staff group.
+    expect(await screen.findAllByRole("checkbox")).toHaveLength(3);
+    expect(screen.queryByText("Student access requests")).not.toBeInTheDocument();
     expect(screen.getByLabelText(/Current password/)).toBeInTheDocument();
     expect(screen.getByLabelText(/New password/)).toBeInTheDocument();
     expect(screen.getByLabelText(/Confirm new password/)).toBeInTheDocument();
