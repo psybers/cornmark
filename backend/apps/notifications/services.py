@@ -68,12 +68,15 @@ def preferences_document(user: User) -> dict[str, bool]:
 def audience_flags(user: User) -> dict[str, bool]:
     """Which notification audiences ``user`` can actually receive mail for.
 
-    Mirrors the recipient rules used by the event helpers: staff means
-    an instructor/TA ``CourseMember`` row in at least one course;
-    learner means an approved join request backed by an ACTIVE roster
-    enrollment (the same gate as ``learner_enrollment_for``). A user can
-    hold both.
+    Mirrors the recipient rules used by the event helpers at role
+    granularity: staff means an instructor/TA ``CourseMember`` row in
+    at least one course (join-request mail itself is instructor-only,
+    so a TA-only user still sees that toggle); learner means an
+    approved join request backed by an ACTIVE roster enrollment (the
+    same gate as ``learner_enrollment_for``). A user can hold both.
     """
+    if not user.is_active:
+        return {"staff": False, "learner": False}
     from apps.courses.models import CourseMember
     from apps.lms.models import Enrollment
 

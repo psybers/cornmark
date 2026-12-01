@@ -47,9 +47,10 @@ go to all course staff.
   explicit-model style.
 - **Audience-scoped settings UI vs. showing all six toggles.** The
   preferences response carries an `audiences` block (`staff`/`learner`)
-  computed with the same rules that resolve notification recipients —
-  staff = instructor/TA `CourseMember` in ≥1 course, learner = approved
-  join backed by an ACTIVE enrollment — and the settings section
+  computed at role granularity — staff = instructor/TA `CourseMember`
+  in ≥1 course (join-request mail is instructor-only, so a TA-only
+  user still sees that staff toggle), learner = approved join backed
+  by an ACTIVE enrollment — and the settings section
   renders only the groups the caller can actually receive. A
   dual-role user sees both; `is_learner` on `/auth/me/` stays
   exclusive and is untouched.
