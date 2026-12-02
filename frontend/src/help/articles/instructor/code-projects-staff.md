@@ -17,7 +17,7 @@ The **Duplicate** button copies any existing project's settings — schedule, li
 
 ## Tests and criteria
 
-Tests, manual criteria, and the points total live on the project's **Tests** tab (between **Project** and **Submissions** in the section navigation).
+Tests, manual criteria, and the points total live on the project's **Tests** tab (between **Settings** and **Submissions** in the section navigation).
 
 Tests support three kinds: unit-test source, CLI cases (argv/stdin → stdout/exit), and function cases (typed arguments → result). Each test has points, visibility, a timeout, and controls for which input/output details students can see. Hidden tests and their details are never exposed to students — before or after release; the server enforces this on every endpoint.
 

@@ -4036,3 +4036,8 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Change** — user requests: (1) move the "Joining another course? Enter its invite code." line on the learner courses section to directly below the "Your courses" heading, above the course tabs (previously at the bottom); empty-state copy updated "below" → "above". (2) Rename the PDF assignment section tab "Outline & rubric" to "Outline".
 - **Tests** — `CourseNav.test.tsx` and `pdf-assignment-workflow.spec.ts` updated for the renamed tab; instructor help article updated.
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; `CourseNav`, `LearnerCourses`, `HomePage` vitest files pass. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### Code project Settings tab rename (branch `project-tab-settings`)
+
+- **Change** — user request: rename the code project section tab "Project" to "Settings" (sub-nav is now Settings · Tests · Submissions). `CourseNav.test.tsx` and the instructor help article updated.
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; `CourseNav.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
