@@ -271,23 +271,103 @@ class TestLaunch:
         assert response.status_code == 302
         assert f"/courses/{link.course_id}" in response["Location"]
 
-    def test_unlinked_context_staff_gets_guidance(
-        self, client: Client, deployment: LtiDeployment, student: User
+    def test_unlinked_context_instructor_auto_provisions(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        owner: User,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        # ADR 0097: instructor launches into unlinked contexts create the
+        # course, link, membership, and first-bind sync jobs.
+        monkeypatch.setattr("apps.jobs.services._publish", lambda job_id: None)
         _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
         token = _platform_token(
             _launch_claims(
                 nonce=nonce,
                 **{
-                    lti.CONTEXT: {"id": "ctx-new", "title": "New"},
+                    lti.CONTEXT: {"id": "ctx-new", "title": "New", "label": "NEW101"},
                     lti.ROLES: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor"],
                     "email": "instructor@example.com",
                 },
             )
         )
         response = _post_launch(client, token, state)
-        assert response.status_code == 400
-        assert b"deep-linking" in response.content
+        assert response.status_code == 302
+        course = Course.objects.get(external_course_id="ctx-new")
+        assert response["Location"] == f"/courses/{course.pk}"
+        assert course.name == "New"
+        assert course.lms_connection_id == deployment.connection_id
+        assert course.lms_provider == "lti"
+        assert course.lms_institution == deployment.connection.base_url
+        link = LtiCourseLink.objects.get(deployment=deployment, context_id="ctx-new")
+        assert link.course_id == course.pk
+        assert CourseMember.objects.filter(
+            course=course, user=owner, role=CourseMember.Role.INSTRUCTOR
+        ).exists()
+        from apps.jobs.models import Job
+
+        assert set(Job.objects.filter(course=course).values_list("kind", flat=True)) == {
+            "lms.course_metadata",
+            "lms.roster_sync",
+        }
+
+    def test_unlinked_context_instructor_reuses_deduped_course(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        owner: User,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        # A course already carrying the institution-scoped LMS identity is
+        # reused rather than duplicated (same dedup as connection sync).
+        monkeypatch.setattr("apps.jobs.services._publish", lambda job_id: None)
+        existing = Course.objects.create(
+            name="Existing",
+            lms_connection=deployment.connection,
+            external_course_id="ctx-new",
+            lms_provider="lti",
+            lms_institution=deployment.connection.base_url,
+        )
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                **{
+                    lti.CONTEXT: {"id": "ctx-new", "title": "Ignored"},
+                    lti.ROLES: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor"],
+                    "email": "instructor@example.com",
+                },
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assert response["Location"] == f"/courses/{existing.pk}"
+        assert Course.objects.count() == 1
+        existing.refresh_from_db()
+        assert existing.name == "Existing"
+
+    def test_unlinked_context_ta_gets_404(
+        self, client: Client, deployment: LtiDeployment, student: User
+    ) -> None:
+        # Only instructor-role launches may provision courses (ADR 0097);
+        # TA launches into unlinked contexts still fail.
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                **{
+                    lti.CONTEXT: {"id": "ctx-new", "title": "New"},
+                    lti.ROLES: [
+                        "http://purl.imsglobal.org/vocab/lis/v2/membership#TeachingAssistant"
+                    ],
+                    "email": "student@example.com",
+                },
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 404
+        assert not Course.objects.filter(external_course_id="ctx-new").exists()
 
     def test_unlinked_context_learner_404(
         self, client: Client, deployment: LtiDeployment, student: User

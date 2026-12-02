@@ -5,6 +5,7 @@
 - Affected phases: LMS provider surface (post-P02), grade export path.
 - Supersedes: None.
 - Superseded by: None.
+- Amended by: [ADR 0097](0097-lti-launch-course-auto-provisioning.md) — instructor launches into unlinked contexts now auto-provision the course (the deferral noted below is resolved).
 
 ## Context and problem
 
