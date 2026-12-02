@@ -93,7 +93,9 @@ describe("QuizPage", () => {
   it("renders the quiz document and settings form", async () => {
     stubFetch();
     renderPage();
-    expect(await screen.findByText("Chapter 3 quiz")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Settings", level: 1 }),
+    ).toBeInTheDocument();
     expect(screen.getByText("20.00 pts")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save settings" })).toBeInTheDocument();
   });
