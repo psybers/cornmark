@@ -63,6 +63,7 @@ export function QuizRubricPage() {
   return (
     <div className="space-y-6">
       <div>
+        <p className="text-sm font-medium text-slate-500">{quiz.assignment_name}</p>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">Rubric</h1>
           <span className="text-sm text-slate-500">{quiz.points_possible} pts</span>

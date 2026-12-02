@@ -74,6 +74,7 @@ export function QuizReviewPage() {
   return (
     <div className="space-y-6">
       <div>
+        <p className="text-sm font-medium text-slate-500">{quiz.assignment_name}</p>
         <h1 className="mt-1 text-2xl font-semibold text-slate-900">
           Review &amp; export
         </h1>
