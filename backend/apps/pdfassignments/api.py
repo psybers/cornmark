@@ -76,6 +76,7 @@ class PdfAssignmentSerializer(serializers.Serializer[dict[str, Any]]):
     state = serializers.ChoiceField(choices=PdfAssignment.State.choices, read_only=True)
     revision = serializers.IntegerField(read_only=True)
     can_delete = serializers.BooleanField(read_only=True)
+    can_unpublish = serializers.BooleanField(read_only=True)
 
 
 class PdfAssignmentListItemSerializer(serializers.Serializer[dict[str, Any]]):
@@ -147,6 +148,10 @@ def pdf_document(pdf: PdfAssignment) -> dict[str, Any]:
         "state": pdf.state,
         "revision": pdf.revision,
         "can_delete": not services.assignment_has_submission_work(pdf.assignment),
+        "can_unpublish": (
+            pdf.state == PdfAssignment.State.PUBLISHED
+            and not services.assignment_has_submission_work(pdf.assignment)
+        ),
     }
 
 

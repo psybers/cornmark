@@ -42853,12 +42853,17 @@
                     "can_delete": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "can_unpublish": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "assignment_id",
                     "assignment_name",
                     "can_delete",
+                    "can_unpublish",
                     "description",
                     "due_at",
                     "effective_due_at",

@@ -42,6 +42,7 @@ const PDF = {
   state: "published",
   revision: 2,
   can_delete: true,
+  can_unpublish: true,
 };
 
 const GROUPS_DOC = {
@@ -238,6 +239,16 @@ describe("PdfAssignmentPage", () => {
     expect(
       await screen.findByRole("button", { name: "Publish assignment" }),
     ).toBeInTheDocument();
+  });
+
+  it("hides Unpublish once submission work exists", async () => {
+    stubFetch({ ...PDF, can_unpublish: false, can_delete: false });
+    renderPage();
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
+    expect(screen.queryByRole("button", { name: "Unpublish" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Publish assignment" }),
+    ).not.toBeInTheDocument();
   });
 
   it("deletes the assignment after confirmation", async () => {
