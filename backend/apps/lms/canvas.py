@@ -26,6 +26,7 @@ from django.conf import settings
 from apps.lms.adapter import (
     LMSAmbiguousError,
     LMSAuthError,
+    LMSError,
     LMSFileTooLargeError,
     LMSNotFoundError,
     LMSProviderError,
@@ -433,10 +434,11 @@ class CanvasAdapter:
     def _course_section_names(self, course_id: str) -> dict[str, str]:
         """Map Canvas section ids to display names for a course.
 
-        Fetched once per adapter instance and cached; a provider failure
-        degrades roster section labels to raw ids rather than failing
-        the whole roster sync. Auth errors propagate so the connection
-        can be marked revoked.
+        Fetched once per adapter instance and cached; any non-auth
+        provider failure (including rate limits and 404s) degrades
+        roster section labels to raw ids rather than failing the whole
+        roster sync. Auth errors propagate so the connection can be
+        marked revoked.
         """
         cached = self._section_names.get(course_id)
         if cached is not None:
@@ -460,7 +462,9 @@ class CanvasAdapter:
                 if result.next_page is None:
                     break
                 page = result.next_page
-        except LMSProviderError:
+        except LMSAuthError:
+            raise
+        except LMSError:
             names = {}
         self._section_names[course_id] = names
         return names
@@ -526,22 +530,22 @@ class CanvasAdapter:
         result = self._paginate(
             f"/courses/{course_id}/enrollments", page, per_page, params, map_items
         )
-        if sections_by_user:
-            result = ProviderPage(
-                items=[
-                    ProviderUser(
-                        provider_user_id=u.provider_user_id,
-                        name=u.name,
-                        sis_user_id=u.sis_user_id,
-                        login_id=u.login_id,
-                        role=u.role,
-                        sections=tuple(sections_by_user.get(u.provider_user_id, ())),
-                    )
-                    for u in result.items
-                ],
-                next_page=result.next_page,
-            )
-        return result
+        # Canvas always reports sections (possibly empty per user), so
+        # every emitted ProviderUser carries a tuple — never None.
+        return ProviderPage(
+            items=[
+                ProviderUser(
+                    provider_user_id=u.provider_user_id,
+                    name=u.name,
+                    sis_user_id=u.sis_user_id,
+                    login_id=u.login_id,
+                    role=u.role,
+                    sections=tuple(sections_by_user.get(u.provider_user_id, ())),
+                )
+                for u in result.items
+            ],
+            next_page=result.next_page,
+        )
 
     def list_submissions(
         self, course_id: str, assignment_id: str, page: int | str = 1, per_page: int = 50
