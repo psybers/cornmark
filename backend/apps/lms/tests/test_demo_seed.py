@@ -28,6 +28,7 @@ from apps.lms.models import (
     Assignment,
     Enrollment,
     LmsConnection,
+    StaffEnrollment,
     Student,
     Submission,
     SubmissionFile,
@@ -151,6 +152,11 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
     assert set(learner_links.values_list("enrollment__state", flat=True)) == {"active"}
 
     assert Student.objects.filter(connection=connection).count() == len(fixtures.ROSTER)
+    # Provider-reported staff are cached per course like a roster sync
+    # would leave them (ADR 0102).
+    assert StaffEnrollment.objects.filter(course__in=courses).count() == (
+        len(fixtures.STAFF_PROVIDER_USERS) * len(fixtures.COURSES)
+    )
     # Course 1 and course 3 enroll the whole roster; course 2 enrolls the
     # students its submissions reference (Midterm + dedicated Exam 2 for
     # the learner, plus the two extra midterm submissions).

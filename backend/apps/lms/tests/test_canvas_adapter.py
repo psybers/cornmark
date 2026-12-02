@@ -438,7 +438,7 @@ class TestAssignmentsAndRoster:
         assert teacher.role == "instructor"
 
     def test_list_roster_maps_sections_to_names(self) -> None:
-        """ADR 0102: enrollment ``course_section_id`` resolves to the
+        """ADR 0103: enrollment ``course_section_id`` resolves to the
         section name via /courses/:id/sections; unknown ids fall back to
         the raw id and sections union across a user's enrollments."""
 

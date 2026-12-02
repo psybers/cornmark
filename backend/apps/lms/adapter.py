@@ -125,7 +125,7 @@ class ProviderUser:
     login_id: str | None = None
     role: ProviderRole = "other"
     # Provider course-section labels for this user's enrollments
-    # (ADR 0102): display-ready names where the provider resolves them,
+    # (ADR 0103): display-ready names where the provider resolves them,
     # raw ids otherwise. ``None`` means the provider does not report
     # section data at all (NRPS, D2L/Moodle/Blackboard roster calls) —
     # callers must leave any stored section untouched; an empty tuple

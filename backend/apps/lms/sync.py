@@ -58,6 +58,7 @@ from apps.lms.models import (
     Assignment,
     Enrollment,
     LmsConnection,
+    StaffEnrollment,
     Student,
     Submission,
     SubmissionFile,
@@ -384,7 +385,10 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
     (marking absent enrollments inactive) only runs after a successful full
     sync. Upserts are idempotent; identity-field or state changes set
     ``Enrollment.needs_review`` for instructor review. Learner records never
-    create login users. Empty rosters are valid and reconcile everyone out.
+    create login users. Provider-reported instructor/TA rows are cached as
+    ``StaffEnrollment`` for the roster page — provider roster state only,
+    never login users or ``CourseMember`` rows. Empty rosters are valid and
+    reconcile everyone out.
     """
     if job.course_id is None:
         from apps.lms.adapter import LMSProviderError
@@ -400,6 +404,7 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
 
     # Phase 1: fetch every roster page first — no writes until complete.
     roster: dict[str, Any] = {}
+    staff: dict[str, Any] = {}
     page: int | str = 1
     while True:
         _ensure_not_cancelled(job)
@@ -433,9 +438,15 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
                         )
                     provider_user = replace(provider_user, sections=merged_sections)
                 roster[key] = provider_user
+            elif provider_user.role in _MEMBER_ROLE_MAP:
+                staff[provider_user.provider_user_id[:255]] = provider_user
         if result.next_page is None:
             break
         page = result.next_page
+    # Staff wins if a provider reports the same user id under both a
+    # learner and a staff enrollment across pages.
+    for provider_user_id in staff:
+        roster.pop(provider_user_id, None)
 
     # Phase 2: apply upserts + reconcile atomically.
     now = timezone.now()
@@ -470,7 +481,7 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
                     Enrollment.objects.filter(student=student).update(needs_review=True)
             # ``sections is None`` means the provider doesn't report
             # sections (e.g. LTI/NRPS) — never clear a section an LTI
-            # launch claim may have set (ADR 0102).
+            # launch claim may have set (ADR 0103).
             section_text = (
                 ", ".join(provider_user.sections)[:255]
                 if provider_user.sections is not None
@@ -504,6 +515,28 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
         ).exclude(student__provider_user_id__in=roster.keys()).update(
             state=Enrollment.State.INACTIVE, needs_review=True
         )
+        # Provider staff rows mirror the same full-fetch-then-write
+        # discipline: upsert every reported instructor/TA, then mark
+        # active rows absent from the roster inactive.
+        for provider_user in staff.values():
+            StaffEnrollment.objects.update_or_create(
+                course=course,
+                connection=connection,
+                provider_user_id=provider_user.provider_user_id[:255],
+                defaults={
+                    "name": provider_user.name[:255],
+                    "sis_user_id": (provider_user.sis_user_id or "")[:255] or None,
+                    "login_id": (provider_user.login_id or "")[:255] or None,
+                    "role": provider_user.role,
+                    "state": StaffEnrollment.State.ACTIVE,
+                    "last_synced_at": now,
+                },
+            )
+        StaffEnrollment.objects.filter(
+            course=course,
+            connection=connection,
+            state=StaffEnrollment.State.ACTIVE,
+        ).exclude(provider_user_id__in=staff.keys()).update(state=StaffEnrollment.State.INACTIVE)
         # Roster freshness is tracked separately — assignment-metadata
         # last_sync_at/last_sync_error must not be refreshed or cleared by
         # a roster sync.

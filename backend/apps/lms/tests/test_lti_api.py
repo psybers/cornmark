@@ -344,7 +344,7 @@ class TestLaunch:
         course: Course,
         student: User,
     ) -> None:
-        """ADR 0102: a platform-configured ``custom.cornmark_section``
+        """ADR 0103: a platform-configured ``custom.cornmark_section``
         claim updates the launching learner's roster enrollment."""
         enrollment = self._learner_enrollment(deployment, course, student)
         _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
