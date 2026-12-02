@@ -192,6 +192,10 @@ export function CoursesPage() {
 
   const connIds = new Set(connections.map((c) => String(c.id)));
   const coursesByConn = new Map<string, Course[]>();
+  // LTI deployment connections are platform anchors hidden from the
+  // connections list (ADR 0096), so their courses have an lms_connection
+  // that matches no listed connection — they are still LMS-linked.
+  const otherLinked: Course[] = [];
   const unlinked: Course[] = [];
   for (const course of courses) {
     const key =
@@ -202,6 +206,8 @@ export function CoursesPage() {
       const list = coursesByConn.get(key) ?? [];
       list.push(course);
       coursesByConn.set(key, list);
+    } else if (course.lms_connection) {
+      otherLinked.push(course);
     } else {
       unlinked.push(course);
     }
@@ -264,6 +270,15 @@ export function CoursesPage() {
               </section>
             );
           })}
+
+          {otherLinked.length > 0 ? (
+            <section aria-label="Courses linked via LTI" className="space-y-4">
+              <h2 className="text-lg font-semibold text-slate-700">
+                Linked via LTI
+              </h2>
+              <CourseGrid courses={otherLinked} />
+            </section>
+          ) : null}
 
           {unlinked.length > 0 ? (
             <section aria-label="Courses not linked to an LMS" className="space-y-4">

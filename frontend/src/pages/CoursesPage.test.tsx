@@ -331,6 +331,46 @@ describe("CoursesPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("groups courses on hidden LTI connections as linked, not unlinked", async () => {
+    // LTI deployment connections are excluded from /lms/connections/ (ADR
+    // 0096) but still set course.lms_connection — those courses must not
+    // land in the "Not linked to an LMS" bucket.
+    stubApi({
+      "/api/v1/lms/connections/": { count: 0, next: null, previous: null, results: [] },
+      "/api/v1/courses/": {
+        count: 2,
+        next: null,
+        previous: null,
+        results: [
+          { ...COURSE, id: "c1", name: "Canvas Course", lms_connection: "9" },
+          {
+            ...COURSE,
+            id: "c2",
+            name: "Manual Course",
+            has_lms: false,
+            lms_connection: null,
+          },
+        ],
+      },
+    });
+    renderApp("/");
+    const ltiSection = await screen.findByRole("region", {
+      name: /linked via lti/i,
+    });
+    expect(
+      within(ltiSection).getByRole("link", { name: "Canvas Course" }),
+    ).toBeInTheDocument();
+    const unlinkedSection = screen.getByRole("region", {
+      name: /not linked to an lms/i,
+    });
+    expect(
+      within(unlinkedSection).getByRole("link", { name: "Manual Course" }),
+    ).toBeInTheDocument();
+    expect(
+      within(unlinkedSection).queryByRole("link", { name: "Canvas Course" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows progress for an active connection sync job", async () => {
     stubApi({
       "/api/v1/lms/connections/": {
