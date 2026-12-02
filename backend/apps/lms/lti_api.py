@@ -551,7 +551,6 @@ def _deep_link_content_item(
 
 
 def _deep_link_jwt(
-    request: Request,
     deployment: LtiDeployment,
     course: Course,
     *,
@@ -561,11 +560,13 @@ def _deep_link_jwt(
     assignment: Assignment | None = None,
     accept_lineitem: bool = False,
 ) -> str:
-    issuer = lti.tool_issuer(request)
     return lti.sign_tool_jwt(
         {
-            # Canvas resolves the tool client from sub/azp — they must
-            # be the platform-issued client_id, not the issuer URL.
+            # Canvas resolves the tool client from the JWT iss claim
+            # (DeveloperKey.find_cached(iss)) — it must be the
+            # platform-issued client_id, not the tool issuer URL, or the
+            # platform responds "Client not found". sub/azp carry the
+            # same value for platforms that read them instead.
             "sub": deployment.client_id,
             "azp": deployment.client_id,
             "aud": deployment.issuer,
@@ -583,7 +584,7 @@ def _deep_link_jwt(
                 )
             ],
         },
-        issuer=issuer,
+        issuer=deployment.client_id,
     )
 
 
@@ -847,7 +848,6 @@ class LtiDeepLinkCompleteView(APIView):
         if not is_instructor:
             raise PermissionDenied("You can only link courses you instruct.")
         response_jwt = _deep_link_jwt(
-            request,
             deployment,
             course,
             target_link_uri=str(payload.get("t") or ""),
@@ -907,7 +907,6 @@ class LtiDeepLinkCompleteView(APIView):
                 return _error_page("Selected assignment not found or already linked.", status=404)
 
         response_jwt = _deep_link_jwt(
-            request,
             deployment,
             course,
             target_link_uri=str(payload.get("t") or ""),
