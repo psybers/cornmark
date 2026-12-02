@@ -227,6 +227,38 @@ describe("RosterPage", () => {
     expect(row).toHaveTextContent("owner@example.com");
   });
 
+  it("shows a provider role transition once, under the current role", async () => {
+    stubApi({
+      "/api/v1/courses/c1/roster/staff/": paginated([
+        // Former TA now enrolled as a student: staff row reconciled
+        // inactive, enrollment active — only the student row shows.
+        { ...STAFF, id: "st2", provider_user_id: "42", name: "Ada Lovelace", state: "inactive", role: "ta" },
+      ]),
+    });
+    renderApp("/courses/c1/roster");
+    expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
+    // The inactive staff row for the same provider id is suppressed.
+    expect(screen.queryByText("Prof Canvas")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Ada Lovelace")).toHaveLength(1);
+  });
+
+  it("suppresses the learner row when the provider now reports staff", async () => {
+    stubApi({
+      "/api/v1/courses/c1/roster/": paginated([
+        { ...ENROLLMENT, state: "inactive" },
+      ]),
+      "/api/v1/courses/c1/roster/staff/": paginated([
+        { ...STAFF, provider_user_id: "42", name: "Ada Lovelace" },
+      ]),
+    });
+    renderApp("/courses/c1/roster");
+    // Active staff row wins; the inactive enrollment for the same
+    // provider id does not render a second row.
+    expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
+    expect(screen.getAllByText("Ada Lovelace")).toHaveLength(1);
+    expect(screen.getAllByText("Instructor").length).toBeGreaterThan(0);
+  });
+
   it("keeps roster sync controls off the roster page", async () => {
     const fetchMock = stubApi();
     renderApp("/courses/c1/roster");
