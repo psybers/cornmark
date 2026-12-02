@@ -382,7 +382,16 @@ class CourseRosterStaffView(ListAPIView[StaffEnrollment]):
         self.course, _membership = _course_and_member(request, str(kwargs["course_id"]))
 
     def get_queryset(self) -> QuerySet[StaffEnrollment]:
-        return StaffEnrollment.objects.filter(course=self.course).order_by("name", "id")
+        qs = StaffEnrollment.objects.filter(course=self.course).order_by("name", "id")
+        q = (self.request.query_params.get("q") or "").strip()
+        if q:
+            qs = qs.filter(
+                models.Q(name__icontains=q)
+                | models.Q(login_id__icontains=q)
+                | models.Q(sis_user_id__icontains=q)
+                | models.Q(provider_user_id__icontains=q)
+            )
+        return qs
 
 
 def _assignment_exam_annotations() -> dict[str, Any]:

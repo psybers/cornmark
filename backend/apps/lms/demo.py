@@ -35,6 +35,7 @@ from apps.lms.models import (
     Assignment,
     Enrollment,
     LmsConnection,
+    StaffEnrollment,
     Student,
     Submission,
     SubmissionFile,
@@ -220,6 +221,24 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
                 course=course,
                 user=user,
                 defaults={"role": identity.role},
+            )
+
+    # Provider-reported staff rows mirror what roster sync caches
+    # (ADR 0102); the fake roster lists them in every demo course.
+    for provider_user in fixtures.STAFF_PROVIDER_USERS:
+        for course in courses.values():
+            StaffEnrollment.objects.update_or_create(
+                course=course,
+                connection=connection,
+                provider_user_id=provider_user.provider_user_id,
+                defaults={
+                    "name": provider_user.name,
+                    "sis_user_id": provider_user.sis_user_id,
+                    "login_id": provider_user.login_id,
+                    "role": provider_user.role,
+                    "state": StaffEnrollment.State.ACTIVE,
+                    "last_synced_at": timezone.now(),
+                },
             )
 
     students: dict[str, Student] = {}

@@ -32,5 +32,6 @@ Both the REST adapters and `LtiAdapter` (NRPS) already normalize staff roles ont
 
 - Provider staff appear only after a successful full roster sync; courses never synced show members only.
 - Dedup between provider staff and members relies on `login_id` == account email; providers that report non-email logins show both rows rather than risk a wrong merge.
+- Staff↔student provider role transitions reconcile to one active and one inactive row per `provider_user_id`; the roster page suppresses the inactive side so the person renders once under their current role. The demo seed populates `StaffEnrollment` for the fake provider's staff fixtures so demo mode matches post-sync state.
 - Staff rows carry no `needs_review` flag — there is no identity-matching workflow for staff.
 - Inactive provider staff remain listed (marked Inactive) for reference, matching enrollment reconciliation.

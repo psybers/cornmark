@@ -1104,6 +1104,31 @@ def test_roster_sync_staff_wins_over_learner_role(
 
 
 @pytest.mark.django_db
+def test_roster_sync_staff_to_student_transition(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A provider user moving from staff to learner reconciles to an
+    inactive StaffEnrollment plus an active Enrollment — one person,
+    current role wins downstream."""
+    from apps.lms.models import Enrollment, StaffEnrollment
+
+    adapter = _FakeSyncAdapter(rosters={"c1": [[_student("u9", "Dual Role", role="ta")]]})
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+    assert StaffEnrollment.objects.filter(course=linked_course, provider_user_id="u9").exists()
+
+    adapter._rosters = {"c1": [[_student("u9", "Dual Role")]]}
+    sync.sync_course_roster(item, job)
+
+    staff = StaffEnrollment.objects.get(course=linked_course, provider_user_id="u9")
+    assert staff.state == "inactive"
+    enrollment = Enrollment.objects.get(course=linked_course)
+    assert enrollment.state == "active"
+    assert enrollment.student.provider_user_id == "u9"
+
+
+@pytest.mark.django_db
 def test_roster_staff_api_member_read_and_denies_non_member(
     csrf_client: Client,
     linked_course: Course,
