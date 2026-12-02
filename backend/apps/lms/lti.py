@@ -479,7 +479,12 @@ def nrps_members(link: Any, *, transport: httpx.BaseTransport | None = None) -> 
             ProviderUser(
                 provider_user_id=str(user_id)[:255],
                 name=name[:255],
-                sis_user_id=(member.get("sourced_id") or "")[:255] or None,
+                # NRPS v2 spec key is ``lis_person_sourcedid``; some
+                # platforms emit the shorter ``sourced_id`` instead.
+                sis_user_id=(member.get("lis_person_sourcedid") or member.get("sourced_id") or "")[
+                    :255
+                ]
+                or None,
                 login_id=(member.get("email") or "")[:255] or None,
                 role=role,
             )

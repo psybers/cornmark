@@ -299,7 +299,7 @@ class TestServiceCalls:
                 "given_name": "Ada",
                 "family_name": "Learner",
                 "email": "ada@example.com",
-                "sourced_id": "sis-1",
+                "lis_person_sourcedid": "sis-1",
                 "status": "Active",
                 "roles": ["http://purl.imsglobal.org/vocab/lis/v2/membership#Learner"],
             },
