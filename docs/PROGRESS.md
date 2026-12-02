@@ -4086,3 +4086,9 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Change** — user request: hide the Unpublish button on a published PDF assignment once it can no longer be unpublished (submission work exists), matching the UX the user expected from quizzes. Note: quizzes actually render Unpublish unconditionally and rely on the backend 409; this change applies the requested hide-instead-of-fail behavior to PDF assignments only. `PdfAssignmentSerializer` and the `pdf_document()` builder gained a read-only `can_unpublish` flag (published AND `not assignment_has_submission_work`), mirroring `can_delete`; the settings page renders no Unpublish control when it is false. Backend publish/unpublish 409 semantics unchanged.
 - **Files** — `backend/apps/pdfassignments/api.py`, `test_pdf_assignments.py`; `frontend/src/pages/PdfAssignmentPage.tsx` + test; `contracts/openapi.json` + `frontend/src/api/schema.d.ts` regenerated; instructor/TA help articles updated.
 - **Verification** — `uv run pytest apps/pdfassignments` — 91 passed; `pnpm vitest run src/pages/PdfAssignmentPage.test.tsx` — 9 passed (incl. new "hides Unpublish once submission work exists"); `pnpm typecheck`/`lint` clean; `./scripts/check-api-drift.sh` artifacts regenerated.
+
+### LTI deep-link picker X-Frame-Options fix (branch `fix/lti-deeplink-xfo`)
+
+- **Change** — live Canvas verification: the deep-link picker iframe was blocked (`ERR_BLOCKED_BY_RESPONSE`) because the SPA fallback sent `X-Frame-Options: DENY` on every route. `spa_index` now sets `response.xframe_options_exempt` for `/lti/deep-link` only; all other SPA routes keep DENY.
+- **Files** — `backend/config/views.py`, `backend/apps/lms/tests/test_lti_api.py` (frame-options tests).
+- **Verification** — `pytest apps/lms/tests/test_lti_api.py` 33 passed; `ruff`/`mypy` clean.

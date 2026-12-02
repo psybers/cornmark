@@ -79,6 +79,11 @@ def spa_index(request: HttpRequest) -> HttpResponse:
         raise Http404("Frontend build not found; run `pnpm build` in frontend/.")
     response = HttpResponse(index_path.read_bytes(), content_type="text/html; charset=utf-8")
     response["Cache-Control"] = "no-cache"
+    # The LTI deep-link picker renders inside the platform's iframe, so it
+    # must not carry X-Frame-Options: DENY (ADR 0013 catch-all would
+    # otherwise block every platform embed).
+    if request.path == "/lti/deep-link" or request.path.startswith("/lti/deep-link/"):
+        response.xframe_options_exempt = True
     return response
 
 
