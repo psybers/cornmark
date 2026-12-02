@@ -261,10 +261,17 @@ test.describe("PDF assignment workflow", () => {
       selections.getByRole("button", { name: /Q1 Problem 1/ }),
     ).toBeVisible();
     // Leave "Whole document" and mark only page 2 for the question.
+    // Wait for the picking state before clicking the thumb so the
+    // toggle can't race the checkbox's state update.
     await selections
       .getByRole("checkbox", { name: "Whole document" })
       .click();
-    await selections.getByRole("button", { name: /^Page 2 —/ }).click();
+    await expect(
+      selections.getByText("Select the pages that answer this question."),
+    ).toBeVisible();
+    const page2 = selections.getByRole("button", { name: /^Page 2 —/ });
+    await page2.click();
+    await expect(page2).toHaveAttribute("aria-pressed", "true");
     await selections
       .getByRole("button", { name: "Save selections" })
       .click();
