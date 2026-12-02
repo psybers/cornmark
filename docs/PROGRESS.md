@@ -4092,3 +4092,9 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Change** — live Canvas verification: the deep-link picker iframe was blocked (`ERR_BLOCKED_BY_RESPONSE`) because the SPA fallback sent `X-Frame-Options: DENY` on every route. `spa_index` now sets `response.xframe_options_exempt` for `/lti/deep-link` only; all other SPA routes keep DENY.
 - **Files** — `backend/config/views.py`, `backend/apps/lms/tests/test_lti_api.py` (frame-options tests).
 - **Verification** — `pytest apps/lms/tests/test_lti_api.py` 33 passed; `ruff`/`mypy` clean.
+
+### LTI deep-link response client claims fix (branch `fix/lti-dl-response-sub`)
+
+- **Change** — live Canvas verification: the DeepLinkingResponse JWT was rejected with `{"errors":{"jwt":[{"message":"Client not found"}]}}` because `sub` carried the tool issuer URL and `azp` was absent. `sub`/`azp` now carry `deployment.client_id` (the platform-issued client_id Canvas resolves the tool client from).
+- **Files** — `backend/apps/lms/lti_api.py` (`LtiDeepLinkCompleteView`), `test_lti_api.py` claim assertions.
+- **Verification** — `pytest apps/lms/tests/test_lti_api.py` 33 passed; `ruff`/`mypy` clean.

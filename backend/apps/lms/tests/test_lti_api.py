@@ -626,6 +626,10 @@ class TestDeepLinking:
         items = claims[lti.DL_CONTENT_ITEMS]
         assert items[0]["custom"][lti.CUSTOM_COURSE_KEY] == str(course.pk)
         assert claims[lti.MESSAGE_TYPE] == "LtiDeepLinkingResponse"
+        # Platforms resolve the tool client from sub/azp (client_id),
+        # not the issuer URL — Canvas rejects with "Client not found".
+        assert claims["sub"] == deployment.client_id
+        assert claims["azp"] == deployment.client_id
 
     def test_complete_rejects_non_instructor_course(
         self,

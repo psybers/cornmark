@@ -490,7 +490,10 @@ class LtiDeepLinkCompleteView(APIView):
         issuer = lti.tool_issuer(request)
         response_jwt = lti.sign_tool_jwt(
             {
-                "sub": issuer,
+                # Canvas resolves the tool client from sub/azp — they must
+                # be the platform-issued client_id, not the issuer URL.
+                "sub": deployment.client_id,
+                "azp": deployment.client_id,
                 "aud": deployment.issuer,
                 "nonce": "",
                 lti.MESSAGE_TYPE: "LtiDeepLinkingResponse",
