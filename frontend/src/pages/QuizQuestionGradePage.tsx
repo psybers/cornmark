@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
   applyQuizQuestionGrade,
-  getCourse,
   getQuiz,
   getQuizQuestionGradeGroups,
   getQuizRegradeRequest,
@@ -14,7 +13,6 @@ import {
   type QuizGroupMember,
   type QuizQuestionGradeGroups,
 } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { QuizGradeEditor, quizGradeSummary } from "../components/QuizGradeEditor";
 import { QuizRegradeResolveControls } from "../components/QuizRegradeResolve";
 import { RegradeRequestContext } from "../components/RegradeRequestContext";
@@ -70,7 +68,6 @@ export function QuizQuestionGradePage() {
       : null;
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
-  const [courseName, setCourseName] = useState("");
   const [doc, setDoc] = useState<QuizQuestionGradeGroups | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [regradeRequest, setRegradeRequest] =
@@ -82,13 +79,11 @@ export function QuizQuestionGradePage() {
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(qid) || Number.isNaN(questionNum)) return;
     try {
-      const [q, c, groups] = await Promise.all([
+      const [q, groups] = await Promise.all([
         getQuiz(courseId, qid),
-        getCourse(courseId),
         getQuizQuestionGradeGroups(courseId, qid, questionNum),
       ]);
       setQuiz(q);
-      setCourseName(c.name);
       setDoc(groups);
       setError(null);
     } catch (e) {
@@ -188,14 +183,7 @@ export function QuizQuestionGradePage() {
 
   return (
     <div className="space-y-4">
-      <CourseTabs courseName={courseName} active="quizzes" helpSlug="quizzes-staff" />
       <div>
-        <Link
-          to={`/courses/${courseId}/quizzes/${quiz.id}/grading`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← Grading matrix
-        </Link>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">{question.title}</h1>
           <span className="text-sm text-slate-500">

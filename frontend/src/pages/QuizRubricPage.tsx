@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 
 import { ApiError, getCourse, getQuiz, type Quiz } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { QuizQuestionEditor } from "../components/QuizQuestionEditor";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { ErrorState, LoadingState } from "../components/states";
@@ -35,7 +34,6 @@ export function QuizRubricPage() {
   const qid = Number(quizId ?? "");
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
-  const [courseName, setCourseName] = useState("");
   const [isStaff, setIsStaff] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,7 +42,6 @@ export function QuizRubricPage() {
     try {
       const [q, c] = await Promise.all([getQuiz(courseId, qid), getCourse(courseId)]);
       setQuiz(q);
-      setCourseName(c.name);
       setIsStaff(c.role === "instructor" || c.role === "ta");
       setError(null);
     } catch (e) {
@@ -65,14 +62,8 @@ export function QuizRubricPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="quizzes" helpSlug="quizzes-staff" />
       <div>
-        <Link
-          to={`/courses/${courseId}/quizzes/${quiz.id}`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← {quiz.assignment_name}
-        </Link>
+        <p className="text-sm font-medium text-slate-500">{quiz.assignment_name}</p>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">Rubric</h1>
           <span className="text-sm text-slate-500">{quiz.points_possible} pts</span>

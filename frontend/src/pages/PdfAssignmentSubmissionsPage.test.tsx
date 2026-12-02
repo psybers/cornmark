@@ -198,10 +198,6 @@ describe("PdfAssignmentSubmissionsPage", () => {
     expect(screen.getAllByText("Individual").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Group").length).toBeGreaterThan(0);
     expect(screen.getByText("graded")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
   });
 });
 

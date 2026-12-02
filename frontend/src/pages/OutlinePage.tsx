@@ -475,9 +475,9 @@ function TreeView({
 
 /** Chrome overrides for non-exam consumers (PDF assignments, M7). */
 export interface OutlineChrome {
-  backTo: string;
-  backLabel: string;
   helpSlug?: string;
+  /** Entity name shown above the title (e.g. the PDF assignment name). */
+  entityName?: string;
   /** Hide the exam-template link when null/undefined under a chrome override. */
   templateTo?: string | null;
 }
@@ -672,11 +672,11 @@ export function OutlinePage({
       <div>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <Link to={chrome?.backTo ?? `/courses/${courseId}/exams`} className="text-sm text-sky-700 hover:underline">
-              {chrome?.backLabel ?? "← Exams"}
-            </Link>
+            {chrome?.entityName ? (
+              <p className="text-sm font-medium text-slate-500">{chrome.entityName}</p>
+            ) : null}
             <div className="flex items-center gap-2">
-              <h1 className="mt-1 text-2xl font-semibold text-slate-900">Outline</h1>
+              <h1 className="text-2xl font-semibold text-slate-900">Outline</h1>
               {(() => {
                 const slug = chrome ? chrome.helpSlug : "exam-template-outline";
                 return slug ? <HelpLink slug={slug} /> : null;

@@ -11,7 +11,7 @@ import {
   type CourseSettings,
   type CourseSettingsUpdate,
 } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
+import { notifyCourseRenamed } from "../lib/courseUpdates";
 import { ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -172,6 +172,7 @@ export function CourseSettingsPage() {
       setTerm((updated.term as TermValue | null) ?? "");
       setYear(updated.year === null ? "" : String(updated.year));
       setAnonymousGrading(updated.anonymous_grading);
+      notifyCourseRenamed(courseId, updated.name);
       setSaved(true);
     } catch (e) {
       setFormError(errorDetail(e));
@@ -226,6 +227,7 @@ export function CourseSettingsPage() {
       setTerm((updated.term as TermValue | null) ?? "");
       setYear(updated.year === null ? "" : String(updated.year));
       setAnonymousGrading(updated.anonymous_grading);
+      notifyCourseRenamed(courseId, updated.name);
       setSaved(true);
     } catch (e) {
       setFormError(errorDetail(e));
@@ -247,7 +249,6 @@ export function CourseSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={course.name} active="settings" />
 
       {error ? (
         <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">

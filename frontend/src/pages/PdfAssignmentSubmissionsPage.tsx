@@ -9,7 +9,6 @@ import {
   type PdfAssignment,
   type StaffSubmissionListItem,
 } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -41,7 +40,6 @@ export function PdfAssignmentSubmissionsPage() {
 
   const [pdf, setPdf] = useState<PdfAssignment | null>(null);
   const [submissions, setSubmissions] = useState<StaffSubmissionListItem[] | null>(null);
-  const [courseName, setCourseName] = useState("");
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,7 +53,6 @@ export function PdfAssignmentSubmissionsPage() {
       ]);
       setPdf(p);
       setSubmissions(s);
-      setCourseName(c.name);
       setLmsTimeZone(c.lms_time_zone ?? null);
       setError(null);
     } catch (e) {
@@ -76,15 +73,8 @@ export function PdfAssignmentSubmissionsPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="assignments" helpSlug="pdf-assignments-staff" />
       <div>
-        <Link
-          to={`/courses/${courseId}/pdf-assignments/${pdf.id}`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← {pdf.assignment_name}
-        </Link>
-        <h1 className="mt-1 text-2xl font-semibold text-slate-900">
+        <h1 className="text-2xl font-semibold text-slate-900">
           Submissions — {pdf.assignment_name}
         </h1>
         <p className="mt-1 text-sm text-slate-600">

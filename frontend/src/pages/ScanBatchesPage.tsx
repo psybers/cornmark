@@ -57,12 +57,6 @@ export function ScanBatchesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <Link
-          to={`/courses/${courseId}/assignments/${aid}/exam-template`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← Exam template
-        </Link>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h1 className="mt-2 text-2xl font-bold">Scan batches</h1>

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 
 import { ApiError, getCourse, getQuiz, type Quiz } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { QuizAttemptsPanel } from "../components/QuizAttemptsPanel";
 import { ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -29,7 +28,6 @@ export function QuizSubmissionsPage() {
   const qid = Number(quizId ?? "");
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
-  const [courseName, setCourseName] = useState("");
   const [isStaff, setIsStaff] = useState(false);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +37,6 @@ export function QuizSubmissionsPage() {
     try {
       const [q, c] = await Promise.all([getQuiz(courseId, qid), getCourse(courseId)]);
       setQuiz(q);
-      setCourseName(c.name);
       setIsStaff(c.role === "instructor" || c.role === "ta");
       setLmsTimeZone(c.lms_time_zone ?? null);
       setError(null);
@@ -61,14 +58,8 @@ export function QuizSubmissionsPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="quizzes" helpSlug="quizzes-staff" />
       <div>
-        <Link
-          to={`/courses/${courseId}/quizzes/${quiz.id}`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← {quiz.assignment_name}
-        </Link>
+        <p className="text-sm font-medium text-slate-500">{quiz.assignment_name}</p>
         <h1 className="mt-1 text-2xl font-semibold text-slate-900">Submissions</h1>
       </div>
 

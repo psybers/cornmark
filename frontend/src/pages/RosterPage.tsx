@@ -6,7 +6,6 @@ import {
   listAllRoster,
   type RosterEnrollment,
 } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { CourseInvitePanel } from "../components/CourseInvitePanel";
 import { StudentRegistrationQueue } from "../components/StudentRegistrationQueue";
@@ -24,7 +23,6 @@ export function RosterPage() {
   const { courseId } = useParams<{ courseId: string }>();
   const [rows, setRows] = useState<RosterEnrollment[] | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
-  const [courseName, setCourseName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -36,7 +34,6 @@ export function RosterPage() {
       ]);
       setRows(allRows);
       setIsInstructor(course.role === "instructor");
-      setCourseName(course.name);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load roster.");
@@ -61,7 +58,6 @@ export function RosterPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="roster" helpSlug="courses-and-roles" />
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-600">
           {active.length} active · {inactive.length} inactive · {needsReview.length} need

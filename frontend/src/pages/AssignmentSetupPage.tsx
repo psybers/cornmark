@@ -7,7 +7,6 @@ import {
   type Assignment,
   type CourseDetail,
 } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -110,15 +109,13 @@ export function AssignmentSetupPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={course.name} active="overview" />
-
       <div>
-        <h2 className="text-lg font-semibold">
+        <h1 className="text-2xl font-semibold">
           Set up {assignment.name}
           <span className="ml-2 text-sm font-normal text-slate-500">
             {assignment.points_possible} pts
           </span>
-        </h2>
+        </h1>
         <p className="mt-1 text-sm text-slate-600">
           Choose how students submit work for this LMS assignment. CornMark
           links to the existing LMS assignment; it never creates one.
