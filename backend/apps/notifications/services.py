@@ -292,6 +292,26 @@ def join_request_pending(join_request: CourseJoinRequest) -> None:
     )
 
 
+def join_request_cancelled(join_request: CourseJoinRequest) -> None:
+    """Staff notice when a registrant withdraws their pending join request."""
+    if join_request.status != CourseJoinRequest.Status.CANCELLED:
+        return
+    registration = join_request.registration
+    course = join_request.course
+    subject = f"Access request withdrawn — {_course_label(course)}"
+    body = (
+        f"{registration.email} ({registration.name}) withdrew their access "
+        f"request to {_course_label(course)}. No action is needed."
+    )
+    notify_users(
+        course_instructors(course),
+        kind=KIND_STAFF_JOIN_REQUEST,
+        subject=subject,
+        body=body,
+        dedupe_prefix=f"join-request-cancelled:{join_request.pk}",
+    )
+
+
 def _grade_release(
     *,
     course: Course,

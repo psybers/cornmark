@@ -48,4 +48,4 @@ Upload your project files or a ZIP archive — the file types depend on the proj
 
 ![Learner released-exam view](images/learner-exam.png)
 
-If your status shows pending, your join request is still awaiting instructor approval.
+If your join request is still awaiting instructor approval, its course appears as a tab on the home page; opening it shows the pending state and lets you cancel the request.

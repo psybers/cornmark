@@ -1425,3 +1425,28 @@ class LearnerRegistrationView(APIView):
         if registration is None:
             raise Http404
         return Response(LearnerRegistrationSerializer(registration).data)
+
+
+class LearnerJoinRequestCancelView(APIView):
+    """Cancel the caller's own pending course join request (ADR 0038).
+
+    Learner-scoped counterpart to the instructor reject action: only a
+    pending request owned by the caller's registration can be cancelled —
+    anything else is a 404 like any out-of-scope record, and a request
+    already decided returns 409.
+    """
+
+    @extend_schema(request=None, responses={200: LearnerCourseLinkSerializer})
+    def post(self, request: Request, join_request_id: int) -> Response:
+        user = cast(User, request.user)
+        join_request = get_object_or_404(
+            CourseJoinRequest.objects.select_related(
+                "registration", "enrollment__student", "enrollment__course"
+            ),
+            pk=join_request_id,
+            registration__user=user,
+        )
+        join_request = registration_services.cancel_join_request(
+            join_request=join_request, actor=user
+        )
+        return Response(LearnerCourseLinkSerializer(join_request).data)

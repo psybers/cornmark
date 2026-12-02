@@ -135,6 +135,8 @@ class CourseJoinRequest(models.Model):
         APPROVED = "approved", _("Approved")
         REJECTED = "rejected", _("Rejected")
         REVOKED = "revoked", _("Revoked")
+        # Withdrawn by the registrant before any instructor decision.
+        CANCELLED = "cancelled", _("Cancelled")
 
     registration = models.ForeignKey(
         StudentRegistration, on_delete=models.CASCADE, related_name="join_requests"
@@ -200,6 +202,7 @@ class StudentRegistrationEvent(models.Model):
         APPROVED = "approved", _("Approved")
         REJECTED = "rejected", _("Rejected")
         REVOKED = "revoked", _("Revoked")
+        CANCELLED = "cancelled", _("Cancelled")
         # Superadmin hand-edit via /admin (status transitions without a
         # dedicated lifecycle action, or field corrections); ``detail``
         # records what changed.

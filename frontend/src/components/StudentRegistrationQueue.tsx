@@ -27,6 +27,7 @@ const DECIDED_LABEL: Record<string, string> = {
   approved: "Approved",
   rejected: "Rejected",
   revoked: "Revoked",
+  cancelled: "Cancelled",
 };
 
 type PendingAction = "reject" | "revoke";
