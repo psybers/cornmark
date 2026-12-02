@@ -418,7 +418,8 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
                     # per section enrollment); union their sections so the
                     # last write doesn't drop earlier pages' labels.
                     # ``None`` (provider reports no sections) stays None
-                    # unless another page reported some.
+                    # unless another page reported some. Other fields keep
+                    # the previous last-page-wins behavior.
                     if existing_user.sections is None and provider_user.sections is None:
                         merged_sections = None
                     else:
@@ -430,7 +431,7 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
                                 )
                             )
                         )
-                    provider_user = replace(existing_user, sections=merged_sections)
+                    provider_user = replace(provider_user, sections=merged_sections)
                 roster[key] = provider_user
         if result.next_page is None:
             break
