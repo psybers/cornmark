@@ -185,9 +185,9 @@ test.describe("PDF assignment workflow", () => {
       .click();
     await expect(page.getByText(/Grading setup published/)).toBeVisible();
 
-    // Back to the assignment overview, then the submissions overview
+    // Back to the assignment settings page, then the submissions overview
     // (empty until learners upload) — both are section-nav tabs now.
-    await pdfSections.getByRole("link", { name: "Overview" }).click();
+    await pdfSections.getByRole("link", { name: "Settings" }).click();
     await pdfSections.getByRole("link", { name: "Submissions" }).click();
     await expect(page.getByText("No submissions yet")).toBeVisible();
   });

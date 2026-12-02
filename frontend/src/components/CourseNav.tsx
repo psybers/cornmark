@@ -145,7 +145,7 @@ function sectionTabs(
     case "pdf": {
       const base = `/courses/${courseId}/pdf-assignments/${section.entityId}`;
       const tabs: SectionTab[] = [
-        { label: "Overview", to: base, active: pathMatches(pathname, base, true) },
+        { label: "Settings", to: base, active: pathMatches(pathname, base, true) },
         {
           label: "Outline & rubric",
           to: `${base}/outline`,

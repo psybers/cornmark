@@ -144,7 +144,7 @@ describe("PdfAssignmentPage", () => {
   it("shows assignment details and the groups panel", async () => {
     stubFetch();
     renderPage();
-    expect(await screen.findByText("Lab report")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Settings", level: 1 })).toBeInTheDocument();
     expect(screen.getByText("25.00 pts")).toBeInTheDocument();
     // Groups panel loads the staff groups document.
     expect(await screen.findByText("Group #11")).toBeInTheDocument();
@@ -154,7 +154,7 @@ describe("PdfAssignmentPage", () => {
   it("saves settings with the expected revision", async () => {
     const requests = stubFetch();
     renderPage();
-    await screen.findByText("Lab report");
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
     fireEvent.change(screen.getByLabelText(/Due at/), {
       target: { value: "2026-02-13T10:00" },
     });
@@ -181,14 +181,14 @@ describe("PdfAssignmentPage", () => {
   it("hides the groups panel when group submissions are off", async () => {
     stubFetch({ ...PDF, group_submissions: false }, { groups: [], students: [] });
     renderPage();
-    await screen.findByText("Lab report");
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
     expect(screen.queryByRole("heading", { name: "Groups" })).not.toBeInTheDocument();
   });
 
   it("deletes the assignment after confirmation", async () => {
     const requests = stubFetch();
     renderPage();
-    await screen.findByText("Lab report");
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
     fireEvent.click(screen.getByRole("button", { name: "Delete assignment" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
     await waitFor(() =>
@@ -207,7 +207,7 @@ describe("PdfAssignmentPage", () => {
   it("keeps edited settings when the save conflicts", async () => {
     stubFetch(PDF, GROUPS_DOC, { patchStatus: 409 });
     renderPage();
-    await screen.findByText("Lab report");
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
     const dueInput = screen.getByLabelText(/Due at/);
     fireEvent.change(dueInput, { target: { value: "2026-02-13T10:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
@@ -218,7 +218,7 @@ describe("PdfAssignmentPage", () => {
   it("creates a group through the pdf-assignment endpoints", async () => {
     const requests = stubFetch();
     renderPage();
-    await screen.findByText("Lab report");
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
     fireEvent.click(await screen.findByRole("button", { name: "New group" }));
     fireEvent.click(screen.getByLabelText("Pat Lee"));
     fireEvent.click(screen.getByRole("button", { name: "Save members" }));
