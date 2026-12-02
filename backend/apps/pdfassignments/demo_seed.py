@@ -107,6 +107,10 @@ def seed_pdf_assignment_demo(
     """Seed the demo PDF assignment; returns summary counts."""
     pdf = _ensure_profile(course=course, assignment=assignment)
     question, entry = _ensure_outline(pdf=pdf, actor=actor)
+    # Learners only see published assignments (ADR 0098); publish is
+    # idempotent so reseeds are unaffected.
+    if pdf.state != PdfAssignment.State.PUBLISHED:
+        pdf = services.publish_pdf_assignment(pdf=pdf)
 
     summary = {"pdf_assignments": 1}
 

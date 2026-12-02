@@ -259,6 +259,11 @@ def learner_add_member(
     with transaction.atomic():
         locked = _lock_pdf(pdf)
         _require_enabled(locked)
+        # Defense in depth mirroring submit_pdf (ADR 0098): the API
+        # scope 404s drafts, but an in-flight request must not mutate
+        # membership after an unpublish lands.
+        if locked.state != PdfAssignment.State.PUBLISHED:
+            raise ConflictError("This assignment is not open for submissions.")
         caller_group = group_for(locked, enrollment)
         target = _enrollment_or_404(locked, target_enrollment_id)
         if target.pk == enrollment.pk:
@@ -300,6 +305,8 @@ def learner_remove_member(
     with transaction.atomic():
         locked = _lock_pdf(pdf)
         _require_enabled(locked)
+        if locked.state != PdfAssignment.State.PUBLISHED:
+            raise ConflictError("This assignment is not open for submissions.")
         caller_group = group_for(locked, enrollment)
         if caller_group is None:
             raise exceptions.NotFound()

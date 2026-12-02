@@ -153,7 +153,7 @@ export function PdfAssignmentsPage() {
                 const lmsAssignment = assignmentById.get(p.assignment_id);
                 const open = p.open_at ?? p.effective_open_at;
                 const due = p.due_at ?? p.effective_due_at;
-                const ds = deriveDisplayState(p.published, open, due);
+                const ds = deriveDisplayState(p.state === "published", open, due);
                 return (
                   <tr key={p.id} className="border-b border-slate-100 last:border-0">
                     <td className="px-4 py-3">
@@ -163,11 +163,8 @@ export function PdfAssignmentsPage() {
                       >
                         {p.assignment_name}
                       </Link>
-                      <StatusBadge
-                        state={ds === "draft" ? "unpublished" : ds}
-                        className="ml-2"
-                      >
-                        {ds === "draft" ? "Unpublished" : displayStateLabel(ds)}
+                      <StatusBadge state={ds} className="ml-2">
+                        {displayStateLabel(ds)}
                       </StatusBadge>
                     </td>
                     <td className="px-4 py-3">{p.points_possible}</td>

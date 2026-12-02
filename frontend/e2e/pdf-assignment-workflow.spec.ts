@@ -117,10 +117,11 @@ test.describe("PDF assignment workflow", () => {
       .fill("Upload your **problem set** as a single PDF.");
     await page.getByRole("button", { name: "Create assignment" }).click();
 
-    // Lands on the assignment detail page.
+    // Lands on the assignment detail page — the entity name renders in
+    // the course-nav context line (the page h1 is "Settings").
     await expect(page).toHaveURL(/\/pdf-assignments\/\d+/);
     await expect(
-      page.getByRole("heading", { name: "Problem Set 1 - PDF" }),
+      page.getByText(/Biology 101.*· Problem Set 1 - PDF/),
     ).toBeVisible();
 
     // Settings save is keyboard-operable: focus + Enter submits the form.
@@ -185,9 +186,15 @@ test.describe("PDF assignment workflow", () => {
       .click();
     await expect(page.getByText(/Grading setup published/)).toBeVisible();
 
-    // Back to the assignment settings page, then the submissions overview
-    // (empty until learners upload) — both are section-nav tabs now.
+    // Back to the assignment settings page: publish the assignment
+    // itself (ADR 0098 — learners only see published profiles), then
+    // the submissions overview (empty until learners upload) — both
+    // are section-nav tabs now.
     await pdfSections.getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Publish assignment" }).click();
+    await expect(
+      page.getByRole("button", { name: "Unpublish" }),
+    ).toBeVisible();
     await pdfSections.getByRole("link", { name: "Submissions" }).click();
     await expect(page.getByText("No submissions yet")).toBeVisible();
   });
@@ -254,10 +261,17 @@ test.describe("PDF assignment workflow", () => {
       selections.getByRole("button", { name: /Q1 Problem 1/ }),
     ).toBeVisible();
     // Leave "Whole document" and mark only page 2 for the question.
+    // Wait for the picking state before clicking the thumb so the
+    // toggle can't race the checkbox's state update.
     await selections
       .getByRole("checkbox", { name: "Whole document" })
       .click();
-    await selections.getByRole("button", { name: /^Page 2 —/ }).click();
+    await expect(
+      selections.getByText("Select the pages that answer this question."),
+    ).toBeVisible();
+    const page2 = selections.getByRole("button", { name: /^Page 2 —/ });
+    await page2.click();
+    await expect(page2).toHaveAttribute("aria-pressed", "true");
     await selections
       .getByRole("button", { name: "Save selections" })
       .click();

@@ -109,8 +109,11 @@ def assignment(course: Course) -> Assignment:
 
 @pytest.fixture
 def pdf(course: Course, assignment: Assignment) -> PdfAssignment:
-    return pdf_services.create_pdf_assignment(
-        course=course, assignment=assignment, group_submissions=True, group_max_size=3
+    # submit_pdf requires the published state (ADR 0098).
+    return pdf_services.publish_pdf_assignment(
+        pdf=pdf_services.create_pdf_assignment(
+            course=course, assignment=assignment, group_submissions=True, group_max_size=3
+        )
     )
 
 

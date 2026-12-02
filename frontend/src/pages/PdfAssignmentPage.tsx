@@ -6,6 +6,8 @@ import {
   deletePdfAssignment,
   getCourse,
   getPdfAssignment,
+  publishPdfAssignment,
+  unpublishPdfAssignment,
   updatePdfAssignment,
   type PdfAssignment,
 } from "../api/client";
@@ -46,6 +48,8 @@ export function PdfAssignmentPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmingUnpublish, setConfirmingUnpublish] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(pid)) return;
@@ -63,6 +67,36 @@ export function PdfAssignmentPage() {
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+
+  async function handlePublish() {
+    if (!pdf) return;
+    setBusy(true);
+    setPublishError(null);
+    try {
+      setPdf(await publishPdfAssignment(courseId, pdf.id, pdf.revision));
+    } catch (e) {
+      setPublishError(errorDetail(e, "Failed to publish assignment."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleUnpublish() {
+    if (!pdf) return;
+    setBusy(true);
+    setPublishError(null);
+    setConfirmingUnpublish(false);
+    try {
+      setPdf(await unpublishPdfAssignment(courseId, pdf.id, pdf.revision));
+    } catch (e) {
+      setPublishError(errorDetail(e, "Failed to unpublish assignment."));
+      // A submission may have landed since load — refetch so the UI
+      // reflects the server's submission-work guard.
+      void load();
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleDelete() {
     if (!pdf) return;
@@ -91,8 +125,20 @@ export function PdfAssignmentPage() {
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">Settings</h1>
           <span className="text-sm text-slate-500">{pdf.points_possible} pts</span>
+          <span
+            className={`rounded px-2 py-0.5 text-xs font-medium ${
+              pdf.state === "published"
+                ? "bg-emerald-100 text-emerald-800"
+                : "bg-slate-100 text-slate-600"
+            }`}
+          >
+            {pdf.state === "published" ? "Published" : "Draft"}
+          </span>
         </div>
         <p className="mt-1 text-sm text-slate-600">
+          {pdf.state === "draft"
+            ? "Draft — hidden from learners until published. "
+            : ""}
           Opens{" "}
           {pdf.effective_open_at
             ? formatDateTimeInTimeZone(pdf.effective_open_at, lmsTimeZone)
@@ -103,6 +149,55 @@ export function PdfAssignmentPage() {
             : "no deadline"}
           {pdf.open_at || pdf.due_at ? " (overrides set)" : ""}
         </p>
+        {isStaff ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {pdf.state === "draft" ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handlePublish()}
+                className="rounded bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                Publish assignment
+              </button>
+            ) : confirmingUnpublish ? (
+              <span className="flex items-center gap-2 text-sm">
+                <span className="text-amber-700">
+                  Unpublish? Learners lose access; blocked once submissions exist.
+                </span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleUnpublish()}
+                  className="font-medium text-amber-700 hover:underline"
+                >
+                  Confirm
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingUnpublish(false)}
+                  className="text-slate-600 hover:underline"
+                >
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmingUnpublish(true)}
+                className="rounded border border-amber-600 px-3 py-1.5 text-sm font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-50"
+              >
+                Unpublish
+              </button>
+            )}
+          </div>
+        ) : null}
+        {publishError ? (
+          <p role="alert" className="mt-2 text-sm text-red-700">
+            {publishError}
+          </p>
+        ) : null}
       </div>
 
       {error ? (

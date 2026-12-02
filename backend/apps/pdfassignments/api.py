@@ -73,6 +73,7 @@ class PdfAssignmentSerializer(serializers.Serializer[dict[str, Any]]):
     group_submissions = serializers.BooleanField(read_only=True)
     group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
     description = serializers.CharField(read_only=True)
+    state = serializers.ChoiceField(choices=PdfAssignment.State.choices, read_only=True)
     revision = serializers.IntegerField(read_only=True)
     can_delete = serializers.BooleanField(read_only=True)
 
@@ -88,6 +89,7 @@ class PdfAssignmentListItemSerializer(serializers.Serializer[dict[str, Any]]):
     effective_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     group_submissions = serializers.BooleanField(read_only=True)
     group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
+    state = serializers.ChoiceField(choices=PdfAssignment.State.choices, read_only=True)
     revision = serializers.IntegerField(read_only=True)
     published = serializers.BooleanField(read_only=True)
     submitted_count = serializers.IntegerField(read_only=True)
@@ -142,6 +144,7 @@ def pdf_document(pdf: PdfAssignment) -> dict[str, Any]:
         "group_submissions": pdf.group_submissions,
         "group_max_size": pdf.group_max_size,
         "description": pdf.description,
+        "state": pdf.state,
         "revision": pdf.revision,
         "can_delete": not services.assignment_has_submission_work(pdf.assignment),
     }
@@ -160,6 +163,7 @@ def _list_item(pdf: PdfAssignment, submitted_count: int, enrolled_count: int) ->
         "effective_due_at": effective_due,
         "group_submissions": pdf.group_submissions,
         "group_max_size": pdf.group_max_size,
+        "state": pdf.state,
         "revision": pdf.revision,
         "published": pdf.assignment.published,
         "submitted_count": submitted_count,
@@ -297,3 +301,29 @@ class PdfAssignmentDetailView(APIView):
         data = cast(dict[str, Any], serializer.validated_data)
         services.delete_pdf_assignment(pdf=pdf, expected_revision=data.get("expected_revision"))
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PdfAssignmentPublishView(APIView):
+    """POST publishes the assignment for learners (staff)."""
+
+    @extend_schema(request=RevisionOnlySerializer, responses={200: PdfAssignmentSerializer})
+    def post(self, request: Request, course_id: str, pdf_id: int) -> Response:
+        _course, pdf, _membership = _pdf(request, course_id, pdf_id)
+        serializer = RevisionOnlySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.publish_pdf_assignment(pdf=pdf, expected_revision=data.get("expected_revision"))
+        return Response(pdf_document(services.pdf_for(pdf.course, pdf.id)))
+
+
+class PdfAssignmentUnpublishView(APIView):
+    """POST returns a published assignment to draft (staff)."""
+
+    @extend_schema(request=RevisionOnlySerializer, responses={200: PdfAssignmentSerializer})
+    def post(self, request: Request, course_id: str, pdf_id: int) -> Response:
+        _course, pdf, _membership = _pdf(request, course_id, pdf_id)
+        serializer = RevisionOnlySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.unpublish_pdf_assignment(pdf=pdf, expected_revision=data.get("expected_revision"))
+        return Response(pdf_document(services.pdf_for(pdf.course, pdf.id)))
