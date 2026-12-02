@@ -24,15 +24,12 @@ afterEach(() => {
 });
 
 describe("CourseContextChip", () => {
-  it("links staff workflow pages back to the course overview with its name", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(jsonResponse({ name: "BIO 101" })),
-    );
+  it("is hidden on staff course pages (CourseNav covers them)", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
     renderAt("/courses/c1/assignments/a1/grading/v1");
-    const link = await screen.findByRole("link", { name: "BIO 101" });
-    expect(link).toHaveAttribute("href", "/courses/c1");
-    expect(link).toHaveAttribute("title", "Back to course overview");
+    await waitFor(() => expect(fetchMock).not.toHaveBeenCalled());
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("links learner pages back to the homepage course tab with the course name", async () => {
@@ -63,13 +60,9 @@ describe("CourseContextChip", () => {
     expect(link).toHaveAttribute("title", "Back to coursework");
   });
 
-  it("is hidden on the course overview page itself", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(jsonResponse({ name: "BIO 101" })),
-    );
+  it("is hidden on staff course pages", () => {
+    vi.stubGlobal("fetch", vi.fn());
     renderAt("/courses/c1");
-    await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
@@ -85,9 +78,9 @@ describe("CourseContextChip", () => {
       "fetch",
       vi.fn().mockResolvedValue(jsonResponse({ detail: "nope" }, 500)),
     );
-    renderAt("/courses/c1/exams");
+    renderAt("/learner/courses/c1/pdf-assignments/p1");
     const link = await screen.findByRole("link", { name: "Course" });
-    expect(link).toHaveAttribute("href", "/courses/c1");
+    expect(link).toHaveAttribute("href", "/?course=c1");
   });
 
   it("renders nothing outside course routes", () => {
