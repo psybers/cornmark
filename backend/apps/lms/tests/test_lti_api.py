@@ -19,14 +19,17 @@ from django.core import signing
 from django.test import Client, override_settings
 
 from apps.accounts.models import User
+from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
 from apps.lms import lti
 from apps.lms.models import (
     Assignment,
+    Enrollment,
     LmsConnection,
     LtiCourseLink,
     LtiDeployment,
     LtiLineItem,
+    Student,
 )
 
 PUBLIC_IP = "93.184.216.34"
@@ -320,6 +323,96 @@ class TestLaunch:
         response = _post_launch(client, token, state)
         assert response.status_code == 302
         assert f"/courses/{link.course_id}" in response["Location"]
+
+    def _learner_enrollment(
+        self, deployment: LtiDeployment, course: Course, student: User
+    ) -> Enrollment:
+        roster_student = Student.objects.create(
+            connection=deployment.connection,
+            provider_user_id="stu-1",
+            name="Roster Student",
+        )
+        enrollment = Enrollment.objects.create(course=course, student=roster_student)
+        approved_learner_link(user=student, enrollment=enrollment)
+        return enrollment
+
+    def test_learner_launch_updates_enrollment_section(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        course: Course,
+        student: User,
+    ) -> None:
+        """ADR 0102: a platform-configured ``custom.cornmark_section``
+        claim updates the launching learner's roster enrollment."""
+        enrollment = self._learner_enrollment(deployment, course, student)
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                **{lti.CUSTOM: {lti.CUSTOM_SECTION_KEY: "Section 9"}},
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        enrollment.refresh_from_db()
+        assert enrollment.section == "Section 9"
+        assert enrollment.needs_review is True
+
+        # A relaunch with the same section does not re-flag review.
+        Enrollment.objects.filter(pk=enrollment.pk).update(needs_review=False)
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                **{lti.CUSTOM: {lti.CUSTOM_SECTION_KEY: "Section 9"}},
+            )
+        )
+        _post_launch(client, token, state)
+        enrollment.refresh_from_db()
+        assert enrollment.needs_review is False
+
+    def test_learner_launch_without_section_claim_preserves_section(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        course: Course,
+        student: User,
+    ) -> None:
+        enrollment = self._learner_enrollment(deployment, course, student)
+        Enrollment.objects.filter(pk=enrollment.pk).update(section="Section 4")
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(_launch_claims(nonce=nonce))
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        enrollment.refresh_from_db()
+        assert enrollment.section == "Section 4"
+
+    def test_staff_launch_ignores_section_claim(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        course: Course,
+        owner: User,
+    ) -> None:
+        """Instructors have no learner enrollment; the claim is a no-op."""
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                email="instructor@example.com",
+                **{
+                    lti.ROLES: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor"],
+                    lti.CUSTOM: {lti.CUSTOM_SECTION_KEY: "Section 1"},
+                },
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assert not Enrollment.objects.filter(course=course, section="Section 1").exists()
 
     def test_unlinked_context_instructor_auto_provisions(
         self,

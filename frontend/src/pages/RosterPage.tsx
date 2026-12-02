@@ -95,6 +95,9 @@ export function RosterPage() {
                   Login ID
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
+                  Section
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
                   State
                 </th>
               </tr>
@@ -120,6 +123,9 @@ export function RosterPage() {
                     </td>
                     <td className="px-4 py-3 font-mono text-xs">
                       {r.login_id ?? <span className="text-amber-700">missing</span>}
+                    </td>
+                    <td className="px-4 py-3 text-slate-700">
+                      {r.section || <span className="text-slate-400">—</span>}
                     </td>
                     <td className="px-4 py-3">
                       {r.state === "active" ? (

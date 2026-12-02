@@ -299,6 +299,7 @@ class RosterEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
     provider_user_id = serializers.CharField(source="student.provider_user_id", read_only=True)
     sis_user_id = serializers.CharField(source="student.sis_user_id", read_only=True)
     login_id = serializers.CharField(source="student.login_id", read_only=True)
+    section = serializers.CharField(read_only=True)
 
     class Meta:
         model = Enrollment
@@ -308,6 +309,7 @@ class RosterEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
             "provider_user_id",
             "sis_user_id",
             "login_id",
+            "section",
             "state",
             "needs_review",
             "last_synced_at",
