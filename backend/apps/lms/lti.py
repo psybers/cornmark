@@ -707,12 +707,17 @@ def decode_custom_course(claims: dict[str, Any]) -> str | None:
 
 
 def nrps_url_from_claims(claims: dict[str, Any]) -> str:
-    """NRPS members endpoint from the launch's namesroleservice claim."""
+    """NRPS members endpoint from the launch's namesroleservice claim.
+
+    The IMS spec names the key ``context_membership_url``; Canvas emits
+    ``context_memberships_url`` (plural) instead — accept both.
+    """
     nrps = claims.get(NRPS_MEMBERS)
     if isinstance(nrps, dict):
-        url = nrps.get("context_membership_url")
-        if isinstance(url, str) and url:
-            return url
+        for key in ("context_membership_url", "context_memberships_url"):
+            url = nrps.get(key)
+            if isinstance(url, str) and url:
+                return url
     return ""
 
 
