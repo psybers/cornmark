@@ -253,7 +253,6 @@ export function CodeProjectSubmissionsPage() {
   const { courseId, projectId } = useParams<{ courseId: string; projectId: string }>();
   const pid = projectId ? Number(projectId) : NaN;
 
-  const [courseName, setCourseName] = useState("");
   const [role, setRole] = useState<string | null>(null);
   const [project, setProject] = useState<CodeProject | null>(null);
   const [attempts, setAttempts] = useState<StaffAttempt[] | null>(null);
@@ -276,7 +275,6 @@ export function CodeProjectSubmissionsPage() {
         listProjectExports(courseId, pid),
         getProjectRelease(courseId, pid),
       ]);
-      setCourseName(course.name);
       setRole(course.role);
       setProject(proj);
       setAttempts(att);
@@ -399,7 +397,7 @@ export function CodeProjectSubmissionsPage() {
           </div>
         </div>
         <p className="mt-1 text-sm text-slate-600">
-          {courseName} · best completed attempt per student is selected for review and
+          Best completed attempt per student is selected for review and
           export. Results revision {review.results_revision}
           {review.version ? ` · grading version ${review.version.version}` : ""}
         </p>

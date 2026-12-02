@@ -3996,3 +3996,9 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - **Change** — user request: the ReviewPage h1 now uses the same `text-2xl font-semibold` styling as the other section sub-pages (was `text-lg`). Text stays "Review totals" — referenced by e2e specs and help docs.
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; `ReviewPage.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### Code project submissions/attempt course-name line (branch `submissions-name-remove`)
+
+- **Change** — user request: drop the course name from the line below the h1 on the code project Submissions & review page and on individual attempt pages. The submissions page keeps the project name above the h1 and the descriptive/revision line below it; the attempt page keeps project name + state badge. `getCourse` fetch removed from the attempt page (was only used for the name).
+- **Tests** — `CodeProjectAttemptPage.test.tsx` header assertion updated to project name only.
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; touched vitest files pass. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
