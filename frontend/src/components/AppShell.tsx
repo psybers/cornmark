@@ -13,12 +13,16 @@ export function AppShell() {
   const mainRef = useRef<HTMLElement>(null);
   const previousKey = useRef(location.key);
   const online = useOnlineStatus();
+  // LTI tool pages (e.g. the deep-link picker) run inside the platform's
+  // iframe with a signed state token, not a session — there is no account
+  // menu to show, and a "Log in" link would be misleading.
+  const isLtiToolPage = location.pathname.startsWith("/lti/");
 
   // Any API call that hits a 401 means the session is gone; send the
   // user to log in and return them here afterwards.
   useEffect(() => {
     const onUnauthenticated = () => {
-      if (location.pathname === "/login") return;
+      if (location.pathname === "/login" || isLtiToolPage) return;
       navigate("/login", {
         replace: true,
         state: {
@@ -30,7 +34,7 @@ export function AppShell() {
     window.addEventListener("cornmark:unauthenticated", onUnauthenticated);
     return () =>
       window.removeEventListener("cornmark:unauthenticated", onUnauthenticated);
-  }, [navigate, location.pathname, location.search]);
+  }, [navigate, location.pathname, location.search, isLtiToolPage]);
 
   // SPA navigations otherwise leave focus on the old control and keep
   // the previous scroll offset. Moving focus to the main landmark on
@@ -64,9 +68,11 @@ export function AppShell() {
             CornMark
           </NavLink>
           <CourseContextChip />
-          <div className="ml-auto">
-            <AccountMenu />
-          </div>
+          {!isLtiToolPage && (
+            <div className="ml-auto">
+              <AccountMenu />
+            </div>
+          )}
         </div>
       </header>
       {!online && (

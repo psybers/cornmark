@@ -51,8 +51,7 @@ import { NotFoundPage } from "./pages/NotFoundPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
 export const appRoutes = (
-  <>
-    <Route element={<AppShell />}>
+  <Route element={<AppShell />}>
     <Route index element={<HomePage />} />
     <Route path="courses/:courseId" element={<CourseOverviewPage />} />
     <Route path="courses/:courseId/exams" element={<CourseDetailPage />} />
@@ -183,14 +182,9 @@ export const appRoutes = (
     <Route path="register" element={<RegisterPage />} />
     <Route path="join" element={<JoinCoursePage />} />
     <Route path="join/:token" element={<JoinCoursePage />} />
+    <Route path="lti/deep-link" element={<LtiDeepLinkPage />} />
     <Route path="*" element={<NotFoundPage />} />
   </Route>
-  {/* The LTI deep-link picker authenticates with a signed state token, not a
-      session — it runs inside the platform's iframe where session cookies
-      are not sent. It renders without AppShell so no logged-in chrome or
-      auth redirects appear. */}
-  <Route path="lti/deep-link" element={<LtiDeepLinkPage />} />
-  </>
 );
 
 export default function App() {
