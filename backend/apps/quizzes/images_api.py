@@ -1,4 +1,4 @@
-"""Quiz image API (P26-02, ADR 0079).
+"""Quiz image API (P26-02, ADR 0080).
 
 - ``POST .../quizzes/<id>/images/`` — staff upload (multipart ``file``).
 - ``GET .../quizzes/<id>/images/`` — staff list of uploaded images.
@@ -64,7 +64,7 @@ def _image_scope(
 
     Staff (any ``CourseMember``) always authorized; otherwise the caller
     must hold an approved learner enrollment *and* the quiz must be
-    published — draft quiz content is not learner-visible (ADR 0079).
+    published — draft quiz content is not learner-visible (ADR 0080).
     """
     try:
         pk = int(course_id)

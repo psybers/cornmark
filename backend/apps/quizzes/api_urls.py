@@ -68,7 +68,7 @@ urlpatterns = [
         QuizUnpublishView.as_view(),
         name="quiz-unpublish",
     ),
-    # Phase 26: private images for question Markdown (ADR 0079).
+    # Phase 26: private images for question Markdown (ADR 0080).
     path(
         "courses/<str:course_id>/quizzes/<int:quiz_id>/images/",
         QuizImagesView.as_view(),
