@@ -47066,6 +47066,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "section": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "state": {
                         "enum": [
                             "active",
@@ -47093,6 +47097,7 @@
                     "login_id",
                     "needs_review",
                     "provider_user_id",
+                    "section",
                     "sis_user_id",
                     "state",
                     "student_name"

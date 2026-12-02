@@ -7837,6 +7837,7 @@ export interface components {
             readonly provider_user_id: string;
             readonly sis_user_id: string;
             readonly login_id: string;
+            readonly section: string;
             /**
              * @description * `active` - Active
              *     * `inactive` - Inactive

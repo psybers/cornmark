@@ -121,6 +121,11 @@ class Enrollment(models.Model):
     # or an enrollment state transition, so instructors can review it
     # (PLAN.md: refresh flags enrollment/identity changes for review).
     needs_review = models.BooleanField(default=False)
+    # Provider course-section labels joined for display (ADR 0102).
+    # Populated by REST roster sync where the provider exposes sections
+    # (Canvas today) and by LTI launches carrying a platform-configured
+    # ``custom.cornmark_section`` claim; blank means unknown.
+    section = models.CharField(max_length=255, blank=True, default="")
     last_synced_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

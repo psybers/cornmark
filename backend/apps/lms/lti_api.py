@@ -44,10 +44,12 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.courses.models import Course, CourseMember
+from apps.courses.services import learner_enrollment_for
 from apps.lms import lti
 from apps.lms.adapter import LMSError, LMSProviderError, ensure_point_precision
 from apps.lms.models import (
     Assignment,
+    Enrollment,
     LmsConnection,
     LtiCourseLink,
     LtiDeployment,
@@ -361,6 +363,7 @@ class LtiLaunchView(APIView):
                 logger.exception("LTI first-bind sync enqueue failed for course %s", course.pk)
 
         _ensure_membership(course, user, claims)
+        _update_learner_section(course, user, claims)
         user.backend = _MODEL_BACKEND
         auth_login(request._request, user)
         # An instructor launch carrying a CornMark assignment custom claim
@@ -449,6 +452,24 @@ def _ensure_membership(course: Course, user: User, claims: dict[str, Any]) -> No
         CourseMember.objects.get_or_create(
             course=course, user=user, defaults={"role": CourseMember.Role.TA}
         )
+
+
+def _update_learner_section(course: Course, user: User, claims: dict[str, Any]) -> None:
+    """Record the platform-asserted section on the learner's enrollment.
+
+    ADR 0102: NRPS carries no section data, so a platform-configured
+    ``custom.cornmark_section`` launch claim is the only LTI section
+    source. Applies only to the launching user's approved learner
+    enrollment in this course — staff launches and unlinked users are
+    ignored, and a missing claim never clears a stored section.
+    """
+    section = lti.decode_custom_section(claims)
+    if section is None:
+        return
+    enrollment = learner_enrollment_for(user, course)
+    if enrollment is None or enrollment.section == section:
+        return
+    Enrollment.objects.filter(pk=enrollment.pk).update(section=section, needs_review=True)
 
 
 def _bind_custom_assignment(

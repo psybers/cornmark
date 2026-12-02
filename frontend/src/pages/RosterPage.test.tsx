@@ -28,6 +28,7 @@ const ENROLLMENT = {
   provider_user_id: "42",
   sis_user_id: "00123",
   login_id: null,
+  section: "Section A",
   state: "active",
   needs_review: true,
   last_synced_at: "2026-01-01T00:00:00Z",
@@ -90,6 +91,7 @@ describe("RosterPage", () => {
     expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
     expect(screen.getByText("00123")).toBeInTheDocument(); // leading zeros preserved
     expect(screen.getByText("Changed — review")).toBeInTheDocument();
+    expect(screen.getByText("Section A")).toBeInTheDocument();
     expect(screen.getAllByText("missing").length).toBeGreaterThan(0); // login_id null
     expect(screen.getByText(/1 learner missing institutional identifiers/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Bio 101" })).toBeInTheDocument();

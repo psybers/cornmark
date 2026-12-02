@@ -107,6 +107,10 @@ _STAFF_ROLES = {"instructor"}
 # Custom claim keys carrying CornMark ids through deep linking.
 CUSTOM_COURSE_KEY = "cornmark_course_id"
 CUSTOM_ASSIGNMENT_KEY = "cornmark_assignment_id"
+# Platform-configured custom parameter carrying the launcher's course
+# section (ADR 0102); NRPS has no section field, so this launch claim is
+# the only LTI section source. Display data only — never authorization.
+CUSTOM_SECTION_KEY = "cornmark_section"
 
 # Assignment external-id prefix for AGS lineitems; the real lineitem URL
 # lives on LtiLineItem (it can exceed the 255-char column cap).
@@ -966,6 +970,21 @@ def decode_custom_assignment(claims: dict[str, Any]) -> str | None:
         value = custom.get(CUSTOM_ASSIGNMENT_KEY)
         if value:
             return str(value)
+    return None
+
+
+def decode_custom_section(claims: dict[str, Any]) -> str | None:
+    """Extract the platform-asserted course section from ``custom``.
+
+    Platforms configure an LTI custom parameter (e.g. ``cornmark_section``)
+    that echoes back under the custom claim; absent for platforms that do
+    not send it. Clamped to the ``Enrollment.section`` column width.
+    """
+    custom = claims.get(CUSTOM)
+    if isinstance(custom, dict):
+        value = custom.get(CUSTOM_SECTION_KEY)
+        if value:
+            return str(value)[:255]
     return None
 
 
