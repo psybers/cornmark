@@ -1,4 +1,4 @@
-"""Quiz image upload/serving services (P26-02, ADR 0079).
+"""Quiz image upload/serving services (P26-02, ADR 0080).
 
 Images embedded in quiz question Markdown are private artifacts: bytes
 live in ``default_store`` under server-generated object keys and are
