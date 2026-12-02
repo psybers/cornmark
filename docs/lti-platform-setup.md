@@ -46,9 +46,19 @@ The tool signs Deep Linking responses and OAuth2 `private_key_jwt` client assert
 
 Create an LTI 1.3 tool/key registration in the platform's admin area. Exact menu names vary; the fields are standard.
 
+**Canvas:** generate the registration JSON instead of typing fields —
+
+```bash
+docker compose exec web python manage.py lti_platform_config --base-url https://<public-host>
+```
+
+(`--base-url` defaults to `CORNMARK_LTI_TOOL_ISSUER` when set.) Then Admin → Developer Keys → **+ Key → LTI Key** → set the configuration method to **Paste JSON** → paste the command's output → Save. The document already contains the launch/login/JWKS URLs, the AGS + NRPS scopes, and two placements: `assignment_selection` (issues an `LtiDeepLinkingRequest` — used for course linking in step 4) and `course_navigation` (ordinary resource-link launch). Canvas assigns the key's **Client ID** on save — copy it for step 3 — and each course installation gets a **Deployment ID** you will need for step 3's `deployment_id` (Canvas emits it as the `lti_deployment_id` claim; CornMark matches it exactly). Enable the key per course under Settings → Apps.
+
+For platforms without a paste-JSON option (or manual entry), the fields are:
+
 | CornMark value | Notes |
 |---|---|
-| **Client ID** | You choose this (e.g. `cornmark`). It must exactly match the `client_id` you register in step 3. |
+| **Client ID** | You choose this for manual entry (e.g. `cornmark`); Canvas assigns one automatically when using Paste JSON. It must exactly match the `client_id` you register in step 3. |
 | **Issuer** | The platform's LTI issuer identifier — for Canvas cloud `https://canvas.instructure.com`; for self-hosted instances, the instance URL configured as the LTI issuer. This must exactly match the `issuer` in step 3 and the `iss` claim in launch tokens. |
 | **Redirect / Target URI (launch URL)** | `https://<public-host>/api/v1/lti/launch/` |
 | **Login / OIDC Initiation URL** | `https://<public-host>/api/v1/lti/login/` |
