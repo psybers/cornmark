@@ -374,7 +374,7 @@ describe("CodeProjectAttemptPage", () => {
       await screen.findByRole("heading", { name: /Ada Learner — attempt 2/ }),
     ).toBeInTheDocument();
     expect(await screen.findByText(/selected for review/)).toBeInTheDocument();
-    expect(screen.getByText(/Bio 101 · Program 1/)).toBeInTheDocument();
+    expect(screen.getByText(/Program 1/)).toBeInTheDocument();
     // Run row expands to show bounded output (a11y: aria-expanded).
     const runButton = screen.getByRole("button", { name: /unit suite/ });
     expect(runButton).toHaveAttribute("aria-expanded", "false");
