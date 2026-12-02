@@ -362,6 +362,36 @@ def test_join_request_pending_notifies_instructors_only(
     assert _emails_to("ta@example.com") == []
 
 
+def test_join_request_cancelled_notifies_instructors_only(
+    db: None,
+    django_capture_on_commit_callbacks: Any,
+    course: Course,
+    members: None,
+    instructor: User,
+    ta: User,
+) -> None:
+    registration = StudentRegistration.objects.create(
+        email="new.student@example.com", name="New Student", password_hash="x"
+    )
+    invite, _token = CourseInvite.create_for_course(course=course, approval_mode="manual")
+    with django_capture_on_commit_callbacks(execute=True):
+        join_request = registration_services.request_join(
+            registration=registration, course=course, invite=invite
+        )
+    assert join_request.status == CourseJoinRequest.Status.PENDING
+    # The pending notice already emailed the instructor once; cancellation
+    # adds a second, distinct notice.
+    assert len(_emails_to("instructor@example.com")) == 1
+
+    requester = User.objects.create_user(email="requester@example.com", password="pw")
+    with django_capture_on_commit_callbacks(execute=True):
+        registration_services.cancel_join_request(join_request=join_request, actor=requester)
+    instructor_mail = _emails_to("instructor@example.com")
+    assert len(instructor_mail) == 2
+    assert _emails_to("ta@example.com") == []
+    assert "withdrawn" in instructor_mail[-1].subject.lower()
+
+
 def test_join_request_auto_approved_sends_nothing(
     db: None,
     django_capture_on_commit_callbacks: Any,

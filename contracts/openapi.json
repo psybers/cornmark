@@ -33991,6 +33991,122 @@
                 }
             }
         },
+        "/api/v1/learner/join-requests/{join_request_id}/cancel/": {
+            "post": {
+                "operationId": "learner_join_requests_cancel_create",
+                "description": "Cancel the caller's own pending course join request (ADR 0038).\n\nLearner-scoped counterpart to the instructor reject action: only a\npending request owned by the caller's registration can be cancelled —\nanything else is a 404 like any out-of-scope record, and a request\nalready decided returns 409.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "join_request_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "learner"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LearnerCourseLink"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/learner/registration/": {
             "get": {
                 "operationId": "learner_registration_retrieve",
@@ -37497,11 +37613,12 @@
                             "pending",
                             "approved",
                             "rejected",
-                            "revoked"
+                            "revoked",
+                            "cancelled"
                         ],
                         "type": "string",
-                        "description": "* `pending` - Pending\n* `approved` - Approved\n* `rejected` - Rejected\n* `revoked` - Revoked",
-                        "x-spec-enum-id": "4fae8e91364da359",
+                        "description": "* `pending` - Pending\n* `approved` - Approved\n* `rejected` - Rejected\n* `revoked` - Revoked\n* `cancelled` - Cancelled",
+                        "x-spec-enum-id": "ee60bdd13e459e07",
                         "readOnly": true,
                         "default": "pending"
                     },
@@ -39847,11 +39964,12 @@
                             "pending",
                             "approved",
                             "rejected",
-                            "revoked"
+                            "revoked",
+                            "cancelled"
                         ],
                         "type": "string",
-                        "description": "* `pending` - Pending\n* `approved` - Approved\n* `rejected` - Rejected\n* `revoked` - Revoked",
-                        "x-spec-enum-id": "4fae8e91364da359",
+                        "description": "* `pending` - Pending\n* `approved` - Approved\n* `rejected` - Rejected\n* `revoked` - Revoked\n* `cancelled` - Cancelled",
+                        "x-spec-enum-id": "ee60bdd13e459e07",
                         "readOnly": true
                     },
                     "auto_approved": {
