@@ -698,6 +698,146 @@ class TestLaunch:
         assert response.status_code == 302
         assert response["Location"] == f"/courses/{link.course_id}"
 
+    def test_lineitem_claim_ta_gets_course_page(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+    ) -> None:
+        """TAs land on the course overview — the assignment setup page
+        is instructor-only."""
+        ta = User.objects.create_user(email="ta@example.com", password="pw")
+        assignment = Assignment.objects.create(
+            course=link.course,
+            external_assignment_id="lti-li-9",
+            name="Problem Set 1",
+            points_possible="10.00",
+        )
+        LtiLineItem.objects.create(
+            link=link,
+            assignment=assignment,
+            lineitem_id=f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
+            label="Problem Set 1",
+            score_maximum="10.00",
+        )
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                email="ta@example.com",
+                **{
+                    lti.ROLES: [
+                        "http://purl.imsglobal.org/vocab/lis/v2/membership#TeachingAssistant"
+                    ],
+                    **self._lineitem_claims(link),
+                },
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assert response["Location"] == f"/courses/{link.course_id}"
+        assert CourseMember.objects.filter(
+            course=link.course, user=ta, role=CourseMember.Role.TA
+        ).exists()
+
+    def test_lineitem_claim_membership_decides_staff(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        owner: User,
+    ) -> None:
+        """A CornMark instructor launching with a learner role claim
+        still lands on the setup page — membership, not the platform
+        role, picks the surface."""
+        assignment = Assignment.objects.create(
+            course=link.course,
+            external_assignment_id="lti-li-9",
+            name="Problem Set 1",
+            points_possible="10.00",
+        )
+        LtiLineItem.objects.create(
+            link=link,
+            assignment=assignment,
+            lineitem_id=f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
+            label="Problem Set 1",
+            score_maximum="10.00",
+        )
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                email="instructor@example.com",
+                **self._lineitem_claims(link),
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assert response["Location"].endswith(f"/assignments/{assignment.pk}/setup")
+
+    def test_lineitem_claim_http_upgrades_to_stored_https(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        owner: User,
+    ) -> None:
+        """An http:// lineitem id on the issuer host normalizes to the
+        https value stored by sync."""
+        assignment = Assignment.objects.create(
+            course=link.course,
+            external_assignment_id="lti-li-9",
+            name="Problem Set 1",
+            points_possible="10.00",
+        )
+        LtiLineItem.objects.create(
+            link=link,
+            assignment=assignment,
+            lineitem_id=f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
+            label="Problem Set 1",
+            score_maximum="10.00",
+        )
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                email="instructor@example.com",
+                **{
+                    lti.ROLES: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor"],
+                    lti.LINEITEM_CLAIM: {
+                        "id": f"http://{PLATFORM_HOST}/ags/lineitems/li-1",
+                    },
+                },
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assert response["Location"].endswith(f"/assignments/{assignment.pk}/setup")
+
+    def test_lineitem_claim_malformed_falls_back(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        owner: User,
+    ) -> None:
+        for bad_claim in ("not-a-dict", {"id": 123}, {"id": ""}, {"no_id": "x"}):
+            # Each launch burns the single-use OIDC state cookie.
+            _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+            token = _platform_token(
+                _launch_claims(
+                    nonce=nonce,
+                    email="instructor@example.com",
+                    **{
+                        lti.ROLES: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor"],
+                        lti.LINEITEM_CLAIM: bad_claim,
+                    },
+                )
+            )
+            response = _post_launch(client, token, state)
+            assert response.status_code == 302
+            assert response["Location"] == f"/courses/{link.course_id}"
+
 
 class TestDeepLinking:
     def _dl_claims(self, **overrides: Any) -> dict[str, Any]:

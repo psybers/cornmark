@@ -22,7 +22,8 @@ Two gaps showed up once deep linking worked end-to-end on Canvas:
 ## Decision
 
 - `_deep_linking` auto-completes when `(deployment, context_id)` is linked and the launching user is an instructor of the linked course; the JWT/content-item construction is shared with `LtiDeepLinkCompleteView` (`_deep_link_jwt`, `_deep_link_content_item`). The auto-submit page sets `xframe_options_exempt` — it renders inside the platform iframe. `_error_page` is exempt for the same reason.
-- `_resource_link` redirects via `_launch_landing_path`: staff roles land on `/courses/<cid>/assignments/<aid>/setup`; learner roles land on the bound content's take-it page (`/learner/courses/<cid>/exams/<aid>` for exam templates, `/quizzes/<quiz_id>`, `/pdf-assignments/<pdf_id>`, `/code-projects/<project_id>`); unresolvable launches keep `/courses/<cid>`.
+- `_resource_link` redirects via `_launch_landing_path`: **CornMark membership** (not the platform role claim) picks the surface — instructors land on `/courses/<cid>/assignments/<aid>/setup`, TAs on `/courses/<cid>` (setup APIs are instructor-only), and everyone else on the bound content's take-it page (`/learner/courses/<cid>/exams/<aid>` for exam templates, `/quizzes/<quiz_id>`, `/pdf-assignments/<pdf_id>`, `/code-projects/<project_id>`); unresolvable launches keep `/courses/<cid>`. The `LtiLineItem.assignment` back-link is verified to belong to the launch course before use.
+- `_deep_linking` rejects inactive users and requires `deep_link_return_url` to be `https` (localhost `http` allowed for dev platforms) since it is echoed into an auto-submit form.
 
 ## Rationale
 
@@ -33,5 +34,6 @@ Auto-linking removes a pointless step in the common case (context already bound)
 - **Auto-link trusts the existing link.** The instructor-membership check mirrors the picker's rule; a non-instructor launcher falls back to the picker rather than being bound silently.
 - **Item resolution is best-effort.** Platforms that don't send the `lineitem` claim, or whose lineitem isn't synced yet, get the course overview — identical to prior behavior. Canvas sends the claim for gradable placements; whether it covers every placement type is unverified live.
 - **Learner landing requires bound content.** An assignment with no exam/quiz/PDF/code-project bound falls back to the course page for learners too.
+- **Landing is navigation-only.** All API authorization is unchanged — a wrong guess at most shows a page whose APIs deny it.
 - **`_error_page` is now frameable everywhere it is used** — acceptable because every caller is a platform-facing LTI view rendered inside the iframe; no CornMark-session page uses it.
 - **Docs** — `docs/lti-platform-setup.md` step 4/5 updated; ADR 0096 amended.

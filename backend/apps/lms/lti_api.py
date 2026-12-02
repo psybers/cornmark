@@ -25,6 +25,7 @@ import logging
 import secrets
 from decimal import Decimal, InvalidOperation
 from typing import Any, cast
+from urllib.parse import urlparse
 
 from django.contrib.auth import login as auth_login
 from django.core import signing
@@ -216,7 +217,7 @@ class LtiLaunchView(APIView):
         """Serve the course picker: match the platform user to a CornMark
         account, then hand off to the SPA deep-link page."""
         user = _user_for_claims(claims)
-        if user is None:
+        if user is None or not user.is_active:
             return _error_page(
                 "No CornMark account matches this LMS user's email address. "
                 "Ask your instructor to add you, or register first."
@@ -228,6 +229,16 @@ class LtiLaunchView(APIView):
         dl_return_url = str(dl_settings.get("deep_link_return_url") or "")
         target_link_uri = str(state_payload.get("t") or "")
         if not dl_return_url or not target_link_uri:
+            return _error_page("Deep-linking request is missing required URLs.")
+        # The return URL is echoed into an auto-submit form — require
+        # https (localhost http allowed for dev platforms) so a
+        # platform-supplied javascript:/data: URL cannot execute.
+        return_parsed = urlparse(dl_return_url)
+        if return_parsed.scheme != "https" and (return_parsed.hostname or "").lower() not in (
+            "localhost",
+            "127.0.0.1",
+            "::1",
+        ):
             return _error_page("Deep-linking request is missing required URLs.")
         # When the platform context is already linked to a CornMark course
         # the launching instructor owns, skip the picker entirely — there
@@ -370,7 +381,7 @@ class LtiLaunchView(APIView):
         user.backend = _MODEL_BACKEND
         auth_login(request._request, user)
         response = HttpResponseRedirect(
-            _launch_landing_path(deployment, course, context_id, claims)
+            _launch_landing_path(deployment, course, context_id, claims, user)
         )
         # Burn the single-use OIDC state so a captured launch cannot be
         # replayed within the state's validity window.
@@ -548,8 +559,11 @@ def _assignment_for_launch(
     )
     if line_item is None:
         return None
-    if line_item.assignment_id is not None:
-        return line_item.assignment
+    # The back-link should always point inside this course, but verify —
+    # a divergent row must not land staff on another course's assignment.
+    assignment = line_item.assignment
+    if assignment is not None and assignment.course_id == course.pk:
+        return assignment
     return Assignment.objects.filter(
         course=course,
         external_assignment_id=f"{lti.LINEITEM_KEY_PREFIX}{line_item.pk}",
@@ -580,21 +594,29 @@ def _learner_assignment_path(course: Course, assignment: Assignment) -> str | No
 
 
 def _launch_landing_path(
-    deployment: LtiDeployment, course: Course, context_id: str, claims: dict[str, Any]
+    deployment: LtiDeployment,
+    course: Course,
+    context_id: str,
+    claims: dict[str, Any],
+    user: User,
 ) -> str:
     """Post-launch redirect: the bound item's page when resolvable.
 
-    Staff land on the assignment's setup page; learners land on the
-    take-it page for whichever content type (exam/quiz/PDF/code
+    CornMark membership decides the audience — platform roles only grant
+    it. Instructors land on the assignment's setup page; TAs get the
+    course overview (setup APIs are instructor-only); learners land on
+    the take-it page for whichever content type (exam/quiz/PDF/code
     project) is bound to the assignment. Unresolvable launches keep the
     course-overview landing.
     """
     assignment = _assignment_for_launch(deployment, context_id, course, claims)
     if assignment is None:
         return f"/courses/{course.pk}"
-    roles = lti.roles_from_claims(claims)
-    if "instructor" in roles or "ta" in roles:
+    membership = CourseMember.objects.filter(course=course, user=user).first()
+    if membership is not None and membership.role == CourseMember.Role.INSTRUCTOR:
         return f"/courses/{course.pk}/assignments/{assignment.pk}/setup"
+    if membership is not None and membership.role == CourseMember.Role.TA:
+        return f"/courses/{course.pk}"
     return _learner_assignment_path(course, assignment) or f"/courses/{course.pk}"
 
 
