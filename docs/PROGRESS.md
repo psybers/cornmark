@@ -3946,3 +3946,9 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Change** — user request: the quiz preview page gains a "Back" link in the header row (same style/position as the rubric page's "Preview as student" button) returning to the quiz rubric.
 - **Tests** — `QuizPreviewPage.test.tsx` asserts the Back link targets `/courses/:id/quizzes/:qid/rubric`.
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; touched vitest file passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### Top-nav course chip scoped to learners (branch `topnav-course-link`)
+
+- **Change** — user request: remove the course link chip to the right of the logo on staff pages; CourseNav's Overview tab covers it. `CourseContextChip` now only matches `/learner/courses/…` routes (learners have no course tab bar, so the chip remains their way back to coursework); the staff `getCourse` lookup branch is gone.
+- **Tests** — `CourseContextChip.test.tsx` updated: staff pages render nothing and fetch nothing; learner link/fallback tests unchanged.
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; touched vitest files pass. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.

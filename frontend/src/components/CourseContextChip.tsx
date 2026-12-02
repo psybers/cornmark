@@ -1,26 +1,25 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 
-import { getCourse, getLearnerRegistration } from "../api/client";
+import { getLearnerRegistration } from "../api/client";
 import { learnerCourseworkPath } from "../lib/coursePaths";
 
-// Staff course pages live under /courses/:courseId/… and learner pages under
-// /learner/courses/:courseId/…. Deep workflow pages only offer a link to the
-// prior step, so this chip in the app header is the always-visible way back
-// to the course itself.
-const COURSE_PATH = /^\/(?:(learner)\/)?courses\/([^/]+)(?:\/|$)/;
+// Learner course pages live under /learner/courses/:courseId/… and have no
+// course tab bar, so this chip in the app header is the always-visible way
+// back to the course coursework. Staff pages are covered by CourseNav's
+// Overview tab and no longer need it.
+const COURSE_PATH = /^\/learner\/courses\/([^/]+)(?:\/|$)/;
 
 function courseContext(pathname: string) {
   const match = COURSE_PATH.exec(pathname);
   if (!match) return null;
-  const learner = match[1] === "learner";
-  const courseId = match[2];
+  const courseId = match[1];
   return {
-    learner,
+    learner: true,
     courseId,
     // Learners have no staff-style overview page; their course landing is
     // the selected tab on the homepage coursework list.
-    target: learner ? learnerCourseworkPath(courseId) : `/courses/${courseId}`,
+    target: learnerCourseworkPath(courseId),
   };
 }
 
@@ -42,17 +41,13 @@ export function CourseContextChip() {
   useEffect(() => {
     if (learner === undefined || !courseId || !key) return;
     let cancelled = false;
-    const load = learner
-      ? getLearnerRegistration()
-          .then((registration) =>
-            registration.course_links.find(
-              (link) => link.course_id === courseId,
-            )?.course_name ?? null,
-          )
-          .catch(() => null)
-      : getCourse(courseId)
-          .then((course) => course.name ?? null)
-          .catch(() => null);
+    const load = getLearnerRegistration()
+      .then((registration) =>
+        registration.course_links.find(
+          (link) => link.course_id === courseId,
+        )?.course_name ?? null,
+      )
+      .catch(() => null);
     void load.then((name) => {
       if (!cancelled) setResolved({ key, name });
     });
