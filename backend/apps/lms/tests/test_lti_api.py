@@ -228,6 +228,27 @@ class TestLogin:
         assert response["Location"].startswith(deployment.auth_login_url)
         assert client.cookies.get("cornmark_lti_oidc")
 
+    def test_message_hint_echoed(self, client: Client, deployment: LtiDeployment) -> None:
+        # LTI 1.3: the tool MUST return lti_message_hint unaltered in the
+        # authentication request; Canvas rejects the launch without it.
+        hint = "eyJhbGciOiJIUzI1NiJ9.opaque-hint"
+        response = client.post(
+            "/api/v1/lti/login/",
+            {
+                "iss": PLATFORM_ISSUER,
+                "client_id": "platform-client",
+                "lti_deployment_id": "dep-1",
+                "target_link_uri": "https://cornmark.test/launch",
+                "login_hint": "student@example.com",
+                "lti_message_hint": hint,
+            },
+        )
+        assert response.status_code == 302
+        from urllib.parse import parse_qs, urlparse
+
+        query = parse_qs(urlparse(response["Location"]).query)
+        assert query["lti_message_hint"] == [hint]
+
     def test_unknown_deployment(self, client: Client) -> None:
         response = client.get(
             "/api/v1/lti/login/",
