@@ -8,7 +8,7 @@ expiring token (same capability pattern as the OAuth callback).
 Routes (mounted under ``/api/v1/lti/``):
 
 - ``jwks.json`` — the tool's public JWKS for platform registration.
-- ``login/`` — OIDC third-party login initiation; redirects to the
+- ``login/`` — OIDC third-party login initiation (GET or POST); redirects to the
   platform auth endpoint.
 - ``launch/`` — ``id_token`` validation + dispatch (resource link or
   deep-linking request).
@@ -86,11 +86,29 @@ class LtiJwksView(View):
             return _error_page(str(exc), status=503)
 
 
-class LtiLoginView(View):
-    """OIDC third-party login initiation (GET with query params)."""
+class LtiLoginView(APIView):
+    """OIDC third-party login initiation.
 
-    def get(self, request: Any) -> HttpResponse:
-        params = request.GET
+    Platforms may send the initiation as GET (query params) or POST
+    (form-encoded body) — both are spec-legal and Canvas uses POST in
+    some flows. APIView is CSRF-exempt like the launch endpoint: the
+    platform POSTs cross-site with no token, and the signed state
+    cookie + nonce provide the binding instead.
+    """
+
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+
+    def get(self, request: Request) -> HttpResponse:
+        return self._initiate(request)
+
+    def post(self, request: Request) -> HttpResponse:
+        return self._initiate(request)
+
+    def _initiate(self, request: Request) -> HttpResponse:
+        params = request.query_params if request.method == "GET" else request.data
+        if isinstance(params, list):
+            return _error_page("Malformed LTI login request.")
         issuer = params.get("iss", "")
         client_id = params.get("client_id", "")
         deployment_id = params.get("lti_deployment_id", "")

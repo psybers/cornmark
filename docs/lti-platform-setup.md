@@ -8,7 +8,7 @@ CornMark never stores platform credentials for LTI. The platform launches CornMa
 
 - A **publicly reachable HTTPS URL** for CornMark. The platform's servers must be able to reach:
   - `GET  /api/v1/lti/jwks.json` (public tool JWKS)
-  - `GET  /api/v1/lti/login/` (OIDC login initiation)
+  - `GET|POST /api/v1/lti/login/` (OIDC login initiation — platforms may send either method)
   - `POST /api/v1/lti/launch/` (launch endpoint — also the Redirect/Target URI you register)
 
   `localhost` will not work for cloud-hosted platforms. Use a tunnel (ngrok, Cloudflare Tunnel, Tailscale Funnel) or a deployed instance, and set `CORNMARK_LTI_TOOL_ISSUER` if the public URL differs from what Django sees behind the proxy.

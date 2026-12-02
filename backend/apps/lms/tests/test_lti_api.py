@@ -211,6 +211,23 @@ class TestLogin:
         assert "prompt=none" in location
         assert client.cookies.get("cornmark_lti_oidc")
 
+    def test_post_initiation(self, client: Client, deployment: LtiDeployment) -> None:
+        # LTI 1.3 allows the platform to send login initiation as a
+        # form-encoded POST (Canvas does); it must not hit CSRF.
+        response = client.post(
+            "/api/v1/lti/login/",
+            {
+                "iss": PLATFORM_ISSUER,
+                "client_id": "platform-client",
+                "lti_deployment_id": "dep-1",
+                "target_link_uri": "https://cornmark.test/launch",
+                "login_hint": "student@example.com",
+            },
+        )
+        assert response.status_code == 302
+        assert response["Location"].startswith(deployment.auth_login_url)
+        assert client.cookies.get("cornmark_lti_oidc")
+
     def test_unknown_deployment(self, client: Client) -> None:
         response = client.get(
             "/api/v1/lti/login/",
