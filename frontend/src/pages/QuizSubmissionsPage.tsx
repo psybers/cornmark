@@ -59,8 +59,7 @@ export function QuizSubmissionsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-sm font-medium text-slate-500">{quiz.assignment_name}</p>
-        <h1 className="mt-1 text-2xl font-semibold text-slate-900">Submissions</h1>
+        <h1 className="text-2xl font-semibold text-slate-900">Submissions</h1>
       </div>
 
       {error ? (

@@ -129,8 +129,7 @@ export function QuizGradingPage() {
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-sm font-medium text-slate-500">{quiz.assignment_name}</p>
-        <h1 className="mt-1 text-2xl font-semibold text-slate-900">Grading</h1>
+        <h1 className="text-2xl font-semibold text-slate-900">Grading</h1>
         <p className="mt-1 text-sm text-slate-600">
           {rows.length} attempt{rows.length === 1 ? "" : "s"} · {fullyGraded} fully
           graded · {leafQuestions.length} question
