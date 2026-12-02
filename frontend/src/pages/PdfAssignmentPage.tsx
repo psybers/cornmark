@@ -89,9 +89,7 @@ export function PdfAssignmentPage() {
     <div className="space-y-6">
       <div>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold text-slate-900">
-            {pdf.assignment_name}
-          </h1>
+          <h1 className="text-2xl font-semibold text-slate-900">Settings</h1>
           <span className="text-sm text-slate-500">{pdf.points_possible} pts</span>
         </div>
         <p className="mt-1 text-sm text-slate-600">
@@ -241,10 +239,7 @@ function PdfAssignmentSettingsForm({
   }
 
   return (
-    <section aria-labelledby="pdf-settings-heading" className="space-y-3">
-      <h2 id="pdf-settings-heading" className="text-lg font-semibold">
-        Assignment settings
-      </h2>
+    <section className="space-y-3">
       <form
         onSubmit={(e) => void handleSubmit(e)}
         className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-2"
