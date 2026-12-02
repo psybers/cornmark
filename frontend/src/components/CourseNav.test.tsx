@@ -173,7 +173,7 @@ describe("CourseNav", () => {
       within(sectionNav).getByRole("link", { name: "Grading" }),
     ).toHaveAttribute("aria-current", "page");
     expect(
-      within(sectionNav).getByRole("link", { name: "Overview" }),
+      within(sectionNav).getByRole("link", { name: "Settings" }),
     ).toHaveAttribute("href", "/courses/1/quizzes/7");
   });
 

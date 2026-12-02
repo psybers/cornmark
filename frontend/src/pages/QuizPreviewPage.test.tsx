@@ -117,6 +117,16 @@ describe("QuizPreviewPage", () => {
     expect(calls.every((c) => c.method === "GET" || c.url === "/api/v1/auth/csrf/")).toBe(true);
   });
 
+  it("links back to the quiz rubric", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByRole("heading", { name: "Student preview" });
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute(
+      "href",
+      "/courses/1/quizzes/7/rubric",
+    );
+  });
+
   it("lets staff pick a file locally without uploading it", async () => {
     const calls = stubFetch();
     renderPage();
