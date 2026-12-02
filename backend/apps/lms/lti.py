@@ -30,7 +30,7 @@ import time
 import uuid
 from decimal import Decimal
 from typing import Any, cast
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
 
 import httpx
 import jwt
@@ -174,15 +174,38 @@ def _assert_https_public(url: str) -> None:
     _assert_public_destination(host)
 
 
-def _assert_service_url(deployment: Any, url: str) -> None:
-    """Platform service URLs (NRPS/AGS) must stay on the deployment's
-    issuer host — claim-supplied endpoints could otherwise exfiltrate
-    the service bearer token to an arbitrary public host."""
+def _service_url(deployment: Any, url: str) -> str:
+    """Validate + canonicalize a platform service URL (NRPS/AGS).
+
+    Service URLs must stay on the deployment's issuer host — claim-
+    supplied endpoints could otherwise exfiltrate the service bearer
+    token to an arbitrary public host. Platforms behind TLS-terminating
+    proxies sometimes emit ``http://`` service URLs even though the
+    public endpoint is TLS; when the host is the https issuer's host,
+    upgrade the scheme rather than rejecting the launch data.
+    """
+    parsed = urlparse(url)
+    issuer = urlparse(str(deployment.issuer))
+    issuer_host = (issuer.hostname or "").lower()
+    host = (parsed.hostname or "").lower()
+    if (
+        parsed.scheme == "http"
+        and issuer.scheme == "https"
+        and issuer_host
+        and (host == issuer_host or host.endswith(f".{issuer_host}"))
+    ):
+        netloc = parsed.hostname or ""
+        try:
+            port = parsed.port
+        except ValueError:
+            port = None
+        if port and port != 443:
+            netloc = f"{netloc}:{port}"
+        url = urlunparse(parsed._replace(scheme="https", netloc=netloc))
     _assert_https_public(url)
-    issuer_host = (urlparse(str(deployment.issuer)).hostname or "").lower()
-    host = (urlparse(url).hostname or "").lower()
     if issuer_host and host != issuer_host and not host.endswith(f".{issuer_host}"):
         raise LMSProviderError("LTI service endpoint is not on the deployment issuer host.")
+    return url
 
 
 def _platform_request(
@@ -388,7 +411,7 @@ def nrps_members(link: Any, *, transport: httpx.BaseTransport | None = None) -> 
     if not link.nrps_members_url:
         raise LMSProviderError("LTI course link has no NRPS members endpoint.")
     deployment = link.deployment
-    _assert_service_url(deployment, link.nrps_members_url)
+    members_url = _service_url(deployment, link.nrps_members_url)
     token = service_access_token(deployment, [NRPS_SCOPE], transport=transport)
     # NRPS endpoints may paginate via a `page` parameter; fetch until a
     # short page, a repeated page (server ignoring `page`), or the cap.
@@ -397,7 +420,7 @@ def nrps_members(link: Any, *, transport: httpx.BaseTransport | None = None) -> 
     for page_no in range(1, 51):
         response = _platform_request(
             "GET",
-            link.nrps_members_url,
+            members_url,
             token=token,
             transport=transport,
             params={"limit": 100, "page": page_no},
@@ -477,8 +500,8 @@ def ags_score(
     if not link.ags_lineitems_url:
         raise LMSProviderError("LTI course link has no AGS lineitems endpoint.")
     deployment = link.deployment
-    _assert_service_url(deployment, link.ags_lineitems_url)
-    _assert_service_url(deployment, lineitem_id)
+    _service_url(deployment, link.ags_lineitems_url)
+    lineitem_id = _service_url(deployment, lineitem_id)
     # The lineitem ``id`` is itself a URL; scores go to <id>/results.
     results_url = f"{lineitem_id.rstrip('/')}/results"
     token = service_access_token(
@@ -513,11 +536,11 @@ def create_lineitem(
     if not link.ags_lineitems_url:
         raise LMSProviderError("LTI course link has no AGS lineitems endpoint.")
     deployment = link.deployment
-    _assert_service_url(deployment, link.ags_lineitems_url)
+    lineitems_url = _service_url(deployment, link.ags_lineitems_url)
     token = service_access_token(deployment, [AGS_SCOPE_LINEITEM], transport=transport)
     response = _platform_request(
         "POST",
-        link.ags_lineitems_url,
+        lineitems_url,
         token=token,
         transport=transport,
         json={
@@ -532,8 +555,7 @@ def create_lineitem(
         raise LMSProviderError("AGS lineitem response is not JSON.") from exc
     if not isinstance(body, dict) or not body.get("id"):
         raise LMSProviderError("AGS lineitem response is malformed.")
-    lineitem_url = str(body["id"])
-    _assert_service_url(deployment, lineitem_url)
+    lineitem_url = _service_url(deployment, str(body["id"]))
     return {**body, "id": lineitem_url}
 
 
@@ -546,7 +568,7 @@ def delete_lineitem(
     """Best-effort AGS lineitem DELETE (orphan cleanup after a failed
     CornMark-side write)."""
     deployment = link.deployment
-    _assert_service_url(deployment, lineitem_id)
+    lineitem_id = _service_url(deployment, lineitem_id)
     token = service_access_token(deployment, [AGS_SCOPE_LINEITEM], transport=transport)
     _platform_request("DELETE", lineitem_id, token=token, transport=transport)
 
