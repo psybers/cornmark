@@ -135,7 +135,7 @@ test.describe("PDF assignment workflow", () => {
     const pdfSections = page.getByRole("navigation", {
       name: "PDF assignment sections",
     });
-    await pdfSections.getByRole("link", { name: "Outline & rubric" }).click();
+    await pdfSections.getByRole("link", { name: "Outline" }).click();
     await page.getByRole("button", { name: "+ Add question" }).click();
     await page
       .locator("li", { hasText: "New question" })

@@ -155,7 +155,7 @@ describe("CourseNav", () => {
       within(sectionNav).getByRole("link", { name: "Submissions" }),
     ).toHaveAttribute("aria-current", "page");
     expect(
-      within(sectionNav).getByRole("link", { name: "Outline & rubric" }),
+      within(sectionNav).getByRole("link", { name: "Outline" }),
     ).toHaveAttribute("href", "/courses/1/pdf-assignments/7/outline");
     expect(
       within(sectionNav).getByRole("link", { name: "Grading" }),
