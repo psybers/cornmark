@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import {
   ApiError,
+  createLocalAssignment,
   getCourse,
   getCourseInvite,
   listAllAssignments,
@@ -268,6 +269,7 @@ function SyncPanel({
 export function CourseOverviewPage() {
   usePageTitle("Course overview");
   const { courseId } = useParams<{ courseId: string }>();
+  const navigate = useNavigate();
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
   const [roster, setRoster] = useState<RosterEnrollment[] | null>(null);
@@ -281,6 +283,10 @@ export function CourseOverviewPage() {
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [creatingAssignment, setCreatingAssignment] = useState(false);
+  const [newAssignmentName, setNewAssignmentName] = useState("");
+  const [newAssignmentPoints, setNewAssignmentPoints] = useState("100");
+  const [creatingAssignmentPending, setCreatingAssignmentPending] = useState(false);
 
   const load = useCallback(async () => {
     if (!courseId) return;
@@ -398,6 +404,32 @@ export function CourseOverviewPage() {
     }
   }
 
+  async function handleCreateAssignment() {
+    if (!courseId) return;
+    const name = newAssignmentName.trim();
+    if (!name) {
+      setActionError("Assignment name is required.");
+      return;
+    }
+    setCreatingAssignmentPending(true);
+    try {
+      const assignment = await createLocalAssignment(courseId, {
+        name,
+        points_possible: newAssignmentPoints.trim() || "100",
+      });
+      setActionError(null);
+      setCreatingAssignment(false);
+      setNewAssignmentName("");
+      navigate(`/courses/${courseId}/assignments/${assignment.id}/setup`);
+    } catch (e) {
+      setActionError(
+        e instanceof Error ? e.message : "Failed to create the assignment.",
+      );
+    } finally {
+      setCreatingAssignmentPending(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
 
@@ -500,7 +532,62 @@ export function CourseOverviewPage() {
           <h2 id="course-assignments-heading" className="text-lg font-semibold">
             LMS assignments
           </h2>
+          {isInstructor && course.lms_provider === "lti" ? (
+            <button
+              type="button"
+              onClick={() => setCreatingAssignment((v) => !v)}
+              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+            >
+              New assignment
+            </button>
+          ) : null}
         </div>
+        {creatingAssignment ? (
+          <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <p className="text-sm text-slate-600">
+              Creates a CornMark assignment with no LMS counterpart yet. Link it
+              to the LMS later via an LTI assignment deep link; grade export
+              and submission import stay disabled until then.
+            </p>
+            <div className="mt-3 flex flex-wrap items-end gap-3">
+              <label className="text-sm font-medium text-slate-900">
+                Name
+                <input
+                  type="text"
+                  value={newAssignmentName}
+                  onChange={(event) => setNewAssignmentName(event.target.value)}
+                  className="mt-1 block w-64 rounded border border-slate-300 px-3 py-2 text-sm"
+                />
+              </label>
+              <label className="text-sm font-medium text-slate-900">
+                Points possible
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={newAssignmentPoints}
+                  onChange={(event) => setNewAssignmentPoints(event.target.value)}
+                  className="mt-1 block w-28 rounded border border-slate-300 px-3 py-2 text-sm"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={creatingAssignmentPending}
+                onClick={() => void handleCreateAssignment()}
+                className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                {creatingAssignmentPending ? "Creating…" : "Create"}
+              </button>
+              <button
+                type="button"
+                disabled={creatingAssignmentPending}
+                onClick={() => setCreatingAssignment(false)}
+                className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:border-slate-500 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : null}
         {assignments.length === 0 ? (
           <EmptyState
             title="No synced assignments"
@@ -538,6 +625,14 @@ export function CourseOverviewPage() {
                     <tr key={a.id} className="border-b border-slate-100 last:border-0">
                       <td className="px-4 py-3">
                         {a.name}{" "}
+                        {a.lms_linked === false ? (
+                          <span
+                            className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800"
+                            title="Not linked to an LMS assignment yet — created in CornMark. Grade export and submission import are disabled until it is linked via LTI."
+                          >
+                            Unlinked
+                          </span>
+                        ) : null}{" "}
                         <StatusBadge state={chip.state} className="ml-2">
                           {chip.label}
                         </StatusBadge>

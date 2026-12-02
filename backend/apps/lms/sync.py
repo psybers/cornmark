@@ -488,7 +488,9 @@ def _submission_import_item_keys(
     assert course is not None
     return [
         f"{_ASSIGNMENT_ITEM_PREFIX}{a.pk}"
-        for a in Assignment.objects.filter(course=course, ingestion_mode="lms_submissions")
+        for a in Assignment.objects.filter(
+            course=course, ingestion_mode="lms_submissions", lms_linked=True
+        )
         # Quiz-linked assignments (M8) collect answers through the quiz
         # flow, never through LMS submission import.
         .exclude(quiz__isnull=False)
@@ -728,6 +730,7 @@ def sync_submission_import(item: JobItem, job: Job) -> None:
         locked_assignment = Assignment.objects.select_for_update().get(pk=assignment.pk)
         if (
             locked_assignment.ingestion_mode != "lms_submissions"
+            or not locked_assignment.lms_linked
             or Quiz.objects.filter(assignment=locked_assignment).exists()
         ):
             return

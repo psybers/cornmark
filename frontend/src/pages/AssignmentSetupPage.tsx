@@ -105,7 +105,8 @@ export function AssignmentSetupPage() {
   const alreadyMapped =
     isExamMapped(assignment) ||
     assignment.has_pdf_assignment ||
-    assignment.has_code_project;
+    assignment.has_code_project ||
+    assignment.has_quiz;
 
   return (
     <div className="space-y-6">
@@ -117,8 +118,9 @@ export function AssignmentSetupPage() {
           </span>
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Choose how students submit work for this LMS assignment. CornMark
-          links to the existing LMS assignment; it never creates one.
+          {assignment.lms_linked === false
+            ? "This CornMark assignment is not linked to the LMS yet — grade export and submission import stay disabled until it is linked via LTI."
+            : "Choose how students submit work for this LMS assignment. CornMark links to the existing LMS assignment; it never creates one."}
         </p>
         {alreadyMapped ? (
           <p role="status" className="mt-2 text-sm text-amber-700">
@@ -128,7 +130,7 @@ export function AssignmentSetupPage() {
         ) : null}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <SetupOption
           title="Exam"
           description="For in-person paper exams. Upload a blank template, split scanned packets, verify student matches, grade against a rubric matrix, and export scores."
@@ -147,6 +149,15 @@ export function AssignmentSetupPage() {
           linkLabel="Set up assignment"
           disabledReason={
             isStaff ? undefined : "Assignment setup requires staff access."
+          }
+        />
+        <SetupOption
+          title="Quiz"
+          description="Auto-graded quizzes with manual grading fallback, attempts, and LMS grade export once linked."
+          to={`/courses/${courseId}/quizzes?new=1&assignment=${assignmentId}`}
+          linkLabel="Set up quiz"
+          disabledReason={
+            isStaff ? undefined : "Quiz setup requires staff access."
           }
         />
         <SetupOption

@@ -50,7 +50,7 @@ def _export_destination(project: CodeProject) -> dict[str, Any] | None:
     written (same rule as ``grading.services._export_destination``).
     """
     connection = project.course.lms_connection
-    if connection is None:
+    if connection is None or not project.assignment.lms_linked:
         return None
     return {
         "provider": connection.provider,

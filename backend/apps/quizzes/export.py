@@ -61,7 +61,7 @@ def _export_destination(quiz: Quiz) -> dict[str, Any] | None:
     """
     course = quiz.course
     connection = course.lms_connection
-    if connection is None:
+    if connection is None or not quiz.assignment.lms_linked:
         return None
     return {
         "provider": connection.provider,

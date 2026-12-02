@@ -289,6 +289,18 @@ export async function listAllAssignments(
   return all;
 }
 
+/** Create a CornMark-native assignment with no LMS counterpart yet
+ * (LTI-linked courses only; ADR 0101). */
+export function createLocalAssignment(
+  courseId: string,
+  data: { name: string; points_possible: string },
+): Promise<Assignment> {
+  return apiFetch<Assignment>(`/api/v1/courses/${courseId}/assignments/local/`, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
 /** Start (or return the active) assignment-metadata sync for a course. */
 export function syncCourseMetadata(courseId: string): Promise<Job> {
   return apiFetch<Job>(`/api/v1/courses/${courseId}/jobs/`, {

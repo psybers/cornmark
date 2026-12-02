@@ -36,7 +36,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.views import View
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -45,7 +45,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses.models import Course, CourseMember
 from apps.lms import lti
-from apps.lms.adapter import LMSError, ensure_point_precision
+from apps.lms.adapter import LMSError, LMSProviderError, ensure_point_precision
 from apps.lms.models import (
     Assignment,
     LmsConnection,
@@ -240,28 +240,10 @@ class LtiLaunchView(APIView):
             "::1",
         ):
             return _error_page("Deep-linking request is missing required URLs.")
-        # When the platform context is already linked to a CornMark course
-        # the launching instructor owns, skip the picker entirely — there
-        # is nothing to choose.
-        existing_link = (
-            LtiCourseLink.objects.filter(deployment=deployment, context_id=context["id"])
-            .select_related("course")
-            .first()
-        )
-        if (
-            existing_link is not None
-            and CourseMember.objects.filter(
-                course=existing_link.course, user=user, role=CourseMember.Role.INSTRUCTOR
-            ).exists()
-        ):
-            return _deep_link_auto_submit(
-                request,
-                deployment,
-                existing_link.course,
-                target_link_uri=target_link_uri,
-                return_url=dl_return_url,
-                dl_data=dl_data if isinstance(dl_data, str) else "",
-            )
+        # For an already-linked context there is no course to choose, but
+        # there usually IS an assignment to link — the picker backend
+        # resolves the bound course from the signed context id and serves
+        # the unlinked-assignment step instead of the course list.
         picker_state = signing.dumps(
             {
                 "d": deployment.pk,
@@ -272,6 +254,7 @@ class LtiLaunchView(APIView):
                 "t": target_link_uri,
                 "ct": context["title"],
                 "cl": context["label"],
+                "al": bool(dl_settings.get("accept_lineitem")),
             },
             salt=_DL_STATE_SALT,
             compress=True,
@@ -380,6 +363,11 @@ class LtiLaunchView(APIView):
         _ensure_membership(course, user, claims)
         user.backend = _MODEL_BACKEND
         auth_login(request._request, user)
+        # An instructor launch carrying a CornMark assignment custom claim
+        # binds that unlinked assignment to the placement's AGS lineitem
+        # (ADR 0101). Learners and unresolvable claims are ignored here —
+        # landing resolution below is read-only.
+        _bind_custom_assignment(deployment, course, context_id, claims, user)
         response = HttpResponseRedirect(
             _launch_landing_path(deployment, course, context_id, claims, user)
         )
@@ -463,13 +451,92 @@ def _ensure_membership(course: Course, user: User, claims: dict[str, Any]) -> No
         )
 
 
-def _deep_link_content_item(course: Course, target_link_uri: str) -> dict[str, Any]:
-    return {
+def _bind_custom_assignment(
+    deployment: LtiDeployment,
+    course: Course,
+    context_id: str,
+    claims: dict[str, Any],
+    user: User,
+) -> None:
+    """Link a CornMark-native assignment to the launch's AGS lineitem.
+
+    Only instructors may bind; learners launching the same placement must
+    not mutate course gradebook linkage. Failures are logged and ignored —
+    the launch still lands on the assignment's page so the instructor can
+    retry from CornMark.
+    """
+    custom_id = lti.decode_custom_assignment(claims)
+    if not custom_id:
+        return
+    if not CourseMember.objects.filter(
+        course=course, user=user, role=CourseMember.Role.INSTRUCTOR
+    ).exists():
+        return
+    try:
+        assignment_pk = int(custom_id)
+    except (TypeError, ValueError):
+        return
+    assignment = Assignment.objects.filter(
+        course=course, pk=assignment_pk, lms_linked=False
+    ).first()
+    if assignment is None:
+        return
+    link = (
+        LtiCourseLink.objects.filter(deployment=deployment, context_id=context_id)
+        .select_related("course")
+        .first()
+    )
+    if link is None or link.course_id != course.pk:
+        return
+    lineitem_url = lti.lineitem_id_from_claims(claims, deployment)
+    if lineitem_url is None:
+        return
+    line_item, _created = LtiLineItem.objects.get_or_create(
+        link=link,
+        lineitem_id=lineitem_url,
+        defaults={"label": assignment.name, "score_maximum": assignment.points_possible},
+    )
+    try:
+        lti.bind_assignment_to_lineitem(assignment=assignment, link=link, line_item=line_item)
+    except LMSProviderError:
+        logger.warning(
+            "LTI assignment bind failed for course %s assignment %s",
+            course.pk,
+            assignment.pk,
+            exc_info=True,
+        )
+
+
+def _deep_link_content_item(
+    course: Course,
+    target_link_uri: str,
+    *,
+    assignment: Assignment | None = None,
+    accept_lineitem: bool = False,
+) -> dict[str, Any]:
+    custom: dict[str, str] = {lti.CUSTOM_COURSE_KEY: str(course.pk)}
+    title = course.display_name
+    if assignment is not None:
+        custom[lti.CUSTOM_ASSIGNMENT_KEY] = str(assignment.pk)
+        title = assignment.name
+    item: dict[str, Any] = {
         "type": "ltiResourceLink",
         "url": target_link_uri,
-        "title": course.display_name,
-        "custom": {lti.CUSTOM_COURSE_KEY: str(course.pk)},
+        "title": title,
+        "custom": custom,
     }
+    if assignment is not None and accept_lineitem:
+        # AGS deep-link ``lineItem`` declaration: the platform creates the
+        # gradebook column with these values at link time. ``resourceId``
+        # lets AGS sync claim this CornMark assignment instead of
+        # upserting a duplicate (ADR 0101).
+        item["lineItem"] = {
+            "label": assignment.name,
+            "scoreMaximum": float(assignment.points_possible),
+            "resourceId": lti.assignment_resource_id(assignment),
+            "tag": "cornmark",
+        }
+    return item
 
 
 def _deep_link_jwt(
@@ -480,6 +547,8 @@ def _deep_link_jwt(
     target_link_uri: str,
     return_url: str,
     dl_data: str,
+    assignment: Assignment | None = None,
+    accept_lineitem: bool = False,
 ) -> str:
     issuer = lti.tool_issuer(request)
     return lti.sign_tool_jwt(
@@ -494,42 +563,17 @@ def _deep_link_jwt(
             lti.VERSION: "1.3.0",
             lti.DEPLOYMENT_ID: deployment.deployment_id,
             lti.DL_DATA: dl_data,
-            lti.DL_CONTENT_ITEMS: [_deep_link_content_item(course, target_link_uri)],
+            lti.DL_CONTENT_ITEMS: [
+                _deep_link_content_item(
+                    course,
+                    target_link_uri,
+                    assignment=assignment,
+                    accept_lineitem=accept_lineitem,
+                )
+            ],
         },
         issuer=issuer,
     )
-
-
-def _deep_link_auto_submit(
-    request: Request,
-    deployment: LtiDeployment,
-    course: Course,
-    *,
-    target_link_uri: str,
-    return_url: str,
-    dl_data: str,
-) -> HttpResponse:
-    """Render an auto-submitting DeepLinkingResponse form.
-
-    Used when the launch context is already linked — no picker round
-    trip. The response renders inside the platform's iframe, so it must
-    be frameable.
-    """
-    response_jwt = _deep_link_jwt(
-        request,
-        deployment,
-        course,
-        target_link_uri=target_link_uri,
-        return_url=return_url,
-        dl_data=dl_data,
-    )
-    html = render_to_string(
-        "lms/lti_deep_link_response.html",
-        {"return_url": return_url, "jwt": response_jwt},
-    )
-    response = HttpResponse(html, content_type="text/html")
-    response.xframe_options_exempt = True
-    return response
 
 
 def _assignment_for_launch(
@@ -546,28 +590,37 @@ def _assignment_for_launch(
     sync has not linked it yet.
     """
     lineitem_url = lti.lineitem_id_from_claims(claims, deployment)
-    if lineitem_url is None:
-        return None
-    line_item = (
-        LtiLineItem.objects.filter(
-            link__deployment=deployment,
-            link__context_id=context_id,
-            lineitem_id=lineitem_url,
+    if lineitem_url is not None:
+        line_item = (
+            LtiLineItem.objects.filter(
+                link__deployment=deployment,
+                link__context_id=context_id,
+                lineitem_id=lineitem_url,
+            )
+            .select_related("assignment")
+            .first()
         )
-        .select_related("assignment")
-        .first()
-    )
-    if line_item is None:
-        return None
-    # The back-link should always point inside this course, but verify —
-    # a divergent row must not land staff on another course's assignment.
-    assignment = line_item.assignment
-    if assignment is not None and assignment.course_id == course.pk:
-        return assignment
-    return Assignment.objects.filter(
-        course=course,
-        external_assignment_id=f"{lti.LINEITEM_KEY_PREFIX}{line_item.pk}",
-    ).first()
+        if line_item is not None:
+            # The back-link should always point inside this course, but
+            # verify — a divergent row must not land staff on another
+            # course's assignment.
+            assignment = line_item.assignment
+            if assignment is not None and assignment.course_id == course.pk:
+                return assignment
+            return Assignment.objects.filter(
+                course=course,
+                external_assignment_id=f"{lti.LINEITEM_KEY_PREFIX}{line_item.pk}",
+            ).first()
+    # Deep-linked placements carry the CornMark assignment id directly;
+    # use it for landing even before the AGS lineitem has been bound.
+    custom_assignment_id = lti.decode_custom_assignment(claims)
+    if custom_assignment_id:
+        try:
+            assignment_pk = int(custom_assignment_id)
+        except (TypeError, ValueError):
+            return None
+        return Assignment.objects.filter(course=course, pk=assignment_pk).first()
+    return None
 
 
 def _learner_assignment_path(course: Course, assignment: Assignment) -> str | None:
@@ -621,7 +674,13 @@ def _launch_landing_path(
 
 
 class LtiDeepLinkCoursesView(APIView):
-    """List the picker user's instructor courses for deep linking."""
+    """Picker backend for deep linking.
+
+    Returns ``mode="assignment"`` when the signed context is already bound
+    to a CornMark course the launching user instructs — the SPA then
+    fetches ``lti/deep-link/assignments/`` instead of showing the course
+    list. Otherwise returns the instructor's linkable courses.
+    """
 
     authentication_classes = ()
     permission_classes = (AllowAny,)
@@ -630,6 +689,27 @@ class LtiDeepLinkCoursesView(APIView):
         payload = _load_dl_state(request.query_params.get("state", ""))
         if payload is None:
             raise ValidationError({"state": "Invalid or expired deep-link state."})
+        link = (
+            LtiCourseLink.objects.filter(
+                deployment_id=payload["d"], context_id=payload.get("c", "")
+            )
+            .select_related("course")
+            .first()
+        )
+        if (
+            link is not None
+            and CourseMember.objects.filter(
+                course=link.course, user_id=payload["u"], role=CourseMember.Role.INSTRUCTOR
+            ).exists()
+        ):
+            return Response(
+                {
+                    "mode": "assignment",
+                    "course": {"id": link.course_id, "name": link.course.display_name},
+                    "context": {"id": payload.get("c", ""), "title": payload.get("ct", "")},
+                    "accept_lineitem": bool(payload.get("al")),
+                }
+            )
         courses = (
             Course.objects.filter(
                 members__user_id=payload["u"], members__role=CourseMember.Role.INSTRUCTOR
@@ -639,6 +719,7 @@ class LtiDeepLinkCoursesView(APIView):
         )
         return Response(
             {
+                "mode": "course",
                 "courses": [
                     {
                         "id": c["id"],
@@ -651,17 +732,96 @@ class LtiDeepLinkCoursesView(APIView):
         )
 
 
-class LtiDeepLinkCompleteView(APIView):
-    """Build + return the auto-submit DeepLinkingResponse form."""
+class LtiDeepLinkAssignmentsView(APIView):
+    """List unlinked CornMark assignments for the bound course."""
 
     authentication_classes = ()
     permission_classes = (AllowAny,)
 
-    def post(self, request: Request) -> HttpResponse:
+    def get(self, request: Request) -> Response:
+        payload = _load_dl_state(request.query_params.get("state", ""))
+        if payload is None:
+            raise ValidationError({"state": "Invalid or expired deep-link state."})
+        link = (
+            LtiCourseLink.objects.filter(
+                deployment_id=payload["d"], context_id=payload.get("c", "")
+            )
+            .select_related("course")
+            .first()
+        )
+        if link is None:
+            raise NotFound("This LMS context is not linked to a CornMark course.")
+        if not CourseMember.objects.filter(
+            course=link.course, user_id=payload["u"], role=CourseMember.Role.INSTRUCTOR
+        ).exists():
+            raise PermissionDenied(
+                "This LMS context is not linked to a CornMark course you instruct."
+            )
+        assignments = (
+            Assignment.objects.filter(course=link.course, lms_linked=False)
+            .order_by("name", "id")
+            .values("id", "name", "points_possible")[:200]
+        )
+        return Response(
+            {
+                "course": {"id": link.course_id, "name": link.course.display_name},
+                "accept_lineitem": bool(payload.get("al")),
+                "assignments": [
+                    {
+                        "id": a["id"],
+                        "name": a["name"],
+                        "points_possible": str(a["points_possible"]),
+                    }
+                    for a in assignments
+                ],
+            }
+        )
+
+
+def _assignment_fields(data: dict[str, Any]) -> tuple[str, Decimal]:
+    """Validate name/points for a CornMark-native assignment."""
+    name = str(data.get("name") or "").strip()
+    if not name:
+        raise ValidationError({"name": "Assignment name is required."})
+    try:
+        points_dec = Decimal(str(data.get("points_possible")))
+    except (InvalidOperation, TypeError):
+        raise ValidationError({"points_possible": "A numeric point value is required."}) from None
+    if not points_dec.is_finite() or points_dec <= 0:
+        raise ValidationError({"points_possible": "Points possible must be a positive number."})
+    try:
+        points_dec = ensure_point_precision(points_dec)
+    except Exception as exc:
+        raise ValidationError({"points_possible": str(exc)}) from exc
+    return name, points_dec
+
+
+class LtiDeepLinkCompleteView(APIView):
+    """Build + return the signed DeepLinkingResponse payload."""
+
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+
+    def post(self, request: Request) -> Response | HttpResponse:
         data = cast(dict[str, Any], request.data)
         payload = _load_dl_state(str(data.get("state") or ""))
         if payload is None:
             return _error_page("Invalid or expired deep-link state.")
+        deployment = get_object_or_404(
+            LtiDeployment, pk=payload["d"], status=LtiDeployment.Status.ACTIVE
+        )
+        assignment_mode = "assignment_id" in data or "new_assignment" in data
+        if assignment_mode:
+            return self._complete_assignment(request, deployment, payload, data)
+        return self._complete_course(request, deployment, payload, data)
+
+    def _complete_course(
+        self,
+        request: Request,
+        deployment: LtiDeployment,
+        payload: dict[str, Any],
+        data: dict[str, Any],
+    ) -> Response | HttpResponse:
         try:
             course = Course.objects.get(pk=int(str(data.get("course_id"))))
         except (Course.DoesNotExist, TypeError, ValueError):
@@ -673,10 +833,6 @@ class LtiDeepLinkCompleteView(APIView):
         ).exists()
         if not is_instructor:
             raise PermissionDenied("You can only link courses you instruct.")
-        deployment = get_object_or_404(
-            LtiDeployment, pk=payload["d"], status=LtiDeployment.Status.ACTIVE
-        )
-
         response_jwt = _deep_link_jwt(
             request,
             deployment,
@@ -687,6 +843,92 @@ class LtiDeepLinkCompleteView(APIView):
         )
         # JSON payload; the SPA auto-submits a form_post to return_url.
         return Response({"return_url": payload["r"], "jwt": response_jwt})
+
+    def _complete_assignment(
+        self,
+        request: Request,
+        deployment: LtiDeployment,
+        payload: dict[str, Any],
+        data: dict[str, Any],
+    ) -> Response | HttpResponse:
+        link = (
+            LtiCourseLink.objects.filter(deployment=deployment, context_id=payload.get("c", ""))
+            .select_related("course")
+            .first()
+        )
+        if link is None:
+            return _error_page("This LMS context is not linked to a CornMark course.", status=404)
+        course = link.course
+        if not CourseMember.objects.filter(
+            course=course, user_id=payload["u"], role=CourseMember.Role.INSTRUCTOR
+        ).exists():
+            raise PermissionDenied("You can only link assignments in courses you instruct.")
+        course_id = data.get("course_id")
+        if course_id is not None and str(course_id) != str(course.pk):
+            return _error_page(
+                "Selected assignment does not belong to the linked course.", status=400
+            )
+
+        assignment: Assignment | None = None
+        new_assignment = data.get("new_assignment")
+        if new_assignment is not None:
+            if not isinstance(new_assignment, dict):
+                raise ValidationError({"new_assignment": "Must be an object."})
+            name, points_dec = _assignment_fields(new_assignment)
+            from apps.lms import services as lms_services
+
+            assignment = lms_services.create_unlinked_assignment(
+                course=course, name=name, points_possible=points_dec
+            )
+        else:
+            try:
+                assignment_pk = int(str(data.get("assignment_id")))
+            except (TypeError, ValueError):
+                raise ValidationError(
+                    {"assignment_id": "A valid assignment id is required."}
+                ) from None
+            assignment = Assignment.objects.filter(
+                course=course, pk=assignment_pk, lms_linked=False
+            ).first()
+            if assignment is None:
+                return _error_page("Selected assignment not found or already linked.", status=404)
+
+        response_jwt = _deep_link_jwt(
+            request,
+            deployment,
+            course,
+            target_link_uri=str(payload.get("t") or ""),
+            return_url=str(payload.get("r") or ""),
+            dl_data=str(payload.get("a") or ""),
+            assignment=assignment,
+            accept_lineitem=bool(payload.get("al")),
+        )
+        return Response({"return_url": payload["r"], "jwt": response_jwt})
+
+
+class LtiLocalAssignmentCreateView(APIView):
+    """Create a CornMark-native unlinked assignment (instructor only)."""
+
+    def post(self, request: Request, course_id: str) -> Response:
+        from apps.courses.api import (
+            AssignmentSerializer,
+            _assignment_exam_annotations,
+            _course_and_member,
+            _require_instructor,
+        )
+        from apps.lms import services as lms_services
+
+        course, membership = _course_and_member(request, course_id)
+        _require_instructor(membership)
+        data = cast(dict[str, Any], request.data)
+        name, points_dec = _assignment_fields(data)
+        assignment = lms_services.create_unlinked_assignment(
+            course=course, name=name, points_possible=points_dec
+        )
+        annotated = Assignment.objects.annotate(**_assignment_exam_annotations()).get(
+            pk=assignment.pk
+        )
+        return Response(AssignmentSerializer(annotated).data, status=201)
 
 
 def _load_dl_state(state: str) -> dict[str, Any] | None:

@@ -6,6 +6,7 @@
 - Supersedes: None.
 - Superseded by: None.
 - Amends: [ADR 0096](0096-lti-1-3-tool-provider.md) — deep linking now auto-completes for already-linked contexts and resource-link launches resolve an item-level landing page; the rest of ADR 0096 stands.
+- Amended by: [ADR 0101](0101-cornmark-native-unlinked-assignments.md) — the linked-context auto-complete is replaced by an assignment-linking picker step; item-level landing additionally resolves the deep-linked `custom` assignment id.
 
 ## Context and problem
 

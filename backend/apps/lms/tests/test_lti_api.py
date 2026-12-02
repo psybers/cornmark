@@ -941,7 +941,7 @@ class TestDeepLinking:
         )
         assert response.status_code == 403
 
-    def test_linked_context_auto_completes(
+    def test_linked_context_serves_assignment_picker(
         self,
         client: Client,
         deployment: LtiDeployment,
@@ -949,28 +949,218 @@ class TestDeepLinking:
         course: Course,
         owner: User,
     ) -> None:
-        """An already-linked context skips the picker: the launch POST
-        returns an auto-submitting DeepLinkingResponse form directly."""
+        """An already-linked context redirects to the picker, which
+        resolves the bound course and serves the assignment step."""
         _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
         token = _platform_token(self._dl_claims(nonce=nonce))
         response = _post_launch(client, token, state)
-        assert response.status_code == 200
-        assert response["Content-Type"].startswith("text/html")
-        # The auto-submit page renders inside the platform iframe.
-        assert "X-Frame-Options" not in response.headers
-        content = response.content.decode()
-        assert 'action="https://lms.platform.test/dl/return"' in content
-        import html as html_lib
-        import re
+        assert response.status_code == 302
+        assert response["Location"].startswith("/lti/deep-link?state=")
+        picker_state = response["Location"].split("state=", 1)[1]
+        courses = client.get(f"/api/v1/lti/deep-link/courses/?state={picker_state}")
+        assert courses.status_code == 200
+        assert courses.json()["mode"] == "assignment"
+        assert courses.json()["course"]["id"] == course.pk
 
-        match = re.search(r'name="JWT" value="([^"]+)"', content)
-        assert match is not None
-        claims = jwt.decode(html_lib.unescape(match.group(1)), options={"verify_signature": False})
-        assert claims[lti.MESSAGE_TYPE] == "LtiDeepLinkingResponse"
-        items = claims[lti.DL_CONTENT_ITEMS]
-        assert items[0]["custom"][lti.CUSTOM_COURSE_KEY] == str(course.pk)
-        assert claims["sub"] == deployment.client_id
-        assert claims["azp"] == deployment.client_id
+    def test_assignment_picker_lists_unlinked_only(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        course: Course,
+        owner: User,
+    ) -> None:
+        linked = Assignment.objects.create(
+            course=course,
+            external_assignment_id="lti-li-1",
+            name="Linked A1",
+            points_possible="10.00",
+        )
+        unlinked = Assignment.objects.create(
+            course=course,
+            external_assignment_id="cm-local-abc",
+            name="Draft A2",
+            points_possible="20.00",
+            lms_linked=False,
+        )
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(self._dl_claims(nonce=nonce))
+        launch = _post_launch(client, token, state)
+        picker_state = launch["Location"].split("state=", 1)[1]
+        response = client.get(f"/api/v1/lti/deep-link/assignments/?state={picker_state}")
+        assert response.status_code == 200
+        body = response.json()
+        assert [a["id"] for a in body["assignments"]] == [unlinked.pk]
+        assert body["assignments"][0]["name"] == "Draft A2"
+        assert linked.pk not in [a["id"] for a in body["assignments"]]
+
+    def test_assignment_picker_rejects_unbound_context(
+        self, client: Client, deployment: LtiDeployment, course: Course, owner: User
+    ) -> None:
+        """Without an LtiCourseLink the assignments endpoint 404s."""
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(self._dl_claims(nonce=nonce))
+        launch = _post_launch(client, token, state)
+        picker_state = launch["Location"].split("state=", 1)[1]
+        response = client.get(f"/api/v1/lti/deep-link/assignments/?state={picker_state}")
+        assert response.status_code == 404
+
+    def test_complete_assignment_returns_lineitem(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        course: Course,
+        owner: User,
+    ) -> None:
+        assignment = Assignment.objects.create(
+            course=course,
+            external_assignment_id="cm-local-abc",
+            name="Draft A2",
+            points_possible="20.00",
+            lms_linked=False,
+        )
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        claims = self._dl_claims(
+            nonce=nonce,
+            **{
+                lti.DL_SETTINGS: {
+                    "deep_link_return_url": "https://lms.platform.test/dl/return",
+                    "accept_lineitem": True,
+                }
+            },
+        )
+        token = _platform_token(claims)
+        launch = _post_launch(client, token, state)
+        picker_state = launch["Location"].split("state=", 1)[1]
+        csrf = client.get("/api/v1/auth/csrf/").json()["csrf_token"]
+        response = client.post(
+            "/api/v1/lti/deep-link/complete/",
+            {"state": picker_state, "assignment_id": assignment.pk},
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        assert response.status_code == 200
+        claims = jwt.decode(response.json()["jwt"], options={"verify_signature": False})
+        item = claims[lti.DL_CONTENT_ITEMS][0]
+        assert item["custom"][lti.CUSTOM_COURSE_KEY] == str(course.pk)
+        assert item["custom"][lti.CUSTOM_ASSIGNMENT_KEY] == str(assignment.pk)
+        assert item["lineItem"]["label"] == "Draft A2"
+        assert item["lineItem"]["scoreMaximum"] == 20.0
+        assert item["lineItem"]["resourceId"] == f"cornmark-assignment-{assignment.pk}"
+
+    def test_complete_new_assignment_creates_unlinked(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        course: Course,
+        owner: User,
+    ) -> None:
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(self._dl_claims(nonce=nonce))
+        launch = _post_launch(client, token, state)
+        picker_state = launch["Location"].split("state=", 1)[1]
+        csrf = client.get("/api/v1/auth/csrf/").json()["csrf_token"]
+        response = client.post(
+            "/api/v1/lti/deep-link/complete/",
+            {
+                "state": picker_state,
+                "new_assignment": {"name": "New Quiz", "points_possible": "15"},
+            },
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        assert response.status_code == 200
+        assignment = Assignment.objects.get(course=course, lms_linked=False)
+        assert assignment.name == "New Quiz"
+        assert assignment.external_assignment_id.startswith("cm-local-")
+        claims = jwt.decode(response.json()["jwt"], options={"verify_signature": False})
+        item = claims[lti.DL_CONTENT_ITEMS][0]
+        assert item["custom"][lti.CUSTOM_ASSIGNMENT_KEY] == str(assignment.pk)
+
+    def test_launch_binds_custom_assignment_to_lineitem(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        course: Course,
+        owner: User,
+    ) -> None:
+        assignment = Assignment.objects.create(
+            course=course,
+            external_assignment_id="cm-local-abc",
+            name="Draft A2",
+            points_possible="20.00",
+            lms_linked=False,
+        )
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                email="instructor@example.com",
+                **{
+                    lti.ROLES: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor"],
+                    lti.CUSTOM: {
+                        lti.CUSTOM_COURSE_KEY: str(course.pk),
+                        lti.CUSTOM_ASSIGNMENT_KEY: str(assignment.pk),
+                    },
+                    lti.AGS_ENDPOINT: {
+                        "lineitems": f"https://{PLATFORM_HOST}/ags/lineitems",
+                        "lineitem": f"https://{PLATFORM_HOST}/ags/lineitems/li-9",
+                    },
+                },
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assignment.refresh_from_db()
+        assert assignment.lms_linked is True
+        assert assignment.external_assignment_id.startswith("lti-li-")
+        line_item = LtiLineItem.objects.get()
+        assert line_item.assignment_id == assignment.pk
+        assert response["Location"].endswith(f"/assignments/{assignment.pk}/setup")
+
+    def test_launch_bind_rejects_non_instructor_claim(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        course: Course,
+        owner: User,
+        student: User,
+    ) -> None:
+        """A learner echoing the deep-link custom claims is rejected by the
+        course-claim instructor check before any binding can happen."""
+        assignment = Assignment.objects.create(
+            course=course,
+            external_assignment_id="cm-local-abc",
+            name="Draft A2",
+            points_possible="20.00",
+            lms_linked=False,
+        )
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                email="student@example.com",
+                **{
+                    lti.CUSTOM: {
+                        lti.CUSTOM_COURSE_KEY: str(course.pk),
+                        lti.CUSTOM_ASSIGNMENT_KEY: str(assignment.pk),
+                    },
+                    lti.AGS_ENDPOINT: {
+                        "lineitems": f"https://{PLATFORM_HOST}/ags/lineitems",
+                        "lineitem": f"https://{PLATFORM_HOST}/ags/lineitems/li-9",
+                    },
+                },
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 400
+        assignment.refresh_from_db()
+        assert assignment.lms_linked is False
+        assert not LtiLineItem.objects.exists()
 
     def test_linked_context_non_instructor_gets_picker(
         self, client: Client, deployment: LtiDeployment, course: Course, owner: User
@@ -1072,6 +1262,74 @@ class TestLineItemCreate:
             HTTP_X_CSRFTOKEN=csrf,
         )
         assert response.status_code == 400
+
+
+class TestLocalAssignmentCreate:
+    """POST /api/v1/courses/<id>/assignments/local/ (ADR 0101)."""
+
+    def test_requires_auth(self, client: Client, link: LtiCourseLink) -> None:
+        response = client.post(
+            f"/api/v1/courses/{link.course_id}/assignments/local/",
+            {"name": "A1", "points_possible": "10"},
+            content_type="application/json",
+        )
+        assert response.status_code in (401, 403)
+
+    def test_creates_unlinked_assignment(
+        self, client: Client, owner: User, link: LtiCourseLink
+    ) -> None:
+        client.force_login(owner)
+        csrf = client.get("/api/v1/auth/csrf/").json()["csrf_token"]
+        response = client.post(
+            f"/api/v1/courses/{link.course_id}/assignments/local/",
+            {"name": "CornMark Quiz", "points_possible": "20.00"},
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        assert response.status_code == 201, response.content
+        body = response.json()
+        assert body["lms_linked"] is False
+        assert body["external_assignment_id"].startswith("cm-local-")
+        assignment = Assignment.objects.get(pk=body["id"])
+        assert assignment.lms_linked is False
+
+    def test_rejects_non_lti_course(self, client: Client, owner: User, course: Course) -> None:
+        client.force_login(owner)
+        csrf = client.get("/api/v1/auth/csrf/").json()["csrf_token"]
+        response = client.post(
+            f"/api/v1/courses/{course.pk}/assignments/local/",
+            {"name": "A1", "points_possible": "10"},
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        assert response.status_code == 400
+        assert not Assignment.objects.filter(course=course).exists()
+
+    def test_rejects_invalid_points(self, client: Client, owner: User, link: LtiCourseLink) -> None:
+        client.force_login(owner)
+        csrf = client.get("/api/v1/auth/csrf/").json()["csrf_token"]
+        for bad in ("NaN", "0", "-5", "abc"):
+            response = client.post(
+                f"/api/v1/courses/{link.course_id}/assignments/local/",
+                {"name": "A1", "points_possible": bad},
+                content_type="application/json",
+                HTTP_X_CSRFTOKEN=csrf,
+            )
+            assert response.status_code == 400, bad
+
+    def test_denies_non_instructor(
+        self, client: Client, student: User, link: LtiCourseLink
+    ) -> None:
+        CourseMember.objects.create(course=link.course, user=student, role=CourseMember.Role.TA)
+        client.force_login(student)
+        csrf = client.get("/api/v1/auth/csrf/").json()["csrf_token"]
+        response = client.post(
+            f"/api/v1/courses/{link.course_id}/assignments/local/",
+            {"name": "A1", "points_possible": "10"},
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        assert response.status_code == 403
 
 
 class TestDeepLinkFrameOptions:
