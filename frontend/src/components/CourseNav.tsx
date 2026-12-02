@@ -180,7 +180,7 @@ function sectionTabs(
     case "quiz": {
       const base = `/courses/${courseId}/quizzes/${section.entityId}`;
       const tabs: SectionTab[] = [
-        { label: "Overview", to: base, active: pathMatches(pathname, base, true) },
+        { label: "Settings", to: base, active: pathMatches(pathname, base, true) },
         {
           label: "Rubric",
           to: `${base}/rubric`,
