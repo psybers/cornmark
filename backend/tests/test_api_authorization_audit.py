@@ -531,6 +531,7 @@ def test_seeded_records_resolve_for_members(
         f"courses/{p['course_id']}/",
         f"courses/{p['course_id']}/assignments/",
         f"courses/{p['course_id']}/roster/",
+        f"courses/{p['course_id']}/roster/staff/",
         f"courses/{p['course_id']}/members/",
         f"courses/{p['course_id']}/members/{p['member_id']}/",
         f"courses/{p['course_id']}/jobs/{p['job_id']}/",

@@ -362,12 +362,54 @@ export async function listAllRoster(courseId: string): Promise<RosterEnrollment[
   return all;
 }
 
+export type StaffEnrollment = components["schemas"]["StaffEnrollment"];
+
+export type StaffRosterListResponse =
+  paths["/api/v1/courses/{course_id}/roster/staff/"]["get"]["responses"][200]["content"]["application/json"];
+
+/** Fetch every provider-staff roster page (instructors/TAs). */
+export async function listAllRosterStaff(courseId: string): Promise<StaffEnrollment[]> {
+  const all: StaffEnrollment[] = [];
+  let url: string | null = `/api/v1/courses/${courseId}/roster/staff/`;
+  while (url) {
+    const page: StaffRosterListResponse = await apiFetch<StaffRosterListResponse>(url);
+    all.push(...page.results);
+    const next = page.next;
+    url = next
+      ? `${new URL(next, window.location.origin).pathname}${new URL(next, window.location.origin).search}`
+      : null;
+  }
+  return all;
+}
+
 /** Start (or return the active) roster sync for a course. */
 export function syncCourseRoster(courseId: string): Promise<Job> {
   return apiFetch<Job>(`/api/v1/courses/${courseId}/jobs/`, {
     method: "POST",
     body: JSON.stringify({ kind: "lms.roster_sync" }),
   });
+}
+
+// --- Course staff membership ------------------------------------------------
+
+export type CourseMember = components["schemas"]["CourseMember"];
+
+export type CourseMemberListResponse =
+  paths["/api/v1/courses/{course_id}/members/"]["get"]["responses"][200]["content"]["application/json"];
+
+/** Fetch every member page; the API paginates. */
+export async function listAllCourseMembers(courseId: string): Promise<CourseMember[]> {
+  const all: CourseMember[] = [];
+  let url: string | null = `/api/v1/courses/${courseId}/members/`;
+  while (url) {
+    const page: CourseMemberListResponse = await apiFetch<CourseMemberListResponse>(url);
+    all.push(...page.results);
+    const next = page.next;
+    url = next
+      ? `${new URL(next, window.location.origin).pathname}${new URL(next, window.location.origin).search}`
+      : null;
+  }
+  return all;
 }
 
 export function listConnections(): Promise<ConnectionListResponse> {
