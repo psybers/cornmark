@@ -3940,3 +3940,9 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Change** — user requests on the persistent course nav: exam section sub-nav drops Setup and Answer groups (answer-groups pages keep Grading matrix highlighted) and orders Outline before Exam template; the quiz "Preview as student" button moved from the quiz overview page to the rubric page.
 - **Tests** — `CourseNav.test.tsx` updated for the new exam tab set; new `QuizRubricPage.test.tsx` covers the moved preview link (staff shown, learner hidden); `QuizPage.test.tsx` preview assertion removed.
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; touched vitest files pass. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### Quiz preview Back button (branch `quiz-preview-back`)
+
+- **Change** — user request: the quiz preview page gains a "Back" link in the header row (same style/position as the rubric page's "Preview as student" button) returning to the quiz rubric.
+- **Tests** — `QuizPreviewPage.test.tsx` asserts the Back link targets `/courses/:id/quizzes/:qid/rubric`.
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; touched vitest file passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
