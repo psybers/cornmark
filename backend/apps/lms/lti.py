@@ -723,14 +723,19 @@ def ags_lineitems_url_from_claims(claims: dict[str, Any]) -> str:
 
 
 def context_from_claims(claims: dict[str, Any]) -> dict[str, str]:
-    """Normalize the LTI context claim into id/title/label."""
+    """Normalize the LTI context claim into id/title/label.
+
+    Values are clamped to 255 chars — they land in ``CharField`` columns
+    (``external_course_id``, ``LtiCourseLink`` fields) and an overlong
+    platform claim must not 500 the launch.
+    """
     context = claims.get(CONTEXT)
     if not isinstance(context, dict):
         return {"id": "", "title": "", "label": ""}
     return {
-        "id": str(context.get("id") or ""),
-        "title": str(context.get("title") or ""),
-        "label": str(context.get("label") or ""),
+        "id": str(context.get("id") or "")[:255],
+        "title": str(context.get("title") or "")[:255],
+        "label": str(context.get("label") or "")[:255],
     }
 
 

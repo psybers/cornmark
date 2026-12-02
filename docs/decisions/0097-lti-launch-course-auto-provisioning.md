@@ -25,7 +25,7 @@ When a resource-link launch resolves no course — no honored `custom.cornmark_c
 1. Reuses an existing course matching the institution-scoped dedup triple `(lms_provider="lti", lms_institution=connection.base_url, external_course_id=context_id)` when present (same dedup `_find_course` uses for REST providers), else creates one named from the context `title` (fallback `label`, then `context_id`) with `lms_connection` = the deployment's connection.
 2. Creates/refreshes the `LtiCourseLink` and points the course's sync anchor at the deployment connection + context id, exactly as before.
 3. Grants the launching user instructor `CourseMember` via the existing `_ensure_membership`.
-4. Enqueues `lms.course_metadata` + `lms.roster_sync` jobs on first bind so NRPS roster and AGS lineitem sync populate without a manual sync click.
+4. Enqueues `lms.course_metadata` + `lms.roster_sync` jobs on **first bind** — i.e. whenever the launch creates the `LtiCourseLink` (auto-provisioned, deep-linked, or manually linked course) — so NRPS roster and AGS lineitem sync populate without a manual sync click. Enqueue failures are logged, never fail the launch.
 
 Non-instructor launches into unlinked contexts keep the existing behavior (404 for learners/other, guidance error is removed for instructors since auto-provisioning replaces it). Deep linking and manual `LtiCourseLink` creation remain supported for binding to a specifically chosen existing course.
 

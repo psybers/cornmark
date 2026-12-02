@@ -21,6 +21,7 @@ Routes (mounted under ``/api/v1/lti/``):
 """
 
 import contextlib
+import logging
 import secrets
 from decimal import Decimal, InvalidOperation
 from typing import Any, cast
@@ -58,6 +59,8 @@ _DL_STATE_SALT = "cornmark-lti-dl-state"
 _DL_STATE_MAX_AGE = 3600
 _OIDC_COOKIE = "cornmark_lti_oidc"
 _MODEL_BACKEND = "django.contrib.auth.backends.ModelBackend"
+
+logger = logging.getLogger(__name__)
 
 
 def _error_page(message: str, status: int = 400) -> HttpResponse:
@@ -261,7 +264,7 @@ class LtiLaunchView(APIView):
                 return _error_page("You are not an instructor of the selected CornMark course.")
         elif link is not None:
             course = link.course
-        provisioned = False
+        first_bind = link is None
         if course is None:
             # ADR 0097: an instructor-role launch into an unlinked context
             # auto-provisions the course (same rule as connection sync —
@@ -270,7 +273,6 @@ class LtiLaunchView(APIView):
             if not lti.is_staff_launch(claims):
                 return _error_page("This LMS course is not linked to CornMark.", status=404)
             course = _provision_lti_course(deployment, context)
-            provisioned = True
 
         # (Re)bind/refresh the link with endpoints from this launch.
         try:
@@ -300,15 +302,21 @@ class LtiLaunchView(APIView):
             # already bound to a different LMS context.
             return _error_page("This CornMark course is already linked to another LMS context.")
         course.refresh_from_db()
-        if provisioned:
-            # First bind: populate roster (NRPS) and assignments (AGS
+        if first_bind:
+            # First bind (auto-provisioned, deep-linked, or manually
+            # linked): populate roster (NRPS) and assignments (AGS
             # lineitems) through the standard sync jobs, like the
-            # connection-sync path does for verified instructors.
+            # connection-sync path does for verified instructors. A
+            # failure here must not fail the launch — the binding is
+            # already committed and sync can be retriggered manually.
             from apps.jobs.services import create_job
             from apps.lms.sync import KIND_COURSE, KIND_ROSTER
 
-            create_job(kind=KIND_COURSE, actor=user, course=course)
-            create_job(kind=KIND_ROSTER, actor=user, course=course)
+            try:
+                create_job(kind=KIND_COURSE, actor=user, course=course)
+                create_job(kind=KIND_ROSTER, actor=user, course=course)
+            except Exception:
+                logger.exception("LTI first-bind sync enqueue failed for course %s", course.pk)
 
         _ensure_membership(course, user, claims)
         user.backend = _MODEL_BACKEND
