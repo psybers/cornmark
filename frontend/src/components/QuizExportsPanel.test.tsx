@@ -122,7 +122,7 @@ describe("QuizExportsPanel", () => {
     });
     render(<QuizExportsPanel courseId="1" quiz={quiz} isInstructor />);
     expect(
-      await screen.findByText(/not linked to an LMS course/),
+      await screen.findByText(/LMS-linked assignment/),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Release grades to students before exporting/),

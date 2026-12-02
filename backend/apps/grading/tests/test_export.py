@@ -791,6 +791,28 @@ def test_export_blocked_without_lms_course_link(
     assert ExportBatch.objects.count() == 0
 
 
+@pytest.mark.django_db
+def test_export_blocked_for_unlinked_lti_assignment(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    """An LTI course's CornMark-native (``lms_linked=False``) assignment
+    has no LMS write target even though the course is LMS-connected."""
+    assignment.lms_linked = False
+    assignment.save(update_fields=["lms_linked"])
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf, instructor, "8.00")
+    _approve(course, assignment, client, instructor)
+    resp = client.post(_export_url(course, assignment))
+    assert resp.status_code == 409
+    assert ExportBatch.objects.count() == 0
+
+
 # --- retry + reconciliation (P09-05, ADR 0035) ---------------------------------
 
 

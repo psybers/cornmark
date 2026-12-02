@@ -1605,7 +1605,7 @@ def _export_destination(assignment: Assignment) -> dict[str, Any] | None:
     assignment does not change the destination.
     """
     connection = assignment.course.lms_connection
-    if connection is None:
+    if connection is None or not assignment.lms_linked:
         return None
     return {
         "provider": connection.provider,
