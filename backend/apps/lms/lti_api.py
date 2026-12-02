@@ -25,6 +25,7 @@ import logging
 import secrets
 from decimal import Decimal, InvalidOperation
 from typing import Any, cast
+from urllib.parse import urlparse
 
 from django.contrib.auth import login as auth_login
 from django.core import signing
@@ -65,7 +66,11 @@ logger = logging.getLogger(__name__)
 
 def _error_page(message: str, status: int = 400) -> HttpResponse:
     html = render_to_string("lms/lti_error.html", {"message": message})
-    return HttpResponse(html, status=status, content_type="text/html")
+    response = HttpResponse(html, status=status, content_type="text/html")
+    # These pages only render inside the platform's iframe (launch POST
+    # responses), so they must be frameable like the picker.
+    response.xframe_options_exempt = True
+    return response
 
 
 def _find_deployment(*, issuer: str, client_id: str, deployment_id: str) -> LtiDeployment | None:
@@ -212,7 +217,7 @@ class LtiLaunchView(APIView):
         """Serve the course picker: match the platform user to a CornMark
         account, then hand off to the SPA deep-link page."""
         user = _user_for_claims(claims)
-        if user is None:
+        if user is None or not user.is_active:
             return _error_page(
                 "No CornMark account matches this LMS user's email address. "
                 "Ask your instructor to add you, or register first."
@@ -225,6 +230,38 @@ class LtiLaunchView(APIView):
         target_link_uri = str(state_payload.get("t") or "")
         if not dl_return_url or not target_link_uri:
             return _error_page("Deep-linking request is missing required URLs.")
+        # The return URL is echoed into an auto-submit form — require
+        # https (localhost http allowed for dev platforms) so a
+        # platform-supplied javascript:/data: URL cannot execute.
+        return_parsed = urlparse(dl_return_url)
+        if return_parsed.scheme != "https" and (return_parsed.hostname or "").lower() not in (
+            "localhost",
+            "127.0.0.1",
+            "::1",
+        ):
+            return _error_page("Deep-linking request is missing required URLs.")
+        # When the platform context is already linked to a CornMark course
+        # the launching instructor owns, skip the picker entirely — there
+        # is nothing to choose.
+        existing_link = (
+            LtiCourseLink.objects.filter(deployment=deployment, context_id=context["id"])
+            .select_related("course")
+            .first()
+        )
+        if (
+            existing_link is not None
+            and CourseMember.objects.filter(
+                course=existing_link.course, user=user, role=CourseMember.Role.INSTRUCTOR
+            ).exists()
+        ):
+            return _deep_link_auto_submit(
+                request,
+                deployment,
+                existing_link.course,
+                target_link_uri=target_link_uri,
+                return_url=dl_return_url,
+                dl_data=dl_data if isinstance(dl_data, str) else "",
+            )
         picker_state = signing.dumps(
             {
                 "d": deployment.pk,
@@ -343,7 +380,9 @@ class LtiLaunchView(APIView):
         _ensure_membership(course, user, claims)
         user.backend = _MODEL_BACKEND
         auth_login(request._request, user)
-        response = HttpResponseRedirect(f"/courses/{course.pk}")
+        response = HttpResponseRedirect(
+            _launch_landing_path(deployment, course, context_id, claims, user)
+        )
         # Burn the single-use OIDC state so a captured launch cannot be
         # replayed within the state's validity window.
         response.delete_cookie(_OIDC_COOKIE)
@@ -424,6 +463,163 @@ def _ensure_membership(course: Course, user: User, claims: dict[str, Any]) -> No
         )
 
 
+def _deep_link_content_item(course: Course, target_link_uri: str) -> dict[str, Any]:
+    return {
+        "type": "ltiResourceLink",
+        "url": target_link_uri,
+        "title": course.display_name,
+        "custom": {lti.CUSTOM_COURSE_KEY: str(course.pk)},
+    }
+
+
+def _deep_link_jwt(
+    request: Request,
+    deployment: LtiDeployment,
+    course: Course,
+    *,
+    target_link_uri: str,
+    return_url: str,
+    dl_data: str,
+) -> str:
+    issuer = lti.tool_issuer(request)
+    return lti.sign_tool_jwt(
+        {
+            # Canvas resolves the tool client from sub/azp — they must
+            # be the platform-issued client_id, not the issuer URL.
+            "sub": deployment.client_id,
+            "azp": deployment.client_id,
+            "aud": deployment.issuer,
+            "nonce": "",
+            lti.MESSAGE_TYPE: "LtiDeepLinkingResponse",
+            lti.VERSION: "1.3.0",
+            lti.DEPLOYMENT_ID: deployment.deployment_id,
+            lti.DL_DATA: dl_data,
+            lti.DL_CONTENT_ITEMS: [_deep_link_content_item(course, target_link_uri)],
+        },
+        issuer=issuer,
+    )
+
+
+def _deep_link_auto_submit(
+    request: Request,
+    deployment: LtiDeployment,
+    course: Course,
+    *,
+    target_link_uri: str,
+    return_url: str,
+    dl_data: str,
+) -> HttpResponse:
+    """Render an auto-submitting DeepLinkingResponse form.
+
+    Used when the launch context is already linked — no picker round
+    trip. The response renders inside the platform's iframe, so it must
+    be frameable.
+    """
+    response_jwt = _deep_link_jwt(
+        request,
+        deployment,
+        course,
+        target_link_uri=target_link_uri,
+        return_url=return_url,
+        dl_data=dl_data,
+    )
+    html = render_to_string(
+        "lms/lti_deep_link_response.html",
+        {"return_url": return_url, "jwt": response_jwt},
+    )
+    response = HttpResponse(html, content_type="text/html")
+    response.xframe_options_exempt = True
+    return response
+
+
+def _assignment_for_launch(
+    deployment: LtiDeployment,
+    context_id: str,
+    course: Course,
+    claims: dict[str, Any],
+) -> Assignment | None:
+    """Resolve the CornMark assignment a resource-link launch targets.
+
+    Platforms echo the placement's AGS lineitem in the launch claims; a
+    matching ``LtiLineItem`` anchors the synced ``Assignment`` — via its
+    ``assignment`` back-link, or the ``lti-li-<pk>`` external id when
+    sync has not linked it yet.
+    """
+    lineitem_url = lti.lineitem_id_from_claims(claims, deployment)
+    if lineitem_url is None:
+        return None
+    line_item = (
+        LtiLineItem.objects.filter(
+            link__deployment=deployment,
+            link__context_id=context_id,
+            lineitem_id=lineitem_url,
+        )
+        .select_related("assignment")
+        .first()
+    )
+    if line_item is None:
+        return None
+    # The back-link should always point inside this course, but verify —
+    # a divergent row must not land staff on another course's assignment.
+    assignment = line_item.assignment
+    if assignment is not None and assignment.course_id == course.pk:
+        return assignment
+    return Assignment.objects.filter(
+        course=course,
+        external_assignment_id=f"{lti.LINEITEM_KEY_PREFIX}{line_item.pk}",
+    ).first()
+
+
+def _learner_assignment_path(course: Course, assignment: Assignment) -> str | None:
+    """Frontend learner route for the content bound to an assignment."""
+    from apps.exams.models import ExamTemplate
+    from apps.pdfassignments.models import PdfAssignment
+    from apps.projects.models import CodeProject
+    from apps.quizzes.models import Quiz
+
+    cid, aid = course.pk, assignment.pk
+    if ExamTemplate.objects.filter(assignment=assignment).exists():
+        # The learner exam route is keyed by the LMS assignment id.
+        return f"/learner/courses/{cid}/exams/{aid}"
+    quiz = Quiz.objects.filter(assignment=assignment).only("pk").first()
+    if quiz is not None:
+        return f"/learner/courses/{cid}/quizzes/{quiz.pk}"
+    pdf = PdfAssignment.objects.filter(assignment=assignment).only("pk").first()
+    if pdf is not None:
+        return f"/learner/courses/{cid}/pdf-assignments/{pdf.pk}"
+    project = CodeProject.objects.filter(assignment=assignment).only("pk").first()
+    if project is not None:
+        return f"/learner/courses/{cid}/code-projects/{project.pk}"
+    return None
+
+
+def _launch_landing_path(
+    deployment: LtiDeployment,
+    course: Course,
+    context_id: str,
+    claims: dict[str, Any],
+    user: User,
+) -> str:
+    """Post-launch redirect: the bound item's page when resolvable.
+
+    CornMark membership decides the audience — platform roles only grant
+    it. Instructors land on the assignment's setup page; TAs get the
+    course overview (setup APIs are instructor-only); learners land on
+    the take-it page for whichever content type (exam/quiz/PDF/code
+    project) is bound to the assignment. Unresolvable launches keep the
+    course-overview landing.
+    """
+    assignment = _assignment_for_launch(deployment, context_id, course, claims)
+    if assignment is None:
+        return f"/courses/{course.pk}"
+    membership = CourseMember.objects.filter(course=course, user=user).first()
+    if membership is not None and membership.role == CourseMember.Role.INSTRUCTOR:
+        return f"/courses/{course.pk}/assignments/{assignment.pk}/setup"
+    if membership is not None and membership.role == CourseMember.Role.TA:
+        return f"/courses/{course.pk}"
+    return _learner_assignment_path(course, assignment) or f"/courses/{course.pk}"
+
+
 class LtiDeepLinkCoursesView(APIView):
     """List the picker user's instructor courses for deep linking."""
 
@@ -481,28 +677,13 @@ class LtiDeepLinkCompleteView(APIView):
             LtiDeployment, pk=payload["d"], status=LtiDeployment.Status.ACTIVE
         )
 
-        content_item = {
-            "type": "ltiResourceLink",
-            "url": payload.get("t") or "",
-            "title": course.display_name,
-            "custom": {lti.CUSTOM_COURSE_KEY: str(course.pk)},
-        }
-        issuer = lti.tool_issuer(request)
-        response_jwt = lti.sign_tool_jwt(
-            {
-                # Canvas resolves the tool client from sub/azp — they must
-                # be the platform-issued client_id, not the issuer URL.
-                "sub": deployment.client_id,
-                "azp": deployment.client_id,
-                "aud": deployment.issuer,
-                "nonce": "",
-                lti.MESSAGE_TYPE: "LtiDeepLinkingResponse",
-                lti.VERSION: "1.3.0",
-                lti.DEPLOYMENT_ID: deployment.deployment_id,
-                lti.DL_DATA: payload.get("a") or "",
-                lti.DL_CONTENT_ITEMS: [content_item],
-            },
-            issuer=issuer,
+        response_jwt = _deep_link_jwt(
+            request,
+            deployment,
+            course,
+            target_link_uri=str(payload.get("t") or ""),
+            return_url=str(payload.get("r") or ""),
+            dl_data=str(payload.get("a") or ""),
         )
         # JSON payload; the SPA auto-submits a form_post to return_url.
         return Response({"return_url": payload["r"], "jwt": response_jwt})
