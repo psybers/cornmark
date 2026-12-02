@@ -36,7 +36,7 @@ import httpx
 import jwt
 from django.conf import settings
 from django.core.cache import cache
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from jwt import PyJWK
 from jwt.algorithms import RSAAlgorithm
@@ -632,6 +632,8 @@ def _assignment_is_unclaimed_placeholder(assignment: Any) -> bool:
 
     return (
         assignment.ingestion_mode == "lms_submissions"
+        and assignment.grading_started_at is None
+        and assignment.grading_revision == 0
         and not assignment.submissions.exists()
         and not assignment.outline_questions.exists()
         and not assignment.exam_packets.exists()
@@ -662,35 +664,51 @@ def bind_assignment_to_lineitem(*, assignment: Any, link: Any, line_item: Any) -
     an unclaimed synced placeholder for the same lineitem when one
     exists. Raises ``LMSProviderError`` on a real conflict.
     """
-    from apps.lms.models import Assignment
+    from apps.lms.models import Assignment, LtiLineItem
 
     key = f"{LINEITEM_KEY_PREFIX}{line_item.pk}"
-    with transaction.atomic():
-        locked = Assignment.objects.select_for_update().get(pk=assignment.pk)
-        if locked.course_id != link.course_id:
-            raise LMSProviderError("Assignment does not belong to this LTI context.")
-        if locked.lms_linked:
-            if locked.external_assignment_id == key:
-                return locked
-            raise LMSProviderError("Assignment is already linked to another LMS assignment.")
-        placeholder = (
-            Assignment.objects.filter(course=link.course, external_assignment_id=key)
-            .exclude(pk=locked.pk)
-            .first()
-        )
-        if placeholder is not None:
-            if not _assignment_is_unclaimed_placeholder(placeholder):
-                raise LMSProviderError(
-                    "AGS lineitem is already bound to another CornMark assignment."
-                )
-            placeholder.delete()
-        locked.external_assignment_id = key
-        locked.lms_linked = True
-        locked.save(update_fields=["external_assignment_id", "lms_linked"])
-        if line_item.assignment_id != locked.pk:
-            line_item.assignment = locked
-            line_item.save(update_fields=["assignment"])
-        return locked
+    try:
+        with transaction.atomic():
+            # Lock the lineitem row so concurrent binds for the same
+            # platform lineitem serialize instead of racing the
+            # OneToOne/unique constraints into IntegrityError.
+            line_item = LtiLineItem.objects.select_for_update().get(pk=line_item.pk)
+            locked = Assignment.objects.select_for_update().get(pk=assignment.pk)
+            if locked.course_id != link.course_id:
+                raise LMSProviderError("Assignment does not belong to this LTI context.")
+            if locked.lms_linked:
+                if locked.external_assignment_id == key:
+                    return locked
+                raise LMSProviderError("Assignment is already linked to another LMS assignment.")
+            placeholder = (
+                Assignment.objects.select_for_update()
+                .filter(course=link.course, external_assignment_id=key)
+                .exclude(pk=locked.pk)
+                .first()
+            )
+            if placeholder is not None:
+                if not _assignment_is_unclaimed_placeholder(placeholder):
+                    raise LMSProviderError(
+                        "AGS lineitem is already bound to another CornMark assignment."
+                    )
+                # LtiLineItem.assignment is a CASCADE OneToOne: deleting a
+                # placeholder the lineitem points at would delete the
+                # lineitem row itself. Detach first, re-anchor below.
+                if line_item.assignment_id == placeholder.pk:
+                    line_item.assignment = None
+                    line_item.save(update_fields=["assignment"])
+                placeholder.delete()
+            locked.external_assignment_id = key
+            locked.lms_linked = True
+            locked.save(update_fields=["external_assignment_id", "lms_linked"])
+            if line_item.assignment_id != locked.pk:
+                line_item.assignment = locked
+                line_item.save(update_fields=["assignment"])
+            return locked
+    except IntegrityError as exc:
+        raise LMSProviderError(
+            "AGS lineitem is already bound to another CornMark assignment."
+        ) from exc
 
 
 def _claim_lineitem_assignment(*, link: Any, line_item: Any, resource_pk: int) -> Any | None:
@@ -1008,7 +1026,7 @@ def lineitem_id_from_claims(claims: dict[str, Any], deployment: Any) -> str | No
             try:
                 return _service_url(deployment, value)
             except LMSProviderError:
-                return None
+                pass
     claim = claims.get(LINEITEM_CLAIM)
     if not isinstance(claim, dict):
         return None
