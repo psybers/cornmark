@@ -4018,3 +4018,8 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - **Change** — user request: drop the project-name line above the h1 on the code project Submissions & review page (the CourseNav context line already shows `Course · Project`).
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; `CodeProjectSubmissionsPage.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### Learner exam back-link (branch `exam-back-remove`)
+
+- **Change** — user request: remove the "Back to coursework" link from the learner exam page header (consistent with the learner code project/PDF pages; the top-nav course chip covers navigation back). Unused `Link`/`learnerCourseworkPath` imports dropped.
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; `LearnerExamPage.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.

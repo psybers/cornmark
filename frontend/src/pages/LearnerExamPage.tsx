@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -33,7 +33,6 @@ import {
   rotateRegionRect,
 } from "../components/PdfPane";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
-import { learnerCourseworkPath } from "../lib/coursePaths";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorMessage(e: unknown, fallback: string): string {
@@ -471,14 +470,6 @@ export function LearnerExamPage() {
               : ""}
           </p>
         </div>
-        <span className="ml-auto">
-          <Link
-            to={learnerCourseworkPath(courseId ?? "")}
-            className="text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
-          >
-            Back to coursework
-          </Link>
-        </span>
       </header>
 
       {questions.length === 0 ? (
