@@ -160,6 +160,7 @@ def _service_handler(
     requests: list[httpx.Request],
     *,
     members: list[dict[str, Any]] | None = None,
+    lineitems: list[dict[str, Any]] | None = None,
     lineitem_id: str = f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
 ) -> Callable[[httpx.Request], httpx.Response]:
     def handler(request: httpx.Request) -> httpx.Response:
@@ -169,6 +170,8 @@ def _service_handler(
             return httpx.Response(200, json={"access_token": "svc-token", "expires_in": 3600})
         if path == "/nrps/members":
             return httpx.Response(200, json={"members": members or []})
+        if path == "/ags/lineitems" and request.method == "GET":
+            return httpx.Response(200, json={"lineitems": lineitems or []})
         if path == "/ags/lineitems" and request.method == "POST":
             return httpx.Response(200, json={"id": lineitem_id, "label": "A1"})
         if path.endswith("/results") and request.method == "POST":
@@ -502,26 +505,148 @@ class TestAdapter:
     def test_list_assignments(
         self, connection: LmsConnection, deployment: LtiDeployment, link: LtiCourseLink
     ) -> None:
-        line_item = LtiLineItem.objects.create(
-            link=link,
-            lineitem_id=f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
-            label="Problem Set 1",
-            score_maximum=Decimal("20.00"),
+        lineitems: list[dict[str, Any]] = [
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
+                "label": "Problem Set 1",
+                "scoreMaximum": "20.00",
+            },
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-2",
+                "label": "Quiz 1",
+                "scoreMaximum": 10.0,
+            },
+        ]
+        requests: list[httpx.Request] = []
+        adapter = self._adapter(
+            connection,
+            httpx.MockTransport(_service_handler(requests, lineitems=lineitems)),
         )
+        page = adapter.list_assignments("ctx-1")
+        assert len(page.items) == 2
+        first = page.items[0]
+        assert first.name == "Problem Set 1"
+        assert first.points_possible == Decimal("20.00")
+        assert first.provider_assignment_id.startswith(lti.LINEITEM_KEY_PREFIX)
+        # Each platform lineitem is anchored to an LtiLineItem row so the
+        # lti-li-<pk> key resolves for AGS score passback.
+        assert LtiLineItem.objects.filter(link=link).count() == 2
+        line_item = LtiLineItem.objects.get(
+            link=link, lineitem_id=f"https://{PLATFORM_HOST}/ags/lineitems/li-1"
+        )
+        assert first.provider_assignment_id == f"{lti.LINEITEM_KEY_PREFIX}{line_item.pk}"
+
+    def test_list_assignments_is_idempotent_and_refreshes(
+        self, connection: LmsConnection, deployment: LtiDeployment, link: LtiCourseLink
+    ) -> None:
+        lineitems = [
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
+                "label": "Old Name",
+                "scoreMaximum": "20.00",
+            }
+        ]
+        adapter = self._adapter(
+            connection,
+            httpx.MockTransport(_service_handler([], lineitems=lineitems)),
+        )
+        first = adapter.list_assignments("ctx-1").items[0]
+        line_item = LtiLineItem.objects.get(link=link)
+        assert line_item.label == "Old Name"
+        # A second sync with a renamed/re-pointed lineitem reuses the same
+        # LtiLineItem row (and therefore the same lti-li-<pk> key).
+        lineitems[0] = {
+            "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
+            "label": "New Name",
+            "scoreMaximum": "25.00",
+        }
+        second = adapter.list_assignments("ctx-1").items[0]
+        assert second.provider_assignment_id == first.provider_assignment_id
+        assert second.name == "New Name"
+        assert second.points_possible == Decimal("25.00")
+        assert LtiLineItem.objects.filter(link=link).count() == 1
+        line_item.refresh_from_db()
+        assert line_item.label == "New Name"
+        assert line_item.score_maximum == Decimal("25.00")
+
+    def test_list_assignments_links_synced_assignment(
+        self, connection: LmsConnection, deployment: LtiDeployment, link: LtiCourseLink
+    ) -> None:
+        lineitems = [
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
+                "label": "Problem Set 1",
+                "scoreMaximum": "20.00",
+            }
+        ]
+        adapter = self._adapter(
+            connection,
+            httpx.MockTransport(_service_handler([], lineitems=lineitems)),
+        )
+        key = adapter.list_assignments("ctx-1").items[0].provider_assignment_id
         assignment = Assignment.objects.create(
             course=link.course,
-            external_assignment_id=f"{lti.LINEITEM_KEY_PREFIX}{line_item.pk}",
+            external_assignment_id=key,
             name="Problem Set 1",
             points_possible=Decimal("20.00"),
         )
-        line_item.assignment = assignment
-        line_item.save(update_fields=["assignment"])
-        adapter = self._adapter(connection, httpx.MockTransport(lambda r: httpx.Response(500)))
+        adapter.list_assignments("ctx-1")
+        assert LtiLineItem.objects.get(link=link).assignment_id == assignment.pk
+
+    def test_list_assignments_skips_unusable_lineitems(
+        self, connection: LmsConnection, deployment: LtiDeployment, link: LtiCourseLink
+    ) -> None:
+        lineitems: list[dict[str, Any]] = [
+            # Off-host id — _service_url rejects; must not abort the sync.
+            {"id": "https://evil.example.com/ags/li-x", "label": "Bad", "scoreMaximum": "5"},
+            # Non-numeric scoreMaximum.
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-bad",
+                "label": "Bad points",
+                "scoreMaximum": "abc",
+            },
+            # Non-finite scoreMaximum — quantize would raise InvalidOperation.
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-nan",
+                "label": "NaN points",
+                "scoreMaximum": "NaN",
+            },
+            # Missing scoreMaximum.
+            {"id": f"https://{PLATFORM_HOST}/ags/lineitems/li-none", "label": "No points"},
+            # Duplicate id — deduped to a single item.
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
+                "label": "First",
+                "scoreMaximum": "10",
+            },
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
+                "label": "Duplicate",
+                "scoreMaximum": "10",
+            },
+            # >2-decimal points flow raw so sync applies ADR 0015 rejection.
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-precise",
+                "label": "Precise",
+                "scoreMaximum": "20.005",
+            },
+        ]
+        adapter = self._adapter(
+            connection,
+            httpx.MockTransport(_service_handler([], lineitems=lineitems)),
+        )
         page = adapter.list_assignments("ctx-1")
-        assert len(page.items) == 1
-        item = page.items[0]
-        assert item.provider_assignment_id == f"{lti.LINEITEM_KEY_PREFIX}{line_item.pk}"
-        assert item.points_possible == Decimal("20.00")
+        assert [i.name for i in page.items] == ["First", "Precise"]
+        assert page.items[1].points_possible == Decimal("20.005")
+        assert LtiLineItem.objects.filter(link=link).count() == 2
+
+    def test_list_assignments_empty_without_ags_endpoint(
+        self, connection: LmsConnection, deployment: LtiDeployment, link: LtiCourseLink
+    ) -> None:
+        link.ags_lineitems_url = ""
+        link.save(update_fields=["ags_lineitems_url"])
+        adapter = self._adapter(connection, httpx.MockTransport(lambda r: httpx.Response(500)))
+        assert adapter.list_assignments("ctx-1").items == []
 
     def test_update_grade(
         self, connection: LmsConnection, deployment: LtiDeployment, link: LtiCourseLink
