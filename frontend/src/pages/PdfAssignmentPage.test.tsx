@@ -141,33 +141,14 @@ afterEach(() => {
 });
 
 describe("PdfAssignmentPage", () => {
-  it("shows assignment details, section links, and the groups panel", async () => {
+  it("shows assignment details and the groups panel", async () => {
     stubFetch();
     renderPage();
     expect(await screen.findByText("Lab report")).toBeInTheDocument();
     expect(screen.getByText("25.00 pts")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Outline & rubric →" })).toHaveAttribute(
-      "href",
-      "/courses/1/pdf-assignments/7/outline",
-    );
-    expect(screen.getByRole("link", { name: "Submissions →" })).toHaveAttribute(
-      "href",
-      "/courses/1/pdf-assignments/7/submissions",
-    );
-    expect(screen.getByRole("link", { name: "Grading →" })).toHaveAttribute(
-      "href",
-      "/courses/1/assignments/5/grading-matrix",
-    );
-    expect(
-      screen.getByRole("link", { name: "Review & export →" }),
-    ).toHaveAttribute("href", "/courses/1/assignments/5/review");
     // Groups panel loads the staff groups document.
     expect(await screen.findByText("Group #11")).toBeInTheDocument();
     expect(screen.getByText("Pat Lee")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
   });
 
   it("saves settings with the expected revision", async () => {

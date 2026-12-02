@@ -193,12 +193,6 @@ export function GradingMatrixPage() {
   return (
     <div className="space-y-4">
       <div>
-        <Link
-          to={`/courses/${courseId}/assignments/${aid}/verify-matches`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← Verify matches
-        </Link>
         <div className="flex items-center gap-2">
           <h1 className="mt-1 text-2xl font-bold">Grading matrix</h1>
           <HelpLink slug="exam-grading-workflow" />

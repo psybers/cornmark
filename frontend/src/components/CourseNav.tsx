@@ -1,0 +1,489 @@
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router";
+
+import {
+  getCourse,
+  getPdfAssignment,
+  listAllAssignments,
+  listCodeProjects,
+  listPdfAssignments,
+  listQuizzes,
+  type Assignment,
+} from "../api/client";
+import { HelpLink } from "./HelpLink";
+
+export type CourseTab =
+  | "overview"
+  | "exams"
+  | "assignments"
+  | "quizzes"
+  | "code-projects"
+  | "extensions"
+  | "roster"
+  | "settings";
+
+const TABS: { key: CourseTab; label: string; path: (courseId: string) => string }[] = [
+  { key: "overview", label: "Overview", path: (id) => `/courses/${id}` },
+  { key: "roster", label: "Roster", path: (id) => `/courses/${id}/roster` },
+  { key: "exams", label: "Exams", path: (id) => `/courses/${id}/exams` },
+  {
+    key: "assignments",
+    label: "Assignments",
+    path: (id) => `/courses/${id}/pdf-assignments`,
+  },
+  {
+    key: "quizzes",
+    label: "Quizzes",
+    path: (id) => `/courses/${id}/quizzes`,
+  },
+  {
+    key: "code-projects",
+    label: "Code projects",
+    path: (id) => `/courses/${id}/code-projects`,
+  },
+  { key: "extensions", label: "Extensions", path: (id) => `/courses/${id}/extensions` },
+  { key: "settings", label: "Settings", path: (id) => `/courses/${id}/settings` },
+];
+
+// Staff course pages live under /courses/:courseId/…; learner pages use
+// /learner/courses/… and get no course navigation here.
+const COURSE_PATH = /^\/courses\/([^/]+)(?:\/(.*))?$/;
+
+type CourseContext = {
+  courseId: string;
+  rest: string;
+  segments: string[];
+};
+
+function courseContext(pathname: string): CourseContext | null {
+  const match = COURSE_PATH.exec(pathname);
+  if (!match) return null;
+  const rest = match[2] ?? "";
+  return {
+    courseId: match[1],
+    rest,
+    segments: rest ? rest.split("/") : [],
+  };
+}
+
+// Sub-sections of /assignments/:assignmentId/ that only exist for the exam
+// workflow. grading-matrix/review/grading/:versionId are shared with PDF
+// assignments, so those resolve the assignment's mapping first.
+const EXAM_ONLY_SUBS = new Set([
+  "exam-template",
+  "outline",
+  "scan-batches",
+  "verify-matches",
+  "answer-groups",
+]);
+const SHARED_SUBS = new Set(["grading-matrix", "review", "grading"]);
+
+function isExamMapped(a: Assignment): boolean {
+  return (
+    a.has_template ||
+    a.has_batches ||
+    a.has_confirmed_matches ||
+    a.has_outline ||
+    a.has_grades
+  );
+}
+
+type SectionKind = "pdf" | "quiz" | "project" | "exam";
+
+type ResolvedSection = {
+  kind: SectionKind;
+  /** Entity id used in the section's own path prefix. */
+  entityId: string;
+  /** LMS assignment id for shared /assignments/:aid/ links (pdf sections). */
+  assignmentId?: string;
+};
+
+const SECTION_COURSE_TAB: Record<SectionKind, CourseTab> = {
+  pdf: "assignments",
+  quiz: "quizzes",
+  project: "code-projects",
+  exam: "exams",
+};
+
+const SECTION_HELP_SLUG: Record<SectionKind, string> = {
+  pdf: "pdf-assignments-staff",
+  quiz: "quizzes-staff",
+  project: "code-projects-staff",
+  exam: "exam-grading-workflow",
+};
+
+type SectionTab = { label: string; to: string; active: boolean };
+
+function pathMatches(pathname: string, to: string, exact = false): boolean {
+  return exact
+    ? pathname === to
+    : pathname === to || pathname.startsWith(`${to}/`);
+}
+
+function sectionTabs(
+  kind: SectionKind,
+  courseId: string,
+  section: ResolvedSection,
+  pathname: string,
+): { label: string; tabs: SectionTab[] } {
+  const aid = section.assignmentId;
+  const shared = (sub: string) =>
+    aid ? `/courses/${courseId}/assignments/${aid}/${sub}` : null;
+
+  switch (kind) {
+    case "pdf": {
+      const base = `/courses/${courseId}/pdf-assignments/${section.entityId}`;
+      const tabs: SectionTab[] = [
+        { label: "Overview", to: base, active: pathMatches(pathname, base, true) },
+        {
+          label: "Outline & rubric",
+          to: `${base}/outline`,
+          active: pathMatches(pathname, `${base}/outline`),
+        },
+        {
+          label: "Submissions",
+          to: `${base}/submissions`,
+          active: pathMatches(pathname, `${base}/submissions`),
+        },
+      ];
+      const gradingTo = shared("grading-matrix");
+      const reviewTo = shared("review");
+      if (gradingTo) {
+        tabs.push({
+          label: "Grading",
+          to: gradingTo,
+          active:
+            pathMatches(pathname, gradingTo) ||
+            pathMatches(pathname, `/courses/${courseId}/assignments/${aid}/grading`),
+        });
+      }
+      if (reviewTo) {
+        tabs.push({
+          label: "Review & export",
+          to: reviewTo,
+          active: pathMatches(pathname, reviewTo),
+        });
+      }
+      return { label: "PDF assignment sections", tabs };
+    }
+    case "quiz": {
+      const base = `/courses/${courseId}/quizzes/${section.entityId}`;
+      const tabs: SectionTab[] = [
+        { label: "Overview", to: base, active: pathMatches(pathname, base, true) },
+        { label: "Rubric", to: `${base}/rubric`, active: pathMatches(pathname, `${base}/rubric`) },
+        {
+          label: "Submissions",
+          to: `${base}/submissions`,
+          active: pathMatches(pathname, `${base}/submissions`),
+        },
+        { label: "Grading", to: `${base}/grading`, active: pathMatches(pathname, `${base}/grading`) },
+        { label: "Review & export", to: `${base}/review`, active: pathMatches(pathname, `${base}/review`) },
+        { label: "Preview", to: `${base}/preview`, active: pathMatches(pathname, `${base}/preview`) },
+      ];
+      return { label: "Quiz sections", tabs };
+    }
+    case "project": {
+      const base = `/courses/${courseId}/code-projects/${section.entityId}`;
+      const tabs: SectionTab[] = [
+        { label: "Project", to: base, active: pathMatches(pathname, base, true) },
+        {
+          label: "Submissions",
+          to: `${base}/submissions`,
+          active: pathMatches(pathname, `${base}/submissions`),
+        },
+      ];
+      return { label: "Code project sections", tabs };
+    }
+    case "exam": {
+      const base = `/courses/${courseId}/assignments/${section.entityId}`;
+      const defs: [string, string][] = [
+        ["Setup", "setup"],
+        ["Exam template", "exam-template"],
+        ["Outline", "outline"],
+        ["Scan batches", "scan-batches"],
+        ["Verify matches", "verify-matches"],
+        ["Grading matrix", "grading-matrix"],
+        ["Answer groups", "answer-groups"],
+        ["Review & export", "review"],
+      ];
+      const tabs: SectionTab[] = defs.map(([label, sub]) => {
+        const to = `${base}/${sub}`;
+        const active =
+          pathMatches(pathname, to) ||
+          // The grading workspace belongs to the grading section.
+          (sub === "grading-matrix" &&
+            pathMatches(pathname, `${base}/grading`));
+        return { label, to, active };
+      });
+      return { label: "Exam sections", tabs };
+    }
+  }
+}
+
+function courseTabFor(
+  context: CourseContext | null,
+  section: ResolvedSection | null,
+): CourseTab {
+  if (!context) return "overview";
+  const [head, second] = context.segments;
+  if (!head) return "overview";
+  if (head === "roster") return "roster";
+  if (head === "exams") return "exams";
+  if (head === "pdf-assignments") return "assignments";
+  if (head === "quizzes") return "quizzes";
+  if (head === "code-projects") return "code-projects";
+  if (head === "extensions") return "extensions";
+  if (head === "settings") return "settings";
+  if (head === "assignments" && second) {
+    // Exam-only workflow pages are exams even before resolution finishes.
+    if (EXAM_ONLY_SUBS.has(context.segments[2] ?? "")) return "exams";
+    if (section) return SECTION_COURSE_TAB[section.kind];
+    return "exams";
+  }
+  return "overview";
+}
+
+function helpSlugFor(
+  section: ResolvedSection | null,
+  tab: CourseTab,
+): string | undefined {
+  if (section) return SECTION_HELP_SLUG[section.kind];
+  switch (tab) {
+    case "overview":
+    case "roster":
+      return "courses-and-roles";
+    case "exams":
+      return "exam-grading-workflow";
+    case "assignments":
+      return "pdf-assignments-staff";
+    case "quizzes":
+      return "quizzes-staff";
+    case "code-projects":
+    case "extensions":
+      return "code-projects-staff";
+    default:
+      return undefined;
+  }
+}
+
+function sectionKeyFor(context: CourseContext): string {
+  const [head, entity, sub] = context.segments;
+  if (!head) return "";
+  let resolutionClass = "entity";
+  if (head === "assignments" && entity) {
+    if (EXAM_ONLY_SUBS.has(sub ?? "")) resolutionClass = "exam";
+    else if (SHARED_SUBS.has(sub ?? "") || sub === "setup")
+      resolutionClass = "shared";
+    else resolutionClass = "other";
+  }
+  return `${context.courseId}:${head}/${entity ?? ""}:${resolutionClass}`;
+}
+
+/**
+ * Resolve which entity section (if any) the current path belongs to.
+ * Returns null for course-level pages and the unmapped-assignment setup
+ * chooser. Async lookups are needed where the path alone does not identify
+ * the entity (PDF assignments store their LMS assignment id server-side).
+ */
+async function resolveSection(
+  courseId: string,
+  segments: string[],
+): Promise<ResolvedSection | null> {
+  const [head, entity, sub] = segments;
+
+  if (head === "pdf-assignments" && entity) {
+    const pdfId = Number(entity);
+    if (Number.isNaN(pdfId)) return null;
+    const pdf = await getPdfAssignment(courseId, pdfId);
+    return {
+      kind: "pdf",
+      entityId: String(pdf.id),
+      assignmentId: String(pdf.assignment_id),
+    };
+  }
+
+  if (head === "quizzes" && entity) {
+    const quizId = Number(entity);
+    if (Number.isNaN(quizId)) return null;
+    return { kind: "quiz", entityId: String(quizId) };
+  }
+
+  if (head === "code-projects" && entity) {
+    const projectId = Number(entity);
+    if (Number.isNaN(projectId)) return null;
+    return { kind: "project", entityId: String(projectId) };
+  }
+
+  if (head === "assignments" && entity) {
+    const examOnly = EXAM_ONLY_SUBS.has(sub ?? "");
+    const shared = SHARED_SUBS.has(sub ?? "") || sub === "setup";
+    if (examOnly) {
+      return { kind: "exam", entityId: entity };
+    }
+    if (!shared) return null;
+
+    const assignments = await listAllAssignments(courseId);
+    const assignment = assignments.find(
+      (a) => a.id === entity || String(a.id) === entity,
+    );
+    if (!assignment) {
+      // Unknown/missing assignment: keep the exam workflow nav as the
+      // default for shared grading/review paths.
+      return SHARED_SUBS.has(sub ?? "")
+        ? { kind: "exam", entityId: entity }
+        : null;
+    }
+
+    const mapped =
+      assignment.has_pdf_assignment ||
+      assignment.has_quiz ||
+      assignment.has_code_project ||
+      isExamMapped(assignment);
+    if (!mapped) return null;
+
+    if (assignment.has_pdf_assignment) {
+      const pdfs = await listPdfAssignments(courseId);
+      const pdf = pdfs.find((p) => String(p.assignment_id) === String(assignment.id));
+      if (pdf) {
+        return {
+          kind: "pdf",
+          entityId: String(pdf.id),
+          assignmentId: String(assignment.id),
+        };
+      }
+    }
+    if (assignment.has_quiz) {
+      const quizzes = await listQuizzes(courseId);
+      const quiz = quizzes.find((q) => String(q.assignment_id) === String(assignment.id));
+      if (quiz) return { kind: "quiz", entityId: String(quiz.id) };
+    }
+    if (assignment.has_code_project) {
+      const projects = await listCodeProjects(courseId);
+      const project = projects.find(
+        (p) => String(p.assignment_id) === String(assignment.id),
+      );
+      if (project) return { kind: "project", entityId: String(project.id) };
+    }
+    if (isExamMapped(assignment) || SHARED_SUBS.has(sub ?? "")) {
+      return { kind: "exam", entityId: entity };
+    }
+    return null;
+  }
+
+  return null;
+}
+
+export function CourseNav() {
+  const { pathname } = useLocation();
+  const context = courseContext(pathname);
+  const courseId = context?.courseId ?? null;
+
+  const [courseName, setCourseName] = useState<{
+    key: string;
+    name: string;
+  } | null>(null);
+  const [resolved, setResolved] = useState<{
+    key: string;
+    section: ResolvedSection | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!courseId) return;
+    let cancelled = false;
+    void getCourse(courseId)
+      .then((course) => {
+        if (!cancelled) {
+          setCourseName({ key: courseId, name: course.name ?? "" });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId]);
+
+  // Resolution key identifies everything resolveSection() depends on, so
+  // navigating between sub-pages of the same entity does not refetch while
+  // crossing a resolution-class boundary (e.g. setup → exam-template)
+  // does.
+  const sectionKey = context ? sectionKeyFor(context) : null;
+
+  useEffect(() => {
+    if (!context || !sectionKey) return;
+    let cancelled = false;
+    void resolveSection(context.courseId, context.segments)
+      .then((section) => {
+        if (!cancelled) setResolved({ key: sectionKey, section });
+      })
+      .catch(() => {
+        if (!cancelled) setResolved({ key: sectionKey, section: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sectionKey]);
+
+  if (!context) return null;
+
+  const name = courseName?.key === context.courseId ? courseName.name : "";
+  const section =
+    resolved && resolved.key === sectionKey ? resolved.section : null;
+  const activeTab = courseTabFor(context, section);
+  const helpSlug = helpSlugFor(section, activeTab);
+  const sectionNav =
+    section && context.segments.length > 1
+      ? sectionTabs(section.kind, context.courseId, section, pathname)
+      : null;
+
+  return (
+    <div className="mb-6">
+      <div className="flex items-center gap-2">
+        <h1 className="text-2xl font-bold">{name || "Course"}</h1>
+        {helpSlug ? <HelpLink slug={helpSlug} /> : null}
+      </div>
+      <nav aria-label="Course sections" className="mt-4 border-b border-slate-200">
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          {TABS.map((tab) => {
+            const selected = activeTab === tab.key;
+            return (
+              <Link
+                key={tab.key}
+                to={tab.path(context.courseId)}
+                aria-current={selected ? "page" : undefined}
+                className={`-mb-px border-b-2 px-1 pb-2 text-sm font-medium ${
+                  selected
+                    ? "border-sky-600 text-sky-700"
+                    : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900"
+                }`}
+              >
+                {tab.label}
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+      {sectionNav ? (
+        <nav
+          aria-label={sectionNav.label}
+          className="mt-2 flex flex-wrap gap-1 border-b border-slate-200 pb-2"
+        >
+          {sectionNav.tabs.map((tab) => (
+            <Link
+              key={tab.to}
+              to={tab.to}
+              aria-current={tab.active ? "page" : undefined}
+              className={`rounded px-2.5 py-1 text-sm ${
+                tab.active
+                  ? "bg-sky-50 font-medium text-sky-700"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              {tab.label}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
+    </div>
+  );
+}

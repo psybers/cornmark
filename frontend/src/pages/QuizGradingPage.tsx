@@ -3,7 +3,6 @@ import { Link, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
-  getCourse,
   getQuiz,
   getQuizQuestions,
   listQuizAttempts,
@@ -12,7 +11,6 @@ import {
   type QuizQuestionNode,
   type QuizStaffAttemptView,
 } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { quizGradeSummary } from "../components/QuizGradeEditor";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -53,7 +51,6 @@ export function QuizGradingPage() {
   const state = searchParams.get("state") ?? "all";
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
-  const [courseName, setCourseName] = useState("");
   const [attempts, setAttempts] = useState<QuizStaffAttemptView[] | null>(null);
   const [questions, setQuestions] = useState<QuestionsDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,14 +58,12 @@ export function QuizGradingPage() {
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(qid)) return;
     try {
-      const [q, c, att, doc] = await Promise.all([
+      const [q, att, doc] = await Promise.all([
         getQuiz(courseId, qid),
-        getCourse(courseId),
         listQuizAttempts(courseId, qid),
         getQuizQuestions(courseId, qid),
       ]);
       setQuiz(q);
-      setCourseName(c.name);
       setAttempts(att.attempts);
       setQuestions(doc);
       setError(null);
@@ -133,14 +128,7 @@ export function QuizGradingPage() {
 
   return (
     <div className="space-y-4">
-      <CourseTabs courseName={courseName} active="quizzes" helpSlug="quizzes-staff" />
       <div>
-        <Link
-          to={`/courses/${courseId}/quizzes/${quiz.id}`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← {quiz.assignment_name}
-        </Link>
         <h1 className="mt-1 text-2xl font-semibold text-slate-900">Grading</h1>
         <p className="mt-1 text-sm text-slate-600">
           {rows.length} attempt{rows.length === 1 ? "" : "s"} · {fullyGraded} fully

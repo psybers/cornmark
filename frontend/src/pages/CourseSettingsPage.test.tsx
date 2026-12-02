@@ -146,10 +146,8 @@ describe("CourseSettingsPage", () => {
       term: "spring",
       year: 2025,
     });
-    // The course heading reflects the new display name.
-    expect(
-      await screen.findByRole("heading", { name: "Bio 101 (renamed)" }),
-    ).toBeInTheDocument();
+    // The form keeps the new display name after saving.
+    expect(screen.getByLabelText("Course name")).toHaveValue("Bio 101 (renamed)");
   });
 
   it("lets an instructor toggle anonymous grading", async () => {
