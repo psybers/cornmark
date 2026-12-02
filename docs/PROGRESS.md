@@ -3934,3 +3934,9 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Review fixes (PR #440)** — subagent review found no blockers; applied: course name renders as `h1` only on course-level pages (entity pages own their document `h1`; `narrow-viewport.spec.ts` requires exactly one), unmapped `/assignments/:aid/setup` activates Overview instead of Exams, deep entity pages restore the entity name the removed back-links provided (quiz sub-pages, code-project submissions, PDF submission/outline via `OutlineChrome.entityName`), and `CourseNav` subscribes to `notifyCourseRenamed` so settings-page renames do not leave a stale header.
 - **Verification** — `pnpm typecheck`, `pnpm lint`, `pnpm build` clean; `pnpm test` 85 files / 721 tests passed. E2E specs not run locally (require live seeded backend); CI browser shards exercise them.
 - **Not done / next** — land per worktree workflow (PR + review + CI + merge + redeploy). The header `CourseContextChip` still offers a quick "‹ course" link on staff pages; left in place since it also serves learner routes.
+
+### Quiz nav tweaks (branches `exam-nav-drop-setup`, `exam-nav-tweak`, `quiz-preview-move`)
+
+- **Change** — user requests on the persistent course nav: exam section sub-nav drops Setup and Answer groups (answer-groups pages keep Grading matrix highlighted) and orders Outline before Exam template; the quiz "Preview as student" button moved from the quiz overview page to the rubric page.
+- **Tests** — `CourseNav.test.tsx` updated for the new exam tab set; new `QuizRubricPage.test.tsx` covers the moved preview link (staff shown, learner hidden); `QuizPage.test.tsx` preview assertion removed.
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; touched vitest files pass. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.

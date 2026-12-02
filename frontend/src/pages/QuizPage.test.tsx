@@ -98,16 +98,6 @@ describe("QuizPage", () => {
     expect(screen.getByRole("button", { name: "Save settings" })).toBeInTheDocument();
   });
 
-  it("shows the student preview button", async () => {
-    stubFetch();
-    renderPage();
-    await screen.findByText("Chapter 3 quiz");
-    expect(screen.getByRole("link", { name: /Preview as student/ })).toHaveAttribute(
-      "href",
-      "/courses/1/quizzes/7/preview",
-    );
-  });
-
   it("saves settings with the current revision", async () => {
     const requests = stubFetch();
     renderPage();

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 
 import { ApiError, getCourse, getQuiz, type Quiz } from "../api/client";
 import { QuizQuestionEditor } from "../components/QuizQuestionEditor";
@@ -70,6 +70,14 @@ export function QuizRubricPage() {
           <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
             {STATE_LABELS[quiz.state] ?? quiz.state}
           </span>
+          {isStaff ? (
+            <Link
+              to={`/courses/${courseId}/quizzes/${quiz.id}/preview`}
+              className="ml-auto rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800"
+            >
+              Preview as student
+            </Link>
+          ) : null}
         </div>
       </div>
 
