@@ -21,6 +21,7 @@ Routes (mounted under ``/api/v1/lti/``):
 """
 
 import contextlib
+import logging
 import secrets
 from decimal import Decimal, InvalidOperation
 from typing import Any, cast
@@ -58,6 +59,8 @@ _DL_STATE_SALT = "cornmark-lti-dl-state"
 _DL_STATE_MAX_AGE = 3600
 _OIDC_COOKIE = "cornmark_lti_oidc"
 _MODEL_BACKEND = "django.contrib.auth.backends.ModelBackend"
+
+logger = logging.getLogger(__name__)
 
 
 def _error_page(message: str, status: int = 400) -> HttpResponse:
@@ -261,13 +264,15 @@ class LtiLaunchView(APIView):
                 return _error_page("You are not an instructor of the selected CornMark course.")
         elif link is not None:
             course = link.course
+        first_bind = link is None
         if course is None:
-            if lti.is_staff_launch(claims):
-                return _error_page(
-                    "This LMS course is not linked to CornMark yet. "
-                    "Use the CornMark deep-linking option in your LMS to link it."
-                )
-            return _error_page("This LMS course is not linked to CornMark.", status=404)
+            # ADR 0097: an instructor-role launch into an unlinked context
+            # auto-provisions the course (same rule as connection sync —
+            # only provider-verified instructors create courses). TA and
+            # learner launches still get the not-linked errors.
+            if not lti.is_staff_launch(claims):
+                return _error_page("This LMS course is not linked to CornMark.", status=404)
+            course = _provision_lti_course(deployment, context)
 
         # (Re)bind/refresh the link with endpoints from this launch.
         try:
@@ -289,7 +294,7 @@ class LtiLaunchView(APIView):
                 lms_connection=deployment.connection,
                 external_course_id=context_id,
                 lms_provider=LmsConnection.Provider.LTI,
-                lms_institution=deployment.issuer,
+                lms_institution=deployment.connection.base_url,
                 last_sync_error="",
             )
         except IntegrityError:
@@ -297,6 +302,21 @@ class LtiLaunchView(APIView):
             # already bound to a different LMS context.
             return _error_page("This CornMark course is already linked to another LMS context.")
         course.refresh_from_db()
+        if first_bind:
+            # First bind (auto-provisioned, deep-linked, or manually
+            # linked): populate roster (NRPS) and assignments (AGS
+            # lineitems) through the standard sync jobs, like the
+            # connection-sync path does for verified instructors. A
+            # failure here must not fail the launch — the binding is
+            # already committed and sync can be retriggered manually.
+            from apps.jobs.services import create_job
+            from apps.lms.sync import KIND_COURSE, KIND_ROSTER
+
+            try:
+                create_job(kind=KIND_COURSE, actor=user, course=course)
+                create_job(kind=KIND_ROSTER, actor=user, course=course)
+            except Exception:
+                logger.exception("LTI first-bind sync enqueue failed for course %s", course.pk)
 
         _ensure_membership(course, user, claims)
         user.backend = _MODEL_BACKEND
@@ -323,6 +343,45 @@ def _user_for_claims(claims: dict[str, Any]) -> User | None:
     if verified is not None and str(verified).lower() not in ("true", "1"):
         return None
     return User.objects.filter(email__iexact=email.strip()).first()
+
+
+def _provision_lti_course(deployment: LtiDeployment, context: dict[str, str]) -> Course:
+    """Find-or-create the CornMark course for an LTI context (ADR 0097).
+
+    Uses the same institution-scoped dedup triple as connection sync
+    (``lms_provider``/``lms_institution``/``external_course_id``) so two
+    instructors launching the same platform context converge on one
+    course. The context title/label is platform-asserted display text —
+    stored as plain course-name data, never trusted for authorization.
+    """
+    context_id = context["id"]
+    name = (context["title"] or context["label"] or context_id)[:255]
+    institution = deployment.connection.base_url
+    existing = Course.objects.filter(
+        lms_provider=LmsConnection.Provider.LTI,
+        lms_institution=institution,
+        external_course_id=context_id,
+    ).first()
+    if existing is not None:
+        return existing
+    try:
+        return Course.objects.create(
+            name=name,
+            lms_connection=deployment.connection,
+            external_course_id=context_id,
+            lms_provider=LmsConnection.Provider.LTI,
+            lms_institution=institution,
+        )
+    except IntegrityError:
+        # Concurrent launch created it first; the unique constraint won.
+        course = Course.objects.filter(
+            lms_provider=LmsConnection.Provider.LTI,
+            lms_institution=institution,
+            external_course_id=context_id,
+        ).first()
+        if course is None:
+            raise
+        return course
 
 
 def _ensure_membership(course: Course, user: User, claims: dict[str, Any]) -> None:
