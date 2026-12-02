@@ -3981,3 +3981,8 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `test_lti_api.py` +1 (`test_post_initiation`: form POST → 302 to platform auth + state cookie).
 - **Verification** — `pytest apps/lms/tests/test_lti_api.py` → 30 passed; `ruff check`/`format` clean; `mypy` clean on `lti_api.py`; contract artifacts regenerated (`openapi.json`, `schema.d.ts` — `/api/v1/lti/login/` now documented).
 - **Not done / next** — land per worktree workflow; redeploy so cornmark.com picks up the fix, then retry the Canvas launch.
+
+### Outline page width/padding (branch `outline-width`)
+
+- **Change** — user request: drop `max-w-4xl` and `p-6` from the OutlinePage content container (affects both exam and PDF assignment outline pages, which share `OutlinePage`); container is now `mx-auto space-y-4`.
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; `OutlinePage.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
