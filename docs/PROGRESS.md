@@ -3991,3 +3991,8 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - **Change** — user request: drop `max-w-5xl` and `p-4` from the ReviewPage content container (affects both exam and PDF assignment review/export pages, which share `ReviewPage`); container is now `mx-auto space-y-6`.
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; `ReviewPage.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### Review page h1 styling (branch `review-h1`)
+
+- **Change** — user request: the ReviewPage h1 now uses the same `text-2xl font-semibold` styling as the other section sub-pages (was `text-lg`). Text stays "Review totals" — referenced by e2e specs and help docs.
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; `ReviewPage.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.

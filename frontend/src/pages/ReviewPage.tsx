@@ -345,7 +345,9 @@ export function ReviewPage() {
       <header>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
-            <h1 className="text-lg font-semibold text-slate-900">Review totals</h1>
+            <h1 className="text-2xl font-semibold text-slate-900">
+              Review totals
+            </h1>
             <HelpLink slug="grading-review-export" />
           </div>
           <a
