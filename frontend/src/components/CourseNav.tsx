@@ -45,6 +45,16 @@ const TABS: { key: CourseTab; label: string; path: (courseId: string) => string 
   { key: "settings", label: "Settings", path: (id) => `/courses/${id}/settings` },
 ];
 
+// Path heads that scope to a single entity (assignment/quiz/project/pdf).
+// On those pages the page itself owns the document h1, so the course name
+// renders as context text instead of a second level-1 heading.
+const ENTITY_HEADS = new Set([
+  "pdf-assignments",
+  "quizzes",
+  "code-projects",
+  "assignments",
+]);
+
 // Staff course pages live under /courses/:courseId/…; learner pages use
 // /learner/courses/… and get no course navigation here.
 const COURSE_PATH = /^\/courses\/([^/]+)(?:\/(.*))?$/;
@@ -436,10 +446,17 @@ export function CourseNav() {
       ? sectionTabs(section.kind, context.courseId, section, pathname)
       : null;
 
+  const isEntityPage =
+    context.segments.length > 1 && ENTITY_HEADS.has(context.segments[0]);
+
   return (
     <div className="mb-6">
       <div className="flex items-center gap-2">
-        <h1 className="text-2xl font-bold">{name || "Course"}</h1>
+        {isEntityPage ? (
+          <p className="text-sm font-medium text-slate-500">{name || "Course"}</p>
+        ) : (
+          <h1 className="text-2xl font-bold">{name || "Course"}</h1>
+        )}
         {helpSlug ? <HelpLink slug={helpSlug} /> : null}
       </div>
       <nav aria-label="Course sections" className="mt-4 border-b border-slate-200">
