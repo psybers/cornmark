@@ -86,6 +86,8 @@ AGS_ENDPOINT = f"{AGS_CLAIM}/endpoint"
 
 AGS_SCOPE_LINEITEM = "https://purl.imsglobal.org/spec/lti-ags/scope/lineitem"
 AGS_SCOPE_LINEITEM_READONLY = "https://purl.imsglobal.org/spec/lti-ags/scope/lineitem.readonly"
+AGS_SCOPE_SCORE = "https://purl.imsglobal.org/spec/lti-ags/scope/score"
+AGS_SCOPE_RESULT_READONLY = "https://purl.imsglobal.org/spec/lti-ags/scope/result.readonly"
 NRPS_SCOPE = "https://purl.imsglobal.org/spec/lti-nrps/scope/contextmembership.readonly"
 
 # LTI role URIs → normalized provider roles.
@@ -480,7 +482,9 @@ def ags_score(
     # The lineitem ``id`` is itself a URL; scores go to <id>/results.
     results_url = f"{lineitem_id.rstrip('/')}/results"
     token = service_access_token(
-        deployment, [AGS_SCOPE_LINEITEM, AGS_SCOPE_LINEITEM_READONLY], transport=transport
+        deployment,
+        [AGS_SCOPE_LINEITEM, AGS_SCOPE_LINEITEM_READONLY, AGS_SCOPE_SCORE],
+        transport=transport,
     )
     _platform_request(
         "POST",
