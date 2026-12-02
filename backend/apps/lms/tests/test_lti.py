@@ -263,6 +263,21 @@ class TestClaimHelpers:
         assert lti.decode_custom_course(claims) == "42"
         assert lti.context_from_claims(claims)["id"] == "ctx-1"
         assert lti.nrps_url_from_claims(claims).endswith("/m")
+        # Canvas emits the plural key; the spec-singular key must still win
+        # when both are present.
+        plural = _launch_claims(
+            **{lti.NRPS_MEMBERS: {"context_memberships_url": f"https://{PLATFORM_HOST}/p"}}
+        )
+        assert lti.nrps_url_from_claims(plural).endswith("/p")
+        both = _launch_claims(
+            **{
+                lti.NRPS_MEMBERS: {
+                    "context_membership_url": f"https://{PLATFORM_HOST}/s",
+                    "context_memberships_url": f"https://{PLATFORM_HOST}/p",
+                }
+            }
+        )
+        assert lti.nrps_url_from_claims(both).endswith("/s")
         assert lti.ags_lineitems_url_from_claims(claims).endswith("/li")
         assert lti.decode_custom_course(_launch_claims()) is None
 
