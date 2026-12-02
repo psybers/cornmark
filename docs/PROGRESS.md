@@ -3986,3 +3986,8 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - **Change** — user request: drop `max-w-4xl` and `p-6` from the OutlinePage content container (affects both exam and PDF assignment outline pages, which share `OutlinePage`); container is now `mx-auto space-y-4`.
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; `OutlinePage.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### Review & export page width/padding (branch `review-width`)
+
+- **Change** — user request: drop `max-w-5xl` and `p-4` from the ReviewPage content container (affects both exam and PDF assignment review/export pages, which share `ReviewPage`); container is now `mx-auto space-y-6`.
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; `ReviewPage.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
