@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 
 import {
   ApiError,
-  getCourse,
   getQuizPreview,
   type LearnerQuizDetail,
   type LearnerQuizQuestionNode,
@@ -15,7 +14,6 @@ import {
   QuizQuestionAnswer,
   type QuizAnswerDraft,
 } from "../components/QuizQuestionAnswer";
-import { CourseTabs } from "../components/CourseTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -52,7 +50,6 @@ export function QuizPreviewPage() {
   const qid = Number(quizId ?? "");
 
   const [preview, setPreview] = useState<LearnerQuizDetail | null>(null);
-  const [courseName, setCourseName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<number, QuizAnswerDraft>>({});
   const [previewFiles, setPreviewFiles] = useState<Record<number, string>>({});
@@ -63,12 +60,8 @@ export function QuizPreviewPage() {
       return;
     }
     try {
-      const [doc, course] = await Promise.all([
-        getQuizPreview(courseId, qid),
-        getCourse(courseId),
-      ]);
+      const doc = await getQuizPreview(courseId, qid);
       setPreview(doc);
-      setCourseName(course.name);
       const nextDrafts: Record<number, QuizAnswerDraft> = {};
       for (const node of doc.questions) {
         if (node.kind === "leaf") {
@@ -129,14 +122,7 @@ export function QuizPreviewPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="quizzes" helpSlug="quizzes-staff" />
       <div>
-        <Link
-          to={`/courses/${courseId}/quizzes/${preview.id}`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← {preview.title}
-        </Link>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">Student preview</h1>
           <span className="text-sm text-slate-500">{preview.points_possible} pts</span>

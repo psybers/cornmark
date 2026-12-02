@@ -16,7 +16,6 @@ import {
   type ProjectExtensionUpdateBody,
   type RosterEnrollment,
 } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -62,7 +61,6 @@ function parseAttempts(value: string): number | null {
 export function ExtensionsPage() {
   usePageTitle("Extensions");
   const { courseId } = useParams<{ courseId: string }>();
-  const [courseName, setCourseName] = useState("");
   const [role, setRole] = useState<string | null>(null);
   const [timeZone, setTimeZone] = useState<string | null>(null);
   const [extensions, setExtensions] = useState<ProjectExtension[] | null>(null);
@@ -84,7 +82,6 @@ export function ExtensionsPage() {
         listCodeProjects(courseId),
         listAllRoster(courseId),
       ]);
-      setCourseName(course.name);
       setRole(course.role);
       setTimeZone(course.lms_time_zone ?? null);
       setExtensions(ext);
@@ -131,11 +128,6 @@ export function ExtensionsPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs
-        courseName={courseName}
-        active="extensions"
-        helpSlug="code-projects-staff"
-      />
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-slate-600">
           Pick a student to give extra attempts and/or a later submission deadline on one

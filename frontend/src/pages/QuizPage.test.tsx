@@ -96,35 +96,15 @@ describe("QuizPage", () => {
     expect(await screen.findByText("Chapter 3 quiz")).toBeInTheDocument();
     expect(screen.getByText("20.00 pts")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save settings" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Quizzes" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
   });
 
-  it("shows the student preview button and section links", async () => {
+  it("shows the student preview button", async () => {
     stubFetch();
     renderPage();
     await screen.findByText("Chapter 3 quiz");
     expect(screen.getByRole("link", { name: /Preview as student/ })).toHaveAttribute(
       "href",
       "/courses/1/quizzes/7/preview",
-    );
-    expect(screen.getByRole("link", { name: /Rubric/ })).toHaveAttribute(
-      "href",
-      "/courses/1/quizzes/7/rubric",
-    );
-    expect(screen.getByRole("link", { name: /Submissions/ })).toHaveAttribute(
-      "href",
-      "/courses/1/quizzes/7/submissions",
-    );
-    expect(screen.getByRole("link", { name: /Grading/ })).toHaveAttribute(
-      "href",
-      "/courses/1/quizzes/7/grading",
-    );
-    expect(screen.getByRole("link", { name: /Review & export/ })).toHaveAttribute(
-      "href",
-      "/courses/1/quizzes/7/review",
     );
   });
 

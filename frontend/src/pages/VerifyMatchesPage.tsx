@@ -191,12 +191,6 @@ export function VerifyMatchesPage() {
       <div>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <Link
-              to={`/courses/${courseId}/assignments/${aid}/scan-batches`}
-              className="text-sm text-sky-700 hover:underline"
-            >
-              ← Scan batches
-            </Link>
             <div className="flex items-center gap-2">
               <h1 className="mt-2 text-2xl font-bold">Verify matches</h1>
               <HelpLink slug="scan-batches-matching" />

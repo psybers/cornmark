@@ -343,12 +343,6 @@ export function ReviewPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-4">
       <header>
-        <Link
-          to={`/courses/${courseId}/assignments/${aid}/grading-matrix`}
-          className="text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
-        >
-          ← Grading matrix
-        </Link>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <h1 className="text-lg font-semibold text-slate-900">Review totals</h1>

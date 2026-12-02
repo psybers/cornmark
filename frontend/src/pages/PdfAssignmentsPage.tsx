@@ -10,7 +10,6 @@ import {
   type Assignment,
   type PdfAssignmentListItem,
 } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { PhaseLink } from "../components/PhaseLink";
 import { StatusBadge } from "../components/StatusBadge";
 import { SubmissionProgress } from "../components/SubmissionProgress";
@@ -37,7 +36,6 @@ export function PdfAssignmentsPage() {
   const navigate = useNavigate();
   const [assignments, setAssignments] = useState<PdfAssignmentListItem[] | null>(null);
   const [lmsAssignments, setLmsAssignments] = useState<Assignment[]>([]);
-  const [courseName, setCourseName] = useState("");
   const [role, setRole] = useState<string | null>(null);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +55,6 @@ export function PdfAssignmentsPage() {
       ]);
       setAssignments(pdfs);
       setLmsAssignments(a);
-      setCourseName(course.name);
       setRole(course.role);
       setLmsTimeZone(course.lms_time_zone ?? null);
       setError(null);
@@ -83,7 +80,6 @@ export function PdfAssignmentsPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="assignments" helpSlug="pdf-assignments-staff" />
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-600">
           PDF assignments linked to existing LMS assignments. Students upload a

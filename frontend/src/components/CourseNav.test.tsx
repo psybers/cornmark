@@ -1,0 +1,266 @@
+import { render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { CourseNav } from "./CourseNav";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const COURSE = {
+  id: "1",
+  name: "Bio 101",
+  role: "instructor",
+  has_lms: true,
+  lms_connection: null,
+  lms_time_zone: "America/Denver",
+  last_sync_at: null,
+  last_sync_error: "",
+  last_roster_sync_at: null,
+  sync_stale: false,
+};
+
+const PDF = {
+  id: 7,
+  assignment_id: 5,
+  assignment_name: "Lab report",
+  external_assignment_id: "ext-5",
+  points_possible: "25.00",
+  open_at: null,
+  due_at: null,
+  effective_open_at: null,
+  effective_due_at: null,
+  group_submissions: false,
+  group_max_size: null,
+  description: "",
+  revision: 1,
+  can_delete: true,
+};
+
+function assignment(overrides: Record<string, unknown>) {
+  return {
+    id: "5",
+    name: "Lab report",
+    points_possible: "25.00",
+    published: true,
+    has_template: false,
+    has_batches: false,
+    has_confirmed_matches: false,
+    has_outline: false,
+    has_grades: false,
+    has_code_project: false,
+    has_pdf_assignment: false,
+    has_quiz: false,
+    ...overrides,
+  };
+}
+
+function stubApi({
+  assignments = [],
+  pdfs = [],
+}: {
+  assignments?: unknown[];
+  pdfs?: unknown[];
+} = {}) {
+  const fetchMock = vi.fn((input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url === "/api/v1/courses/1/") {
+      return Promise.resolve(jsonResponse(COURSE));
+    }
+    if (url === "/api/v1/courses/1/pdf-assignments/7/") {
+      return Promise.resolve(jsonResponse(PDF));
+    }
+    if (url === "/api/v1/courses/1/pdf-assignments/") {
+      return Promise.resolve(jsonResponse(pdfs));
+    }
+    if (url === "/api/v1/courses/1/assignments/") {
+      return Promise.resolve(
+        jsonResponse({ count: assignments.length, next: null, previous: null, results: assignments }),
+      );
+    }
+    if (url === "/api/v1/courses/1/quizzes/") {
+      return Promise.resolve(jsonResponse([]));
+    }
+    if (url === "/api/v1/courses/1/code-projects/") {
+      return Promise.resolve(jsonResponse([]));
+    }
+    return Promise.resolve(
+      jsonResponse({ detail: "not found", code: "not_found", request_id: "t" }, 404),
+    );
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+function renderNav(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <CourseNav />
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("CourseNav", () => {
+  it("renders nothing outside course routes", () => {
+    stubApi();
+    const { container } = renderNav("/settings");
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("shows course tabs with the active section on a course page", async () => {
+    stubApi();
+    renderNav("/courses/1/exams");
+    expect(await screen.findByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Course sections" });
+    expect(nav).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Exams" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
+      "href",
+      "/courses/1",
+    );
+    expect(screen.getAllByRole("navigation")).toHaveLength(1);
+  });
+
+  it("keeps course tabs and adds PDF assignment sections on a pdf sub-page", async () => {
+    stubApi();
+    renderNav("/courses/1/pdf-assignments/7/submissions");
+    expect(await screen.findByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const sectionNav = await screen.findByRole("navigation", {
+      name: "PDF assignment sections",
+    });
+    expect(sectionNav).toBeInTheDocument();
+    expect(
+      within(sectionNav).getByRole("link", { name: "Submissions" }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(
+      within(sectionNav).getByRole("link", { name: "Outline & rubric" }),
+    ).toHaveAttribute("href", "/courses/1/pdf-assignments/7/outline");
+    expect(
+      within(sectionNav).getByRole("link", { name: "Grading" }),
+    ).toHaveAttribute("href", "/courses/1/assignments/5/grading-matrix");
+    expect(
+      within(sectionNav).getByRole("link", { name: "Review & export" }),
+    ).toHaveAttribute("href", "/courses/1/assignments/5/review");
+  });
+
+  it("shows quiz sections with Grading active on a question-grade page", async () => {
+    stubApi();
+    renderNav("/courses/1/quizzes/7/grading/3");
+    expect(screen.getByRole("link", { name: "Quizzes" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const sectionNav = await screen.findByRole("navigation", {
+      name: "Quiz sections",
+    });
+    expect(
+      within(sectionNav).getByRole("link", { name: "Grading" }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(
+      within(sectionNav).getByRole("link", { name: "Overview" }),
+    ).toHaveAttribute("href", "/courses/1/quizzes/7");
+  });
+
+  it("shows project sections with Submissions active on an attempt page", async () => {
+    stubApi();
+    renderNav("/courses/1/code-projects/4/submissions/9");
+    expect(screen.getByRole("link", { name: "Code projects" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const sectionNav = await screen.findByRole("navigation", {
+      name: "Code project sections",
+    });
+    expect(
+      within(sectionNav).getByRole("link", { name: "Submissions" }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(
+      within(sectionNav).getByRole("link", { name: "Project" }),
+    ).toHaveAttribute("href", "/courses/1/code-projects/4");
+  });
+
+  it("shows exam sections on an exam-workflow page", async () => {
+    stubApi();
+    renderNav("/courses/1/assignments/7/verify-matches");
+    expect(screen.getByRole("link", { name: "Exams" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const sectionNav = await screen.findByRole("navigation", {
+      name: "Exam sections",
+    });
+    expect(
+      within(sectionNav).getByRole("link", { name: "Verify matches" }),
+    ).toHaveAttribute("aria-current", "page");
+    for (const label of [
+      "Setup",
+      "Exam template",
+      "Outline",
+      "Scan batches",
+      "Verify matches",
+      "Grading matrix",
+      "Answer groups",
+      "Review & export",
+    ]) {
+      expect(within(sectionNav).getByRole("link", { name: label })).toBeInTheDocument();
+    }
+  });
+
+  it("resolves a pdf-mapped assignment's shared grading-matrix to pdf sections", async () => {
+    stubApi({
+      assignments: [assignment({ has_pdf_assignment: true })],
+      pdfs: [PDF],
+    });
+    renderNav("/courses/1/assignments/5/grading-matrix");
+    const sectionNav = await screen.findByRole("navigation", {
+      name: "PDF assignment sections",
+    });
+    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      within(sectionNav).getByRole("link", { name: "Grading" }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(
+      within(sectionNav).getByRole("link", { name: "Overview" }),
+    ).toHaveAttribute("href", "/courses/1/pdf-assignments/7");
+  });
+
+  it("resolves an exam-mapped assignment's shared review page to exam sections", async () => {
+    stubApi({ assignments: [assignment({ has_grades: true })] });
+    renderNav("/courses/1/assignments/5/review");
+    expect(screen.getByRole("link", { name: "Exams" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const sectionNav = await screen.findByRole("navigation", {
+      name: "Exam sections",
+    });
+    expect(
+      within(sectionNav).getByRole("link", { name: "Review & export" }),
+    ).toHaveAttribute("aria-current", "page");
+  });
+
+  it("shows no section nav for an unmapped assignment setup page", async () => {
+    stubApi({ assignments: [assignment({})] });
+    renderNav("/courses/1/assignments/5/setup");
+    await screen.findByRole("heading", { name: "Bio 101" });
+    expect(screen.getAllByRole("navigation")).toHaveLength(1);
+  });
+});

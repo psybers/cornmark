@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 
 import {
   ApiError,
@@ -9,7 +9,6 @@ import {
   type Quiz,
   type QuizReleaseState,
 } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { QuizExportsPanel } from "../components/QuizExportsPanel";
 import { QuizReleaseControl } from "../components/QuizReleaseControl";
 import { QuizRegradeRequestsPanel } from "../components/QuizRegradeRequestsPanel";
@@ -38,7 +37,6 @@ export function QuizReviewPage() {
   const qid = Number(quizId ?? "");
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
-  const [courseName, setCourseName] = useState("");
   const [isStaff, setIsStaff] = useState(false);
   const [isInstructor, setIsInstructor] = useState(false);
   const [release, setRelease] = useState<QuizReleaseState | null>(null);
@@ -53,7 +51,6 @@ export function QuizReviewPage() {
         getQuizRelease(courseId, qid),
       ]);
       setQuiz(q);
-      setCourseName(c.name);
       setIsStaff(c.role === "instructor" || c.role === "ta");
       setIsInstructor(c.role === "instructor");
       setRelease(rel);
@@ -76,14 +73,7 @@ export function QuizReviewPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="quizzes" helpSlug="quizzes-staff" />
       <div>
-        <Link
-          to={`/courses/${courseId}/quizzes/${quiz.id}`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← {quiz.assignment_name}
-        </Link>
         <h1 className="mt-1 text-2xl font-semibold text-slate-900">
           Review &amp; export
         </h1>

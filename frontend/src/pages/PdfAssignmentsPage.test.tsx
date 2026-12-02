@@ -173,18 +173,6 @@ describe("PdfAssignmentsPage", () => {
     // Assignment 5 has no outline/grades yet, so those phase links are disabled.
     expect(screen.getByText("Grading")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText("Review")).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
-      "href",
-      "/courses/1/pdf-assignments",
-    );
-    expect(screen.getByRole("link", { name: "Exams" })).toHaveAttribute(
-      "href",
-      "/courses/1/exams",
-    );
   });
 
   it("creates a PDF assignment linked to an existing LMS assignment", async () => {

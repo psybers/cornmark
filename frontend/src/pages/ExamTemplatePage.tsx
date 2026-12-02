@@ -146,12 +146,6 @@ export function ExamTemplatePage() {
   return (
     <div className="space-y-6">
       <div>
-        <Link
-          to={`/courses/${courseId}/exams`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← Exams
-        </Link>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h1 className="mt-2 text-2xl font-bold">Exam template</h1>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 
 import {
   ApiError,
@@ -9,7 +9,6 @@ import {
   updatePdfAssignment,
   type PdfAssignment,
 } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { MarkdownField } from "../components/MarkdownField";
 import { PdfAssignmentGroupsPanel } from "../components/PdfAssignmentGroupsPanel";
 import { ErrorState, LoadingState } from "../components/states";
@@ -42,7 +41,6 @@ export function PdfAssignmentPage() {
   const navigate = useNavigate();
 
   const [pdf, setPdf] = useState<PdfAssignment | null>(null);
-  const [courseName, setCourseName] = useState("");
   const [isStaff, setIsStaff] = useState(false);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +52,6 @@ export function PdfAssignmentPage() {
     try {
       const [p, c] = await Promise.all([getPdfAssignment(courseId, pid), getCourse(courseId)]);
       setPdf(p);
-      setCourseName(c.name);
       setIsStaff(c.role === "instructor" || c.role === "ta");
       setLmsTimeZone(c.lms_time_zone ?? null);
       setError(null);
@@ -90,15 +87,8 @@ export function PdfAssignmentPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="assignments" helpSlug="pdf-assignments-staff" />
       <div>
-        <Link
-          to={`/courses/${courseId}/pdf-assignments`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← Assignments
-        </Link>
-        <div className="mt-1 flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">
             {pdf.assignment_name}
           </h1>
@@ -115,32 +105,6 @@ export function PdfAssignmentPage() {
             : "no deadline"}
           {pdf.open_at || pdf.due_at ? " (overrides set)" : ""}
         </p>
-        <nav aria-label="Assignment sections" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <Link
-            to={`/courses/${courseId}/pdf-assignments/${pdf.id}/outline`}
-            className="text-sky-700 hover:underline"
-          >
-            Outline &amp; rubric →
-          </Link>
-          <Link
-            to={`/courses/${courseId}/pdf-assignments/${pdf.id}/submissions`}
-            className="text-sky-700 hover:underline"
-          >
-            Submissions →
-          </Link>
-          <Link
-            to={`/courses/${courseId}/assignments/${pdf.assignment_id}/grading-matrix`}
-            className="text-sky-700 hover:underline"
-          >
-            Grading →
-          </Link>
-          <Link
-            to={`/courses/${courseId}/assignments/${pdf.assignment_id}/review`}
-            className="text-sky-700 hover:underline"
-          >
-            Review &amp; export →
-          </Link>
-        </nav>
       </div>
 
       {error ? (

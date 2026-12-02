@@ -7,7 +7,6 @@ import {
   type Assignment,
   type CourseDetail,
 } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -110,8 +109,6 @@ export function AssignmentSetupPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={course.name} active="overview" />
-
       <div>
         <h2 className="text-lg font-semibold">
           Set up {assignment.name}

@@ -154,10 +154,6 @@ describe("ExtensionsPage", () => {
           element.textContent === "5 / Feb 17, 2026, 4:59 PM",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Extensions" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
   });
 
   it("creates a learner extension with extra attempts", async () => {

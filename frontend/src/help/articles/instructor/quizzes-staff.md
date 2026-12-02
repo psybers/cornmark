@@ -9,7 +9,7 @@ Quizzes are timed, auto-graded assessments linked to an existing LMS assignment 
 
 ## Creating and settings
 
-On the course **Quizzes** tab, **New quiz** links an unmapped LMS assignment and prefills the open/due window from the LMS. The quiz page shows the effective window, points, and state (**draft** or **published**), plus links to **Rubric**, **Submissions**, **Grading**, and **Review & export**. Settings let you override the open/due dates and write a Markdown description shown to students. **Preview as student** renders exactly what learners see.
+On the course **Quizzes** tab, **New quiz** links an unmapped LMS assignment and prefills the open/due window from the LMS. The quiz page shows the effective window, points, and state (**draft** or **published**), plus section tabs for **Rubric**, **Submissions**, **Grading**, and **Review & export** that stay visible under the course tabs on every quiz page. Settings let you override the open/due dates and write a Markdown description shown to students. **Preview as student** renders exactly what learners see.
 
 When LMS assignment metadata changes (dates or points), a **LMS changes to review** prompt appears on the quizzes page: **Use LMS …** adopts the LMS value for a date override, **Keep override** retains yours, and **Dismiss** closes the prompt; a points change instead offers **Open quiz**/**Dismiss** since quiz points live on questions.
 
