@@ -83,10 +83,14 @@ function buildStaffRows(
     .map((s) => {
       const member = s.login_id ? memberByEmail.get(s.login_id.toLowerCase()) : undefined;
       if (member) matched.add(member.user.email.toLowerCase());
+      // A matched member's profile name wins over the provider-reported
+      // name (providers often report the login/email as the name); the
+      // email moves to the small detail line like member-only rows.
+      const named = member !== undefined && memberHasName(member);
       return {
         key: `staff-${s.id}`,
-        name: s.name,
-        detail: null,
+        name: named ? memberDisplayName(member) : s.name,
+        detail: named ? member.user.email : null,
         role: member?.role ?? s.role,
         providerUserId: s.provider_user_id,
         sisUserId: s.sis_user_id,
