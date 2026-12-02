@@ -6707,6 +6707,7 @@ export interface components {
             readonly state: "draft" | "published";
             readonly revision: number;
             readonly can_delete: boolean;
+            readonly can_unpublish: boolean;
         };
         /** @description Shared profile-config input fields. */
         PdfAssignmentCreate: {
