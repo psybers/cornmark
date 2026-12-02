@@ -119,9 +119,9 @@ Deep linking and manual links remain for the cases auto-provisioning doesn't cov
 The launching user must be an **instructor** of the target CornMark course and have a CornMark account whose email matches their platform email.
 
 1. In the platform, launch CornMark through a placement that issues an `LtiDeepLinkingRequest` (e.g. Canvas content-item/assignment deep-link flow — Canvas does not send this for ordinary launches).
-2. CornMark redirects to `/lti/deep-link?state=…`, which lists the launching instructor's CornMark courses.
+2. CornMark checks whether the launch's context is already linked: if so, and the launching user instructs the linked course, it returns an auto-submitting `DeepLinkingResponse` immediately — **no picker** (ADR 0100). Otherwise it redirects to `/lti/deep-link?state=…`, which lists the launching instructor's CornMark courses.
 3. Pick the course; the SPA auto-submits a signed `DeepLinkingResponse` JWT to the platform's `deep_link_return_url`. The platform stores the returned resource link with `custom.cornmark_course_id` set.
-4. On subsequent resource-link launches, CornMark honors that claim (only for verified course instructors), creates/refreshes the `LtiCourseLink`, and redirects to `/courses/<id>`.
+4. On subsequent resource-link launches, CornMark honors that claim (only for verified course instructors), creates/refreshes the `LtiCourseLink`, and redirects to the bound item's page when the launch carries a resolvable AGS lineitem — staff land on the assignment's setup page, learners on the bound exam/quiz/PDF/code-project take-it page; otherwise `/courses/<id>` (ADR 0100).
 
 Deep linking binds **existing** courses only — use it when you want the context attached to a course you already set up (e.g. with rubrics and assignments) rather than a freshly auto-provisioned one.
 
@@ -153,7 +153,7 @@ LtiCourseLink.objects.create(
 - The launching user's **platform email claim** is matched (case-insensitive) to a CornMark account. `email_verified=false` claims and `is_active=false` accounts are refused. There is no account auto-provisioning — create the CornMark account first.
 - Staff launches auto-create `CourseMember` (instructor/TA by role claim). Learner launches do **not** create memberships — learners reach course work through the normal learner enrollment flow.
 - An **instructor-role** launch into a not-yet-linked context auto-creates the CornMark course and enqueues roster/assignment sync (ADR 0097). TA/learner launches into unlinked contexts get a 404 — an instructor must launch (or link manually) first.
-- On success you're redirected to `/courses/<id>` in CornMark with a Django session.
+- On success you're redirected into CornMark with a Django session — to the launched assignment's page when the placement's AGS lineitem resolves to a synced CornMark assignment (ADR 0100), otherwise `/courses/<id>`.
 
 **Roster sync:** run the course's roster sync as usual — `LtiAdapter.list_roster` fetches the link's NRPS members URL using OAuth2 `private_key_jwt` client assertions signed with the tool key. Note: connection-level sync (`POST /api/v1/lms/connections/<id>/sync/`) is refused for `provider="lti"` — the deployment connection is a sync-scope anchor only, not a discoverable REST connection.
 
@@ -185,6 +185,8 @@ This POSTs the lineitem to the platform and creates a CornMark `Assignment` atom
 | "already linked to a different CornMark course" / "already linked to another LMS context" | OneToOne bindings — remove/repoint the existing `LtiCourseLink` or `custom.cornmark_course_id` claim |
 | NRPS/AGS calls fail | Service URLs are constrained to the deployment issuer host; check platform scopes were granted and `auth_token_url`/`jwks_url` are correct |
 | Deep-link picker empty | The launching user isn't an instructor of any CornMark course — picker only lists instructor courses |
+| Deep link completes instantly, no picker shown | The context is already linked and you instruct the linked course — auto-completion is expected (ADR 0100) |
+| Launch opens the course page instead of an assignment | The placement's AGS lineitem claim is absent or unmatched — the assignment may not be synced yet, or the platform didn't send the claim |
 
 ## Known limitations (v1)
 

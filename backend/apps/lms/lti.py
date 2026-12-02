@@ -82,6 +82,9 @@ DL_DATA = f"{DL_CLAIM}/data"
 DL_CONTENT_ITEMS = f"{DL_CLAIM}/content_items"
 NRPS_MEMBERS = f"{NRPS_CLAIM}/namesroleservice"
 AGS_ENDPOINT = f"{AGS_CLAIM}/endpoint"
+# Resource-link launches for gradable placements carry the associated
+# AGS lineitem here; its ``id`` matches a stored ``LtiLineItem.lineitem_id``.
+LINEITEM_CLAIM = f"{AGS_CLAIM}/lineitem"
 
 AGS_SCOPE_LINEITEM = "https://purl.imsglobal.org/spec/lti-ags/scope/lineitem"
 AGS_SCOPE_LINEITEM_READONLY = "https://purl.imsglobal.org/spec/lti-ags/scope/lineitem.readonly"
@@ -842,6 +845,25 @@ def ags_lineitems_url_from_claims(claims: dict[str, Any]) -> str:
         if isinstance(url, str) and url:
             return url
     return ""
+
+
+def lineitem_id_from_claims(claims: dict[str, Any], deployment: Any) -> str | None:
+    """Normalized AGS lineitem URL from a resource-link launch, if present.
+
+    The claim's ``id`` is the same platform lineitem URL stored on
+    ``LtiLineItem.lineitem_id``; it goes through ``_service_url`` so an
+    ``http://`` variant matches the canonical stored value.
+    """
+    claim = claims.get(LINEITEM_CLAIM)
+    if not isinstance(claim, dict):
+        return None
+    value = claim.get("id")
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return _service_url(deployment, value)
+    except LMSProviderError:
+        return None
 
 
 def context_from_claims(claims: dict[str, Any]) -> dict[str, str]:

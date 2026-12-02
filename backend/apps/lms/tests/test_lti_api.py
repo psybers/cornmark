@@ -22,6 +22,7 @@ from apps.accounts.models import User
 from apps.courses.models import Course, CourseMember
 from apps.lms import lti
 from apps.lms.models import (
+    Assignment,
     LmsConnection,
     LtiCourseLink,
     LtiDeployment,
@@ -560,6 +561,143 @@ class TestLaunch:
         response = _post_launch(client, token, state)
         assert response.status_code == 400
 
+    def _lineitem_claims(self, link: LtiCourseLink, **overrides: Any) -> dict[str, Any]:
+        return {
+            lti.LINEITEM_CLAIM: {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
+                "label": "Problem Set 1",
+            }
+        } | overrides
+
+    def test_lineitem_claim_redirects_staff_to_assignment(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        owner: User,
+    ) -> None:
+        """A launch carrying the placement's AGS lineitem opens the
+        matching CornMark assignment's setup page for staff."""
+        assignment = Assignment.objects.create(
+            course=link.course,
+            external_assignment_id="lti-li-9",
+            name="Problem Set 1",
+            points_possible="10.00",
+        )
+        LtiLineItem.objects.create(
+            link=link,
+            assignment=assignment,
+            lineitem_id=f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
+            label="Problem Set 1",
+            score_maximum="10.00",
+        )
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                email="instructor@example.com",
+                **{
+                    lti.ROLES: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor"],
+                    **self._lineitem_claims(link),
+                },
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assert response["Location"] == (
+            f"/courses/{link.course_id}/assignments/{assignment.pk}/setup"
+        )
+
+    def test_lineitem_claim_resolves_via_external_id(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        owner: User,
+    ) -> None:
+        """When the LtiLineItem.assignment back-link is unset (sync has
+        not run yet), the lti-li-<pk> external id still resolves."""
+        line_item = LtiLineItem.objects.create(
+            link=link,
+            lineitem_id=f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
+            label="Problem Set 1",
+            score_maximum="10.00",
+        )
+        assignment = Assignment.objects.create(
+            course=link.course,
+            external_assignment_id=f"lti-li-{line_item.pk}",
+            name="Problem Set 1",
+            points_possible="10.00",
+        )
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                email="instructor@example.com",
+                **{
+                    lti.ROLES: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor"],
+                    **self._lineitem_claims(link),
+                },
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assert response["Location"].endswith(f"/assignments/{assignment.pk}/setup")
+
+    def test_lineitem_claim_learner_gets_content_page(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        student: User,
+    ) -> None:
+        """Learner launches resolve to the bound content's take-it page."""
+        from apps.quizzes.models import Quiz
+
+        assignment = Assignment.objects.create(
+            course=link.course,
+            external_assignment_id="lti-li-9",
+            name="Quiz 1",
+            points_possible="10.00",
+        )
+        quiz = Quiz.objects.create(course=link.course, assignment=assignment)
+        LtiLineItem.objects.create(
+            link=link,
+            assignment=assignment,
+            lineitem_id=f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
+            label="Quiz 1",
+            score_maximum="10.00",
+        )
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(_launch_claims(nonce=nonce, **self._lineitem_claims(link)))
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assert response["Location"] == (f"/learner/courses/{link.course_id}/quizzes/{quiz.pk}")
+
+    def test_lineitem_claim_unmatched_falls_back_to_course(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        owner: User,
+    ) -> None:
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                email="instructor@example.com",
+                **{
+                    lti.ROLES: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor"],
+                    lti.LINEITEM_CLAIM: {
+                        "id": f"https://{PLATFORM_HOST}/ags/lineitems/unknown",
+                    },
+                },
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assert response["Location"] == f"/courses/{link.course_id}"
+
 
 class TestDeepLinking:
     def _dl_claims(self, **overrides: Any) -> dict[str, Any]:
@@ -662,6 +800,57 @@ class TestDeepLinking:
             HTTP_X_CSRFTOKEN=csrf,
         )
         assert response.status_code == 403
+
+    def test_linked_context_auto_completes(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        course: Course,
+        owner: User,
+    ) -> None:
+        """An already-linked context skips the picker: the launch POST
+        returns an auto-submitting DeepLinkingResponse form directly."""
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(self._dl_claims(nonce=nonce))
+        response = _post_launch(client, token, state)
+        assert response.status_code == 200
+        assert response["Content-Type"].startswith("text/html")
+        # The auto-submit page renders inside the platform iframe.
+        assert "X-Frame-Options" not in response.headers
+        content = response.content.decode()
+        assert 'action="https://lms.platform.test/dl/return"' in content
+        import html as html_lib
+        import re
+
+        match = re.search(r'name="JWT" value="([^"]+)"', content)
+        assert match is not None
+        claims = jwt.decode(html_lib.unescape(match.group(1)), options={"verify_signature": False})
+        assert claims[lti.MESSAGE_TYPE] == "LtiDeepLinkingResponse"
+        items = claims[lti.DL_CONTENT_ITEMS]
+        assert items[0]["custom"][lti.CUSTOM_COURSE_KEY] == str(course.pk)
+        assert claims["sub"] == deployment.client_id
+        assert claims["azp"] == deployment.client_id
+
+    def test_linked_context_non_instructor_gets_picker(
+        self, client: Client, deployment: LtiDeployment, course: Course, owner: User
+    ) -> None:
+        """A user who does not instruct the linked course still gets the
+        course picker (they may instruct other CornMark courses)."""
+        other = Course.objects.create(name="Chem 202")
+        LtiCourseLink.objects.create(
+            course=other,
+            deployment=deployment,
+            context_id="ctx-1",
+            context_title="Chemistry",
+            nrps_members_url=f"https://{PLATFORM_HOST}/nrps/members",
+            ags_lineitems_url=f"https://{PLATFORM_HOST}/ags/lineitems",
+        )
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(self._dl_claims(nonce=nonce))
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assert response["Location"].startswith("/lti/deep-link?state=")
 
 
 class TestLineItemCreate:
