@@ -341,7 +341,7 @@ export function ReviewPage() {
   const maxBucket = histogram.reduce((m, b) => Math.max(m, b.count), 0);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-4">
+    <div className="mx-auto space-y-6">
       <header>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
