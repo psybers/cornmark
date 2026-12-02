@@ -4013,3 +4013,8 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - **Change** — user request: remove the "← Coursework" links at the top of the learner code project and PDF assignment pages (the top-nav course chip already links back). The code project "Project unavailable" empty-state keeps its "Back to coursework" action. `learnerCourseworkPath` import dropped from `LearnerPdfAssignmentPage` (now unused); `LearnerExamPage`'s "Back to coursework" link is unchanged.
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; `LearnerPdfAssignmentPage.test.tsx` and `LearnerCodeProjectPage.test.tsx` pass. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### Code project submissions page name line (branch `submissions-pname-remove`)
+
+- **Change** — user request: drop the project-name line above the h1 on the code project Submissions & review page (the CourseNav context line already shows `Course · Project`).
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; `CodeProjectSubmissionsPage.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
