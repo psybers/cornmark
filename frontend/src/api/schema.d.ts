@@ -5016,6 +5016,7 @@ export interface components {
             readonly role: string | null;
             readonly has_lms: boolean;
             readonly lms_connection: string | null;
+            readonly lms_provider: string | null;
             readonly lms_time_zone: string | null;
             /** Format: date-time */
             readonly last_sync_at: string | null;

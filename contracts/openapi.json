@@ -37041,6 +37041,11 @@
                         "nullable": true,
                         "readOnly": true
                     },
+                    "lms_provider": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "lms_time_zone": {
                         "type": "string",
                         "readOnly": true,
@@ -37083,6 +37088,7 @@
                     "last_sync_at",
                     "last_sync_error",
                     "lms_connection",
+                    "lms_provider",
                     "lms_time_zone",
                     "name",
                     "pending_sync_prompt_count",
