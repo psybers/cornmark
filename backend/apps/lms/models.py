@@ -576,5 +576,10 @@ class LtiLineItem(models.Model):
     score_maximum = models.DecimalField(max_digits=8, decimal_places=2)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(fields=("link", "lineitem_id"), name="unique_link_lineitem"),
+        )
+
     def __str__(self) -> str:
         return f"{self.label} ({self.lineitem_id})"

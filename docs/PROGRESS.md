@@ -4059,3 +4059,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - **Change** — user request: move the "Student join invite" section on the course overview page to the bottom, after LMS assignments (previously between Course statistics and LMS assignments).
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; `CourseOverviewPage.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### LTI assignment sync via AGS lineitems (branch `feat/lti-ags-assignment-sync`)
+
+- **Change** — `LtiAdapter.list_assignments` now GETs the link's AGS lineitems endpoint (`ags_lineitems()`) and maps each platform lineitem to an `LtiLineItem` row (`get_or_create` on `(link, lineitem_id)`, new unique constraint; label/score_maximum refreshed on drift; `assignment` back-filled once the synced `Assignment` exists). Emitted `provider_assignment_id` stays `lti-li-<pk>`, so course-metadata sync upserts `Assignment` rows and unmapped-assignment pickers (exam/quiz/PDF/project) work like REST providers; `update_grade` resolves the same key unchanged. ADR 0098 records the decision (amends ADR 0096's "no adoptable assignment list").
+- **Files** — `backend/apps/lms/lti.py` (`ags_lineitems`, rewritten `list_assignments`), `backend/apps/lms/models.py` + migration `0021` (`unique_link_lineitem`), `backend/apps/lms/tests/test_lti.py` (lineitems-aware `_service_handler`, 4 `list_assignments` tests), `docs/decisions/0098-*.md`, decisions index, `docs/lti-platform-setup.md`.
+- **Verification** — `pytest apps/lms` 357 passed; `ruff check`/`ruff format` clean; `mypy apps/lms` clean.
+- **Limitations** — AGS lineitems expose no published flag (always `True`) or availability dates; platform-deleted lineitems leave orphan `LtiLineItem`/`Assignment` rows (upsert-only sync semantics).
+- **Next task** — land per worktree workflow; on cornmark.com run assignment sync for the linked Canvas course and confirm Canvas assignments appear as unmapped LMS assignments.

@@ -157,7 +157,9 @@ LtiCourseLink.objects.create(
 
 **Roster sync:** run the course's roster sync as usual — `LtiAdapter.list_roster` fetches the link's NRPS members URL using OAuth2 `private_key_jwt` client assertions signed with the tool key. Note: connection-level sync (`POST /api/v1/lms/connections/<id>/sync/`) is refused for `provider="lti"` — the deployment connection is a sync-scope anchor only, not a discoverable REST connection.
 
-**Grade passback:** LTI has no adoptable assignment list — AGS lineitems are tool-created. For each gradable assignment, an instructor calls:
+**Assignment sync:** run the course's assignment/metadata sync as usual — `LtiAdapter.list_assignments` GETs the link's AGS lineitems endpoint, through which the platform exposes its gradable assignments (Canvas returns one lineitem per assignment). Each lineitem is anchored to an `LtiLineItem` row and synced into `Assignment` rows exactly like REST providers, so exams/quizzes/code projects map onto unmapped LMS assignments the usual way. AGS lineitems carry no published flag or availability dates, so those fields stay at defaults for LTI courses.
+
+**Grade passback:** once an exam/quiz/project is mapped to a synced assignment, the normal export path PUTs AGS scores to the lineitem's results URL with the same SENT/UNCERTAIN/FAILED semantics as REST providers. To push a CornMark-created assignment *to* the platform instead, an instructor can call:
 
 ```bash
 curl -X POST https://<public-host>/api/v1/courses/<course_id>/lti/lineitems/ \
