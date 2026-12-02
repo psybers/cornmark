@@ -192,6 +192,12 @@ export function CoursesPage() {
 
   const connIds = new Set(connections.map((c) => String(c.id)));
   const coursesByConn = new Map<string, Course[]>();
+  // LTI deployment connections are platform anchors hidden from the
+  // connections list (ADR 0096), and a course may be designated to a
+  // connection owned by another instructor — both have an lms_connection
+  // that matches no listed connection yet are still LMS-linked.
+  const ltiLinked: Course[] = [];
+  const sharedLinked: Course[] = [];
   const unlinked: Course[] = [];
   for (const course of courses) {
     const key =
@@ -202,6 +208,8 @@ export function CoursesPage() {
       const list = coursesByConn.get(key) ?? [];
       list.push(course);
       coursesByConn.set(key, list);
+    } else if (course.lms_connection) {
+      (course.lms_provider === "lti" ? ltiLinked : sharedLinked).push(course);
     } else {
       unlinked.push(course);
     }
@@ -264,6 +272,24 @@ export function CoursesPage() {
               </section>
             );
           })}
+
+          {ltiLinked.length > 0 ? (
+            <section aria-label="Courses linked via LTI" className="space-y-4">
+              <h2 className="text-lg font-semibold text-slate-700">
+                Linked via LTI
+              </h2>
+              <CourseGrid courses={ltiLinked} />
+            </section>
+          ) : null}
+
+          {sharedLinked.length > 0 ? (
+            <section aria-label="Courses linked to a shared connection" className="space-y-4">
+              <h2 className="text-lg font-semibold text-slate-700">
+                Linked to a shared connection
+              </h2>
+              <CourseGrid courses={sharedLinked} />
+            </section>
+          ) : null}
 
           {unlinked.length > 0 ? (
             <section aria-label="Courses not linked to an LMS" className="space-y-4">
