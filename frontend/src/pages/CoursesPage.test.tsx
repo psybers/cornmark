@@ -331,24 +331,39 @@ describe("CoursesPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("groups courses on hidden LTI connections as linked, not unlinked", async () => {
+  it("groups courses on hidden connections as linked, not unlinked", async () => {
     // LTI deployment connections are excluded from /lms/connections/ (ADR
-    // 0096) but still set course.lms_connection — those courses must not
-    // land in the "Not linked to an LMS" bucket.
+    // 0096) and a course may sit on another instructor's connection —
+    // both have an lms_connection matching no listed connection and must
+    // not land in the "Not linked to an LMS" bucket.
     stubApi({
       "/api/v1/lms/connections/": { count: 0, next: null, previous: null, results: [] },
       "/api/v1/courses/": {
-        count: 2,
+        count: 3,
         next: null,
         previous: null,
         results: [
-          { ...COURSE, id: "c1", name: "Canvas Course", lms_connection: "9" },
+          {
+            ...COURSE,
+            id: "c1",
+            name: "LTI Course",
+            lms_connection: "9",
+            lms_provider: "lti",
+          },
           {
             ...COURSE,
             id: "c2",
+            name: "Shared Canvas Course",
+            lms_connection: "8",
+            lms_provider: "canvas",
+          },
+          {
+            ...COURSE,
+            id: "c3",
             name: "Manual Course",
             has_lms: false,
             lms_connection: null,
+            lms_provider: null,
           },
         ],
       },
@@ -358,7 +373,13 @@ describe("CoursesPage", () => {
       name: /linked via lti/i,
     });
     expect(
-      within(ltiSection).getByRole("link", { name: "Canvas Course" }),
+      within(ltiSection).getByRole("link", { name: "LTI Course" }),
+    ).toBeInTheDocument();
+    const sharedSection = screen.getByRole("region", {
+      name: /linked to a shared connection/i,
+    });
+    expect(
+      within(sharedSection).getByRole("link", { name: "Shared Canvas Course" }),
     ).toBeInTheDocument();
     const unlinkedSection = screen.getByRole("region", {
       name: /not linked to an lms/i,
@@ -367,8 +388,9 @@ describe("CoursesPage", () => {
       within(unlinkedSection).getByRole("link", { name: "Manual Course" }),
     ).toBeInTheDocument();
     expect(
-      within(unlinkedSection).queryByRole("link", { name: "Canvas Course" }),
+      within(unlinkedSection).queryByRole("link", { name: "LTI Course" }),
     ).not.toBeInTheDocument();
+    expect(screen.getByText(/1 course not linked to an LMS/)).toBeInTheDocument();
   });
 
   it("shows progress for an active connection sync job", async () => {
