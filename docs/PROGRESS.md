@@ -3969,3 +3969,8 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Change** — user request: PDF assignment section tab "Overview" renamed "Settings"; the assignment page h1 reads "Settings" instead of the assignment name and the redundant "Assignment settings" h2 (and its `aria-labelledby`) is removed.
 - **Tests** — `PdfAssignmentPage.test.tsx` load anchors moved to the level-1 "Settings" heading; `CourseNav.test.tsx` and `pdf-assignment-workflow.spec.ts` updated for the renamed tab.
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; touched vitest files pass. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### PDF assignment outline page heading (branch `outline-name-remove`)
+
+- **Change** — user request: remove the assignment-name line above the "Outline" h1 on the PDF assignment outline page; `OutlineChrome.entityName` and its render block removed (the PDF consumer was its only user).
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; `OutlinePage.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
