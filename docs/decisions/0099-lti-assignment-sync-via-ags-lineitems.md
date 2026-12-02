@@ -1,4 +1,4 @@
-# ADR 0098: LTI assignment sync via AGS lineitems
+# ADR 0099: LTI assignment sync via AGS lineitems
 
 - Status: Accepted.
 - Source: Live Canvas verification — instructors expect the same "sync assignments → map exam/quiz/project" flow as REST providers; ADR 0096's "no adoptable assignment list" assumption left LTI courses with "No unmapped LMS assignments are available."

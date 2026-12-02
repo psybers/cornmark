@@ -33,6 +33,7 @@ from apps.lms.models import (
 from apps.pdfassignments import groups, services, uploads
 from apps.pdfassignments.models import PdfAssignment
 from apps.storage import default_store
+from config.exceptions import ConflictError
 
 BASE = "/api/v1/courses/{course}/pdf-assignments"
 LEARNER_BASE = "/api/v1/learner/courses/{course}/pdf-assignments"
@@ -76,7 +77,10 @@ def assignment(course: Course) -> Assignment:
 
 @pytest.fixture
 def pdf(course: Course, assignment: Assignment) -> PdfAssignment:
-    return services.create_pdf_assignment(course=course, assignment=assignment)
+    # Learner intake requires the published state (ADR 0098).
+    return services.publish_pdf_assignment(
+        pdf=services.create_pdf_assignment(course=course, assignment=assignment)
+    )
 
 
 def _learner(
@@ -174,10 +178,12 @@ def test_upload_window_enforced(
     private_root: Path, course: Course, assignment: Assignment, connection: LmsConnection
 ) -> None:
     _user, enrollment = _learner(course, connection, "d", "Dan")
-    future_pdf = services.create_pdf_assignment(
-        course=course,
-        assignment=assignment,
-        open_at=timezone.now() + timedelta(days=1),
+    future_pdf = services.publish_pdf_assignment(
+        pdf=services.create_pdf_assignment(
+            course=course,
+            assignment=assignment,
+            open_at=timezone.now() + timedelta(days=1),
+        )
     )
     # Same assignment cannot host two profiles; use a second assignment.
     other = Assignment.objects.create(
@@ -186,10 +192,12 @@ def test_upload_window_enforced(
         name="PS 2",
         points_possible=Decimal("10"),
     )
-    past_pdf = services.create_pdf_assignment(
-        course=course,
-        assignment=other,
-        due_at=timezone.now() - timedelta(hours=1),
+    past_pdf = services.publish_pdf_assignment(
+        pdf=services.create_pdf_assignment(
+            course=course,
+            assignment=other,
+            due_at=timezone.now() - timedelta(hours=1),
+        )
     )
     with pytest.raises(exceptions.ValidationError):
         uploads.submit_pdf(
@@ -200,6 +208,17 @@ def test_upload_window_enforced(
             pdf=past_pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE, filename="x.pdf"
         )
     assert not Submission.objects.filter(assignment__in=[assignment, other]).exists()
+
+
+def test_submit_rejected_for_draft_assignment(
+    private_root: Path, course: Course, assignment: Assignment, connection: LmsConnection
+) -> None:
+    """Defense-in-depth: service intake refuses unpublished profiles (ADR 0098)."""
+    draft = services.create_pdf_assignment(course=course, assignment=assignment)
+    _user, enrollment = _learner(course, connection, "gd", "Gail")
+    with pytest.raises(ConflictError):
+        uploads.submit_pdf(pdf=draft, enrollment=enrollment, data=EXAM_PDF_3PAGE, filename="d.pdf")
+    assert not Submission.objects.filter(assignment=assignment).exists()
 
 
 def test_invalid_pdf_rejected(
@@ -237,8 +256,10 @@ def test_group_members_share_one_submission(
         name="Group PS",
         points_possible=Decimal("10"),
     )
-    pdf = services.create_pdf_assignment(
-        course=course, assignment=assignment, group_submissions=True, group_max_size=3
+    pdf = services.publish_pdf_assignment(
+        pdf=services.create_pdf_assignment(
+            course=course, assignment=assignment, group_submissions=True, group_max_size=3
+        )
     )
     _user_a, enroll_a = _learner(course, connection, "g", "Gus")
     _ub, enroll_b = _learner(course, connection, "h", "Hal")

@@ -566,6 +566,22 @@ def test_sweep_skips_draft_and_future_windows(
         state=Quiz.State.PUBLISHED,
         open_at=timezone.now() + timedelta(hours=1),
     )
+    # A draft PDF assignment whose window already opened must not notify
+    # either (ADR 0098 — the sweep filters on state=published).
+    from apps.pdfassignments.models import PdfAssignment
+
+    draft_pdf_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-pdf-draft",
+        name="Draft PDF Homework",
+        points_possible=Decimal("10"),
+        unlock_at=timezone.now() - timedelta(minutes=3),
+    )
+    PdfAssignment.objects.create(
+        course=course,
+        assignment=draft_pdf_assignment,
+        state=PdfAssignment.State.DRAFT,
+    )
     with django_capture_on_commit_callbacks(execute=True):
         counts = notification_services.sweep_open_windows()
     assert counts == {"quiz": 0, "pdf_assignment": 0, "project": 0}
@@ -589,7 +605,7 @@ def test_sweep_uses_lms_unlock_at_when_no_override(
         state=Quiz.State.PUBLISHED,
         unlock_at=timezone.now() - timedelta(minutes=2),
     )
-    # PDF assignments have no publish state; same inherit rule.
+    # Published PDF assignments follow the same inherit rule (ADR 0098).
     pdf_assignment = Assignment.objects.create(
         course=course,
         external_assignment_id="ext-pdf",
@@ -597,7 +613,11 @@ def test_sweep_uses_lms_unlock_at_when_no_override(
         points_possible=Decimal("10"),
         unlock_at=timezone.now() - timedelta(minutes=3),
     )
-    PdfAssignment.objects.create(course=course, assignment=pdf_assignment)
+    PdfAssignment.objects.create(
+        course=course,
+        assignment=pdf_assignment,
+        state=PdfAssignment.State.PUBLISHED,
+    )
     with django_capture_on_commit_callbacks(execute=True):
         counts = notification_services.sweep_open_windows()
     assert counts["quiz"] == 1

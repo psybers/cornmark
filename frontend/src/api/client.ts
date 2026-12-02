@@ -3196,6 +3196,28 @@ export function deletePdfAssignment(
   });
 }
 
+export function publishPdfAssignment(
+  courseId: string,
+  pdfId: number,
+  expectedRevision: number,
+): Promise<PdfAssignment> {
+  return apiFetch<PdfAssignment>(`${pdfAssignmentsBase(courseId)}/${pdfId}/publish/`, {
+    method: "POST",
+    body: JSON.stringify({ expected_revision: expectedRevision }),
+  });
+}
+
+export function unpublishPdfAssignment(
+  courseId: string,
+  pdfId: number,
+  expectedRevision: number,
+): Promise<PdfAssignment> {
+  return apiFetch<PdfAssignment>(`${pdfAssignmentsBase(courseId)}/${pdfId}/unpublish/`, {
+    method: "POST",
+    body: JSON.stringify({ expected_revision: expectedRevision }),
+  });
+}
+
 /** Staff: all PDF-assignment groups plus the active roster with group_id. */
 export function getPdfAssignmentGroups(
   courseId: string,

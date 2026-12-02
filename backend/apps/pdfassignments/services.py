@@ -230,6 +230,51 @@ def delete_pdf_assignment(*, pdf: PdfAssignment, expected_revision: int | None =
         Assignment.objects.filter(pk=assignment_id).update(ingestion_mode="lms_submissions")
 
 
+def publish_pdf_assignment(
+    *, pdf: PdfAssignment, expected_revision: int | None = None
+) -> PdfAssignment:
+    """Mark the assignment published so learners can see and submit to it.
+
+    The profile carries no gradable configuration of its own — the
+    outline/rubric lives on the shared ``lms.Assignment`` and has its
+    own publish flow — so publish is a plain learner-visibility flip
+    (ADR 0098). Profile config edits stay allowed while published;
+    only learner visibility is gated, and the effective open/due window
+    still controls when uploads are accepted.
+    """
+    with transaction.atomic():
+        locked = _lock(pdf)
+        _check_revision(locked, expected_revision)
+        if locked.state == PdfAssignment.State.PUBLISHED:
+            raise ConflictError("The assignment is already published.")
+        locked.state = PdfAssignment.State.PUBLISHED
+        _bump(locked, ["state"])
+    return locked
+
+
+def unpublish_pdf_assignment(
+    *, pdf: PdfAssignment, expected_revision: int | None = None
+) -> PdfAssignment:
+    """Return a published assignment to draft so learners stop seeing it.
+
+    Blocked once submission work exists — published submissions are part
+    of the attempt contract (quiz-attempt parity, ADR 0098). Placeholder
+    ``missing`` group rows do not count as work.
+    """
+    with transaction.atomic():
+        locked = _lock(pdf)
+        _check_revision(locked, expected_revision)
+        if locked.state != PdfAssignment.State.PUBLISHED:
+            raise ConflictError("Only a published assignment can be unpublished.")
+        if assignment_has_submission_work(locked.assignment):
+            raise ConflictError(
+                "This assignment has learner submissions and can no longer be unpublished."
+            )
+        locked.state = PdfAssignment.State.DRAFT
+        _bump(locked, ["state"])
+    return locked
+
+
 def pdf_for(course: Course, pdf_id: int) -> PdfAssignment:
     """Course-scoped fetch used by later-phase services."""
     return PdfAssignment.objects.select_related("assignment", "course").get(
