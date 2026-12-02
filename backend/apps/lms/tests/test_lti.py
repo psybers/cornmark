@@ -266,6 +266,13 @@ class TestClaimHelpers:
         assert lti.ags_lineitems_url_from_claims(claims).endswith("/li")
         assert lti.decode_custom_course(_launch_claims()) is None
 
+    def test_context_claims_clamped_to_field_width(self) -> None:
+        claims = _launch_claims(
+            **{lti.CONTEXT: {"id": "x" * 400, "title": "t" * 400, "label": "l" * 400}}
+        )
+        context = lti.context_from_claims(claims)
+        assert all(len(v) == 255 for v in context.values())
+
 
 class TestServiceCalls:
     def test_token_then_members(self, link: LtiCourseLink, deployment: LtiDeployment) -> None:
