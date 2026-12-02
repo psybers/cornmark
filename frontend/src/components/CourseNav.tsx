@@ -181,7 +181,14 @@ function sectionTabs(
       const base = `/courses/${courseId}/quizzes/${section.entityId}`;
       const tabs: SectionTab[] = [
         { label: "Overview", to: base, active: pathMatches(pathname, base, true) },
-        { label: "Rubric", to: `${base}/rubric`, active: pathMatches(pathname, `${base}/rubric`) },
+        {
+          label: "Rubric",
+          to: `${base}/rubric`,
+          // Preview is reached from the rubric page, so it highlights it.
+          active:
+            pathMatches(pathname, `${base}/rubric`) ||
+            pathMatches(pathname, `${base}/preview`),
+        },
         {
           label: "Submissions",
           to: `${base}/submissions`,
@@ -189,7 +196,6 @@ function sectionTabs(
         },
         { label: "Grading", to: `${base}/grading`, active: pathMatches(pathname, `${base}/grading`) },
         { label: "Review & export", to: `${base}/review`, active: pathMatches(pathname, `${base}/review`) },
-        { label: "Preview", to: `${base}/preview`, active: pathMatches(pathname, `${base}/preview`) },
       ];
       return { label: "Quiz sections", tabs };
     }
