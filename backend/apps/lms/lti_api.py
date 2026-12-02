@@ -114,6 +114,9 @@ class LtiLoginView(APIView):
         deployment_id = params.get("lti_deployment_id", "")
         target_link_uri = params.get("target_link_uri", "")
         login_hint = params.get("login_hint", "")
+        # LTI 1.3 requires echoing lti_message_hint back to the platform
+        # unaltered in the authentication request.
+        message_hint = params.get("lti_message_hint", "")
         if not issuer or not client_id or not target_link_uri:
             return _error_page("Malformed LTI login request.")
         deployment = _find_deployment(
@@ -130,19 +133,20 @@ class LtiLoginView(APIView):
         )
         from urllib.parse import urlencode
 
-        auth_params = urlencode(
-            {
-                "response_type": "id_token",
-                "response_mode": "form_post",
-                "scope": "openid",
-                "client_id": client_id,
-                "redirect_uri": request.build_absolute_uri(reverse("lti-launch")),
-                "login_hint": login_hint,
-                "state": state,
-                "nonce": nonce,
-                "prompt": "none",
-            }
-        )
+        auth_query = {
+            "response_type": "id_token",
+            "response_mode": "form_post",
+            "scope": "openid",
+            "client_id": client_id,
+            "redirect_uri": request.build_absolute_uri(reverse("lti-launch")),
+            "login_hint": login_hint,
+            "state": state,
+            "nonce": nonce,
+            "prompt": "none",
+        }
+        if message_hint:
+            auth_query["lti_message_hint"] = message_hint
+        auth_params = urlencode(auth_query)
         response = HttpResponseRedirect(f"{deployment.auth_login_url}?{auth_params}")
         response.set_cookie(
             _OIDC_COOKIE,
