@@ -151,7 +151,7 @@ function sectionTabs(
       const tabs: SectionTab[] = [
         { label: "Settings", to: base, active: pathMatches(pathname, base, true) },
         {
-          label: "Outline & rubric",
+          label: "Outline",
           to: `${base}/outline`,
           active: pathMatches(pathname, `${base}/outline`),
         },

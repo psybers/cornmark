@@ -155,10 +155,17 @@ export function LearnerCourses() {
         </h2>
         <HelpLink slug="courses-and-roles" />
       </div>
+      <p className="text-sm text-slate-600">
+        Joining another course?{" "}
+        <Link to="/join" className="text-sky-700 hover:underline">
+          Enter its invite code
+        </Link>
+        .
+      </p>
       {links.length === 0 ? (
         <EmptyState
           title="No courses yet"
-          description="Enter your course's invite code below to request access."
+          description="Enter your course's invite code above to request access."
         />
       ) : (
         <>
@@ -236,13 +243,6 @@ export function LearnerCourses() {
           ) : null}
         </>
       )}
-      <p className="text-sm text-slate-600">
-        Joining another course?{" "}
-        <Link to="/join" className="text-sky-700 hover:underline">
-          Enter its invite code
-        </Link>
-        .
-      </p>
     </section>
   );
 }

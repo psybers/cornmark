@@ -4030,3 +4030,9 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Files** — new `frontend/src/pages/CodeProjectTestsPage.tsx` (+ test); `CodeProjectPage.tsx` slimmed (~165 lines of moved JSX/handlers removed); route added in `App.tsx`; `CourseNav.tsx` project tabs updated; instructor help article notes the Tests tab.
 - **Tests** — `CodeProjectPage.test.tsx` keeps settings/publish/delete coverage; `CodeProjectTestsPage.test.tsx` takes over tests/criteria/totals coverage (fixtures duplicated per file convention).
 - **Verification** — `pnpm typecheck`, `pnpm lint`, `pnpm build` clean; touched vitest files pass (51 tests). Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### Learner invite link placement + PDF Outline tab rename (branch `learner-invite-move`)
+
+- **Change** — user requests: (1) move the "Joining another course? Enter its invite code." line on the learner courses section to directly below the "Your courses" heading, above the course tabs (previously at the bottom); empty-state copy updated "below" → "above". (2) Rename the PDF assignment section tab "Outline & rubric" to "Outline".
+- **Tests** — `CourseNav.test.tsx` and `pdf-assignment-workflow.spec.ts` updated for the renamed tab; instructor help article updated.
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; `CourseNav`, `LearnerCourses`, `HomePage` vitest files pass. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.

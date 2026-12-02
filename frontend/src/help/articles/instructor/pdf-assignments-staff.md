@@ -15,7 +15,7 @@ On the course **Assignments** tab, **New PDF assignment** (or the **PDF assignme
 - Enable **group submissions** with a maximum group size: a group submits one shared PDF and every member receives the group grade.
 - Write a Markdown **description** shown to students.
 
-The assignment page shows the effective window. A section nav under the course tabs — **Outline & rubric**, **Submissions**, **Grading**, **Review & export** — stays visible on every page of the assignment, and (when groups are on) a **Groups** panel where staff create/edit groups and add missing students. Settings can be edited any time; **Delete assignment** is only available while the assignment has no submission work, and removes its outline, groups, and submissions.
+The assignment page shows the effective window. A section nav under the course tabs — **Outline**, **Submissions**, **Grading**, **Review & export** — stays visible on every page of the assignment, and (when groups are on) a **Groups** panel where staff create/edit groups and add missing students. Settings can be edited any time; **Delete assignment** is only available while the assignment has no submission work, and removes its outline, groups, and submissions.
 
 ![PDF assignments list](images/pdf-assignments.png)
 
