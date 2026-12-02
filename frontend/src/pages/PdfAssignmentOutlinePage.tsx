@@ -62,6 +62,7 @@ export function PdfAssignmentOutlinePage() {
     <OutlinePage
       assignmentId={pdf.assignment_id}
       chrome={{
+        entityName: pdf.assignment_name,
         helpSlug: "pdf-assignments-staff",
       }}
     />

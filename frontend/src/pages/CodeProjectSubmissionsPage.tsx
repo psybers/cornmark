@@ -372,6 +372,7 @@ export function CodeProjectSubmissionsPage() {
   return (
     <div className="space-y-8">
       <div>
+        <p className="text-sm font-medium text-slate-500">{project.assignment_name}</p>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold">Submissions &amp; review</h1>

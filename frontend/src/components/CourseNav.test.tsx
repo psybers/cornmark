@@ -262,6 +262,14 @@ describe("CourseNav", () => {
     stubApi({ assignments: [assignment({})] });
     renderNav("/courses/1/assignments/5/setup");
     await screen.findByText("Bio 101");
+    // Unmapped setup belongs to course overview, not the exam workflow.
+    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Exams" })).not.toHaveAttribute(
+      "aria-current",
+    );
     expect(screen.getAllByRole("navigation")).toHaveLength(1);
   });
 });

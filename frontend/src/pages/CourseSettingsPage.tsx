@@ -11,6 +11,7 @@ import {
   type CourseSettings,
   type CourseSettingsUpdate,
 } from "../api/client";
+import { notifyCourseRenamed } from "../lib/courseUpdates";
 import { ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -171,6 +172,7 @@ export function CourseSettingsPage() {
       setTerm((updated.term as TermValue | null) ?? "");
       setYear(updated.year === null ? "" : String(updated.year));
       setAnonymousGrading(updated.anonymous_grading);
+      notifyCourseRenamed(courseId, updated.name);
       setSaved(true);
     } catch (e) {
       setFormError(errorDetail(e));
@@ -225,6 +227,7 @@ export function CourseSettingsPage() {
       setTerm((updated.term as TermValue | null) ?? "");
       setYear(updated.year === null ? "" : String(updated.year));
       setAnonymousGrading(updated.anonymous_grading);
+      notifyCourseRenamed(courseId, updated.name);
       setSaved(true);
     } catch (e) {
       setFormError(errorDetail(e));

@@ -10,6 +10,7 @@ import {
   listQuizzes,
   type Assignment,
 } from "../api/client";
+import { onCourseRenamed } from "../lib/courseUpdates";
 import { HelpLink } from "./HelpLink";
 
 export type CourseTab =
@@ -248,6 +249,9 @@ function courseTabFor(
     // Exam-only workflow pages are exams even before resolution finishes.
     if (EXAM_ONLY_SUBS.has(context.segments[2] ?? "")) return "exams";
     if (section) return SECTION_COURSE_TAB[section.kind];
+    // The setup chooser belongs to course overview until the assignment's
+    // mapping resolves (unmapped assignments have no entity section).
+    if (context.segments[2] === "setup") return "overview";
     return "exams";
   }
   return "overview";
@@ -282,8 +286,8 @@ function sectionKeyFor(context: CourseContext): string {
   let resolutionClass = "entity";
   if (head === "assignments" && entity) {
     if (EXAM_ONLY_SUBS.has(sub ?? "")) resolutionClass = "exam";
-    else if (SHARED_SUBS.has(sub ?? "") || sub === "setup")
-      resolutionClass = "shared";
+    else if (sub === "setup") resolutionClass = "setup";
+    else if (SHARED_SUBS.has(sub ?? "")) resolutionClass = "shared";
     else resolutionClass = "other";
   }
   return `${context.courseId}:${head}/${entity ?? ""}:${resolutionClass}`;
@@ -411,6 +415,12 @@ export function CourseNav() {
       cancelled = true;
     };
   }, [courseId]);
+
+  // CourseNav persists across in-app navigation, so a rename saved on the
+  // settings page would otherwise leave a stale name until reload.
+  useEffect(() => onCourseRenamed((id, renamed) => {
+    if (id === courseId) setCourseName({ key: id, name: renamed });
+  }), [courseId]);
 
   // Resolution key identifies everything resolveSection() depends on, so
   // navigating between sub-pages of the same entity does not refetch while
