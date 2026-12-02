@@ -214,7 +214,6 @@ describe("CourseNav", () => {
       "Scan batches",
       "Verify matches",
       "Grading matrix",
-      "Answer groups",
       "Review & export",
     ]) {
       expect(within(sectionNav).getByRole("link", { name: label })).toBeInTheDocument();

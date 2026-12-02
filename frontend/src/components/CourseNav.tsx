@@ -208,21 +208,21 @@ function sectionTabs(
     case "exam": {
       const base = `/courses/${courseId}/assignments/${section.entityId}`;
       const defs: [string, string][] = [
-        ["Exam template", "exam-template"],
         ["Outline", "outline"],
+        ["Exam template", "exam-template"],
         ["Scan batches", "scan-batches"],
         ["Verify matches", "verify-matches"],
         ["Grading matrix", "grading-matrix"],
-        ["Answer groups", "answer-groups"],
         ["Review & export", "review"],
       ];
       const tabs: SectionTab[] = defs.map(([label, sub]) => {
         const to = `${base}/${sub}`;
         const active =
           pathMatches(pathname, to) ||
-          // The grading workspace belongs to the grading section.
+          // The grading workspace and answer groups belong to grading.
           (sub === "grading-matrix" &&
-            pathMatches(pathname, `${base}/grading`));
+            (pathMatches(pathname, `${base}/grading`) ||
+              pathMatches(pathname, `${base}/answer-groups`)));
         return { label, to, active };
       });
       return { label: "Exam sections", tabs };
