@@ -3,37 +3,24 @@ import { Link, useParams } from "react-router";
 
 import {
   ApiError,
-  createManualCriterion,
-  createProjectTest,
   deleteCodeProject,
-  deleteManualCriterion,
-  deleteProjectTest,
   getCodeProject,
   getCourse,
   getProjectVersion,
   listProjectVersions,
   publishCodeProject,
-  reorderManualCriteria,
-  reorderProjectTests,
   unpublishCodeProject,
   updateCodeProject,
-  updateManualCriterion,
-  updateProjectTest,
   type CodeProject,
-  type CodeProjectTest,
-  type ManualCriterion,
   type ProjectVersion,
   type ProjectVersionDetail,
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
-import { ManualCriteriaEditor } from "../components/ManualCriteriaEditor";
 import { MarkdownField } from "../components/MarkdownField";
-import { ProjectTestForm } from "../components/ProjectTestForm";
 import { ErrorState, LoadingState } from "../components/states";
 import { getLanguageUi } from "../lib/languages";
 import { formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
-import type { TestPayload } from "../lib/caseForms";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -85,16 +72,11 @@ export function CodeProjectPage() {
   const [versions, setVersions] = useState<ProjectVersion[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [editingTest, setEditingTest] = useState<CodeProjectTest | "new" | null>(null);
-  const [testError, setTestError] = useState<string | null>(null);
-  const [testBusy, setTestBusy] = useState(false);
-  const [confirmDeleteTestId, setConfirmDeleteTestId] = useState<number | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
   const [confirmingPublish, setConfirmingPublish] = useState(false);
   const [confirmingUnpublish, setConfirmingUnpublish] = useState(false);
   const [confirmingDeleteProject, setConfirmingDeleteProject] = useState(false);
-  const [criteriaError, setCriteriaError] = useState<string | null>(null);
   const [expandedVersion, setExpandedVersion] = useState<number | null>(null);
   const [versionDetail, setVersionDetail] = useState<ProjectVersionDetail | null>(null);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
@@ -148,115 +130,6 @@ export function CodeProjectPage() {
   }
 
   const revision = project.revision;
-  const doc = project;
-
-  async function handleTestSubmit(payload: TestPayload) {
-    setTestBusy(true);
-    setTestError(null);
-    try {
-      const doc =
-        editingTest && editingTest !== "new"
-          ? await updateProjectTest(courseId, pid, editingTest.id, payload)
-          : await createProjectTest(courseId, pid, payload);
-      setProject(doc);
-      setEditingTest(null);
-    } catch (e) {
-      setTestError(errorDetail(e, "Failed to save test."));
-    } finally {
-      setTestBusy(false);
-    }
-  }
-
-  async function handleDeleteTest(test: CodeProjectTest) {
-    setBusy(true);
-    setTestError(null);
-    try {
-      setProject(await deleteProjectTest(courseId, pid, test.id, revision));
-      setConfirmDeleteTestId(null);
-    } catch (e) {
-      setTestError(errorDetail(e, "Failed to delete test."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleMoveTest(test: CodeProjectTest, direction: -1 | 1) {
-    const ids = doc.tests.map((t) => t.id);
-    const from = ids.indexOf(test.id);
-    const to = from + direction;
-    if (from < 0 || to < 0 || to >= ids.length) return;
-    [ids[from], ids[to]] = [ids[to], ids[from]];
-    setBusy(true);
-    setTestError(null);
-    try {
-      setProject(await reorderProjectTests(courseId, pid, ids, revision));
-    } catch (e) {
-      setTestError(errorDetail(e, "Failed to reorder tests."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleCriterionCreate(name: string, maxPoints: string) {
-    setCriteriaError(null);
-    try {
-      setProject(await createManualCriterion(courseId, pid, {
-        name,
-        max_points: maxPoints,
-        expected_revision: revision,
-      }));
-      return true;
-    } catch (e) {
-      setCriteriaError(errorDetail(e, "Failed to add criterion."));
-      return false;
-    }
-  }
-
-  async function handleCriterionUpdate(
-    criterion: ManualCriterion,
-    name: string,
-    maxPoints: string,
-  ) {
-    setCriteriaError(null);
-    try {
-      setProject(await updateManualCriterion(courseId, pid, criterion.id, {
-        name,
-        max_points: maxPoints,
-        expected_revision: revision,
-      }));
-      return true;
-    } catch (e) {
-      setCriteriaError(errorDetail(e, "Failed to update criterion."));
-      return false;
-    }
-  }
-
-  async function handleCriterionDelete(criterion: ManualCriterion) {
-    setCriteriaError(null);
-    try {
-      setProject(await deleteManualCriterion(courseId, pid, criterion.id, revision));
-      return true;
-    } catch (e) {
-      setCriteriaError(errorDetail(e, "Failed to delete criterion."));
-      return false;
-    }
-  }
-
-  async function handleCriterionMove(criterion: ManualCriterion, direction: -1 | 1) {
-    const ids = doc.manual_criteria.map((c) => c.id);
-    const from = ids.indexOf(criterion.id);
-    const to = from + direction;
-    if (from < 0 || to < 0 || to >= ids.length) return false;
-    [ids[from], ids[to]] = [ids[to], ids[from]];
-    setCriteriaError(null);
-    try {
-      setProject(await reorderManualCriteria(courseId, pid, ids, revision));
-      return true;
-    } catch (e) {
-      setCriteriaError(errorDetail(e, "Failed to reorder criteria."));
-      return false;
-    }
-  }
 
   async function handlePublish() {
     setConfirmingPublish(false);
@@ -301,7 +174,6 @@ export function CodeProjectPage() {
 
   const totals = project.totals;
   const nextVersion = (versions[0]?.version ?? 0) + 1;
-  const zeroPointAssignment = project.points_possible === "0.00" || project.points_possible === "0";
 
   return (
     <div className="space-y-8">
@@ -422,170 +294,6 @@ export function CodeProjectPage() {
           run(() => updateCodeProject(courseId, pid, payload), setSettingsError)
         }
       />
-
-      <section aria-labelledby="tests-heading" className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 id="tests-heading" className="text-lg font-semibold">
-            Tests
-          </h2>
-          {editingTest === null ? (
-            <button
-              type="button"
-              onClick={() => {
-                setTestError(null);
-                setEditingTest("new");
-              }}
-              className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800"
-            >
-              Add test
-            </button>
-          ) : null}
-        </div>
-        {testError ? (
-          <p role="alert" className="text-sm text-red-700">
-            {testError}
-          </p>
-        ) : null}
-        {editingTest !== null ? (
-          <ProjectTestForm
-            test={editingTest === "new" ? null : editingTest}
-            defaultKind={editingTest === "new" ? "unit_test" : undefined}
-            language={project.language}
-            revision={revision}
-            submitting={testBusy}
-            error={testError}
-            onSubmit={(payload) => void handleTestSubmit(payload)}
-            onCancel={() => setEditingTest(null)}
-          />
-        ) : null}
-        {project.tests.length === 0 && editingTest === null ? (
-          <p className="text-sm text-slate-500">No tests yet.</p>
-        ) : (
-          <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
-            {project.tests.map((test, index) => (
-              <li key={test.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                <span className="w-6 text-sm text-slate-400">{index + 1}.</span>
-                <span className="flex-1 text-sm font-medium">{test.name}</span>
-                <span className="text-xs text-slate-500">{test.kind}</span>
-                <span className="text-sm text-slate-600">{test.points} pts</span>
-                <span
-                  className={`text-xs ${test.visibility === "visible" ? "text-emerald-700" : "text-slate-500"}`}
-                >
-                  {test.visibility}
-                </span>
-                <span className="text-xs text-slate-500">{test.timeout_seconds}s</span>
-                <button
-                  type="button"
-                  disabled={busy || index === 0}
-                  onClick={() => void handleMoveTest(test, -1)}
-                  className="text-sm text-sky-700 hover:underline disabled:text-slate-300"
-                  aria-label={`Move ${test.name} up`}
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  disabled={busy || index === project.tests.length - 1}
-                  onClick={() => void handleMoveTest(test, 1)}
-                  className="text-sm text-sky-700 hover:underline disabled:text-slate-300"
-                  aria-label={`Move ${test.name} down`}
-                >
-                  ↓
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    setTestError(null);
-                    setEditingTest(test);
-                  }}
-                  className="text-sm text-sky-700 hover:underline disabled:opacity-50"
-                >
-                  Edit
-                </button>
-                {confirmDeleteTestId === test.id ? (
-                  <span className="flex items-center gap-2 text-sm">
-                    <span className="text-red-700">Delete?</span>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleDeleteTest(test)}
-                      className="font-medium text-red-700 hover:underline"
-                    >
-                      Confirm
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteTestId(null)}
-                      className="text-slate-600 hover:underline"
-                    >
-                      Keep
-                    </button>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setConfirmDeleteTestId(test.id)}
-                    className="text-sm text-red-700 hover:underline disabled:opacity-50"
-                  >
-                    Delete
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <ManualCriteriaEditor
-        criteria={project.manual_criteria}
-        busy={busy}
-        error={criteriaError}
-        onCreate={handleCriterionCreate}
-        onUpdate={handleCriterionUpdate}
-        onDelete={handleCriterionDelete}
-        onMove={handleCriterionMove}
-      />
-
-      <section aria-labelledby="totals-heading" className="space-y-2">
-        <h2 id="totals-heading" className="text-lg font-semibold">
-          Points total
-        </h2>
-        <dl className="grid max-w-md grid-cols-2 gap-x-6 gap-y-1 rounded-lg border border-slate-200 bg-white p-4 text-sm">
-          <dt className="text-slate-600">Test points</dt>
-          <dd className="text-right font-medium">{totals.test_total}</dd>
-          <dt className="text-slate-600">Manual criteria max</dt>
-          <dd className="text-right font-medium">{totals.criteria_total}</dd>
-          <dt className="text-slate-600">Combined</dt>
-          <dd className="text-right font-medium">{totals.combined_total}</dd>
-          <dt className="text-slate-600">LMS assignment max</dt>
-          <dd className="text-right font-medium">{totals.points_possible}</dd>
-        </dl>
-        {totals.points_match ? (
-          <p className="text-sm text-emerald-700">Combined total matches the LMS maximum.</p>
-        ) : (
-          <div className="text-sm text-amber-700">
-            <p>
-              Combined total does not match the LMS maximum; publishing is blocked until
-              they agree.
-            </p>
-            {totals.publish_blockers.length > 0 ? (
-              <ul className="mt-1 list-disc pl-5">
-                {totals.publish_blockers.map((blocker) => (
-                  <li key={blocker}>{blocker}</li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        )}
-        {zeroPointAssignment ? (
-          <p className="text-sm text-amber-700">
-            This LMS assignment is worth 0 points. Publishing requires every test at 0
-            points and no manual criteria (criteria must have a positive maximum).
-          </p>
-        ) : null}
-      </section>
 
       <section aria-labelledby="versions-heading" className="space-y-2">
         <h2 id="versions-heading" className="text-lg font-semibold">

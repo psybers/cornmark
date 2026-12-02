@@ -208,6 +208,11 @@ function sectionTabs(
       const tabs: SectionTab[] = [
         { label: "Project", to: base, active: pathMatches(pathname, base, true) },
         {
+          label: "Tests",
+          to: `${base}/tests`,
+          active: pathMatches(pathname, `${base}/tests`),
+        },
+        {
           label: "Submissions",
           to: `${base}/submissions`,
           active: pathMatches(pathname, `${base}/submissions`),
