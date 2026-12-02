@@ -184,6 +184,13 @@ export interface HelpSection {
   articles: HelpArticle[];
 }
 
+function articlesForOrigin(origin: "all" | HelpRole): HelpArticle[] {
+  return [...HELP_ENTRIES.values()]
+    .map((e) => e.variants.get(origin))
+    .filter((a): a is HelpArticle => Boolean(a))
+    .sort(byCategoryOrderTitle);
+}
+
 /**
  * One resolved article per slug for `view` — the same set the index
  * shows for a role view, or the preferred variant per slug for `all`.
@@ -203,10 +210,12 @@ export function helpArticlesForView(view: HelpView): HelpArticle[] {
   // Index shows only articles applicable to this role: shared `all`
   // articles plus this role's own variants. Role-only articles from
   // other roles are excluded (they remain reachable by direct link).
-  return [...HELP_ENTRIES.values()]
-    .map((e) => e.variants.get(view) ?? e.variants.get("all"))
-    .filter((a): a is HelpArticle => Boolean(a))
-    .sort(byCategoryOrderTitle);
+  const roleArticles = articlesForOrigin(view);
+  const roleSlugs = new Set(roleArticles.map((a) => a.slug));
+  return [
+    ...articlesForOrigin("all").filter((a) => !roleSlugs.has(a.slug)),
+    ...roleArticles,
+  ];
 }
 
 /**
@@ -224,10 +233,7 @@ export function helpSectionsForView(view: HelpView): HelpSection[] {
   }
   const section = (id: "all" | HelpRole): HelpSection => ({
     id,
-    articles: [...HELP_ENTRIES.values()]
-      .map((e) => e.variants.get(id))
-      .filter((a): a is HelpArticle => Boolean(a))
-      .sort(byCategoryOrderTitle),
+    articles: articlesForOrigin(id),
   });
   return [section("all"), ...HELP_ROLES.map(section)];
 }

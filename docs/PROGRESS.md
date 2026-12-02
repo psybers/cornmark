@@ -4047,3 +4047,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Change** — user request: the code project settings page h1 now reads "Settings" (matching the renamed section tab and the quiz/PDF settings pages); the project name still appears in the CourseNav context line.
 - **Tests** — `CodeProjectPage.test.tsx` await anchors moved to the level-1 "Settings" heading.
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; touched vitest files pass. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### Help role-filter group order (branch `fix/help-role-order`)
+
+- **Change** — user request: switching the help role toggle from All roles to a specific role no longer re-sorts article category groups. Role views now preserve the All-roles browsing order (shared articles first, then the selected role's articles) instead of flattening shared + role articles and re-sorting them by category.
+- **Files** — `frontend/src/lib/help.ts` (`articlesForOrigin` helper + role-view ordering), focused coverage in `frontend/src/lib/help.test.ts` and `frontend/src/pages/HelpPage.test.tsx`; `DEVELOPMENT.md` help-center note updated.
+- **Verification** — `pnpm exec vitest run src/lib/help.test.ts src/pages/HelpPage.test.tsx src/pages/HelpArticlePage.test.tsx` (29 passed); `pnpm test` (727 passed); `pnpm typecheck`, `pnpm lint`, `pnpm build` clean.
+- **Next task** — land per worktree workflow; rebuild frontend assets via `docker compose up -d --build` after the change reaches `main`.

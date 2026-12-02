@@ -75,6 +75,25 @@ describe("HelpPage", () => {
     expect(screen.getByText("Welcome to CornMark")).toBeInTheDocument();
   });
 
+  it("keeps category groups in all-roles order when switching roles", async () => {
+    stubMe(UNAUTH, 401);
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("For everyone");
+
+    await user.click(screen.getByRole("button", { name: "Instructor" }));
+    const categories = screen
+      .getAllByRole("heading", { level: 3 })
+      .map((heading) => heading.textContent);
+    expect(categories).toEqual([
+      "Getting started",
+      "Code projects",
+      "Exam grading",
+      "PDF assignments",
+      "Quizzes",
+    ]);
+  });
+
   it("honors a pre-existing role cookie without calling the API", async () => {
     document.cookie = "cornmark_help_role=ta; path=/";
     const fetchMock = vi.fn();

@@ -133,6 +133,24 @@ describe("helpArticlesForView / helpSectionsForView", () => {
     expect(slugs).toContain("welcome"); // shared articles included
     expect(slugs).toContain("exam-grading-workflow"); // TA variant
   });
+
+  it("keeps role-view category groups in all-view order", () => {
+    const allCategoryOrder = [
+      ...new Set(
+        helpSectionsForView("all").flatMap((section) =>
+          groupHelpArticles(section.articles).map(([category]) => category),
+        ),
+      ),
+    ];
+    for (const view of ["instructor", "ta", "student"] as const) {
+      const categories = groupHelpArticles(
+        helpSectionsForView(view)[0].articles,
+      ).map(([category]) => category);
+      expect(categories).toEqual(
+        allCategoryOrder.filter((category) => categories.includes(category)),
+      );
+    }
+  });
 });
 
 describe("searchHelpArticles", () => {
