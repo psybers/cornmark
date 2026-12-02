@@ -3940,3 +3940,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Change** — user requests on the persistent course nav: exam section sub-nav drops Setup and Answer groups (answer-groups pages keep Grading matrix highlighted) and orders Outline before Exam template; the quiz "Preview as student" button moved from the quiz overview page to the rubric page.
 - **Tests** — `CourseNav.test.tsx` updated for the new exam tab set; new `QuizRubricPage.test.tsx` covers the moved preview link (staff shown, learner hidden); `QuizPage.test.tsx` preview assertion removed.
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; touched vitest files pass. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### LTI login initiation accepts POST (branch `fix/lti-login-post`)
+
+- **Change** — live Canvas launch failed with `csrf_failed`: the platform POSTed the OIDC login initiation to `/api/v1/lti/login/`, but `LtiLoginView` was a GET-only plain `View`, so CsrfViewMiddleware rejected it before dispatch. LTI 1.3 permits GET or POST form-encoded initiation (Moodle POSTs by default). `LtiLoginView` is now an `APIView` (`AllowAny`, CSRF-exempt like launch) handling both methods — GET reads `query_params`, POST reads form `data`; a list body is rejected as malformed.
+- **Tests** — `test_lti_api.py` +1 (`test_post_initiation`: form POST → 302 to platform auth + state cookie).
+- **Verification** — `pytest apps/lms/tests/test_lti_api.py` → 30 passed; `ruff check`/`format` clean; `mypy` clean on `lti_api.py`.
+- **Not done / next** — land per worktree workflow; redeploy so cornmark.com picks up the fix, then retry the Canvas launch.
