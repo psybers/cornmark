@@ -3957,3 +3957,9 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - **Change** — user request: drop the quiz `assignment_name` line above the page heading on the quiz Rubric, Submissions, Grading, and Review & export pages (the section nav already provides context).
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; touched vitest files pass. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### Quiz settings page heading (branch `quiz-settings-h1`)
+
+- **Change** — user request: the quiz detail/settings page h1 now reads "Settings" instead of the quiz `assignment_name` (matching the renamed section tab).
+- **Tests** — `QuizPage.test.tsx` asserts the level-1 "Settings" heading (scoped to level 1 — the settings form has its own h2 "Settings").
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; touched vitest file passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
