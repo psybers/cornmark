@@ -4008,3 +4008,8 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Change** — user request: on entity pages (where the course name renders as context text rather than h1), show `Course name · Entity name` (e.g. "Bio 101 · Exam 1"). `ResolvedSection` gains `entityName`, populated during section resolution for pdf (`assignment_name`), quiz (`getQuiz`), project (`getCodeProject`), and exam/shared paths (`Assignment.name` or the mapped entity's `assignment_name`). Quiz/project detail fetches are best-effort (`catch → null`) so a name lookup failure never hides the section nav.
 - **Tests** — `CourseNav.test.tsx` stubs quiz/project detail endpoints and asserts the combined context text for pdf, quiz, project, and exam pages.
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; `CourseNav.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### Learner coursework back-links (branch `learner-back-remove`)
+
+- **Change** — user request: remove the "← Coursework" links at the top of the learner code project and PDF assignment pages (the top-nav course chip already links back). The code project "Project unavailable" empty-state keeps its "Back to coursework" action. `learnerCourseworkPath` import dropped from `LearnerPdfAssignmentPage` (now unused); `LearnerExamPage`'s "Back to coursework" link is unchanged.
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; `LearnerPdfAssignmentPage.test.tsx` and `LearnerCodeProjectPage.test.tsx` pass. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
