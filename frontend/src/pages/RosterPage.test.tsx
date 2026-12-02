@@ -33,17 +33,36 @@ const ENROLLMENT = {
   last_synced_at: "2026-01-01T00:00:00Z",
 };
 
+const MEMBER = {
+  id: "m1",
+  user: { id: "u1", email: "owner@example.com", first_name: "", last_name: "" },
+  role: "instructor",
+  created_at: "2026-01-01T00:00:00Z",
+};
+
+const STAFF = {
+  id: "st1",
+  name: "Prof Canvas",
+  provider_user_id: "9001",
+  sis_user_id: null,
+  login_id: "prof@example.com",
+  role: "instructor",
+  state: "active",
+  last_synced_at: "2026-01-01T00:00:00Z",
+};
+
+function paginated(results: unknown[]) {
+  return { count: results.length, next: null, previous: null, results };
+}
+
 function stubApi(overrides: Record<string, unknown> = {}) {
   const routes: Record<string, unknown> = {
     "/api/v1/auth/me/": { detail: "unauthenticated", code: "unauthenticated", request_id: "t" },
     "/api/v1/courses/c1/": { ...COURSE },
     "/api/v1/courses/c1/jobs/": { count: 0, next: null, previous: null, results: [] },
-    "/api/v1/courses/c1/roster/": {
-      count: 1,
-      next: null,
-      previous: null,
-      results: [ENROLLMENT],
-    },
+    "/api/v1/courses/c1/roster/": paginated([ENROLLMENT]),
+    "/api/v1/courses/c1/roster/staff/": paginated([]),
+    "/api/v1/courses/c1/members/": paginated([MEMBER]),
     "/api/v1/courses/c1/registrations/": {
       count: 0,
       next: null,
@@ -130,11 +149,15 @@ describe("RosterPage", () => {
         const url = String(input);
         const body = url.includes("page=2")
           ? page2
-          : url.includes("/roster/")
-            ? page1
-            : url.includes("/jobs/")
-              ? { count: 0, next: null, previous: null, results: [] }
-              : { ...COURSE, role: "instructor" };
+          : url.includes("/roster/staff/")
+            ? paginated([])
+            : url.includes("/members/")
+              ? paginated([MEMBER])
+              : url.includes("/roster/")
+                ? page1
+                : url.includes("/jobs/")
+                  ? { count: 0, next: null, previous: null, results: [] }
+                  : { ...COURSE, role: "instructor" };
         return Promise.resolve(jsonResponse(body));
       }),
     );
@@ -144,12 +167,64 @@ describe("RosterPage", () => {
     expect(screen.getByText(/2 active/)).toBeInTheDocument();
   });
 
-  it("shows empty state when roster is empty", async () => {
+  it("shows empty state when roster, staff, and members are all empty", async () => {
     stubApi({
-      "/api/v1/courses/c1/roster/": { count: 0, next: null, previous: null, results: [] },
+      "/api/v1/courses/c1/roster/": paginated([]),
+      "/api/v1/courses/c1/roster/staff/": paginated([]),
+      "/api/v1/courses/c1/members/": paginated([]),
     });
     renderApp("/courses/c1/roster");
     expect(await screen.findByText("No roster yet")).toBeInTheDocument();
+  });
+
+  it("lists provider staff and members with a role column", async () => {
+    stubApi({
+      "/api/v1/courses/c1/roster/staff/": paginated([STAFF]),
+      "/api/v1/courses/c1/members/": paginated([
+        MEMBER,
+        {
+          id: "m2",
+          user: {
+            id: "u2",
+            email: "ta@example.com",
+            first_name: "Tara",
+            last_name: "Assistant",
+          },
+          role: "ta",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ]),
+    });
+    renderApp("/courses/c1/roster");
+    expect(await screen.findByText("Prof Canvas")).toBeInTheDocument();
+    // Provider staff row shows provider IDs and its provider role.
+    expect(screen.getByText("9001")).toBeInTheDocument();
+    // CornMark members appear too: the TA by name, the instructor by email.
+    expect(await screen.findByText("Tara Assistant")).toBeInTheDocument();
+    expect(screen.getAllByText("ta@example.com").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("owner@example.com").length).toBeGreaterThan(0);
+    // Role badges for staff and the student row.
+    expect(screen.getAllByText("Instructor").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Teaching assistant").length).toBeGreaterThan(0);
+    expect(screen.getByText("Student")).toBeInTheDocument();
+  });
+
+  it("merges a provider staff row with the matching CornMark member", async () => {
+    stubApi({
+      "/api/v1/courses/c1/roster/staff/": paginated([
+        { ...STAFF, login_id: "owner@example.com", role: "ta" },
+      ]),
+    });
+    renderApp("/courses/c1/roster");
+    // One row for the person: provider name/IDs/state, member (instructor)
+    // role wins over the provider-reported "ta".
+    expect(await screen.findByText("Prof Canvas")).toBeInTheDocument();
+    const row = screen.getByText("Prof Canvas").closest("tr");
+    expect(row).not.toBeNull();
+    expect(row).toHaveTextContent("Instructor");
+    expect(row).not.toHaveTextContent("Teaching assistant");
+    expect(row).toHaveTextContent("9001");
+    expect(row).toHaveTextContent("owner@example.com");
   });
 
   it("keeps roster sync controls off the roster page", async () => {

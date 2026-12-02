@@ -998,6 +998,144 @@ def test_roster_sync_upserts_across_pages_and_preserves_ids(
 
 
 @pytest.mark.django_db
+def test_roster_sync_caches_provider_staff(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.lms.models import StaffEnrollment
+
+    adapter = _FakeSyncAdapter(
+        rosters={
+            "c1": [
+                [
+                    _student("s1", "Ada"),
+                    _student("t1", "Prof", role="instructor"),
+                    _student("t2", "TA One", role="ta", login="ta1@x.edu"),
+                    _student("o1", "Observer", role="other"),
+                ]
+            ]
+        }
+    )
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+
+    staff = StaffEnrollment.objects.filter(course=linked_course)
+    # "other" roles are never cached; learners stay enrollments only.
+    assert staff.count() == 2
+    prof = staff.get(provider_user_id="t1")
+    assert prof.role == "instructor" and prof.state == "active"
+    assert prof.connection == connection
+    ta = staff.get(provider_user_id="t2")
+    assert ta.role == "ta" and ta.login_id == "ta1@x.edu"
+    # Staff never become login users or course members.
+    assert User.objects.filter(email="ta1@x.edu").count() == 0
+    assert not CourseMember.objects.filter(course=linked_course, user__email="ta1@x.edu").exists()
+    # Idempotent re-run: no duplicates.
+    sync.sync_course_roster(item, job)
+    assert StaffEnrollment.objects.filter(course=linked_course).count() == 2
+
+
+@pytest.mark.django_db
+def test_roster_sync_staff_reconciles_and_updates(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.lms.models import StaffEnrollment
+
+    adapter = _FakeSyncAdapter(
+        rosters={
+            "c1": [
+                [
+                    _student("t1", "Prof", role="instructor"),
+                    _student("t2", "TA One", role="ta"),
+                ]
+            ]
+        }
+    )
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+    assert StaffEnrollment.objects.filter(course=linked_course, state="active").count() == 2
+
+    # t2 drops out; t1 keeps their role but is renamed by the provider.
+    adapter._rosters = {"c1": [[_student("t1", "Prof Emeritus", role="instructor")]]}
+    sync.sync_course_roster(item, job)
+
+    t1 = StaffEnrollment.objects.get(course=linked_course, provider_user_id="t1")
+    t2 = StaffEnrollment.objects.get(course=linked_course, provider_user_id="t2")
+    assert t1.name == "Prof Emeritus" and t1.state == "active"
+    assert t2.state == "inactive"  # row preserved for history
+
+    # t2 returns as a TA → reactivated with the new role.
+    adapter._rosters = {
+        "c1": [
+            [
+                _student("t1", "Prof Emeritus", role="instructor"),
+                _student("t2", "TA One", role="ta"),
+            ]
+        ]
+    }
+    sync.sync_course_roster(item, job)
+    t2.refresh_from_db()
+    assert t2.state == "active" and t2.role == "ta"
+
+
+@pytest.mark.django_db
+def test_roster_sync_staff_wins_over_learner_role(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.lms.models import Enrollment, StaffEnrollment
+
+    # Same provider user id reported as student on page 1 and instructor
+    # on page 2: staff wins, no learner enrollment is created.
+    adapter = _FakeSyncAdapter(
+        rosters={
+            "c1": [
+                [_student("u9", "Dual Role")],
+                [_student("u9", "Dual Role", role="ta")],
+            ]
+        }
+    )
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+
+    assert StaffEnrollment.objects.filter(course=linked_course, provider_user_id="u9").exists()
+    assert not Enrollment.objects.filter(course=linked_course).exists()
+
+
+@pytest.mark.django_db
+def test_roster_staff_api_member_read_and_denies_non_member(
+    csrf_client: Client,
+    linked_course: Course,
+    connection: LmsConnection,
+    owner: User,
+    db: None,
+) -> None:
+    from apps.lms.models import StaffEnrollment
+
+    CourseMember.objects.create(course=linked_course, user=owner, role=CourseMember.Role.INSTRUCTOR)
+    StaffEnrollment.objects.create(
+        course=linked_course,
+        connection=connection,
+        provider_user_id="t1",
+        name="Prof",
+        role="instructor",
+    )
+    _login(csrf_client, "owner@example.com")
+
+    rows = _json(csrf_client.get(f"/api/v1/courses/{linked_course.pk}/roster/staff/"))
+    assert rows["count"] == 1
+    row = rows["results"][0]
+    assert row["name"] == "Prof"
+    assert row["role"] == "instructor"
+    assert row["state"] == "active"
+
+    User.objects.create_user(email="stranger@example.com", password="pw")
+    _login(csrf_client, "stranger@example.com")
+    assert csrf_client.get(f"/api/v1/courses/{linked_course.pk}/roster/staff/").status_code == 404
+
+
+@pytest.mark.django_db
 def test_roster_sync_partial_page_failure_preserves_data(
     linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
 ) -> None:

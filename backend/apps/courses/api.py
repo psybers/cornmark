@@ -43,7 +43,14 @@ from apps.grading import services as grading_services
 from apps.grading.models import ExamGradeRelease, GradingResult
 from apps.jobs.models import Job
 from apps.lms.crypto import LMSCredentialError, decrypt_token
-from apps.lms.models import Assignment, Enrollment, Submission, SubmissionFile, SubmissionVersion
+from apps.lms.models import (
+    Assignment,
+    Enrollment,
+    StaffEnrollment,
+    Submission,
+    SubmissionFile,
+    SubmissionVersion,
+)
 from apps.pdfassignments.models import PdfAssignment
 from apps.projects.models import CodeProject, ProjectSyncPrompt
 from apps.quizzes.models import Quiz
@@ -339,6 +346,43 @@ class CourseRosterView(ListAPIView[Enrollment]):
                 | models.Q(student__provider_user_id__icontains=q)
             )
         return qs
+
+
+class StaffEnrollmentSerializer(serializers.ModelSerializer[StaffEnrollment]):
+    """Cached provider staff row (instructor/TA) for the roster page.
+
+    Provider-reported roster state only — these people may or may not
+    hold CornMark accounts; membership is managed separately.
+    """
+
+    id = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = StaffEnrollment
+        fields: ClassVar[list[str]] = [
+            "id",
+            "name",
+            "provider_user_id",
+            "sis_user_id",
+            "login_id",
+            "role",
+            "state",
+            "last_synced_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class CourseRosterStaffView(ListAPIView[StaffEnrollment]):
+    """List cached provider staff enrollments for a course (any member)."""
+
+    serializer_class = StaffEnrollmentSerializer
+
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        super().initial(request, *args, **kwargs)
+        self.course, _membership = _course_and_member(request, str(kwargs["course_id"]))
+
+    def get_queryset(self) -> QuerySet[StaffEnrollment]:
+        return StaffEnrollment.objects.filter(course=self.course).order_by("name", "id")
 
 
 def _assignment_exam_annotations() -> dict[str, Any]:
