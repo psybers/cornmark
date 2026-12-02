@@ -406,8 +406,14 @@ class CourseJoinRequestAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
                 return
             self._manual_transition(obj, old_status, new_status, actor)
             return
+        if new_status == S.CANCELLED:
+            if old_status == S.PENDING:
+                services.cancel_join_request(join_request=obj, actor=actor)
+                return
+            self._manual_transition(obj, old_status, new_status, actor)
+            return
         if new_status == S.PENDING:
-            # Reopen a rejected/revoked request.
+            # Reopen a rejected/revoked/cancelled request.
             if old_status == S.APPROVED:
                 raise ValidationError(_("Approved join requests must be revoked before reopening."))
             obj.status = S.PENDING

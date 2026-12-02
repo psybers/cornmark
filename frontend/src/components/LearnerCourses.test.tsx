@@ -133,7 +133,7 @@ afterEach(() => {
 });
 
 describe("LearnerCourses", () => {
-  it("shows an approved active course as a tab and pending links as cards", async () => {
+  it("shows approved and pending courses as tabs", async () => {
     vi.stubGlobal(
       "fetch",
       stubFetch({
@@ -152,14 +152,131 @@ describe("LearnerCourses", () => {
     ).toBeInTheDocument();
     const biologyTab = screen.getByRole("tab", { name: "Biology 101" });
     expect(biologyTab).toHaveAttribute("aria-selected", "true");
-    expect(
-      screen.queryByRole("tab", { name: "Pending Course" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText("Pending")).toBeInTheDocument();
-    expect(screen.getByText("Other course links")).toBeInTheDocument();
+    const pendingTab = screen.getByRole("tab", { name: "Pending Course" });
+    expect(pendingTab).toHaveAttribute("aria-selected", "false");
+    expect(screen.queryByText("Other course links")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Biology 101" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows the pending panel for a pending tab and confirms cancellation", async () => {
+    const pendingRegistration = {
+      ...APPROVED_REGISTRATION,
+      course_links: [APPROVED_LINK, PENDING_LINK],
+    };
+    const cancelledLink = { ...PENDING_LINK, status: "cancelled" };
+    let cancelled = false;
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/api/v1/auth/csrf/") {
+        return Promise.resolve(jsonResponse({ csrf_token: "test-token" }));
+      }
+      if (url === "/api/v1/learner/registration/") {
+        return Promise.resolve(
+          jsonResponse({
+            ...pendingRegistration,
+            course_links: cancelled
+              ? [APPROVED_LINK, cancelledLink]
+              : pendingRegistration.course_links,
+          }),
+        );
+      }
+      if (
+        url === "/api/v1/learner/join-requests/10/cancel/" &&
+        init?.method === "POST"
+      ) {
+        cancelled = true;
+        return Promise.resolve(jsonResponse(cancelledLink));
+      }
+      const match = url.match(
+        /^\/api\/v1\/learner\/courses\/([^/]+)\/(code-projects|exams|pdf-assignments|quizzes)\/$/,
+      );
+      if (match) {
+        const [, , kind] = match;
+        return Promise.resolve(
+          jsonResponse(kind === "quizzes" ? { quizzes: [] } : []),
+        );
+      }
+      return Promise.resolve(
+        jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404),
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <MemoryRouter>
+        <LearnerCourses />
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("tab", { name: "Pending Course" }),
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Join request pending" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/awaiting instructor approval/),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Cancel request" }),
+    );
+    expect(
+      screen.getByText(/Cancel this join request\?/),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Yes, cancel request" }),
+    );
+
+    // After cancellation the request leaves the tabs and appears as a
+    // cancelled status card.
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("tab", { name: "Pending Course" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByText("Cancelled")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Biology 101" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("keeps the pending request when cancellation is declined", async () => {
+    vi.stubGlobal(
+      "fetch",
+      stubFetch({
+        ...APPROVED_REGISTRATION,
+        course_links: [APPROVED_LINK, PENDING_LINK],
+      }),
+    );
+    render(
+      <MemoryRouter>
+        <LearnerCourses />
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("tab", { name: "Pending Course" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Cancel request" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Keep request" }),
+    );
+
+    expect(
+      screen.getByRole("tab", { name: "Pending Course" }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(
+      screen.getByRole("heading", { name: "Join request pending" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Cancel request" }),
+    ).toBeInTheDocument();
   });
 
   it("loads coursework for the selected course and switches tabs", async () => {
@@ -265,7 +382,7 @@ describe("LearnerCourses", () => {
     );
   });
 
-  it("falls back to the first accessible course for an inaccessible course param", async () => {
+  it("selects a pending course tab from the course query param", async () => {
     vi.stubGlobal(
       "fetch",
       stubFetch({
@@ -280,11 +397,35 @@ describe("LearnerCourses", () => {
     );
 
     expect(
+      await screen.findByRole("heading", { name: "Join request pending" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Pending Course" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("falls back to the first course tab for an unknown course param", async () => {
+    vi.stubGlobal(
+      "fetch",
+      stubFetch({
+        ...APPROVED_REGISTRATION,
+        course_links: [APPROVED_LINK, PENDING_LINK],
+      }),
+    );
+    render(
+      <MemoryRouter initialEntries={["/?course=c9"]}>
+        <LearnerCourses />
+      </MemoryRouter>,
+    );
+
+    expect(
       await screen.findByRole("tab", { name: "Biology 101" }),
     ).toHaveAttribute("aria-selected", "true");
-    expect(
-      screen.queryByRole("tab", { name: "Pending Course" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Pending Course" })).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
   });
 
   it("supports arrow-key course tab navigation", async () => {

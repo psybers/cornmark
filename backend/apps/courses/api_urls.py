@@ -21,6 +21,7 @@ from apps.courses.api import (
     LearnerExamFileView,
     LearnerExamListView,
     LearnerExamRegradeRequestCreateView,
+    LearnerJoinRequestCancelView,
     LearnerRegistrationView,
 )
 
@@ -111,5 +112,10 @@ urlpatterns = [
         "learner/registration/",
         LearnerRegistrationView.as_view(),
         name="learner-registration",
+    ),
+    path(
+        "learner/join-requests/<str:join_request_id>/cancel/",
+        LearnerJoinRequestCancelView.as_view(),
+        name="learner-join-request-cancel",
     ),
 ]

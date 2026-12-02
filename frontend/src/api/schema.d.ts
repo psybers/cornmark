@@ -4338,6 +4338,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/learner/join-requests/{join_request_id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Cancel the caller's own pending course join request (ADR 0038).
+         *
+         *     Learner-scoped counterpart to the instructor reject action: only a
+         *     pending request owned by the caller's registration can be cancelled —
+         *     anything else is a 404 like any out-of-scope record, and a request
+         *     already decided returns 409.
+         */
+        post: operations["learner_join_requests_cancel_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/learner/registration/": {
         parameters: {
             query?: never;
@@ -5126,10 +5150,11 @@ export interface components {
              *     * `approved` - Approved
              *     * `rejected` - Rejected
              *     * `revoked` - Revoked
+             *     * `cancelled` - Cancelled
              * @default pending
              * @enum {string}
              */
-            readonly status: "pending" | "approved" | "rejected" | "revoked";
+            readonly status: "pending" | "approved" | "rejected" | "revoked" | "cancelled";
             readonly auto_approved: boolean;
             readonly enrollment: components["schemas"]["JoinRequestEnrollment"];
             readonly decided_by_email: string | null;
@@ -5795,9 +5820,10 @@ export interface components {
              *     * `approved` - Approved
              *     * `rejected` - Rejected
              *     * `revoked` - Revoked
+             *     * `cancelled` - Cancelled
              * @enum {string}
              */
-            readonly status: "pending" | "approved" | "rejected" | "revoked";
+            readonly status: "pending" | "approved" | "rejected" | "revoked" | "cancelled";
             readonly auto_approved: boolean;
             readonly enrollment_id: string;
             readonly student_name: string;
@@ -32065,6 +32091,99 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    learner_join_requests_cancel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                join_request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnerCourseLink"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

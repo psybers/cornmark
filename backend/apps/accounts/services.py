@@ -437,6 +437,35 @@ def reject_join_request(*, join_request: CourseJoinRequest, actor: User) -> Cour
         return locked
 
 
+def cancel_join_request(*, join_request: CourseJoinRequest, actor: User) -> CourseJoinRequest:
+    """Cancel a pending join request on the registrant's own behalf.
+
+    Cancellation is terminal for the row like rejection, but the actor is
+    the learner: instructors see a withdrawn request, not a decision
+    against the registrant. Like rejection it does not touch claim-level
+    status — other approved links keep the account active — and the
+    registrant may submit a fresh join request for the same course.
+    """
+    with transaction.atomic():
+        locked = _locked_join_request(join_request)
+        if locked.status != CourseJoinRequest.Status.PENDING:
+            raise ConflictError("This join request is no longer pending.")
+        locked.status = CourseJoinRequest.Status.CANCELLED
+        locked.decided_by = actor
+        locked.decided_at = timezone.now()
+        locked.save(update_fields=["status", "decided_by", "decided_at"])
+        _event(
+            locked.registration,
+            StudentRegistrationEvent.Action.CANCELLED,
+            actor=actor,
+            join_request=locked,
+        )
+    from apps.notifications import services as notification_services
+
+    notification_services.join_request_cancelled(locked)
+    return locked
+
+
 def sync_open_registration_password_hashes(user: User, *, actor: User | None) -> None:
     """Copy the account's current password hash onto its open claims.
 
