@@ -270,6 +270,7 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
             "name",
             "points_possible",
             "published",
+            "lms_linked",
             "external_assignment_id",
             "unlock_at",
             "due_at",

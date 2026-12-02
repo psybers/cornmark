@@ -297,7 +297,7 @@ export function QuizExportsPanel({
           <p className="mt-1 text-sm text-slate-600">
             {exportState.destination
               ? `Writes released totals to ${exportState.destination.name} (${exportState.destination.provider}).`
-              : "This quiz is not linked to an LMS course."}
+              : "Grade export requires an LMS-linked assignment — link this assignment via LTI first."}
             {" "}
             <a
               href={quizResponsesCsvUrl(courseId, quiz.id)}

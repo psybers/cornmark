@@ -8,6 +8,9 @@ server-side, and synchronous token verification at create/update so the
 loss"). Demo mode refuses live providers outright.
 """
 
+import uuid
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from rest_framework import exceptions
@@ -17,7 +20,7 @@ from apps.courses.models import Course, CourseMember
 from apps.lms import crypto
 from apps.lms.adapter import LMSAdapter, LMSAuthError, LMSError, LMSProviderError
 from apps.lms.crypto import LMSCredentialError
-from apps.lms.models import LmsConnection, LtiDeployment
+from apps.lms.models import Assignment, LmsConnection, LtiDeployment
 from apps.lms.providers import ProviderSpec, get_provider
 from config.exceptions import ConflictError
 
@@ -278,3 +281,32 @@ def create_lti_deployment(
         raise ConflictError(
             "An LTI deployment or connection with these details already exists."
         ) from exc
+
+
+# Generated ``external_assignment_id`` prefix for CornMark-native
+# assignments that have no LMS counterpart yet (ADR 0101). The uuid keeps
+# it collision-free and clearly non-provider.
+LOCAL_ASSIGNMENT_PREFIX = "cm-local-"
+
+
+def create_unlinked_assignment(
+    *, course: Course, name: str, points_possible: Decimal
+) -> Assignment:
+    """Create a CornMark-native assignment with no LMS counterpart.
+
+    Only valid for LTI-linked courses: the row starts ``lms_linked=False``
+    with a generated local external id, so provider sync never touches it
+    and LMS grade export/submission import stay disabled until a deep
+    link or AGS sync binds it to a real lineitem.
+    """
+    if getattr(course, "lti_link", None) is None:
+        raise exceptions.ValidationError(
+            {"course": "Unlinked assignments are only available for LTI-linked courses."}
+        )
+    return Assignment.objects.create(
+        course=course,
+        external_assignment_id=f"{LOCAL_ASSIGNMENT_PREFIX}{uuid.uuid4().hex}",
+        name=name,
+        points_possible=points_possible,
+        lms_linked=False,
+    )

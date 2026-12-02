@@ -478,7 +478,7 @@ export function ReviewPage() {
                     {preview.destination.external_assignment_id})
                   </>
                 ) : (
-                  "no LMS destination configured"
+                  "assignment not linked to an LMS gradebook item"
                 )}
                 {" — "}
                 {preview.students.length} student

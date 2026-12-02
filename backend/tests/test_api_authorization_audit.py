@@ -97,6 +97,7 @@ PUBLIC_PATHS = {
     "/api/v1/lti/login/",
     "/api/v1/lti/launch/",
     "/api/v1/lti/deep-link/courses/",
+    "/api/v1/lti/deep-link/assignments/",
     "/api/v1/lti/deep-link/complete/",
 }
 

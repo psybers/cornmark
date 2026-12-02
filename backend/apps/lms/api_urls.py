@@ -13,11 +13,13 @@ from apps.lms.api import (
     SubmissionFileDownloadView,
 )
 from apps.lms.lti_api import (
+    LtiDeepLinkAssignmentsView,
     LtiDeepLinkCompleteView,
     LtiDeepLinkCoursesView,
     LtiJwksView,
     LtiLaunchView,
     LtiLineItemCreateView,
+    LtiLocalAssignmentCreateView,
     LtiLoginView,
 )
 
@@ -43,9 +45,19 @@ urlpatterns = [
         name="lti-deep-link-courses",
     ),
     path(
+        "lti/deep-link/assignments/",
+        LtiDeepLinkAssignmentsView.as_view(),
+        name="lti-deep-link-assignments",
+    ),
+    path(
         "lti/deep-link/complete/",
         LtiDeepLinkCompleteView.as_view(),
         name="lti-deep-link-complete",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/local/",
+        LtiLocalAssignmentCreateView.as_view(),
+        name="lti-local-assignment-create",
     ),
     path(
         "courses/<str:course_id>/lti/lineitems/",

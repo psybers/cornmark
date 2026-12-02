@@ -593,6 +593,148 @@ class TestAdapter:
         adapter.list_assignments("ctx-1")
         assert LtiLineItem.objects.get(link=link).assignment_id == assignment.pk
 
+    def test_list_assignments_claims_unlinked_assignment_via_resource_id(
+        self, connection: LmsConnection, deployment: LtiDeployment, link: LtiCourseLink
+    ) -> None:
+        """A deep-link ``lineItem.resourceId`` binds the CornMark-native
+        assignment instead of upserting a duplicate synced row."""
+        assignment = Assignment.objects.create(
+            course=link.course,
+            external_assignment_id="cm-local-abc",
+            name="CornMark Quiz",
+            points_possible=Decimal("15.00"),
+            lms_linked=False,
+        )
+        lineitems = [
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-9",
+                "label": "CornMark Quiz",
+                "scoreMaximum": "15.00",
+                "resourceId": f"cornmark-assignment-{assignment.pk}",
+            }
+        ]
+        adapter = self._adapter(
+            connection,
+            httpx.MockTransport(_service_handler([], lineitems=lineitems)),
+        )
+        page = adapter.list_assignments("ctx-1")
+        assert len(page.items) == 1
+        assert page.items[0].provider_assignment_id.startswith(lti.LINEITEM_KEY_PREFIX)
+        assignment.refresh_from_db()
+        assert assignment.lms_linked is True
+        assert assignment.external_assignment_id == page.items[0].provider_assignment_id
+        line_item = LtiLineItem.objects.get(link=link)
+        assert line_item.assignment_id == assignment.pk
+        # No second synced Assignment row was created for the lineitem.
+        assert Assignment.objects.filter(course=link.course).count() == 1
+
+    def test_list_assignments_resource_id_conflict_is_skipped(
+        self, connection: LmsConnection, deployment: LtiDeployment, link: LtiCourseLink
+    ) -> None:
+        """A resourceId naming an assignment whose lineitem already backs
+        real CornMark content must not create a duplicate assignment."""
+        unlinked = Assignment.objects.create(
+            course=link.course,
+            external_assignment_id="cm-local-abc",
+            name="CornMark Quiz",
+            points_possible=Decimal("15.00"),
+            lms_linked=False,
+        )
+        # Simulate sync having already anchored this lineitem to a
+        # placeholder that has since gained content (a submission).
+        line_item = LtiLineItem.objects.create(
+            link=link,
+            lineitem_id=f"https://{PLATFORM_HOST}/ags/lineitems/li-9",
+            label="Platform Name",
+            score_maximum=Decimal("15.00"),
+        )
+        placeholder_key = f"{lti.LINEITEM_KEY_PREFIX}{line_item.pk}"
+        placeholder = Assignment.objects.create(
+            course=link.course,
+            external_assignment_id=placeholder_key,
+            name="Synced placeholder",
+            points_possible=Decimal("15.00"),
+        )
+        from apps.lms.models import Enrollment, Student, Submission
+
+        # Give the placeholder a submission so it is not "unclaimed".
+        student = Student.objects.create(
+            connection=connection,
+            provider_user_id="u-conflict",
+            name="Conflict Student",
+        )
+        enrollment = Enrollment.objects.create(course=link.course, student=student)
+        Submission.objects.create(assignment=placeholder, enrollment=enrollment)
+        lineitems = [
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-9",
+                "label": "Platform Name",
+                "scoreMaximum": "15.00",
+                "resourceId": f"cornmark-assignment-{unlinked.pk}",
+            }
+        ]
+        adapter = self._adapter(
+            connection,
+            httpx.MockTransport(_service_handler([], lineitems=lineitems)),
+        )
+        page = adapter.list_assignments("ctx-1")
+        # Conflicting claim skipped: no ProviderAssignment emitted, no
+        # duplicate Assignment created, unlinked row untouched.
+        assert page.items == []
+        unlinked.refresh_from_db()
+        assert unlinked.lms_linked is False
+        assert Assignment.objects.filter(course=link.course).count() == 2
+
+    def test_list_assignments_resource_id_replaces_anchored_placeholder(
+        self, connection: LmsConnection, deployment: LtiDeployment, link: LtiCourseLink
+    ) -> None:
+        """An unclaimed synced placeholder already anchored to the
+        lineitem is detached before deletion — the CASCADE OneToOne must
+        not take the LtiLineItem row down with it (ADR 0101)."""
+        unlinked = Assignment.objects.create(
+            course=link.course,
+            external_assignment_id="cm-local-abc",
+            name="CornMark Quiz",
+            points_possible=Decimal("15.00"),
+            lms_linked=False,
+        )
+        line_item = LtiLineItem.objects.create(
+            link=link,
+            lineitem_id=f"https://{PLATFORM_HOST}/ags/lineitems/li-9",
+            label="Platform Name",
+            score_maximum=Decimal("15.00"),
+        )
+        placeholder_key = f"{lti.LINEITEM_KEY_PREFIX}{line_item.pk}"
+        placeholder = Assignment.objects.create(
+            course=link.course,
+            external_assignment_id=placeholder_key,
+            name="Synced placeholder",
+            points_possible=Decimal("15.00"),
+        )
+        line_item.assignment = placeholder
+        line_item.save(update_fields=["assignment"])
+        lineitems = [
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-9",
+                "label": "Platform Name",
+                "scoreMaximum": "15.00",
+                "resourceId": f"cornmark-assignment-{unlinked.pk}",
+            }
+        ]
+        adapter = self._adapter(
+            connection,
+            httpx.MockTransport(_service_handler([], lineitems=lineitems)),
+        )
+        page = adapter.list_assignments("ctx-1")
+        assert len(page.items) == 1
+        unlinked.refresh_from_db()
+        assert unlinked.lms_linked is True
+        assert unlinked.external_assignment_id == page.items[0].provider_assignment_id
+        line_item.refresh_from_db()
+        assert line_item.assignment_id == unlinked.pk
+        assert not Assignment.objects.filter(pk=placeholder.pk).exists()
+        assert Assignment.objects.filter(course=link.course).count() == 1
+
     def test_list_assignments_skips_unusable_lineitems(
         self, connection: LmsConnection, deployment: LtiDeployment, link: LtiCourseLink
     ) -> None:
