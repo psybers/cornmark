@@ -28,7 +28,7 @@ import hashlib
 import json
 import time
 import uuid
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any, cast
 from urllib.parse import urlparse, urlunparse
 
@@ -54,7 +54,6 @@ from apps.lms.adapter import (
     ProviderSelf,
     ProviderSubmission,
     ProviderUser,
-    ensure_point_precision,
 )
 from apps.lms.canvas import (
     _assert_public_destination,
@@ -492,6 +491,35 @@ def nrps_members(link: Any, *, transport: httpx.BaseTransport | None = None) -> 
     return users
 
 
+def ags_lineitems(
+    link: Any, *, transport: httpx.BaseTransport | None = None
+) -> list[dict[str, Any]]:
+    """GET the AGS lineitems collection for a course link.
+
+    Platforms expose gradable assignments as lineitems (Canvas returns
+    one per assignment); each item's ``id`` is the lineitem URL used
+    for score passback.
+    """
+    if not link.ags_lineitems_url:
+        return []
+    deployment = link.deployment
+    lineitems_url = _service_url(deployment, link.ags_lineitems_url)
+    token = service_access_token(
+        deployment,
+        [AGS_SCOPE_LINEITEM, AGS_SCOPE_LINEITEM_READONLY],
+        transport=transport,
+    )
+    response = _platform_request("GET", lineitems_url, token=token, transport=transport)
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise LMSProviderError("AGS lineitems response is not JSON.") from exc
+    items = body.get("lineitems") if isinstance(body, dict) else body
+    if not isinstance(items, list):
+        raise LMSProviderError("AGS lineitems response is malformed.")
+    return [item for item in items if isinstance(item, dict)]
+
+
 def ags_score(
     link: Any,
     lineitem_id: str,
@@ -651,21 +679,79 @@ class LtiAdapter:
     def list_assignments(
         self, course_id: str, page: PageToken = 1, per_page: int = 50
     ) -> ProviderPage[ProviderAssignment]:
-        from apps.lms.models import LtiLineItem
+        """Platform assignments via the AGS lineitems collection.
+
+        Each lineitem is anchored to an ``LtiLineItem`` row so the
+        emitted ``lti-li-<pk>`` key resolves for AGS score passback;
+        sync upserts ``Assignment`` rows from these like any other
+        provider. AGS lineitems carry no published flag, so ``published``
+        is always True.
+        """
+        from apps.lms.models import Assignment, LtiLineItem
 
         link = _link_for_context(self._deployment, course_id)
-        items = [
-            ProviderAssignment(
-                provider_assignment_id=f"{LINEITEM_KEY_PREFIX}{li.pk}",
-                course_id=course_id,
-                name=li.label,
-                points_possible=ensure_point_precision(li.score_maximum),
-                published=True,
+        items: list[ProviderAssignment] = []
+        seen_urls: set[str] = set()
+        for lineitem in ags_lineitems(link, transport=self._transport):
+            lineitem_url = lineitem.get("id")
+            if not isinstance(lineitem_url, str) or not lineitem_url:
+                continue
+            try:
+                # Untrusted platform data: a malformed/off-host/overlong
+                # id can't be scored to anyway — skip it rather than
+                # fail the whole sync for the course.
+                lineitem_url = _service_url(self._deployment, lineitem_url)
+            except LMSProviderError:
+                continue
+            if len(lineitem_url) > 2048 or lineitem_url in seen_urls:
+                continue
+            seen_urls.add(lineitem_url)
+            label = str(lineitem.get("label") or "").strip()[:255] or "Untitled"
+            raw_points = lineitem.get("scoreMaximum")
+            if raw_points is None:
+                continue
+            try:
+                points = Decimal(str(raw_points))
+                if not points.is_finite():
+                    raise InvalidOperation
+                # LtiLineItem.score_maximum is decimal_places=2; the raw
+                # value still flows to ProviderAssignment so sync applies
+                # the ADR 0015 >2-decimal rejection per record.
+                stored_points = points.quantize(Decimal("0.01"))
+            except (InvalidOperation, ValueError):
+                continue
+            line_item, _created = LtiLineItem.objects.get_or_create(
+                link=link,
+                lineitem_id=lineitem_url,
+                defaults={"label": label, "score_maximum": stored_points},
             )
-            for li in LtiLineItem.objects.filter(
-                link=link, assignment__isnull=False
-            ).select_related("assignment")
-        ]
+            updates: list[str] = []
+            if line_item.label != label:
+                line_item.label = label
+                updates.append("label")
+            if line_item.score_maximum != stored_points:
+                line_item.score_maximum = stored_points
+                updates.append("score_maximum")
+            # Link back to the synced Assignment once it exists so the
+            # lineitem row reflects the CornMark assignment it backs.
+            key = f"{LINEITEM_KEY_PREFIX}{line_item.pk}"
+            assignment = Assignment.objects.filter(
+                course=link.course, external_assignment_id=key
+            ).first()
+            if assignment is not None and line_item.assignment_id != assignment.pk:
+                line_item.assignment = assignment
+                updates.append("assignment")
+            if updates:
+                line_item.save(update_fields=updates)
+            items.append(
+                ProviderAssignment(
+                    provider_assignment_id=key,
+                    course_id=course_id,
+                    name=label,
+                    points_possible=points,
+                    published=True,
+                )
+            )
         return ProviderPage(items=items, next_page=None)
 
     def list_submissions(

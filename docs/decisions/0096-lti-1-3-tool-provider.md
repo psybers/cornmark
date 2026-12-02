@@ -5,7 +5,7 @@
 - Affected phases: LMS provider surface (post-P02), grade export path.
 - Supersedes: None.
 - Superseded by: None.
-- Amended by: [ADR 0097](0097-lti-launch-course-auto-provisioning.md) — instructor launches into unlinked contexts now auto-provision the course (the deferral noted below is resolved).
+- Amended by: [ADR 0097](0097-lti-launch-course-auto-provisioning.md) — instructor launches into unlinked contexts now auto-provision the course (the deferral noted below is resolved); [ADR 0099](0099-lti-assignment-sync-via-ags-lineitems.md) — assignment sync adopts platform AGS lineitems (the "no adoptable assignment list" assumption is superseded).
 
 ## Context and problem
 
