@@ -160,7 +160,7 @@ export function PdfAssignmentPage() {
               >
                 Publish assignment
               </button>
-            ) : confirmingUnpublish ? (
+            ) : !pdf.can_unpublish ? null : confirmingUnpublish ? (
               <span className="flex items-center gap-2 text-sm">
                 <span className="text-amber-700">
                   Unpublish? Learners lose access; blocked once submissions exist.

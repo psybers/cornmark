@@ -572,6 +572,8 @@ def test_publish_unpublish_api(
     )
     assert resp.status_code == 200, resp.content
     assert resp.json()["state"] == "published"
+    # No submission work yet — unpublish stays available to staff.
+    assert resp.json()["can_unpublish"] is True
     resp = client.post(
         f"{_detail(course, pdf)}unpublish/",
         {"expected_revision": resp.json()["revision"]},
