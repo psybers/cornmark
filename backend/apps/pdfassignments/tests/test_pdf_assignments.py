@@ -599,6 +599,16 @@ def test_learner_list_hides_draft_and_shows_published(
     assert resp.status_code == 200
     assert resp.json() == []
     assert client.get(f"{base}/{pdf.pk}/").status_code == 404
+    # Every learner surface 404s on a draft — no existence leak (ADR 0098).
+    detail = f"{base}/{pdf.pk}"
+    assert client.get(f"{detail}/submission/").status_code == 404
+    assert client.post(f"{detail}/submission/").status_code == 404
+    assert client.get(f"{detail}/group/").status_code == 404
+    assert client.post(f"{detail}/group/members/").status_code == 404
+    assert client.get(f"{detail}/selections/").status_code == 404
+    assert (
+        client.put(f"{detail}/selections/", {}, content_type="application/json").status_code == 404
+    )
 
     services.publish_pdf_assignment(pdf=pdf)
     resp = client.get(f"{base}/")

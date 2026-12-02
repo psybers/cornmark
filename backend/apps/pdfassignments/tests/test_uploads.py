@@ -33,6 +33,7 @@ from apps.lms.models import (
 from apps.pdfassignments import groups, services, uploads
 from apps.pdfassignments.models import PdfAssignment
 from apps.storage import default_store
+from config.exceptions import ConflictError
 
 BASE = "/api/v1/courses/{course}/pdf-assignments"
 LEARNER_BASE = "/api/v1/learner/courses/{course}/pdf-assignments"
@@ -207,6 +208,17 @@ def test_upload_window_enforced(
             pdf=past_pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE, filename="x.pdf"
         )
     assert not Submission.objects.filter(assignment__in=[assignment, other]).exists()
+
+
+def test_submit_rejected_for_draft_assignment(
+    private_root: Path, course: Course, assignment: Assignment, connection: LmsConnection
+) -> None:
+    """Defense-in-depth: service intake refuses unpublished profiles (ADR 0098)."""
+    draft = services.create_pdf_assignment(course=course, assignment=assignment)
+    _user, enrollment = _learner(course, connection, "gd", "Gail")
+    with pytest.raises(ConflictError):
+        uploads.submit_pdf(pdf=draft, enrollment=enrollment, data=EXAM_PDF_3PAGE, filename="d.pdf")
+    assert not Submission.objects.filter(assignment=assignment).exists()
 
 
 def test_invalid_pdf_rejected(
