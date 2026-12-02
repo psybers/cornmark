@@ -61,8 +61,11 @@ def connection(db: None) -> LmsConnection:
 
 @pytest.fixture
 def pdf(course: Course, assignment: Assignment) -> PdfAssignment:
-    return services.create_pdf_assignment(
-        course=course, assignment=assignment, group_submissions=True, group_max_size=3
+    # Learner group endpoints require the published state (ADR 0098).
+    return services.publish_pdf_assignment(
+        pdf=services.create_pdf_assignment(
+            course=course, assignment=assignment, group_submissions=True, group_max_size=3
+        )
     )
 
 
@@ -93,6 +96,7 @@ def test_learner_add_creates_group_and_bumps_results_revision(
     user_a, enroll_a = _learner(course, connection, "a", "Alice")
     _user_b, enroll_b = _learner(course, connection, "b", "Bob")
     results_revision = pdf.results_revision
+    revision = pdf.revision
     doc = groups.learner_add_member(
         pdf=pdf, enrollment=enroll_a, actor=user_a, target_enrollment_id=enroll_b.pk
     )
@@ -100,7 +104,7 @@ def test_learner_add_creates_group_and_bumps_results_revision(
     assert {m["enrollment_id"] for m in doc["group"]["members"]} == {enroll_a.pk, enroll_b.pk}
     pdf.refresh_from_db()
     assert pdf.results_revision == results_revision + 1
-    assert pdf.revision == 0
+    assert pdf.revision == revision
     assert groups.group_for(pdf, enroll_a) is not None
     assert groups.group_for(pdf, enroll_b) is not None
 
@@ -463,7 +467,9 @@ def test_group_api_when_groups_disabled(
     client: Client, course: Course, assignment: Assignment, connection: LmsConnection
 ) -> None:
     """Reads report enabled=false; mutations 404 like the project pattern."""
-    solo = services.create_pdf_assignment(course=course, assignment=assignment)
+    solo = services.publish_pdf_assignment(
+        pdf=services.create_pdf_assignment(course=course, assignment=assignment)
+    )
     user_a, enroll_a = _learner(course, connection, "ae", "Eli")
     _ub, enroll_b = _learner(course, connection, "af", "Fay")
     client.force_login(user_a)

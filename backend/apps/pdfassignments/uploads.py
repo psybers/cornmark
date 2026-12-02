@@ -33,6 +33,7 @@ from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.pdfassignments import groups, selections
 from apps.pdfassignments.models import PdfAssignment, PdfAssignmentGroup
 from apps.storage import default_store
+from config.exceptions import ConflictError
 
 _SUBJECT_KIND_INDIVIDUAL = "individual"
 _SUBJECT_KIND_GROUP = "group"
@@ -127,6 +128,10 @@ def submit_pdf(
     sha256 = hashlib.sha256(data).hexdigest()
     with transaction.atomic():
         locked = _lock_pdf(pdf)
+        # Draft guard mirrors the learner API scope (ADR 0098); kept here
+        # too so no caller can intake against an unpublished profile.
+        if locked.state != PdfAssignment.State.PUBLISHED:
+            raise ConflictError("This assignment is not open for submissions.")
         _check_upload_window(locked)
         submission, _group = _submission_subject(locked, enrollment)
         if submission.state == Submission.State.EXCLUDED:

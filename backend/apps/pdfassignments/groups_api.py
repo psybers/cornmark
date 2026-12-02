@@ -39,7 +39,12 @@ from apps.pdfassignments.models import PdfAssignment, PdfAssignmentGroup
 def _learner_scope(
     request: Request, course_id: str, pdf_id: int
 ) -> tuple[Course, PdfAssignment, Enrollment]:
-    """Resolve course + pdf assignment + caller enrollment in learner scope."""
+    """Resolve course + published pdf assignment + caller enrollment.
+
+    Draft assignments 404 for learners exactly like quizzes (ADR 0098):
+    no existence leak, and every learner write (upload, group
+    membership, page selections) funnels through this scope.
+    """
     try:
         pk = int(course_id)
     except ValueError:
@@ -52,6 +57,7 @@ def _learner_scope(
         PdfAssignment.objects.select_related("assignment", "course"),
         pk=pdf_id,
         course=course,
+        state=PdfAssignment.State.PUBLISHED,
     )
     return course, pdf, enrollment
 
