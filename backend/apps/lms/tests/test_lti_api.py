@@ -904,8 +904,11 @@ class TestDeepLinking:
         items = claims[lti.DL_CONTENT_ITEMS]
         assert items[0]["custom"][lti.CUSTOM_COURSE_KEY] == str(course.pk)
         assert claims[lti.MESSAGE_TYPE] == "LtiDeepLinkingResponse"
-        # Platforms resolve the tool client from sub/azp (client_id),
-        # not the issuer URL — Canvas rejects with "Client not found".
+        # Canvas resolves the tool client from the JWT iss claim
+        # (DeveloperKey.find_cached(iss)); sub/azp carry the same
+        # client_id for platforms that read them instead. The tool
+        # issuer URL in iss produces "Client not found".
+        assert claims["iss"] == deployment.client_id
         assert claims["sub"] == deployment.client_id
         assert claims["azp"] == deployment.client_id
 
