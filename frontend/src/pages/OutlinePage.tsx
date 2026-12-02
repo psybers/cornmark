@@ -666,7 +666,7 @@ export function OutlinePage({
   const complete = s.leaf_count > 0 && s.points_match && missingPoints === 0;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-6">
+    <div className="mx-auto space-y-4">
       <div>
         <div className="flex items-start justify-between gap-4">
           <div>
