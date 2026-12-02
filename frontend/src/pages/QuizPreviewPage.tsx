@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 
 import {
   ApiError,
@@ -130,6 +130,12 @@ export function QuizPreviewPage() {
           <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
             {STATE_LABELS[preview.state] ?? preview.state}
           </span>
+          <Link
+            to={`/courses/${courseId}/quizzes/${qid}/rubric`}
+            className="ml-auto rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800"
+          >
+            Back
+          </Link>
         </div>
         <p className="mt-1 text-sm text-slate-600">
           {preview.points_possible} points
