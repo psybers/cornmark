@@ -37,6 +37,7 @@ This makes LTI behave identically to REST providers: assignment sync populates `
 - **Published state is unknown.** AGS lineitems carry no published flag, so `published=True` always; an instructor could map an unpublished platform assignment. Accepted v1 limitation (Canvas does not expose it via AGS).
 - **`unlock_at`/`due_at` are not populated** — lineitems don't carry the assignment availability window, so project date prefill gets `None` for LTI courses.
 - **Lineitem `scoreMaximum` precision** is stored quantized to 2 decimals on `LtiLineItem`, while the raw value flows to sync so the ADR 0015 >2-decimal rejection still applies per record.
+- **Malformed platform lineitems are skipped, not fatal.** Lineitems with missing/unparseable/non-finite `scoreMaximum`, off-host or overlong `id` URLs, or duplicate ids are dropped per-record so one bad platform row cannot fail the whole course sync; they simply never become `Assignment` rows.
 - **Orphaned `LtiLineItem` rows** persist if a platform deletes a lineitem — sync never deletes absent records (same upsert-only semantics as other providers); grade writes to a deleted lineitem surface as provider errors at export.
 - **Scope requirement:** the platform token now needs `lineitem`/`lineitem.readonly` in addition to `score` for passback; developer keys already requesting AGS scopes cover this.
 - Affected docs: `docs/lti-platform-setup.md` (assignment sync + grade passback sections), `docs/PROGRESS.md`.

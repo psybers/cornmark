@@ -563,6 +563,34 @@ class LtiLineItemCreateView(APIView):
                 )
                 line_item.assignment = assignment
                 line_item.save(update_fields=["assignment"])
+        except IntegrityError:
+            # Assignment sync may have anchored this lineitem between the
+            # platform POST and our write — reuse its row rather than
+            # deleting a live platform lineitem (unique_link_lineitem).
+            line_item = LtiLineItem.objects.get(link=link, lineitem_id=lineitem_url)
+            key = f"{lti.LINEITEM_KEY_PREFIX}{line_item.pk}"
+            existing = Assignment.objects.filter(course=course, external_assignment_id=key).first()
+            if existing is None:
+                with transaction.atomic():
+                    existing = Assignment.objects.create(
+                        course=course,
+                        external_assignment_id=key,
+                        name=name,
+                        points_possible=points_dec,
+                    )
+                    if line_item.assignment_id is None:
+                        line_item.assignment = existing
+                        line_item.save(update_fields=["assignment"])
+            assignment = existing
+            return Response(
+                {
+                    "id": assignment.pk,
+                    "name": assignment.name,
+                    "points_possible": str(assignment.points_possible),
+                    "external_assignment_id": key,
+                },
+                status=201,
+            )
         except Exception:
             with contextlib.suppress(LMSError):
                 lti.delete_lineitem(link, lineitem_url)

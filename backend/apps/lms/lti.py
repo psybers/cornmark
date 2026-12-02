@@ -28,7 +28,7 @@ import hashlib
 import json
 import time
 import uuid
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any, cast
 from urllib.parse import urlparse, urlunparse
 
@@ -696,19 +696,30 @@ class LtiAdapter:
             lineitem_url = lineitem.get("id")
             if not isinstance(lineitem_url, str) or not lineitem_url:
                 continue
-            lineitem_url = _service_url(self._deployment, lineitem_url)
-            if lineitem_url in seen_urls:
+            try:
+                # Untrusted platform data: a malformed/off-host/overlong
+                # id can't be scored to anyway — skip it rather than
+                # fail the whole sync for the course.
+                lineitem_url = _service_url(self._deployment, lineitem_url)
+            except LMSProviderError:
+                continue
+            if len(lineitem_url) > 2048 or lineitem_url in seen_urls:
                 continue
             seen_urls.add(lineitem_url)
             label = str(lineitem.get("label") or "").strip()[:255] or "Untitled"
+            raw_points = lineitem.get("scoreMaximum")
+            if raw_points is None:
+                continue
             try:
-                points = Decimal(str(lineitem.get("scoreMaximum") or "0"))
-            except Exception as exc:
-                raise LMSProviderError("AGS lineitem scoreMaximum is malformed.") from exc
-            # LtiLineItem.score_maximum is decimal_places=2; the raw
-            # value still flows to ProviderAssignment so sync applies
-            # the ADR 0015 >2-decimal rejection per record.
-            stored_points = points.quantize(Decimal("0.01"))
+                points = Decimal(str(raw_points))
+                if not points.is_finite():
+                    raise InvalidOperation
+                # LtiLineItem.score_maximum is decimal_places=2; the raw
+                # value still flows to ProviderAssignment so sync applies
+                # the ADR 0015 >2-decimal rejection per record.
+                stored_points = points.quantize(Decimal("0.01"))
+            except (InvalidOperation, ValueError):
+                continue
             line_item, _created = LtiLineItem.objects.get_or_create(
                 link=link,
                 lineitem_id=lineitem_url,

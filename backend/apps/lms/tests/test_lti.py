@@ -593,6 +593,53 @@ class TestAdapter:
         adapter.list_assignments("ctx-1")
         assert LtiLineItem.objects.get(link=link).assignment_id == assignment.pk
 
+    def test_list_assignments_skips_unusable_lineitems(
+        self, connection: LmsConnection, deployment: LtiDeployment, link: LtiCourseLink
+    ) -> None:
+        lineitems: list[dict[str, Any]] = [
+            # Off-host id — _service_url rejects; must not abort the sync.
+            {"id": "https://evil.example.com/ags/li-x", "label": "Bad", "scoreMaximum": "5"},
+            # Non-numeric scoreMaximum.
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-bad",
+                "label": "Bad points",
+                "scoreMaximum": "abc",
+            },
+            # Non-finite scoreMaximum — quantize would raise InvalidOperation.
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-nan",
+                "label": "NaN points",
+                "scoreMaximum": "NaN",
+            },
+            # Missing scoreMaximum.
+            {"id": f"https://{PLATFORM_HOST}/ags/lineitems/li-none", "label": "No points"},
+            # Duplicate id — deduped to a single item.
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
+                "label": "First",
+                "scoreMaximum": "10",
+            },
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
+                "label": "Duplicate",
+                "scoreMaximum": "10",
+            },
+            # >2-decimal points flow raw so sync applies ADR 0015 rejection.
+            {
+                "id": f"https://{PLATFORM_HOST}/ags/lineitems/li-precise",
+                "label": "Precise",
+                "scoreMaximum": "20.005",
+            },
+        ]
+        adapter = self._adapter(
+            connection,
+            httpx.MockTransport(_service_handler([], lineitems=lineitems)),
+        )
+        page = adapter.list_assignments("ctx-1")
+        assert [i.name for i in page.items] == ["First", "Precise"]
+        assert page.items[1].points_possible == Decimal("20.005")
+        assert LtiLineItem.objects.filter(link=link).count() == 2
+
     def test_list_assignments_empty_without_ags_endpoint(
         self, connection: LmsConnection, deployment: LtiDeployment, link: LtiCourseLink
     ) -> None:
