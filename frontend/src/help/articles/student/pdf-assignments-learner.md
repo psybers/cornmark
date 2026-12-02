@@ -5,7 +5,7 @@ category: PDF assignments
 order: 10
 ---
 
-PDF assignments are take-home work where you upload a **PDF file** — for example a problem set or report — instead of writing code or sitting an in-person exam. Your instructor links each one to an LMS assignment and sets an open date and due date (or inherits them from the LMS).
+PDF assignments are take-home work where you upload a **PDF file** — for example a problem set or report — instead of writing code or sitting an in-person exam. Your instructor links each one to an LMS assignment and sets an open date and due date (or inherits them from the LMS). An assignment only appears in your coursework once your instructor has **published** it.
 
 ## Submitting
 

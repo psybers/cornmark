@@ -504,6 +504,108 @@ def test_assignment_list_flags_pdf_assignment(
     assert rows[str(assignment.pk)]["has_pdf_assignment"] is True
 
 
+# --- service + API: draft/published lifecycle (ADR 0098) ---
+
+
+def test_new_profile_starts_draft(pdf: PdfAssignment) -> None:
+    assert pdf.state == PdfAssignment.State.DRAFT
+
+
+def test_publish_and_unpublish_round_trip(pdf: PdfAssignment) -> None:
+    published = services.publish_pdf_assignment(pdf=pdf, expected_revision=pdf.revision)
+    assert published.state == PdfAssignment.State.PUBLISHED
+    assert published.revision == pdf.revision + 1
+    with pytest.raises(ConflictError):
+        services.publish_pdf_assignment(pdf=pdf)
+    draft = services.unpublish_pdf_assignment(pdf=pdf)
+    assert draft.state == PdfAssignment.State.DRAFT
+    with pytest.raises(ConflictError):
+        services.unpublish_pdf_assignment(pdf=pdf)
+
+
+def test_publish_unpublish_revision_cas(pdf: PdfAssignment) -> None:
+    with pytest.raises(ConflictError):
+        services.publish_pdf_assignment(pdf=pdf, expected_revision=99)
+    services.publish_pdf_assignment(pdf=pdf)
+    pdf.refresh_from_db()
+    with pytest.raises(ConflictError):
+        services.unpublish_pdf_assignment(pdf=pdf, expected_revision=0)
+
+
+def test_unpublish_blocked_by_submission_work(
+    course: Course, pdf: PdfAssignment, assignment: Assignment
+) -> None:
+    services.publish_pdf_assignment(pdf=pdf)
+    connection = LmsConnection.objects.create(
+        owner=User.objects.create_user(email="o7@example.com", password="pw"),
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://pub.fake.invalid",
+    )
+    student = Student.objects.create(connection=connection, provider_user_id="s5", name="S5")
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    Submission.objects.create(
+        assignment=assignment, enrollment=enrollment, state=Submission.State.SUBMITTED
+    )
+    with pytest.raises(ConflictError):
+        services.unpublish_pdf_assignment(pdf=pdf)
+
+
+def test_unpublish_allowed_with_only_missing_group_rows(course: Course, pdf: PdfAssignment) -> None:
+    """Placeholder missing submissions are bookkeeping, not work."""
+    services.publish_pdf_assignment(pdf=pdf)
+    group = PdfAssignmentGroup.objects.create(pdf_assignment=pdf)
+    Submission.objects.create(
+        assignment=pdf.assignment, submission_group=group, state=Submission.State.MISSING
+    )
+    draft = services.unpublish_pdf_assignment(pdf=pdf)
+    assert draft.state == PdfAssignment.State.DRAFT
+
+
+def test_publish_unpublish_api(
+    client: Client, course: Course, pdf: PdfAssignment, instructor: User, members: None
+) -> None:
+    client.force_login(instructor)
+    resp = client.post(
+        f"{_detail(course, pdf)}publish/",
+        {"expected_revision": pdf.revision},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["state"] == "published"
+    resp = client.post(
+        f"{_detail(course, pdf)}unpublish/",
+        {"expected_revision": resp.json()["revision"]},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["state"] == "draft"
+
+
+def test_learner_list_hides_draft_and_shows_published(
+    db: None, client: Client, course: Course, pdf: PdfAssignment
+) -> None:
+    connection = LmsConnection.objects.create(
+        owner=User.objects.create_user(email="o8@example.com", password="pw"),
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://learnerlist.fake.invalid",
+    )
+    student = Student.objects.create(connection=connection, provider_user_id="s6", name="S6")
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    learner = User.objects.create_user(email="learner3@example.com", password="pw")
+    approved_learner_link(user=learner, enrollment=enrollment)
+    client.force_login(learner)
+    base = f"/api/v1/learner/courses/{course.pk}/pdf-assignments"
+    resp = client.get(f"{base}/")
+    assert resp.status_code == 200
+    assert resp.json() == []
+    assert client.get(f"{base}/{pdf.pk}/").status_code == 404
+
+    services.publish_pdf_assignment(pdf=pdf)
+    resp = client.get(f"{base}/")
+    assert [row["id"] for row in resp.json()] == [pdf.pk]
+    assert client.get(f"{base}/{pdf.pk}/").status_code == 200
+
+
 def test_learner_exam_list_excludes_pdf_assignment(
     db: None, client: Client, course: Course, pdf: PdfAssignment, assignment: Assignment
 ) -> None:

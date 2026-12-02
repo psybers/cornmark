@@ -115,6 +115,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0095](0095-email-notifications.md) | Email notification system — event kinds, recipients, preferences, delivery | Accepted |
 | [0096](0096-lti-1-3-tool-provider.md) | LTI 1.3 tool provider — launches, deep linking, NRPS roster, AGS passback | Accepted; auto-provisioning deferral amended by [0097](0097-lti-launch-course-auto-provisioning.md) |
 | [0097](0097-lti-launch-course-auto-provisioning.md) | LTI launches auto-provision linked courses for instructor roles | Accepted |
+| [0098](0098-pdf-assignment-draft-published-lifecycle.md) | PDF assignments get a draft/published lifecycle gating learner visibility | Accepted |
 
 ## Pending decisions
 

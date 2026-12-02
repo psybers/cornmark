@@ -165,7 +165,7 @@ def _learner_pdf_documents(course: Course, enrollment: Enrollment) -> list[dict[
     a constant number of queries.
     """
     pdfs = list(
-        PdfAssignment.objects.filter(course=course)
+        PdfAssignment.objects.filter(course=course, state=PdfAssignment.State.PUBLISHED)
         .select_related("assignment", "course")
         .order_by("assignment__due_at", "assignment__name", "id")
     )

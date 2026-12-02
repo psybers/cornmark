@@ -76,7 +76,10 @@ def assignment(course: Course) -> Assignment:
 
 @pytest.fixture
 def pdf(course: Course, assignment: Assignment) -> PdfAssignment:
-    return services.create_pdf_assignment(course=course, assignment=assignment)
+    # Learner intake requires the published state (ADR 0098).
+    return services.publish_pdf_assignment(
+        pdf=services.create_pdf_assignment(course=course, assignment=assignment)
+    )
 
 
 def _learner(
@@ -174,10 +177,12 @@ def test_upload_window_enforced(
     private_root: Path, course: Course, assignment: Assignment, connection: LmsConnection
 ) -> None:
     _user, enrollment = _learner(course, connection, "d", "Dan")
-    future_pdf = services.create_pdf_assignment(
-        course=course,
-        assignment=assignment,
-        open_at=timezone.now() + timedelta(days=1),
+    future_pdf = services.publish_pdf_assignment(
+        pdf=services.create_pdf_assignment(
+            course=course,
+            assignment=assignment,
+            open_at=timezone.now() + timedelta(days=1),
+        )
     )
     # Same assignment cannot host two profiles; use a second assignment.
     other = Assignment.objects.create(
@@ -186,10 +191,12 @@ def test_upload_window_enforced(
         name="PS 2",
         points_possible=Decimal("10"),
     )
-    past_pdf = services.create_pdf_assignment(
-        course=course,
-        assignment=other,
-        due_at=timezone.now() - timedelta(hours=1),
+    past_pdf = services.publish_pdf_assignment(
+        pdf=services.create_pdf_assignment(
+            course=course,
+            assignment=other,
+            due_at=timezone.now() - timedelta(hours=1),
+        )
     )
     with pytest.raises(exceptions.ValidationError):
         uploads.submit_pdf(
@@ -237,8 +244,10 @@ def test_group_members_share_one_submission(
         name="Group PS",
         points_possible=Decimal("10"),
     )
-    pdf = services.create_pdf_assignment(
-        course=course, assignment=assignment, group_submissions=True, group_max_size=3
+    pdf = services.publish_pdf_assignment(
+        pdf=services.create_pdf_assignment(
+            course=course, assignment=assignment, group_submissions=True, group_max_size=3
+        )
     )
     _user_a, enroll_a = _learner(course, connection, "g", "Gus")
     _ub, enroll_b = _learner(course, connection, "h", "Hal")

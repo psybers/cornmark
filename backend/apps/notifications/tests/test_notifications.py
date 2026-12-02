@@ -589,7 +589,7 @@ def test_sweep_uses_lms_unlock_at_when_no_override(
         state=Quiz.State.PUBLISHED,
         unlock_at=timezone.now() - timedelta(minutes=2),
     )
-    # PDF assignments have no publish state; same inherit rule.
+    # Published PDF assignments follow the same inherit rule (ADR 0098).
     pdf_assignment = Assignment.objects.create(
         course=course,
         external_assignment_id="ext-pdf",
@@ -597,7 +597,11 @@ def test_sweep_uses_lms_unlock_at_when_no_override(
         points_possible=Decimal("10"),
         unlock_at=timezone.now() - timedelta(minutes=3),
     )
-    PdfAssignment.objects.create(course=course, assignment=pdf_assignment)
+    PdfAssignment.objects.create(
+        course=course,
+        assignment=pdf_assignment,
+        state=PdfAssignment.State.PUBLISHED,
+    )
     with django_capture_on_commit_callbacks(execute=True):
         counts = notification_services.sweep_open_windows()
     assert counts["quiz"] == 1

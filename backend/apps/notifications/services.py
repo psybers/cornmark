@@ -563,7 +563,7 @@ def sweep_open_windows() -> dict[str, int]:
     Runs from the Celery beat task; the overlapping lookback window plus
     per-(item, learner, open-timestamp) dedupe keys make repeated or
     overlapping scans safe. Only learner-visible items notify: published
-    quizzes/projects and PDF assignments (which have no draft state).
+    quizzes, PDF assignments, and projects (ADR 0098).
     """
     from apps.pdfassignments.models import PdfAssignment
     from apps.projects.models import CodeProject
@@ -589,8 +589,10 @@ def sweep_open_windows() -> dict[str, int]:
             dedupe_prefix=(f"open:quiz:{quiz.pk}:{open_at.isoformat() if open_at else 'none'}"),
         )
 
-    pdf_assignments = PdfAssignment.objects.filter(_effective_open_q()).select_related(
-        "course", "assignment"
+    pdf_assignments = (
+        PdfAssignment.objects.filter(state=PdfAssignment.State.PUBLISHED)
+        .filter(_effective_open_q())
+        .select_related("course", "assignment")
     )
     for pdf in pdf_assignments:
         open_at, _due_at = pdf.effective_window()

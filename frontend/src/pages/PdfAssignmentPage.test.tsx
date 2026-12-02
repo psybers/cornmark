@@ -39,6 +39,7 @@ const PDF = {
   group_submissions: true,
   group_max_size: 3,
   description: "Upload your lab report PDF.",
+  state: "published",
   revision: 2,
   can_delete: true,
 };
@@ -95,6 +96,22 @@ function stubFetch(
     }
     if (url === "/api/v1/courses/1/pdf-assignments/7/" && method === "DELETE") {
       return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    if (
+      url === "/api/v1/courses/1/pdf-assignments/7/publish/" &&
+      method === "POST"
+    ) {
+      return Promise.resolve(
+        jsonResponse({ ...(pdf as object), state: "published", revision: 3 }),
+      );
+    }
+    if (
+      url === "/api/v1/courses/1/pdf-assignments/7/unpublish/" &&
+      method === "POST"
+    ) {
+      return Promise.resolve(
+        jsonResponse({ ...(pdf as object), state: "draft", revision: 3 }),
+      );
     }
     if (url === "/api/v1/courses/1/pdf-assignments/7/groups/" && method === "GET") {
       return Promise.resolve(jsonResponse(groups));
@@ -183,6 +200,44 @@ describe("PdfAssignmentPage", () => {
     renderPage();
     await screen.findByRole("heading", { name: "Settings", level: 1 });
     expect(screen.queryByRole("heading", { name: "Groups" })).not.toBeInTheDocument();
+  });
+
+  it("publishes a draft assignment and unpublishes a published one", async () => {
+    const requests = stubFetch({ ...PDF, state: "draft" });
+    renderPage();
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
+    expect(screen.getByText("Draft")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Publish assignment" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/pdf-assignments/7/publish/" &&
+            r.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    const publish = requests.find((r) => r.url.endsWith("/publish/"));
+    expect(publish?.body).toEqual({ expected_revision: 2 });
+    // The stubbed response flips state to published, so the button swaps.
+    expect(
+      await screen.findByRole("button", { name: "Unpublish" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/pdf-assignments/7/unpublish/" &&
+            r.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Publish assignment" }),
+    ).toBeInTheDocument();
   });
 
   it("deletes the assignment after confirmation", async () => {

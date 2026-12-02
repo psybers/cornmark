@@ -185,9 +185,15 @@ test.describe("PDF assignment workflow", () => {
       .click();
     await expect(page.getByText(/Grading setup published/)).toBeVisible();
 
-    // Back to the assignment settings page, then the submissions overview
-    // (empty until learners upload) — both are section-nav tabs now.
+    // Back to the assignment settings page: publish the assignment
+    // itself (ADR 0098 — learners only see published profiles), then
+    // the submissions overview (empty until learners upload) — both
+    // are section-nav tabs now.
     await pdfSections.getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Publish assignment" }).click();
+    await expect(
+      page.getByRole("button", { name: "Unpublish" }),
+    ).toBeVisible();
     await pdfSections.getByRole("link", { name: "Submissions" }).click();
     await expect(page.getByText("No submissions yet")).toBeVisible();
   });
