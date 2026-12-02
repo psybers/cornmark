@@ -17,6 +17,8 @@ The **Duplicate** button copies any existing project's settings — schedule, li
 
 ## Tests and criteria
 
+Tests, manual criteria, and the points total live on the project's **Tests** tab (between **Project** and **Submissions** in the section navigation).
+
 Tests support three kinds: unit-test source, CLI cases (argv/stdin → stdout/exit), and function cases (typed arguments → result). Each test has points, visibility, a timeout, and controls for which input/output details students can see. Hidden tests and their details are never exposed to students — before or after release; the server enforces this on every endpoint.
 
 Language notes: Python supports pip requirements and pytest unit tests; Java supports Maven coordinates and JUnit; C and C++ accept no external packages (any `dependencies.txt` content is rejected) and use GoogleTest unit tests; Prolog accepts no packages either, runs unit tests through plunit (`begin_tests`/`test` blocks in `.pl`/`.plt`/`.pro` sources), and names function-test targets as `name/arity` with Prolog term arguments and expected results.

@@ -146,12 +146,10 @@ afterEach(() => {
 });
 
 describe("CodeProjectPage", () => {
-  it("renders tests, criteria, totals, and enables publish when totals match", async () => {
+  it("enables publish when totals match", async () => {
     stubFetch({ versions: [{ id: 9, version: 1, published_at: "2025-01-01T00:00:00Z", published_by_email: "i@x.com", checksum: "abc" }] });
     renderPage();
-    expect(await screen.findByText("unit")).toBeInTheDocument();
-    expect(screen.getByText("Style")).toBeInTheDocument();
-    expect(screen.getByText("Combined total matches the LMS maximum.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Project 1" })).toBeInTheDocument();
     const publish = screen.getByRole("button", { name: /Publish version 2/ });
     expect(publish).toBeEnabled();
     // Draft state shown; version list rendered.
@@ -159,7 +157,7 @@ describe("CodeProjectPage", () => {
     expect(screen.getByText("v1")).toBeInTheDocument();
   });
 
-  it("disables publish and lists blockers when totals mismatch", async () => {
+  it("disables publish when totals mismatch", async () => {
     const base = makeProject();
     const project = makeProject({
       totals: {
@@ -173,59 +171,15 @@ describe("CodeProjectPage", () => {
     });
     stubFetch({ project });
     renderPage();
-    expect(await screen.findByText(/does not match the LMS maximum/)).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Publish version/ }),
+      await screen.findByRole("button", { name: /Publish version/ }),
     ).toBeDisabled();
-    expect(screen.getByText(/combined points 9.00/)).toBeInTheDocument();
-  });
-
-  it("adds a manual criterion and preserves input on server error", async () => {
-    let fail = true;
-    const { requests } = stubFetch({
-      onRequest: (url, init) => {
-        if (url.endsWith("/criteria/") && init?.method === "POST") {
-          if (fail) return errorResponse("max_points: Must be greater than zero.", 400, {
-            max_points: ["Must be greater than zero."],
-          });
-          const project = makeProject();
-          project.manual_criteria.push({
-            id: 22,
-            stable_key: "3f6b1c2e-0000-4000-8000-000000000002",
-            name: "New crit",
-            max_points: "2.00",
-            position: 1,
-          });
-          return jsonResponse(
-            { ...project, manual_criteria: project.manual_criteria, revision: 4 },
-            201,
-          );
-        }
-        return undefined;
-      },
-    });
-    renderPage();
-    await screen.findByText("Style");
-    fireEvent.change(screen.getByLabelText("Name", { selector: "#mc-new-name" }), {
-      target: { value: "Keep me" },
-    });
-    fireEvent.change(document.getElementById("mc-new-max")!, { target: { value: "2.00" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add criterion" }));
-    // Error surfaces and typed input is preserved.
-    expect(await screen.findByRole("alert")).toHaveTextContent("Must be greater than zero");
-    expect(document.getElementById("mc-new-name")).toHaveValue("Keep me");
-    expect(requests.some((r) => r.url.endsWith("/criteria/") && r.method === "POST")).toBe(true);
-
-    fail = false;
-    fireEvent.change(document.getElementById("mc-new-name")!, { target: { value: "New crit" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add criterion" }));
-    expect(await screen.findByText("New crit")).toBeInTheDocument();
   });
 
   it("runs the publish confirm flow", async () => {
     const { requests } = stubFetch();
     renderPage();
-    await screen.findByText("unit");
+    await screen.findByRole("heading", { name: "Project 1" });
     fireEvent.click(screen.getByRole("button", { name: /Publish version 1/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Confirm publish" }));
     await waitFor(() =>
@@ -235,102 +189,10 @@ describe("CodeProjectPage", () => {
     );
   });
 
-  it.each([
-    {
-      language: "python",
-      placeholder: "def test_add():\n    assert add(1, 2) == 3",
-    },
-    {
-      language: "java",
-      placeholder:
-        "import static org.junit.jupiter.api.Assertions.assertEquals;\n\nimport org.junit.jupiter.api.Test;\n\npublic class CalculatorTest {\n    @Test\n    public void adds() {\n        assertEquals(3, Calculator.add(1, 2));\n    }\n}",
-    },
-  ])(
-    "shows the $language unit-test source placeholder",
-    async ({ language, placeholder }) => {
-      stubFetch({ project: makeProject({ language }) });
-      renderPage();
-      await screen.findByText("unit");
-      fireEvent.click(screen.getByRole("button", { name: "Add test" }));
-      const source = screen.getByLabelText(
-        /Unit-test source/,
-      ) as HTMLTextAreaElement;
-      expect(source.placeholder).toBe(placeholder);
-    },
-  );
-
-  it("creates a function test with literal and matcher cases", async () => {
-    const { requests } = stubFetch({
-      onRequest: (url, init) => {
-        if (url.endsWith("/tests/") && init?.method === "POST") {
-          const project = makeProject();
-          project.tests.push({
-            id: 12,
-            name: "fn",
-            kind: "function",
-            points: "3.00",
-            visibility: "hidden",
-            timeout_seconds: 60,
-            source: "",
-            cases: [],
-            target_function: "add",
-            revealed_fields: [],
-            position: 1,
-          });
-          return jsonResponse(project, 201);
-        }
-        return undefined;
-      },
-    });
-    renderPage();
-    await screen.findByText("unit");
-    fireEvent.click(screen.getByRole("button", { name: "Add test" }));
-    fireEvent.change(screen.getByLabelText("Name", { selector: "#pt-name" }), {
-      target: { value: "fn" },
-    });
-    fireEvent.change(screen.getByLabelText("Kind", { selector: "#pt-kind" }), {
-      target: { value: "function" },
-    });
-    fireEvent.change(screen.getByLabelText("Points", { selector: "#pt-points" }), {
-      target: { value: "3.00" },
-    });
-    fireEvent.change(screen.getByLabelText("Target function", { selector: "#pt-target" }), {
-      target: { value: "add" },
-    });
-    // One function case with a literal argument and matcher expectation.
-    fireEvent.click(screen.getByRole("button", { name: "Add argument" }));
-    fireEvent.change(screen.getByLabelText("Argument 1", { selector: "#case-0-arg-0" }), {
-      target: { value: "1" },
-    });
-    fireEvent.click(screen.getByRole("radio", { name: /Matcher expression/ }));
-    fireEvent.change(screen.getByLabelText("Matcher expression", { selector: "#case-0-matcher" }), {
-      target: { value: "re.match(r'[0-9]+', $result)" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Add test" }));
-    await waitFor(() =>
-      expect(
-        requests.some((r) => r.url.endsWith("/tests/") && r.method === "POST"),
-      ).toBe(true),
-    );
-    const post = requests.find((r) => r.url.endsWith("/tests/") && r.method === "POST");
-    expect(post?.body).toMatchObject({
-      name: "fn",
-      kind: "function",
-      points: "3.00",
-      target_function: "add",
-      cases: [
-        {
-          arguments: [1],
-          expected: { matcher: "re.match(r'[0-9]+', $result)" },
-        },
-      ],
-    });
-  });
-
   it("saves the Markdown project description with the settings form", async () => {
     const { requests } = stubFetch();
     renderPage();
-    await screen.findByText("unit");
+    await screen.findByRole("heading", { name: "Project 1" });
     const description = document.getElementById(
       "ps-description",
     ) as HTMLTextAreaElement;
@@ -356,7 +218,7 @@ describe("CodeProjectPage", () => {
       project: makeProject({ group_submissions: true, group_max_size: null }),
     });
     renderPage();
-    await screen.findByText("unit");
+    await screen.findByRole("heading", { name: "Project 1" });
     fireEvent.submit(document.getElementById("ps-description")!.closest("form")!);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Group max size is required",
@@ -381,7 +243,7 @@ describe("CodeProjectPage", () => {
   it("saves the student-dependencies toggle", async () => {
     const { requests } = stubFetch();
     renderPage();
-    await screen.findByText("unit");
+    await screen.findByRole("heading", { name: "Project 1" });
     fireEvent.click(screen.getByLabelText("Allow students to add dependencies"));
     fireEvent.submit(document.getElementById("ps-description")!.closest("form")!);
     await waitFor(() => {
@@ -401,7 +263,7 @@ describe("CodeProjectPage", () => {
       }),
     });
     renderPage();
-    await screen.findByText("unit");
+    await screen.findByRole("heading", { name: "Project 1" });
     expect(screen.getByRole("button", { name: "Delete project" })).toBeDisabled();
     expect(
       screen.getByText("Projects with submissions cannot be deleted."),
@@ -412,7 +274,7 @@ describe("CodeProjectPage", () => {
   it("shows the delete button and confirms deletion when allowed", async () => {
     const { requests } = stubFetch();
     renderPage();
-    await screen.findByText("unit");
+    await screen.findByRole("heading", { name: "Project 1" });
     fireEvent.click(screen.getByRole("button", { name: "Delete project" }));
     fireEvent.click(await screen.findByRole("button", { name: "Confirm delete" }));
     await waitFor(() =>

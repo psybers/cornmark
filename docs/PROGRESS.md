@@ -4023,3 +4023,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - **Change** — user request: remove the "Back to coursework" link from the learner exam page header (consistent with the learner code project/PDF pages; the top-nav course chip covers navigation back). Unused `Link`/`learnerCourseworkPath` imports dropped.
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; `LearnerExamPage.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### Code project Tests tab (branch `project-tests-tab`)
+
+- **Change** — user request: move the Tests list/editor, manual criteria editor, and Points total sections off the code project settings page onto a new `CodeProjectTestsPage` at `/courses/:courseId/code-projects/:projectId/tests`. The project section sub-nav is now Project · Tests · Submissions. The settings page keeps project settings, publish/unpublish, version history, and the danger zone; publish still blocks on `totals.publish_blockers`.
+- **Files** — new `frontend/src/pages/CodeProjectTestsPage.tsx` (+ test); `CodeProjectPage.tsx` slimmed (~165 lines of moved JSX/handlers removed); route added in `App.tsx`; `CourseNav.tsx` project tabs updated; instructor help article notes the Tests tab.
+- **Tests** — `CodeProjectPage.test.tsx` keeps settings/publish/delete coverage; `CodeProjectTestsPage.test.tsx` takes over tests/criteria/totals coverage (fixtures duplicated per file convention).
+- **Verification** — `pnpm typecheck`, `pnpm lint`, `pnpm build` clean; touched vitest files pass (51 tests). Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
