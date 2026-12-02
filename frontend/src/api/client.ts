@@ -1861,6 +1861,20 @@ export function getLearnerRegistration(): Promise<LearnerRegistration> {
   return apiFetch<LearnerRegistration>("/api/v1/learner/registration/");
 }
 
+/**
+ * Cancel the signed-in learner's own pending course join request. Only a
+ * pending request owned by the caller's registration can be cancelled;
+ * anything else is a 404 and an already-decided request is a 409.
+ */
+export function cancelLearnerJoinRequest(
+  joinRequestId: string,
+): Promise<LearnerCourseLink> {
+  return apiFetch<LearnerCourseLink>(
+    `/api/v1/learner/join-requests/${joinRequestId}/cancel/`,
+    { method: "POST" },
+  );
+}
+
 // --- Code projects (P15-02, M5) ---------------------------------------------
 // Staff surfaces (instructors AND TAs configure projects/tests/criteria);
 // learners hold no CourseMember row so every endpoint 404s for them.

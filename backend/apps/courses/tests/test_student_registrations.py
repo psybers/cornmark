@@ -1334,3 +1334,101 @@ def test_concurrent_duplicate_submissions_create_one_registration(
 
     assert errors == []
     assert StudentRegistration.objects.filter(email="dupe@example.com").count() == 1
+
+
+@pytest.mark.django_db
+def test_learner_cancels_own_pending_join_request(
+    csrf_client: Client,
+    course: Course,
+    other_course: Course,
+    enrollment: Enrollment,
+) -> None:
+    # An approved link in `course` gives the learner a login account.
+    _registration, join_request = _join(_make_invite(course)[1])
+    _login(csrf_client, "instructor@example.com")
+    _send(
+        csrf_client,
+        "POST",
+        _action_url(course, join_request, "approve"),
+        {"enrollment_id": enrollment.pk},
+    )
+
+    learner = Client(enforce_csrf_checks=True)
+    assert _login(learner, "student@example.com", PASSWORD).status_code == 200
+
+    # A second pending request is cancellable by its owner.
+    _invite_b, token_b = _make_invite(other_course)
+    assert _send(learner, "POST", _join_url(token_b)).status_code == 201
+    registration = StudentRegistration.objects.get(email="student@example.com")
+    pending = registration.join_requests.get(course=other_course)
+    cancel_url = f"/api/v1/learner/join-requests/{pending.pk}/cancel/"
+
+    response = _send(learner, "POST", cancel_url)
+    assert response.status_code == 200
+    assert _json(response)["status"] == "cancelled"
+    pending.refresh_from_db()
+    assert pending.status == CourseJoinRequest.Status.CANCELLED
+    assert pending.decided_by is not None
+    assert pending.decided_by.email == "student@example.com"
+    assert StudentRegistrationEvent.objects.filter(
+        join_request=pending,
+        action=StudentRegistrationEvent.Action.CANCELLED,
+    ).exists()
+
+    # The cancelled link stays visible in the learner's registration view
+    # and surfaces in the course's instructor queue as a decided row.
+    links = {
+        link["course_id"]: link
+        for link in _json(learner.get(LEARNER_REGISTRATION_URL))["course_links"]
+    }
+    assert links[str(other_course.pk)]["status"] == "cancelled"
+    _login(csrf_client, "outsider@example.com")
+    decided = _json(csrf_client.get(f"{_list_url(other_course)}?status=cancelled"))["results"]
+    assert [row["id"] for row in decided] == [str(pending.pk)]
+
+    # Cancellation is terminal for the row; a fresh request is allowed.
+    assert _send(learner, "POST", cancel_url).status_code == 409
+    assert _send(learner, "POST", _join_url(token_b)).status_code == 201
+    fresh = registration.join_requests.get(
+        course=other_course, status=CourseJoinRequest.Status.PENDING
+    )
+    assert fresh.pk != pending.pk
+
+
+@pytest.mark.django_db
+def test_learner_cannot_cancel_foreign_approved_or_anonymous_requests(
+    csrf_client: Client,
+    course: Course,
+    other_course: Course,
+    enrollment: Enrollment,
+) -> None:
+    _registration, join_request = _join(_make_invite(course)[1])
+    _login(csrf_client, "instructor@example.com")
+    _send(
+        csrf_client,
+        "POST",
+        _action_url(course, join_request, "approve"),
+        {"enrollment_id": enrollment.pk},
+    )
+
+    learner = Client(enforce_csrf_checks=True)
+    assert _login(learner, "student@example.com", PASSWORD).status_code == 200
+    _invite_b, token_b = _make_invite(other_course)
+    assert _send(learner, "POST", _join_url(token_b)).status_code == 201
+    pending = StudentRegistration.objects.get(email="student@example.com").join_requests.get(
+        course=other_course
+    )
+    cancel_url = f"/api/v1/learner/join-requests/{pending.pk}/cancel/"
+
+    # Anonymous callers get 401; unrelated staff get 404 (no registration row
+    # under their user), never another learner's request.
+    assert Client(enforce_csrf_checks=True).post(cancel_url).status_code == 401
+    outsider_client = Client(enforce_csrf_checks=True)
+    assert _login(outsider_client, "outsider@example.com").status_code == 200
+    assert _send(outsider_client, "POST", cancel_url).status_code == 404
+
+    # An approved request is not pending and cannot be cancelled.
+    approved_url = f"/api/v1/learner/join-requests/{join_request.pk}/cancel/"
+    assert _send(learner, "POST", approved_url).status_code == 409
+    pending.refresh_from_db()
+    assert pending.status == CourseJoinRequest.Status.PENDING

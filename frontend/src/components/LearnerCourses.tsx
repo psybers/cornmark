@@ -11,6 +11,7 @@ import { Link, useSearchParams } from "react-router";
 
 import {
   ApiError,
+  cancelLearnerJoinRequest,
   getLearnerRegistration,
   type LearnerCourseLink,
   type LearnerRegistration,
@@ -27,10 +28,15 @@ const STATUS_BADGE: Record<
   approved: { label: "Approved", className: "bg-emerald-100 text-emerald-800" },
   rejected: { label: "Rejected", className: "bg-red-100 text-red-800" },
   revoked: { label: "Revoked", className: "bg-red-100 text-red-800" },
+  cancelled: { label: "Cancelled", className: "bg-slate-100 text-slate-700" },
 };
 
 function isAccessible(link: LearnerCourseLink): boolean {
   return link.status === "approved" && link.enrollment_state === "active";
+}
+
+function isTabLink(link: LearnerCourseLink): boolean {
+  return isAccessible(link) || link.status === "pending";
 }
 
 function CourseLinkCard({ link }: { link: LearnerCourseLink }) {
@@ -56,13 +62,103 @@ function CourseLinkCard({ link }: { link: LearnerCourseLink }) {
 }
 
 /**
+ * Tab panel for a pending join request: explains the request is awaiting
+ * instructor approval and offers a confirmed cancel action. Cancelling is
+ * terminal for the request row; the learner may rejoin later with a fresh
+ * invite code.
+ */
+function PendingCoursePanel({
+  link,
+  onCancelled,
+}: {
+  link: LearnerCourseLink;
+  onCancelled: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleCancel() {
+    setBusy(true);
+    setError(null);
+    try {
+      await cancelLearnerJoinRequest(link.id);
+      onCancelled();
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Could not cancel the request.",
+      );
+      setConfirming(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-6">
+      <h3 className="text-lg font-semibold text-slate-800">
+        Join request pending
+      </h3>
+      <p className="mt-2 text-sm text-slate-600">
+        Your request to join {link.course_name} is awaiting instructor
+        approval. You&apos;ll get access once an instructor approves it and
+        links it to your roster record.
+      </p>
+      {error ? (
+        <p role="alert" className="mt-3 text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      <div className="mt-4">
+        {confirming ? (
+          <div className="space-y-3 rounded-md border border-amber-200 bg-amber-50 p-4">
+            <p className="text-sm text-slate-700">
+              Cancel this join request? The course will be removed from your
+              tabs, and you&apos;ll need a new invite code to request access
+              again.
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleCancel()}
+                className="rounded bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {busy ? "Cancelling…" : "Yes, cancel request"}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirming(false)}
+                className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Keep request
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirming(true)}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Cancel request
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
  * Homepage course list for signed-in learners (ADR 0038). Students hold no
  * LMS-linked courses — their access comes from course join requests. Courses
  * with an approved, active roster link become tabs whose panels show that
- * course's coursework; the selected course is kept in the `course` query
- * param so detail-page links can reopen the right tab. Pending, rejected,
- * revoked, and inactive-roster links remain visible as status cards below
- * the tabs.
+ * course's coursework; pending requests also appear as tabs whose panel
+ * explains the pending state and offers cancellation. The selected course
+ * is kept in the `course` query param so detail-page links can reopen the
+ * right tab. Rejected, revoked, cancelled, and inactive-roster links
+ * remain visible as status cards below the tabs.
  */
 export function LearnerCourses() {
   const [registration, setRegistration] =
@@ -95,6 +191,16 @@ export function LearnerCourses() {
     void Promise.resolve().then(load);
   }, [load]);
 
+  // Silent refresh after a mutation: keeps the current UI mounted instead
+  // of flashing the full loading state; failures keep the stale list.
+  const reload = useCallback(async () => {
+    try {
+      setRegistration(await getLearnerRegistration());
+    } catch {
+      // Stale data remains; the next full load reconciles.
+    }
+  }, []);
+
   if (!checked) {
     return <LoadingState label="Loading your courses…" />;
   }
@@ -111,19 +217,19 @@ export function LearnerCourses() {
   }
 
   const links = registration.course_links;
-  const accessibleLinks = links.filter(isAccessible);
-  const otherLinks = links.filter((link) => !isAccessible(link));
+  const tabLinks = links.filter(isTabLink);
+  const otherLinks = links.filter((link) => !isTabLink(link));
   const requestedCourseId = searchParams.get("course");
   const selectedLink =
-    accessibleLinks.find((link) => link.course_id === requestedCourseId) ??
-    accessibleLinks[0];
+    tabLinks.find((link) => link.course_id === requestedCourseId) ??
+    tabLinks[0];
   const selectedIndex = selectedLink
-    ? accessibleLinks.findIndex((link) => link.id === selectedLink.id)
+    ? tabLinks.findIndex((link) => link.id === selectedLink.id)
     : -1;
   const panelId = `${tabIdBase}-panel`;
 
   function selectCourse(index: number) {
-    const link = accessibleLinks[index];
+    const link = tabLinks[index];
     if (!link) return;
     const next = new URLSearchParams(searchParams);
     next.set("course", link.course_id);
@@ -133,18 +239,29 @@ export function LearnerCourses() {
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let nextIndex: number | null = null;
     if (event.key === "ArrowRight") {
-      nextIndex = (index + 1) % accessibleLinks.length;
+      nextIndex = (index + 1) % tabLinks.length;
     } else if (event.key === "ArrowLeft") {
-      nextIndex = (index - 1 + accessibleLinks.length) % accessibleLinks.length;
+      nextIndex = (index - 1 + tabLinks.length) % tabLinks.length;
     } else if (event.key === "Home") {
       nextIndex = 0;
     } else if (event.key === "End") {
-      nextIndex = accessibleLinks.length - 1;
+      nextIndex = tabLinks.length - 1;
     }
     if (nextIndex === null) return;
     event.preventDefault();
     selectCourse(nextIndex);
     tabRefs.current[nextIndex]?.focus();
+  }
+
+  function handleCancelled(link: LearnerCourseLink) {
+    // The cancelled request leaves the tabs; drop the stale course param
+    // when it pointed at this course so selection falls back cleanly.
+    if (searchParams.get("course") === link.course_id) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("course");
+      setSearchParams(next, { replace: true });
+    }
+    void reload();
   }
 
   return (
@@ -169,14 +286,14 @@ export function LearnerCourses() {
         />
       ) : (
         <>
-          {accessibleLinks.length > 0 ? (
+          {tabLinks.length > 0 ? (
             <div className="space-y-4">
               <div
                 role="tablist"
                 aria-label="Your courses"
                 className="flex flex-wrap gap-x-4 gap-y-1 border-b border-slate-200"
               >
-                {accessibleLinks.map((link, index) => {
+                {tabLinks.map((link, index) => {
                   const selected = index === selectedIndex;
                   return (
                     <button
@@ -210,10 +327,18 @@ export function LearnerCourses() {
                 tabIndex={0}
               >
                 {selectedLink ? (
-                  <LearnerCoursework
-                    key={selectedLink.course_id}
-                    courseId={selectedLink.course_id}
-                  />
+                  selectedLink.status === "pending" ? (
+                    <PendingCoursePanel
+                      key={selectedLink.id}
+                      link={selectedLink}
+                      onCancelled={() => handleCancelled(selectedLink)}
+                    />
+                  ) : (
+                    <LearnerCoursework
+                      key={selectedLink.course_id}
+                      courseId={selectedLink.course_id}
+                    />
+                  )
                 ) : null}
               </div>
             </div>
@@ -227,7 +352,7 @@ export function LearnerCourses() {
                 id="learner-course-links-heading"
                 className="text-base font-semibold"
               >
-                {accessibleLinks.length > 0
+                {tabLinks.length > 0
                   ? "Other course links"
                   : "Course links"}
               </h3>
