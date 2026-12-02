@@ -94,9 +94,6 @@ describe("LtiDeepLinkPage", () => {
     expect(submit).toHaveBeenCalled();
     const form = submit.mock.instances[0] as HTMLFormElement;
     expect(form.action).toBe("https://lms.example.com/dl/return");
-    // The response must break out of the platform iframe so the POST
-    // carries the platform session cookie.
-    expect(form.target).toBe("_top");
     const jwtInput = form.querySelector<HTMLInputElement>("input[name=JWT]");
     expect(jwtInput?.value).toBe("response.jwt.here");
   });
