@@ -34,7 +34,7 @@ from django.urls import get_resolver
 from django.urls.resolvers import RoutePattern
 from django.utils import timezone
 
-from apps.accounts.models import StudentRegistration
+from apps.accounts.models import CourseJoinRequest, StudentRegistration
 from apps.assignments.models import Question, RubricEntry
 from apps.courses.models import Course, CourseMember
 from apps.exams.models import ExamPacket, ExamTemplate, ScanBatch, TemplateRevision
@@ -327,6 +327,11 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
             name="Audit Registrant",
             password_hash="!",
         )
+        # Pending join request so the learner cancel route resolves a real
+        # record (``join_request_id``).
+        join_request = CourseJoinRequest.objects.create(
+            registration=registration, course=lms_course
+        )
         # P13-01 row so the group detail/split routes resolve a real
         # AnswerGroup (``run_id`` stays the shared code-project TestRun
         # pk, matching the pre-existing ambiguity the audit tolerates).
@@ -404,6 +409,7 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "project_export_batch_id": str(project_export_batch.pk),
                 "job_id": str(job.pk),
                 "registration_id": str(registration.pk),
+                "join_request_id": str(join_request.pk),
                 "token": "audit-token",
                 "project_id": str(project.pk),
                 "test_id": str(project_test.pk),
