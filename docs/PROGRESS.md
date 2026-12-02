@@ -3952,3 +3952,8 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Change** — user request: remove the course link chip to the right of the logo on staff pages; CourseNav's Overview tab covers it. `CourseContextChip` now only matches `/learner/courses/…` routes (learners have no course tab bar, so the chip remains their way back to coursework); the staff `getCourse` lookup branch is gone.
 - **Tests** — `CourseContextChip.test.tsx` updated: staff pages render nothing and fetch nothing; learner link/fallback tests unchanged.
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; touched vitest files pass. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### Quiz sub-page name lines removed (branch `quiz-name-remove`)
+
+- **Change** — user request: drop the quiz `assignment_name` line above the page heading on the quiz Rubric, Submissions, Grading, and Review & export pages (the section nav already provides context).
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; touched vitest files pass. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
