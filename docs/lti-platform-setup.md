@@ -63,9 +63,9 @@ For platforms without a paste-JSON option (or manual entry), the fields are:
 | **Redirect / Target URI (launch URL)** | `https://<public-host>/api/v1/lti/launch/` |
 | **Login / OIDC Initiation URL** | `https://<public-host>/api/v1/lti/login/` |
 | **JWKS URL** | `https://<public-host>/api/v1/lti/jwks.json` |
-| **Scopes** | Request AGS + NRPS: `https://purl.imsglobal.org/spec/lti-ags/scope/lineitem`, `https://purl.imsglobal.org/spec/lti-ags/scope/score`, `https://purl.imsglobal.org/spec/lti-ags/scope/result.readonly` (optional), `https://purl.imsglobal.org/spec/lti-nrps/scope/contextmembership.readonly` |
+| **Scopes** | Request AGS + NRPS (same list the generated JSON emits): `https://purl.imsglobal.org/spec/lti-ags/scope/lineitem`, `https://purl.imsglobal.org/spec/lti-ags/scope/lineitem.readonly`, `https://purl.imsglobal.org/spec/lti-ags/scope/score`, `https://purl.imsglobal.org/spec/lti-ags/scope/result.readonly` (optional), `https://purl.imsglobal.org/spec/lti-nrps/scope/contextmembership.readonly` |
 
-**Canvas walkthrough:** Admin → Developer Keys → **+ Key → LTI Key** → manual entry. Fill in the fields above, then note the key's **Deployment ID** — Canvas emits it as the `lti_deployment_id` claim in launches, and CornMark matches it exactly (see the `deployment_id` note in step 3). Save the key, then in each course enable it under Settings → Apps (or place it where you want launches to originate).
+**Manual-entry walkthrough (Canvas or other platforms):** Admin → Developer Keys → **+ Key → LTI Key** → manual entry. Fill in the fields above, then note the key's **Deployment ID** — Canvas emits it as the `lti_deployment_id` claim in launches, and CornMark matches it exactly (see the `deployment_id` note in step 3). Save the key, then in each course enable it under Settings → Apps (or place it where you want launches to originate).
 
 You will also need the platform's **OIDC endpoints** for step 3:
 

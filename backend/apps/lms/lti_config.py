@@ -17,9 +17,6 @@ from django.urls import reverse
 
 from apps.lms import lti
 
-AGS_SCOPE_SCORE = "https://purl.imsglobal.org/spec/lti-ags/scope/score"
-AGS_SCOPE_RESULT_READONLY = "https://purl.imsglobal.org/spec/lti-ags/scope/result.readonly"
-
 
 def normalize_base_url(base_url: str) -> str:
     """Reduce a public base URL to its https origin (no path/trailing slash)."""
@@ -61,8 +58,8 @@ def canvas_config(
         "scopes": [
             lti.AGS_SCOPE_LINEITEM,
             lti.AGS_SCOPE_LINEITEM_READONLY,
-            AGS_SCOPE_SCORE,
-            AGS_SCOPE_RESULT_READONLY,
+            lti.AGS_SCOPE_SCORE,
+            lti.AGS_SCOPE_RESULT_READONLY,
             lti.NRPS_SCOPE,
         ],
         "extensions": [
