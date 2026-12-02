@@ -23,6 +23,10 @@ function submitDeepLink(returnUrl: string, jwt: string) {
   const form = document.createElement("form");
   form.method = "POST";
   form.action = returnUrl;
+  // Break out of the platform iframe: a cross-site form POST does not
+  // carry the platform's session cookie (SameSite=Lax / third-party
+  // cookie blocking), so the platform answers with its login page.
+  form.target = "_top";
   const input = document.createElement("input");
   input.type = "hidden";
   input.name = "JWT";
