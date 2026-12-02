@@ -149,7 +149,7 @@ describe("CodeProjectPage", () => {
   it("enables publish when totals match", async () => {
     stubFetch({ versions: [{ id: 9, version: 1, published_at: "2025-01-01T00:00:00Z", published_by_email: "i@x.com", checksum: "abc" }] });
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Project 1" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Settings", level: 1 })).toBeInTheDocument();
     const publish = screen.getByRole("button", { name: /Publish version 2/ });
     expect(publish).toBeEnabled();
     // Draft state shown; version list rendered.
@@ -179,7 +179,7 @@ describe("CodeProjectPage", () => {
   it("runs the publish confirm flow", async () => {
     const { requests } = stubFetch();
     renderPage();
-    await screen.findByRole("heading", { name: "Project 1" });
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
     fireEvent.click(screen.getByRole("button", { name: /Publish version 1/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Confirm publish" }));
     await waitFor(() =>
@@ -192,7 +192,7 @@ describe("CodeProjectPage", () => {
   it("saves the Markdown project description with the settings form", async () => {
     const { requests } = stubFetch();
     renderPage();
-    await screen.findByRole("heading", { name: "Project 1" });
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
     const description = document.getElementById(
       "ps-description",
     ) as HTMLTextAreaElement;
@@ -218,7 +218,7 @@ describe("CodeProjectPage", () => {
       project: makeProject({ group_submissions: true, group_max_size: null }),
     });
     renderPage();
-    await screen.findByRole("heading", { name: "Project 1" });
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
     fireEvent.submit(document.getElementById("ps-description")!.closest("form")!);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Group max size is required",
@@ -243,7 +243,7 @@ describe("CodeProjectPage", () => {
   it("saves the student-dependencies toggle", async () => {
     const { requests } = stubFetch();
     renderPage();
-    await screen.findByRole("heading", { name: "Project 1" });
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
     fireEvent.click(screen.getByLabelText("Allow students to add dependencies"));
     fireEvent.submit(document.getElementById("ps-description")!.closest("form")!);
     await waitFor(() => {
@@ -263,7 +263,7 @@ describe("CodeProjectPage", () => {
       }),
     });
     renderPage();
-    await screen.findByRole("heading", { name: "Project 1" });
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
     expect(screen.getByRole("button", { name: "Delete project" })).toBeDisabled();
     expect(
       screen.getByText("Projects with submissions cannot be deleted."),
@@ -274,7 +274,7 @@ describe("CodeProjectPage", () => {
   it("shows the delete button and confirms deletion when allowed", async () => {
     const { requests } = stubFetch();
     renderPage();
-    await screen.findByRole("heading", { name: "Project 1" });
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
     fireEvent.click(screen.getByRole("button", { name: "Delete project" }));
     fireEvent.click(await screen.findByRole("button", { name: "Confirm delete" }));
     await waitFor(() =>
