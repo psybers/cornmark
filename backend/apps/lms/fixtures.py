@@ -172,18 +172,21 @@ ROSTER: tuple[ProviderUser, ...] = (
         sis_user_id="S0001001",
         login_id="blake.student@demo.cornmark.com",
         role="student",
+        sections=("Section A",),
     ),
     ProviderUser(
         provider_user_id="fake-student-002",
         name="Casey Learner",
         sis_user_id="S0001002",
         role="student",
+        sections=("Section B",),
     ),
     ProviderUser(
         provider_user_id="fake-student-003",
         name="Drew Missing",
         sis_user_id="S0001003",
         role="student",
+        sections=("Section A", "Section C"),
     ),
     ProviderUser(
         provider_user_id="fake-student-004",

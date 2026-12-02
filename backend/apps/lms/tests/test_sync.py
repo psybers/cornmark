@@ -941,6 +941,7 @@ def _student(
     sis: str | None = None,
     login: str | None = None,
     role: ProviderRole = "student",
+    sections: tuple[str, ...] | None = None,
 ) -> ProviderUser:
     return ProviderUser(
         provider_user_id=pid,
@@ -948,6 +949,7 @@ def _student(
         sis_user_id=sis,
         login_id=login,
         role=role,
+        sections=sections,
     )
 
 
@@ -1309,6 +1311,73 @@ def test_roster_sync_empty_roster_reconciles_all_inactive(
     adapter._rosters = {"c1": [[]]}  # type: ignore[dict-item]
     sync.sync_course_roster(item, job)
     assert Enrollment.objects.filter(course=linked_course, state="inactive").count() == 1
+
+
+@pytest.mark.django_db
+def test_roster_sync_stores_sections_and_flags_changes(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.lms.models import Enrollment
+
+    adapter = _FakeSyncAdapter(
+        rosters={"c1": [[_student("s1", "Ada", sections=("Section A", "Section C"))]]}
+    )
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+
+    enrollment = Enrollment.objects.get(course=linked_course, student__provider_user_id="s1")
+    assert enrollment.section == "Section A, Section C"
+    assert enrollment.needs_review is False
+
+    # A section change updates the field and flags review like other
+    # roster-observed changes (ADR 0103).
+    adapter._rosters = {"c1": [[_student("s1", "Ada", sections=("Section B",))]]}
+    sync.sync_course_roster(item, job)
+    enrollment.refresh_from_db()
+    assert enrollment.section == "Section B"
+    assert enrollment.needs_review is True
+
+
+@pytest.mark.django_db
+def test_roster_sync_unions_sections_across_pages(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.lms.models import Enrollment
+
+    adapter = _FakeSyncAdapter(
+        rosters={
+            "c1": [
+                [_student("s1", "Ada", sections=("Section A",))],
+                [_student("s1", "Ada", sections=("Section C",))],
+            ]
+        }
+    )
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+
+    enrollment = Enrollment.objects.get(course=linked_course, student__provider_user_id="s1")
+    assert enrollment.section == "Section A, Section C"
+
+
+@pytest.mark.django_db
+def test_roster_sync_without_section_data_preserves_stored_section(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``sections=None`` (NRPS/LTI, providers without section data) must
+    not clear a section set by an LTI launch claim (ADR 0103)."""
+    from apps.lms.models import Enrollment, Student
+
+    student = Student.objects.create(connection=connection, provider_user_id="s1", name="Ada")
+    Enrollment.objects.create(course=linked_course, student=student, section="LTI Section 7")
+    adapter = _FakeSyncAdapter(rosters={"c1": [[_student("s1", "Ada")]]})
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+
+    enrollment = Enrollment.objects.get(course=linked_course, student=student)
+    assert enrollment.section == "LTI Section 7"
 
 
 @pytest.mark.django_db

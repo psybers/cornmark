@@ -27,6 +27,7 @@ Registered kinds:
 
 import hashlib
 import time
+from dataclasses import replace
 from typing import Any
 
 from django.conf import settings
@@ -415,7 +416,28 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
         )
         for provider_user in result.items:
             if provider_user.role == "student":
-                roster[provider_user.provider_user_id[:255]] = provider_user
+                key = provider_user.provider_user_id[:255]
+                existing_user = roster.get(key)
+                if existing_user is not None:
+                    # A user can appear on multiple roster pages (one row
+                    # per section enrollment); union their sections so the
+                    # last write doesn't drop earlier pages' labels.
+                    # ``None`` (provider reports no sections) stays None
+                    # unless another page reported some. Other fields keep
+                    # the previous last-page-wins behavior.
+                    if existing_user.sections is None and provider_user.sections is None:
+                        merged_sections = None
+                    else:
+                        merged_sections = tuple(
+                            dict.fromkeys(
+                                (
+                                    *(existing_user.sections or ()),
+                                    *(provider_user.sections or ()),
+                                )
+                            )
+                        )
+                    provider_user = replace(provider_user, sections=merged_sections)
+                roster[key] = provider_user
             elif provider_user.role in _MEMBER_ROLE_MAP:
                 staff[provider_user.provider_user_id[:255]] = provider_user
         if result.next_page is None:
@@ -457,16 +479,31 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
                     # courses; flag every enrollment so other courses' rosters
                     # surface the change even though their sync already ran.
                     Enrollment.objects.filter(student=student).update(needs_review=True)
+            # ``sections is None`` means the provider doesn't report
+            # sections (e.g. LTI/NRPS) — never clear a section an LTI
+            # launch claim may have set (ADR 0103).
+            section_text = (
+                ", ".join(provider_user.sections)[:255]
+                if provider_user.sections is not None
+                else None
+            )
             enrollment, _ecreated = Enrollment.objects.get_or_create(
                 course=course,
                 student=student,
-                defaults={"state": Enrollment.State.ACTIVE, "last_synced_at": now},
+                defaults={
+                    "state": Enrollment.State.ACTIVE,
+                    "last_synced_at": now,
+                    "section": section_text or "",
+                },
             )
             updates: dict[str, Any] = {"last_synced_at": now}
             if enrollment.state != Enrollment.State.ACTIVE:
                 updates["state"] = Enrollment.State.ACTIVE
                 updates["needs_review"] = True
             if identity_changed:
+                updates["needs_review"] = True
+            if section_text is not None and enrollment.section != section_text:
+                updates["section"] = section_text
                 updates["needs_review"] = True
             Enrollment.objects.filter(pk=enrollment.pk).update(**updates)
         # Reconcile only this connection's students: active enrollments

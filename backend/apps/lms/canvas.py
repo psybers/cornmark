@@ -26,6 +26,7 @@ from django.conf import settings
 from apps.lms.adapter import (
     LMSAmbiguousError,
     LMSAuthError,
+    LMSError,
     LMSFileTooLargeError,
     LMSNotFoundError,
     LMSProviderError,
@@ -320,6 +321,9 @@ class CanvasAdapter:
         # file provider id -> pre-authenticated download URL, populated by
         # list_submissions and consumed by get_file.
         self._file_urls: dict[str, str] = {}
+        # course_id -> {section_id: display name} for roster section
+        # labels (ADR 0103); fetched lazily on first list_roster call.
+        self._section_names: dict[str, dict[str, str]] = {}
 
     def close(self) -> None:
         self._client.close()
@@ -427,6 +431,44 @@ class CanvasAdapter:
             ],
         )
 
+    def _course_section_names(self, course_id: str) -> dict[str, str]:
+        """Map Canvas section ids to display names for a course.
+
+        Fetched once per adapter instance and cached; any non-auth
+        provider failure (including rate limits and 404s) degrades
+        roster section labels to raw ids rather than failing the whole
+        roster sync. Auth errors propagate so the connection can be
+        marked revoked.
+        """
+        cached = self._section_names.get(course_id)
+        if cached is not None:
+            return cached
+        names: dict[str, str] = {}
+        page: int | str = 1
+        try:
+            while True:
+                result = self._paginate(
+                    f"/courses/{course_id}/sections",
+                    page,
+                    100,
+                    {},
+                    lambda raws: [
+                        (str(raw["id"]), str(raw.get("name") or raw["id"]))
+                        for raw in raws
+                        if raw.get("id") is not None
+                    ],
+                )
+                names.update(result.items)
+                if result.next_page is None:
+                    break
+                page = result.next_page
+        except LMSAuthError:
+            raise
+        except LMSError:
+            names = {}
+        self._section_names[course_id] = names
+        return names
+
     def list_roster(
         self, course_id: str, page: int | str = 1, per_page: int = 50
     ) -> ProviderPage[ProviderUser]:
@@ -434,17 +476,34 @@ class CanvasAdapter:
             ("state[]", "active"),
             *(("type[]", t) for t in _ENROLLMENT_TYPES),
         ]
+        section_names = self._course_section_names(course_id)
+        # Sections accumulate per user across all of their enrollment
+        # rows (a student can hold enrollments in multiple sections);
+        # role collapse stays separate.
+        sections_by_user: dict[str, list[str]] = {}
+
+        def _section_label(raw: dict[str, Any]) -> str | None:
+            section_id = raw.get("course_section_id")
+            if section_id is None:
+                return None
+            sid = str(section_id)
+            return section_names.get(sid, sid)[:255]
 
         def map_items(raws: list[dict[str, Any]]) -> list[ProviderUser]:
             # One user can hold several enrollments (e.g. teacher +
-            # student); collapse deterministically — staff roles win —
-            # per the ProviderUser contract.
+            # student, or multiple sections); collapse deterministically —
+            # staff roles win — per the ProviderUser contract.
             by_user: dict[str, ProviderUser] = {}
             for raw in raws:
                 embedded = raw.get("user") or {}
                 user_id = str(raw.get("user_id") or embedded.get("id") or "")
                 if not user_id:
                     continue
+                label = _section_label(raw)
+                if label is not None:
+                    seen = sections_by_user.setdefault(user_id, [])
+                    if label not in seen:
+                        seen.append(label)
                 role = _ENROLLMENT_ROLES.get(str(raw.get("type")), "other")
                 existing = by_user.get(user_id)
                 if existing is not None:
@@ -468,8 +527,24 @@ class CanvasAdapter:
                 )
             return list(by_user.values())
 
-        return self._paginate(
+        result = self._paginate(
             f"/courses/{course_id}/enrollments", page, per_page, params, map_items
+        )
+        # Canvas always reports sections (possibly empty per user), so
+        # every emitted ProviderUser carries a tuple — never None.
+        return ProviderPage(
+            items=[
+                ProviderUser(
+                    provider_user_id=u.provider_user_id,
+                    name=u.name,
+                    sis_user_id=u.sis_user_id,
+                    login_id=u.login_id,
+                    role=u.role,
+                    sections=tuple(sections_by_user.get(u.provider_user_id, ())),
+                )
+                for u in result.items
+            ],
+            next_page=result.next_page,
         )
 
     def list_submissions(
