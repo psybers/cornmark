@@ -379,6 +379,24 @@ class TestServiceCalls:
         with pytest.raises(LMSProviderError):
             lti.nrps_members(link, transport=httpx.MockTransport(lambda r: httpx.Response(500)))
 
+    def test_http_service_url_upgraded_to_https(self, link: LtiCourseLink) -> None:
+        # Platforms behind TLS-terminating proxies can emit http:// service
+        # URLs; same-host URLs upgrade to https rather than failing.
+        link.nrps_members_url = f"http://{PLATFORM_HOST}/nrps/members"
+        requests: list[httpx.Request] = []
+        members = [{"user_id": "u1", "name": "A", "roles": [], "status": "Active"}]
+        lti.nrps_members(
+            link,
+            transport=httpx.MockTransport(_service_handler(requests, members=members)),
+        )
+        member_request = next(r for r in requests if r.url.path == "/nrps/members")
+        assert member_request.url.scheme == "https"
+
+    def test_http_service_url_off_issuer_host_rejected(self, link: LtiCourseLink) -> None:
+        link.nrps_members_url = "http://evil.example.com/nrps"
+        with pytest.raises(LMSProviderError):
+            lti.nrps_members(link, transport=httpx.MockTransport(lambda r: httpx.Response(500)))
+
     def test_token_cached(self, link: LtiCourseLink, deployment: LtiDeployment) -> None:
         requests: list[httpx.Request] = []
         members = [{"user_id": "u1", "name": "A", "roles": [], "status": "Active"}]
