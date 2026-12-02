@@ -134,7 +134,7 @@ describe("VerifyMatchesPage grading link", () => {
 
     await screen.findByRole("button", { name: "Show packet pages" });
     expect(
-      screen.queryByRole("link", { name: /grading/i }),
+      screen.queryByRole("link", { name: "Grading →" }),
     ).not.toBeInTheDocument();
   });
 });

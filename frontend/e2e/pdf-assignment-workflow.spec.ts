@@ -130,8 +130,12 @@ test.describe("PDF assignment workflow", () => {
     await expect(page.getByText("Settings saved.")).toBeVisible();
 
     // Outline/rubric: one leaf question whose points match the 25.00 LMS
-    // maximum, then publish.
-    await page.getByRole("link", { name: "Outline & rubric →" }).click();
+    // maximum, then publish. Section nav stays visible on every page of
+    // the assignment.
+    const pdfSections = page.getByRole("navigation", {
+      name: "PDF assignment sections",
+    });
+    await pdfSections.getByRole("link", { name: "Outline & rubric" }).click();
     await page.getByRole("button", { name: "+ Add question" }).click();
     await page
       .locator("li", { hasText: "New question" })
@@ -181,13 +185,10 @@ test.describe("PDF assignment workflow", () => {
       .click();
     await expect(page.getByText(/Grading setup published/)).toBeVisible();
 
-    // Back to the assignment, then the submissions overview (empty until
-    // learners upload).
-    await page
-      .getByRole("link", { name: /Problem Set 1 - PDF/ })
-      .first()
-      .click();
-    await page.getByRole("link", { name: "Submissions →" }).click();
+    // Back to the assignment overview, then the submissions overview
+    // (empty until learners upload) — both are section-nav tabs now.
+    await pdfSections.getByRole("link", { name: "Overview" }).click();
+    await pdfSections.getByRole("link", { name: "Submissions" }).click();
     await expect(page.getByText("No submissions yet")).toBeVisible();
   });
 

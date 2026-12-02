@@ -306,12 +306,6 @@ export function CodeProjectPage() {
   return (
     <div className="space-y-8">
       <div>
-        <Link
-          to={`/courses/${courseId}/code-projects`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← Code projects
-        </Link>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">

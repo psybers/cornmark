@@ -6,7 +6,6 @@ import {
   listAllAssignments,
   type Assignment,
 } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { DuplicateExamDialog } from "../components/DuplicateExamDialog";
 import { PhaseLink } from "../components/PhaseLink";
 import { StatusBadge } from "../components/StatusBadge";
@@ -30,7 +29,6 @@ export function CourseDetailPage() {
   const navigate = useNavigate();
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
-  const [courseName, setCourseName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [showNewExam, setShowNewExam] = useState(false);
   const [showDuplicate, setShowDuplicate] = useState(false);
@@ -44,7 +42,6 @@ export function CourseDetailPage() {
       ]);
       setAssignments(a);
       setIsInstructor(course.role === "instructor");
-      setCourseName(course.name);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load course.");
@@ -69,7 +66,6 @@ export function CourseDetailPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="exams" helpSlug="exam-grading-workflow" />
 
       <div className="flex items-center justify-between gap-4">
         <p className="text-sm text-slate-600">

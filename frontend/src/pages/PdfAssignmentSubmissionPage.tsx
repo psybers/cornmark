@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 
 import {
   ApiError,
@@ -13,7 +13,6 @@ import {
   type SubmissionDocument,
   type SubmissionVersionFile,
 } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { PageSelectionThumbEditor } from "../components/PageSelectionThumbEditor";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -49,7 +48,6 @@ export function PdfAssignmentSubmissionPage() {
 
   const [pdf, setPdf] = useState<PdfAssignment | null>(null);
   const [submission, setSubmission] = useState<SubmissionDocument | null>(null);
-  const [courseName, setCourseName] = useState("");
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<SubmissionVersionFile | null>(null);
@@ -64,7 +62,6 @@ export function PdfAssignmentSubmissionPage() {
       ]);
       setPdf(p);
       setSubmission(s);
-      setCourseName(c.name);
       setLmsTimeZone(c.lms_time_zone ?? null);
       setError(null);
     } catch (e) {
@@ -85,14 +82,8 @@ export function PdfAssignmentSubmissionPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="assignments" helpSlug="pdf-assignments-staff" />
       <div>
-        <Link
-          to={`/courses/${courseId}/pdf-assignments/${pdf.id}/submissions`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← Submissions — {pdf.assignment_name}
-        </Link>
+        <p className="text-sm font-medium text-slate-500">{pdf.assignment_name}</p>
         <h1 className="mt-1 text-2xl font-semibold text-slate-900">
           {submission.display_name}
         </h1>

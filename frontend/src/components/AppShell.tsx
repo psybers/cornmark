@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import logoUrl from "../assets/logo.svg";
 import { AccountMenu } from "./AccountMenu";
 import { CourseContextChip } from "./CourseContextChip";
+import { CourseNav } from "./CourseNav";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 export function AppShell() {
@@ -81,8 +82,9 @@ export function AppShell() {
         id="main-content"
         ref={mainRef}
         tabIndex={-1}
-        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 focus:outline-none"
+        className="mx-auto w-full max-w-6xl flex-1 px-4 pb-8 pt-6 focus:outline-none"
       >
+        <CourseNav />
         <Outlet />
       </main>
       <footer className="border-t border-slate-200 bg-white px-4 py-4 text-center text-sm text-slate-500">

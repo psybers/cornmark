@@ -14,7 +14,6 @@ import {
   type CodeProjectListItem,
   type SyncPrompt,
 } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { DuplicateProjectDialog } from "../components/DuplicateProjectDialog";
 import { StatusBadge } from "../components/StatusBadge";
 import { SubmissionProgress } from "../components/SubmissionProgress";
@@ -61,7 +60,6 @@ export function CodeProjectsPage() {
   const [projects, setProjects] = useState<CodeProjectListItem[] | null>(null);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [syncPrompts, setSyncPrompts] = useState<SyncPrompt[]>([]);
-  const [courseName, setCourseName] = useState("");
   const [role, setRole] = useState<string | null>(null);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [languages, setLanguages] = useState<CodeLanguage[]>([]);
@@ -87,7 +85,6 @@ export function CodeProjectsPage() {
       setAssignments(a);
       setLanguages(langs);
       setSyncPrompts(prompts);
-      setCourseName(course.name);
       setRole(course.role);
       setLmsTimeZone(course.lms_time_zone ?? null);
       setError(null);
@@ -112,7 +109,6 @@ export function CodeProjectsPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="code-projects" helpSlug="code-projects-staff" />
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-600">
           Code projects linked to existing LMS assignments. Instructors and TAs can

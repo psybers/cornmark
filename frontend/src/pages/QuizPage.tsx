@@ -9,7 +9,6 @@ import {
   updateQuiz,
   type Quiz,
 } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { MarkdownField } from "../components/MarkdownField";
 import { ErrorState, LoadingState } from "../components/states";
@@ -47,7 +46,6 @@ export function QuizPage() {
   const navigate = useNavigate();
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
-  const [courseName, setCourseName] = useState("");
   const [role, setRole] = useState<string | null>(null);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +61,6 @@ export function QuizPage() {
     try {
       const [q, c] = await Promise.all([getQuiz(courseId, qid), getCourse(courseId)]);
       setQuiz(q);
-      setCourseName(c.name);
       setRole(c.role);
       setLmsTimeZone(c.lms_time_zone ?? null);
       setError(null);
@@ -101,15 +98,8 @@ export function QuizPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="quizzes" helpSlug="quizzes-staff" />
       <div>
-        <Link
-          to={`/courses/${courseId}/quizzes`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← Quizzes
-        </Link>
-        <div className="mt-1 flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">
             {quiz.assignment_name}
           </h1>
@@ -137,32 +127,6 @@ export function QuizPage() {
             : "no deadline"}
           {quiz.open_at || quiz.due_at ? " (overrides set)" : ""}
         </p>
-        <nav aria-label="Quiz sections" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <Link
-            to={`/courses/${courseId}/quizzes/${quiz.id}/rubric`}
-            className="text-sky-700 hover:underline"
-          >
-            Rubric →
-          </Link>
-          <Link
-            to={`/courses/${courseId}/quizzes/${quiz.id}/submissions`}
-            className="text-sky-700 hover:underline"
-          >
-            Submissions →
-          </Link>
-          <Link
-            to={`/courses/${courseId}/quizzes/${quiz.id}/grading`}
-            className="text-sky-700 hover:underline"
-          >
-            Grading →
-          </Link>
-          <Link
-            to={`/courses/${courseId}/quizzes/${quiz.id}/review`}
-            className="text-sky-700 hover:underline"
-          >
-            Review &amp; export →
-          </Link>
-        </nav>
       </div>
 
       {error ? (

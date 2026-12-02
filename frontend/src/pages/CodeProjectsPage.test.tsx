@@ -287,23 +287,6 @@ describe("CodeProjectsPage", () => {
       "aria-valuenow",
       "40",
     );
-    expect(screen.getByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Code projects" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    expect(screen.getByRole("link", { name: "Exams" })).toHaveAttribute(
-      "href",
-      "/courses/1/exams",
-    );
-    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
-      "href",
-      "/courses/1",
-    );
-    expect(screen.getByRole("link", { name: "Roster" })).toHaveAttribute(
-      "href",
-      "/courses/1/roster",
-    );
   });
 
   it("shows published projects as published/open/closed by schedule", async () => {

@@ -62,8 +62,7 @@ export function PdfAssignmentOutlinePage() {
     <OutlinePage
       assignmentId={pdf.assignment_id}
       chrome={{
-        backTo: `/courses/${courseId}/pdf-assignments/${pdf.id}`,
-        backLabel: `← ${pdf.assignment_name}`,
+        entityName: pdf.assignment_name,
         helpSlug: "pdf-assignments-staff",
       }}
     />

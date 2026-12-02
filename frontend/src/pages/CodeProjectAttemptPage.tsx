@@ -7,7 +7,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -1214,12 +1214,6 @@ export function CodeProjectAttemptPage() {
   return (
     <div className="space-y-8">
       <div>
-        <Link
-          to={`/courses/${courseId}/code-projects/${pid}/submissions`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← Submissions &amp; review
-        </Link>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">

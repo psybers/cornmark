@@ -815,12 +815,6 @@ export function AnswerGroupsPage() {
     <div className="space-y-5">
       <div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <Link
-            to={`/courses/${courseId}/assignments/${aid}/grading-matrix`}
-            className="text-sm text-sky-700 hover:underline"
-          >
-            ← Grading matrix
-          </Link>
           <button
             type="button"
             disabled={gradingNav || effectiveQuestionId === null}

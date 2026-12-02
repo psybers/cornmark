@@ -12,7 +12,6 @@ import {
   type QuizListItem,
   type QuizSyncPrompt,
 } from "../api/client";
-import { CourseTabs } from "../components/CourseTabs";
 import { QuizSyncPromptsPanel } from "../components/QuizSyncPromptsPanel";
 import { SubmissionProgress } from "../components/SubmissionProgress";
 import { StatusBadge } from "../components/StatusBadge";
@@ -40,7 +39,6 @@ export function QuizzesPage() {
   const [quizzes, setQuizzes] = useState<QuizListItem[] | null>(null);
   const [lmsAssignments, setLmsAssignments] = useState<Assignment[]>([]);
   const [syncPrompts, setSyncPrompts] = useState<QuizSyncPrompt[]>([]);
-  const [courseName, setCourseName] = useState("");
   const [role, setRole] = useState<string | null>(null);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +58,6 @@ export function QuizzesPage() {
       ]);
       setQuizzes(quizList);
       setLmsAssignments(a);
-      setCourseName(course.name);
       setRole(course.role);
       setLmsTimeZone(course.lms_time_zone ?? null);
       setError(null);
@@ -93,7 +90,6 @@ export function QuizzesPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="quizzes" helpSlug="quizzes-staff" />
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-600">
           Quizzes linked to existing LMS assignments. Students answer
