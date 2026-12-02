@@ -739,3 +739,21 @@ class TestLineItemCreate:
             HTTP_X_CSRFTOKEN=csrf,
         )
         assert response.status_code == 400
+
+
+class TestDeepLinkFrameOptions:
+    """The LTI deep-link picker must be frameable by the platform."""
+
+    def test_deep_link_page_has_no_xfo(self, client: Client, tmp_path: Any) -> None:
+        (tmp_path / "index.html").write_text("<html></html>")
+        with override_settings(FRONTEND_DIST_DIR=tmp_path):
+            response = client.get("/lti/deep-link")
+        assert response.status_code == 200
+        assert "X-Frame-Options" not in response.headers
+
+    def test_other_spa_routes_keep_deny(self, client: Client, tmp_path: Any) -> None:
+        (tmp_path / "index.html").write_text("<html></html>")
+        with override_settings(FRONTEND_DIST_DIR=tmp_path):
+            response = client.get("/courses")
+        assert response.status_code == 200
+        assert response.headers["X-Frame-Options"] == "DENY"
