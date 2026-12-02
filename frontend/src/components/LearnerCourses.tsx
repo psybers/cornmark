@@ -191,6 +191,16 @@ export function LearnerCourses() {
     void Promise.resolve().then(load);
   }, [load]);
 
+  // Silent refresh after a mutation: keeps the current UI mounted instead
+  // of flashing the full loading state; failures keep the stale list.
+  const reload = useCallback(async () => {
+    try {
+      setRegistration(await getLearnerRegistration());
+    } catch {
+      // Stale data remains; the next full load reconciles.
+    }
+  }, []);
+
   if (!checked) {
     return <LoadingState label="Loading your courses…" />;
   }
@@ -251,7 +261,7 @@ export function LearnerCourses() {
       next.delete("course");
       setSearchParams(next, { replace: true });
     }
-    void load();
+    void reload();
   }
 
   return (

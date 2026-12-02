@@ -383,6 +383,52 @@ def test_admin_reopen_rejected_join_request(
     ).exists()
 
 
+@pytest.mark.django_db
+def test_admin_cancel_pending_uses_service_path(
+    admin_user: User, registration: StudentRegistration, course: Course
+) -> None:
+    join_request = _join_request(registration, course)
+    client = _client_for(admin_user)
+    response = client.post(
+        _jr_change_url(join_request),
+        _jr_change_data(join_request, status=CourseJoinRequest.Status.CANCELLED),
+    )
+    assert response.status_code == 302
+    join_request.refresh_from_db()
+    assert join_request.status == CourseJoinRequest.Status.CANCELLED
+    assert join_request.decided_by == admin_user
+    assert join_request.decided_at is not None
+    assert registration.events.filter(
+        action=StudentRegistrationEvent.Action.CANCELLED,
+        actor=admin_user,
+        join_request=join_request,
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_admin_cannot_cancel_approved_join_request(
+    admin_user: User,
+    registration: StudentRegistration,
+    course: Course,
+    enrollment: Enrollment,
+) -> None:
+    """Approved links must be revoked — cancelling would bypass the
+    user-deactivation and claim-status sync that revoke performs."""
+    join_request = _join_request(registration, course)
+    services.approve_join_request(
+        join_request=join_request, enrollment=enrollment, actor=admin_user
+    )
+    join_request.refresh_from_db()
+    client = _client_for(admin_user)
+    response = client.post(
+        _jr_change_url(join_request),
+        _jr_change_data(join_request, status=CourseJoinRequest.Status.CANCELLED),
+    )
+    assert response.status_code == 200  # form error re-render
+    join_request.refresh_from_db()
+    assert join_request.status == CourseJoinRequest.Status.APPROVED
+
+
 # --- User admin course-role filter ---
 
 

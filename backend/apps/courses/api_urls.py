@@ -114,7 +114,7 @@ urlpatterns = [
         name="learner-registration",
     ),
     path(
-        "learner/join-requests/<str:join_request_id>/cancel/",
+        "learner/join-requests/<int:join_request_id>/cancel/",
         LearnerJoinRequestCancelView.as_view(),
         name="learner-join-request-cancel",
     ),

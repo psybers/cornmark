@@ -34000,7 +34000,7 @@
                         "in": "path",
                         "name": "join_request_id",
                         "schema": {
-                            "type": "string"
+                            "type": "integer"
                         },
                         "required": true
                     }

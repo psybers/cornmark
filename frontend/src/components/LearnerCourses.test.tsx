@@ -244,6 +244,67 @@ describe("LearnerCourses", () => {
     );
   });
 
+  it("shows an inline error and resets the confirm when cancel fails", async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/api/v1/auth/csrf/") {
+        return Promise.resolve(jsonResponse({ csrf_token: "test-token" }));
+      }
+      if (url === "/api/v1/learner/registration/") {
+        return Promise.resolve(
+          jsonResponse({
+            ...APPROVED_REGISTRATION,
+            course_links: [APPROVED_LINK, PENDING_LINK],
+          }),
+        );
+      }
+      if (
+        url === "/api/v1/learner/join-requests/10/cancel/" &&
+        init?.method === "POST"
+      ) {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              code: "conflict",
+              detail: "This join request is no longer pending.",
+              request_id: "",
+            },
+            409,
+          ),
+        );
+      }
+      return Promise.resolve(
+        jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404),
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <MemoryRouter>
+        <LearnerCourses />
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("tab", { name: "Pending Course" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Cancel request" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Yes, cancel request" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This join request is no longer pending.",
+    );
+    // The confirm resets so the learner can retry or keep the request.
+    expect(
+      screen.getByRole("button", { name: "Cancel request" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: "Pending Course" }),
+    ).toHaveAttribute("aria-selected", "true");
+  });
+
   it("keeps the pending request when cancellation is declined", async () => {
     vi.stubGlobal(
       "fetch",

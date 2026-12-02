@@ -32123,7 +32123,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                join_request_id: string;
+                join_request_id: number;
             };
             cookie?: never;
         };

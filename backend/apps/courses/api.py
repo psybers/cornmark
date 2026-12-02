@@ -1437,17 +1437,13 @@ class LearnerJoinRequestCancelView(APIView):
     """
 
     @extend_schema(request=None, responses={200: LearnerCourseLinkSerializer})
-    def post(self, request: Request, join_request_id: str) -> Response:
+    def post(self, request: Request, join_request_id: int) -> Response:
         user = cast(User, request.user)
-        try:
-            pk = int(join_request_id)
-        except ValueError:
-            raise Http404 from None
         join_request = get_object_or_404(
             CourseJoinRequest.objects.select_related(
                 "registration", "enrollment__student", "enrollment__course"
             ),
-            pk=pk,
+            pk=join_request_id,
             registration__user=user,
         )
         join_request = registration_services.cancel_join_request(
