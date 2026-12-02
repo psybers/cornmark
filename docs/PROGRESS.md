@@ -4041,3 +4041,9 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - **Change** — user request: rename the code project section tab "Project" to "Settings" (sub-nav is now Settings · Tests · Submissions). `CourseNav.test.tsx` and the instructor help article updated.
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; `CourseNav.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### Code project settings h1 (branch `project-settings-h1`)
+
+- **Change** — user request: the code project settings page h1 now reads "Settings" (matching the renamed section tab and the quiz/PDF settings pages); the project name still appears in the CourseNav context line.
+- **Tests** — `CodeProjectPage.test.tsx` await anchors moved to the level-1 "Settings" heading.
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; touched vitest files pass. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.

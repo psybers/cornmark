@@ -181,7 +181,7 @@ export function CodeProjectPage() {
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold">{project.assignment_name}</h1>
+              <h1 className="text-2xl font-bold">Settings</h1>
               <HelpLink slug="code-projects-staff" />
             </div>
             <p className="text-sm text-slate-600">
