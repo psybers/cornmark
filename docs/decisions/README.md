@@ -117,6 +117,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0097](0097-lti-launch-course-auto-provisioning.md) | LTI launches auto-provision linked courses for instructor roles | Accepted |
 | [0098](0098-pdf-assignment-draft-published-lifecycle.md) | PDF assignments get a draft/published lifecycle gating learner visibility | Accepted |
 | [0099](0099-lti-assignment-sync-via-ags-lineitems.md) | LTI assignment sync via AGS lineitems | Accepted |
+| [0100](0100-context-aware-lti-deep-linking.md) | Context-aware LTI deep linking and item-level launch landing | Accepted |
 
 ## Pending decisions
 
