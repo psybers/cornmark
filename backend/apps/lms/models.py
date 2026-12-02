@@ -121,7 +121,7 @@ class Enrollment(models.Model):
     # or an enrollment state transition, so instructors can review it
     # (PLAN.md: refresh flags enrollment/identity changes for review).
     needs_review = models.BooleanField(default=False)
-    # Provider course-section labels joined for display (ADR 0102).
+    # Provider course-section labels joined for display (ADR 0103).
     # Populated by REST roster sync where the provider exposes sections
     # (Canvas today) and by LTI launches carrying a platform-configured
     # ``custom.cornmark_section`` claim; blank means unknown.
@@ -178,6 +178,54 @@ class Enrollment(models.Model):
 
     def __str__(self) -> str:
         return f"{self.student.name} in {self.course.name}"
+
+
+class StaffEnrollment(models.Model):
+    """A provider-side instructor/TA roster row for a course.
+
+    Cached by roster sync alongside student ``Enrollment`` rows so the
+    roster page can list course staff for every provider (PLAN.md roster
+    sync covers the full provider roster, not only learners). Never a
+    login user and never a ``CourseMember`` — CornMark membership stays
+    instructor-managed; this is provider-reported roster state only.
+    ``role`` uses the normalized provider values that intentionally match
+    ``courses.CourseMember.Role`` (see ``adapter.ProviderRole``).
+    """
+
+    class Role(models.TextChoices):
+        INSTRUCTOR = "instructor", _("Instructor")
+        TA = "ta", _("Teaching assistant")
+
+    class State(models.TextChoices):
+        ACTIVE = "active", _("Active")
+        INACTIVE = "inactive", _("Inactive")
+
+    course = models.ForeignKey(
+        "courses.Course", on_delete=models.CASCADE, related_name="staff_enrollments"
+    )
+    connection = models.ForeignKey(
+        LmsConnection, on_delete=models.CASCADE, related_name="staff_enrollments"
+    )
+    provider_user_id = models.CharField(max_length=255)
+    name = models.CharField(max_length=255)
+    sis_user_id = models.CharField(max_length=255, null=True, blank=True)
+    login_id = models.CharField(max_length=255, null=True, blank=True)
+    role = models.CharField(max_length=20, choices=Role.choices)
+    state = models.CharField(max_length=20, choices=State.choices, default=State.ACTIVE)
+    last_synced_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name", "id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("course", "connection", "provider_user_id"),
+                name="unique_course_staff_provider_id",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.role}) in {self.course.name}"
 
 
 class Assignment(models.Model):

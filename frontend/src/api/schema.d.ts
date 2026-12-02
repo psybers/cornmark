@@ -3641,6 +3641,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/roster/staff/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List cached provider staff enrollments for a course (any member). */
+        get: operations["courses_roster_staff_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/settings/": {
         parameters: {
             query?: never;
@@ -6509,6 +6526,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["RosterEnrollment"][];
         };
+        PaginatedStaffEnrollmentList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["StaffEnrollment"][];
+        };
         PatchedAnnotationUpdate: {
             body?: string;
             start_offset?: number;
@@ -8069,6 +8101,33 @@ export interface components {
             /** Format: date-time */
             readonly graded_at: string | null;
             readonly needs_regrade: boolean;
+        };
+        /**
+         * @description Cached provider staff row (instructor/TA) for the roster page.
+         *
+         *     Provider-reported roster state only — these people may or may not
+         *     hold CornMark accounts; membership is managed separately.
+         */
+        StaffEnrollment: {
+            readonly id: string;
+            readonly name: string;
+            readonly provider_user_id: string;
+            readonly sis_user_id: string | null;
+            readonly login_id: string | null;
+            /**
+             * @description * `instructor` - Instructor
+             *     * `ta` - Teaching assistant
+             * @enum {string}
+             */
+            readonly role: "instructor" | "ta";
+            /**
+             * @description * `active` - Active
+             *     * `inactive` - Inactive
+             * @enum {string}
+             */
+            readonly state: "active" | "inactive";
+            /** Format: date-time */
+            readonly last_synced_at: string | null;
         };
         StaffGroupsDocument: {
             readonly groups: components["schemas"]["LearnerGroup"][];
@@ -28848,6 +28907,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedRosterEnrollmentList"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_roster_staff_list: {
+        parameters: {
+            query?: {
+                /** @description A page number within the paginated result set. */
+                page?: number;
+            };
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedStaffEnrollmentList"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */

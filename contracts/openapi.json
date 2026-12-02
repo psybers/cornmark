@@ -29369,6 +29369,101 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/roster/staff/": {
+            "get": {
+                "operationId": "courses_roster_staff_list",
+                "description": "List cached provider staff enrollments for a course (any member).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "page",
+                        "required": false,
+                        "in": "query",
+                        "description": "A page number within the paginated result set.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedStaffEnrollmentList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/settings/": {
             "get": {
                 "operationId": "courses_settings_retrieve",
@@ -42425,6 +42520,37 @@
                     }
                 }
             },
+            "PaginatedStaffEnrollmentList": {
+                "type": "object",
+                "required": [
+                    "count",
+                    "results"
+                ],
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "example": 123
+                    },
+                    "next": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=4"
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=2"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StaffEnrollment"
+                        }
+                    }
+                }
+            },
             "PatchedAnnotationUpdate": {
                 "type": "object",
                 "properties": {
@@ -47954,6 +48080,70 @@
                     "score",
                     "score_revision",
                     "stable_key"
+                ]
+            },
+            "StaffEnrollment": {
+                "type": "object",
+                "description": "Cached provider staff row (instructor/TA) for the roster page.\n\nProvider-reported roster state only — these people may or may not\nhold CornMark accounts; membership is managed separately.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "provider_user_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "sis_user_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "login_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "role": {
+                        "enum": [
+                            "instructor",
+                            "ta"
+                        ],
+                        "type": "string",
+                        "description": "* `instructor` - Instructor\n* `ta` - Teaching assistant",
+                        "x-spec-enum-id": "20f570b0b31fbc01",
+                        "readOnly": true
+                    },
+                    "state": {
+                        "enum": [
+                            "active",
+                            "inactive"
+                        ],
+                        "type": "string",
+                        "description": "* `active` - Active\n* `inactive` - Inactive",
+                        "x-spec-enum-id": "a3e272c4b9d7822a",
+                        "readOnly": true
+                    },
+                    "last_synced_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "last_synced_at",
+                    "login_id",
+                    "name",
+                    "provider_user_id",
+                    "role",
+                    "sis_user_id",
+                    "state"
                 ]
             },
             "StaffGroupsDocument": {

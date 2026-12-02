@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('lms', '0022_assignment_lms_linked'),
+        ('lms', '0023_staffenrollment'),
     ]
 
     operations = [

@@ -322,7 +322,7 @@ class CanvasAdapter:
         # list_submissions and consumed by get_file.
         self._file_urls: dict[str, str] = {}
         # course_id -> {section_id: display name} for roster section
-        # labels (ADR 0102); fetched lazily on first list_roster call.
+        # labels (ADR 0103); fetched lazily on first list_roster call.
         self._section_names: dict[str, dict[str, str]] = {}
 
     def close(self) -> None:

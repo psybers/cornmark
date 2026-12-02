@@ -3,8 +3,12 @@ import { useParams } from "react-router";
 
 import {
   getCourse,
+  listAllCourseMembers,
   listAllRoster,
+  listAllRosterStaff,
+  type CourseMember,
   type RosterEnrollment,
+  type StaffEnrollment,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { CourseInvitePanel } from "../components/CourseInvitePanel";
@@ -18,21 +22,119 @@ function missingIds(e: RosterEnrollment): string[] {
   return missing;
 }
 
+const ROLE_LABELS: Record<string, string> = {
+  instructor: "Instructor",
+  ta: "Teaching assistant",
+  student: "Student",
+};
+
+function roleLabel(role: string): string {
+  return ROLE_LABELS[role] ?? role;
+}
+
+function memberDisplayName(member: CourseMember): string {
+  const full = `${member.user.first_name} ${member.user.last_name}`.trim();
+  return full || member.user.email;
+}
+
+function memberHasName(member: CourseMember): boolean {
+  return `${member.user.first_name} ${member.user.last_name}`.trim() !== "";
+}
+
+interface StaffRow {
+  key: string;
+  name: string;
+  /** Secondary line under the name (e.g. the linked account email). */
+  detail: string | null;
+  role: string;
+  providerUserId: string | null;
+  sisUserId: string | null;
+  loginId: string | null;
+  state: "active" | "inactive" | null;
+}
+
+/**
+ * Merge provider-reported staff (instructor/TA roster rows cached by
+ * roster sync — works for every LMS adapter and LTI NRPS) with CornMark
+ * course members. A provider staff row whose ``login_id`` matches a
+ * member's email is the same person: one row, member role (CornMark is
+ * authoritative for access), provider IDs/state.
+ *
+ * Provider role transitions (staff↔student) reconcile to one active and
+ * one inactive row for the same ``provider_user_id``; the inactive side
+ * is suppressed so the person appears once under their current role.
+ */
+function buildStaffRows(
+  staff: StaffEnrollment[],
+  members: CourseMember[],
+  enrollments: RosterEnrollment[],
+): { staffRows: StaffRow[]; visibleEnrollments: RosterEnrollment[] } {
+  const enrollmentIds = new Set(enrollments.map((e) => e.provider_user_id));
+  const activeStaffIds = new Set(
+    staff.filter((s) => s.state === "active").map((s) => s.provider_user_id),
+  );
+  const visibleEnrollments = enrollments.filter(
+    (e) => !activeStaffIds.has(e.provider_user_id),
+  );
+  const memberByEmail = new Map(members.map((m) => [m.user.email.toLowerCase(), m]));
+  const matched = new Set<string>();
+  const rows: StaffRow[] = staff
+    .filter((s) => s.state === "active" || !enrollmentIds.has(s.provider_user_id))
+    .map((s) => {
+      const member = s.login_id ? memberByEmail.get(s.login_id.toLowerCase()) : undefined;
+      if (member) matched.add(member.user.email.toLowerCase());
+      return {
+        key: `staff-${s.id}`,
+        name: s.name,
+        detail: null,
+        role: member?.role ?? s.role,
+        providerUserId: s.provider_user_id,
+        sisUserId: s.sis_user_id,
+        loginId: s.login_id,
+        state: s.state,
+      };
+    });
+  for (const member of members) {
+    if (matched.has(member.user.email.toLowerCase())) continue;
+    rows.push({
+      key: `member-${member.id}`,
+      name: memberDisplayName(member),
+      detail: memberHasName(member) ? member.user.email : null,
+      role: member.role,
+      providerUserId: null,
+      sisUserId: null,
+      loginId: member.user.email,
+      state: null,
+    });
+  }
+  return {
+    staffRows: rows.sort((a, b) => a.name.localeCompare(b.name)),
+    visibleEnrollments,
+  };
+}
+
 export function RosterPage() {
   usePageTitle("Course roster");
   const { courseId } = useParams<{ courseId: string }>();
   const [rows, setRows] = useState<RosterEnrollment[] | null>(null);
+  const [learnerRows, setLearnerRows] = useState<RosterEnrollment[] | null>(null);
+  const [staffRows, setStaffRows] = useState<StaffRow[] | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!courseId) return;
     try {
-      const [course, allRows] = await Promise.all([
+      const [course, allRows, providerStaff, members] = await Promise.all([
         getCourse(courseId),
         listAllRoster(courseId),
+        listAllRosterStaff(courseId),
+        listAllCourseMembers(courseId),
       ]);
+      const display = buildStaffRows(providerStaff, members, allRows);
       setRows(allRows);
+      setLearnerRows(display.visibleEnrollments);
+      setStaffRows(display.staffRows);
       setIsInstructor(course.role === "instructor");
       setError(null);
     } catch (e) {
@@ -44,24 +146,24 @@ export function RosterPage() {
     void Promise.resolve().then(load);
   }, [load]);
 
-  if (error && !rows) {
+  if (error && (!rows || !learnerRows || !staffRows)) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
-  if (!rows) {
+  if (!rows || !learnerRows || !staffRows) {
     return <LoadingState label="Loading roster…" />;
   }
 
-  const active = rows.filter((r) => r.state === "active");
-  const inactive = rows.filter((r) => r.state === "inactive");
-  const needsReview = rows.filter((r) => r.needs_review);
-  const missingCount = rows.filter((r) => missingIds(r).length > 0).length;
+  const active = learnerRows.filter((r) => r.state === "active");
+  const inactive = learnerRows.filter((r) => r.state === "inactive");
+  const needsReview = learnerRows.filter((r) => r.needs_review);
+  const missingCount = learnerRows.filter((r) => missingIds(r).length > 0).length;
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-600">
-          {active.length} active · {inactive.length} inactive · {needsReview.length} need
-          review
+          {active.length} active learners · {inactive.length} inactive · {needsReview.length}{" "}
+          need review · {staffRows.length} staff
         </p>
       </div>
 
@@ -72,10 +174,10 @@ export function RosterPage() {
         </p>
       ) : null}
 
-      {rows.length === 0 ? (
+      {learnerRows.length === 0 && staffRows.length === 0 ? (
         <EmptyState
           title="No roster yet"
-          description="Students appear here after a roster sync imports them from the LMS."
+          description="Students and staff appear here after a roster sync imports them from the LMS."
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
@@ -84,6 +186,9 @@ export function RosterPage() {
               <tr>
                 <th scope="col" className="px-4 py-3 font-semibold">
                   Name
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Role
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
                   Provider ID
@@ -103,7 +208,37 @@ export function RosterPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => {
+              {staffRows.map((s) => (
+                <tr key={s.key} className="border-b border-slate-100">
+                  <td className="px-4 py-3">
+                    {s.name}
+                    {s.detail ? (
+                      <span className="ml-2 text-xs text-slate-500">{s.detail}</span>
+                    ) : null}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                      {roleLabel(s.role)}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs">
+                    {s.providerUserId ?? "—"}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs">{s.sisUserId ?? "—"}</td>
+                  <td className="px-4 py-3 font-mono text-xs">{s.loginId ?? "—"}</td>
+                  <td className="px-4 py-3 text-slate-400">—</td>
+                  <td className="px-4 py-3">
+                    {s.state === "active" ? (
+                      <span className="text-slate-700">Active</span>
+                    ) : s.state === "inactive" ? (
+                      <span className="text-slate-500">Inactive</span>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {learnerRows.map((r) => {
                 const missing = missingIds(r);
                 return (
                   <tr key={r.id} className="border-b border-slate-100 last:border-0">
@@ -115,11 +250,14 @@ export function RosterPage() {
                         </span>
                       ) : null}
                     </td>
+                    <td className="px-4 py-3">
+                      <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                        {roleLabel("student")}
+                      </span>
+                    </td>
                     <td className="px-4 py-3 font-mono text-xs">{r.provider_user_id}</td>
                     <td className="px-4 py-3 font-mono text-xs">
-                      {r.sis_user_id ?? (
-                        <span className="text-amber-700">missing</span>
-                      )}
+                      {r.sis_user_id ?? <span className="text-amber-700">missing</span>}
                     </td>
                     <td className="px-4 py-3 font-mono text-xs">
                       {r.login_id ?? <span className="text-amber-700">missing</span>}

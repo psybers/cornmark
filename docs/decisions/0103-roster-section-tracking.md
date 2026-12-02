@@ -1,4 +1,4 @@
-# ADR 0102: Roster section tracking via LMS sync and LTI launch claims
+# ADR 0103: Roster section tracking via LMS sync and LTI launch claims
 
 - Status: Accepted.
 - Source: Instructor request — roster sync should capture provider section information where available; LTI courses have no roster-wide section source, so the field stays unknown until a learner launches and a platform-supplied claim updates it.

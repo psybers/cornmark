@@ -457,7 +457,7 @@ def _ensure_membership(course: Course, user: User, claims: dict[str, Any]) -> No
 def _update_learner_section(course: Course, user: User, claims: dict[str, Any]) -> None:
     """Record the platform-asserted section on the learner's enrollment.
 
-    ADR 0102: NRPS carries no section data, so a platform-configured
+    ADR 0103: NRPS carries no section data, so a platform-configured
     ``custom.cornmark_section`` launch claim is the only LTI section
     source. Applies only to the launching user's approved learner
     enrollment in this course — staff launches and unlinked users are

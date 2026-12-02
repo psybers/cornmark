@@ -108,7 +108,7 @@ _STAFF_ROLES = {"instructor"}
 CUSTOM_COURSE_KEY = "cornmark_course_id"
 CUSTOM_ASSIGNMENT_KEY = "cornmark_assignment_id"
 # Platform-configured custom parameter carrying the launcher's course
-# section (ADR 0102); NRPS has no section field, so this launch claim is
+# section (ADR 0103); NRPS has no section field, so this launch claim is
 # the only LTI section source. Display data only — never authorization.
 CUSTOM_SECTION_KEY = "cornmark_section"
 
