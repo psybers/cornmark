@@ -135,7 +135,8 @@ describe("CourseNav", () => {
   it("keeps course tabs and adds PDF assignment sections on a pdf sub-page", async () => {
     stubApi();
     renderNav("/courses/1/pdf-assignments/7/submissions");
-    expect(await screen.findByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
+    // Entity pages render the course name as context, not a second h1.
+    expect(await screen.findByText("Bio 101")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -260,7 +261,7 @@ describe("CourseNav", () => {
   it("shows no section nav for an unmapped assignment setup page", async () => {
     stubApi({ assignments: [assignment({})] });
     renderNav("/courses/1/assignments/5/setup");
-    await screen.findByRole("heading", { name: "Bio 101" });
+    await screen.findByText("Bio 101");
     expect(screen.getAllByRole("navigation")).toHaveLength(1);
   });
 });
