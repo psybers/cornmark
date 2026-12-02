@@ -3974,3 +3974,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - **Change** — user request: remove the assignment-name line above the "Outline" h1 on the PDF assignment outline page; `OutlineChrome.entityName` and its render block removed (the PDF consumer was its only user).
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; `OutlinePage.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### LTI login initiation accepts POST (branch `fix/lti-login-post`)
+
+- **Change** — live Canvas launch failed with `csrf_failed`: the platform POSTed the OIDC login initiation to `/api/v1/lti/login/`, but `LtiLoginView` was a GET-only plain `View`, so CsrfViewMiddleware rejected it before dispatch. LTI 1.3 permits GET or POST form-encoded initiation (Moodle POSTs by default). `LtiLoginView` is now an `APIView` (`AllowAny`, CSRF-exempt like launch) handling both methods — GET reads `query_params`, POST reads form `data`; a list body is rejected as malformed.
+- **Tests** — `test_lti_api.py` +1 (`test_post_initiation`: form POST → 302 to platform auth + state cookie).
+- **Verification** — `pytest apps/lms/tests/test_lti_api.py` → 30 passed; `ruff check`/`format` clean; `mypy` clean on `lti_api.py`; contract artifacts regenerated (`openapi.json`, `schema.d.ts` — `/api/v1/lti/login/` now documented).
+- **Not done / next** — land per worktree workflow; redeploy so cornmark.com picks up the fix, then retry the Canvas launch.
