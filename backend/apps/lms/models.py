@@ -456,7 +456,8 @@ class SubmissionFile(models.Model):
 class LtiDeployment(models.Model):
     """One LTI 1.3 platform deployment CornMark is registered with.
 
-    Managed by staff (Django admin); instructors never create these.
+    Managed by staff via ``apps.lms.services.create_lti_deployment``
+    (shell); instructors never create these.
     Each deployment owns exactly one ``LmsConnection(provider="lti")``
     that anchors roster/grade sync scope (ADR 0096) — the connection's
     ``credentials_encrypted`` holds non-secret deployment JSON (endpoint

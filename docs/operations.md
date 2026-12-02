@@ -587,6 +587,8 @@ Blockers that must be cleared before a production deployment:
 - [ ] Worker/broker restart drill recorded (§7)
 - [ ] Live Canvas read/passback verified per `docs/live-lms-verification.md`
       (release blocker from P09-06 while unexecuted)
+- [ ] LTI platform deployment registered per `docs/lti-platform-setup.md` and
+      a live launch/NRPS/AGS round-trip verified
 - [ ] Workload measurements and release budgets recorded (P10-05)
 - [ ] `CORNMARK_DEMO_MODE` unset/false
 - [ ] gVisor `runsc` installed on the Docker host and verified
