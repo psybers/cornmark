@@ -14,7 +14,7 @@ CornMark never stores platform credentials for LTI. The platform launches CornMa
   `localhost` will not work for cloud-hosted platforms. Use a tunnel (ngrok, Cloudflare Tunnel, Tailscale Funnel) or a deployed instance, and set `CORNMARK_LTI_TOOL_ISSUER` if the public URL differs from what Django sees behind the proxy.
 
 - A CornMark **staff/superuser account** whose email you control — staff register deployments (step 3) and their platform email must match their CornMark account email for launches (step 5).
-- CornMark **courses already created** for each platform course you intend to link — deep linking binds to existing courses only; it does not auto-provision them.
+- CornMark **courses already created** only if you intend to bind contexts to specific existing courses via deep linking — instructor launches otherwise auto-provision courses (step 4, ADR 0097).
 
 ## Step 1 — Tool key and JWKS endpoint
 
@@ -100,9 +100,11 @@ Deployments are visible read-only in Django admin under LMS → LTI deployments 
 
 ## Step 4 — Link a platform course to a CornMark course
 
-A `LtiCourseLink` binds `(deployment, context_id)` ↔ `Course` and caches the per-context NRPS/AGS endpoint URLs from launch claims. Two ways to create it:
+A `LtiCourseLink` binds `(deployment, context_id)` ↔ `Course` and caches the per-context NRPS/AGS endpoint URLs from launch claims. **Instructor launches auto-provision** (ADR 0097): the first time an instructor-role user launches a platform course that isn't linked yet, CornMark creates a course named from the platform's context title, binds it, grants the launcher instructor membership, and enqueues roster/assignment sync — no deep linking or manual step required. Courses deduplicate on `(provider, institution, external_course_id)`, so a second instructor launching the same context lands in the same course.
 
-### Option A — LTI Deep Linking (preferred)
+Deep linking and manual links remain for the cases auto-provisioning doesn't cover — chiefly binding a context to a *specific existing* CornMark course:
+
+### Option A — LTI Deep Linking (bind to a chosen course)
 
 The launching user must be an **instructor** of the target CornMark course and have a CornMark account whose email matches their platform email.
 
@@ -111,11 +113,11 @@ The launching user must be an **instructor** of the target CornMark course and h
 3. Pick the course; the SPA auto-submits a signed `DeepLinkingResponse` JWT to the platform's `deep_link_return_url`. The platform stores the returned resource link with `custom.cornmark_course_id` set.
 4. On subsequent resource-link launches, CornMark honors that claim (only for verified course instructors), creates/refreshes the `LtiCourseLink`, and redirects to `/courses/<id>`.
 
-Deep linking binds **existing** courses only — there is no auto-provisioning.
+Deep linking binds **existing** courses only — use it when you want the context attached to a course you already set up (e.g. with rubrics and assignments) rather than a freshly auto-provisioned one.
 
 ### Option B — Manual link (fallback)
 
-If the platform doesn't support deep-linking placements, create the link directly:
+If the platform doesn't support deep-linking placements and you don't want auto-provisioning, create the link directly:
 
 ```python
 from apps.lms.models import LtiCourseLink, LtiDeployment
@@ -138,8 +140,9 @@ LtiCourseLink.objects.create(
 **First launch:** open the CornMark tool placement in the linked platform course.
 
 - CornMark runs OIDC login → platform auth → signed `id_token` → `/api/v1/lti/launch/`.
-- The launching user's **platform email claim** is matched (case-insensitive) to a CornMark account. `email_verified=false` claims and `is_active=false` accounts are refused. There is no JIT provisioning — create the CornMark account first.
+- The launching user's **platform email claim** is matched (case-insensitive) to a CornMark account. `email_verified=false` claims and `is_active=false` accounts are refused. There is no account auto-provisioning — create the CornMark account first.
 - Staff launches auto-create `CourseMember` (instructor/TA by role claim). Learner launches do **not** create memberships — learners reach course work through the normal learner enrollment flow.
+- An **instructor-role** launch into a not-yet-linked context auto-creates the CornMark course and enqueues roster/assignment sync (ADR 0097). TA/learner launches into unlinked contexts get a 404 — an instructor must launch (or link manually) first.
 - On success you're redirected to `/courses/<id>` in CornMark with a Django session.
 
 **Roster sync:** run the course's roster sync as usual — `LtiAdapter.list_roster` fetches the link's NRPS members URL using OAuth2 `private_key_jwt` client assertions signed with the tool key. Note: connection-level sync (`POST /api/v1/lms/connections/<id>/sync/`) is refused for `provider="lti"` — the deployment connection is a sync-scope anchor only, not a discoverable REST connection.
@@ -165,8 +168,8 @@ This POSTs the lineitem to the platform and creates a CornMark `Assignment` atom
 | "Unknown LTI deployment" (404) at login | `issuer`, `client_id`, or `deployment_id` mismatch — the login lookup is an exact-match filter on all three; inspect the platform's launch params/`id_token` claims |
 | "LTI login state expired or invalid" | Launch took >10 min, cookie blocked (needs `Secure`+`SameSite=None` over HTTPS), or the flow was restarted mid-OIDC |
 | "LTI login state mismatch" | `state` param/cookie desync — relaunch from the platform |
-| "No CornMark account matches this LMS user's email" | Platform `email` claim doesn't match a CornMark account (case-insensitive), `email_verified=false`, or account inactive — fix the account, no auto-provisioning exists |
-| "This LMS course is not linked to CornMark" | No `LtiCourseLink` for `(deployment, context_id)` and no deep-link custom claim — do step 4; check `context_id` in admin |
+| "No CornMark account matches this LMS user's email" | Platform `email` claim doesn't match a CornMark account (case-insensitive), `email_verified=false`, or account inactive — fix the account; CornMark accounts are never auto-provisioned |
+| "This LMS course is not linked to CornMark" (404) | Launching user isn't an instructor-role user (TA/learner) — auto-provisioning is instructor-only; have an instructor launch first or create the `LtiCourseLink` manually. Check `context_id` in admin |
 | "already linked to a different CornMark course" / "already linked to another LMS context" | OneToOne bindings — remove/repoint the existing `LtiCourseLink` or `custom.cornmark_course_id` claim |
 | NRPS/AGS calls fail | Service URLs are constrained to the deployment issuer host; check platform scopes were granted and `auth_token_url`/`jwks_url` are correct |
 | Deep-link picker empty | The launching user isn't an instructor of any CornMark course — picker only lists instructor courses |
@@ -174,7 +177,7 @@ This POSTs the lineitem to the platform and creates a CornMark `Assignment` atom
 ## Known limitations (v1)
 
 - All platform interactions are mock-tested; first live use may surface per-platform claim/endpoint differences (noted in PROGRESS.md).
-- No durable platform `sub`→user binding — identity is email-claim matching (ADR 0096 documents the residual risk).
+- No durable platform `sub`→user binding — identity is email-claim matching (ADR 0096 documents the residual risk). Course auto-provisioning trusts the platform-asserted instructor role claim the same way (ADR 0097).
 - NRPS pagination uses the `page` parameter (single-page v1 assumption); verify against your platform.
 - AGS capability negotiation per deployment is deferred; the tool requests the scopes above at registration.
 - Tool key rotation requires updating the platform registration's JWKS — re-register or update the key in the platform admin.
