@@ -5,6 +5,8 @@ from django.urls import path
 from apps.pdfassignments.api import (
     PdfAssignmentDetailView,
     PdfAssignmentListCreateView,
+    PdfAssignmentPublishView,
+    PdfAssignmentUnpublishView,
 )
 from apps.pdfassignments.groups_api import (
     LearnerPdfGroupMemberAddView,
@@ -37,6 +39,17 @@ urlpatterns = [
         "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/",
         PdfAssignmentDetailView.as_view(),
         name="pdf-assignment-detail",
+    ),
+    # ADR 0098: draft/published lifecycle gating learner visibility.
+    path(
+        "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/publish/",
+        PdfAssignmentPublishView.as_view(),
+        name="pdf-assignment-publish",
+    ),
+    path(
+        "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/unpublish/",
+        PdfAssignmentUnpublishView.as_view(),
+        name="pdf-assignment-unpublish",
     ),
     # ADR 0064 parity: assignment group membership (staff correction path).
     path(

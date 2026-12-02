@@ -28,8 +28,8 @@ class _ReadOnlyAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
 @admin.register(PdfAssignment)
 class PdfAssignmentAdmin(_ReadOnlyAdmin):
-    list_display = ("assignment", "course", "group_submissions", "revision")
-    list_filter = ("course", "group_submissions")
+    list_display = ("assignment", "course", "state", "group_submissions", "revision")
+    list_filter = ("course", "state", "group_submissions")
 
 
 @admin.register(PdfAssignmentGroup)

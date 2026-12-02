@@ -1,12 +1,13 @@
 """Direct-upload PDF assignment domain models (P20-01, PLAN.md M7).
 
 A ``PdfAssignment`` is a thin profile on ``lms.Assignment`` — the same
-linked-LMS-assignment pattern as ``CodeProject`` — carrying the
-assignment-specific settings PDF submissions need: optional open/due
-overrides resolved against the LMS-cached window, optional group
-submissions, and a staff-authored description. The outline/rubric
-configuration, grading, review, and export machinery is reused
-unchanged from the exam pipeline (ADR 0073).
+linked-LMS-assignment pattern as ``CodeProject`` and ``Quiz`` —
+carrying the assignment-specific settings PDF submissions need:
+optional open/due overrides resolved against the LMS-cached window,
+optional group submissions, a staff-authored description, and a
+draft/published lifecycle that gates learner visibility (ADR 0098).
+The outline/rubric configuration, grading, review, and export
+machinery is reused unchanged from the exam pipeline (ADR 0073).
 
 ``PdfAssignmentGroup``/``PdfAssignmentGroupMember`` mirror the ADR 0064
 code-project group rules scoped to this assignment (P20-02).
@@ -33,7 +34,18 @@ class PdfAssignment(models.Model):
     counter bumped by membership and grading-relevant changes so
     review/export currency checks are not invalidated by routine
     config edits (same split as ``CodeProject.results_revision``).
+
+    ``state`` gates learner visibility (ADR 0098): only ``published``
+    assignments appear in learner lists and accept group/upload/selection
+    writes. ``publish_pdf_assignment``/``unpublish_pdf_assignment`` flip
+    the state under the revision CAS; unpublish is refused once
+    submission work exists (quiz-attempt parity — published work is
+    part of the attempt contract).
     """
+
+    class State(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        PUBLISHED = "published", "Published"
 
     course = models.ForeignKey(
         "courses.Course", on_delete=models.CASCADE, related_name="pdf_assignments"
@@ -84,6 +96,11 @@ class PdfAssignment(models.Model):
         blank=True,
         default="",
         help_text=("Markdown description shown to approved learners on the assignment page."),
+    )
+    state = models.CharField(
+        max_length=20,
+        choices=State.choices,
+        default=State.DRAFT,
     )
     revision = models.PositiveIntegerField(default=0)
     results_revision = models.PositiveIntegerField(default=0)

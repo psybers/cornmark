@@ -35,6 +35,7 @@ const PDF_LIST_ITEM = {
   effective_due_at: "2026-03-01T06:59:00Z",
   group_submissions: true,
   group_max_size: 3,
+  state: "published",
   revision: 2,
   published: true,
   submitted_count: 2,

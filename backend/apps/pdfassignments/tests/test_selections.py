@@ -78,7 +78,10 @@ def assignment(course: Course) -> Assignment:
 
 @pytest.fixture
 def pdf(course: Course, assignment: Assignment) -> PdfAssignment:
-    return services.create_pdf_assignment(course=course, assignment=assignment)
+    # Learner selection endpoints and submit_pdf require published (ADR 0098).
+    return services.publish_pdf_assignment(
+        pdf=services.create_pdf_assignment(course=course, assignment=assignment)
+    )
 
 
 @pytest.fixture
@@ -493,7 +496,9 @@ def test_staff_override_any_attempt_with_audit(
         name="Other",
         points_possible=Decimal("5"),
     )
-    other_pdf = services.create_pdf_assignment(course=course, assignment=other)
+    other_pdf = services.publish_pdf_assignment(
+        pdf=services.create_pdf_assignment(course=course, assignment=other)
+    )
     _u2, enroll2 = _learner(course, connection, "j", "Jay")
     ov = _upload(other_pdf, enroll2)
     bad = client.put(

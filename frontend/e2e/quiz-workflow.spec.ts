@@ -105,8 +105,10 @@ test.describe("Quiz workflow", () => {
     quizId = quiz!.id;
 
     await page.goto(`/courses/${courseId}/quizzes/${quizId}`);
+    // The detail page h1 is "Settings"; the quiz name renders in the
+    // course-nav context line.
     await expect(
-      page.getByRole("heading", { name: QUIZ_TITLE }),
+      page.getByText(/Biology 101.*· Quiz 1 - Cells/),
     ).toBeVisible();
 
     // The question tree lives on the Rubric section page.
