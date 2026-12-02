@@ -460,9 +460,13 @@ def cancel_join_request(*, join_request: CourseJoinRequest, actor: User) -> Cour
             actor=actor,
             join_request=locked,
         )
-    from apps.notifications import services as notification_services
+    # Only a self-cancel (learner endpoint) notifies staff as a withdrawal;
+    # an admin-driven cancel records the admin as decider without sending
+    # the registrant-withdrawal email.
+    if locked.registration.user_id == actor.pk:
+        from apps.notifications import services as notification_services
 
-    notification_services.join_request_cancelled(locked)
+        notification_services.join_request_cancelled(locked)
     return locked
 
 

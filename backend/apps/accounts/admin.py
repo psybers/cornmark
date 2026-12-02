@@ -254,6 +254,11 @@ class JoinRequestForm(forms.ModelForm):  # type: ignore[type-arg]
                 "status",
                 _("Approved join requests must be revoked before reopening."),
             )
+        if old_status == S.APPROVED and new_status == S.CANCELLED:
+            self.add_error(
+                "status",
+                _("Approved join requests must be revoked; they cannot be cancelled."),
+            )
         if new_status == S.APPROVED:
             join_request = cast(CourseJoinRequest, self.instance)
             enrollment = cleaned.get("enrollment") or join_request.enrollment

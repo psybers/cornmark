@@ -383,7 +383,11 @@ def test_join_request_cancelled_notifies_instructors_only(
     # adds a second, distinct notice.
     assert len(_emails_to("instructor@example.com")) == 1
 
+    # Self-cancel requires the registration's login user (the learner
+    # endpoint scopes by registration__user); link one for the test.
     requester = User.objects.create_user(email="requester@example.com", password="pw")
+    registration.user = requester
+    registration.save(update_fields=["user"])
     with django_capture_on_commit_callbacks(execute=True):
         registration_services.cancel_join_request(join_request=join_request, actor=requester)
     instructor_mail = _emails_to("instructor@example.com")
