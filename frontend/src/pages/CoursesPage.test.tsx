@@ -953,6 +953,7 @@ describe("CourseOverviewPage", () => {
           effective_due_at: null,
           group_submissions: false,
           group_max_size: null,
+          state: "published",
           revision: 0,
           published: true,
           submitted_count: 0,

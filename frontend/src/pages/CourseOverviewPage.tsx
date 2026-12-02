@@ -106,13 +106,11 @@ function assignmentStateChip(
   }
   if (pdf) {
     const ds = deriveDisplayState(
-      pdf.published,
+      pdf.state === "published",
       pdf.open_at ?? pdf.effective_open_at,
       pdf.due_at ?? pdf.effective_due_at,
     );
-    return ds === "draft"
-      ? { state: "unpublished", label: "Unpublished" }
-      : { state: ds, label: displayStateLabel(ds) };
+    return { state: ds, label: displayStateLabel(ds) };
   }
   if (quiz) {
     const ds = deriveDisplayState(

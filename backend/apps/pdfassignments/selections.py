@@ -29,6 +29,7 @@ from apps.pdfassignments.models import (
     PdfAssignment,
     QuestionPageSelection,
 )
+from config.exceptions import ConflictError
 
 
 def _version_page_count(version: SubmissionVersion) -> int | None:
@@ -109,6 +110,8 @@ def set_pages(
         locked_version = SubmissionVersion.objects.select_for_update().get(pk=version.pk)
 
         if source == PageSelectionEntry.Source.STUDENT:
+            if locked_pdf.state != PdfAssignment.State.PUBLISHED:
+                raise ConflictError("This assignment is not open for submissions.")
             if enrollment is None:
                 raise exceptions.ValidationError({"detail": "Learner scope required."})
             from apps.pdfassignments import uploads  # local: uploads imports this module
