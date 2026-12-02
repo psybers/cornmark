@@ -206,7 +206,7 @@ function sectionTabs(
     case "project": {
       const base = `/courses/${courseId}/code-projects/${section.entityId}`;
       const tabs: SectionTab[] = [
-        { label: "Project", to: base, active: pathMatches(pathname, base, true) },
+        { label: "Settings", to: base, active: pathMatches(pathname, base, true) },
         {
           label: "Tests",
           to: `${base}/tests`,

@@ -199,7 +199,7 @@ describe("CourseNav", () => {
       within(sectionNav).getByRole("link", { name: "Submissions" }),
     ).toHaveAttribute("aria-current", "page");
     expect(
-      within(sectionNav).getByRole("link", { name: "Project" }),
+      within(sectionNav).getByRole("link", { name: "Settings" }),
     ).toHaveAttribute("href", "/courses/1/code-projects/4");
   });
 
