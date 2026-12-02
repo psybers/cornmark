@@ -209,7 +209,6 @@ describe("CourseNav", () => {
       within(sectionNav).getByRole("link", { name: "Verify matches" }),
     ).toHaveAttribute("aria-current", "page");
     for (const label of [
-      "Setup",
       "Exam template",
       "Outline",
       "Scan batches",
