@@ -497,53 +497,6 @@ export function CourseOverviewPage() {
         </div>
       </section>
 
-      {invite?.token ? (
-        <section aria-labelledby="course-invite-heading" className="space-y-3">
-          <h2 id="course-invite-heading" className="text-lg font-semibold">
-            Student join invite
-          </h2>
-          <div className="rounded-lg border border-slate-200 bg-white p-4">
-            <p className="text-sm font-medium text-slate-700">Current join code</p>
-            <div className="mt-2 flex items-start gap-2 rounded bg-slate-50 px-3 py-2">
-              <p className="min-w-0 flex-1 break-all font-mono text-sm">
-                {invite.token}
-              </p>
-              <CopyIconButton
-                label="Copy invite code"
-                value={invite.token}
-                onCopied={() => setToast("Invite code copied to clipboard")}
-              />
-            </div>
-            {invite.invite_path ? (
-              <div className="mt-2 flex items-start gap-2 rounded bg-slate-50 px-3 py-2">
-                <p className="min-w-0 flex-1 break-all font-mono text-xs text-slate-600">
-                  {`${window.location.origin}${invite.invite_path}`}
-                </p>
-                <CopyIconButton
-                  label="Copy link"
-                  value={`${window.location.origin}${invite.invite_path}`}
-                  onCopied={() => setToast("Join link copied to clipboard")}
-                />
-              </div>
-            ) : null}
-            <div className="mt-3">
-              <Link
-                to={`/courses/${courseId}/roster`}
-                className="text-sm text-sky-700 hover:underline"
-              >
-                Manage invite on Roster →
-              </Link>
-            </div>
-            {invite.active === false ? (
-              <p className="mt-2 text-xs text-slate-500">
-                This code is disabled and will not accept join requests until
-                re-enabled.
-              </p>
-            ) : null}
-          </div>
-        </section>
-      ) : null}
-
       <section aria-labelledby="course-assignments-heading" className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 id="course-assignments-heading" className="text-lg font-semibold">
@@ -674,6 +627,53 @@ export function CourseOverviewPage() {
           </div>
         )}
       </section>
+      {invite?.token ? (
+        <section aria-labelledby="course-invite-heading" className="space-y-3">
+          <h2 id="course-invite-heading" className="text-lg font-semibold">
+            Student join invite
+          </h2>
+          <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <p className="text-sm font-medium text-slate-700">Current join code</p>
+            <div className="mt-2 flex items-start gap-2 rounded bg-slate-50 px-3 py-2">
+              <p className="min-w-0 flex-1 break-all font-mono text-sm">
+                {invite.token}
+              </p>
+              <CopyIconButton
+                label="Copy invite code"
+                value={invite.token}
+                onCopied={() => setToast("Invite code copied to clipboard")}
+              />
+            </div>
+            {invite.invite_path ? (
+              <div className="mt-2 flex items-start gap-2 rounded bg-slate-50 px-3 py-2">
+                <p className="min-w-0 flex-1 break-all font-mono text-xs text-slate-600">
+                  {`${window.location.origin}${invite.invite_path}`}
+                </p>
+                <CopyIconButton
+                  label="Copy link"
+                  value={`${window.location.origin}${invite.invite_path}`}
+                  onCopied={() => setToast("Join link copied to clipboard")}
+                />
+              </div>
+            ) : null}
+            <div className="mt-3">
+              <Link
+                to={`/courses/${courseId}/roster`}
+                className="text-sm text-sky-700 hover:underline"
+              >
+                Manage invite on Roster →
+              </Link>
+            </div>
+            {invite.active === false ? (
+              <p className="mt-2 text-xs text-slate-500">
+                This code is disabled and will not accept join requests until
+                re-enabled.
+              </p>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
       {toast ? (
         <div
           role="status"

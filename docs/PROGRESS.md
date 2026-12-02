@@ -4054,3 +4054,8 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Files** — `frontend/src/lib/help.ts` (`articlesForOrigin` helper + role-view ordering), focused coverage in `frontend/src/lib/help.test.ts` and `frontend/src/pages/HelpPage.test.tsx`; `DEVELOPMENT.md` help-center note updated.
 - **Verification** — `pnpm exec vitest run src/lib/help.test.ts src/pages/HelpPage.test.tsx src/pages/HelpArticlePage.test.tsx` (29 passed); `pnpm test` (727 passed); `pnpm typecheck`, `pnpm lint`, `pnpm build` clean.
 - **Next task** — land per worktree workflow; rebuild frontend assets via `docker compose up -d --build` after the change reaches `main`.
+
+### Course overview invite block placement (branch `invite-block-move`)
+
+- **Change** — user request: move the "Student join invite" section on the course overview page to the bottom, after LMS assignments (previously between Course statistics and LMS assignments).
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; `CourseOverviewPage.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
