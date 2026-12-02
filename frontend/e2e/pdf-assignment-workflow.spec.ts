@@ -117,10 +117,11 @@ test.describe("PDF assignment workflow", () => {
       .fill("Upload your **problem set** as a single PDF.");
     await page.getByRole("button", { name: "Create assignment" }).click();
 
-    // Lands on the assignment detail page.
+    // Lands on the assignment detail page — the entity name renders in
+    // the course-nav context line (the page h1 is "Settings").
     await expect(page).toHaveURL(/\/pdf-assignments\/\d+/);
     await expect(
-      page.getByRole("heading", { name: "Problem Set 1 - PDF" }),
+      page.getByText(/Biology 101.*· Problem Set 1 - PDF/),
     ).toBeVisible();
 
     // Settings save is keyboard-operable: focus + Enter submits the form.
