@@ -496,6 +496,17 @@ def _bind_custom_assignment(
         lineitem_id=lineitem_url,
         defaults={"label": assignment.name, "score_maximum": assignment.points_possible},
     )
+    # get_or_create defaults apply only on creation; refresh a stale row
+    # so the gradebook column matches the assignment being linked.
+    updates: list[str] = []
+    if line_item.label != assignment.name:
+        line_item.label = assignment.name
+        updates.append("label")
+    if line_item.score_maximum != assignment.points_possible:
+        line_item.score_maximum = assignment.points_possible
+        updates.append("score_maximum")
+    if updates:
+        line_item.save(update_fields=updates)
     try:
         lti.bind_assignment_to_lineitem(assignment=assignment, link=link, line_item=line_item)
     except LMSProviderError:
@@ -783,6 +794,8 @@ def _assignment_fields(data: dict[str, Any]) -> tuple[str, Decimal]:
     name = str(data.get("name") or "").strip()
     if not name:
         raise ValidationError({"name": "Assignment name is required."})
+    if len(name) > 255:
+        raise ValidationError({"name": "Assignment name must be 255 characters or fewer."})
     try:
         points_dec = Decimal(str(data.get("points_possible")))
     except (InvalidOperation, TypeError):
