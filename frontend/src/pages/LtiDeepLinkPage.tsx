@@ -110,9 +110,7 @@ export function LtiDeepLinkPage() {
       </h1>
       <p className="mt-2 text-sm text-slate-600">
         {mode === "assignment" && course
-          ? `Choose which CornMark assignment in ${course.name} to link${
-              contextTitle ? ` to ${contextTitle}` : " in your LMS"
-            }.`
+          ? `Choose which CornMark assignment in ${course.name} to link to this LTI assignment.`
           : contextTitle
             ? `Choose which CornMark course to link to ${contextTitle} in your LMS.`
             : "Choose which CornMark course to link in your LMS."}
