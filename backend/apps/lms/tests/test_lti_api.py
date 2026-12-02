@@ -234,7 +234,12 @@ class TestLaunch:
         deployment: LtiDeployment,
         course: Course,
         student: User,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        # First bind via the deep-link custom claim also enqueues the
+        # standard sync jobs (ADR 0097); stub dispatch so eager Celery
+        # does not call the platform.
+        monkeypatch.setattr("apps.jobs.services._publish", lambda job_id: None)
         _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
         # Deep-linked launches echo the CornMark course id in `custom`;
         # it is honored only when the launching user instructs the course.
@@ -255,6 +260,12 @@ class TestLaunch:
         course.refresh_from_db()
         assert course.lms_connection_id == deployment.connection_id
         assert course.external_course_id == "ctx-1"
+        from apps.jobs.models import Job
+
+        assert set(Job.objects.filter(course=course).values_list("kind", flat=True)) == {
+            "lms.course_metadata",
+            "lms.roster_sync",
+        }
         # Student is NOT made a staff member by a learner launch.
         assert not CourseMember.objects.filter(course=course, user=student).exists()
 
