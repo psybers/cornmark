@@ -6,6 +6,7 @@
 - Supersedes: None.
 - Superseded by: None.
 - Amends: [ADR 0096](0096-lti-1-3-tool-provider.md) — the "Assignments & grade passback" paragraph's claim that LTI has no provider-side assignment list is superseded; the rest of ADR 0096 stands.
+- Amended by: [ADR 0101](0101-cornmark-native-unlinked-assignments.md) — AGS lineitems may claim a CornMark-native unlinked assignment via the deep-link `lineItem.resourceId`.
 
 ## Context and problem
 

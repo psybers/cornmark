@@ -400,6 +400,12 @@ export function CodeProjectSubmissionsPage() {
           export. Results revision {review.results_revision}
           {review.version ? ` · grading version ${review.version.version}` : ""}
         </p>
+        {review.destination === null ? (
+          <p className="mt-1 text-sm text-amber-700">
+            This assignment is not linked to an LMS gradebook item — link it
+            via LTI before exporting grades.
+          </p>
+        ) : null}
       </div>
 
       {actionError ? (
@@ -440,7 +446,12 @@ export function CodeProjectSubmissionsPage() {
             {isInstructor ? (
               <button
                 type="button"
-                disabled={busy !== null}
+                disabled={busy !== null || review.destination === null}
+                title={
+                  review.destination === null
+                    ? "Link this assignment to the LMS before exporting grades."
+                    : undefined
+                }
                 onClick={() => void run("export", () => startProjectExport(courseId!, pid))}
                 className="rounded bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
               >

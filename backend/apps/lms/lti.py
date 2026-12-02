@@ -36,6 +36,7 @@ import httpx
 import jwt
 from django.conf import settings
 from django.core.cache import cache
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from jwt import PyJWK
 from jwt.algorithms import RSAAlgorithm
@@ -103,12 +104,19 @@ _ROLE_MAP: dict[str, ProviderRole] = {
 # Roles that may bind/manage a course link (instructor-side launches).
 _STAFF_ROLES = {"instructor"}
 
-# Custom claim key carrying the CornMark course id through deep linking.
+# Custom claim keys carrying CornMark ids through deep linking.
 CUSTOM_COURSE_KEY = "cornmark_course_id"
+CUSTOM_ASSIGNMENT_KEY = "cornmark_assignment_id"
 
 # Assignment external-id prefix for AGS lineitems; the real lineitem URL
 # lives on LtiLineItem (it can exceed the 255-char column cap).
 LINEITEM_KEY_PREFIX = "lti-li-"
+
+# AGS ``resourceId`` prefix CornMark puts on deep-link ``lineItem``
+# declarations. ``LtiAdapter.list_assignments`` reads it back to claim
+# the CornMark-native (``lms_linked=False``) assignment the platform
+# lineitem was declared for instead of upserting a duplicate row.
+ASSIGNMENT_RESOURCE_PREFIX = "cornmark-assignment-"
 
 _JWKS_CACHE_SECONDS = 300
 _SERVICE_TOKEN_SKEW_SECONDS = 30
@@ -609,6 +617,118 @@ def delete_lineitem(
     _platform_request("DELETE", lineitem_id, token=token, transport=transport)
 
 
+def _assignment_is_unclaimed_placeholder(assignment: Any) -> bool:
+    """Whether a synced ``lti-li-`` row carries no CornMark content.
+
+    Used only when a deep-link ``resourceId`` claims the lineitem for a
+    CornMark-native assignment: an auto-created placeholder with no
+    submissions, outline, feature profile, or export/review state may be
+    replaced; anything else is a real conflict and must not be deleted.
+    """
+    from apps.exams.models import ExamTemplate
+    from apps.pdfassignments.models import PdfAssignment
+    from apps.projects.models import CodeProject
+    from apps.quizzes.models import Quiz
+
+    return (
+        assignment.ingestion_mode == "lms_submissions"
+        and assignment.grading_started_at is None
+        and assignment.grading_revision == 0
+        and not assignment.submissions.exists()
+        and not assignment.outline_questions.exists()
+        and not assignment.exam_packets.exists()
+        and not assignment.config_revisions.exists()
+        and not assignment.answer_configs.exists()
+        and not assignment.answer_group_runs.exists()
+        and not assignment.review_approvals.exists()
+        and not assignment.export_batches.exists()
+        and not hasattr(assignment, "exam_template")
+        and not hasattr(assignment, "quiz")
+        and not hasattr(assignment, "pdf_assignment")
+        and not hasattr(assignment, "code_project")
+        and not hasattr(assignment, "grade_release")
+        and not hasattr(assignment, "outline_publication")
+        and not ExamTemplate.objects.filter(assignment=assignment).exists()
+        and not Quiz.objects.filter(assignment=assignment).exists()
+        and not PdfAssignment.objects.filter(assignment=assignment).exists()
+        and not CodeProject.objects.filter(assignment=assignment).exists()
+    )
+
+
+def bind_assignment_to_lineitem(*, assignment: Any, link: Any, line_item: Any) -> Any:
+    """Bind a CornMark assignment to an AGS lineitem (ADR 0101).
+
+    Sets ``Assignment.external_assignment_id`` to the short
+    ``lti-li-<pk>`` key, flips ``lms_linked`` on, and anchors the
+    ``LtiLineItem`` back to the assignment — atomically, after removing
+    an unclaimed synced placeholder for the same lineitem when one
+    exists. Raises ``LMSProviderError`` on a real conflict.
+    """
+    from apps.lms.models import Assignment, LtiLineItem
+
+    key = f"{LINEITEM_KEY_PREFIX}{line_item.pk}"
+    try:
+        with transaction.atomic():
+            # Lock the lineitem row so concurrent binds for the same
+            # platform lineitem serialize instead of racing the
+            # OneToOne/unique constraints into IntegrityError.
+            line_item = LtiLineItem.objects.select_for_update().get(pk=line_item.pk)
+            locked = Assignment.objects.select_for_update().get(pk=assignment.pk)
+            if locked.course_id != link.course_id:
+                raise LMSProviderError("Assignment does not belong to this LTI context.")
+            if locked.lms_linked:
+                if locked.external_assignment_id == key:
+                    return locked
+                raise LMSProviderError("Assignment is already linked to another LMS assignment.")
+            placeholder = (
+                Assignment.objects.select_for_update()
+                .filter(course=link.course, external_assignment_id=key)
+                .exclude(pk=locked.pk)
+                .first()
+            )
+            if placeholder is not None:
+                if not _assignment_is_unclaimed_placeholder(placeholder):
+                    raise LMSProviderError(
+                        "AGS lineitem is already bound to another CornMark assignment."
+                    )
+                # LtiLineItem.assignment is a CASCADE OneToOne: deleting a
+                # placeholder the lineitem points at would delete the
+                # lineitem row itself. Detach first, re-anchor below.
+                if line_item.assignment_id == placeholder.pk:
+                    line_item.assignment = None
+                    line_item.save(update_fields=["assignment"])
+                placeholder.delete()
+            locked.external_assignment_id = key
+            locked.lms_linked = True
+            locked.save(update_fields=["external_assignment_id", "lms_linked"])
+            if line_item.assignment_id != locked.pk:
+                line_item.assignment = locked
+                line_item.save(update_fields=["assignment"])
+            return locked
+    except IntegrityError as exc:
+        raise LMSProviderError(
+            "AGS lineitem is already bound to another CornMark assignment."
+        ) from exc
+
+
+def _claim_lineitem_assignment(*, link: Any, line_item: Any, resource_pk: int) -> Any | None:
+    """Claim the unlinked assignment a deep-link ``resourceId`` names.
+
+    Returns the bound ``Assignment`` (already switched to the
+    ``lti-li-<pk>`` key by ``bind_assignment_to_lineitem``), or ``None``
+    when the resource id does not resolve to an unlinked assignment in
+    this course.
+    """
+    from apps.lms.models import Assignment
+
+    candidate = Assignment.objects.filter(
+        course=link.course, pk=resource_pk, lms_linked=False
+    ).first()
+    if candidate is None:
+        return None
+    return bind_assignment_to_lineitem(assignment=candidate, link=link, line_item=line_item)
+
+
 class LtiAdapter:
     """LTI 1.3 provider adapter bound to one deployment connection.
 
@@ -736,11 +856,28 @@ class LtiAdapter:
                 line_item.score_maximum = stored_points
                 updates.append("score_maximum")
             # Link back to the synced Assignment once it exists so the
-            # lineitem row reflects the CornMark assignment it backs.
+            # lineitem row reflects the CornMark assignment it backs. A
+            # deep-link ``resourceId`` first claims the CornMark-native
+            # (``lms_linked=False``) assignment the lineitem was declared
+            # for, so sync never upserts a duplicate row for it.
             key = f"{LINEITEM_KEY_PREFIX}{line_item.pk}"
-            assignment = Assignment.objects.filter(
-                course=link.course, external_assignment_id=key
-            ).first()
+            assignment = None
+            resource_pk = assignment_pk_from_resource_id(lineitem.get("resourceId"))
+            if resource_pk is not None:
+                try:
+                    assignment = _claim_lineitem_assignment(
+                        link=link, line_item=line_item, resource_pk=resource_pk
+                    )
+                except LMSProviderError:
+                    # A conflicting claim (lineitem already bound to real
+                    # CornMark content) must not fall through to the
+                    # upsert path — that would create a second assignment
+                    # for the same platform lineitem.
+                    continue
+            if assignment is None:
+                assignment = Assignment.objects.filter(
+                    course=link.course, external_assignment_id=key
+                ).first()
             if assignment is not None and line_item.assignment_id != assignment.pk:
                 line_item.assignment = assignment
                 updates.append("assignment")
@@ -822,6 +959,31 @@ def decode_custom_course(claims: dict[str, Any]) -> str | None:
     return None
 
 
+def decode_custom_assignment(claims: dict[str, Any]) -> str | None:
+    """Extract the CornMark assignment id echoed via deep-link ``custom``."""
+    custom = claims.get(CUSTOM)
+    if isinstance(custom, dict):
+        value = custom.get(CUSTOM_ASSIGNMENT_KEY)
+        if value:
+            return str(value)
+    return None
+
+
+def assignment_resource_id(assignment: Any) -> str:
+    """AGS ``resourceId`` tying a platform lineitem to a CornMark assignment."""
+    return f"{ASSIGNMENT_RESOURCE_PREFIX}{assignment.pk}"
+
+
+def assignment_pk_from_resource_id(value: Any) -> int | None:
+    """Parse a CornMark ``resourceId`` back to an assignment pk."""
+    if not isinstance(value, str) or not value.startswith(ASSIGNMENT_RESOURCE_PREFIX):
+        return None
+    try:
+        return int(value[len(ASSIGNMENT_RESOURCE_PREFIX) :])
+    except ValueError:
+        return None
+
+
 def nrps_url_from_claims(claims: dict[str, Any]) -> str:
     """NRPS members endpoint from the launch's namesroleservice claim.
 
@@ -850,10 +1012,21 @@ def ags_lineitems_url_from_claims(claims: dict[str, Any]) -> str:
 def lineitem_id_from_claims(claims: dict[str, Any], deployment: Any) -> str | None:
     """Normalized AGS lineitem URL from a resource-link launch, if present.
 
-    The claim's ``id`` is the same platform lineitem URL stored on
-    ``LtiLineItem.lineitem_id``; it goes through ``_service_url`` so an
-    ``http://`` variant matches the canonical stored value.
+    Per the AGS spec the single lineitem URL lives inside the
+    ``.../claim/endpoint`` object as ``endpoint.lineitem``. It is the same
+    platform lineitem URL stored on ``LtiLineItem.lineitem_id`` and goes
+    through ``_service_url`` so an ``http://`` variant matches the
+    canonical stored value. A non-standard ``.../claim/lineitem`` object
+    is still honored for platforms that emit it.
     """
+    endpoint = claims.get(AGS_ENDPOINT)
+    if isinstance(endpoint, dict):
+        value = endpoint.get("lineitem")
+        if isinstance(value, str) and value:
+            try:
+                return _service_url(deployment, value)
+            except LMSProviderError:
+                pass
     claim = claims.get(LINEITEM_CLAIM)
     if not isinstance(claim, dict):
         return None
