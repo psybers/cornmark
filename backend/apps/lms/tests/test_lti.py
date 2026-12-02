@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable, Iterator
 from decimal import Decimal
 from typing import Any
+from urllib.parse import parse_qs
 
 import httpx
 import jwt
@@ -420,6 +421,9 @@ class TestServiceCalls:
         assert payload["scoreGiven"] == 8.5
         assert payload["scoreMaximum"] == 10.0
         assert payload["gradingProgress"] == "FullyGraded"
+        token_req = next(r for r in requests if r.url.path == "/token")
+        scopes = parse_qs(token_req.content.decode())["scope"][0].split()
+        assert lti.AGS_SCOPE_SCORE in scopes
 
 
 class TestAdapter:
