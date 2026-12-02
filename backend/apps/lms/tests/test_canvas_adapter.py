@@ -437,6 +437,70 @@ class TestAssignmentsAndRoster:
         assert student.role == "student"
         assert teacher.role == "instructor"
 
+    def test_list_roster_maps_sections_to_names(self) -> None:
+        """ADR 0103: enrollment ``course_section_id`` resolves to the
+        section name via /courses/:id/sections; unknown ids fall back to
+        the raw id and sections union across a user's enrollments."""
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/sections"):
+                return httpx.Response(
+                    200,
+                    json=[
+                        {"id": 501, "name": "Section 001"},
+                        {"id": 502, "name": "Section 002"},
+                    ],
+                )
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "user_id": 11,
+                        "type": "StudentEnrollment",
+                        "course_section_id": 501,
+                        "user": {"id": 11, "name": "Sam Student"},
+                    },
+                    {  # same user, second section + an unresolvable id
+                        "user_id": 11,
+                        "type": "StudentEnrollment",
+                        "course_section_id": 777,
+                        "user": {"id": 11, "name": "Sam Student"},
+                    },
+                    {
+                        "user_id": 33,
+                        "type": "StudentEnrollment",
+                        "course_section_id": 502,
+                        "user": {"id": 33, "name": "No Section Name"},
+                    },
+                ],
+            )
+
+        page = make_adapter(handler).list_roster("course-1")
+        by_id = {u.provider_user_id: u for u in page.items}
+        assert by_id["11"].sections == ("Section 001", "777")
+        assert by_id["33"].sections == ("Section 002",)
+
+    def test_list_roster_section_lookup_failure_falls_back_to_ids(
+        self,
+    ) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/sections"):
+                return httpx.Response(500, json={"errors": [{"message": "boom"}]})
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "user_id": 11,
+                        "type": "StudentEnrollment",
+                        "course_section_id": 501,
+                        "user": {"id": 11, "name": "Sam Student"},
+                    }
+                ],
+            )
+
+        page = make_adapter(handler).list_roster("course-1")
+        assert page.items[0].sections == ("501",)
+
     def test_list_roster_sends_repeated_type_params(self) -> None:
         seen: dict[str, Any] = {}
 

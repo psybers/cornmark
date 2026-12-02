@@ -124,6 +124,13 @@ class ProviderUser:
     sis_user_id: str | None = None
     login_id: str | None = None
     role: ProviderRole = "other"
+    # Provider course-section labels for this user's enrollments
+    # (ADR 0103): display-ready names where the provider resolves them,
+    # raw ids otherwise. ``None`` means the provider does not report
+    # section data at all (NRPS, D2L/Moodle/Blackboard roster calls) —
+    # callers must leave any stored section untouched; an empty tuple
+    # means the provider reports sections and this user has none.
+    sections: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
