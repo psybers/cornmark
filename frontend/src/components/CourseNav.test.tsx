@@ -77,6 +77,12 @@ function stubApi({
     if (url === "/api/v1/courses/1/pdf-assignments/") {
       return Promise.resolve(jsonResponse(pdfs));
     }
+    if (url === "/api/v1/courses/1/quizzes/7/") {
+      return Promise.resolve(jsonResponse({ id: 7, assignment_name: "Test quiz" }));
+    }
+    if (url === "/api/v1/courses/1/code-projects/4/") {
+      return Promise.resolve(jsonResponse({ id: 4, assignment_name: "Program 1" }));
+    }
     if (url === "/api/v1/courses/1/assignments/") {
       return Promise.resolve(
         jsonResponse({ count: assignments.length, next: null, previous: null, results: assignments }),
@@ -135,8 +141,8 @@ describe("CourseNav", () => {
   it("keeps course tabs and adds PDF assignment sections on a pdf sub-page", async () => {
     stubApi();
     renderNav("/courses/1/pdf-assignments/7/submissions");
-    // Entity pages render the course name as context, not a second h1.
-    expect(await screen.findByText("Bio 101")).toBeInTheDocument();
+    // Entity pages render the course and entity names as context, not a second h1.
+    expect(await screen.findByText(/Bio 101 · Lab report/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -162,6 +168,7 @@ describe("CourseNav", () => {
   it("shows quiz sections with Grading active on a question-grade page", async () => {
     stubApi();
     renderNav("/courses/1/quizzes/7/grading/3");
+    expect(await screen.findByText(/Bio 101 · Test quiz/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Quizzes" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -180,6 +187,7 @@ describe("CourseNav", () => {
   it("shows project sections with Submissions active on an attempt page", async () => {
     stubApi();
     renderNav("/courses/1/code-projects/4/submissions/9");
+    expect(await screen.findByText(/Bio 101 · Program 1/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Code projects" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -196,8 +204,11 @@ describe("CourseNav", () => {
   });
 
   it("shows exam sections on an exam-workflow page", async () => {
-    stubApi();
+    stubApi({
+      assignments: [assignment({ id: "7", name: "Exam 1", has_grades: true })],
+    });
     renderNav("/courses/1/assignments/7/verify-matches");
+    expect(await screen.findByText(/Bio 101 · Exam 1/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Exams" })).toHaveAttribute(
       "aria-current",
       "page",

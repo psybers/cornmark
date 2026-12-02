@@ -4002,3 +4002,9 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Change** — user request: drop the course name from the line below the h1 on the code project Submissions & review page and on individual attempt pages. The submissions page keeps the project name above the h1 and the descriptive/revision line below it; the attempt page keeps project name + state badge. `getCourse` fetch removed from the attempt page (was only used for the name).
 - **Tests** — `CodeProjectAttemptPage.test.tsx` header assertion updated to project name only.
 - **Verification** — `pnpm typecheck`, `pnpm lint` clean; touched vitest files pass. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.
+
+### CourseNav entity-name context (branch `nav-entity-name`)
+
+- **Change** — user request: on entity pages (where the course name renders as context text rather than h1), show `Course name · Entity name` (e.g. "Bio 101 · Exam 1"). `ResolvedSection` gains `entityName`, populated during section resolution for pdf (`assignment_name`), quiz (`getQuiz`), project (`getCodeProject`), and exam/shared paths (`Assignment.name` or the mapped entity's `assignment_name`). Quiz/project detail fetches are best-effort (`catch → null`) so a name lookup failure never hides the section nav.
+- **Tests** — `CourseNav.test.tsx` stubs quiz/project detail endpoints and asserts the combined context text for pdf, quiz, project, and exam pages.
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; `CourseNav.test.tsx` passes. Committed directly to main per user direction; stack rebuilt via `docker compose up -d --build`.

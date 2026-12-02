@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 
 import {
+  getCodeProject,
   getCourse,
   getPdfAssignment,
+  getQuiz,
   listAllAssignments,
   listCodeProjects,
   listPdfAssignments,
@@ -107,6 +109,8 @@ type ResolvedSection = {
   entityId: string;
   /** LMS assignment id for shared /assignments/:aid/ links (pdf sections). */
   assignmentId?: string;
+  /** Display name of the entity (e.g. "Exam 1", "Test quiz"). */
+  entityName?: string;
 };
 
 const SECTION_COURSE_TAB: Record<SectionKind, CourseTab> = {
@@ -318,33 +322,45 @@ async function resolveSection(
       kind: "pdf",
       entityId: String(pdf.id),
       assignmentId: String(pdf.assignment_id),
+      entityName: pdf.assignment_name,
     };
   }
 
   if (head === "quizzes" && entity) {
     const quizId = Number(entity);
     if (Number.isNaN(quizId)) return null;
-    return { kind: "quiz", entityId: String(quizId) };
+    const quiz = await getQuiz(courseId, quizId).catch(() => null);
+    return {
+      kind: "quiz",
+      entityId: String(quizId),
+      entityName: quiz?.assignment_name,
+    };
   }
 
   if (head === "code-projects" && entity) {
     const projectId = Number(entity);
     if (Number.isNaN(projectId)) return null;
-    return { kind: "project", entityId: String(projectId) };
+    const project = await getCodeProject(courseId, projectId).catch(() => null);
+    return {
+      kind: "project",
+      entityId: String(projectId),
+      entityName: project?.assignment_name,
+    };
   }
 
   if (head === "assignments" && entity) {
     const examOnly = EXAM_ONLY_SUBS.has(sub ?? "");
     const shared = SHARED_SUBS.has(sub ?? "") || sub === "setup";
-    if (examOnly) {
-      return { kind: "exam", entityId: entity };
-    }
-    if (!shared) return null;
+    if (!examOnly && !shared) return null;
 
     const assignments = await listAllAssignments(courseId);
     const assignment = assignments.find(
       (a) => a.id === entity || String(a.id) === entity,
     );
+
+    if (examOnly) {
+      return { kind: "exam", entityId: entity, entityName: assignment?.name };
+    }
     if (!assignment) {
       // Unknown/missing assignment: keep the exam workflow nav as the
       // default for shared grading/review paths.
@@ -368,23 +384,36 @@ async function resolveSection(
           kind: "pdf",
           entityId: String(pdf.id),
           assignmentId: String(assignment.id),
+          entityName: pdf.assignment_name,
         };
       }
     }
     if (assignment.has_quiz) {
       const quizzes = await listQuizzes(courseId);
       const quiz = quizzes.find((q) => String(q.assignment_id) === String(assignment.id));
-      if (quiz) return { kind: "quiz", entityId: String(quiz.id) };
+      if (quiz) {
+        return {
+          kind: "quiz",
+          entityId: String(quiz.id),
+          entityName: quiz.assignment_name,
+        };
+      }
     }
     if (assignment.has_code_project) {
       const projects = await listCodeProjects(courseId);
       const project = projects.find(
         (p) => String(p.assignment_id) === String(assignment.id),
       );
-      if (project) return { kind: "project", entityId: String(project.id) };
+      if (project) {
+        return {
+          kind: "project",
+          entityId: String(project.id),
+          entityName: project.assignment_name,
+        };
+      }
     }
     if (isExamMapped(assignment) || SHARED_SUBS.has(sub ?? "")) {
-      return { kind: "exam", entityId: entity };
+      return { kind: "exam", entityId: entity, entityName: assignment.name };
     }
     return null;
   }
@@ -468,7 +497,10 @@ export function CourseNav() {
     <div className="mb-6">
       <div className="flex items-center gap-2">
         {isEntityPage ? (
-          <p className="text-sm font-medium text-slate-500">{name || "Course"}</p>
+          <p className="text-sm font-medium text-slate-500">
+            {name || "Course"}
+            {section?.entityName ? ` · ${section.entityName}` : ""}
+          </p>
         ) : (
           <h1 className="text-2xl font-bold">{name || "Course"}</h1>
         )}
