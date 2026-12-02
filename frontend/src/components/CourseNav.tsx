@@ -208,7 +208,6 @@ function sectionTabs(
     case "exam": {
       const base = `/courses/${courseId}/assignments/${section.entityId}`;
       const defs: [string, string][] = [
-        ["Setup", "setup"],
         ["Exam template", "exam-template"],
         ["Outline", "outline"],
         ["Scan batches", "scan-batches"],
