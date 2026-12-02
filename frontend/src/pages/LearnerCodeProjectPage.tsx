@@ -645,12 +645,6 @@ export function LearnerCodeProjectPage() {
   return (
     <div className="space-y-8">
       <div>
-        <Link
-          to={learnerCourseworkPath(courseId ?? "")}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← Coursework
-        </Link>
         <div className="flex items-center gap-2">
           <h1 className="mt-2 text-2xl font-bold">{project.assignment_name}</h1>
           <HelpLink slug="code-projects-learner" />

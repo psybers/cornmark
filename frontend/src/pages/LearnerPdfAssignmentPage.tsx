@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 
 import {
   ApiError,
@@ -16,7 +16,6 @@ import { HelpLink } from "../components/HelpLink";
 import { LearnerPdfGroupSection } from "../components/LearnerPdfGroupSection";
 import { LearnerPdfSelectionsSection } from "../components/LearnerPdfSelectionsSection";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
-import { learnerCourseworkPath } from "../lib/coursePaths";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -118,12 +117,6 @@ export function LearnerPdfAssignmentPage() {
   return (
     <div className="space-y-6">
       <div>
-        <Link
-          to={learnerCourseworkPath(courseId)}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← Coursework
-        </Link>
         <div className="flex items-center gap-2">
           <h1 className="mt-1 text-2xl font-bold">{pdf.name}</h1>
           <HelpLink slug="pdf-assignments-learner" />
