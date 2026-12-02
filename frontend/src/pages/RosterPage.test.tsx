@@ -229,6 +229,33 @@ describe("RosterPage", () => {
     expect(row).toHaveTextContent("owner@example.com");
   });
 
+  it("prefers the member profile name on a merged staff row", async () => {
+    stubApi({
+      "/api/v1/courses/c1/roster/staff/": paginated([
+        // Provider reports the login as the name (e.g. Canvas display
+        // name is the email); the member profile name should win.
+        { ...STAFF, name: "owner@example.com", login_id: "owner@example.com" },
+      ]),
+      "/api/v1/courses/c1/members/": paginated([
+        {
+          ...MEMBER,
+          user: {
+            id: "u1",
+            email: "owner@example.com",
+            first_name: "Ivy",
+            last_name: "Instructor",
+          },
+        },
+      ]),
+    });
+    renderApp("/courses/c1/roster");
+    const row = (await screen.findByText("Ivy Instructor")).closest("tr");
+    expect(row).not.toBeNull();
+    expect(row).toHaveTextContent("owner@example.com");
+    expect(row).toHaveTextContent("9001");
+    expect(screen.queryByText("Prof Canvas")).not.toBeInTheDocument();
+  });
+
   it("shows a provider role transition once, under the current role", async () => {
     stubApi({
       "/api/v1/courses/c1/roster/staff/": paginated([
