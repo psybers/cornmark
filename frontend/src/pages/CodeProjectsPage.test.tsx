@@ -87,6 +87,21 @@ const ASSIGNMENTS = {
       unlock_at: null,
       due_at: null,
     },
+    {
+      id: "8",
+      name: "Weekly Quiz",
+      points_possible: "5.00",
+      published: true,
+      external_assignment_id: "ext-8",
+      has_template: false,
+      has_code_project: false,
+      has_quiz: true,
+      has_batches: false,
+      has_confirmed_matches: false,
+      has_grades: false,
+      unlock_at: null,
+      due_at: null,
+    },
   ],
   next: null,
 };
@@ -440,6 +455,17 @@ describe("CodeProjectsPage", () => {
     expect(exam?.textContent).toContain("already an exam");
     const available = Array.from(select.options).find((o) => o.value === "6");
     expect(available?.disabled).toBe(false);
+  });
+
+  it("disables assignments already attached to a quiz", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByText("Project 1");
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    const select = screen.getByLabelText(/LMS assignment/) as HTMLSelectElement;
+    const quiz = Array.from(select.options).find((o) => o.value === "8");
+    expect(quiz?.disabled).toBe(true);
+    expect(quiz?.textContent).toContain("already a quiz");
   });
 
   it("prefills open/due dates from the selected assignment in the course timezone", async () => {
