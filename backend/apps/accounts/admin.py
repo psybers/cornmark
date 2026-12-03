@@ -263,10 +263,14 @@ class JoinRequestForm(forms.ModelForm):  # type: ignore[type-arg]
             join_request = cast(CourseJoinRequest, self.instance)
             enrollment = cleaned.get("enrollment") or join_request.enrollment
             if enrollment is None:
-                self.add_error(
-                    "enrollment",
-                    _("An enrollment is required to approve a join request."),
-                )
+                # Disconnected courses (no LMS connection, ADR 0109) have
+                # no roster to pick from; approval creates a native
+                # enrollment in the service layer.
+                if join_request.course.lms_connection_id is not None:
+                    self.add_error(
+                        "enrollment",
+                        _("An enrollment is required to approve a join request."),
+                    )
             elif enrollment.course_id != join_request.course_id:
                 self.add_error(
                     "enrollment",
@@ -382,7 +386,7 @@ class CourseJoinRequestAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     ) -> None:
         S = self._Status
         if new_status == S.APPROVED:
-            if not obj.enrollment_id:
+            if not obj.enrollment_id and obj.course.lms_connection_id is not None:
                 raise ValidationError(
                     {"enrollment": _("An enrollment is required to approve a join request.")}
                 )
@@ -393,9 +397,9 @@ class CourseJoinRequestAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
                 obj.decided_by = None
                 obj.decided_at = None
                 obj.save(update_fields=["status", "decided_by", "decided_at"])
-            enrollment = obj.enrollment
-            assert enrollment is not None  # guarded by enrollment_id check above
-            services.approve_join_request(join_request=obj, enrollment=enrollment, actor=actor)
+            # ``None`` is valid only for disconnected courses — the service
+            # creates the learner's native enrollment (ADR 0109).
+            services.approve_join_request(join_request=obj, enrollment=obj.enrollment, actor=actor)
             return
         if new_status == S.REJECTED:
             if old_status == S.PENDING:
@@ -440,7 +444,11 @@ class CourseJoinRequestAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         new_status = obj.status
         if change:
             old_status = CourseJoinRequest.objects.values_list("status", flat=True).get(pk=obj.pk)
-            if new_status == self._Status.APPROVED and not obj.enrollment_id:
+            if (
+                new_status == self._Status.APPROVED
+                and not obj.enrollment_id
+                and obj.course.lms_connection_id is not None
+            ):
                 raise ValidationError(
                     {"enrollment": _("An enrollment is required to approve a join request.")}
                 )

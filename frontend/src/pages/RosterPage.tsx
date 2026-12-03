@@ -225,7 +225,11 @@ export function RosterPage() {
       {learnerRows.length === 0 && staffRows.length === 0 ? (
         <EmptyState
           title="No roster yet"
-          description="Students and staff appear here after a roster sync imports them from the LMS."
+          description={
+            hasLms
+              ? "Students and staff appear here after a roster sync imports them from the LMS."
+              : "Students appear here after you approve their join requests."
+          }
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
@@ -350,7 +354,7 @@ export function RosterPage() {
 
       {isInstructor && courseId ? (
         <div className="space-y-6">
-          <CourseInvitePanel courseId={courseId} />
+          <CourseInvitePanel courseId={courseId} hasLms={hasLms} />
           <StudentRegistrationQueue courseId={courseId} enrollments={rows} hasLms={hasLms} />
         </div>
       ) : null}

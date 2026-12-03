@@ -377,3 +377,77 @@ def test_exam_roster_gate_allows_disconnected_course(instructor: User) -> None:
     disconnected.save(update_fields=["lms_connection"])
     with pytest.raises(exceptions.ValidationError):
         require_roster_synced(disconnected)
+
+
+# --- revoke + auto-approve interplay -----------------------------------------
+
+
+@pytest.mark.django_db
+def test_revoke_deactivates_native_enrollment(csrf_client: Client, instructor: User) -> None:
+    """A native enrollment exists only because an approved join created
+    it, so revoking that join deactivates the roster row — there is no
+    provider roster to keep it active (unlike LMS courses)."""
+    course = Course.objects.create(name="Study Hall")
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+    registration, join_request = _pending_join(course)
+
+    _login(csrf_client, "instructor@example.com")
+    _send(
+        csrf_client,
+        "POST",
+        f"{COURSES_URL}{course.pk}/registrations/{join_request.pk}/approve/",
+        {},
+    )
+    join_request.refresh_from_db()
+    enrollment = join_request.enrollment
+    assert enrollment is not None
+    assert enrollment.state == Enrollment.State.ACTIVE
+
+    registration_services.revoke_join_request(join_request=join_request, actor=instructor)
+    enrollment.refresh_from_db()
+    assert enrollment.state == Enrollment.State.INACTIVE
+
+    # Re-approval reactivates the same enrollment row.
+    registration_services.request_join(
+        registration=registration,
+        course=course,
+        invite=CourseInvite.objects.get(course=course),
+    )
+    new_request = CourseJoinRequest.objects.get(
+        registration=registration, course=course, status=CourseJoinRequest.Status.PENDING
+    )
+    registration_services.approve_join_request(
+        join_request=new_request, enrollment=None, actor=instructor
+    )
+    enrollment.refresh_from_db()
+    assert enrollment.state == Enrollment.State.ACTIVE
+
+
+@pytest.mark.django_db
+def test_auto_approve_never_matches_native_enrollments(instructor: User) -> None:
+    """Native ``login_id`` is the self-asserted registration email, so it
+    is not valid auto-approve evidence — only provider-roster-backed
+    enrollments may auto-match (ADR 0038/0045 + ADR 0109)."""
+    course = Course.objects.create(name="Study Hall")
+    student = Student.objects.create(
+        connection=None,
+        provider_user_id="native-999",
+        name="Claimed Name",
+        login_id="match@example.com",
+    )
+    Enrollment.objects.create(course=course, student=student)
+    CourseInvite.objects.create(
+        course=course,
+        token_hash=CourseInvite.hash_token("tok"),
+        token_encrypted="x",
+        approval_mode=CourseInvite.ApprovalMode.AUTO,
+    )
+    registration = registration_services.submit_registration(
+        email="match@example.com", name="Claimed Name", password=PASSWORD
+    )
+    invite = CourseInvite.objects.get(course=course)
+    join_request = registration_services.request_join(
+        registration=registration, course=course, invite=invite
+    )
+    assert join_request.status == CourseJoinRequest.Status.PENDING
+    assert join_request.enrollment_id is None

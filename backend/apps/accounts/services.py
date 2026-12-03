@@ -148,9 +148,16 @@ def _auto_match_enrollment(course: Course, email: str) -> Enrollment | None:
     ``student.login_id`` or ``student.sis_user_id`` equals the normalized
     claimed email. Zero or multiple matches return ``None`` and the join
     request stays pending for manual instructor review.
+
+    Only provider-roster-backed enrollments count as evidence
+    (``student__connection`` set): native students (ADR 0109) store the
+    self-asserted registration email as ``login_id``, so matching them
+    would let a claimed email approve itself — the exact inference the
+    auto-approve rule exists to avoid.
     """
     matches = (
         Enrollment.objects.filter(course=course, state=Enrollment.State.ACTIVE)
+        .exclude(student__connection__isnull=True)
         .filter(Q(student__login_id__iexact=email) | Q(student__sis_user_id__iexact=email))
         .distinct()
     )
@@ -338,11 +345,13 @@ def _native_enrollment(
     ``Student`` per login user (``connection=None``, generated
     ``native-<user id>`` provider key) shared across disconnected courses,
     mirroring how provider students are shared across a connection's
-    courses. ``login_id`` carries the claimed email so roster displays and
-    the auto-match rule see a stable identifier; roster sync never
-    reconciles these rows because it scopes by ``student__connection``.
+    courses. ``login_id`` carries the claimed email for roster displays
+    and search; it is never auto-approve evidence because it is
+    self-asserted (``_auto_match_enrollment`` requires a provider
+    connection). Roster sync never reconciles these rows because it
+    scopes by ``student__connection``.
     """
-    student, _created = Student.objects.get_or_create(
+    student, created = Student.objects.get_or_create(
         connection=None,
         provider_user_id=f"native-{user.pk}",
         defaults={
@@ -350,6 +359,16 @@ def _native_enrollment(
             "login_id": registration.email[:255],
         },
     )
+    if not created and (
+        student.name != registration.name[:255] or student.login_id != registration.email[:255]
+    ):
+        # The native identity is shared across disconnected courses, so a
+        # re-registration with updated claims refreshes it everywhere —
+        # the same role roster sync's identity update plays for provider
+        # students.
+        student.name = registration.name[:255]
+        student.login_id = registration.email[:255]
+        student.save(update_fields=["name", "login_id"])
     enrollment, created = Enrollment.objects.get_or_create(
         course=course,
         student=student,
@@ -583,6 +602,24 @@ def revoke_join_request(*, join_request: CourseJoinRequest, actor: User) -> Cour
         locked.decided_by = actor
         locked.decided_at = timezone.now()
         locked.save(update_fields=["status", "decided_by", "decided_at"])
+        enrollment = locked.enrollment
+        if (
+            enrollment is not None
+            and enrollment.student.connection_id is None
+            and not CourseJoinRequest.objects.filter(
+                enrollment=enrollment,
+                status=CourseJoinRequest.Status.APPROVED,
+            )
+            .exclude(pk=locked.pk)
+            .exists()
+        ):
+            # Native enrollments (ADR 0109) exist only because an approved
+            # join created them — there is no provider roster to keep them
+            # active. Deactivate so revoked learners leave active-roster
+            # surfaces (matching candidates, roster lists); re-approval
+            # reactivates via _native_enrollment.
+            enrollment.state = Enrollment.State.INACTIVE
+            enrollment.save(update_fields=["state"])
         registration = _locked_registration(locked.registration)
         _event(
             registration,
