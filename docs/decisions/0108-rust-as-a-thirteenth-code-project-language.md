@@ -1,4 +1,4 @@
-# ADR 0107: Rust as a twelfth code-project language
+# ADR 0108: Rust as a thirteenth code-project language
 
 - Status: Accepted (implementation in progress on branch `cornmark-rust-language`).
 - Source: User request — add Rust as another programming language for
@@ -14,8 +14,9 @@ CornMark code projects support Python (interpreted), Java (JVM,
 compiled, Maven deps, JUnit), C and C++ (compiled, no deps, GoogleTest),
 JavaScript and TypeScript (Node, npm deps, node:test), Haskell (GHC,
 Hackage deps, per-run Cabal environments), Racket (compiled, catalog
-packages, rackunit), and SWI-Prolog (interpreted, no deps, plunit).
-Rust is a compiled, statically typed systems language with a real
+packages, rackunit), SWI-Prolog (interpreted, no deps, plunit), Go
+(Go modules, `go test`), and Swift (swiftc, stdlib + XCTest, no
+packages). Rust is a compiled, statically typed systems language with a real
 package manager (Cargo) and crates.io ecosystem. It exercises every
 language-abstraction seam (ADR 0051) differently from the existing
 languages: there is no reflection or dynamic dispatch, so function

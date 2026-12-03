@@ -1,5 +1,5 @@
 """Unit tests for the Rust language runtime, the rustdeps policy module,
-and the cargo-backed harness helpers (ADR 0107).
+and the cargo-backed harness helpers (ADR 0108).
 """
 
 import json

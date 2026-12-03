@@ -19,6 +19,14 @@ describe("getLanguageUi", () => {
     expect(ui.supportsDependencies).toBe(true);
   });
 
+  it("returns Swift metadata for swift projects", () => {
+    const ui = getLanguageUi("swift");
+    expect(ui.name).toBe("swift");
+    expect(ui.label).toBe("Swift");
+    expect(ui.unitTestRunner).toBe("XCTest");
+    expect(ui.supportsDependencies).toBe(false);
+  });
+
   it("returns Rust metadata for rust projects", () => {
     const ui = getLanguageUi("rust");
     expect(ui.name).toBe("rust");

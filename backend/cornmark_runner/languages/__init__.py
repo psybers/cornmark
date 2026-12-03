@@ -7,10 +7,10 @@ entrypoint shape, dependency (package manifest) policy, sandbox/env image
 naming, install/freeze commands, and the in-sandbox harness invocation.
 
 ``python``, ``java``, ``kotlin``, ``c``, ``cpp``, ``javascript``,
-``typescript``, ``haskell``, ``racket``, ``prolog``, ``go``, and
-``rust`` are implemented; adding a language means adding one module
-here and registering it — the contract, service orchestration, and
-the evaluation pipeline stay unchanged.
+``typescript``, ``haskell``, ``racket``, ``prolog``, ``go``,
+``swift``, and ``rust`` are implemented; adding a language means
+adding one module here and registering it — the contract, service
+orchestration, and the evaluation pipeline stay unchanged.
 """
 
 from __future__ import annotations
@@ -63,6 +63,7 @@ from cornmark_runner.languages import prolog as _prolog  # noqa: E402
 from cornmark_runner.languages import python as _python  # noqa: E402
 from cornmark_runner.languages import racket as _racket  # noqa: E402
 from cornmark_runner.languages import rust as _rust  # noqa: E402
+from cornmark_runner.languages import swift as _swift  # noqa: E402
 from cornmark_runner.languages import typescript as _typescript  # noqa: E402
 
 register(_python.PythonRuntime())
@@ -76,4 +77,5 @@ register(_haskell.HaskellRuntime())
 register(_racket.RacketRuntime())
 register(_prolog.PrologRuntime())
 register(_go.GoRuntime())
+register(_swift.SwiftRuntime())
 register(_rust.RustRuntime())

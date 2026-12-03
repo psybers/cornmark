@@ -998,6 +998,7 @@ def test_code_languages_endpoint_lists_enabled_only(
         "python",
         "racket",
         "rust",
+        "swift",
         "typescript",
     }
 
@@ -1018,6 +1019,7 @@ def test_code_languages_endpoint_lists_enabled_only(
         "prolog",
         "racket",
         "rust",
+        "swift",
         "typescript",
     ]
 
@@ -1039,6 +1041,7 @@ def test_code_languages_endpoint_lists_enabled_only(
         "python": "Python 3",
         "racket": "Racket",
         "rust": "Rust",
+        "swift": "Swift",
         "typescript": "TypeScript",
     }
 
@@ -1055,6 +1058,7 @@ def test_code_languages_endpoint_lists_enabled_only(
     assert placeholders["prolog"] == "(Prolog projects do not support external packages)"
     assert 'serde = "1"' in placeholders["rust"]
     assert placeholders["go"] == "github.com/stretchr/testify@v1.10.0"
+    assert placeholders["swift"] == "(Swift projects do not support external packages)"
 
 
 def test_code_languages_endpoint_requires_membership(
@@ -1096,6 +1100,7 @@ def test_disabled_language_keeps_existing_project_usable(
         "prolog",
         "go",
         "rust",
+        "swift",
     ):
         config = ProjectLanguageConfig.objects.get_or_create(name=name)[0]
         config.enabled = False
@@ -1579,7 +1584,7 @@ def test_create_prolog_project(course: Course, assignment: Assignment) -> None:
 
 def test_rust_language_adapter_rules() -> None:
     """RustProjectLanguage: .rs sources, Cargo deps, module::name targets
-    (ADR 0107)."""
+    (ADR 0108)."""
     lang = languages.get_language("rust")
     assert lang.name == "rust" and lang.label == "Rust"
     assert lang.is_source_filename("main.rs")
@@ -1588,7 +1593,7 @@ def test_rust_language_adapter_rules() -> None:
     assert lang.is_source_member("src/lib.rs")
     assert lang.requirements_member_name() == "dependencies.txt"
     # Cargo deps must be declared in the run's manifest, so run
-    # payloads carry the merged instructor+student set (ADR 0107).
+    # payloads carry the merged instructor+student set (ADR 0108).
     assert getattr(lang, "environment_uses_merged_requirements", False) is True
     assert lang.is_valid_target_function("add")
     assert lang.is_valid_target_function("utils::add")
@@ -1639,6 +1644,48 @@ def test_go_language_adapter_rules() -> None:
     assert not lang.is_valid_target_function("main")
     assert not lang.is_valid_target_function("init")
     assert not lang.is_valid_target_function("not-an-ident")
+
+
+def test_swift_language_adapter_rules() -> None:
+    """SwiftProjectLanguage: .swift sources, plain func-name targets,
+    no packages (ADR 0107)."""
+    lang = languages.get_language("swift")
+    assert lang.name == "swift" and lang.label == "Swift"
+    assert lang.is_source_filename("main.swift")
+    assert lang.is_source_filename("Sources/Calc.swift")
+    assert not lang.is_source_filename("main.py")
+    assert not lang.is_source_filename(".swift")
+    assert lang.is_source_member("src/calc.swift")
+    assert lang.requirements_member_name() == "dependencies.txt"
+    from cornmark_runner.requirements import RequirementsError
+
+    with pytest.raises(RequirementsError, match="Swift"):
+        lang.validate_dependencies("Alamofire")
+    assert lang.is_valid_target_function("add")
+    assert lang.is_valid_target_function("isValid")
+    assert not lang.is_valid_target_function("add/2")
+    assert not lang.is_valid_target_function("my func")
+
+
+def test_swift_normalize_archive_strips_wrapper() -> None:
+    """Wrapper dirs are stripped wholesale — same rule as C/C++/Java."""
+    import io
+    import zipfile
+
+    lang = languages.get_language("swift")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("proj/src/calc.swift", "func add(_ a: Int, _ b: Int) -> Int { a + b }\n")
+        zf.writestr("proj/src/util.swift", "func helper() -> Int { 1 }\n")
+    files = zipfile.ZipFile(io.BytesIO(buf.getvalue())).infolist()
+    out = lang.normalize_archive(buf.getvalue(), files)
+    names = set(zipfile.ZipFile(io.BytesIO(out)).namelist())
+    assert names == {"calc.swift", "util.swift"}
+
+
+def test_create_swift_project(course: Course, assignment: Assignment) -> None:
+    project = services.create_project(course=course, assignment=assignment, language="swift")
+    assert project.language == "swift"
 
 
 def test_language_config_admin_superuser_only(db: None) -> None:

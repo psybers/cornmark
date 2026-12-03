@@ -148,12 +148,15 @@ class RunnerConfig:
     # Go formats its own template (``go{version}``) since the
     # Python-shaped default cannot express it.
     go_image_template: str = "cornmark-runner-sandbox:go{version}"
-    # Rust formats its own template (``rust{version}``) since the
+    # Swift formats its own template (``swift{version}``) since the
     # Python-shaped default cannot express it (ADR 0107).
+    swift_image_template: str = "cornmark-runner-sandbox:swift{version}"
+    # Rust formats its own template (``rust{version}``) since the
+    # Python-shaped default cannot express it (ADR 0108).
     rust_image_template: str = "cornmark-runner-sandbox:rust{version}"
     # rustc/linking dwarf the other toolchains; the Rust runtime asks
     # for this bound on its sandbox stages instead of RUNNER_MEMORY
-    # (ADR 0107). Docker size string.
+    # (ADR 0108). Docker size string.
     rust_memory: str = "4g"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
@@ -308,6 +311,10 @@ class RunnerConfig:
             go_image_template=s(
                 "RUNNER_GO_IMAGE_TEMPLATE",
                 "cornmark-runner-sandbox:go{version}",
+            ),
+            swift_image_template=s(
+                "RUNNER_SWIFT_IMAGE_TEMPLATE",
+                "cornmark-runner-sandbox:swift{version}",
             ),
             rust_image_template=s(
                 "RUNNER_RUST_IMAGE_TEMPLATE",
@@ -713,7 +720,7 @@ class RunnerService:
                 # harness compiles inside the exec stage (Rust cargo
                 # builds write target/ under /work/home) can grow the
                 # bind during execution, and the package-stage bound
-                # alone does not cover that growth (ADR 0107).
+                # alone does not cover that growth (ADR 0108).
                 env_bind = lang.run_env_bind(workdir)
                 if env_bind is not None:
                     env_dir = Path(env_bind[0])
