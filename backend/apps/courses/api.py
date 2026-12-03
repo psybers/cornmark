@@ -396,6 +396,60 @@ class CourseRosterStaffView(ListAPIView[StaffEnrollment]):
         return qs
 
 
+class RosterReviewRequestSerializer(serializers.Serializer[Any]):
+    """Scope for clearing roster review flags.
+
+    Exactly one mode: ``enrollment_ids`` names specific rows, or
+    ``all_flagged`` clears every flagged enrollment in the course.
+    """
+
+    enrollment_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        max_length=1000,
+    )
+    all_flagged = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        has_ids = "enrollment_ids" in attrs
+        ids = attrs.get("enrollment_ids") or []
+        if attrs["all_flagged"] and has_ids:
+            raise exceptions.ValidationError(
+                "Provide either enrollment_ids or all_flagged, not both."
+            )
+        if not attrs["all_flagged"] and not ids:
+            raise exceptions.ValidationError("Provide enrollment_ids or set all_flagged.")
+        return attrs
+
+
+class RosterReviewResultSerializer(serializers.Serializer[Any]):
+    cleared = serializers.IntegerField()
+
+
+class CourseRosterReviewView(APIView):
+    """Instructor acknowledgment of roster ``needs_review`` flags.
+
+    Roster sync flags enrollments whose identity fields, state, or section
+    changed; the instructor reviews the row and clears the flag here.
+    Scoped to the course — ids from other courses are rejected.
+    """
+
+    @extend_schema(
+        request=RosterReviewRequestSerializer, responses={200: RosterReviewResultSerializer}
+    )
+    def post(self, request: Request, course_id: str) -> Response:
+        course, membership = _course_and_member(request, course_id)
+        _require_instructor(membership, detail="Only course instructors can review roster changes.")
+        serializer = RosterReviewRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        cleared = services.acknowledge_roster_review(
+            course=course,
+            enrollment_ids=None if data["all_flagged"] else data["enrollment_ids"],
+        )
+        return Response({"cleared": cleared})
+
+
 def _assignment_exam_annotations() -> dict[str, Any]:
     """Exists annotations marking which exam-grading surfaces an
     assignment has touched — the same signals the staff assignment table
