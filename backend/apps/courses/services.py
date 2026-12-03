@@ -155,6 +155,30 @@ def update_course_settings(*, course: Course, data: dict[str, Any]) -> Course:
         return locked
 
 
+def acknowledge_roster_review(*, course: Course, enrollment_ids: list[int] | None = None) -> int:
+    """Clear ``needs_review`` flags after instructor review.
+
+    ``enrollment_ids=None`` clears every flagged enrollment in the course;
+    otherwise only the named rows are cleared. Ids outside the course are
+    rejected before any write. Returns the number of flags cleared.
+
+    Acknowledgment is not synchronized with an in-flight roster sync: a
+    sync committing between the instructor's review and this update can
+    have its fresh flag cleared unseen — the window is one request and any
+    later sync re-flags the change.
+    """
+    flagged = Enrollment.objects.filter(course=course, needs_review=True)
+    if enrollment_ids is None:
+        return flagged.update(needs_review=False)
+    ids = list(dict.fromkeys(enrollment_ids))
+    if not ids:
+        raise exceptions.ValidationError({"enrollment_ids": "No enrollments selected."})
+    found = set(Enrollment.objects.filter(course=course, pk__in=ids).values_list("pk", flat=True))
+    if found != set(ids):
+        raise exceptions.ValidationError({"enrollment_ids": "Unknown enrollment for this course."})
+    return flagged.filter(pk__in=ids).update(needs_review=False)
+
+
 def remove_member(*, member: CourseMember) -> None:
     with transaction.atomic():
         locked_course = Course.objects.select_for_update().get(pk=member.course_id)

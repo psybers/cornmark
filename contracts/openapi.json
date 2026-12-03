@@ -29369,6 +29369,141 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/roster/review/": {
+            "post": {
+                "operationId": "courses_roster_review_create",
+                "description": "Instructor acknowledgment of roster ``needs_review`` flags.\n\nRoster sync flags enrollments whose identity fields, state, or section\nchanged; the instructor reviews the row and clears the flag here.\nScoped to the course — ids from other courses are rejected.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RosterReviewRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RosterReviewRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RosterReviewRequest"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RosterReviewResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/roster/staff/": {
             "get": {
                 "operationId": "courses_roster_staff_list",
@@ -47296,6 +47431,35 @@
                 "required": [
                     "enrollment_id",
                     "name"
+                ]
+            },
+            "RosterReviewRequest": {
+                "type": "object",
+                "description": "Scope for clearing roster review flags.\n\nExactly one mode: ``enrollment_ids`` names specific rows, or\n``all_flagged`` clears every flagged enrollment in the course.",
+                "properties": {
+                    "enrollment_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "maxItems": 1000
+                    },
+                    "all_flagged": {
+                        "type": "boolean",
+                        "default": false
+                    }
+                }
+            },
+            "RosterReviewResult": {
+                "type": "object",
+                "properties": {
+                    "cleared": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cleared"
                 ]
             },
             "Rubric": {

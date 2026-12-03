@@ -6,8 +6,10 @@ import {
   listAllCourseMembers,
   listAllRoster,
   listAllRosterStaff,
+  reviewRosterChanges,
   type CourseMember,
   type RosterEnrollment,
+  type RosterReviewRequest,
   type StaffEnrollment,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -125,6 +127,8 @@ export function RosterPage() {
   const [staffRows, setStaffRows] = useState<StaffRow[] | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [reviewPending, setReviewPending] = useState(false);
 
   const load = useCallback(async () => {
     if (!courseId) return;
@@ -150,6 +154,25 @@ export function RosterPage() {
     void Promise.resolve().then(load);
   }, [load]);
 
+  const acknowledge = useCallback(
+    async (body: RosterReviewRequest) => {
+      if (!courseId || reviewPending) return;
+      setReviewPending(true);
+      setActionError(null);
+      try {
+        await reviewRosterChanges(courseId, body);
+        await load();
+      } catch (e) {
+        setActionError(
+          e instanceof Error ? e.message : "Could not clear the review flags.",
+        );
+      } finally {
+        setReviewPending(false);
+      }
+    },
+    [courseId, reviewPending, load],
+  );
+
   if (error && (!rows || !learnerRows || !staffRows)) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
@@ -169,7 +192,26 @@ export function RosterPage() {
           {active.length} active learners · {inactive.length} inactive · {needsReview.length}{" "}
           need review · {staffRows.length} staff
         </p>
+        {isInstructor && needsReview.length > 0 && courseId ? (
+          <button
+            type="button"
+            disabled={reviewPending}
+            onClick={() => void acknowledge({ all_flagged: true })}
+            className="rounded border border-slate-300 px-3 py-1 text-sm disabled:opacity-40"
+          >
+            Mark all reviewed
+          </button>
+        ) : null}
       </div>
+
+      {actionError ? (
+        <p
+          role="alert"
+          className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
+          {actionError}
+        </p>
+      ) : null}
 
       {missingCount > 0 ? (
         <p role="status" className="text-sm text-amber-700">
@@ -252,6 +294,21 @@ export function RosterPage() {
                         <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">
                           Changed — review
                         </span>
+                      ) : null}
+                      {isInstructor && r.needs_review ? (
+                        <button
+                          type="button"
+                          disabled={reviewPending}
+                          onClick={() =>
+                            void acknowledge({
+                              enrollment_ids: [Number(r.id)],
+                              all_flagged: false,
+                            })
+                          }
+                          className="ml-2 rounded border border-slate-300 px-2 py-0.5 text-xs disabled:opacity-40"
+                        >
+                          Mark reviewed
+                        </button>
                       ) : null}
                     </td>
                     <td className="px-4 py-3">
