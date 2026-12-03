@@ -1,5 +1,6 @@
 """Sandbox-image build command (apps/projects)."""
 
+import io
 from unittest import mock
 
 import pytest
@@ -29,6 +30,9 @@ def test_build_invokes_docker_with_resolved_tag() -> None:
     assert cmd[:2] == ["docker", "build"]
     assert "--platform" in cmd
     assert cmd[cmd.index("--platform") + 1] == "linux/amd64"
+    assert "--build-arg" in cmd
+    assert "PYTHON_VERSION=3.11.18" in cmd
+    assert any(arg.startswith("PYTEST_VERSION=") for arg in cmd)
     assert "-t" in cmd
     assert cmd[cmd.index("-t") + 1] == "cornmark-runner-sandbox:py3.11.18-amd64"
     assert cmd[cmd.index("-f") + 1].endswith("backend/sandbox.python.Dockerfile")
@@ -36,7 +40,7 @@ def test_build_invokes_docker_with_resolved_tag() -> None:
 
 @override_settings(CODE_PROJECT_PYTHON_VERSION="3.11.18")
 def test_dry_run_prints_commands_without_docker() -> None:
-    out = __import__("io").StringIO()
+    out = io.StringIO()
     with mock.patch(f"{MODULE}.subprocess.run") as run:
         call_command(
             "build_runner_sandbox_images",
@@ -52,7 +56,7 @@ def test_dry_run_prints_commands_without_docker() -> None:
 
 
 def test_cpp_shares_c_image_build() -> None:
-    out = __import__("io").StringIO()
+    out = io.StringIO()
     call_command("build_runner_sandbox_images", dry_run=True, stdout=out)
     text = out.getvalue()
     # 13 languages, but c/cpp resolve to the same image → 12 builds.
