@@ -48,7 +48,7 @@ _TOOLCHAIN_PATH = "/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin"
 # ``go mod download`` complete go.sum during package stages; compile and
 # exec stages tighten it to -mod=readonly.
 _GO_ENV = (
-    "CGO_ENABLED=0 GOTOOLCHAIN=local "
+    "CGO_ENABLED=0 GOTOOLCHAIN=local GOWORK=off "
     'GOPROXY="https://proxy.golang.org" GOSUMDB="sum.golang.org" '
     'GOCACHE="/tmp/go-cache" GOTMPDIR="/tmp"'
 )
@@ -188,7 +188,12 @@ class GoRuntime(LanguageRuntime):
             + f"; cd {_ENV_DIR}/envmod && go mod download "
             "&& go list -m all > /work/freeze.txt; "
             f"cp /work/dependencies.txt {_ENV_DIR}/instructor-deps.txt; "
-            f"cp {_ENV_DIR}/envmod/go.sum {_ENV_DIR}/go.sum"
+            # With zero requires `go mod download` may not create
+            # go.sum — seed an empty file so per-run --sum-seed always
+            # finds one.
+            f"if [ -f {_ENV_DIR}/envmod/go.sum ]; then "
+            f"cp {_ENV_DIR}/envmod/go.sum {_ENV_DIR}/go.sum; "
+            f"else : > {_ENV_DIR}/go.sum; fi"
         )
 
     # -- compilation stage ------------------------------------------------
@@ -203,7 +208,7 @@ class GoRuntime(LanguageRuntime):
             "sh",
             "-c",
             f"export PATH={_TOOLCHAIN_PATH}; "
-            "export CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off "
+            "export CGO_ENABLED=0 GOTOOLCHAIN=local GOWORK=off GOPROXY=off GOSUMDB=off "
             "GOFLAGS=-mod=readonly GOCACHE=/tmp/go-cache GOTMPDIR=/tmp; "
             "if [ -d /work/gomodcache ]; then export GOMODCACHE=/work/gomodcache; fi; "
             "if [ ! -f /work/build/go.mod ]; then "
@@ -225,6 +230,7 @@ class GoRuntime(LanguageRuntime):
             f"PATH={_TOOLCHAIN_PATH}",
             "CGO_ENABLED=0",
             "GOTOOLCHAIN=local",
+            "GOWORK=off",
             "GOFLAGS=-mod=readonly",
             "GOPROXY=off",
             "GOSUMDB=off",
