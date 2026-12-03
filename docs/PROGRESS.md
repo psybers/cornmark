@@ -4133,6 +4133,13 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — `makemigrations --check` clean; `pytest apps/projects` 395 passed; `ruff check`/`ruff format --check` clean; strict `mypy` clean on `apps/projects`; `pnpm vitest run` CodeProjectsPage/CodeProjectPage/LearnerCodeProjectPage 49 passed. Note: local `.env` sets `CORNMARK_CODE_PROJECT_PYTHON_VERSION=3.11.18`, which makes `test_envbuild` runtime-version assertions fail independent of this change — run with that var unset.
 - **Limitations** — the migration only changes the column default; existing projects keep their stored value (no data migration, per append-only/preserve-history rules).
 
+### Quiz-mapped LMS assignments disabled in CornMark pickers (branch `fix/quiz-mapped-assignment-selectors`)
+
+- **Change** — user report: the code-project "LMS assignment" selector did not disable assignments already used by a quiz, unlike the exam/PDF/project reasons. The backend `Assignment` payload already exposes `has_quiz`; every CornMark "pick an LMS assignment" surface now treats it as mapped: `CodeProjectsPage` create form (option reason "already a quiz" + query-param preselect guard), `DuplicateProjectDialog` target selector, `PdfAssignmentsPage` create form (same reason + preselect guard), `CourseDetailPage` New exam eligible-assignment filter (hint text updated), and `DuplicateExamDialog` target selector. `QuizzesPage` and `CourseOverviewPage` already handled `has_quiz`.
+- **Files** — `frontend/src/pages/{CodeProjectsPage,PdfAssignmentsPage,CourseDetailPage}.tsx`, `frontend/src/components/{DuplicateProjectDialog,DuplicateExamDialog}.tsx`, `frontend/src/pages/{CodeProjectsPage,PdfAssignmentsPage}.test.tsx`, this entry.
+- **Verification** — `pnpm typecheck`, `pnpm lint` clean; `pnpm vitest run` on the four touched page suites 35 passed; full `pnpm test` 742 passed. Backend unchanged — `projects.services.create_project` already raises `ConflictError("This assignment already has a quiz.")`.
+- **Limitations** — UI-only guard; the API remains the authoritative rejection path.
+
 ### Go as a tenth code-project language (branch `cornmark-go-language`, ADR 0104)
 
 - **Scope** — user request: add Go as a code-project language following `docs/code-language-support.md`. ADR [0104](decisions/0104-go-as-a-tenth-code-project-language.md).

@@ -257,13 +257,16 @@ export function DuplicateExamDialog({
               const mapped = isExamMapped(a);
               const project = a.has_code_project;
               const pdf = a.has_pdf_assignment;
+              const quiz = a.has_quiz;
               const reason = mapped
                 ? "already an exam"
                 : project
                   ? "already a project"
                   : pdf
                     ? "already a PDF assignment"
-                    : null;
+                    : quiz
+                      ? "already a quiz"
+                      : null;
               return (
                 <option key={a.id} value={a.id} disabled={reason !== null}>
                   {a.name} ({a.points_possible} pts){reason ? ` — ${reason}` : ""}

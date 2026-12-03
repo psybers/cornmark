@@ -243,13 +243,16 @@ export function DuplicateProjectDialog({
               const linked = a.has_code_project;
               const exam = a.has_template;
               const pdf = a.has_pdf_assignment;
+              const quiz = a.has_quiz;
               const reason = linked
                 ? "already a project"
                 : exam
                   ? "already an exam"
                   : pdf
                     ? "already a PDF assignment"
-                    : null;
+                    : quiz
+                      ? "already a quiz"
+                      : null;
               return (
                 <option key={a.id} value={a.id} disabled={reason !== null}>
                   {a.name} ({a.points_possible} pts){reason ? ` — ${reason}` : ""}
