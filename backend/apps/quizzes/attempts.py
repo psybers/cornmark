@@ -446,10 +446,10 @@ def _learner_correct_answers(quiz: Quiz, *, released: bool) -> dict[str, dict[st
 def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[str, Any]:
     """Learner-safe attempt view: keys only after release + submit.
 
-    Scores and configured auto-grading answers exist only after
-    ``QuizRelease`` on a submitted attempt — pre-release the ``grades``
-    and ``correct_answers`` maps are empty and no score/key field appears
-    anywhere in the payload.
+    Scores, configured auto-grading answers, and per-item answer marks
+    exist only after ``QuizRelease`` on a submitted attempt — pre-release
+    the ``grades``, ``correct_answers``, and ``answer_feedback`` maps are
+    empty and no score/key field appears anywhere in the payload.
     """
     if attempt is None:
         return {"attempt": None}
@@ -506,6 +506,11 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
             "released": released,
             "grades": grades,
             "correct_answers": _learner_correct_answers(quiz, released=released),
+            # Per-item right/wrong marks ride the same release gate as the
+            # grades/key — pre-release they would be a live correctness oracle.
+            "answer_feedback": (
+                grading.answer_feedback_map(attempt=attempt, learner=True) if released else {}
+            ),
             "grade_totals": grading.grade_totals(attempt) if released else None,
             "regrade_requests": {str(k): v for k, v in regrade_requests.items()},
         }

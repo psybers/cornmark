@@ -71,6 +71,7 @@ class QuizLearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     released = serializers.BooleanField(read_only=True)
     grades = serializers.DictField(read_only=True)
     correct_answers = serializers.DictField(read_only=True)
+    answer_feedback = serializers.DictField(read_only=True)
     grade_totals = serializers.DictField(read_only=True, allow_null=True)
     regrade_requests = serializers.DictField(read_only=True)
 

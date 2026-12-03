@@ -235,13 +235,16 @@ def _answer_fraction(question: QuizQuestion, payload: dict[str, Any] | None) -> 
 
 
 def answer_feedback_document(
-    question: QuizQuestion, payload: dict[str, Any] | None
+    question: QuizQuestion, payload: dict[str, Any] | None, *, learner: bool = False
 ) -> dict[str, Any] | None:
-    """Staff-facing right/wrong markup data for one auto-gradable leaf.
+    """Right/wrong markup data for one auto-gradable leaf.
 
     Returns ``None`` for manual-only leaves and auto types without a
     usable configured key. The document carries the configured key plus
-    per-item marks so the UI does not reimplement grading rules.
+    per-item marks so the UI does not reimplement grading rules. With
+    ``learner=True`` option identifiers are ``public_id`` UUID strings —
+    the same ids the learner question/response documents expose — so
+    sequential ids never leak to learners (ADR 0086).
     """
     qtype = question.question_type
     fraction = _answer_fraction(question, payload)
@@ -260,12 +263,12 @@ def answer_feedback_document(
         "question_type": qtype,
         "status": status,
         "answered": answered,
-        "details": _answer_feedback_details(question, payload),
+        "details": _answer_feedback_details(question, payload, learner=learner),
     }
 
 
 def _answer_feedback_details(
-    question: QuizQuestion, payload: dict[str, Any] | None
+    question: QuizQuestion, payload: dict[str, Any] | None, *, learner: bool = False
 ) -> dict[str, Any]:
     qtype = question.question_type
     expected = question.expected or {}
@@ -283,17 +286,29 @@ def _answer_feedback_details(
     safe_payload = payload if isinstance(payload, dict) else {}
     if qtype == QuizQuestion.Type.MULTIPLE_CHOICE:
         selected = {i for i in (safe_payload.get("option_ids") or []) if isinstance(i, int)}
+        options = list(question.options.all())
         return {
             "options": [
-                {"id": o.id, "selected": o.id in selected, "correct": o.is_correct}
-                for o in question.options.all()
+                {
+                    "id": str(o.public_id) if learner else o.id,
+                    "selected": o.id in selected,
+                    "correct": o.is_correct,
+                }
+                for o in options
             ]
         }
     if qtype == QuizQuestion.Type.ORDERING:
         submitted = [i for i in (safe_payload.get("option_ids") or []) if isinstance(i, int)]
+        options = list(question.options.all())
+        if learner:
+            public_ids = {o.id: str(o.public_id) for o in options}
+            return {
+                "submitted_ids": [public_ids.get(i, str(i)) for i in submitted],
+                "correct_ids": [str(o.public_id) for o in options],
+            }
         return {
             "submitted_ids": submitted,
-            "correct_ids": [o.id for o in question.options.all()],
+            "correct_ids": [o.id for o in options],
         }
     if qtype == QuizQuestion.Type.MATCHING:
         matches = safe_payload.get("matches")
@@ -313,7 +328,7 @@ def _answer_feedback_details(
 
 
 def answer_feedback_map(
-    *, attempt: QuizAttempt, questions: Any = None
+    *, attempt: QuizAttempt, questions: Any = None, learner: bool = False
 ) -> dict[str, dict[str, Any]]:
     """Auto-grading feedback for every configured leaf on one attempt."""
     questions = questions if questions is not None else leaf_questions(attempt.quiz)
@@ -323,7 +338,9 @@ def answer_feedback_map(
         if question.quiz_id != attempt.quiz_id:
             continue
         response = responses.get(question.id)
-        doc = answer_feedback_document(question, response.payload if response is not None else None)
+        doc = answer_feedback_document(
+            question, response.payload if response is not None else None, learner=learner
+        )
         if doc is not None:
             out[str(question.id)] = doc
     return out

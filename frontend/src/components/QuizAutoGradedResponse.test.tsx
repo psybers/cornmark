@@ -2,11 +2,16 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type {
+  LearnerQuizAnswerFeedback,
+  LearnerQuizQuestionNode,
   QuizQuestionNode,
   QuizStaffAnswerFeedback,
   QuizStaffResponse,
 } from "../api/client";
-import { QuizAutoGradedResponse } from "./QuizAutoGradedResponse";
+import {
+  QuizAutoGradedResponse,
+  QuizLearnerAutoGradedResponse,
+} from "./QuizAutoGradedResponse";
 
 const BASE_NODE: QuizQuestionNode = {
   id: 1,
@@ -236,5 +241,186 @@ describe("QuizAutoGradedResponse", () => {
 
     expect(screen.getByText("A written answer")).toBeInTheDocument();
     expect(screen.queryByText("Correct answer")).not.toBeInTheDocument();
+  });
+});
+
+const LEARNER_BASE_NODE: LearnerQuizQuestionNode = {
+  id: 1,
+  parent_id: null,
+  position: 0,
+  title: "Question",
+  body: "",
+  kind: "leaf",
+  depth: 0,
+  question_type: "multiple_choice",
+  selection_mode: "single",
+  randomize_options: false,
+  options: [],
+  match_lefts: [],
+  match_rights: [],
+};
+
+function learnerNode(
+  overrides: Partial<LearnerQuizQuestionNode>,
+): LearnerQuizQuestionNode {
+  return { ...LEARNER_BASE_NODE, ...overrides };
+}
+
+function learnerOption(id: string, text: string) {
+  return { id, text };
+}
+
+describe("QuizLearnerAutoGradedResponse", () => {
+  it("marks multiple-choice options by public_id without a key block", () => {
+    const q = learnerNode({
+      options: [
+        learnerOption("opt-a", "Alpha"),
+        learnerOption("opt-b", "Beta"),
+        learnerOption("opt-c", "Gamma"),
+      ],
+    });
+    const feedback: LearnerQuizAnswerFeedback = {
+      question_type: "multiple_choice",
+      status: "incorrect",
+      answered: true,
+      details: {
+        options: [
+          { id: "opt-a", selected: false, correct: true },
+          { id: "opt-b", selected: true, correct: false },
+          { id: "opt-c", selected: false, correct: false },
+        ],
+      },
+    };
+    render(
+      <QuizLearnerAutoGradedResponse
+        node={q}
+        saved={{
+          question_id: 1,
+          revision: 1,
+          payload: { option_ids: ["opt-b"] },
+          has_file: false,
+          file_filename: null,
+        }}
+        feedback={feedback}
+      />,
+    );
+
+    expect(screen.getByText("Incorrect")).toBeInTheDocument();
+    expect(screen.getByText("correct option not selected")).toBeInTheDocument();
+    expect(screen.getByText("selected incorrect option")).toBeInTheDocument();
+    expect(screen.getByText("Alpha")).toBeInTheDocument();
+    // The learner key is rendered separately by QuizCorrectAnswer.
+    expect(screen.queryByText("Correct answer")).not.toBeInTheDocument();
+    expect(screen.queryByText("Correct order")).not.toBeInTheDocument();
+  });
+
+  it("marks ordering positions by public_id without repeating the key", () => {
+    const q = learnerNode({
+      question_type: "ordering",
+      selection_mode: null,
+      options: [
+        learnerOption("opt-1", "One"),
+        learnerOption("opt-2", "Two"),
+        learnerOption("opt-3", "Three"),
+      ],
+    });
+    const feedback: LearnerQuizAnswerFeedback = {
+      question_type: "ordering",
+      status: "partial",
+      answered: true,
+      details: {
+        submitted_ids: ["opt-1", "opt-3", "opt-2"],
+        correct_ids: ["opt-1", "opt-2", "opt-3"],
+      },
+    };
+    render(
+      <QuizLearnerAutoGradedResponse
+        node={q}
+        saved={{
+          question_id: 1,
+          revision: 1,
+          payload: { option_ids: ["opt-1", "opt-3", "opt-2"] },
+          has_file: false,
+          file_filename: null,
+        }}
+        feedback={feedback}
+      />,
+    );
+
+    expect(screen.getByText("Partially correct")).toBeInTheDocument();
+    expect(screen.getByText("correct position")).toBeInTheDocument();
+    expect(screen.getAllByText(/incorrect position/)).toHaveLength(2);
+    expect(screen.queryByText("Correct order")).not.toBeInTheDocument();
+  });
+
+  it("marks matching pairs using learner left ids", () => {
+    const q = learnerNode({
+      question_type: "matching",
+      selection_mode: null,
+      match_lefts: [
+        { id: 31, text: "Mitochondria" },
+        { id: 32, text: "Nucleus" },
+      ],
+      match_rights: ["Powerhouse", "Control center"],
+    });
+    const feedback: LearnerQuizAnswerFeedback = {
+      question_type: "matching",
+      status: "partial",
+      answered: true,
+      details: {
+        pairs: [
+          {
+            left_id: 31,
+            submitted_right: "Powerhouse",
+            correct_right: "Powerhouse",
+            correct: true,
+          },
+          {
+            left_id: 32,
+            submitted_right: "Powerhouse",
+            correct_right: "Control center",
+            correct: false,
+          },
+        ],
+      },
+    };
+    render(
+      <QuizLearnerAutoGradedResponse
+        node={q}
+        saved={{
+          question_id: 1,
+          revision: 1,
+          payload: { matches: { "31": "Powerhouse", "32": "Powerhouse" } },
+          has_file: false,
+          file_filename: null,
+        }}
+        feedback={feedback}
+      />,
+    );
+
+    expect(screen.getByText("correct match")).toBeInTheDocument();
+    expect(screen.getByText(/incorrect match/)).toBeInTheDocument();
+    expect(screen.getByText("Correct: Control center")).toBeInTheDocument();
+    expect(screen.getByText("Nucleus → Powerhouse")).toBeInTheDocument();
+  });
+
+  it("shows the unanswered badge without answer markup", () => {
+    const feedback: LearnerQuizAnswerFeedback = {
+      question_type: "true_false",
+      status: "unanswered",
+      answered: false,
+      details: { answer: true },
+    };
+    render(
+      <QuizLearnerAutoGradedResponse
+        node={learnerNode({ question_type: "true_false", selection_mode: null })}
+        saved={undefined}
+        feedback={feedback}
+      />,
+    );
+
+    expect(screen.getByText("No answer")).toBeInTheDocument();
+    expect(screen.getByText("No answer submitted")).toBeInTheDocument();
+    expect(screen.queryByText("True")).not.toBeInTheDocument();
   });
 });
