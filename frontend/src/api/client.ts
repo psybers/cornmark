@@ -225,6 +225,21 @@ export function listCourses(): Promise<CourseListResponse> {
   return apiFetch<CourseListResponse>("/api/v1/courses/");
 }
 
+export type CourseCreatePayload = {
+  name: string;
+  description?: string | null;
+  term?: string | null;
+  year?: number | null;
+};
+
+/** Create a CornMark-native course with no LMS/LTI connection (ADR 0109). */
+export function createCourse(data: CourseCreatePayload): Promise<Course> {
+  return apiFetch<Course>("/api/v1/courses/", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
 /** Fetch every course page; the API paginates at 50 rows. */
 export async function listAllCourses(): Promise<CourseListResponse["results"]> {
   const all: CourseListResponse["results"] = [];
@@ -290,7 +305,7 @@ export async function listAllAssignments(
 }
 
 /** Create a CornMark-native assignment with no LMS counterpart yet
- * (LTI-linked courses only; ADR 0101). */
+ * (LTI-linked courses and disconnected courses; ADRs 0101/0109). */
 export function createLocalAssignment(
   courseId: string,
   data: { name: string; points_possible: string },
@@ -1819,15 +1834,21 @@ function joinRequestActionUrl(
   return `/api/v1/courses/${courseId}/registrations/${joinRequestId}/${action}/`;
 }
 
-/** Approve a pending join request, explicitly linked to a roster enrollment. */
+/** Approve a pending join request. Pass a roster ``enrollmentId`` for
+ * LMS-linked courses; omit it for disconnected courses, where approval
+ * creates a CornMark-native enrollment (ADR 0109). */
 export function approveCourseJoinRequest(
   courseId: string,
   joinRequestId: string,
-  enrollmentId: number,
+  enrollmentId?: number | null,
 ): Promise<CourseJoinRequest> {
+  const body: { enrollment_id?: number } = {};
+  if (enrollmentId !== undefined && enrollmentId !== null) {
+    body.enrollment_id = enrollmentId;
+  }
   return apiFetch<CourseJoinRequest>(
     joinRequestActionUrl(courseId, joinRequestId, "approve"),
-    { method: "POST", body: JSON.stringify({ enrollment_id: enrollmentId }) },
+    { method: "POST", body: JSON.stringify(body) },
   );
 }
 

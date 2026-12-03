@@ -211,10 +211,32 @@ def _course_and_instructor(request: Request, course_id: str) -> tuple[Course, Co
     return course, membership
 
 
+class CourseCreateSerializer(serializers.Serializer[Any]):
+    """Create a CornMark-native course with no LMS/LTI connection."""
+
+    name = serializers.CharField(max_length=255)
+    description = serializers.CharField(required=False, allow_null=True, allow_blank=True)
+    term = serializers.ChoiceField(choices=Course.Term.choices, required=False, allow_null=True)
+    year = serializers.IntegerField(required=False, allow_null=True, min_value=1900, max_value=2100)
+
+
 class CourseListView(ListAPIView[Course]):
-    """List courses the authenticated user belongs to (any role)."""
+    """List courses the authenticated user belongs to (any role), or
+    create a disconnected CornMark-native course (ADR 0109)."""
 
     serializer_class = CourseSerializer
+
+    @extend_schema(request=CourseCreateSerializer, responses={201: CourseSerializer})
+    def post(self, request: Request) -> Response:
+        serializer = CourseCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        course, member = services.create_course(
+            creator=cast(User, request.user), **serializer.validated_data
+        )
+        return Response(
+            CourseSerializer(course, context={"request": request, "membership": member}).data,
+            status=status.HTTP_201_CREATED,
+        )
 
     def get_queryset(self) -> QuerySet[Course]:
         user = cast(User, self.request.user)
@@ -611,9 +633,15 @@ class CourseJoinRequestSerializer(serializers.ModelSerializer[CourseJoinRequest]
 
 
 class ApproveJoinRequestSerializer(serializers.Serializer[Any]):
-    """Instructor-chosen roster enrollment for an approval."""
+    """Instructor-chosen roster enrollment for an approval.
 
-    enrollment_id = serializers.IntegerField()
+    Optional: courses with no LMS/LTI connection have no roster to pick
+    from, so omitting it approves against a CornMark-native enrollment
+    the service creates (ADR 0109). LMS-linked courses still require an
+    explicit enrollment choice.
+    """
+
+    enrollment_id = serializers.IntegerField(required=False, allow_null=True)
 
 
 def _join_request_or_404(course: Course, join_request_id: str) -> CourseJoinRequest:
@@ -668,7 +696,10 @@ class CourseRegistrationListView(ListAPIView[CourseJoinRequest]):
 class CourseRegistrationApproveView(APIView):
     """Approve a pending join request, linking it to an enrollment in this
     course. The instructor must pick the roster enrollment explicitly —
-    the claimed email/name is never used to infer the link (ADR 0038)."""
+    the claimed email/name is never used to infer the link (ADR 0038).
+    Courses with no LMS/LTI connection have no roster: omitting
+    ``enrollment_id`` approves against a CornMark-native enrollment
+    created for the learner (ADR 0109)."""
 
     @extend_schema(
         request=ApproveJoinRequestSerializer, responses={200: CourseJoinRequestSerializer}
@@ -678,12 +709,17 @@ class CourseRegistrationApproveView(APIView):
         join_request = _join_request_or_404(course, registration_id)
         serializer = ApproveJoinRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        enrollment = Enrollment.objects.filter(
-            pk=serializer.validated_data["enrollment_id"], course=course
-        ).first()
-        if enrollment is None:
+        enrollment_id = serializer.validated_data.get("enrollment_id")
+        enrollment: Enrollment | None = None
+        if enrollment_id is not None:
+            enrollment = Enrollment.objects.filter(pk=enrollment_id, course=course).first()
+            if enrollment is None:
+                raise exceptions.ValidationError(
+                    {"enrollment_id": "Unknown enrollment for this course."}
+                )
+        elif course.lms_connection_id is not None:
             raise exceptions.ValidationError(
-                {"enrollment_id": "Unknown enrollment for this course."}
+                {"enrollment_id": "A roster enrollment is required for this course."}
             )
         join_request = registration_services.approve_join_request(
             join_request=join_request,

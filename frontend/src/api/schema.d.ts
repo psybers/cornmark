@@ -119,10 +119,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description List courses the authenticated user belongs to (any role). */
+        /**
+         * @description List courses the authenticated user belongs to (any role), or
+         *     create a disconnected CornMark-native course (ADR 0109).
+         */
         get: operations["courses_list"];
         put?: never;
-        post?: never;
+        /**
+         * @description List courses the authenticated user belongs to (any role), or
+         *     create a disconnected CornMark-native course (ADR 0109).
+         */
+        post: operations["courses_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3576,6 +3583,9 @@ export interface paths {
          * @description Approve a pending join request, linking it to an enrollment in this
          *     course. The instructor must pick the roster enrollment explicitly —
          *     the claimed email/name is never used to infer the link (ADR 0038).
+         *     Courses with no LMS/LTI connection have no roster: omitting
+         *     ``enrollment_id`` approves against a CornMark-native enrollment
+         *     created for the learner (ADR 0109).
          */
         post: operations["courses_registrations_approve_create"];
         delete?: never;
@@ -4987,9 +4997,16 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
         };
-        /** @description Instructor-chosen roster enrollment for an approval. */
+        /**
+         * @description Instructor-chosen roster enrollment for an approval.
+         *
+         *     Optional: courses with no LMS/LTI connection have no roster to pick
+         *     from, so omitting it approves against a CornMark-native enrollment
+         *     the service creates (ADR 0109). LMS-linked courses still require an
+         *     explicit enrollment choice.
+         */
         ApproveJoinRequest: {
-            enrollment_id: number;
+            enrollment_id?: number | null;
         };
         /** @description Cached LMS assignment metadata for the assignment table (P02-03). */
         Assignment: {
@@ -5168,6 +5185,20 @@ export interface components {
             readonly sync_stale: boolean;
             readonly pending_sync_prompt_count: number;
             readonly sync_in_progress: boolean;
+        };
+        /** @description Create a CornMark-native course with no LMS/LTI connection. */
+        CourseCreate: {
+            name: string;
+            description?: string | null;
+            /**
+             * @description * `spring` - Spring
+             *     * `summer` - Summer
+             *     * `fall` - Fall
+             *     * `winter` - Winter
+             * @enum {string|null}
+             */
+            term?: "spring" | "summer" | "fall" | "winter" | null;
+            year?: number | null;
         };
         /**
          * @description Invite metadata for instructors, including the current join code.
@@ -9073,6 +9104,103 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["CourseCreate"];
+                "multipart/form-data": components["schemas"]["CourseCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Course"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28667,7 +28795,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["ApproveJoinRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["ApproveJoinRequest"];

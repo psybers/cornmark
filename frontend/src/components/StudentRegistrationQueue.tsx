@@ -36,18 +36,25 @@ interface StudentRegistrationQueueProps {
   courseId: string;
   /** Cached roster enrollments the instructor may link an approval to. */
   enrollments: RosterEnrollment[];
+  /** Whether the course has an LMS connection. Disconnected courses have
+   * no roster, so approval creates a CornMark-native enrollment instead
+   * of requiring an enrollment pick (ADR 0109). */
+  hasLms: boolean;
 }
 
 /**
  * Instructor-only course join-request queue for the course roster page
  * (P14-03, ADR 0038 + multi-course amendment). Each row is a request to
  * join *this* course; approval requires an explicit roster-enrollment
- * selection — the claimed email/name is never used to infer the link.
+ * selection on LMS-linked courses — the claimed email/name is never used
+ * to infer the link. Disconnected courses approve without a roster pick;
+ * the service creates the learner's native enrollment.
  * Rendered only for instructors; the API independently returns 403 to TAs.
  */
 export function StudentRegistrationQueue({
   courseId,
   enrollments,
+  hasLms,
 }: StudentRegistrationQueueProps) {
   const [joinRequests, setJoinRequests] = useState<CourseJoinRequest[] | null>(
     null,
@@ -100,6 +107,12 @@ export function StudentRegistrationQueue({
   }
 
   function approve(joinRequest: CourseJoinRequest) {
+    if (!hasLms) {
+      void runAction(joinRequest, () =>
+        approveCourseJoinRequest(courseId, joinRequest.id),
+      );
+      return;
+    }
     const selected = selections[joinRequest.id];
     const enrollmentId = selected ? Number(selected) : NaN;
     if (!Number.isInteger(enrollmentId)) return;
@@ -168,7 +181,7 @@ export function StudentRegistrationQueue({
                       Submitted
                     </th>
                     <th scope="col" className="px-4 py-3 font-semibold">
-                      Link to roster enrollment
+                      {hasLms ? "Link to roster enrollment" : "Enrollment"}
                     </th>
                     <th scope="col" className="px-4 py-3 font-semibold">
                       Actions
@@ -197,7 +210,11 @@ export function StudentRegistrationQueue({
                           {new Date(r.created_at).toLocaleString()}
                         </td>
                         <td className="px-4 py-3">
-                          {linkable.length > 0 ? (
+                          {!hasLms ? (
+                            <span className="text-slate-500">
+                              No LMS roster — approval adds the learner directly.
+                            </span>
+                          ) : linkable.length > 0 ? (
                             <select
                               aria-label={`Roster enrollment for ${r.name}`}
                               value={selected}
@@ -227,7 +244,9 @@ export function StudentRegistrationQueue({
                           <div className="flex flex-wrap items-center gap-2">
                             <button
                               type="button"
-                              disabled={busy || !selected || linkable.length === 0}
+                              disabled={
+                                busy || (hasLms && (!selected || linkable.length === 0))
+                              }
                               onClick={() => approve(r)}
                               className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
                             >

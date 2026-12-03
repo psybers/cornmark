@@ -12,7 +12,7 @@ from django.db import IntegrityError, transaction
 from rest_framework import exceptions
 
 from apps.accounts.managers import normalize_email_address
-from apps.accounts.models import CourseJoinRequest, User
+from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
 from apps.courses.models import Course, CourseMember, CourseMemberRemoval
 from apps.lms.models import Enrollment
 from config.exceptions import ConflictError
@@ -69,6 +69,42 @@ def learner_enrollment_for(user: User, course: Course) -> Enrollment | None:
         .select_related("student", "course")
         .first()
     )
+
+
+def create_course(
+    *,
+    creator: User,
+    name: str,
+    description: str | None = None,
+    term: str | None = None,
+    year: int | None = None,
+) -> tuple[Course, CourseMember]:
+    """Create a CornMark-native course with no LMS/LTI connection.
+
+    Any authenticated account that is not a learner-registration account
+    may create a course and becomes its instructor — the disconnected
+    alternative to importing a course from an LMS sync or LTI launch.
+    ``lms_connection``/``external_course_id`` stay null, so sync, roster
+    import, and grade export remain unavailable until the course is later
+    linked (an LTI deep link sets the connection fields on launch). The
+    supplied details are stored as instructor-owned overrides — there is
+    no provider default for a manual course to fall back to, and keeping
+    the name as an override preserves it if a provider name ever lands.
+    """
+    if StudentRegistration.objects.filter(user=creator).exists():
+        raise exceptions.PermissionDenied("Student accounts cannot create courses.")
+    with transaction.atomic():
+        course = Course.objects.create(
+            name=name,
+            name_override=name,
+            description_override=description,
+            term_override=term,
+            year_override=year,
+        )
+        member = CourseMember.objects.create(
+            course=course, user=creator, role=CourseMember.Role.INSTRUCTOR
+        )
+        return course, member
 
 
 def instructor_count(course: Course) -> int:

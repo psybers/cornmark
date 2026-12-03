@@ -294,14 +294,19 @@ def create_unlinked_assignment(
 ) -> Assignment:
     """Create a CornMark-native assignment with no LMS counterpart.
 
-    Only valid for LTI-linked courses: the row starts ``lms_linked=False``
-    with a generated local external id, so provider sync never touches it
-    and LMS grade export/submission import stay disabled until a deep
-    link or AGS sync binds it to a real lineitem.
+    Valid for LTI-linked courses and for courses with no LMS connection at
+    all (ADR 0109): the row starts ``lms_linked=False`` with a generated
+    local external id, so provider sync never touches it and LMS grade
+    export/submission import stay disabled until a deep link or AGS sync
+    binds it to a real lineitem. Courses designated to a credentialed LMS
+    connection must still link a real provider assignment instead.
     """
-    if getattr(course, "lti_link", None) is None:
+    if getattr(course, "lti_link", None) is None and course.lms_connection_id is not None:
         raise exceptions.ValidationError(
-            {"course": "Unlinked assignments are only available for LTI-linked courses."}
+            {
+                "course": "Unlinked assignments require an LTI-linked course "
+                "or a course with no LMS connection."
+            }
         )
     return Assignment.objects.create(
         course=course,
