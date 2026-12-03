@@ -1,4 +1,4 @@
-# ADR 0104: Code-project language change before submissions
+# ADR 0105: Code-project language change before submissions
 
 - Status: Accepted (implemented).
 - Source: User request — allow instructors to change a code project's
