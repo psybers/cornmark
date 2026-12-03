@@ -355,7 +355,7 @@ def test_run_environment_rust_merges_instructor_and_student_reqs(
     owner: User,
 ) -> None:
     """Cargo dependencies must appear in the run's manifest, so Rust
-    runs resolve the merged instructor+student set (ADR 0106)."""
+    runs resolve the merged instructor+student set (ADR 0107)."""
     _real_env(monkeypatch, _stub_env_images)
     project = _published_project(
         course,

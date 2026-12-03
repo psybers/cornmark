@@ -11,6 +11,14 @@ describe("getLanguageUi", () => {
     expect(ui.supportsDependencies).toBe(true);
   });
 
+  it("returns Go metadata for go projects", () => {
+    const ui = getLanguageUi("go");
+    expect(ui.name).toBe("go");
+    expect(ui.label).toBe("Go");
+    expect(ui.unitTestRunner).toBe("go test");
+    expect(ui.supportsDependencies).toBe(true);
+  });
+
   it("returns Rust metadata for rust projects", () => {
     const ui = getLanguageUi("rust");
     expect(ui.name).toBe("rust");

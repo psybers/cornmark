@@ -1,4 +1,4 @@
-# ADR 0106: Rust as an eleventh code-project language
+# ADR 0107: Rust as a twelfth code-project language
 
 - Status: Accepted (implementation in progress on branch `cornmark-rust-language`).
 - Source: User request — add Rust as another programming language for
