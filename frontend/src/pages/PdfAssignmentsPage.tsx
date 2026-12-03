@@ -243,6 +243,7 @@ function CreatePdfAssignmentForm({
     !linkedAssignmentIds.has(Number(candidate.id)) &&
     !candidate.has_pdf_assignment &&
     !candidate.has_code_project &&
+    !candidate.has_quiz &&
     !(
       candidate.has_template ||
       candidate.has_batches ||
@@ -334,7 +335,9 @@ function CreatePdfAssignmentForm({
                   ? "already a PDF assignment"
                   : a.has_code_project
                     ? "already a project"
-                    : a.has_template ||
+                    : a.has_quiz
+                      ? "already a quiz"
+                      : a.has_template ||
                         a.has_batches ||
                         a.has_confirmed_matches ||
                         a.has_outline ||
