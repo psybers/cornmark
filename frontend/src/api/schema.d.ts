@@ -7581,6 +7581,9 @@ export interface components {
             readonly grade_totals: {
                 [key: string]: unknown;
             };
+            readonly answer_feedback: {
+                [key: string]: unknown;
+            };
         };
         QuizStaffAttemptList: {
             readonly attempts: components["schemas"]["QuizStaffAttempt"][];

@@ -3701,11 +3701,69 @@ export interface QuizGradeTotals {
   complete: boolean;
 }
 
+export type QuizAnswerFeedbackStatus =
+  | "correct"
+  | "partial"
+  | "incorrect"
+  | "unanswered";
+
+interface QuizAnswerFeedbackBase {
+  status: QuizAnswerFeedbackStatus;
+  answered: boolean;
+}
+
+/** Staff-only per-item right/wrong markup for auto-gradable leaves. */
+export type QuizStaffAnswerFeedback = QuizAnswerFeedbackBase &
+  (
+    | {
+        question_type: "short_answer";
+        details: {
+          accepted: string[];
+          regex: string | null;
+          strip_spaces: boolean;
+          lowercase: boolean;
+        };
+      }
+    | {
+        question_type: "numeric";
+        details: { value: string; tolerance: string | null };
+      }
+    | {
+        question_type: "true_false";
+        details: { answer: boolean };
+      }
+    | {
+        question_type: "multiple_choice";
+        details: {
+          options: { id: number; selected: boolean; correct: boolean }[];
+        };
+      }
+    | {
+        question_type: "ordering";
+        details: { submitted_ids: number[]; correct_ids: number[] };
+      }
+    | {
+        question_type: "matching";
+        details: {
+          pairs: {
+            left_id: number;
+            submitted_right: string | null;
+            correct_right: string;
+            correct: boolean;
+          }[];
+        };
+      }
+  );
+
 export interface QuizStaffAttemptView
-  extends Omit<QuizStaffAttempt, "responses" | "grades" | "grade_totals"> {
+  extends Omit<
+    QuizStaffAttempt,
+    "responses" | "grades" | "grade_totals" | "answer_feedback"
+  > {
   responses: QuizStaffResponse[];
   grades: Record<string, QuizStaffGrade>;
   grade_totals: QuizGradeTotals;
+  answer_feedback: Record<string, QuizStaffAnswerFeedback>;
 }
 
 /** Learner-safe question node: no expected answers, points, or keys. */
