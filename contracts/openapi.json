@@ -45018,6 +45018,12 @@
                         ],
                         "readOnly": true
                     },
+                    "correct_answer": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "groups": {
                         "type": "array",
                         "items": {
@@ -45027,6 +45033,7 @@
                     }
                 },
                 "required": [
+                    "correct_answer",
                     "groups",
                     "question"
                 ]

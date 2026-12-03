@@ -154,6 +154,7 @@ class QuizAnswerGroupSerializer(serializers.Serializer[dict[str, Any]]):
 
 class QuizGradingGroupsDocumentSerializer(serializers.Serializer[dict[str, Any]]):
     question = QuizQuestionNodeSerializer(read_only=True)
+    correct_answer = serializers.DictField(read_only=True, allow_null=True)
     groups = QuizAnswerGroupSerializer(many=True, read_only=True)
 
 

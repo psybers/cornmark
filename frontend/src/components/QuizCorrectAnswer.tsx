@@ -1,9 +1,13 @@
 import type { ReactNode } from "react";
 
 import type {
-  LearnerQuizCorrectAnswer,
   LearnerQuizQuestionNode,
+  QuizCorrectAnswerDocument,
+  QuizQuestionNode,
 } from "../api/client";
+
+type AnswerOption = { id: string; text: string };
+type AnswerMatchLeft = { id: number; text: string };
 
 function AnswerFrame({ children }: { children: ReactNode }) {
   return (
@@ -14,20 +18,19 @@ function AnswerFrame({ children }: { children: ReactNode }) {
   );
 }
 
-export function QuizCorrectAnswer({
-  node,
+function CorrectAnswerBody({
   answer,
+  options,
+  matchLefts,
 }: {
-  node: LearnerQuizQuestionNode;
-  answer: LearnerQuizCorrectAnswer | undefined;
-}) {
-  if (!answer || answer.question_type !== node.question_type) return null;
-
-  let body: ReactNode;
+  answer: QuizCorrectAnswerDocument;
+  options: AnswerOption[];
+  matchLefts: AnswerMatchLeft[];
+}): ReactNode {
   switch (answer.question_type) {
     case "short_answer": {
       if (answer.accepted.length === 0 && !answer.regex) return null;
-      body = (
+      return (
         <div className="space-y-1">
           {answer.accepted.length > 0 ? (
             <p>Accepted answers: {answer.accepted.join(", ")}</p>
@@ -39,45 +42,40 @@ export function QuizCorrectAnswer({
           ) : null}
         </div>
       );
-      break;
     }
     case "numeric":
-      body = (
+      return (
         <p>
           {answer.value}
           {answer.tolerance !== null ? ` (±${answer.tolerance})` : ""}
         </p>
       );
-      break;
     case "true_false":
-      body = <p>{answer.answer ? "True" : "False"}</p>;
-      break;
+      return <p>{answer.answer ? "True" : "False"}</p>;
     case "multiple_choice": {
-      const byId = new Map(node.options.map((o) => [o.id, o.text]));
-      body = (
+      const byId = new Map(options.map((o) => [o.id, o.text]));
+      return (
         <p>
           {answer.option_ids
             .map((id) => byId.get(id) ?? "Unknown option")
             .join("; ")}
         </p>
       );
-      break;
     }
     case "ordering": {
-      const byId = new Map(node.options.map((o) => [o.id, o.text]));
-      body = (
+      const byId = new Map(options.map((o) => [o.id, o.text]));
+      return (
         <ol className="list-decimal pl-5">
           {answer.option_ids.map((id) => (
             <li key={id}>{byId.get(id) ?? "Unknown option"}</li>
           ))}
         </ol>
       );
-      break;
     }
-    case "matching": {
-      body = (
+    case "matching":
+      return (
         <ul className="space-y-1">
-          {node.match_lefts.map((left) => {
+          {matchLefts.map((left) => {
             const leftId = String(left.id);
             const right = answer.matches[leftId];
             if (right === undefined) return null;
@@ -89,11 +87,60 @@ export function QuizCorrectAnswer({
           })}
         </ul>
       );
-      break;
-    }
     default:
       return null;
   }
+}
 
-  return <AnswerFrame>{body}</AnswerFrame>;
+function CorrectAnswerView({
+  answer,
+  options,
+  matchLefts,
+}: {
+  answer: QuizCorrectAnswerDocument;
+  options: AnswerOption[];
+  matchLefts: AnswerMatchLeft[];
+}) {
+  const body = CorrectAnswerBody({ answer, options, matchLefts });
+  return body ? <AnswerFrame>{body}</AnswerFrame> : null;
+}
+
+export function QuizCorrectAnswer({
+  node,
+  answer,
+}: {
+  node: LearnerQuizQuestionNode;
+  answer: QuizCorrectAnswerDocument | undefined;
+}) {
+  if (!answer || answer.question_type !== node.question_type) return null;
+  return (
+    <CorrectAnswerView
+      answer={answer}
+      options={node.options}
+      matchLefts={node.match_lefts}
+    />
+  );
+}
+
+export function QuizStaffCorrectAnswer({
+  question,
+  answer,
+}: {
+  question: QuizQuestionNode;
+  answer: QuizCorrectAnswerDocument | null | undefined;
+}) {
+  if (!answer || answer.question_type !== question.question_type) return null;
+  return (
+    <CorrectAnswerView
+      answer={answer}
+      options={question.options.map((o) => ({
+        id: o.public_id,
+        text: o.text,
+      }))}
+      matchLefts={question.match_items.map((m) => ({
+        id: m.id,
+        text: m.left,
+      }))}
+    />
+  );
 }
