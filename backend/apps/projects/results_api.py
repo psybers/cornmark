@@ -141,8 +141,8 @@ class StudentTestResultSerializer(serializers.Serializer[dict[str, Any]]):
     # the field reads instance["source"] and is skipped when absent.
     source = serializers.CharField(read_only=True)  # type: ignore[assignment]
     cases = serializers.ListField(child=serializers.JSONField(), read_only=True)
-    # P19-02: latest dispute summary for this item, when one exists.
-    regrade_request = serializers.JSONField(read_only=True, allow_null=True, required=False)
+    # P19-02: full dispute history for this item (oldest-first).
+    regrade_requests = serializers.JSONField(read_only=True, required=False)
 
 
 class StudentManualEntrySerializer(serializers.Serializer[dict[str, Any]]):
@@ -151,7 +151,7 @@ class StudentManualEntrySerializer(serializers.Serializer[dict[str, Any]]):
     max_points = serializers.CharField(read_only=True)
     score = serializers.CharField(allow_null=True, read_only=True)
     comment = serializers.CharField(read_only=True)
-    regrade_request = serializers.JSONField(read_only=True, allow_null=True, required=False)
+    regrade_requests = serializers.JSONField(read_only=True, required=False)
 
 
 class StudentAttemptResultsSerializer(serializers.Serializer[dict[str, Any]]):

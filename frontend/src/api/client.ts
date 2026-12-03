@@ -3864,7 +3864,7 @@ export interface LearnerQuizAttemptView
   grades: Record<string, LearnerQuizGrade>;
   correct_answers: Record<string, LearnerQuizCorrectAnswer>;
   grade_totals: QuizGradeTotals | null;
-  regrade_requests: Record<string, LearnerQuizRegradeSummary>;
+  regrade_requests: Record<string, LearnerQuizRegradeSummary[]>;
 }
 
 export interface QuizResponseFileResult {
