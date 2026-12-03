@@ -62,7 +62,14 @@ _DEPS_FILE = "dependencies.txt"
 
 
 def _rust_env(spec: dict[str, Any]) -> dict[str, str]:
-    return _h._worker_env(spec)
+    env = _h._worker_env(spec)
+    # Cargo writes CARGO_HOME/target outside the project; pin them under
+    # the run's writable home so builds land where _built_binary looks
+    # even when the caller did not export the production exec_env vars.
+    home = Path(spec["work_dir"]) / "home"
+    env.setdefault("CARGO_HOME", str(home / "cargo"))
+    env.setdefault("CARGO_TARGET_DIR", str(home / "target"))
+    return env
 
 
 def _run(
