@@ -583,6 +583,9 @@ function ProjectSettingsForm({
             disabled={!project.can_change_language}
             onChange={(e) => {
               setLanguage(e.target.value);
+              // Dependency manifests are language-specific; don't carry
+              // the old language's requirements into the new one.
+              setPackages("");
               setConfirmingLanguage(false);
               setSavedTick(false);
             }}

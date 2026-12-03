@@ -54,6 +54,12 @@ carry across a language change.
 - If the project has any `CodeAttempt` (any state — submissions pin
   their version's language), the change is refused with 409, mirroring
   `delete_project`.
+- If the project is published (`active_version` set), the change is
+  also refused with 409: submission intake validates uploads against
+  `project.language` while attempts execute the pinned snapshot's
+  language, so changing under a live version would split the two.
+  Instructors unpublish first (versions remain as history); the
+  attempts rule still applies afterwards.
 - If draft tests exist and `confirm_language_change` is not true, the
   change is refused with a `language` field validation error; with the
   flag, all `ProjectTest` rows are deleted in the same transaction.
@@ -68,10 +74,11 @@ carry across a language change.
   `language_change_blocker` alongside `can_delete` /
   `delete_blocker`.
 
-Published `ProjectVersion` snapshots are untouched: old versions keep
-the language they were published under, and the next publish snapshots
-the new language. A project may therefore be published under one
-language and later changed before submissions exist.
+Published `ProjectVersion` snapshots are untouched: they keep the
+language they were published under. Because intake/execution would
+desync under a live version, the change additionally requires the
+project to be unpublished (draft state) — after unpublishing, the next
+publish snapshots the new language.
 
 ## Rationale
 
@@ -94,7 +101,7 @@ prompt — prevents an accidental PATCH from wiping tests.
   (deliberate — cross-language manifests are meaningless).
 - Disabling a language in admin now also prevents moving projects
   *onto* it, while projects already on it keep working.
-- A published project with no submissions can change language; its
+- Published projects must be unpublished before a language change;
   previously published versions remain runnable history under the old
   language.
 - Affects `services.update_project`, `ProjectUpdateSerializer`,

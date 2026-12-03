@@ -300,6 +300,39 @@ def test_update_project_language_blocked_by_submissions(project: CodeProject, ow
     )
 
 
+def test_update_project_language_blocked_while_published(project: CodeProject, owner: User) -> None:
+    """A published version pins its snapshot language; intake validates
+    against ``project.language`` — changing under it would split the
+    two. Unpublish first; the change then succeeds."""
+    _publishable(project)
+    services.publish_project(project=project, actor=owner)
+    project.refresh_from_db()
+    with pytest.raises(ConflictError, match="Unpublish"):
+        services.update_project(
+            project=project,
+            language="java",
+            language_set=True,
+            confirm_language_change=True,
+        )
+    project.refresh_from_db()
+    assert project.language == "python"
+    document = project_document(project)
+    assert document["can_change_language"] is False
+    assert document["language_change_blocker"] == (
+        "Unpublish the project before changing its language."
+    )
+    services.unpublish_project(project=project)
+    services.update_project(
+        project=project,
+        language="java",
+        language_set=True,
+        confirm_language_change=True,
+    )
+    project.refresh_from_db()
+    assert project.language == "java"
+    assert project.tests.count() == 0
+
+
 def test_update_project_language_requires_enabled_target(
     project: CodeProject,
 ) -> None:
@@ -313,7 +346,8 @@ def test_update_project_language_requires_enabled_target(
 
 def test_update_project_language_same_value_is_noop(project: CodeProject) -> None:
     """Resubmitting the current language neither deletes tests nor needs
-    the confirmation flag."""
+    the confirmation flag — even if that language was since disabled."""
+    ProjectLanguageConfig.objects.update_or_create(name="python", defaults={"enabled": False})
     services.create_test(
         project=project,
         name="unit",

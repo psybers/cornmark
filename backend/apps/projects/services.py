@@ -325,14 +325,20 @@ def update_project(
             if not language or not str(language).strip():
                 raise exceptions.ValidationError({"language": "This field is required."})
             lang = languages.get_language(language)
-            if lang.name not in languages.enabled_language_names():
-                raise exceptions.ValidationError(
-                    {"language": f"Language {lang.name!r} is not enabled."}
-                )
             if lang.name != locked.language:
                 if locked.attempts.exists():
                     raise ConflictError(
                         "The language cannot be changed after the project has submissions."
+                    )
+                # Intake validates uploads against ``project.language``
+                # while attempts execute the pinned version's snapshot
+                # language — changing under a published version would
+                # split the two. Unpublish first (attempts still block).
+                if locked.active_version_id is not None:
+                    raise ConflictError("Unpublish the project before changing its language.")
+                if lang.name not in languages.enabled_language_names():
+                    raise exceptions.ValidationError(
+                        {"language": f"Language {lang.name!r} is not enabled."}
                     )
                 if locked.tests.exists() and not confirm_language_change:
                     raise exceptions.ValidationError(
@@ -527,21 +533,24 @@ def create_test(
     revealed_fields: Any = None,
 ) -> ProjectTest:
     """Create a draft test under the project lock; bumps project revision."""
-    clean_points, clean_cases, clean_revealed = _validate_test_fields(
-        lang=languages.get_language(project.language),
-        name=name,
-        kind=kind,
-        points=points,
-        visibility=visibility,
-        timeout_seconds=timeout_seconds,
-        source=source,
-        cases=cases if cases is not None else [],
-        target_function=target_function,
-        revealed_fields=revealed_fields,
-    )
     with transaction.atomic():
         locked = _lock_project(project)
         _check_revision(locked, expected_revision)
+        # Validate inside the lock: a concurrent language change deletes
+        # tests and must not leave a test authored against the old
+        # language's rules on the project.
+        clean_points, clean_cases, clean_revealed = _validate_test_fields(
+            lang=languages.get_language(locked.language),
+            name=name,
+            kind=kind,
+            points=points,
+            visibility=visibility,
+            timeout_seconds=timeout_seconds,
+            source=source,
+            cases=cases if cases is not None else [],
+            target_function=target_function,
+            revealed_fields=revealed_fields,
+        )
         if locked.tests.count() >= settings.CODE_PROJECT_MAX_TESTS:
             raise exceptions.ValidationError({"detail": "Too many tests on this project."})
         test = ProjectTest.objects.create(
