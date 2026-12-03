@@ -630,7 +630,7 @@ class QuizRegradeRequest(models.Model):
     ``QuizAttempt`` — attempts freeze at submit, so there is no
     superseding version to pin; the attempt FK is the pinned target.
     At most one ``pending`` request exists per (attempt, question),
-    enforced by a partial unique constraint; a ``denied`` item may be
+    enforced by a partial unique constraint; any resolved request may be
     re-disputed as a new request linked through ``previous``.
     Requests never gate grading or export; an ``adjusted`` resolution
     re-saves the ``QuizAnswerGrade`` through ``set_manual_grade`` so

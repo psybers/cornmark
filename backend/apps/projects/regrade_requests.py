@@ -105,8 +105,9 @@ def file_project_regrade_request(
     The target must be an automated test with a persisted ``TestRun``
     or a manual criterion in the snapshot of the attempt's *current*
     results version — there is no visible outcome to dispute otherwise.
-    Re-disputes are allowed only after a ``denied`` resolution and link
-    to the prior request in the sequence.
+    Any resolved request may be re-disputed as a new request linked to
+    the prior request in the sequence; only an open (``pending``)
+    request blocks filing.
     """
     reason = _clean_text(reason, "reason", max_length=_MAX_REASON)
     if target_kind not in ProjectRegradeRequest.TargetKind.values:
@@ -145,11 +146,8 @@ def file_project_regrade_request(
             previous = _latest_request(
                 attempt=attempt, target_kind=target_kind, target_ref=target_ref
             )
-            if previous is not None:
-                if previous.status == ProjectRegradeRequest.Status.PENDING:
-                    raise ConflictError("An open regrade request already exists for this item.")
-                if previous.status != ProjectRegradeRequest.Status.DENIED:
-                    raise ConflictError("Only a denied regrade request may be disputed again.")
+            if previous is not None and previous.status == ProjectRegradeRequest.Status.PENDING:
+                raise ConflictError("An open regrade request already exists for this item.")
             request = ProjectRegradeRequest.objects.create(
                 project=project,
                 attempt=attempt,

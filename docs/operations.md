@@ -648,6 +648,23 @@ nothing; there is no fallback runtime.
    #   -t cornmark-runner-sandbox:py3.13 .
    ```
 
+   To build **every** language's sandbox image at once, run the
+   `build_runner_sandbox_images` management command on the Docker host
+   (export `.env` first when it pins `CORNMARK_CODE_PROJECT_*_VERSION`
+   values):
+
+   ```sh
+   set -a; . .env; set +a
+   (cd backend && uv run python manage.py build_runner_sandbox_images)
+   # --language <name> for one language, --dry-run to preview,
+   # --platform to override SANDBOX_PLATFORM
+   ```
+
+   It resolves each image tag through the same
+   `RUNNER_*_IMAGE_TEMPLATE`/`SANDBOX_TAG_SUFFIX` scheme the runner
+   uses, passes each Dockerfile's version `ARG`s explicitly, and
+   dedupes shared images (C and C++ share `sandbox.c.Dockerfile`).
+
    Additional Python versions get their own tag via
    `RUNNER_IMAGE_TEMPLATE` (e.g. `cornmark-runner-sandbox:py{version}`);
    a missing image yields `image_unavailable`, also fail-closed.

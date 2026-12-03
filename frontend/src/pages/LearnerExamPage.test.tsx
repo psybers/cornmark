@@ -270,8 +270,8 @@ describe("LearnerExamPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the resolution note and re-dispute after a denial", async () => {
-    const denied = {
+  it("shows the resolution note and re-dispute after a resolution", async () => {
+    const resolved = {
       ...EXAM_DETAIL,
       questions: EXAM_DETAIL.questions.map((q) =>
         q.id === 1
@@ -279,7 +279,7 @@ describe("LearnerExamPage", () => {
               ...q,
               regrade_request: {
                 id: 4,
-                status: "denied",
+                status: "upheld",
                 resolution_note: "Rubric applied as written.",
                 created_at: "2026-11-21T00:00:00Z",
                 resolved_at: "2026-11-22T00:00:00Z",
@@ -288,14 +288,14 @@ describe("LearnerExamPage", () => {
           : q,
       ),
     };
-    stubFetch(denied);
+    stubFetch(resolved);
     renderPage();
     await screen.findByRole("heading", { name: "Midterm" });
 
-    expect(await screen.findByText("Regrade request denied")).toBeInTheDocument();
+    expect(await screen.findByText("Regrade request upheld")).toBeInTheDocument();
     expect(screen.getByText(/Rubric applied as written/)).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Dispute this decision" }),
+      screen.getByRole("button", { name: "Request another regrade" }),
     ).toBeInTheDocument();
   });
 

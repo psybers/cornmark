@@ -3,9 +3,10 @@
 Covers learner filing on visible-results attempts (own + group work),
 the staff queue/detail/resolve endpoints, the pending →
 upheld|adjusted|denied lifecycle with append-only events, one-open-
-request enforcement, denied-only re-disputes, instructor/TA last-grader
-authority on criterion disputes, test disputes accepting only ``denied``
-until P19-03 re-execution, superseded targets resolving against current
+request enforcement, re-disputes after any resolution, instructor/TA last-grader
+authority on criterion disputes, test disputes accepting only
+``reexecute``/``denied`` (no manual override of automated scores),
+superseded targets resolving against current
 state, and anonymous-grading label safety.
 """
 
@@ -366,7 +367,7 @@ def test_file_criterion_and_hidden_test_targets(
 
 
 @pytest.mark.django_db
-def test_one_open_request_and_denied_only_redispute(
+def test_one_open_request_and_redispute_chain(
     client: Client,
     private_root: Path,
     course: Course,
@@ -384,7 +385,8 @@ def test_one_open_request_and_denied_only_redispute(
     assert _file(client, course, project, attempt.pk, "test", _test_ref(project)).status_code == 409
 
     client.force_login(instructor)
-    # Test disputes accept only ``denied`` until P19-03 re-execution.
+    # Test disputes accept only ``reexecute``/``denied`` — automated
+    # outcomes have no manual override.
     assert _resolve(client, course, project, first, outcome="upheld", note="x").status_code == 400
     assert _resolve(client, course, project, first, outcome="adjusted", note="x").status_code == 400
     assert (
@@ -453,7 +455,7 @@ def test_criterion_ref_is_canonicalized(
 
 
 @pytest.mark.django_db
-def test_upheld_item_cannot_be_redisputed(
+def test_upheld_item_can_be_redisputed(
     client: Client,
     private_root: Path,
     course: Course,
@@ -491,7 +493,9 @@ def test_upheld_item_cannot_be_redisputed(
         == 200
     )
     client.force_login(user)
-    assert _file(client, course, project, attempt.pk, "criterion", criterion_key).status_code == 409
+    second = _file(client, course, project, attempt.pk, "criterion", criterion_key)
+    assert second.status_code == 201
+    assert ProjectRegradeRequest.objects.get(pk=second.json()["id"]).previous_id == request_id
     assert score.revision == 1
 
 

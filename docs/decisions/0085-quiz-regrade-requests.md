@@ -1,6 +1,6 @@
 # ADR 0085: Quiz regrade requests
 
-- Status: Accepted.
+- Status: Accepted. Amended 2026-12-02: any resolved request may be re-disputed, not only `denied` ones.
 - Source: PLAN.md M8 (quiz grading) and the exam regrade-request precedent (ADR 0071, Phase 19); user request for regrade requests on quizzes.
 - Affected phases: Phase 28 follow-on (quiz grading/release); Phase 29 review/export UX.
 - Supersedes: None.
@@ -34,7 +34,7 @@ changed after an accepted Canvas write is visible for re-export.
 - `QuizRegradeRequest` + `QuizRegradeRequestEvent` (apps/quizzes) mirror the
   exam pair: statuses pending/upheld/adjusted/denied, partial unique
   constraint allowing one open request per `(attempt, question)`, and a
-  `previous` self-FK linking re-disputes after a `denied` resolution.
+  `previous` self-FK linking re-disputes after any resolution.
 - Learners file via `POST /learner/courses/<id>/quizzes/<id>/regrade-requests/`
   only after the quiz's grades are released and their attempt is submitted;
   the target must be a leaf question with a decided grade (`graded` or
