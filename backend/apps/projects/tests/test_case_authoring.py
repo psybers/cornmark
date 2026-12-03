@@ -583,7 +583,7 @@ def test_prolog_dependencies_rejected(project: CodeProject) -> None:
         )
 
 
-# --- Rust cases (ADR 0106) ---
+# --- Rust cases (ADR 0107) ---
 
 
 @pytest.fixture

@@ -873,6 +873,23 @@ nothing; there is no fallback runtime.
    `prolog_driver.pl` control plane; CLI cases run
    `swipl -q -s <entrypoint> -- <argv>`.
 
+   **Go:** `backend/sandbox.go.Dockerfile` (`golang:<ver>-bookworm` +
+   python3 for the trusted harness control plane, plus the baked
+   `goindex` AST indexer at `/opt/cornmark-goindex`) builds
+   `cornmark-runner-sandbox:go<ver>` via `RUNNER_GO_IMAGE_TEMPLATE`
+   (default `go{version}`); set `SANDBOX_DOCKERFILE` +
+   `SANDBOX_IMAGE`/`RUNNER_GO_IMAGE_TEMPLATE` together when building it
+   through the Compose `sandbox-image` target.
+   `CORNMARK_CODE_PROJECT_GO_VERSION` selects the Go `MAJOR.MINOR`
+   (default `1.25`). `dependencies.txt` holds pinned
+   `module/path@version` specs resolved through `proxy.golang.org` +
+   `sum.golang.org` (both in the `RUNNER_PACKAGE_ALLOWED_HOSTS`
+   default). Submissions are materialized into a generated module by
+   `goenv.py` (student `go.mod`/`go.sum`/`_test.go` stripped), compiled
+   with `go build ./...`, and graded by `go_harness.py` driving `go
+   test`/`go build` subprocesses (ADR 0106). Env images store the module
+   cache and instructor manifest under `/opt/cornmark-go` so
+   `docker commit` captures them.
    **Rust:** `backend/sandbox.rust.Dockerfile` (official
    `rust:<ver>-slim-bookworm` toolchain + python3/gcc/ca-certificates
    for the trusted harness control plane) builds
@@ -896,7 +913,7 @@ nothing; there is no fallback runtime.
    `CARGO_TARGET_DIR=/work/home/target`, and builds run `--offline`
    afterwards. Because Cargo needs a writable home even with zero
    dependencies, `RustRuntime.requires_package_stage()` returns `True`
-   so the stage always runs and seeds `/work/home` (ADR 0106).
+   so the stage always runs and seeds `/work/home` (ADR 0107).
    `unit_test` sources are `#[test]` integration tests linked against
    the generated `cornmark_student` library (items under test must be
    `pub`); function tests target `name` or `module::name` with
@@ -930,7 +947,7 @@ nothing; there is no fallback runtime.
 3. The `runner-pkg` Compose network is `internal: true` — package-install
    containers have **no external route** and can reach exactly one peer:
    the `runner-proxy` service, an allowlisting HTTP/CONNECT proxy
-   (`RUNNER_PACKAGE_ALLOWED_HOSTS`, default `pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,registry.npmjs.org,hackage.haskell.org,pkgs.racket-lang.org,download.racket-lang.org,mirror.racket-lang.org,github.com`,
+   (`RUNNER_PACKAGE_ALLOWED_HOSTS`, default `pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,registry.npmjs.org,hackage.haskell.org,pkgs.racket-lang.org,download.racket-lang.org,mirror.racket-lang.org,github.com,proxy.golang.org,sum.golang.org`,
    ports 80/443 only, `RUNNER_PACKAGE_INDEX_URL` pinned). The proxy is a
    separate container precisely so hostile package-build code on
    `runner-pkg` can never reach the runner's `/v1/runs` API — the `runner`
