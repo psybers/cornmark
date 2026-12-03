@@ -460,7 +460,7 @@ class ProjectListCreateView(APIView):
             attempt_limit=data.get("attempt_limit"),
             cooldown=data.get("cooldown"),
             required_packages=data.get("required_packages"),
-            allow_student_dependencies=bool(data.get("allow_student_dependencies", True)),
+            allow_student_dependencies=bool(data.get("allow_student_dependencies", False)),
             description=data.get("description"),
             group_submissions=bool(data.get("group_submissions") or False),
             group_max_size=data.get("group_max_size"),
