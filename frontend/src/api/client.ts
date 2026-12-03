@@ -3897,6 +3897,7 @@ export type LearnerQuizAnswerFeedback = QuizAnswerFeedbackBase &
 
 export interface LearnerQuizRegradeSummary {
   id: number;
+  reason: string;
   status: string;
   resolution_note: string;
   created_at: string;
