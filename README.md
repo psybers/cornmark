@@ -78,6 +78,14 @@ set -a; . .env; set +a   # export .env so CORNMARK_CODE_PROJECT_*_VERSION applie
 
 The command resolves each language's image tag the same way the runner does — honoring `SANDBOX_PLATFORM`/`SANDBOX_TAG_SUFFIX`/`RUNNER_*_IMAGE_TEMPLATE` from `.env` — and builds from that language's `backend/sandbox.*.Dockerfile` (C and C++ share one image). Useful flags: `--language python` for a single language, `--dry-run` to preview the `docker build` commands, `--platform` to override the target arch. See [docs/operations.md §11](docs/operations.md) for the full operator checklist.
 
+To verify the runner end to end against the built images, run the live suites (skipped unless `RUNNER_LIVE=1`; on macOS add `RUNNER_ALLOW_RUNC=1` and `RUNNER_PROXY_HOST=runner-proxy`):
+
+```bash
+(cd backend && set -a; . ../.env; set +a; \
+  RUNNER_LIVE=1 RUNNER_PROXY_HOST=runner-proxy \
+  uv run pytest tests/runner/test_live.py tests/runner/test_live_languages.py -v)
+```
+
 ## Checks
 
 ```bash
