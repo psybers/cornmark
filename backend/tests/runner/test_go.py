@@ -177,3 +177,30 @@ def test_go_run_env_bind_points_at_gomodcache(tmp_path: Path) -> None:
 
 def test_go_test_runner_requirement_none() -> None:
     assert _go().test_runner_requirement(RunnerConfig()) is None
+
+
+def test_goenv_copy_sources_preserves_existing_dst(tmp_path: Path) -> None:
+    """``_copy_sources`` must clear ``dst``'s contents without removing
+    ``dst`` itself — the compile stage mounts ``/work/build`` as a bind
+    mount under a read-only ``/work``, where ``rmtree(dst)`` fails with
+    EROFS (live-suite regression)."""
+    from cornmark_runner import goenv
+
+    src = tmp_path / "src"
+    dst = tmp_path / "build"
+    src.mkdir()
+    dst.mkdir()
+    (src / "calc.go").write_text("package main\n")
+    (src / "go.mod").write_text("module student\n")
+    (src / "sub").mkdir()
+    (src / "sub" / "x.go").write_text("package main\n")
+    (dst / "stale.txt").write_text("old")
+    inode = dst.stat().st_ino
+
+    goenv._copy_sources(src, dst)
+
+    assert dst.stat().st_ino == inode
+    assert (dst / "calc.go").is_file()
+    assert (dst / "sub" / "x.go").is_file()
+    assert not (dst / "go.mod").exists()
+    assert not (dst / "stale.txt").exists()

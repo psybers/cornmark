@@ -40,9 +40,16 @@ def _copy_sources(src: Path, dst: Path) -> None:
         # directories from breaking `go build ./...`.
         return {n for n in names if n in _SKIP_NAMES or n in _SKIP_DIRS or n.endswith("_test.go")}
 
-    if dst.exists():
-        shutil.rmtree(dst)
-    shutil.copytree(src, dst, ignore=ignore, symlinks=False)
+    # ``dst`` may itself be a bind mount (the compile stage mounts
+    # ``/work/build`` read-write under a read-only ``/work``), so it must
+    # never be removed — only its contents.
+    dst.mkdir(parents=True, exist_ok=True)
+    for child in list(dst.iterdir()):
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
+    shutil.copytree(src, dst, ignore=ignore, symlinks=False, dirs_exist_ok=True)
 
 
 def _require_lines(dep_files: list[Path]) -> list[str]:
