@@ -86,6 +86,26 @@ const JAVA: LanguageUi = {
     "import static org.junit.jupiter.api.Assertions.assertEquals;\n\nimport org.junit.jupiter.api.Test;\n\npublic class CalculatorTest {\n    @Test\n    public void adds() {\n        assertEquals(3, Calculator.add(1, 2));\n    }\n}",
 };
 
+const KOTLIN: LanguageUi = {
+  name: "kotlin",
+  label: "Kotlin",
+  dependencyLabel: "Kotlin libraries (Maven)",
+  supportsDependencies: true,
+  requirementsPlaceholder:
+    "Maven coordinates, one per line, e.g. org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2",
+  argumentHint:
+    "Each argument is a Python-style literal (strings quoted, lists/dicts supported) or a JSON value; validated server-side.",
+  // JVM discovery has no main-guard tiebreak — ambiguity is an error.
+  entrypointGuard: null,
+  matcherHint:
+    "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
+  unitTestRunner: "JUnit",
+  unitTestSourceHint:
+    "Write a JUnit test class (org.junit.jupiter.api.Test). It is compiled with kotlinc and run through the JUnit console launcher; dependencies come from the project's Maven coordinates.",
+  unitTestSourcePlaceholder:
+    "import org.junit.jupiter.api.Assertions.assertEquals\nimport org.junit.jupiter.api.Test\n\nclass CalculatorTest {\n    @Test\n    fun adds() {\n        assertEquals(3, Calculator.add(1, 2))\n    }\n}",
+};
+
 const C: LanguageUi = {
   name: "c",
   label: "C",
@@ -221,6 +241,7 @@ const PROLOG: LanguageUi = {
 const REGISTRY: Record<string, LanguageUi> = {
   python: PYTHON,
   java: JAVA,
+  kotlin: KOTLIN,
   c: C,
   cpp: CPP,
   javascript: JAVASCRIPT,
