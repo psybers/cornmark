@@ -40,6 +40,8 @@ function makeProject(overrides: Partial<CodeProject> = {}): CodeProject {
     revision: 3,
     can_delete: true,
     delete_blocker: null,
+    can_change_language: true,
+    language_change_blocker: null,
     active_version: null,
     tests: [
       {
@@ -117,6 +119,14 @@ function stubFetch(options: StubOptions = {}) {
     }
     if (url === "/api/v1/courses/1/code-projects/2/" && method === "GET") {
       return Promise.resolve(jsonResponse(project));
+    }
+    if (url === "/api/v1/courses/1/code-languages/" && method === "GET") {
+      return Promise.resolve(
+        jsonResponse([
+          { name: "python", label: "Python", required_packages_placeholder: "" },
+          { name: "java", label: "Java", required_packages_placeholder: "" },
+        ]),
+      );
     }
     if (url === "/api/v1/courses/1/code-projects/2/versions/" && method === "GET") {
       return Promise.resolve(jsonResponse(versions));
@@ -253,6 +263,77 @@ describe("CodeProjectPage", () => {
       );
       expect(patch?.body).toMatchObject({ allow_student_dependencies: false });
     });
+  });
+
+  it("warns before a language change deletes tests, then confirms", async () => {
+    const { requests } = stubFetch({
+      project: makeProject({ required_packages: ["numpy>=1.0"] }),
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
+    // Picking a new language clears the old manifest so the save can't
+    // fail validation against the new language's dependency policy.
+    fireEvent.change(document.getElementById("ps-packages")!, {
+      target: { value: "requests==2.0" },
+    });
+    fireEvent.change(document.getElementById("ps-language")!, {
+      target: { value: "java" },
+    });
+    expect(document.getElementById("ps-packages")).toHaveValue("");
+    fireEvent.submit(document.getElementById("ps-description")!.closest("form")!);
+    // First submit only arms the warning — no PATCH yet.
+    expect(
+      await screen.findByText(/will delete all 1 project test/),
+    ).toBeInTheDocument();
+    expect(requests.some((r) => r.method === "PATCH")).toBe(false);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Change language and delete tests" }),
+    );
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/code-projects/2/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({
+        language: "java",
+        confirm_language_change: true,
+        expected_revision: 3,
+      });
+    });
+  });
+
+  it("sends a language change without confirmation when no tests exist", async () => {
+    const { requests } = stubFetch({ project: makeProject({ tests: [] }) });
+    renderPage();
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
+    fireEvent.change(document.getElementById("ps-language")!, {
+      target: { value: "java" },
+    });
+    fireEvent.submit(document.getElementById("ps-description")!.closest("form")!);
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/code-projects/2/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({ language: "java" });
+    });
+    expect(screen.queryByText(/will delete all/)).not.toBeInTheDocument();
+  });
+
+  it("disables the language select when submissions exist", async () => {
+    stubFetch({
+      project: makeProject({
+        can_change_language: false,
+        language_change_blocker:
+          "The language cannot be changed after submissions exist.",
+      }),
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
+    expect(document.getElementById("ps-language")).toBeDisabled();
+    expect(
+      screen.getByText("The language cannot be changed after submissions exist."),
+    ).toBeInTheDocument();
   });
 
   it("disables the delete button and shows the reason when blocked", async () => {

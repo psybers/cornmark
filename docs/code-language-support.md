@@ -2,7 +2,7 @@
 
 This guide describes the complete change needed to add a new language to
 CornMark's code-project feature. It is written from the Python, Java,
-C, C++, JavaScript, TypeScript, Haskell, Racket, Prolog, and Rust
+Kotlin, C, C++, JavaScript, TypeScript, Haskell, Racket, Prolog, and Rust
 implementations; use those as the reference before starting.
 
 Read these first:
@@ -21,7 +21,8 @@ Read these first:
 - [ADR 0092 — Haskell as a seventh language](decisions/0092-haskell-as-a-seventh-code-project-language.md)
 - [ADR 0093 — Racket as an eighth language](decisions/0093-racket-as-an-eighth-code-project-language.md)
 - [ADR 0094 — SWI-Prolog as a ninth language](decisions/0094-swi-prolog-as-a-ninth-code-project-language.md)
-- [ADR 0104 — Rust as a tenth language](decisions/0104-rust-as-a-tenth-code-project-language.md)
+- [ADR 0104 — Kotlin as a tenth language](decisions/0104-kotlin-as-a-tenth-code-project-language.md)
+- [ADR 0106 — Rust as an eleventh language](decisions/0106-rust-as-an-eleventh-code-project-language.md)
 - [docs/operations.md §11](operations.md) for sandbox-image and runner operation
 
 ## Architecture at a glance
@@ -348,7 +349,7 @@ them). Do not weaken the allowlisting proxy or add direct egress.
 ### Optional service hooks
 
 Two non-abstract hooks let a runtime adjust the shared run pipeline
-(added for Rust in ADR 0104):
+(added for Rust in ADR 0106):
 
 - `requires_package_stage(config)` — default `False`: the package stage
   is skipped when there are no requirements. Return `True` when the

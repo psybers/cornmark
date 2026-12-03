@@ -76,7 +76,7 @@ class CodeProject(models.Model):
         help_text="Instructor-mandated package requirements every submission must satisfy.",
     )
     allow_student_dependencies = models.BooleanField(
-        default=True,
+        default=False,
         help_text=(
             "When false, learners cannot specify additional dependencies "
             "(form field or manifest member in the upload); only the "
@@ -107,9 +107,9 @@ class CodeProject(models.Model):
         ),
     )
     # Programming language of the project (``apps.projects.languages``
-    # registry; ``python`` today). Fixed at creation: published
-    # ``ProjectVersion`` snapshots and retained attempts pin the runtime
-    # they were authored against, so the language never changes in place.
+    # registry). Changeable via project update only while the project has
+    # no submissions (ADR 0105): published ``ProjectVersion`` snapshots
+    # and retained attempts keep the language they were authored against.
     language = models.CharField(max_length=32, default="python")
     state = models.CharField(max_length=20, choices=State.choices, default=State.DRAFT)
     active_version = models.ForeignKey(
@@ -1047,10 +1047,10 @@ class ProjectLanguageConfig(models.Model):
     ``name`` must match a registered ``ProjectLanguage`` adapter
     (``apps.projects.languages``); the admin validates this so a row can
     never name a language with no implementation. ``enabled=False``
-    hides the language from *new* project creation only — existing
-    projects keep it (``CodeProject.language`` is immutable) and their
-    pinned versions/attempts keep resolving it. ``label`` overrides the
-    registry's display label when set.
+    hides the language from *new* project creation and from language
+    changes on existing projects — projects already on it keep it and
+    their pinned versions/attempts keep resolving it. ``label``
+    overrides the registry's display label when set.
     """
 
     name = models.CharField(

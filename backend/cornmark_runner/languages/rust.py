@@ -1,4 +1,4 @@
-"""Rust (rustc/Cargo) runtime for the code-project runner (ADR 0104).
+"""Rust (rustc/Cargo) runtime for the code-project runner (ADR 0106).
 
 Mirrors the other compiled-language adapters: ``.rs`` source detection,
 archive-relative ``.rs`` entrypoints containing a file-scope ``fn main``,
@@ -179,7 +179,7 @@ class RustRuntime(LanguageRuntime):
         if system_site:
             # Seed cargo registry + prebuilt dep artifacts from the env
             # image so ``cargo build`` reuses compiled units instead of
-            # rebuilding the instructor closure per attempt (ADR 0104).
+            # rebuilding the instructor closure per attempt (ADR 0106).
             # Each seed copies to a sibling .partial path and renames so
             # a partial copy never replaces a good tree; failures fall
             # back to a cold fetch/build. /work/home must exist before
@@ -219,7 +219,7 @@ class RustRuntime(LanguageRuntime):
 
     def compile_argv(self, *, src_dir: str, build_dir: str) -> list[str] | None:
         # The harness generates the Cargo project and builds per test;
-        # there is no whole-submission compile stage (ADR 0104).
+        # there is no whole-submission compile stage (ADR 0106).
         del src_dir, build_dir
         return None
 

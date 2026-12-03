@@ -3,7 +3,7 @@
 Mirrors :mod:`cornmark_runner.haskell_harness`: a trusted Python control
 plane generates a Cargo project and drives ``cargo``; student code only
 ever executes as compiled Rust binaries/tests under the same isolation
-(ADR 0104).
+(ADR 0106).
 
 - Project — ``/work/home/proj`` is generated once per run: student
   ``.rs`` files are copied under ``src/`` preserving archive-relative

@@ -401,6 +401,35 @@ def test_prepare_racket_project_single_rkt_and_dependencies(
         )
 
 
+def test_prepare_kotlin_project_single_kt_and_dependencies(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    """Kotlin projects accept ``.kt`` uploads and ``dependencies.txt``
+    Maven manifests through the same prepare path (ADR 0104)."""
+    project = _published_project(course, assignment, owner, language="kotlin")
+    prepared = _prepare(project, "Main.kt", b'fun main() { println("hi") }\n')
+    assert _zip_names(prepared.archive_bytes) == ["Main.kt"]
+
+    data = _zip_bytes(
+        {
+            "proj/src/Main.kt": b"fun main() {}\n",
+            "proj/dependencies.txt": b"com.google.guava:guava:33.4.8-jre\n",
+        }
+    )
+    prepared = _prepare(project, "proj.zip", data)
+    assert _zip_names(prepared.archive_bytes) == ["src/Main.kt", "dependencies.txt"]
+    assert "com.google.guava:guava:33.4.8-jre" in prepared.requirements_text
+
+    with pytest.raises(exceptions.ValidationError):
+        submissions.prepare_submission(
+            project=project,
+            filename="proj.zip",
+            data=_zip_bytes(
+                {"Main.kt": b"fun main() {}\n", "dependencies.txt": b"https://evil.example/x.jar\n"}
+            ),
+        )
+
+
 @pytest.mark.parametrize(
     "req",
     [
@@ -537,7 +566,7 @@ def test_dependency_disable_preserves_idempotent_replay(
     """Retrying an already-accepted submission key after the instructor
     disables student dependencies returns the original attempt."""
     user, _e = learner
-    project = _published_project(course, assignment, owner)
+    project = _published_project(course, assignment, owner, allow_student_dependencies=True)
     prepared = submissions.prepare_submission(
         project=project,
         filename="solution.py",
