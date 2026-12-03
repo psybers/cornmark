@@ -76,8 +76,9 @@ def file_quiz_regrade_request(
     course-wide grade release. The target must be a leaf question on
     the attempt's quiz with a persisted *decided* grade (``graded`` or
     ``excluded``) — an ``ungraded`` item has no score to dispute yet.
-    Re-disputes are allowed only after a ``denied`` resolution and link
-    to the prior request in the sequence.
+    Any resolved request may be re-disputed as a new request linked
+    to the prior request in the sequence; only an open (``pending``)
+    request blocks filing.
     """
     reason = _clean_text(reason, "reason", max_length=_MAX_REASON)
 
@@ -103,11 +104,8 @@ def file_quiz_regrade_request(
             # newest committed request; the one-open constraint below is
             # still the race guard for concurrent filings.
             previous = _latest_request(attempt=attempt, question=question)
-            if previous is not None:
-                if previous.status == QuizRegradeRequest.Status.PENDING:
-                    raise ConflictError("An open regrade request already exists for this item.")
-                if previous.status != QuizRegradeRequest.Status.DENIED:
-                    raise ConflictError("Only a denied regrade request may be disputed again.")
+            if previous is not None and previous.status == QuizRegradeRequest.Status.PENDING:
+                raise ConflictError("An open regrade request already exists for this item.")
             request = QuizRegradeRequest.objects.create(
                 quiz=quiz,
                 attempt=attempt,

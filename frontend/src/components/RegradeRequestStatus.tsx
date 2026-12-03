@@ -4,7 +4,7 @@
  * Shared by the exam grade view and the code-project results view: shows
  * the latest request's status and student-visible resolution note, and
  * offers the file/re-dispute action when the domain allows it (no open
- * request; re-dispute only after a denied resolution).
+ * request; any resolved request may be re-disputed).
  */
 
 import { useState, type FormEvent } from "react";
@@ -61,13 +61,13 @@ export function RegradeRequestStatus({
               {summary.resolution_note}
             </p>
           ) : null}
-          {summary.status === "denied" && canDispute ? (
+          {summary.status !== "pending" && canDispute ? (
             <button
               type="button"
               onClick={onDispute}
               className="text-xs text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
             >
-              Dispute this decision
+              Request another regrade
             </button>
           ) : null}
         </div>

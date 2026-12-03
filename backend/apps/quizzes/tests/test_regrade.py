@@ -367,8 +367,12 @@ def test_one_open_request_and_redispute_rules(
         staff, course, quiz, first["id"], {"outcome": "upheld", "note": "Grade stands."}
     )
     assert upheld.status_code == 200, upheld.content
-    # Upheld → cannot re-dispute.
-    assert _file(client, course, quiz, sa.pk, "again").status_code == 409
+    # Any resolved request may be re-disputed, linked to the prior one.
+    redispute = _file(client, course, quiz, sa.pk, "again")
+    assert redispute.status_code == 201, redispute.content
+    assert redispute.json()["id"] != first["id"]
+    detail = staff.get(_request_url(course, quiz, redispute.json()["id"])).json()
+    assert detail["previous_request_id"] == first["id"]
 
     # Denied → re-dispute allowed, linked to the prior request.
     rid = _file(client, course, quiz, tf.pk, "tf dispute").json()["id"]
