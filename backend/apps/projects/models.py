@@ -108,7 +108,7 @@ class CodeProject(models.Model):
     )
     # Programming language of the project (``apps.projects.languages``
     # registry). Changeable via project update only while the project has
-    # no submissions (ADR 0104): published ``ProjectVersion`` snapshots
+    # no submissions (ADR 0105): published ``ProjectVersion`` snapshots
     # and retained attempts keep the language they were authored against.
     language = models.CharField(max_length=32, default="python")
     state = models.CharField(max_length=20, choices=State.choices, default=State.DRAFT)

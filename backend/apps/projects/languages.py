@@ -911,7 +911,7 @@ def enabled_language_names() -> set[str]:
     ``ProjectLanguageConfig`` row (default: enabled) or its row has
     ``enabled=True`` — the admin manages availability without code
     changes (ADR 0055). The gate also applies to language *changes* on
-    existing projects (ADR 0104); projects already on a disabled
+    existing projects (ADR 0105); projects already on a disabled
     language keep it because their ``language`` resolves through
     :func:`get_language` directly, never through this gate.
     """
