@@ -145,6 +145,9 @@ class RunnerConfig:
     # Prolog formats its own template (``prolog{version}``) since the
     # Python-shaped default cannot express it (ADR 0094).
     prolog_image_template: str = "cornmark-runner-sandbox:prolog{version}"
+    # Go formats its own template (``go{version}``) since the
+    # Python-shaped default cannot express it.
+    go_image_template: str = "cornmark-runner-sandbox:go{version}"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
     # the runner itself runs containerized this must be a path mounted
@@ -165,6 +168,8 @@ class RunnerConfig:
         "download.racket-lang.org",
         "mirror.racket-lang.org",
         "github.com",
+        "proxy.golang.org",
+        "sum.golang.org",
     )
     proxy_host: str = "runner"
     proxy_port: int = 8899
@@ -245,7 +250,8 @@ class RunnerConfig:
                 "RUNNER_PACKAGE_ALLOWED_HOSTS",
                 "pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,"
                 "registry.npmjs.org,hackage.haskell.org,pkgs.racket-lang.org,"
-                "download.racket-lang.org,mirror.racket-lang.org,github.com",
+                "download.racket-lang.org,mirror.racket-lang.org,github.com,"
+                "proxy.golang.org,sum.golang.org",
             ).split(",")
             if h.strip()
         )
@@ -289,6 +295,10 @@ class RunnerConfig:
             prolog_image_template=s(
                 "RUNNER_PROLOG_IMAGE_TEMPLATE",
                 "cornmark-runner-sandbox:prolog{version}",
+            ),
+            go_image_template=s(
+                "RUNNER_GO_IMAGE_TEMPLATE",
+                "cornmark-runner-sandbox:go{version}",
             ),
             work_dir=s("RUNNER_WORK_DIR", ""),
             package_network=s("RUNNER_PACKAGE_NETWORK", "cornmark-runner-pkg"),

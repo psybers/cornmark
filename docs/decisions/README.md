@@ -123,6 +123,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0103](0103-roster-section-tracking.md) | Roster section tracking via LMS sync and LTI launch claims | Accepted |
 | [0104](0104-kotlin-as-a-tenth-code-project-language.md) | Kotlin as a tenth code-project language | Accepted |
 | [0105](0105-code-project-language-change.md) | Code-project language change before submissions | Accepted |
+| [0106](0106-go-as-an-eleventh-code-project-language.md) | Go as an eleventh code-project language | Accepted |
 
 ## Pending decisions
 

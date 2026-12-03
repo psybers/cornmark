@@ -14,7 +14,8 @@ registry — so each side owns its layer while sharing the low-level
 primitives in ``cornmark_runner`` (``archive``, ``requirements``).
 
 ``python``, ``java``, ``kotlin``, ``c``, ``cpp``, ``javascript``,
-``typescript``, ``haskell``, ``racket``, and ``prolog`` are registered;
+``typescript``, ``haskell``, ``racket``, ``prolog``, and ``go`` are
+registered;
 adding a language means adding one adapter here plus one
 ``cornmark_runner.languages`` runtime and a ``CodeProject.language``
 value — no schema or API-shape change beyond the language identifier
@@ -32,6 +33,7 @@ from django.conf import settings
 from rest_framework import exceptions
 
 from cornmark_runner import cdeps as runner_cdeps
+from cornmark_runner import gomoddeps as runner_gomoddeps
 from cornmark_runner import hdeps as runner_hdeps
 from cornmark_runner import jsdeps as runner_jsdeps
 from cornmark_runner import maven as runner_maven
@@ -838,6 +840,84 @@ class PrologProjectLanguage:
         return buffer.getvalue()
 
 
+class GoProjectLanguage:
+    """Go modules: ``.go`` sources, ``dependencies.txt`` module pins."""
+
+    name = "go"
+    label = "Go"
+    source_label = "Go (.go)"
+    required_packages_placeholder = "github.com/stretchr/testify@v1.10.0"
+
+    def runtime_version(self) -> str:
+        return str(settings.CODE_PROJECT_GO_VERSION)
+
+    def is_source_filename(self, filename: str) -> bool:
+        return filename.lower().endswith(".go")
+
+    def is_source_member(self, filename: str) -> bool:
+        return filename.lower().endswith(".go")
+
+    def upload_error(self) -> str:
+        return "Upload a Go (.go) file or ZIP."
+
+    def requirements_member_name(self) -> str:
+        return "dependencies.txt"
+
+    def validate_dependencies(self, text: str | None) -> list[str]:
+        return runner_gomoddeps.validate_dependencies(text)
+
+    def render_dependencies(self, lines: list[str]) -> str:
+        return runner_gomoddeps.dependencies_to_text(lines)
+
+    def dependency_key(self, line: str) -> str:
+        return runner_gomoddeps.dependency_key(line)
+
+    def is_valid_target_function(self, name: str) -> bool:
+        # ``main`` is the program entrypoint and ``init`` cannot be
+        # referenced as a function value — neither is testable.
+        stripped = name.strip()
+        return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", stripped)) and stripped not in {
+            "main",
+            "init",
+        }
+
+    def normalize_archive(self, archive_bytes: bytes, files: list[zipfile.ZipInfo]) -> bytes:
+        """Strip the common leading directory chain from every member.
+
+        Same rule as Java/C: Go package paths are derived from the
+        generated module root, so a shared wrapper prefix is pure noise
+        once removed. Returns the original bytes when no stripping
+        applies so canonical archives keep their checksum.
+        """
+        dir_parts = [PurePosixPath(info.filename).parts[:-1] for info in files]
+        if not dir_parts:
+            return archive_bytes
+        common = dir_parts[0]
+        for parts in dir_parts[1:]:
+            depth = 0
+            while depth < len(common) and depth < len(parts) and common[depth] == parts[depth]:
+                depth += 1
+            common = common[:depth]
+            if not common:
+                return archive_bytes
+        if not common:
+            return archive_bytes
+
+        buffer = io.BytesIO()
+        with (
+            zipfile.ZipFile(io.BytesIO(archive_bytes)) as src,
+            zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as dst,
+        ):
+            for info in files:
+                rel = PurePosixPath(info.filename).parts[len(common) :]
+                if not rel:
+                    continue
+                new_info = zipfile.ZipInfo("/".join(rel), date_time=(1980, 1, 1, 0, 0, 0))
+                new_info.compress_type = zipfile.ZIP_DEFLATED
+                dst.writestr(new_info, src.read(info))
+        return buffer.getvalue()
+
+
 _REGISTRY: dict[str, ProjectLanguage] = {
     PythonProjectLanguage.name: PythonProjectLanguage(),
     JavaProjectLanguage.name: JavaProjectLanguage(),
@@ -849,6 +929,7 @@ _REGISTRY: dict[str, ProjectLanguage] = {
     HaskellProjectLanguage.name: HaskellProjectLanguage(),
     RacketProjectLanguage.name: RacketProjectLanguage(),
     PrologProjectLanguage.name: PrologProjectLanguage(),
+    GoProjectLanguage.name: GoProjectLanguage(),
 }
 
 
