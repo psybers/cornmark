@@ -7163,6 +7163,9 @@ export interface components {
             readonly key: string | null;
             readonly label: string;
             readonly members: components["schemas"]["QuizGroupMember"][];
+            readonly answer_feedback: {
+                [key: string]: unknown;
+            } | null;
         };
         /** @description Shared profile-config input fields. */
         QuizCreate: {

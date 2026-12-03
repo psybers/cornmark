@@ -15,6 +15,7 @@ import {
   type QuizGroupMember,
   type QuizQuestionGradeGroups,
 } from "../api/client";
+import { QuizAutoGradedResponse } from "../components/QuizAutoGradedResponse";
 import { QuizGradeEditor, quizGradeSummary } from "../components/QuizGradeEditor";
 import { QuizStaffCorrectAnswer } from "../components/QuizCorrectAnswer";
 import { QuizRegradeResolveControls } from "../components/QuizRegradeResolve";
@@ -433,7 +434,12 @@ function AnswerGroupCard({
           </h2>
           {isShared && first ? (
             <div className="min-w-0 max-w-xl flex-1 text-sm text-slate-700">
-              <QuizResponseValue node={question} response={first.response} />
+              <QuizAutoGradedResponse
+                node={question}
+                response={first.response}
+                feedback={group.answer_feedback ?? undefined}
+                showExpectedAnswer={false}
+              />
             </div>
           ) : null}
         </div>
