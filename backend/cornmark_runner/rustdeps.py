@@ -154,6 +154,7 @@ def _parse_inline_table(body: str, *, line_no: int) -> str:
     version: str | None = None
     features: list[str] = []
     default_features: bool | None = None
+    seen: set[str] = set()
     for raw in _split_top_commas(inner):
         piece = raw.strip()
         if not piece:
@@ -165,6 +166,9 @@ def _parse_inline_table(body: str, *, line_no: int) -> str:
                 "inline dependency tables allow only version, features, and default-features.",
                 line=line_no,
             )
+        if key in seen:
+            _fail(f"duplicate '{key}' key in dependency table.", line=line_no)
+        seen.add(key)
         value = value.strip()
         if key == "version":
             version = _check_version(

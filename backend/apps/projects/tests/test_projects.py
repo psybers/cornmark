@@ -1334,6 +1334,9 @@ def test_rust_language_adapter_rules() -> None:
     assert not lang.is_source_filename("main.py")
     assert lang.is_source_member("src/lib.rs")
     assert lang.requirements_member_name() == "dependencies.txt"
+    # Cargo deps must be declared in the run's manifest, so run
+    # payloads carry the merged instructor+student set (ADR 0104).
+    assert getattr(lang, "environment_uses_merged_requirements", False) is True
     assert lang.is_valid_target_function("add")
     assert lang.is_valid_target_function("utils::add")
     assert not lang.is_valid_target_function("add/2")

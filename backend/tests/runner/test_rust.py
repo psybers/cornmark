@@ -358,6 +358,124 @@ def test_cargo_test_cases_parsing() -> None:
     ]
 
 
+def test_discover_function_mixed_signature_ambiguity(tmp_path: Path) -> None:
+    """A supported ``fn dup`` in one module and an ``unsafe fn dup`` in
+    another still makes a bare ``dup`` target ambiguous."""
+    spec = _src(tmp_path, {"a.rs": "fn dup() {}\n", "b.rs": "unsafe fn dup() {}\n"})
+    spec.update({"work_dir": str(tmp_path)})
+    assert rust_harness._discover_function(spec, "dup")[1] == "ambiguous_function"
+    fn_, err = rust_harness._discover_function(spec, "a::dup")
+    assert err is None and fn_ is not None and fn_.relpath == "a.rs"
+
+
+def test_parse_rs_type_rejects_foreign_qualified_paths() -> None:
+    p = rust_harness._parse_rs_type
+    assert p("mycrate::Vec<i32>", allow_borrow=False) is None
+    assert p("crate::String", allow_borrow=False) is None
+    assert p("std::vec::Vec<i32>", allow_borrow=False) is not None
+    assert p("alloc::string::String", allow_borrow=False) is not None
+    assert p("core::option::Option<i32>", allow_borrow=False) is not None
+
+
+def test_rustdeps_rejects_duplicate_inline_keys() -> None:
+    with pytest.raises(RequirementsError):
+        rustdeps.validate_dependencies('serde = { version = "1", version = "2" }')
+    with pytest.raises(RequirementsError):
+        rustdeps.validate_dependencies('serde = { features = ["a"], features = ["b"] }')
+
+
+def test_iter_rs_files_matches_intake_for_dotfile(tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / ".rs").write_text("fn main() {}\n")
+    (src / "notes.txt").write_text("x")
+    files = rust_harness._iter_rs_files(src)
+    assert [p.name for p in files] == [".rs"]
+
+
+def test_ensure_project_avoids_lib_name_collision(tmp_path: Path) -> None:
+    """A submitted ``cornmark_lib.rs`` must not be clobbered by the
+    generated lib when unit tests are present."""
+    spec = _src(
+        tmp_path,
+        {
+            "cornmark_lib.rs": "pub fn student_item() {}\n",
+            "calc.rs": "pub fn add(a: i32, b: i32) -> i32 { a + b }\n",
+        },
+    )
+    work = tmp_path / "work"
+    (work / "home").mkdir(parents=True)
+    spec.update(
+        {
+            "work_dir": str(work),
+            "tests": [{"id": "u", "kind": "unit_test", "source": "#[test] fn t() {}\n"}],
+        }
+    )
+    state: dict[str, Any] = {}
+    proj, err = rust_harness._ensure_project(spec, state)
+    assert err is None and proj is not None
+    assert (proj / "src" / "cornmark_lib_gen.rs").is_file()
+    # The student's own file is preserved as a normal module member.
+    assert (proj / "src" / "cornmark_lib.rs").is_file()
+    toml = (proj / "Cargo.toml").read_text(encoding="utf-8")
+    assert 'path = "src/cornmark_lib_gen.rs"' in toml
+
+
+def test_package_script_seed_ordering() -> None:
+    """The env-image seed needs /work/home to exist but the cargo/target
+    rename targets must still be absent when it runs."""
+    rt = _rust()
+    script = rt.package_install_script(RunnerConfig(), system_site=True, extra_requirements=[])
+    mkdir_home = script.index("mkdir -p /work/home;")
+    seed_copy = script.index("cp -a /opt/cornmark-rust/cargo")
+    cargo_home = script.index("CARGO_HOME=/work/home/cargo")
+    assert mkdir_home < seed_copy < cargo_home
+    plain = rt.package_install_script(RunnerConfig(), system_site=False, extra_requirements=[])
+    assert "cp -a" not in plain
+
+
+def test_cli_compile_error_is_student_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A nonzero ``cargo build`` for a CLI test yields per-case failures
+    carrying compiler stderr — not a harness-level ``error``."""
+    spec = _src(tmp_path, {"main.rs": "fn main() {}\n"})
+    work = tmp_path / "work"
+    (work / "home").mkdir(parents=True)
+    case = {"args": [], "stdin": ""}
+    spec.update(
+        {
+            "work_dir": str(work),
+            "entrypoint": "main.rs",
+            "tests": [{"id": "c1", "kind": "cli", "cases": [case]}],
+        }
+    )
+    state: dict[str, Any] = {}
+    proj, err = rust_harness._ensure_project(spec, state)
+    assert err is None and proj is not None
+
+    def fake_compile(*_a: Any, **_k: Any) -> dict[str, Any]:
+        return {
+            "exit_code": 1,
+            "stdout": "",
+            "stderr": "error[E0308]: mismatched types",
+            "timed_out": False,
+            "output_exceeded": False,
+            "spawn_error": None,
+            "truncated": False,
+        }
+
+    monkeypatch.setattr(rust_harness, "_compile_bin", fake_compile)
+    out, entrypoint = rust_harness._run_cli_test(
+        spec, spec["tests"][0], proj, 5.0, 65536, state, [rust_harness._UNSET]
+    )
+    assert entrypoint == "main.rs"
+    assert "error" not in out
+    assert len(out["cases"]) == 1
+    assert out["cases"][0]["exit_code"] == 1
+    assert "E0308" in out["cases"][0]["stderr"]
+
+
 # --- live cargo harness runs -------------------------------------------------
 
 pytestmark_live = pytest.mark.skipif(

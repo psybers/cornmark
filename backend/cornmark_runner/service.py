@@ -692,6 +692,23 @@ class RunnerService:
                 )
                 execution_seconds = time.monotonic() - started
                 record["execution_seconds"] = round(execution_seconds, 3)
+                # Post-exec size sanity on the run-environment bind,
+                # mirroring the post-package check: languages whose
+                # harness compiles inside the exec stage (Rust cargo
+                # builds write target/ under /work/home) can grow the
+                # bind during execution, and the package-stage bound
+                # alone does not cover that growth (ADR 0104).
+                env_bind = lang.run_env_bind(workdir)
+                if env_bind is not None:
+                    env_dir = Path(env_bind[0])
+                    if env_dir.is_dir():
+                        total = sum(p.stat().st_size for p in env_dir.rglob("*") if p.is_file())
+                        if total > 2 * 1024 * 1024 * 1024:
+                            return 200, contract.error_response(
+                                request.request_id,
+                                "infrastructure",
+                                "execution environment exceeds size limit",
+                            )
             else:
                 harness_result = {"ok": True, "tests": [], "resolved_requirements": None}
 

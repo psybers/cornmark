@@ -182,8 +182,11 @@ class RustRuntime(LanguageRuntime):
             # rebuilding the instructor closure per attempt (ADR 0104).
             # Each seed copies to a sibling .partial path and renames so
             # a partial copy never replaces a good tree; failures fall
-            # back to a cold fetch/build.
-            seed = "".join(
+            # back to a cold fetch/build. /work/home must exist before
+            # the copies, but the cargo/target leaf dirs must NOT — the
+            # rename targets have to be absent (same shape as the
+            # Haskell store seeds).
+            seed = "mkdir -p /work/home; " + "".join(
                 f"if [ -d {_ENV_ROOT}/{name} ]; then "
                 f"(cp -a {_ENV_ROOT}/{name} /work/home/{name}.partial "
                 f"&& mv /work/home/{name}.partial /work/home/{name}) || true; fi; "
@@ -192,6 +195,9 @@ class RustRuntime(LanguageRuntime):
         # Probe manifest carries the normalized dependencies.txt verbatim
         # (validated TOML entries) so ``cargo fetch`` resolves exactly
         # the run's dependency set and Cargo.lock becomes the freeze.
+        # The cargo env exports run after the seed: they mkdir
+        # /work/home/{cargo,target} only once the seeded trees are in
+        # place (and create /work/home for the no-seed path).
         return (
             "set -e; "
             + seed

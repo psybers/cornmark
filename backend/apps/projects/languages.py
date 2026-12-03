@@ -825,6 +825,10 @@ class RustProjectLanguage:
     label = "Rust"
     source_label = "Rust (.rs)"
     required_packages_placeholder = 'serde = "1"\ntokio = { version = "1", features = ["full"] }'
+    # Cargo dependencies must be declared in the run's Cargo.toml, so
+    # run payloads carry the merged instructor+student set and the
+    # runner resolves all of it into the per-run Cargo.lock (ADR 0104).
+    environment_uses_merged_requirements = True
 
     # ``func`` or ``module::func`` — module is the sanitized file-stem
     # module name (dashes become underscores); the harness performs the
