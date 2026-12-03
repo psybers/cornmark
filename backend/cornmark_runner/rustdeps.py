@@ -1,4 +1,4 @@
-"""Cargo dependency policy for Rust code projects (ADR 0107).
+"""Cargo dependency policy for Rust code projects (ADR 0108).
 
 Student- and instructor-supplied Rust dependencies are untrusted input.
 Only crates.io dependency entries are accepted — anything that could

@@ -256,6 +256,24 @@ const GO: LanguageUi = {
     'package main\n\nimport "testing"\n\nfunc TestAdd(t *testing.T) {\n\tif Add(1, 2) != 3 {\n\t\tt.Fatal("bad sum")\n\t}\n}',
 };
 
+const SWIFT: LanguageUi = {
+  name: "swift",
+  label: "Swift",
+  dependencyLabel: "Swift packages",
+  supportsDependencies: false,
+  requirementsPlaceholder: "(Swift projects do not support external packages)",
+  argumentHint:
+    "Each argument is a Python-style literal (int, float, bool, string, list, dict, or null) or a JSON value; validated server-side.",
+  entrypointGuard: null,
+  matcherHint:
+    "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
+  unitTestRunner: "XCTest",
+  unitTestSourceHint:
+    "Write an XCTest suite: a class inheriting XCTestCase with test* methods using XCTAssertEqual/XCTAssertTrue and friends. It is compiled with swiftc together with the student sources and run through a generated XCTMain entry; async test methods are not run.",
+  unitTestSourcePlaceholder:
+    'import XCTest\n\nfinal class CalcTests: XCTestCase {\n    func testAdd() {\n        XCTAssertEqual(add(1, 2), 3)\n    }\n}',
+};
+
 const RUST: LanguageUi = {
   name: "rust",
   label: "Rust",
@@ -288,6 +306,7 @@ const REGISTRY: Record<string, LanguageUi> = {
   racket: RACKET,
   prolog: PROLOG,
   go: GO,
+  swift: SWIFT,
   rust: RUST,
 };
 

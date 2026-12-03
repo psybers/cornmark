@@ -15,7 +15,7 @@ primitives in ``cornmark_runner`` (``archive``, ``requirements``).
 
 ``python``, ``java``, ``kotlin``, ``c``, ``cpp``, ``javascript``,
 ``typescript``, ``haskell``, ``racket``, ``prolog``, ``go``, and
-``rust`` are registered;
+``swift``, and ``rust`` are registered;
 adding a language means adding one adapter here plus one
 ``cornmark_runner.languages`` runtime and a ``CodeProject.language``
 value — no schema or API-shape change beyond the language identifier
@@ -842,7 +842,7 @@ class PrologProjectLanguage:
 
 
 class RustProjectLanguage:
-    """rustc/Cargo: ``.rs`` sources, ``dependencies.txt`` Cargo entries (ADR 0107)."""
+    """rustc/Cargo: ``.rs`` sources, ``dependencies.txt`` Cargo entries (ADR 0108)."""
 
     name = "rust"
     label = "Rust"
@@ -850,7 +850,7 @@ class RustProjectLanguage:
     required_packages_placeholder = 'serde = "1"\ntokio = { version = "1", features = ["full"] }'
     # Cargo dependencies must be declared in the run's Cargo.toml, so
     # run payloads carry the merged instructor+student set and the
-    # runner resolves all of it into the per-run Cargo.lock (ADR 0107).
+    # runner resolves all of it into the per-run Cargo.lock (ADR 0108).
     environment_uses_merged_requirements = True
 
     # ``func`` or ``module::func`` — module is the sanitized file-stem
@@ -1000,6 +1000,86 @@ class GoProjectLanguage:
         return buffer.getvalue()
 
 
+class SwiftProjectLanguage:
+    """Swift: ``.swift`` sources, stdlib + XCTest only (ADR 0107)."""
+
+    name = "swift"
+    label = "Swift"
+    source_label = "Swift (.swift)"
+    required_packages_placeholder = "(Swift projects do not support external packages)"
+
+    def runtime_version(self) -> str:
+        return str(settings.CODE_PROJECT_SWIFT_VERSION)
+
+    def is_source_filename(self, filename: str) -> bool:
+        # A bare ".swift" name is a hidden file, not a source suffix —
+        # the runner's Path.suffix check agrees it is not source.
+        lower = filename.lower()
+        return lower.endswith(".swift") and len(lower) > len(".swift")
+
+    def is_source_member(self, filename: str) -> bool:
+        return self.is_source_filename(filename)
+
+    def upload_error(self) -> str:
+        return "Upload a Swift (.swift) file or ZIP."
+
+    def requirements_member_name(self) -> str:
+        # Kept so a stray manifest member is read and explicitly
+        # rejected by validate_dependencies rather than silently ignored.
+        return "dependencies.txt"
+
+    def validate_dependencies(self, text: str | None) -> list[str]:
+        return runner_cdeps.validate_dependencies(text, label="Swift")
+
+    def render_dependencies(self, lines: list[str]) -> str:
+        return runner_cdeps.dependencies_to_text(lines)
+
+    def dependency_key(self, line: str) -> str:
+        return runner_cdeps.dependency_key(line)
+
+    def is_valid_target_function(self, name: str) -> bool:
+        # Top-level ``func`` declarations only — the harness's scanner
+        # cannot see methods inside types, and ``main`` is not special
+        # (Swift entry points are ``main.swift``/``@main``, not a func).
+        return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name.strip()))
+
+    def normalize_archive(self, archive_bytes: bytes, files: list[zipfile.ZipInfo]) -> bytes:
+        """Strip the common leading directory chain from every member.
+
+        Same rule as Java/C: Swift files in one module see each other
+        regardless of directory layout, so a shared wrapper prefix is
+        pure noise once removed. Returns the original bytes when no
+        stripping applies.
+        """
+        dir_parts = [PurePosixPath(info.filename).parts[:-1] for info in files]
+        if not dir_parts:
+            return archive_bytes
+        common = dir_parts[0]
+        for parts in dir_parts[1:]:
+            depth = 0
+            while depth < len(common) and depth < len(parts) and common[depth] == parts[depth]:
+                depth += 1
+            common = common[:depth]
+            if not common:
+                return archive_bytes
+        if not common:
+            return archive_bytes
+
+        buffer = io.BytesIO()
+        with (
+            zipfile.ZipFile(io.BytesIO(archive_bytes)) as src,
+            zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as dst,
+        ):
+            for info in files:
+                rel = PurePosixPath(info.filename).parts[len(common) :]
+                if not rel:
+                    continue
+                new_info = zipfile.ZipInfo("/".join(rel), date_time=(1980, 1, 1, 0, 0, 0))
+                new_info.compress_type = zipfile.ZIP_DEFLATED
+                dst.writestr(new_info, src.read(info))
+        return buffer.getvalue()
+
+
 _REGISTRY: dict[str, ProjectLanguage] = {
     PythonProjectLanguage.name: PythonProjectLanguage(),
     JavaProjectLanguage.name: JavaProjectLanguage(),
@@ -1012,6 +1092,7 @@ _REGISTRY: dict[str, ProjectLanguage] = {
     RacketProjectLanguage.name: RacketProjectLanguage(),
     PrologProjectLanguage.name: PrologProjectLanguage(),
     GoProjectLanguage.name: GoProjectLanguage(),
+    SwiftProjectLanguage.name: SwiftProjectLanguage(),
     RustProjectLanguage.name: RustProjectLanguage(),
 }
 

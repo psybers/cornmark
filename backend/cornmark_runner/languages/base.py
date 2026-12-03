@@ -138,7 +138,7 @@ class LanguageRuntime(ABC):
         the manifest nor test-runner pins produce requirements. Rust
         overrides this: Cargo always needs a writable ``CARGO_HOME`` /
         target directory on the run-environment bind, so the stage runs
-        unconditionally to create and seed ``/work/home`` (ADR 0107).
+        unconditionally to create and seed ``/work/home`` (ADR 0108).
         """
         del config
         return False
@@ -149,7 +149,7 @@ class LanguageRuntime(ABC):
         Heavy toolchains (rustc/linking) can exceed the global
         ``RUNNER_MEMORY`` default; returning a Docker size string here
         overrides it for this language's package/compile/exec/env-build
-        stages only (ADR 0107).
+        stages only (ADR 0108).
         """
         del config
         return None

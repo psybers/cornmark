@@ -913,11 +913,32 @@ nothing; there is no fallback runtime.
    `CARGO_TARGET_DIR=/work/home/target`, and builds run `--offline`
    afterwards. Because Cargo needs a writable home even with zero
    dependencies, `RustRuntime.requires_package_stage()` returns `True`
-   so the stage always runs and seeds `/work/home` (ADR 0107).
+   so the stage always runs and seeds `/work/home` (ADR 0108).
    `unit_test` sources are `#[test]` integration tests linked against
    the generated `cornmark_student` library (items under test must be
    `pub`); function tests target `name` or `module::name` with
    scalar/`String`/`Vec` arguments through the shared literal contract.
+
+   **Swift:** `backend/sandbox.swift.Dockerfile` (official
+   `swift:<ver>-noble` toolchain — `swiftc` + XCTest — plus python3 for
+   the trusted harness control plane) builds
+   `cornmark-runner-sandbox:swift<ver>` via
+   `RUNNER_SWIFT_IMAGE_TEMPLATE` (default `swift{version}`); set
+   `SANDBOX_DOCKERFILE` + `SANDBOX_IMAGE`/`RUNNER_SWIFT_IMAGE_TEMPLATE`
+   together when building it through the Compose `sandbox-image`
+   target. `CORNMARK_CODE_PROJECT_SWIFT_VERSION` selects the toolchain
+   (`6.4` tracks the 6.4.x patch line; pin `6.4.3` for an exact
+   release). Swift has **no packages** — `dependencies.txt` is rejected
+   at validation (ADR 0107). A whole-module `swiftc -typecheck` compile
+   stage reports `compile_error` early; the harness then compiles
+   per-test binaries inside the execution container: function workers
+   (generated `@main` drivers + `swift_support.swift` tagged-JSON
+   codec), XCTest bundles (generated `XCTMain` runner), and CLI
+   executables. Function/unit compiles run with `-parse-as-library`,
+   so `main.swift` top-level code is rejected there — `@main` entry
+   types are supported (the attribute is neutralized for library
+   compiles). The Swift sandbox image is several GB; expect the first
+   pull/build to be slow.
 
    **Supported Python version:** `CORNMARK_CODE_PROJECT_PYTHON_VERSION`
    (default `3.13`) is recorded into each published `ProjectVersion`

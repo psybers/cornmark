@@ -1363,3 +1363,49 @@ def test_prolog_bad_result_term_is_error() -> None:
     case = body["tests"][0]["cases"][0]
     assert case["status"] == "error"
     assert case["error_code"] == "bad_result_encoding"
+
+
+# --- Swift evaluation (ADR 0107) ---
+
+
+def swift_run_request(**overrides: Any) -> bytes:
+    payload = json.loads(run_request())
+    payload.update(
+        {
+            "language": "swift",
+            "runtime_version": "6.4",
+            "archive_b64": base64.b64encode(
+                make_zip({"calc.swift": ("func add(_ a: Int, _ b: Int) -> Int { a + b }\n")})
+            ).decode(),
+            "requirements": "",
+        }
+    )
+    payload.update(overrides)
+    return json.dumps(payload).encode()
+
+
+def test_swift_compile_and_exec_stages() -> None:
+    """Swift runs a whole-module ``swiftc -typecheck`` compile stage
+    before the harness execution stage (unlike Prolog, which has none)."""
+    docker = FakeDocker(exec_stdout=harness_stdout(tests=[]))
+    svc = make_service(docker)
+    status, body = svc.handle("POST", "/v1/runs", body=swift_run_request())
+    assert status == 200, body
+    assert body["status"] == "ok"
+    compile_cfg = _find_container(docker, "swiftc")
+    exec_cfg = _find_container(docker, "swift_harness.py")
+    assert compile_cfg is not None and exec_cfg is not None
+    assert docker.created.index(compile_cfg) < docker.created.index(exec_cfg)
+    assert "swift6.4" in compile_cfg["config"]["Image"]
+    assert "swift6.4" in exec_cfg["config"]["Image"]
+
+
+def test_swift_function_literal_equality() -> None:
+    """Tagged worker results decode to plain values and compare against
+    the case's Python-literal expected value."""
+    encoded = literals.encode_result(3)
+    docker = FakeDocker(exec_stdout=fn_stdout(encoded))
+    svc = make_service(docker)
+    _, body = svc.handle("POST", "/v1/runs", body=swift_run_request())
+    assert body["tests"][0]["status"] == "passed"
+    assert body["tests"][0]["cases"][0]["status"] == "passed"

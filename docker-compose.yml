@@ -69,6 +69,7 @@ x-backend-env: &backend-env
   CORNMARK_CODE_PROJECT_RACKET_VERSION: ${CORNMARK_CODE_PROJECT_RACKET_VERSION:-}
   CORNMARK_CODE_PROJECT_PROLOG_VERSION: ${CORNMARK_CODE_PROJECT_PROLOG_VERSION:-}
   CORNMARK_CODE_PROJECT_GO_VERSION: ${CORNMARK_CODE_PROJECT_GO_VERSION:-}
+  CORNMARK_CODE_PROJECT_SWIFT_VERSION: ${CORNMARK_CODE_PROJECT_SWIFT_VERSION:-}
   CORNMARK_CODE_PROJECT_RUST_VERSION: ${CORNMARK_CODE_PROJECT_RUST_VERSION:-}
   # Plain-HTTP localhost reference deployment: disable the production
   # secure-cookie/SSL defaults until TLS termination exists (Phase 10).
@@ -253,6 +254,7 @@ services:
       RUNNER_RACKET_IMAGE_TEMPLATE: ${RUNNER_RACKET_IMAGE_TEMPLATE:-cornmark-runner-sandbox:racket{version}${SANDBOX_TAG_SUFFIX:-}}
       RUNNER_PROLOG_IMAGE_TEMPLATE: ${RUNNER_PROLOG_IMAGE_TEMPLATE:-cornmark-runner-sandbox:prolog{version}${SANDBOX_TAG_SUFFIX:-}}
       RUNNER_GO_IMAGE_TEMPLATE: ${RUNNER_GO_IMAGE_TEMPLATE:-cornmark-runner-sandbox:go{version}${SANDBOX_TAG_SUFFIX:-}}
+      RUNNER_SWIFT_IMAGE_TEMPLATE: ${RUNNER_SWIFT_IMAGE_TEMPLATE:-cornmark-runner-sandbox:swift{version}${SANDBOX_TAG_SUFFIX:-}}
       RUNNER_RUST_IMAGE_TEMPLATE: ${RUNNER_RUST_IMAGE_TEMPLATE:-cornmark-runner-sandbox:rust{version}${SANDBOX_TAG_SUFFIX:-}}
       RUNNER_RUST_MEMORY: ${RUNNER_RUST_MEMORY:-4g}
       # Host path mounted into this container at the identical path so
