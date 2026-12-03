@@ -23,7 +23,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course
-from apps.quizzes import attempts
+from apps.quizzes import attempts, grading
 from apps.quizzes.api import _quiz
 from apps.quizzes.models import Quiz, QuizAttempt, QuizRelease, QuizResponse
 
@@ -101,6 +101,7 @@ class QuizStaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     responses = serializers.ListField(read_only=True)
     grades = serializers.DictField(read_only=True)
     grade_totals = serializers.DictField(read_only=True)
+    answer_feedback = serializers.DictField(read_only=True)
 
 
 class QuizStaffAttemptListSerializer(serializers.Serializer[dict[str, Any]]):
@@ -397,7 +398,15 @@ class StaffAttemptListView(APIView):
             .select_related("enrollment__student", "enrollment__course")
             .prefetch_related("responses__question", "grades__question")
         )
-        return Response({"attempts": [attempts.staff_attempt_document(a) for a in attempts_qs]})
+        feedback_questions = grading.leaf_questions(quiz)
+        return Response(
+            {
+                "attempts": [
+                    attempts.staff_attempt_document(a, feedback_questions=feedback_questions)
+                    for a in attempts_qs
+                ]
+            }
+        )
 
 
 class StaffAttemptFileView(APIView):

@@ -406,6 +406,10 @@ def test_staff_attempt_list_no_scores(course: Course, members: None, quiz: Quiz)
     body = resp.json()["attempts"]
     assert len(body) == 1
     assert body[0]["state"] == "in_progress"
+    feedback = body[0]["answer_feedback"][str(question.pk)]
+    assert feedback["status"] == "correct"
+    assert feedback["answered"] is True
+    assert feedback["details"]["accepted"] == ["water"]
     assert "score" not in json.dumps(body).lower()
     # Outsider staff-less user gets 404.
     outsider = User.objects.create_user(email="out2@example.com", password="pw")
