@@ -125,7 +125,11 @@ const ASSIGNMENTS = {
   next: null,
 };
 
-function stubFetch(onPost?: (body: unknown) => Response, pdfs: unknown[] = [PDF_LIST_ITEM]) {
+function stubFetch(
+  onPost?: (body: unknown) => Response,
+  pdfs: unknown[] = [PDF_LIST_ITEM],
+  course: unknown = COURSE,
+) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
@@ -136,7 +140,10 @@ function stubFetch(onPost?: (body: unknown) => Response, pdfs: unknown[] = [PDF_
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
     if (url === "/api/v1/courses/1/" && method === "GET") {
-      return Promise.resolve(jsonResponse(COURSE));
+      return Promise.resolve(jsonResponse(course));
+    }
+    if (url === "/api/v1/courses/1/assignments/local/" && method === "POST") {
+      return Promise.resolve(jsonResponse({ id: "42", name: "New PDF" }, 201));
     }
     if (url === "/api/v1/courses/1/pdf-assignments/" && method === "GET") {
       return Promise.resolve(jsonResponse(pdfs));
@@ -214,6 +221,43 @@ describe("PdfAssignmentsPage", () => {
       assignment_id: 6,
       group_submissions: true,
       group_max_size: 4,
+    });
+    expect(await screen.findByText("PDF assignment detail")).toBeInTheDocument();
+  });
+
+  it("creates a PDF assignment with a new CornMark assignment on a disconnected course", async () => {
+    const requests = stubFetch(undefined, [], {
+      ...COURSE,
+      has_lms: false,
+      lms_provider: null,
+    });
+    renderPage();
+    await screen.findByText("No PDF assignments yet");
+    fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
+    fireEvent.change(screen.getByLabelText("Assignment"), {
+      target: { value: "__new_local__" },
+    });
+    fireEvent.change(screen.getByLabelText("Assignment name"), {
+      target: { value: "Take-home set" },
+    });
+    fireEvent.change(screen.getByLabelText("Points possible"), {
+      target: { value: "30" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create assignment" }));
+    await waitFor(() => {
+      const localPost = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/assignments/local/" &&
+          r.method === "POST",
+      );
+      expect(localPost?.body).toEqual({
+        name: "Take-home set",
+        points_possible: "30",
+      });
+      const post = requests.find(
+        (r) => r.url === "/api/v1/courses/1/pdf-assignments/" && r.method === "POST",
+      );
+      expect(post?.body).toMatchObject({ assignment_id: 42 });
     });
     expect(await screen.findByText("PDF assignment detail")).toBeInTheDocument();
   });

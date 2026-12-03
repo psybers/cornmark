@@ -5,11 +5,11 @@ category: PDF assignments
 order: 10
 ---
 
-PDF assignments are take-home work where students upload a **PDF** — a problem set, lab report, or scanned worksheet — instead of an in-person exam or a code submission. Each PDF assignment links to an existing LMS assignment; CornMark never creates the LMS assignment itself, and an assignment already used by an exam, code project, or another PDF assignment can't be linked again.
+PDF assignments are take-home work where students upload a **PDF** — a problem set, lab report, or scanned worksheet — instead of an in-person exam or a code submission. Each PDF assignment links to one course assignment; on LMS-linked courses it normally comes from the LMS, while LTI-linked and disconnected courses can also create a CornMark assignment inline via **+ New CornMark assignment…**. An assignment already used by an exam, code project, or another PDF assignment can't be linked again.
 
 ## Creating and configuring
 
-On the course **Assignments** tab, **New PDF assignment** (or the **PDF assignment** card on an unmapped assignment's setup page) links an existing LMS assignment. You can:
+On the course **Assignments** tab, **New PDF assignment** (or the **PDF assignment** card on an unmapped assignment's setup page) links an existing assignment — or creates a new CornMark assignment when that option is offered. You can:
 
 - Set optional **open/due overrides** — leave blank to inherit the LMS availability dates.
 - Enable **group submissions** with a maximum group size: a group submits one shared PDF and every member receives the group grade.
