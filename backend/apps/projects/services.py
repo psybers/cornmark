@@ -180,7 +180,7 @@ def create_project(
     attempt_limit: int | None = None,
     cooldown: Any = None,
     required_packages: Any = None,
-    allow_student_dependencies: bool = True,
+    allow_student_dependencies: bool = False,
     description: Any = None,
     group_submissions: bool = False,
     group_max_size: int | None = None,
