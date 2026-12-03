@@ -291,7 +291,7 @@ function CreateProjectForm({
   const [attemptLimit, setAttemptLimit] = useState("");
   const [cooldownSeconds, setCooldownSeconds] = useState("");
   const [packages, setPackages] = useState("");
-  const [allowStudentDeps, setAllowStudentDeps] = useState(true);
+  const [allowStudentDeps, setAllowStudentDeps] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const packagesPlaceholder = languages.find((l) => l.name === language)

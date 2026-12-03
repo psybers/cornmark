@@ -113,8 +113,8 @@ def test_create_project_links_existing_assignment(course: Course, assignment: As
     assert project.state == CodeProject.State.DRAFT
     assert project.assignment_id == assignment.id
     assert project.required_packages == ["numpy>=1.0"]
-    # Student dependencies are allowed unless the instructor opts out.
-    assert project.allow_student_dependencies is True
+    # Student dependencies are disallowed unless the instructor opts in.
+    assert project.allow_student_dependencies is False
 
 
 def test_create_project_rejects_foreign_assignment(course: Course, assignment: Assignment) -> None:

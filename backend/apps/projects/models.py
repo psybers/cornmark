@@ -76,7 +76,7 @@ class CodeProject(models.Model):
         help_text="Instructor-mandated package requirements every submission must satisfy.",
     )
     allow_student_dependencies = models.BooleanField(
-        default=True,
+        default=False,
         help_text=(
             "When false, learners cannot specify additional dependencies "
             "(form field or manifest member in the upload); only the "
