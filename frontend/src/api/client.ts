@@ -4144,14 +4144,21 @@ export function quizResponsesCsvUrl(courseId: string, quizId: number): string {
 export type QuizGroupMember = components["schemas"]["QuizGroupMember"];
 
 /** Attempts that gave the identical (canonically equal) answer. */
-export type QuizAnswerGroup = components["schemas"]["QuizAnswerGroup"];
+export type QuizAnswerGroup = Omit<
+  components["schemas"]["QuizAnswerGroup"],
+  "answer_feedback"
+> & {
+  /** Right/wrong marks for the shared answer; null for manual/file types. */
+  answer_feedback: QuizStaffAnswerFeedback | null;
+};
 
 /** GET .../questions/<qid>/grading-groups/ document. */
 export type QuizQuestionGradeGroups = Omit<
   components["schemas"]["QuizGradingGroupsDocument"],
-  "correct_answer"
+  "correct_answer" | "groups"
 > & {
   correct_answer: QuizCorrectAnswerDocument | null;
+  groups: QuizAnswerGroup[];
 };
 
 export type QuizGroupGradeApplyBody = components["schemas"]["QuizGroupGradeApply"];
