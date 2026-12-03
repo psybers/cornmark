@@ -597,18 +597,19 @@ def regrade_request_or_404(*, project: CodeProject, request_id: int) -> ProjectR
     )
 
 
-def learner_request_summaries(*, attempt: CodeAttempt) -> dict[str, dict[str, Any]]:
-    """Latest request per (kind, target) for the learner's grade view.
+def learner_request_summaries(*, attempt: CodeAttempt) -> dict[str, list[dict[str, Any]]]:
+    """Full request history per (kind, target) for the learner's grade view.
 
-    Returns ``{"<kind>:<target_ref>": summary}`` covering the newest
-    request in each dispute chain — open or most recently resolved —
-    so the results document can show status and the student-visible
-    resolution note on next load (ADR 0071: no notifications).
+    Returns ``{"<kind>:<target_ref>": [summary, ...]}`` with every
+    request in each dispute chain ordered oldest-first, so the results
+    document can show the complete history — status and student-visible
+    resolution note per request — on next load (ADR 0071: no
+    notifications).
     """
-    summaries: dict[str, dict[str, Any]] = {}
+    summaries: dict[str, list[dict[str, Any]]] = {}
     rows = (
         ProjectRegradeRequest.objects.filter(attempt=attempt)
-        .order_by("-id")
+        .order_by("id")
         .only(
             "id",
             "target_kind",
@@ -621,15 +622,14 @@ def learner_request_summaries(*, attempt: CodeAttempt) -> dict[str, dict[str, An
     )
     for row in rows:
         key = f"{row.target_kind}:{row.target_ref}"
-        summaries.setdefault(
-            key,
+        summaries.setdefault(key, []).append(
             {
                 "id": row.pk,
                 "status": row.status,
                 "resolution_note": row.resolution_note,
                 "created_at": row.created_at.isoformat(),
                 "resolved_at": row.resolved_at.isoformat() if row.resolved_at else None,
-            },
+            }
         )
     return summaries
 

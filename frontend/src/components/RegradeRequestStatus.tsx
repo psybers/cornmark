@@ -1,10 +1,11 @@
 /**
- * Learner-facing regrade-request status + dispute form (P19, ADR 0071).
+ * Learner-facing regrade-request history + dispute form (P19, ADR 0071).
  *
- * Shared by the exam grade view and the code-project results view: shows
- * the latest request's status and student-visible resolution note, and
- * offers the file/re-dispute action when the domain allows it (no open
- * request; any resolved request may be re-disputed).
+ * Shared by the exam grade view, the quiz grade view, and the
+ * code-project results view: shows every request on the item
+ * oldest-first — status, student-visible resolution note, and
+ * timestamps — and offers the file/re-dispute action when the domain
+ * allows it (no open request; any resolved request may be re-disputed).
  */
 
 import { useState, type FormEvent } from "react";
@@ -35,49 +36,66 @@ export function regradeStatusLabel(status: string): string {
   return STATUS_LABEL[status] ?? `Regrade request ${status}`;
 }
 
+function RegradeRequestEntry({ summary }: { summary: RegradeRequestSummaryLike }) {
+  return (
+    <div className="space-y-1">
+      <span
+        className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${
+          STATUS_CLASS[summary.status] ?? "border-slate-300 bg-slate-100 text-slate-600"
+        }`}
+      >
+        {regradeStatusLabel(summary.status)}
+      </span>
+      {summary.resolution_note ? (
+        <p className="text-xs text-slate-600">
+          <span className="font-medium">Note from staff:</span>{" "}
+          {summary.resolution_note}
+        </p>
+      ) : null}
+      <p className="text-xs text-slate-400">
+        Requested {new Date(summary.created_at).toLocaleString()}
+        {summary.resolved_at
+          ? ` · resolved ${new Date(summary.resolved_at).toLocaleString()}`
+          : ""}
+      </p>
+    </div>
+  );
+}
+
 export function RegradeRequestStatus({
-  summary,
+  summaries,
   canDispute,
   onDispute,
 }: {
-  summary: RegradeRequestSummaryLike | null | undefined;
+  /** Full request history for the item, oldest first. */
+  summaries: RegradeRequestSummaryLike[] | null | undefined;
   canDispute: boolean;
   onDispute: () => void;
 }) {
+  const history = summaries ?? [];
+  const latest = history.length > 0 ? history[history.length - 1] : null;
+  const mayDispute = canDispute && (latest === null || latest.status !== "pending");
   return (
     <div className="mt-2 space-y-1.5">
-      {summary ? (
-        <div className="space-y-1">
-          <span
-            className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${
-              STATUS_CLASS[summary.status] ?? "border-slate-300 bg-slate-100 text-slate-600"
-            }`}
-          >
-            {regradeStatusLabel(summary.status)}
-          </span>
-          {summary.resolution_note ? (
-            <p className="text-xs text-slate-600">
-              <span className="font-medium">Note from staff:</span>{" "}
-              {summary.resolution_note}
+      {history.length > 0 ? (
+        <div className="space-y-2">
+          {history.length > 1 ? (
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+              Regrade history
             </p>
           ) : null}
-          {summary.status !== "pending" && canDispute ? (
-            <button
-              type="button"
-              onClick={onDispute}
-              className="text-xs text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
-            >
-              Request another regrade
-            </button>
-          ) : null}
+          {history.map((summary) => (
+            <RegradeRequestEntry key={summary.id} summary={summary} />
+          ))}
         </div>
-      ) : canDispute ? (
+      ) : null}
+      {mayDispute ? (
         <button
           type="button"
           onClick={onDispute}
           className="text-xs text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
         >
-          Request a regrade
+          {latest === null ? "Request a regrade" : "Request another regrade"}
         </button>
       ) : null}
     </div>

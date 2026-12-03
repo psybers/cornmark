@@ -5952,7 +5952,7 @@ export interface components {
             readonly title: string;
             readonly points: string | null;
             readonly scoring_mode: string;
-            readonly regrade_request: components["schemas"]["LearnerExamRegradeRequestSummary"] | null;
+            readonly regrade_requests: components["schemas"]["LearnerExamRegradeRequestSummary"][];
             readonly result: components["schemas"]["LearnerExamResult"] | null;
         };
         /** @description One rubric entry applied to a graded question. */
@@ -5986,7 +5986,10 @@ export interface components {
             question_id: number;
             reason: string;
         };
-        /** @description Latest regrade request on one question (Phase 19, ADR 0071). */
+        /**
+         * @description One regrade request on a question (Phase 19, ADR 0071); the
+         *     question's ``regrade_requests`` list carries the full history.
+         */
         LearnerExamRegradeRequestSummary: {
             readonly id: number;
             readonly status: string;
@@ -8207,7 +8210,7 @@ export interface components {
             readonly max_points: string;
             readonly score: string | null;
             readonly comment: string;
-            readonly regrade_request: unknown;
+            readonly regrade_requests: unknown;
         };
         /**
          * @description Self-asserted registration fields (M5, ADR 0038).
@@ -8236,7 +8239,7 @@ export interface components {
             readonly truncated: boolean;
             readonly source: string;
             readonly cases: unknown[];
-            readonly regrade_request: unknown;
+            readonly regrade_requests: unknown;
         };
         SubmissionDocument: {
             readonly id: number;

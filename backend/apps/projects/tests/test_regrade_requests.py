@@ -358,12 +358,12 @@ def test_file_criterion_and_hidden_test_targets(
     ).json()
     hidden_entry = next(t for t in doc["tests"] if t["id"] == hidden_ref)
     assert hidden_entry["name"] == "Hidden 1"
-    assert hidden_entry["regrade_request"]["status"] == "pending"
+    assert hidden_entry["regrade_requests"][0]["status"] == "pending"
     criterion_entry = next(m for m in doc["manual"] if m["stable_key"] == str(criterion_key))
-    assert criterion_entry["regrade_request"]["status"] == "pending"
-    # Undisputed items carry a null summary.
+    assert criterion_entry["regrade_requests"][0]["status"] == "pending"
+    # Undisputed items carry an empty history.
     other = next(t for t in doc["tests"] if t["id"] != hidden_ref)
-    assert other["regrade_request"] is None
+    assert other["regrade_requests"] == []
 
 
 @pytest.mark.django_db
@@ -451,7 +451,7 @@ def test_criterion_ref_is_canonicalized(
         f"{LEARNER_BASE.format(course=course.pk)}/{project.pk}/submissions/{attempt.pk}/results/"
     ).json()
     entry = next(m for m in doc["manual"] if m["stable_key"] == str(criterion_key))
-    assert entry["regrade_request"]["status"] == "pending"
+    assert entry["regrade_requests"][0]["status"] == "pending"
 
 
 @pytest.mark.django_db
@@ -644,8 +644,8 @@ def test_instructor_adjusted_criterion_resolution_flows_through_upsert(
     ).json()
     entry = next(m for m in results_doc["manual"] if m["stable_key"] == str(criterion_key))
     assert entry["score"] == "6.00"
-    assert entry["regrade_request"]["status"] == "adjusted"
-    assert entry["regrade_request"]["resolution_note"] == "Fair point — revised."
+    assert entry["regrade_requests"][-1]["status"] == "adjusted"
+    assert entry["regrade_requests"][-1]["resolution_note"] == "Fair point — revised."
 
 
 @pytest.mark.django_db

@@ -468,29 +468,28 @@ def regrade_request_or_404(*, assignment: Assignment, request_id: int) -> ExamRe
     )
 
 
-def learner_request_summaries(*, submission: Submission) -> dict[int, dict[str, Any]]:
-    """Latest request per question for the learner's own grade view.
+def learner_request_summaries(*, submission: Submission) -> dict[int, list[dict[str, Any]]]:
+    """Full request history per question for the learner's own grade view.
 
-    Returns ``{question_id: summary}`` covering the newest request in
-    each dispute chain — open or most recently resolved — so the grade
-    view can show status and the student-visible resolution note on
-    next load (ADR 0071: no notifications).
+    Returns ``{question_id: [summary, ...]}`` with every request in each
+    dispute chain ordered oldest-first, so the grade view can show the
+    complete history — status and student-visible resolution note per
+    request — on next load (ADR 0071: no notifications).
     """
-    summaries: dict[int, dict[str, Any]] = {}
+    summaries: dict[int, list[dict[str, Any]]] = {}
     rows = (
         ExamRegradeRequest.objects.filter(submission=submission)
-        .order_by("-id")
+        .order_by("id")
         .only("id", "question_id", "status", "resolution_note", "created_at", "resolved_at")
     )
     for row in rows:
-        summaries.setdefault(
-            row.question_id,
+        summaries.setdefault(row.question_id, []).append(
             {
                 "id": row.pk,
                 "status": row.status,
                 "resolution_note": row.resolution_note,
                 "created_at": row.created_at.isoformat(),
                 "resolved_at": row.resolved_at.isoformat() if row.resolved_at else None,
-            },
+            }
         )
     return summaries

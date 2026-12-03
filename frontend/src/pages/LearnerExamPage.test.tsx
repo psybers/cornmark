@@ -277,13 +277,15 @@ describe("LearnerExamPage", () => {
         q.id === 1
           ? {
               ...q,
-              regrade_request: {
-                id: 4,
-                status: "upheld",
-                resolution_note: "Rubric applied as written.",
-                created_at: "2026-11-21T00:00:00Z",
-                resolved_at: "2026-11-22T00:00:00Z",
-              },
+              regrade_requests: [
+                {
+                  id: 4,
+                  status: "upheld",
+                  resolution_note: "Rubric applied as written.",
+                  created_at: "2026-11-21T00:00:00Z",
+                  resolved_at: "2026-11-22T00:00:00Z",
+                },
+              ],
             }
           : q,
       ),

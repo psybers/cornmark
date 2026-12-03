@@ -126,8 +126,7 @@ function AttemptResults({
 
   // Filing requires the course-wide results release (same gate as the
   // endpoint); any resolved request may be re-disputed.
-  const canDispute = (summary: LearnerProjectRegradeRequestSummary | null) =>
-    results.released && (summary === null || summary.status !== "pending");
+  const canDispute = () => results.released;
 
   async function submitDispute(
     kind: "test" | "criterion",
@@ -158,7 +157,7 @@ function AttemptResults({
     kind: "test" | "criterion",
     ref: string,
     label: string,
-    summary: LearnerProjectRegradeRequestSummary | null,
+    summaries: LearnerProjectRegradeRequestSummary[],
   ) {
     const key = `${kind}:${ref}`;
     if (disputing === key) {
@@ -185,8 +184,8 @@ function AttemptResults({
     }
     return (
       <RegradeRequestStatus
-        summary={summary}
-        canDispute={canDispute(summary)}
+        summaries={summaries}
+        canDispute={canDispute()}
         onDispute={() => {
           setDisputeError(null);
           setDisputing(key);
@@ -234,8 +233,8 @@ function AttemptResults({
         <ul className="space-y-2">
           {results.tests.map((t, i) => {
             const testRecord = t as Record<string, unknown>;
-            const requestSummary = (t.regrade_request ??
-              null) as LearnerProjectRegradeRequestSummary | null;
+            const requestSummaries = (t.regrade_requests ??
+              []) as LearnerProjectRegradeRequestSummary[];
             const topLevelFields = Object.entries(testRecord).filter(
               ([key]) =>
                 ![
@@ -247,7 +246,7 @@ function AttemptResults({
                   "score",
                   "passed",
                   "cases",
-                  "regrade_request",
+                  "regrade_requests",
                 ].includes(key),
             );
             const cases = (t.cases ?? []) as Record<string, unknown>[];
@@ -276,7 +275,7 @@ function AttemptResults({
                 </button>
                 <div className="px-3 pb-2">
                   {typeof t.id === "string" && t.id
-                    ? disputeControls("test", t.id, t.name, requestSummary)
+                    ? disputeControls("test", t.id, t.name, requestSummaries)
                     : null}
                 </div>
                 {openRun === i ? (
@@ -341,8 +340,8 @@ function AttemptResults({
             </thead>
             <tbody>
               {results.manual.map((m) => {
-                const requestSummary = (m.regrade_request ??
-                  null) as LearnerProjectRegradeRequestSummary | null;
+                const requestSummaries = (m.regrade_requests ??
+                  []) as LearnerProjectRegradeRequestSummary[];
                 return (
                   <tr key={m.stable_key} className="border-t border-slate-100">
                     <td className="px-3 py-2">{m.name}</td>
@@ -355,7 +354,7 @@ function AttemptResults({
                         "criterion",
                         m.stable_key,
                         m.name,
-                        requestSummary,
+                        requestSummaries,
                       )}
                     </td>
                   </tr>
@@ -550,12 +549,28 @@ export function LearnerCodeProjectPage() {
             ...data,
             tests: data.tests.map((t) =>
               kind === "test" && t.id === ref
-                ? { ...t, regrade_request: summary }
+                ? {
+                    ...t,
+                    regrade_requests: [
+                      ...((t.regrade_requests as
+                        | LearnerProjectRegradeRequestSummary[]
+                        | undefined) ?? []),
+                      summary,
+                    ],
+                  }
                 : t,
             ),
             manual: data.manual.map((m) =>
               kind === "criterion" && m.stable_key === ref
-                ? { ...m, regrade_request: summary }
+                ? {
+                    ...m,
+                    regrade_requests: [
+                      ...((m.regrade_requests as
+                        | LearnerProjectRegradeRequestSummary[]
+                        | undefined) ?? []),
+                      summary,
+                    ],
+                  }
                 : m,
             ),
           },
