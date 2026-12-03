@@ -7,10 +7,12 @@ import {
   getCodeProject,
   getCourse,
   getProjectVersion,
+  listCodeLanguages,
   listProjectVersions,
   publishCodeProject,
   unpublishCodeProject,
   updateCodeProject,
+  type CodeLanguage,
   type CodeProject,
   type ProjectVersion,
   type ProjectVersionDetail,
@@ -59,6 +61,19 @@ function cooldownSeconds(duration: string | null): string {
 const inputClass = "mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm";
 const labelClass = "block text-sm font-medium";
 
+/** Enabled languages plus the project's current one when it has since
+ * been disabled — the select must still display the stored value. */
+function languageOptions(
+  current: string,
+  languages: CodeLanguage[],
+): { name: string; label: string }[] {
+  const options = languages.map((l) => ({ name: l.name, label: l.label }));
+  if (!options.some((l) => l.name === current)) {
+    options.unshift({ name: current, label: getLanguageUi(current).label });
+  }
+  return options;
+}
+
 export function CodeProjectPage() {
   usePageTitle("Code project");
   const { courseId: courseIdParam, projectId } = useParams<{
@@ -69,6 +84,7 @@ export function CodeProjectPage() {
   const pid = Number(projectId ?? "");
 
   const [project, setProject] = useState<CodeProject | null>(null);
+  const [languages, setLanguages] = useState<CodeLanguage[]>([]);
   const [versions, setVersions] = useState<ProjectVersion[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -84,13 +100,15 @@ export function CodeProjectPage() {
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(pid)) return;
     try {
-      const [p, v, c] = await Promise.all([
+      const [p, v, c, langs] = await Promise.all([
         getCodeProject(courseId, pid),
         listProjectVersions(courseId, pid),
         getCourse(courseId),
+        listCodeLanguages(courseId),
       ]);
       setProject(p);
       setVersions(v);
+      setLanguages(langs);
       setLmsTimeZone(c.lms_time_zone ?? null);
       setError(null);
     } catch (e) {
@@ -286,7 +304,9 @@ export function CodeProjectPage() {
       </div>
 
       <ProjectSettingsForm
+        key={project.language}
         project={project}
+        languages={languages}
         busy={busy}
         error={settingsError}
         timeZone={lmsTimeZone}
@@ -404,6 +424,7 @@ export function CodeProjectPage() {
 
 interface ProjectSettingsFormProps {
   project: CodeProject;
+  languages: CodeLanguage[];
   busy: boolean;
   error: string | null;
   timeZone: string | null;
@@ -417,11 +438,22 @@ interface ProjectSettingsFormProps {
     description: string;
     group_submissions: boolean;
     group_max_size: number | null;
+    language?: string;
+    confirm_language_change?: boolean;
     expected_revision: number;
   }) => Promise<boolean>;
 }
 
-function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: ProjectSettingsFormProps) {
+function ProjectSettingsForm({
+  project,
+  languages,
+  busy,
+  error,
+  timeZone,
+  onSave,
+}: ProjectSettingsFormProps) {
+  const [language, setLanguage] = useState(project.language);
+  const [confirmingLanguage, setConfirmingLanguage] = useState(false);
   const [openAt, setOpenAt] = useState(toDateTimeLocal(project.open_at, timeZone));
   const [dueAt, setDueAt] = useState(toDateTimeLocal(project.due_at, timeZone));
   const [attemptLimit, setAttemptLimit] = useState(
@@ -443,8 +475,7 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
   // Fields initialize from the loaded document and stay local afterwards:
   // a stale expected_revision returns 409 with input preserved rather than
   // silently discarding edits (PLAN.md §3 conflict rule).
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function performSubmit() {
     setSavedTick(false);
     const limit = attemptLimit.trim() === "" ? null : Number(attemptLimit);
     const cooldownValue = cooldown.trim() === "" ? null : Number(cooldown);
@@ -462,13 +493,22 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
       setLocalError("Group max size is required when group submissions are enabled.");
       return;
     }
+    const languageChanged = language !== project.language;
+    if (languageChanged && project.tests.length > 0 && !confirmingLanguage) {
+      // Warn first: the save deletes every draft test (ADR 0104).
+      setConfirmingLanguage(true);
+      setLocalError(null);
+      return;
+    }
+    setConfirmingLanguage(false);
     setLocalError(null);
+    const langUi = getLanguageUi(language);
     const ok = await onSave({
       open_at: parseInTimeZone(openAt, timeZone),
       due_at: parseInTimeZone(dueAt, timeZone),
       attempt_limit: limit,
       cooldown: cooldownValue === null ? null : cooldown.trim(),
-      required_packages: getLanguageUi(project.language).supportsDependencies
+      required_packages: langUi.supportsDependencies
         ? packages
             .split("\n")
             .map((line) => line.trim())
@@ -478,9 +518,16 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
       description,
       group_submissions: groupSubmissions,
       group_max_size: groupSubmissions ? maxSize : null,
+      language: languageChanged ? language : undefined,
+      confirm_language_change: languageChanged ? true : undefined,
       expected_revision: project.revision,
     });
     if (ok) setSavedTick(true);
+  }
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    await performSubmit();
   }
 
   return (
@@ -502,6 +549,58 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
             Settings saved.
           </p>
         ) : null}
+        {confirmingLanguage ? (
+          <div className="sm:col-span-2 flex flex-wrap items-center gap-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm">
+            <span className="text-amber-900">
+              Changing the language to {getLanguageUi(language).label} will delete all{" "}
+              {project.tests.length} project test{project.tests.length === 1 ? "" : "s"} and
+              reset required packages. Published versions keep their original language.
+            </span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void performSubmit()}
+              className="font-medium text-amber-800 hover:underline"
+            >
+              Change language and delete tests
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmingLanguage(false)}
+              className="text-slate-600 hover:underline"
+            >
+              Cancel
+            </button>
+          </div>
+        ) : null}
+        <div>
+          <label htmlFor="ps-language" className={labelClass}>
+            Language
+          </label>
+          <select
+            id="ps-language"
+            value={language}
+            disabled={!project.can_change_language}
+            onChange={(e) => {
+              setLanguage(e.target.value);
+              setConfirmingLanguage(false);
+              setSavedTick(false);
+            }}
+            className={inputClass}
+          >
+            {languageOptions(project.language, languages).map((l) => (
+              <option key={l.name} value={l.name}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-slate-500">
+            {project.can_change_language
+              ? "Changing the language deletes all project tests and resets required packages."
+              : (project.language_change_blocker ??
+                "The language cannot be changed.")}
+          </p>
+        </div>
         <div>
           <label htmlFor="ps-open" className={labelClass}>
             Opens at
@@ -581,7 +680,7 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
             />
           </div>
         </div>
-        {getLanguageUi(project.language).supportsDependencies ? (
+        {getLanguageUi(language).supportsDependencies ? (
           <div className="sm:col-span-2 space-y-3">
             <div>
               <label htmlFor="ps-packages" className={labelClass}>

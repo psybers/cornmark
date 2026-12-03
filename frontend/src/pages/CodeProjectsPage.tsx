@@ -367,7 +367,7 @@ function CreateProjectForm({
             ))}
           </select>
           <p className="mt-1 text-xs text-slate-500">
-            The language is fixed once the project is created.
+            Can be changed later until the project has submissions.
           </p>
           {languages.length === 0 ? (
             <p role="alert" className="mt-1 text-xs text-red-700">

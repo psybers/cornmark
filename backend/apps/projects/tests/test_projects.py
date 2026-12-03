@@ -145,10 +145,11 @@ def test_create_project_language_defaults_and_rejects_unknown(
         services.create_project(course=course, assignment=other, language="cobol")
 
 
-def test_project_language_is_immutable(
+def test_project_language_change_rejects_unknown(
     client: Client, course: Course, assignment: Assignment, instructor: User, members: None
 ) -> None:
-    """``language`` is fixed at creation; update payloads cannot change it."""
+    """``language`` is changeable (ADR 0104) but only to a registered,
+    enabled language; unknown names are a validation error."""
     client.force_login(instructor)
     resp = client.post(
         _url(course),
@@ -163,9 +164,166 @@ def test_project_language_is_immutable(
         data=json.dumps({"language": "cobol", "expected_revision": resp.json()["revision"]}),
         content_type="application/json",
     )
-    assert resp.status_code == 200, resp.content
-    assert resp.json()["language"] == "python"
+    assert resp.status_code == 400, resp.content
     assert CodeProject.objects.get(pk=project_id).language == "python"
+
+
+def test_project_language_change_api_requires_confirm_when_tests_exist(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    """PATCH language deletes draft tests only after explicit confirmation."""
+    client.force_login(instructor)
+    resp = client.post(
+        _url(course),
+        data=json.dumps({"assignment_id": assignment.id, "required_packages": ["numpy"]}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    project_id = resp.json()["id"]
+    base = f"{_url(course)}{project_id}"
+    resp = client.post(
+        f"{base}/tests/",
+        data=json.dumps(
+            {
+                "name": "unit",
+                "kind": "unit_test",
+                "points": "5.00",
+                "source": "def test_x(): pass",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    doc = client.get(f"{base}/").json()
+    resp = client.patch(
+        f"{base}/",
+        data=json.dumps({"language": "java", "expected_revision": doc["revision"]}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 400, resp.content
+    assert "confirm_language_change" in resp.json()["field_errors"]["language"][0]
+    resp = client.patch(
+        f"{base}/",
+        data=json.dumps(
+            {
+                "language": "java",
+                "confirm_language_change": True,
+                "expected_revision": doc["revision"],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    assert body["language"] == "java"
+    assert body["required_packages"] == []
+    assert body["tests"] == []
+
+
+def _submission(project: CodeProject, owner: User) -> CodeAttempt:
+    """Publish the project and record one attempt against it."""
+    _publishable(project)
+    version = services.publish_project(project=project, actor=owner)
+    connection = LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://lang.fake.invalid",
+    )
+    student = Student.objects.create(connection=connection, provider_user_id="s1", name="Learner")
+    enrollment = Enrollment.objects.create(course=project.course, student=student)
+    return CodeAttempt.objects.create(
+        project=project,
+        enrollment=enrollment,
+        project_version=version,
+        attempt_number=1,
+        state=CodeAttempt.State.COMPLETED,
+    )
+
+
+def test_update_project_language_deletes_tests_and_resets_packages(
+    project: CodeProject,
+) -> None:
+    """A confirmed language change wipes language-specific draft tests
+    and the dependency manifest; manual criteria carry over."""
+    services.update_project(
+        project=project,
+        required_packages=["numpy>=1.0"],
+        required_packages_set=True,
+    )
+    services.create_test(
+        project=project,
+        name="unit",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=Decimal("5"),
+        source="def test_x(): pass",
+    )
+    services.create_criterion(project=project, name="style", max_points=Decimal("5"))
+    project.refresh_from_db()
+
+    # Without confirmation the tests block the change.
+    with pytest.raises(exceptions.ValidationError):
+        services.update_project(project=project, language="java", language_set=True)
+    project.refresh_from_db()
+    assert project.language == "python"
+    assert project.tests.count() == 1
+
+    services.update_project(
+        project=project,
+        language="java",
+        language_set=True,
+        confirm_language_change=True,
+    )
+    project.refresh_from_db()
+    assert project.language == "java"
+    assert project.required_packages == []
+    assert project.tests.count() == 0
+    assert project.manual_criteria.count() == 1
+
+
+def test_update_project_language_blocked_by_submissions(project: CodeProject, owner: User) -> None:
+    """Any attempt pins the language the project was authored against."""
+    _submission(project, owner)
+    project.refresh_from_db()
+    with pytest.raises(ConflictError, match="language"):
+        services.update_project(
+            project=project,
+            language="java",
+            language_set=True,
+            confirm_language_change=True,
+        )
+    project.refresh_from_db()
+    assert project.language == "python"
+    document = project_document(project)
+    assert document["can_change_language"] is False
+    assert document["language_change_blocker"] == (
+        "The language cannot be changed after submissions exist."
+    )
+
+
+def test_update_project_language_requires_enabled_target(
+    project: CodeProject,
+) -> None:
+    """The admin availability gate applies to changes, not just creation."""
+    ProjectLanguageConfig.objects.create(name="java", enabled=False)
+    with pytest.raises(exceptions.ValidationError):
+        services.update_project(project=project, language="java", language_set=True)
+    project.refresh_from_db()
+    assert project.language == "python"
+
+
+def test_update_project_language_same_value_is_noop(project: CodeProject) -> None:
+    """Resubmitting the current language neither deletes tests nor needs
+    the confirmation flag."""
+    services.create_test(
+        project=project,
+        name="unit",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=Decimal("5"),
+        source="def test_x(): pass",
+    )
+    services.update_project(project=project, language="python", language_set=True)
+    project.refresh_from_db()
+    assert project.tests.count() == 1
 
 
 def test_create_project_validates_schedule_and_packages(
