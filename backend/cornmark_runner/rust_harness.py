@@ -258,8 +258,10 @@ def _strip_rs(text: str) -> str:
 
 
 def _iter_rs_files(src_dir: Path) -> list[Path]:
-    # Intake accepts any ``.rs`` casing; the harness must see the same set.
-    return sorted(p for p in src_dir.rglob("*") if p.is_file() and p.suffix.lower() == ".rs")
+    # Intake accepts any ``.rs`` casing via ``name.lower().endswith``;
+    # ``Path.suffix`` is empty for a dotfile named exactly ``.rs``, so
+    # match on the full name to see the same set.
+    return sorted(p for p in src_dir.rglob("*") if p.is_file() and p.name.lower().endswith(".rs"))
 
 
 def _module_name_for(rel: str, taken: set[str]) -> str:
@@ -336,6 +338,16 @@ def _last_segment(path: str) -> str:
     return path.rsplit("::", 1)[-1].strip()
 
 
+def _supported_type_base(base: str) -> bool:
+    """Only bare names or ``std``/``alloc``/``core`` paths may denote the
+    supported subset types — ``mycrate::Vec`` is a different type and
+    must surface as ``unsupported_signature``, not a compile error."""
+    if "::" not in base:
+        return True
+    root = base.lstrip(":").split("::", 1)[0]
+    return root in {"std", "alloc", "core"}
+
+
 def _parse_rs_type(text: str, *, allow_borrow: bool, depth: int = 0) -> RsType | None:
     """Parse the documented signature-subset type grammar.
 
@@ -387,6 +399,8 @@ def _parse_rs_type(text: str, *, allow_borrow: bool, depth: int = 0) -> RsType |
                 break
         elif ch in ")]}":
             return None
+    if not _supported_type_base(base):
+        return None
     name = _last_segment(base)
     if arg_text is None:
         if name in _INT_TYPES:
@@ -654,8 +668,12 @@ def _discover_function(spec: dict[str, Any], name: str) -> tuple[RsFunction | No
     if "::" in name:
         target_module, _, fname = name.partition("::")
     members = _member_modules(src_root)
-    found: list[RsFunction] = []
-    saw_bad = False
+    # Count same-name file-scope ``fn`` items before classifying: two
+    # modules can each define ``fn add`` where only one has a supported
+    # signature, and a bare ``add`` target is still ambiguous — the
+    # caller must qualify with ``module::name``.
+    candidates = 0
+    in_scope: list[tuple[str, str, Path, str]] = []
     for rel, mod, path in members:
         if target_module is not None and mod != target_module:
             continue
@@ -664,6 +682,15 @@ def _discover_function(spec: dict[str, Any], name: str) -> tuple[RsFunction | No
         except OSError:
             continue
         code = _strip_rs(raw)
+        in_scope.append((rel, mod, path, code))
+        for _pos, fmatch, _end in _fn_items(code):
+            if fmatch == fname:
+                candidates += 1
+    if candidates > 1:
+        return None, "ambiguous_function"
+    found: list[RsFunction] = []
+    saw_bad = False
+    for rel, mod, _path, code in in_scope:
         for pos, fmatch, name_end in _fn_items(code):
             if fmatch != fname:
                 continue
@@ -684,8 +711,6 @@ def _discover_function(spec: dict[str, Any], name: str) -> tuple[RsFunction | No
             )
     if len(found) == 1:
         return found[0], None
-    if len(found) > 1:
-        return None, "ambiguous_function"
     if target_module is not None and not any(mod == target_module for _, mod, _ in members):
         return None, "function_not_found"
     return None, "unsupported_signature" if saw_bad else "function_not_found"
@@ -722,7 +747,7 @@ edition = "2021"
 
 [lib]
 name = "cornmark_student"
-path = "src/cornmark_lib.rs"
+path = "src/{lib_name}"
 
 [dependencies]
 """
@@ -757,11 +782,19 @@ def _ensure_project(spec: dict[str, Any], state: dict[str, Any]) -> tuple[Path |
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, dst)
         has_unit = any(t.get("kind") == "unit_test" for t in spec.get("tests") or [])
-        header = _CARGO_TOML_LIB if has_unit else _CARGO_TOML_NOLIB
         deps = ""
         dep_file = home / _DEPS_FILE
         if dep_file.is_file():
             deps = dep_file.read_text(encoding="utf-8", errors="replace")[:65536]
+        lib_name = "cornmark_lib.rs"
+        if has_unit:
+            # A submitted top-level cornmark_lib.rs would collide with
+            # the generated lib (self-referential module); pick a free
+            # generated name instead.
+            member_rels = {str(path.relative_to(src)) for _r, _m, path in members}
+            while lib_name in member_rels:
+                lib_name = lib_name.replace(".rs", "_gen.rs")
+        header = _CARGO_TOML_LIB.format(lib_name=lib_name) if has_unit else _CARGO_TOML_NOLIB
         (proj / "Cargo.toml").write_text(header + deps, encoding="utf-8")
         if has_unit:
             lib_lines = [
@@ -771,7 +804,7 @@ def _ensure_project(spec: dict[str, Any], state: dict[str, Any]) -> tuple[Path |
             ]
             for mrel, mmod, _mpath in members:
                 lib_lines.append(f'#[path = "{mrel}"] pub mod {mmod};')
-            (src_out / "cornmark_lib.rs").write_text("\n".join(lib_lines) + "\n", encoding="utf-8")
+            (src_out / lib_name).write_text("\n".join(lib_lines) + "\n", encoding="utf-8")
         lock = home / _LOCK_FILE
         if lock.is_file():
             shutil.copy2(lock, proj / "Cargo.lock")
@@ -1442,9 +1475,28 @@ def _run_cli_test(
     if compile_out["spawn_error"] or compile_out["timed_out"] or compile_out.get("output_exceeded"):
         compile_out["cases"] = []
         return compile_out, entrypoint
+    if compile_out.get("exit_code") != 0 or not _built_binary(spec, bin_name).is_file():
+        # Student code failed to compile: report each expected case as a
+        # student failure carrying the compiler output rather than a
+        # harness error, mirroring the Haskell CLI path.
+        fail_cases = [
+            {
+                "args": [str(a) for a in case.get("args") or []],
+                "stdin": (case.get("stdin") or "")[:2000],
+                "exit_code": compile_out.get("exit_code")
+                if compile_out.get("exit_code") is not None
+                else 1,
+                "stdout": "",
+                "stderr": (compile_out.get("stderr") or "")[-4000:],
+                "timed_out": bool(compile_out.get("timed_out")),
+                "output_exceeded": bool(compile_out.get("output_exceeded")),
+                "spawn_error": compile_out.get("spawn_error"),
+                "truncated": bool(compile_out.get("truncated")),
+            }
+            for case in test.get("cases") or []
+        ]
+        return {"cases": fail_cases, "entrypoint": entrypoint}, entrypoint
     binary = _built_binary(spec, bin_name)
-    if not binary.is_file():
-        return {"error": "compile_error", "cases": [], "entrypoint": entrypoint}, entrypoint
     cases_out: list[dict[str, Any]] = []
     for case in test.get("cases") or []:
         stdin_text = case.get("stdin") or ""

@@ -170,7 +170,11 @@ bins, and `cargo test` invocations described above.
 - The 2 GiB post-install size sanity on the run-environment bind now
   covers Cargo registry + target artifacts; unusually large dependency
   trees can hit `dependency_resolution` — consistent with the existing
-  bound for other languages.
+  bound for other languages. Because Cargo also grows `target/` during
+  the exec stage (there is no compile stage), the service applies the
+  same bound again after execution and reports
+  `infrastructure`/`execution environment exceeds size limit` on
+  violation; the per-request workdir is removed either way.
 - `sandbox_memory`/`requires_package_stage` are new optional
   `LanguageRuntime` hooks with defaults preserving every existing
   language's behavior; only Rust overrides them.
