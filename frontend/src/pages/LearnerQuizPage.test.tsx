@@ -124,9 +124,11 @@ function stubFetch({
       );
     }
     if (url === "/api/v1/learner/courses/1/quizzes/5/regrade-requests/" && method === "POST") {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { reason?: string };
       return Promise.resolve(
         jsonResponse({
           id: 9,
+          reason: body.reason ?? "",
           status: "pending",
           resolution_note: "",
           created_at: "2026-01-03T00:00:00Z",
@@ -414,6 +416,10 @@ describe("LearnerQuizPage", () => {
     expect(
       await screen.findByText("Regrade requested — under review"),
     ).toBeInTheDocument();
+    // The filed request's own text shows in the history entry.
+    expect(
+      await screen.findByText(/I think this was graded incorrectly/),
+    ).toBeInTheDocument();
   });
 
   it("shows an existing regrade status and allows re-dispute after any resolution", async () => {
@@ -432,6 +438,7 @@ describe("LearnerQuizPage", () => {
           "11": [
             {
               id: 9,
+              reason: "I think this was graded too harshly.",
               status: "upheld",
               resolution_note: "Applied as written.",
               created_at: "2026-01-03T00:00:00Z",
@@ -441,6 +448,7 @@ describe("LearnerQuizPage", () => {
           "12": [
             {
               id: 10,
+              reason: "Please re-check the ordering.",
               status: "pending",
               resolution_note: "",
               created_at: "2026-01-03T00:00:00Z",

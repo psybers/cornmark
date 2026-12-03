@@ -1105,6 +1105,7 @@ class LearnerExamRegradeRequestSummarySerializer(serializers.Serializer[dict[str
     question's ``regrade_requests`` list carries the full history."""
 
     id = serializers.IntegerField(read_only=True)
+    reason = serializers.CharField(read_only=True)
     status = serializers.CharField(read_only=True)
     resolution_note = serializers.CharField(read_only=True)
     created_at = serializers.CharField(read_only=True)
