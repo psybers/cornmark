@@ -4,8 +4,9 @@ Covers learner filing on visible-results attempts (own + group work),
 the staff queue/detail/resolve endpoints, the pending →
 upheld|adjusted|denied lifecycle with append-only events, one-open-
 request enforcement, re-disputes after any resolution, instructor/TA last-grader
-authority on criterion disputes, test disputes accepting only ``denied``
-until P19-03 re-execution, superseded targets resolving against current
+authority on criterion disputes, test disputes accepting only
+``reexecute``/``denied`` (no manual override of automated scores),
+superseded targets resolving against current
 state, and anonymous-grading label safety.
 """
 
@@ -384,7 +385,8 @@ def test_one_open_request_and_redispute_chain(
     assert _file(client, course, project, attempt.pk, "test", _test_ref(project)).status_code == 409
 
     client.force_login(instructor)
-    # Test disputes accept only ``denied`` until P19-03 re-execution.
+    # Test disputes accept only ``reexecute``/``denied`` — automated
+    # outcomes have no manual override.
     assert _resolve(client, course, project, first, outcome="upheld", note="x").status_code == 400
     assert _resolve(client, course, project, first, outcome="adjusted", note="x").status_code == 400
     assert (
