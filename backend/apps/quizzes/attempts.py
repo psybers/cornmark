@@ -570,11 +570,14 @@ def staff_response_entry(attempt: QuizAttempt, response: QuizResponse) -> dict[s
     }
 
 
-def staff_attempt_document(attempt: QuizAttempt) -> dict[str, Any]:
-    """Staff view of one attempt — payloads, files, and grades.
+def staff_attempt_document(
+    attempt: QuizAttempt, *, feedback_questions: Any = None
+) -> dict[str, Any]:
+    """Staff view of one attempt — payloads, files, grades, and answer marks.
 
     Staff see auto/manual scores, comments, and totals regardless of
-    release state; only learner surfaces are release-gated.
+    release state; only learner surfaces are release-gated. Auto-gradable
+    leaves also carry per-item right/wrong markup for review.
     """
     enrollment = attempt.enrollment
     grades = {
@@ -602,6 +605,9 @@ def staff_attempt_document(attempt: QuizAttempt) -> dict[str, Any]:
         ],
         "grades": grades,
         "grade_totals": grading.grade_totals(attempt),
+        "answer_feedback": grading.answer_feedback_map(
+            attempt=attempt, questions=feedback_questions
+        ),
     }
 
 

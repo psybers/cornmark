@@ -277,6 +277,143 @@ def test_auto_score_manual_types(course: Course, quiz: Quiz) -> None:
     assert grading.auto_score(essay, None) is None
 
 
+def test_answer_feedback_document_status_and_details(course: Course, quiz: Quiz) -> None:
+    short = _q(
+        quiz,
+        title="SA feedback",
+        points="4",
+        question_type="short_answer",
+        expected={"accepted": ["water"], "lowercase": True},
+    )
+    feedback = grading.answer_feedback_document(short, {"text": "salt"})
+    assert feedback is not None
+    assert feedback["status"] == "incorrect"
+    assert feedback["answered"] is True
+    assert feedback["details"]["accepted"] == ["water"]
+    missing = grading.answer_feedback_document(short, None)
+    assert missing is not None and missing["status"] == "unanswered"
+
+    manual = _q(quiz, title="Essay feedback", points="4", question_type="essay")
+    unconfigured = _q(quiz, title="Unconfigured", points="4", question_type="short_answer")
+    assert grading.answer_feedback_document(manual, {"text": "x"}) is None
+    assert grading.answer_feedback_document(unconfigured, {"text": "x"}) is None
+
+    choice = _q(
+        quiz,
+        title="MC feedback",
+        points="6",
+        question_type="multiple_choice",
+        selection_mode="multi",
+        options=[
+            {"text": "A", "is_correct": True},
+            {"text": "B", "is_correct": True},
+            {"text": "C", "is_correct": False},
+            {"text": "D", "is_correct": True},
+        ],
+    )
+    choice.refresh_from_db()
+    first, second, wrong, missed = list(choice.options.all())
+    feedback = grading.answer_feedback_document(
+        choice, {"option_ids": [first.id, second.id, wrong.id]}
+    )
+    assert feedback is not None
+    assert feedback["status"] == "partial"
+    assert feedback["details"]["options"] == [
+        {"id": first.id, "selected": True, "correct": True},
+        {"id": second.id, "selected": True, "correct": True},
+        {"id": wrong.id, "selected": True, "correct": False},
+        {"id": missed.id, "selected": False, "correct": True},
+    ]
+
+    ordering = _q(
+        quiz,
+        title="Ordering feedback",
+        points="3",
+        question_type="ordering",
+        options=[{"text": "One"}, {"text": "Two"}, {"text": "Three"}],
+    )
+    ordering.refresh_from_db()
+    order_ids = [o.id for o in ordering.options.all()]
+    feedback = grading.answer_feedback_document(
+        ordering, {"option_ids": [order_ids[0], order_ids[2], order_ids[1]]}
+    )
+    assert feedback is not None
+    assert feedback["status"] == "partial"
+    assert feedback["details"]["submitted_ids"] == [
+        order_ids[0],
+        order_ids[2],
+        order_ids[1],
+    ]
+    assert feedback["details"]["correct_ids"] == order_ids
+
+    matching = _q(
+        quiz,
+        title="Matching feedback",
+        points="4",
+        question_type="matching",
+        match_items=[
+            {"left": "Mitochondria", "right": "Powerhouse"},
+            {"left": "Nucleus", "right": "Control center"},
+        ],
+    )
+    matching.refresh_from_db()
+    items = list(matching.match_items.all())
+    feedback = grading.answer_feedback_document(
+        matching,
+        {
+            "matches": {
+                str(items[0].id): "Powerhouse",
+                str(items[1].id): "Wrong",
+            }
+        },
+    )
+    assert feedback is not None
+    assert feedback["status"] == "partial"
+    assert feedback["details"]["pairs"] == [
+        {
+            "left_id": items[0].id,
+            "submitted_right": "Powerhouse",
+            "correct_right": "Powerhouse",
+            "correct": True,
+        },
+        {
+            "left_id": items[1].id,
+            "submitted_right": "Wrong",
+            "correct_right": "Control center",
+            "correct": False,
+        },
+    ]
+
+    # Status uses the correctness fraction, not the rounded point score:
+    # zero-point leaves still mark right/wrong and tiny partial credit is
+    # not rounded down to "incorrect".
+    zero = _q(
+        quiz,
+        title="Zero-point feedback",
+        points="0",
+        question_type="short_answer",
+        expected={"accepted": ["water"]},
+    )
+    zero_wrong = grading.answer_feedback_document(zero, {"text": "salt"})
+    zero_right = grading.answer_feedback_document(zero, {"text": "water"})
+    assert zero_wrong is not None and zero_wrong["status"] == "incorrect"
+    assert zero_right is not None and zero_right["status"] == "correct"
+
+    tiny_ordering = _q(
+        quiz,
+        title="Tiny ordering feedback",
+        points="0.01",
+        question_type="ordering",
+        options=[{"text": "One"}, {"text": "Two"}, {"text": "Three"}],
+    )
+    tiny_ordering.refresh_from_db()
+    tiny_ids = [o.id for o in tiny_ordering.options.all()]
+    tiny = grading.answer_feedback_document(
+        tiny_ordering, {"option_ids": [tiny_ids[0], tiny_ids[2], tiny_ids[1]]}
+    )
+    assert tiny is not None and tiny["status"] == "partial"
+
+
 # --- API: autosave grading + submit ----------------------------------------
 
 
