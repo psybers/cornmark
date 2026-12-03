@@ -191,7 +191,10 @@ const REGRADE_DETAIL = {
   events: [],
 };
 
-function stubFetch(regradeDetail: unknown = REGRADE_DETAIL) {
+function stubFetch(
+  regradeDetail: unknown = REGRADE_DETAIL,
+  questions: typeof QUESTIONS = QUESTIONS,
+) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
@@ -232,13 +235,13 @@ function stubFetch(regradeDetail: unknown = REGRADE_DETAIL) {
       return Promise.resolve(jsonResponse(regradeDetail));
     }
     if (url === "/api/v1/courses/1/quizzes/7/questions/") {
-      return Promise.resolve(jsonResponse(QUESTIONS));
+      return Promise.resolve(jsonResponse(questions));
     }
     const groupsMatch = url.match(
       /\/quizzes\/7\/questions\/(\d+)\/grading-groups\//,
     );
     if (groupsMatch && method === "GET") {
-      const node = QUESTIONS.questions.find(
+      const node = questions.questions.find(
         (q) => q.id === Number(groupsMatch[1]),
       );
       return Promise.resolve(
@@ -333,6 +336,32 @@ describe("QuizQuestionGradePage", () => {
       "/courses/1/quizzes/7/grading/14?attempt=7&regrade_request=11",
     );
     expect(screen.getByText("Question 2 of 3")).toBeInTheDocument();
+  });
+
+  it("shows only the previous link on the last leaf question", async () => {
+    stubFetch();
+    renderPage("/courses/1/quizzes/7/grading/14");
+
+    expect(
+      await screen.findByRole("link", { name: "← Explain diffusion" }),
+    ).toHaveAttribute("href", "/courses/1/quizzes/7/grading/12");
+    expect(screen.getByText("Question 3 of 3")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /→/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides question navigation for a single-question quiz", async () => {
+    stubFetch(REGRADE_DETAIL, {
+      ...QUESTIONS,
+      questions: [QUESTIONS.questions[0]],
+    });
+    renderPage();
+
+    expect(await screen.findByText("Define osmosis")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "Question navigation" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the linked regrade request and focuses the disputed attempt", async () => {
