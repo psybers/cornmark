@@ -148,7 +148,7 @@ def test_create_project_language_defaults_and_rejects_unknown(
 def test_project_language_change_rejects_unknown(
     client: Client, course: Course, assignment: Assignment, instructor: User, members: None
 ) -> None:
-    """``language`` is changeable (ADR 0104) but only to a registered,
+    """``language`` is changeable (ADR 0105) but only to a registered,
     enabled language; unknown names are a validation error."""
     client.force_login(instructor)
     resp = client.post(

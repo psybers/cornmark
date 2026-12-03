@@ -495,7 +495,7 @@ function ProjectSettingsForm({
     }
     const languageChanged = language !== project.language;
     if (languageChanged && project.tests.length > 0 && !confirmingLanguage) {
-      // Warn first: the save deletes every draft test (ADR 0104).
+      // Warn first: the save deletes every draft test (ADR 0105).
       setConfirmingLanguage(true);
       setLocalError(null);
       return;
