@@ -267,8 +267,8 @@ describe("CourseDetailPage exams", () => {
     renderPage();
     await screen.findByText("Midterm");
     fireEvent.click(screen.getByRole("button", { name: "New exam" }));
-    const select = (await screen.findByLabelText("Assignment")) as HTMLSelectElement;
-    fireEvent.change(select, { target: { value: "__new_local__" } });
+    // Disconnected courses default to a new CornMark assignment.
+    await screen.findByLabelText("Assignment name");
     fireEvent.change(screen.getByLabelText("Assignment name"), {
       target: { value: "Final exam" },
     });

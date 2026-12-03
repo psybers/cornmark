@@ -302,7 +302,9 @@ function CreateProjectForm({
     !candidate.has_quiz
       ? candidate
       : undefined;
-  const [assignmentId, setAssignmentId] = useState(initial?.id ?? "");
+  const [assignmentId, setAssignmentId] = useState(
+    initial?.id ?? (canCreateLocal && !hasLms ? NEW_LOCAL_ASSIGNMENT : ""),
+  );
   const [language, setLanguage] = useState("");
   const [openAt, setOpenAt] = useState(() =>
     initial?.unlock_at ? formatInTimeZone(initial.unlock_at, timeZone) : "",

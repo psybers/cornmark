@@ -262,7 +262,9 @@ function NewExamForm({
   onCancel: () => void;
   onContinue: (assignmentId: string) => void;
 }) {
-  const [assignmentId, setAssignmentId] = useState("");
+  const [assignmentId, setAssignmentId] = useState(
+    canCreateLocal && !hasLms ? NEW_LOCAL_ASSIGNMENT : "",
+  );
   const [newName, setNewName] = useState("");
   const [newPoints, setNewPoints] = useState("");
   const [submitting, setSubmitting] = useState(false);
