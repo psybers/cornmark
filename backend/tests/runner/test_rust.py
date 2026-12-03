@@ -476,6 +476,26 @@ def test_cli_compile_error_is_student_failure(
     assert "E0308" in out["cases"][0]["stderr"]
 
 
+def test_rust_env_pins_cargo_dirs_under_work_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without the production exec_env vars, cargo must still build into
+    ``work/home/target`` — the location ``_built_binary`` inspects."""
+    monkeypatch.delenv("CARGO_TARGET_DIR", raising=False)
+    monkeypatch.delenv("CARGO_HOME", raising=False)
+    spec = _src(tmp_path, {"main.rs": "fn main() {}\n"})
+    work = tmp_path / "work"
+    (work / "home" / "cargo").mkdir(parents=True)
+    (work / "home" / "target").mkdir(parents=True)
+    spec["work_dir"] = str(work)
+    env = rust_harness._rust_env(spec)
+    assert env["CARGO_HOME"] == str(work / "home" / "cargo")
+    assert env["CARGO_TARGET_DIR"] == str(work / "home" / "target")
+    assert rust_harness._built_binary(spec, "cm_fn_x") == (
+        work / "home" / "target" / "debug" / "cm_fn_x"
+    )
+
+
 # --- live cargo harness runs -------------------------------------------------
 
 pytestmark_live = pytest.mark.skipif(
