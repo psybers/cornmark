@@ -426,6 +426,10 @@ def test_denied_redispute_links_prior_request(
     history = question_doc["regrade_requests"]
     assert [r["id"] for r in history] == [first_id, second_id]
     assert [r["status"] for r in history] == ["denied", "pending"]
+    assert [r["reason"] for r in history] == [
+        "I think this was marked wrong",
+        "Still disagree — see rubric.",
+    ]
     assert history[0]["resolution_note"] == "Grade stands."
 
 

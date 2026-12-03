@@ -602,9 +602,9 @@ def learner_request_summaries(*, attempt: CodeAttempt) -> dict[str, list[dict[st
 
     Returns ``{"<kind>:<target_ref>": [summary, ...]}`` with every
     request in each dispute chain ordered oldest-first, so the results
-    document can show the complete history — status and student-visible
-    resolution note per request — on next load (ADR 0071: no
-    notifications).
+    document can show the complete history — the learner's own request
+    reason, status, and student-visible resolution note per request —
+    on next load (ADR 0071: no notifications).
     """
     summaries: dict[str, list[dict[str, Any]]] = {}
     rows = (
@@ -614,6 +614,7 @@ def learner_request_summaries(*, attempt: CodeAttempt) -> dict[str, list[dict[st
             "id",
             "target_kind",
             "target_ref",
+            "reason",
             "status",
             "resolution_note",
             "created_at",
@@ -625,6 +626,7 @@ def learner_request_summaries(*, attempt: CodeAttempt) -> dict[str, list[dict[st
         summaries.setdefault(key, []).append(
             {
                 "id": row.pk,
+                "reason": row.reason,
                 "status": row.status,
                 "resolution_note": row.resolution_note,
                 "created_at": row.created_at.isoformat(),

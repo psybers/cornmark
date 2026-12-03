@@ -136,12 +136,13 @@ function stubFetch(detail: unknown = EXAM_DETAIL, status = 200) {
         url === "/api/v1/learner/courses/1/exams/11/regrade-requests/" &&
         method === "POST"
       ) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { reason?: string };
         return Promise.resolve(
           jsonResponse(
             {
               id: 9,
               status: "pending",
-              reason: "",
+              reason: body.reason ?? "",
               resolution_note: "",
               created_at: "2026-11-21T00:00:00Z",
               resolved_at: null,
@@ -268,6 +269,10 @@ describe("LearnerExamPage", () => {
     expect(
       await screen.findByText("Regrade requested — under review"),
     ).toBeInTheDocument();
+    // The filed request's own text shows in the history entry.
+    expect(
+      await screen.findByText(/Rubric item 2 should have applied/),
+    ).toBeInTheDocument();
   });
 
   it("shows the resolution note and re-dispute after a resolution", async () => {
@@ -280,6 +285,7 @@ describe("LearnerExamPage", () => {
               regrade_requests: [
                 {
                   id: 4,
+                  reason: "I think this was graded too harshly.",
                   status: "upheld",
                   resolution_note: "Rubric applied as written.",
                   created_at: "2026-11-21T00:00:00Z",

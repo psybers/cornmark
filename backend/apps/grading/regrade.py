@@ -473,19 +473,29 @@ def learner_request_summaries(*, submission: Submission) -> dict[int, list[dict[
 
     Returns ``{question_id: [summary, ...]}`` with every request in each
     dispute chain ordered oldest-first, so the grade view can show the
-    complete history — status and student-visible resolution note per
-    request — on next load (ADR 0071: no notifications).
+    complete history — the learner's own request reason, status, and
+    student-visible resolution note per request — on next load
+    (ADR 0071: no notifications).
     """
     summaries: dict[int, list[dict[str, Any]]] = {}
     rows = (
         ExamRegradeRequest.objects.filter(submission=submission)
         .order_by("id")
-        .only("id", "question_id", "status", "resolution_note", "created_at", "resolved_at")
+        .only(
+            "id",
+            "question_id",
+            "reason",
+            "status",
+            "resolution_note",
+            "created_at",
+            "resolved_at",
+        )
     )
     for row in rows:
         summaries.setdefault(row.question_id, []).append(
             {
                 "id": row.pk,
+                "reason": row.reason,
                 "status": row.status,
                 "resolution_note": row.resolution_note,
                 "created_at": row.created_at.isoformat(),
