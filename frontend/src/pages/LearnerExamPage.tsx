@@ -56,13 +56,10 @@ function QuestionResult({
   onRequestFiled: (questionId: number, summary: LearnerExamRegradeRequestSummary) => void;
 }) {
   const result = question.result;
-  const summary = question.regrade_request ?? null;
-  // A dispute needs a persisted grade to contest; any resolved
-  // request may be re-disputed (ADR 0071).
-  const canDispute =
-    applicable &&
-    result !== null &&
-    (summary === null || summary.status !== "pending");
+  const summaries = question.regrade_requests ?? [];
+  // A dispute needs a persisted grade to contest; the status component
+  // offers re-dispute whenever the latest request is resolved (ADR 0071).
+  const canDispute = applicable && result !== null;
   const [disputing, setDisputing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [disputeError, setDisputeError] = useState<string | null>(null);
@@ -162,7 +159,7 @@ function QuestionResult({
         />
       ) : (
         <RegradeRequestStatus
-          summary={summary}
+          summaries={summaries}
           canDispute={canDispute}
           onDispute={() => setDisputing(true)}
         />
@@ -265,7 +262,9 @@ export function LearnerExamPage() {
           : {
               ...prev,
               questions: prev.questions.map((q) =>
-                q.id === qid ? { ...q, regrade_request: summary } : q,
+                q.id === qid
+                  ? { ...q, regrade_requests: [...(q.regrade_requests ?? []), summary] }
+                  : q,
               ),
             },
       );

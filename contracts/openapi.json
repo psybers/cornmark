@@ -40546,14 +40546,12 @@
                         "type": "string",
                         "readOnly": true
                     },
-                    "regrade_request": {
-                        "allOf": [
-                            {
-                                "$ref": "#/components/schemas/LearnerExamRegradeRequestSummary"
-                            }
-                        ],
-                        "readOnly": true,
-                        "nullable": true
+                    "regrade_requests": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LearnerExamRegradeRequestSummary"
+                        },
+                        "readOnly": true
                     },
                     "result": {
                         "allOf": [
@@ -40568,7 +40566,7 @@
                 "required": [
                     "id",
                     "points",
-                    "regrade_request",
+                    "regrade_requests",
                     "result",
                     "scoring_mode",
                     "title"
@@ -40687,7 +40685,7 @@
             },
             "LearnerExamRegradeRequestSummary": {
                 "type": "object",
-                "description": "Latest regrade request on one question (Phase 19, ADR 0071).",
+                "description": "One regrade request on a question (Phase 19, ADR 0071); the\nquestion's ``regrade_requests`` list carries the full history.",
                 "properties": {
                     "id": {
                         "type": "integer",
@@ -48438,16 +48436,15 @@
                         "type": "string",
                         "readOnly": true
                     },
-                    "regrade_request": {
-                        "readOnly": true,
-                        "nullable": true
+                    "regrade_requests": {
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "comment",
                     "max_points",
                     "name",
-                    "regrade_request",
+                    "regrade_requests",
                     "score",
                     "stable_key"
                 ]
@@ -48535,9 +48532,8 @@
                         "items": {},
                         "readOnly": true
                     },
-                    "regrade_request": {
-                        "readOnly": true,
-                        "nullable": true
+                    "regrade_requests": {
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -48548,7 +48544,7 @@
                     "name",
                     "passed",
                     "points",
-                    "regrade_request",
+                    "regrade_requests",
                     "score",
                     "source",
                     "status",

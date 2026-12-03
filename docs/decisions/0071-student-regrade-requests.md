@@ -1,6 +1,6 @@
 # ADR 0071: Student regrade requests
 
-- Status: Accepted (product decisions confirmed in design discussion; implementation not started). Amended 2026-12-02: any resolved request may be re-disputed, not only `denied` ones.
+- Status: Accepted (product decisions confirmed in design discussion; implementation not started). Amended 2026-12-02: any resolved request may be re-disputed, not only `denied` ones. Amended 2026-12-03: learner grade views show the full per-item request history, not only the latest request.
 - Source: User-directed product scope — learners may dispute released grades per item on both PDF exams and code projects, at any time after release including after Canvas export. PLAN.md Phase 19.
 - Affected phases: Phase 19 (new); depends on the learner exam-grade-release surface (ADR 0070) and Phase 17 code-project release.
 - Supersedes: None.
@@ -30,7 +30,7 @@ Learners can already view released grades — per-question exam results (ADR 007
 - Resolution authority: instructors resolve any request. A TA may resolve only items they last saved or graded — the latest `GradingResultEntry.actor` for exam questions, `ManualScore.last_grader` for code criteria. Automated test outcomes have no human grader; any course staff (instructor or TA) may resolve a test dispute via the forced re-run, since it applies no human judgment.
 - Group attempts (ADR 0064): any member within the attempt-visibility scope (current members plus personal submitters) may file a request on the shared attempt; resolution applies to the attempt and fans out to every member's grade/export view.
 - Visibility: hidden code tests expose only their student-visible label and outcome in request UI; under anonymous grading (ADR 0065/0066) staff see requests under the same anonymized labels as the grading workspace, so the queue adds no identity exposure. Learners may only request on their own released results.
-- No notification system: students see request status and resolution notes on their grade views on next load.
+- No notification system: students see request status and resolution notes on their grade views on next load — the full per-item request history (every request in the dispute chain, oldest first), not only the latest request.
 
 ## Rationale
 
