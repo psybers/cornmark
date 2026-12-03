@@ -131,6 +131,29 @@ class LanguageRuntime(ABC):
         del config
         return True
 
+    def requires_package_stage(self, config: RunnerConfig) -> bool:
+        """Whether the package stage runs even with no requirements.
+
+        Most languages skip package installation entirely when neither
+        the manifest nor test-runner pins produce requirements. Rust
+        overrides this: Cargo always needs a writable ``CARGO_HOME`` /
+        target directory on the run-environment bind, so the stage runs
+        unconditionally to create and seed ``/work/home`` (ADR 0104).
+        """
+        del config
+        return False
+
+    def sandbox_memory(self, config: RunnerConfig) -> str | None:
+        """Per-language memory bound for sandbox containers, or ``None``.
+
+        Heavy toolchains (rustc/linking) can exceed the global
+        ``RUNNER_MEMORY`` default; returning a Docker size string here
+        overrides it for this language's package/compile/exec/env-build
+        stages only (ADR 0104).
+        """
+        del config
+        return None
+
     @abstractmethod
     def package_install_script(
         self,

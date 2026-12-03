@@ -11,6 +11,14 @@ describe("getLanguageUi", () => {
     expect(ui.supportsDependencies).toBe(true);
   });
 
+  it("returns Rust metadata for rust projects", () => {
+    const ui = getLanguageUi("rust");
+    expect(ui.name).toBe("rust");
+    expect(ui.label).toBe("Rust");
+    expect(ui.unitTestRunner).toBe("cargo test");
+    expect(ui.supportsDependencies).toBe(true);
+  });
+
   it("falls back to Python for unknown languages", () => {
     expect(getLanguageUi("cobol").name).toBe("python");
     expect(getLanguageUi(null).name).toBe("python");

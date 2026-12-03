@@ -2,7 +2,7 @@
 
 This guide describes the complete change needed to add a new language to
 CornMark's code-project feature. It is written from the Python, Java,
-C, C++, JavaScript, TypeScript, Haskell, Racket, and Prolog
+C, C++, JavaScript, TypeScript, Haskell, Racket, Prolog, and Rust
 implementations; use those as the reference before starting.
 
 Read these first:
@@ -21,6 +21,7 @@ Read these first:
 - [ADR 0092 — Haskell as a seventh language](decisions/0092-haskell-as-a-seventh-code-project-language.md)
 - [ADR 0093 — Racket as an eighth language](decisions/0093-racket-as-an-eighth-code-project-language.md)
 - [ADR 0094 — SWI-Prolog as a ninth language](decisions/0094-swi-prolog-as-a-ninth-code-project-language.md)
+- [ADR 0104 — Rust as a tenth language](decisions/0104-rust-as-a-tenth-code-project-language.md)
 - [docs/operations.md §11](operations.md) for sandbox-image and runner operation
 
 ## Architecture at a glance
@@ -343,6 +344,20 @@ them). Do not weaken the allowlisting proxy or add direct egress.
   per-request workdir; the mount string includes the desired mode (for
   example `"/work/libs:ro"`). This bind is also used for the post-install
   size sanity check.
+
+### Optional service hooks
+
+Two non-abstract hooks let a runtime adjust the shared run pipeline
+(added for Rust in ADR 0104):
+
+- `requires_package_stage(config)` — default `False`: the package stage
+  is skipped when there are no requirements. Return `True` when the
+  language needs the stage unconditionally (Rust always needs a writable
+  `CARGO_HOME`/target dir on the run-environment bind).
+- `sandbox_memory(config)` — default `None` (use `RUNNER_MEMORY`).
+  Return a Docker size string (e.g. `"4g"`) to raise the memory bound for
+  this language's package/compile/exec/env-build containers; heavy
+  toolchains like `rustc`/linkers exceed the 512m default.
 
 ## 3. Sandbox image
 

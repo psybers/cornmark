@@ -803,6 +803,7 @@ def test_code_languages_endpoint_lists_enabled_only(
         "prolog",
         "python",
         "racket",
+        "rust",
         "typescript",
     }
 
@@ -820,6 +821,7 @@ def test_code_languages_endpoint_lists_enabled_only(
         "javascript",
         "prolog",
         "racket",
+        "rust",
         "typescript",
     ]
 
@@ -838,6 +840,7 @@ def test_code_languages_endpoint_lists_enabled_only(
         "prolog": "Prolog",
         "python": "Python 3",
         "racket": "Racket",
+        "rust": "Rust",
         "typescript": "TypeScript",
     }
 
@@ -851,6 +854,7 @@ def test_code_languages_endpoint_lists_enabled_only(
     assert placeholders["cpp"] == "(C++ projects do not support external packages)"
     assert "checksum" in placeholders["racket"]
     assert placeholders["prolog"] == "(Prolog projects do not support external packages)"
+    assert 'serde = "1"' in placeholders["rust"]
 
 
 def test_code_languages_endpoint_requires_membership(
@@ -889,6 +893,7 @@ def test_disabled_language_keeps_existing_project_usable(
         "haskell",
         "racket",
         "prolog",
+        "rust",
     ):
         config = ProjectLanguageConfig.objects.get_or_create(name=name)[0]
         config.enabled = False
@@ -1317,6 +1322,46 @@ def test_prolog_normalize_archive_strips_wrapper() -> None:
 def test_create_prolog_project(course: Course, assignment: Assignment) -> None:
     project = services.create_project(course=course, assignment=assignment, language="prolog")
     assert project.language == "prolog"
+
+
+def test_rust_language_adapter_rules() -> None:
+    """RustProjectLanguage: .rs sources, Cargo deps, module::name targets
+    (ADR 0104)."""
+    lang = languages.get_language("rust")
+    assert lang.name == "rust" and lang.label == "Rust"
+    assert lang.is_source_filename("main.rs")
+    assert lang.is_source_filename("src/utils.RS")
+    assert not lang.is_source_filename("main.py")
+    assert lang.is_source_member("src/lib.rs")
+    assert lang.requirements_member_name() == "dependencies.txt"
+    assert lang.is_valid_target_function("add")
+    assert lang.is_valid_target_function("utils::add")
+    assert not lang.is_valid_target_function("add/2")
+    assert not lang.is_valid_target_function("a::b::c")
+
+
+def test_rust_normalize_archive_strips_wrapper() -> None:
+    """Wrapper dirs are stripped wholesale — same rule as C/C++/Java."""
+    import io
+    import zipfile
+
+    lang = languages.get_language("rust")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("proj/src/main.rs", "fn main() {}\n")
+        zf.writestr("proj/src/utils.rs", "pub fn add() {}\n")
+    files = zipfile.ZipFile(io.BytesIO(buf.getvalue())).infolist()
+    out = lang.normalize_archive(buf.getvalue(), files)
+    names = set(zipfile.ZipFile(io.BytesIO(out)).namelist())
+    assert names == {"main.rs", "utils.rs"}
+
+
+def test_create_rust_project(course: Course, assignment: Assignment) -> None:
+    project = services.create_project(
+        course=course, assignment=assignment, language="rust", required_packages=["serde"]
+    )
+    assert project.language == "rust"
+    assert project.required_packages == ["serde"]
 
 
 def test_language_config_admin_superuser_only(db: None) -> None:
