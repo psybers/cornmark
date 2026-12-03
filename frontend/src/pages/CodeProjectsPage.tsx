@@ -277,7 +277,8 @@ function CreateProjectForm({
     candidate &&
     !linkedAssignmentIds.has(Number(candidate.id)) &&
     !candidate.has_template &&
-    !candidate.has_pdf_assignment
+    !candidate.has_pdf_assignment &&
+    !candidate.has_quiz
       ? candidate
       : undefined;
   const [assignmentId, setAssignmentId] = useState(initial?.id ?? "");
@@ -399,13 +400,16 @@ function CreateProjectForm({
               const linked = linkedAssignmentIds.has(Number(a.id));
               const exam = a.has_template;
               const pdf = a.has_pdf_assignment;
+              const quiz = a.has_quiz;
               const reason = linked
                 ? "already a project"
                 : exam
                   ? "already an exam"
                   : pdf
                     ? "already a PDF assignment"
-                    : null;
+                    : quiz
+                      ? "already a quiz"
+                      : null;
               return (
                 <option key={a.id} value={a.id} disabled={reason !== null}>
                   {a.name} ({a.points_possible} pts){reason ? ` — ${reason}` : ""}
