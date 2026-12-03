@@ -149,9 +149,13 @@ function OrderingAnswer({
                 {index + 1}. {optionText(node, id)}
               </span>
               <span className="sr-only">
-                {isCorrect
-                  ? "correct position"
-                  : `incorrect position; correct position ${correctPosition}`}
+                {isCorrect ? (
+                  "correct position"
+                ) : correctPosition > 0 ? (
+                  `incorrect position; correct position ${correctPosition}`
+                ) : (
+                  "incorrect position"
+                )}
               </span>
             </li>
           );
@@ -232,7 +236,8 @@ function ExpectedAnswer({
       body = (
         <p>
           {feedback.details.value}
-          {feedback.details.tolerance !== null
+          {feedback.details.tolerance !== null &&
+          Number(feedback.details.tolerance) !== 0
             ? ` (±${feedback.details.tolerance})`
             : ""}
         </p>
