@@ -4,8 +4,9 @@ import { describe, expect, it } from "vitest";
 import type {
   LearnerQuizCorrectAnswer,
   LearnerQuizQuestionNode,
+  QuizQuestionNode,
 } from "../api/client";
-import { QuizCorrectAnswer } from "./QuizCorrectAnswer";
+import { QuizCorrectAnswer, QuizStaffCorrectAnswer } from "./QuizCorrectAnswer";
 
 const BASE_NODE: LearnerQuizQuestionNode = {
   id: 1,
@@ -25,6 +26,27 @@ const BASE_NODE: LearnerQuizQuestionNode = {
 
 function node(overrides: Partial<LearnerQuizQuestionNode>): LearnerQuizQuestionNode {
   return { ...BASE_NODE, ...overrides };
+}
+
+const BASE_STAFF_NODE: QuizQuestionNode = {
+  id: 1,
+  parent_id: null,
+  position: 0,
+  depth: 0,
+  title: "Question",
+  body: "",
+  kind: "leaf",
+  question_type: null,
+  selection_mode: null,
+  randomize_options: false,
+  points: "1.00",
+  expected: null,
+  options: [],
+  match_items: [],
+};
+
+function staffNode(overrides: Partial<QuizQuestionNode>): QuizQuestionNode {
+  return { ...BASE_STAFF_NODE, ...overrides };
 }
 
 describe("QuizCorrectAnswer", () => {
@@ -111,6 +133,82 @@ describe("QuizCorrectAnswer", () => {
       matches: { "21": "Powerhouse", "22": "Control center" },
     };
     render(<QuizCorrectAnswer node={matchingNode} answer={answer} />);
+
+    expect(screen.getByText("Mitochondria → Powerhouse")).toBeInTheDocument();
+    expect(screen.getByText("Nucleus → Control center")).toBeInTheDocument();
+  });
+
+  it("renders staff option answer keys using public option ids", () => {
+    const mcNode = staffNode({
+      question_type: "multiple_choice",
+      selection_mode: "single",
+      options: [
+        {
+          id: 1,
+          public_id: "pub-a",
+          position: 0,
+          text: "Alpha",
+          is_correct: false,
+        },
+        {
+          id: 2,
+          public_id: "pub-b",
+          position: 1,
+          text: "Beta",
+          is_correct: true,
+        },
+      ],
+    });
+    const orderingNode = staffNode({
+      id: 2,
+      question_type: "ordering",
+      options: [
+        { id: 3, public_id: "pub-1", position: 0, text: "One", is_correct: false },
+        { id: 4, public_id: "pub-2", position: 1, text: "Two", is_correct: false },
+        { id: 5, public_id: "pub-3", position: 2, text: "Three", is_correct: false },
+      ],
+    });
+    render(
+      <>
+        <QuizStaffCorrectAnswer
+          question={mcNode}
+          answer={{ question_type: "multiple_choice", option_ids: ["pub-b"] }}
+        />
+        <QuizStaffCorrectAnswer
+          question={orderingNode}
+          answer={{
+            question_type: "ordering",
+            option_ids: ["pub-3", "pub-1", "pub-2"],
+          }}
+        />
+      </>,
+    );
+
+    expect(screen.getByText("Beta")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Three",
+      "One",
+      "Two",
+    ]);
+  });
+
+  it("renders staff matching answer keys from match items", () => {
+    const matchingNode = staffNode({
+      question_type: "matching",
+      match_items: [
+        { id: 21, position: 0, left: "Mitochondria", right: "Powerhouse" },
+        { id: 22, position: 1, left: "Nucleus", right: "Control center" },
+      ],
+    });
+    render(
+      <QuizStaffCorrectAnswer
+        question={matchingNode}
+        answer={{
+          question_type: "matching",
+          matches: { "21": "Powerhouse", "22": "Control center" },
+        }}
+      />,
+    );
 
     expect(screen.getByText("Mitochondria → Powerhouse")).toBeInTheDocument();
     expect(screen.getByText("Nucleus → Control center")).toBeInTheDocument();
