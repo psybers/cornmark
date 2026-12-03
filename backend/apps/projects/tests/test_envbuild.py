@@ -347,6 +347,31 @@ def test_run_environment_haskell_merges_instructor_and_student_reqs(
     assert reqs == "text\nbytestring==1.0.2\n"
 
 
+def test_run_environment_rust_merges_instructor_and_student_reqs(
+    _stub_env_images: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+) -> None:
+    """Cargo dependencies must appear in the run's manifest, so Rust
+    runs resolve the merged instructor+student set (ADR 0108)."""
+    _real_env(monkeypatch, _stub_env_images)
+    project = _published_project(
+        course,
+        assignment,
+        owner,
+        language="rust",
+        required_packages=['serde = "1"'],
+    )
+    version = project.active_version
+    assert version is not None
+    _mark_built(version, "cornmark-runner-env:rust1.85.0-img")
+    image, reqs = envbuild.run_environment(version, 'tokio = { version = "1" }\n')
+    assert image == "cornmark-runner-env:rust1.85.0-img"
+    assert reqs == 'serde = "1"\ntokio = { version = "1" }\n'
+
+
 def test_run_environment_not_ready_raises_and_enqueues(
     _stub_env_images: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,

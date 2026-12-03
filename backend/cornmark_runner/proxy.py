@@ -305,8 +305,10 @@ def main() -> None:
         for h in os.environ.get(
             "RUNNER_PACKAGE_ALLOWED_HOSTS",
             "pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,"
+            "registry.npmjs.org,hackage.haskell.org,"
             "pkgs.racket-lang.org,download.racket-lang.org,mirror.racket-lang.org,github.com,"
-            "proxy.golang.org,sum.golang.org",
+            "proxy.golang.org,sum.golang.org,"
+            "index.crates.io,static.crates.io",
         ).split(",")
         if h.strip()
     )

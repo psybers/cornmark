@@ -3,7 +3,8 @@
 This guide describes the complete change needed to add a new language to
 CornMark's code-project feature. It is written from the Python, Java,
 Kotlin, C, C++, JavaScript, TypeScript, Haskell, Racket, Prolog, Go,
-and Swift implementations; use those as the reference before starting.
+and Swift, and Rust implementations; use those as the reference
+before starting.
 
 Read these first:
 
@@ -24,6 +25,7 @@ Read these first:
 - [ADR 0104 — Kotlin as a tenth language](decisions/0104-kotlin-as-a-tenth-code-project-language.md)
 - [ADR 0106 — Go as an eleventh language](decisions/0106-go-as-an-eleventh-code-project-language.md)
 - [ADR 0107 — Swift as a twelfth language](decisions/0107-swift-as-a-twelfth-code-project-language.md)
+- [ADR 0108 — Rust as a thirteenth language](decisions/0108-rust-as-a-thirteenth-code-project-language.md)
 - [docs/operations.md §11](operations.md) for sandbox-image and runner operation
 
 ## Architecture at a glance
@@ -346,6 +348,20 @@ them). Do not weaken the allowlisting proxy or add direct egress.
   per-request workdir; the mount string includes the desired mode (for
   example `"/work/libs:ro"`). This bind is also used for the post-install
   size sanity check.
+
+### Optional service hooks
+
+Two non-abstract hooks let a runtime adjust the shared run pipeline
+(added for Rust in ADR 0108):
+
+- `requires_package_stage(config)` — default `False`: the package stage
+  is skipped when there are no requirements. Return `True` when the
+  language needs the stage unconditionally (Rust always needs a writable
+  `CARGO_HOME`/target dir on the run-environment bind).
+- `sandbox_memory(config)` — default `None` (use `RUNNER_MEMORY`).
+  Return a Docker size string (e.g. `"4g"`) to raise the memory bound for
+  this language's package/compile/exec/env-build containers; heavy
+  toolchains like `rustc`/linkers exceed the 512m default.
 
 ## 3. Sandbox image
 

@@ -125,6 +125,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0105](0105-code-project-language-change.md) | Code-project language change before submissions | Accepted |
 | [0106](0106-go-as-an-eleventh-code-project-language.md) | Go as an eleventh code-project language | Accepted |
 | [0107](0107-swift-as-a-twelfth-code-project-language.md) | Swift as a twelfth code-project language | Accepted |
+| [0108](0108-rust-as-a-thirteenth-code-project-language.md) | Rust as a thirteenth code-project language | Accepted |
 
 ## Pending decisions
 

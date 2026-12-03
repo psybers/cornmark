@@ -462,6 +462,10 @@ CODE_PROJECT_GO_VERSION = _env_str("CORNMARK_CODE_PROJECT_GO_VERSION", "1.25")
 # ADR 0107); the official swift:<ver>-noble image must ship this release —
 # "6.4" tracks the 6.4.x patch line, "6.4.3" pins it exactly.
 CODE_PROJECT_SWIFT_VERSION = _env_str("CORNMARK_CODE_PROJECT_SWIFT_VERSION", "6.4")
+# Rust toolchain version for Rust code projects (backend/sandbox.rust.Dockerfile,
+# ADR 0108); the official rust:<ver>-slim-bookworm image must ship this
+# release — "1.85.0" pins the exact release.
+CODE_PROJECT_RUST_VERSION = _env_str("CORNMARK_CODE_PROJECT_RUST_VERSION", "1.85.0")
 CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS = _env_int(
     "CORNMARK_CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS", 60
 )
