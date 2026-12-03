@@ -216,10 +216,9 @@ describe("QuizzesPage", () => {
       lms_provider: null,
     });
     renderPage("/courses/1/quizzes?new=1");
+    // Disconnected courses default to a new CornMark assignment.
     expect(await screen.findByLabelText("Assignment")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Assignment"), {
-      target: { value: "__new_local__" },
-    });
+    expect(screen.getByLabelText("Assignment name")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Assignment name"), {
       target: { value: "Week 5 quiz" },
     });

@@ -377,9 +377,8 @@ describe("CodeProjectsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
-    fireEvent.change(screen.getByLabelText("Assignment"), {
-      target: { value: "__new_local__" },
-    });
+    // Disconnected courses default to a new CornMark assignment.
+    expect(await screen.findByLabelText("Assignment name")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Assignment name"), {
       target: { value: "Sprint project" },
     });

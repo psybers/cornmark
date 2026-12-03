@@ -4320,3 +4320,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `QuizzesPage.test.tsx` (+1): disconnected course shows the "Assignment" picker, selecting the sentinel POSTs `assignments/local/` then creates the quiz with the returned id. `CourseDetailPage.test.tsx` (+1): same flow for New exam, navigating to the template page with the new assignment id.
 - **Verification** — `pnpm typecheck`/`pnpm lint` clean; `vitest` on touched specs → 19 passed. Full `pnpm test` → 776 passed.
 - **Not done / next** — land per worktree workflow (PR + review + CI + merge + redeploy).
+
+### Default new-assignment selection on disconnected courses (branch `feat/default-new-assignment`)
+
+- **Change** — user request: on disconnected courses the type pickers should default to "+ New CornMark assignment…" so the name/points fields are visible immediately. All four create forms (`CreateQuizForm`, `CreateProjectForm`, `CreatePdfAssignmentForm`, `NewExamForm`) now initialize `assignmentId` to the `NEW_LOCAL_ASSIGNMENT` sentinel when `canCreateLocal && !hasLms`; an explicit `?assignment=` preselection still wins. LTI and credentialed-LMS courses are unchanged.
+- **Tests** — the four sentinel-flow specs added in the previous entry now assert the name field renders by default (no manual select change).
+- **Verification** — `pnpm typecheck`/`pnpm lint` clean; touched specs → 40 passed.
+- **Not done / next** — land per worktree workflow (PR + review + CI + merge + redeploy).
