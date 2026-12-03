@@ -206,6 +206,25 @@ describe("QuizAutoGradedResponse", () => {
     expect(screen.getByText("True")).toBeInTheDocument();
   });
 
+  it("omits a zero numeric tolerance from the answer key", () => {
+    const feedback: QuizStaffAnswerFeedback = {
+      question_type: "numeric",
+      status: "correct",
+      answered: true,
+      details: { value: "42", tolerance: "0" },
+    };
+    render(
+      <QuizAutoGradedResponse
+        node={node({ question_type: "numeric" })}
+        response={response({ value: "42" })}
+        feedback={feedback}
+      />,
+    );
+
+    expect(screen.getAllByText("42")).toHaveLength(2);
+    expect(screen.queryByText(/±/)).not.toBeInTheDocument();
+  });
+
   it("falls back to the plain response renderer without feedback", () => {
     render(
       <QuizAutoGradedResponse
