@@ -121,6 +121,9 @@ class RunnerConfig:
     # template (``java{version}``) since the Python-shaped default
     # cannot express it.
     java_image_template: str = "cornmark-runner-sandbox:java{version}"
+    # Kotlin submissions format their own template (``kotlin{version}``)
+    # since the Python-shaped default cannot express it (ADR 0104).
+    kotlin_image_template: str = "cornmark-runner-sandbox:kotlin{version}"
     # C submissions format their own template (``c{version}``) since the
     # Python-shaped default cannot express it (ADR 0061).
     c_image_template: str = "cornmark-runner-sandbox:c{version}"
@@ -254,6 +257,10 @@ class RunnerConfig:
             java_image_template=s(
                 "RUNNER_JAVA_IMAGE_TEMPLATE",
                 "cornmark-runner-sandbox:java{version}",
+            ),
+            kotlin_image_template=s(
+                "RUNNER_KOTLIN_IMAGE_TEMPLATE",
+                "cornmark-runner-sandbox:kotlin{version}",
             ),
             c_image_template=s(
                 "RUNNER_C_IMAGE_TEMPLATE",

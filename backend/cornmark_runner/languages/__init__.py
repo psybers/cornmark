@@ -6,9 +6,9 @@ supplies every language-specific behaviour — archive source-file rules,
 entrypoint shape, dependency (package manifest) policy, sandbox/env image
 naming, install/freeze commands, and the in-sandbox harness invocation.
 
-``python``, ``java``, ``c``, ``cpp``, ``javascript``, ``typescript``,
-``haskell``, ``racket``, and ``prolog`` are implemented; adding a
-language means adding one module here and registering it — the
+``python``, ``java``, ``kotlin``, ``c``, ``cpp``, ``javascript``,
+``typescript``, ``haskell``, ``racket``, and ``prolog`` are implemented;
+adding a language means adding one module here and registering it — the
 contract, service orchestration, and the evaluation pipeline stay
 unchanged.
 """
@@ -57,6 +57,7 @@ from cornmark_runner.languages import cpp as _cpp  # noqa: E402
 from cornmark_runner.languages import haskell as _haskell  # noqa: E402
 from cornmark_runner.languages import java as _java  # noqa: E402
 from cornmark_runner.languages import javascript as _javascript  # noqa: E402
+from cornmark_runner.languages import kotlin as _kotlin  # noqa: E402
 from cornmark_runner.languages import prolog as _prolog  # noqa: E402
 from cornmark_runner.languages import python as _python  # noqa: E402
 from cornmark_runner.languages import racket as _racket  # noqa: E402
@@ -64,6 +65,7 @@ from cornmark_runner.languages import typescript as _typescript  # noqa: E402
 
 register(_python.PythonRuntime())
 register(_java.JavaRuntime())
+register(_kotlin.KotlinRuntime())
 register(_c.CRuntime())
 register(_cpp.CppRuntime())
 register(_javascript.JavaScriptRuntime())

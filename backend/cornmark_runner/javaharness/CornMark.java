@@ -138,6 +138,10 @@ public final class CornMark {
         // could read back.
         Object nonceValue = spec.get("nonce");
         String nonce = nonceValue instanceof String ? (String) nonceValue : null;
+        // Kotlin marks its worker specs so singleton receivers (object /
+        // companion object) resolve to their INSTANCE/Companion field
+        // instead of the private constructor.
+        boolean kotlin = Boolean.TRUE.equals(spec.get("kotlin"));
 
         URLClassLoader loader = new URLClassLoader(
                 new URL[]{Paths.get(buildDir).toUri().toURL()},
@@ -227,7 +231,7 @@ public final class CornMark {
             Object receiver = null;
             if (!Modifier.isStatic(chosen.getModifiers())) {
                 try {
-                    receiver = newInstance(cls);
+                    receiver = newInstance(cls, kotlin);
                 } catch (NoSuchMethodException | InstantiationException
                         | IllegalArgumentException e) {
                     // No usable no-arg constructor: none declared
@@ -259,10 +263,55 @@ public final class CornMark {
         }
     }
 
-    private static Object newInstance(Class<?> cls) throws Exception {
+    private static Object newInstance(Class<?> cls, boolean kotlin) throws Exception {
+        if (kotlin) {
+            Object singleton = kotlinSingleton(cls);
+            if (singleton != null) return singleton;
+        }
         Constructor<?> ctor = cls.getDeclaredConstructor();
         ctor.setAccessible(true);
         return ctor.newInstance();
+    }
+
+    /**
+     * Kotlin singleton receivers compiled to JVM classes:
+     * {@code object Foo} exposes {@code public static final Foo INSTANCE};
+     * {@code class Foo { companion object } } indexes methods on
+     * {@code Foo$Companion}, reachable through {@code Foo.Companion}.
+     * Returns null when no singleton field applies so regular classes
+     * still construct normally.
+     */
+    private static Object kotlinSingleton(Class<?> cls) {
+        try {
+            Field instance = cls.getDeclaredField("INSTANCE");
+            if (Modifier.isStatic(instance.getModifiers())
+                    && cls.isAssignableFrom(instance.getType())) {
+                instance.setAccessible(true);
+                Object value = instance.get(null);
+                if (cls.isInstance(value)) return value;
+            }
+        } catch (Throwable ignored) {
+            // No INSTANCE field or inaccessible — try the companion path.
+        }
+        String name = cls.getName();
+        int idx = name.lastIndexOf('$');
+        if (idx > 0) {
+            String outerName = name.substring(0, idx);
+            String innerName = name.substring(idx + 1);
+            try {
+                Class<?> outer = Class.forName(outerName, false, cls.getClassLoader());
+                Field field = outer.getDeclaredField(innerName);
+                if (Modifier.isStatic(field.getModifiers())
+                        && cls.isAssignableFrom(field.getType())) {
+                    field.setAccessible(true);
+                    Object value = field.get(null);
+                    if (cls.isInstance(value)) return value;
+                }
+            } catch (Throwable ignored) {
+                // Not a companion-object class.
+            }
+        }
+        return null;
     }
 
     private static void fail(String type, String message, String nonce) {
