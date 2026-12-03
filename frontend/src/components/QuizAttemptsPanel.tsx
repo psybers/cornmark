@@ -8,8 +8,8 @@ import {
   type QuizQuestionNode,
   type QuizStaffAttemptView,
 } from "../api/client";
+import { QuizAutoGradedResponse } from "./QuizAutoGradedResponse";
 import { QuizGradeEditor } from "./QuizGradeEditor";
-import { QuizResponseValue } from "./QuizResponseValue";
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
 import { EmptyState, ErrorState, LoadingState } from "./states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
@@ -98,11 +98,11 @@ function AttemptReview({
                         <AnnotationMarkdown text={q.body} />
                       </div>
                     ) : null}
-                    {response ? (
-                      <QuizResponseValue node={q} response={response} />
-                    ) : (
-                      <p className="text-sm text-slate-500">No answer</p>
-                    )}
+                    <QuizAutoGradedResponse
+                      node={q}
+                      response={response}
+                      feedback={attempt.answer_feedback?.[String(q.id)]}
+                    />
                     <QuizGradeEditor
                       key={`${attempt.id}:${q.id}:${attempt.grades[String(q.id)]?.revision ?? 0}`}
                       courseId={courseId}

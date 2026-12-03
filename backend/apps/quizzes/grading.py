@@ -73,12 +73,6 @@ def _q2(value: Decimal) -> Decimal:
     return value.quantize(_POINTS_QUANTUM, rounding=ROUND_HALF_UP)
 
 
-def _fraction(points: Decimal, numerator: int, denominator: int) -> Decimal:
-    if denominator <= 0:
-        return Decimal("0.00")
-    return _q2(points * Decimal(numerator) / Decimal(denominator))
-
-
 def _normalize_text(text: str, *, strip_spaces: bool, lowercase: bool) -> str:
     if strip_spaces:
         text = "".join(text.split())
@@ -87,7 +81,7 @@ def _normalize_text(text: str, *, strip_spaces: bool, lowercase: bool) -> str:
     return text
 
 
-def _short_answer_score(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
+def _short_answer_correct(question: QuizQuestion, payload: dict[str, Any]) -> bool | None:
     expected = question.expected or {}
     accepted = expected.get("accepted") or []
     pattern = expected.get("regex")
@@ -95,23 +89,30 @@ def _short_answer_score(question: QuizQuestion, payload: dict[str, Any]) -> Deci
         return None  # no key configured → manual
     answer = payload.get("text")
     if not isinstance(answer, str):
-        return Decimal("0.00")
+        return False
     strip = bool(expected.get("strip_spaces"))
     lower = bool(expected.get("lowercase"))
     norm = _normalize_text(answer, strip_spaces=strip, lowercase=lower)
     for raw in accepted:
         if _normalize_text(str(raw), strip_spaces=strip, lowercase=lower) == norm:
-            return _q2(question.points or Decimal("0"))
+            return True
     if pattern:
         try:
             if re.fullmatch(pattern, norm):
-                return _q2(question.points or Decimal("0"))
+                return True
         except re.error:
             pass  # invalid regex cannot have been authored; treat as non-match
-    return Decimal("0.00")
+    return False
 
 
-def _numeric_score(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
+def _short_answer_score(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
+    correct = _short_answer_correct(question, payload)
+    if correct is None:
+        return None
+    return _q2(question.points or Decimal("0")) if correct else Decimal("0.00")
+
+
+def _numeric_correct(question: QuizQuestion, payload: dict[str, Any]) -> bool | None:
     expected = question.expected or {}
     if "value" not in expected:
         return None
@@ -120,50 +121,73 @@ def _numeric_score(question: QuizQuestion, payload: dict[str, Any]) -> Decimal |
         want = Decimal(str(expected["value"]))
         tol = Decimal(str(expected.get("tolerance") or "0"))
     except Exception:
-        return Decimal("0.00")
-    if abs(given - want) <= tol:
-        return _q2(question.points or Decimal("0"))
-    return Decimal("0.00")
+        return False
+    return abs(given - want) <= tol
 
 
-def _true_false_score(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
+def _numeric_score(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
+    correct = _numeric_correct(question, payload)
+    if correct is None:
+        return None
+    return _q2(question.points or Decimal("0")) if correct else Decimal("0.00")
+
+
+def _true_false_correct(question: QuizQuestion, payload: dict[str, Any]) -> bool | None:
     expected = question.expected or {}
     if "answer" not in expected:
         return None
-    return (
-        _q2(question.points or Decimal("0"))
-        if payload.get("answer") == expected["answer"]
-        else Decimal("0.00")
-    )
+    return bool(payload.get("answer") == expected["answer"])
 
 
-def _choice_score(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
-    points = question.points or Decimal("0")
-    selected = set(payload.get("option_ids") or [])
+def _true_false_score(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
+    correct = _true_false_correct(question, payload)
+    if correct is None:
+        return None
+    return _q2(question.points or Decimal("0")) if correct else Decimal("0.00")
+
+
+def _choice_fraction(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
     options = list(question.options.all())
     if question.question_type == QuizQuestion.Type.ORDERING:
         # Authored order (position) is the key; payload order is the
         # learner's permutation.
         correct_order = [o.id for o in options]
+        if not correct_order:
+            return Decimal("0")
         submitted = [i for i in (payload.get("option_ids") or [])]
         hits = sum(1 for a, b in zip(correct_order, submitted, strict=False) if a == b)
-        return _fraction(points, hits, len(correct_order))
+        return Decimal(hits) / Decimal(len(correct_order))
     correct = {o.id for o in options if o.is_correct}
     if not correct:
         return None
+    selected = set(payload.get("option_ids") or [])
     hits = len(selected & correct)
     misses = len(selected - correct)
-    return _fraction(points, max(0, hits - misses), len(correct))
+    return Decimal(max(0, hits - misses)) / Decimal(len(correct))
 
 
-def _matching_score(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
-    points = question.points or Decimal("0")
+def _choice_score(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
+    fraction = _choice_fraction(question, payload)
+    if fraction is None:
+        return None
+    return _q2((question.points or Decimal("0")) * fraction)
+
+
+def _matching_fraction(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
     items = list(question.match_items.all())
     if not items:
         return None
-    matches = payload.get("matches") or {}
+    matches = payload.get("matches")
+    matches = matches if isinstance(matches, dict) else {}
     hits = sum(1 for m in items if matches.get(str(m.id)) == m.right)
-    return _fraction(points, hits, len(items))
+    return Decimal(hits) / Decimal(len(items))
+
+
+def _matching_score(question: QuizQuestion, payload: dict[str, Any]) -> Decimal | None:
+    fraction = _matching_fraction(question, payload)
+    if fraction is None:
+        return None
+    return _q2((question.points or Decimal("0")) * fraction)
 
 
 def auto_score(question: QuizQuestion, payload: dict[str, Any] | None) -> Decimal | None:
@@ -188,6 +212,121 @@ def auto_score(question: QuizQuestion, payload: dict[str, Any] | None) -> Decima
     if qtype == QuizQuestion.Type.MATCHING:
         return _matching_score(question, payload)
     return None
+
+
+def _answer_fraction(question: QuizQuestion, payload: dict[str, Any] | None) -> Decimal | None:
+    """Correctness fraction in ``[0, 1]`` independent of point rounding."""
+    safe_payload = payload if isinstance(payload, dict) else {}
+    qtype = question.question_type
+    if qtype == QuizQuestion.Type.SHORT_ANSWER:
+        correct = _short_answer_correct(question, safe_payload)
+        return None if correct is None else Decimal(int(correct))
+    if qtype == QuizQuestion.Type.NUMERIC:
+        correct = _numeric_correct(question, safe_payload)
+        return None if correct is None else Decimal(int(correct))
+    if qtype == QuizQuestion.Type.TRUE_FALSE:
+        correct = _true_false_correct(question, safe_payload)
+        return None if correct is None else Decimal(int(correct))
+    if qtype in (QuizQuestion.Type.MULTIPLE_CHOICE, QuizQuestion.Type.ORDERING):
+        return _choice_fraction(question, safe_payload)
+    if qtype == QuizQuestion.Type.MATCHING:
+        return _matching_fraction(question, safe_payload)
+    return None
+
+
+def answer_feedback_document(
+    question: QuizQuestion, payload: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """Staff-facing right/wrong markup data for one auto-gradable leaf.
+
+    Returns ``None`` for manual-only leaves and auto types without a
+    usable configured key. The document carries the configured key plus
+    per-item marks so the UI does not reimplement grading rules.
+    """
+    qtype = question.question_type
+    fraction = _answer_fraction(question, payload)
+    if fraction is None:
+        return None
+    answered = payload is not None and payload != {}
+    if not answered:
+        status = "unanswered"
+    elif fraction == Decimal("1"):
+        status = "correct"
+    elif fraction == Decimal("0"):
+        status = "incorrect"
+    else:
+        status = "partial"
+    return {
+        "question_type": qtype,
+        "status": status,
+        "answered": answered,
+        "details": _answer_feedback_details(question, payload),
+    }
+
+
+def _answer_feedback_details(
+    question: QuizQuestion, payload: dict[str, Any] | None
+) -> dict[str, Any]:
+    qtype = question.question_type
+    expected = question.expected or {}
+    if qtype == QuizQuestion.Type.SHORT_ANSWER:
+        return {
+            "accepted": expected.get("accepted") or [],
+            "regex": expected.get("regex"),
+            "strip_spaces": bool(expected.get("strip_spaces")),
+            "lowercase": bool(expected.get("lowercase")),
+        }
+    if qtype == QuizQuestion.Type.NUMERIC:
+        return {"value": expected.get("value"), "tolerance": expected.get("tolerance")}
+    if qtype == QuizQuestion.Type.TRUE_FALSE:
+        return {"answer": expected.get("answer")}
+    safe_payload = payload if isinstance(payload, dict) else {}
+    if qtype == QuizQuestion.Type.MULTIPLE_CHOICE:
+        selected = {i for i in (safe_payload.get("option_ids") or []) if isinstance(i, int)}
+        return {
+            "options": [
+                {"id": o.id, "selected": o.id in selected, "correct": o.is_correct}
+                for o in question.options.all()
+            ]
+        }
+    if qtype == QuizQuestion.Type.ORDERING:
+        submitted = [i for i in (safe_payload.get("option_ids") or []) if isinstance(i, int)]
+        return {
+            "submitted_ids": submitted,
+            "correct_ids": [o.id for o in question.options.all()],
+        }
+    if qtype == QuizQuestion.Type.MATCHING:
+        matches = safe_payload.get("matches")
+        matches = matches if isinstance(matches, dict) else {}
+        return {
+            "pairs": [
+                {
+                    "left_id": m.id,
+                    "submitted_right": matches.get(str(m.id)),
+                    "correct_right": m.right,
+                    "correct": matches.get(str(m.id)) == m.right,
+                }
+                for m in question.match_items.all()
+            ]
+        }
+    return {}
+
+
+def answer_feedback_map(
+    *, attempt: QuizAttempt, questions: Any = None
+) -> dict[str, dict[str, Any]]:
+    """Auto-grading feedback for every configured leaf on one attempt."""
+    questions = questions if questions is not None else leaf_questions(attempt.quiz)
+    responses = {r.question_id: r for r in attempt.responses.all()}
+    out: dict[str, dict[str, Any]] = {}
+    for question in questions:
+        if question.quiz_id != attempt.quiz_id:
+            continue
+        response = responses.get(question.id)
+        doc = answer_feedback_document(question, response.payload if response is not None else None)
+        if doc is not None:
+            out[str(question.id)] = doc
+    return out
 
 
 def correct_answer_document(question: QuizQuestion) -> dict[str, Any] | None:
@@ -252,7 +391,7 @@ def correct_answer_document(question: QuizQuestion) -> dict[str, Any] | None:
 def correct_answers_document(quiz: Quiz) -> dict[str, dict[str, Any]]:
     """All configured auto-grading keys on a quiz, keyed by question id."""
     out: dict[str, dict[str, Any]] = {}
-    for question in _leaf_questions(quiz):
+    for question in leaf_questions(quiz):
         doc = correct_answer_document(question)
         if doc is not None:
             out[str(question.id)] = doc
@@ -276,7 +415,7 @@ def _response_for(attempt: QuizAttempt, question: QuizQuestion) -> QuizResponse 
     return QuizResponse.objects.filter(attempt=attempt, question=question).first()
 
 
-def _leaf_questions(quiz: Quiz) -> Any:
+def leaf_questions(quiz: Quiz) -> Any:
     return (
         QuizQuestion.objects.filter(quiz=quiz, question_type__isnull=False)
         .prefetch_related("options", "match_items")
@@ -341,7 +480,7 @@ def recompute_grade(
 def recompute_attempt_grades(*, attempt: QuizAttempt, actor: User | None = None) -> None:
     """Recompute auto grades for every leaf of the attempt's quiz."""
     quiz = attempt.quiz
-    for question in _leaf_questions(quiz):
+    for question in leaf_questions(quiz):
         recompute_grade(attempt=attempt, question=question, actor=actor)
 
 
