@@ -24,6 +24,8 @@ Only a superadmin creates staff accounts. Instructors add existing users to a co
 
 The course **roster** is the list of students synced from the institution's LMS. Roster entries are not login accounts — they are the identities that scanned exam packets are matched against.
 
+When a roster sync detects a changed name, institutional ID, enrollment state, or section, the row shows a **Changed — review** badge. Instructors check the row and clear the flag with **Mark reviewed** (or **Mark all reviewed** for the whole list); the flag stays until then.
+
 ![Course roster page](images/course-roster.png)
 
 ## Joining a course (students)

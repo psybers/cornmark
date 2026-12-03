@@ -597,3 +597,171 @@ def test_concurrent_add_member_serializes_to_single_member(course: Course) -> No
         CourseMember.objects.filter(course=course, user__email="race-member@example.com").count()
         == 1
     )
+
+
+# --- roster review acknowledgment ------------------------------------------
+
+
+def _lms_connection(owner: User) -> LmsConnection:
+    return LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://roster-review.fake.invalid",
+    )
+
+
+def _flagged_enrollment(
+    course: Course, connection: LmsConnection, provider_user_id: str, *, flagged: bool = True
+) -> Enrollment:
+    student = Student.objects.create(
+        connection=connection,
+        provider_user_id=provider_user_id,
+        name=f"Student {provider_user_id}",
+    )
+    return Enrollment.objects.create(course=course, student=student, needs_review=flagged)
+
+
+def _roster_review_url(course: Course) -> str:
+    return f"{COURSES_URL}{course.pk}/roster/review/"
+
+
+@pytest.mark.django_db
+def test_roster_review_clears_named_enrollments_only(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    connection = _lms_connection(instructor)
+    first = _flagged_enrollment(course, connection, "u1")
+    second = _flagged_enrollment(course, connection, "u2")
+    other_course = Course.objects.create(name="Other")
+    foreign = _flagged_enrollment(other_course, connection, "u3")
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client, "POST", _roster_review_url(course), {"enrollment_ids": [first.pk]}
+    )
+    assert response.status_code == 200
+    assert _json(response) == {"cleared": 1}
+    first.refresh_from_db()
+    second.refresh_from_db()
+    foreign.refresh_from_db()
+    assert first.needs_review is False
+    assert second.needs_review is True
+    assert foreign.needs_review is True
+
+
+@pytest.mark.django_db
+def test_roster_review_all_flagged_scoped_to_course(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    connection = _lms_connection(instructor)
+    _flagged_enrollment(course, connection, "u1")
+    _flagged_enrollment(course, connection, "u2")
+    _flagged_enrollment(course, connection, "u3", flagged=False)
+    other_course = Course.objects.create(name="Other")
+    foreign = _flagged_enrollment(other_course, connection, "u4")
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(csrf_client, "POST", _roster_review_url(course), {"all_flagged": True})
+    assert response.status_code == 200
+    assert _json(response) == {"cleared": 2}
+    assert not Enrollment.objects.filter(course=course, needs_review=True).exists()
+    foreign.refresh_from_db()
+    assert foreign.needs_review is True
+
+
+@pytest.mark.django_db
+def test_roster_review_rejects_ids_outside_course(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    connection = _lms_connection(instructor)
+    other_course = Course.objects.create(name="Other")
+    foreign = _flagged_enrollment(other_course, connection, "u1")
+    _login(csrf_client, "instructor@example.com")
+
+    for bad_id in (foreign.pk, 999999):
+        response = _send(
+            csrf_client,
+            "POST",
+            _roster_review_url(course),
+            {"enrollment_ids": [bad_id]},
+        )
+        assert response.status_code == 400
+        assert response.json()["code"] == "validation_error"
+    foreign.refresh_from_db()
+    assert foreign.needs_review is True
+
+
+@pytest.mark.django_db
+def test_roster_review_requires_exactly_one_scope(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    connection = _lms_connection(instructor)
+    enrollment = _flagged_enrollment(course, connection, "u1")
+    _login(csrf_client, "instructor@example.com")
+
+    payloads: list[dict[str, Any]] = [
+        {},
+        {"all_flagged": False},
+        {"enrollment_ids": []},
+        {"enrollment_ids": [], "all_flagged": True},
+    ]
+    for payload in payloads:
+        response = _send(csrf_client, "POST", _roster_review_url(course), payload)
+        assert response.status_code == 400
+    response = _send(
+        csrf_client,
+        "POST",
+        _roster_review_url(course),
+        {"enrollment_ids": [enrollment.pk], "all_flagged": True},
+    )
+    assert response.status_code == 400
+    enrollment.refresh_from_db()
+    assert enrollment.needs_review is True
+
+
+@pytest.mark.django_db
+def test_roster_review_unflagged_id_clears_nothing(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    connection = _lms_connection(instructor)
+    enrollment = _flagged_enrollment(course, connection, "u1", flagged=False)
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "POST",
+        _roster_review_url(course),
+        {"enrollment_ids": [enrollment.pk]},
+    )
+    assert response.status_code == 200
+    assert _json(response) == {"cleared": 0}
+
+
+@pytest.mark.django_db
+def test_roster_review_requires_instructor(
+    csrf_client: Client, course: Course, instructor: User, ta: User, outsider: User
+) -> None:
+    connection = _lms_connection(instructor)
+    enrollment = _flagged_enrollment(course, connection, "u1")
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+
+    # Unauthenticated → 401.
+    response = csrf_client.post(
+        _roster_review_url(course),
+        data=json.dumps({"all_flagged": True}),
+        content_type="application/json",
+    )
+    assert response.status_code == 401
+
+    # TA member → 403.
+    _login(csrf_client, "ta@example.com")
+    response = _send(csrf_client, "POST", _roster_review_url(course), {"all_flagged": True})
+    assert response.status_code == 403
+
+    # Non-member → 404 (no existence leak).
+    _login(csrf_client, "outsider@example.com")
+    response = _send(csrf_client, "POST", _roster_review_url(course), {"all_flagged": True})
+    assert response.status_code == 404
+
+    enrollment.refresh_from_db()
+    assert enrollment.needs_review is True
