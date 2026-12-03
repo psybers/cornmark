@@ -312,11 +312,39 @@ def update_project(
     group_submissions_set: bool = False,
     group_max_size: int | None = None,
     group_max_size_set: bool = False,
+    language: str | None = None,
+    language_set: bool = False,
+    confirm_language_change: bool = False,
 ) -> CodeProject:
     """Apply a partial project-config edit under the project row lock."""
     with transaction.atomic():
         locked = _lock_project(project)
         _check_revision(locked, expected_revision)
+        new_language: str | None = None
+        if language_set:
+            if not language or not str(language).strip():
+                raise exceptions.ValidationError({"language": "This field is required."})
+            lang = languages.get_language(language)
+            if lang.name not in languages.enabled_language_names():
+                raise exceptions.ValidationError(
+                    {"language": f"Language {lang.name!r} is not enabled."}
+                )
+            if lang.name != locked.language:
+                if locked.attempts.exists():
+                    raise ConflictError(
+                        "The language cannot be changed after the project has submissions."
+                    )
+                if locked.tests.exists() and not confirm_language_change:
+                    raise exceptions.ValidationError(
+                        {
+                            "language": (
+                                "Changing the language deletes all project tests; "
+                                "resend with confirm_language_change to proceed."
+                            )
+                        }
+                    )
+                new_language = lang.name
+        effective_language = new_language or locked.language
         if open_at_set or due_at_set:
             _validate_schedule(
                 open_at if open_at_set else locked.open_at,
@@ -346,7 +374,7 @@ def update_project(
             fields.append("cooldown")
         if required_packages_set:
             locked.required_packages = _validate_packages(
-                required_packages, languages.get_language(locked.language)
+                required_packages, languages.get_language(effective_language)
             )
             fields.append("required_packages")
         if allow_student_dependencies_set:
@@ -361,6 +389,20 @@ def update_project(
         if group_max_size_set:
             locked.group_max_size = eff_group_max_size
             fields.append("group_max_size")
+        if new_language is not None:
+            locked.language = new_language
+            fields.append("language")
+            # Dependency manifests are language-specific; the old list is
+            # meaningless (and often invalid) under the new language.
+            # An explicit required_packages edit in the same PATCH was
+            # already validated against the new language — keep it.
+            if not required_packages_set:
+                locked.required_packages = []
+                fields.append("required_packages")
+            # Test sources/cases/target functions are authored per
+            # language — none carry over. Confirmed by the caller via
+            # ``confirm_language_change`` when tests exist.
+            locked.tests.all().delete()
         _bump(locked, fields)
     return locked
 
