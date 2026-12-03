@@ -679,6 +679,29 @@ nothing; there is no fallback runtime.
    included in the `RUNNER_PACKAGE_ALLOWED_HOSTS` default for this
    reason (ADR 0057).
 
+   **Kotlin:** `backend/sandbox.kotlin.Dockerfile` (`eclipse-temurin`
+   JDK, Maven, pinned Kotlin compiler distribution under `/opt/kotlinc`,
+   baked JUnit console-standalone jar, python3 for the trusted harness
+   control plane) builds `cornmark-runner-sandbox:kotlin<ver>` via
+   `RUNNER_KOTLIN_IMAGE_TEMPLATE` (default `kotlin{version}`); set
+   `SANDBOX_DOCKERFILE` + `SANDBOX_IMAGE`/`RUNNER_KOTLIN_IMAGE_TEMPLATE`
+   together when building it through the Compose `sandbox-image` target.
+   `CORNMARK_CODE_PROJECT_KOTLIN_VERSION` (default `2.4.21`) is recorded
+   into published `ProjectVersion` snapshots; the Dockerfile's
+   `KOTLIN_VERSION`/`KOTLIN_SHA256` build args must match it, while
+   `JAVA_VERSION` selects the Temurin JDK independently of the Java
+   project's `CORNMARK_CODE_PROJECT_JAVA_VERSION` pin. Kotlin submissions
+   compile every `.kt` under `/work/src` with `kotlinc` into
+   `/work/build` in the compile stage and resolve the same Maven
+   coordinates through the same allowlisting proxy as Java (ADR 0104).
+   `kotlinc` has no `dir/*` classpath wildcard support, so the trusted
+   compile/unit-test scripts enumerate stdlib, JUnit, and resolved jar
+   paths explicitly; `java -cp` execution still uses wildcards.
+   `unit_test` cases are JUnit 5 Kotlin sources compiled with `kotlinc`
+   and run through the console launcher; `function`/`cli` discovery uses
+   the shared JVM class index, including Kotlin `object` and
+   `companion object` receivers.
+
    **C:** `backend/sandbox.c.Dockerfile` (Debian trixie `gcc`/`g++`,
    python3 for the trusted harness control plane, GoogleTest compiled
    once at image build — no cmake) builds

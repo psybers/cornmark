@@ -13,8 +13,8 @@ harness) live in ``cornmark_runner.languages`` — the runner service's own
 registry — so each side owns its layer while sharing the low-level
 primitives in ``cornmark_runner`` (``archive``, ``requirements``).
 
-``python``, ``java``, ``c``, ``cpp``, ``javascript``, ``typescript``,
-``haskell``, ``racket``, and ``prolog`` are registered;
+``python``, ``java``, ``kotlin``, ``c``, ``cpp``, ``javascript``,
+``typescript``, ``haskell``, ``racket``, and ``prolog`` are registered;
 adding a language means adding one adapter here plus one
 ``cornmark_runner.languages`` runtime and a ``CodeProject.language``
 value — no schema or API-shape change beyond the language identifier
@@ -291,6 +291,27 @@ class JavaProjectLanguage:
                 new_info.compress_type = zipfile.ZIP_DEFLATED
                 dst.writestr(new_info, src.read(info))
         return buffer.getvalue()
+
+
+class KotlinProjectLanguage(JavaProjectLanguage):
+    """Kotlin/JVM: ``.kt`` sources, ``dependencies.txt`` Maven coordinates (ADR 0104)."""
+
+    name = "kotlin"
+    label = "Kotlin"
+    source_label = "Kotlin (.kt)"
+    required_packages_placeholder = "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"
+
+    def runtime_version(self) -> str:
+        return str(settings.CODE_PROJECT_KOTLIN_VERSION)
+
+    def is_source_filename(self, filename: str) -> bool:
+        return filename.lower().endswith(".kt")
+
+    def is_source_member(self, filename: str) -> bool:
+        return self.is_source_filename(filename)
+
+    def upload_error(self) -> str:
+        return "Upload a Kotlin (.kt) file or ZIP."
 
 
 class CProjectLanguage:
@@ -820,6 +841,7 @@ class PrologProjectLanguage:
 _REGISTRY: dict[str, ProjectLanguage] = {
     PythonProjectLanguage.name: PythonProjectLanguage(),
     JavaProjectLanguage.name: JavaProjectLanguage(),
+    KotlinProjectLanguage.name: KotlinProjectLanguage(),
     CProjectLanguage.name: CProjectLanguage(),
     CppProjectLanguage.name: CppProjectLanguage(),
     JavaScriptProjectLanguage.name: JavaScriptProjectLanguage(),
