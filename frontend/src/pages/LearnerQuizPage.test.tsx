@@ -429,20 +429,24 @@ describe("LearnerQuizPage", () => {
         },
         grade_totals: { earned: "10.00", possible: "20.00", ungraded: 0, complete: true },
         regrade_requests: {
-          "11": {
-            id: 9,
-            status: "upheld",
-            resolution_note: "Applied as written.",
-            created_at: "2026-01-03T00:00:00Z",
-            resolved_at: "2026-01-04T00:00:00Z",
-          },
-          "12": {
-            id: 10,
-            status: "pending",
-            resolution_note: "",
-            created_at: "2026-01-03T00:00:00Z",
-            resolved_at: null,
-          },
+          "11": [
+            {
+              id: 9,
+              status: "upheld",
+              resolution_note: "Applied as written.",
+              created_at: "2026-01-03T00:00:00Z",
+              resolved_at: "2026-01-04T00:00:00Z",
+            },
+          ],
+          "12": [
+            {
+              id: 10,
+              status: "pending",
+              resolution_note: "",
+              created_at: "2026-01-03T00:00:00Z",
+              resolved_at: null,
+            },
+          ],
         },
         responses: {},
       }),

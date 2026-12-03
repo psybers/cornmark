@@ -1,6 +1,6 @@
 # ADR 0085: Quiz regrade requests
 
-- Status: Accepted. Amended 2026-12-02: any resolved request may be re-disputed, not only `denied` ones.
+- Status: Accepted. Amended 2026-12-02: any resolved request may be re-disputed, not only `denied` ones. Amended 2026-12-03: learner views carry the full per-question request history, not only the latest request.
 - Source: PLAN.md M8 (quiz grading) and the exam regrade-request precedent (ADR 0071, Phase 19); user request for regrade requests on quizzes.
 - Affected phases: Phase 28 follow-on (quiz grading/release); Phase 29 review/export UX.
 - Supersedes: None.
@@ -39,8 +39,9 @@ changed after an accepted Canvas write is visible for re-export.
   only after the quiz's grades are released and their attempt is submitted;
   the target must be a leaf question with a decided grade (`graded` or
   `excluded` — `ungraded` has no score to contest). The attempt document
-  carries per-question latest-request summaries (status + student-visible
-  resolution note); there are no notifications.
+  carries per-question request histories — every request, oldest first,
+  each with status + student-visible resolution note; there are no
+  notifications.
 - Staff resolve via `POST .../quizzes/<id>/regrade-requests/<rid>/resolve/`
   with outcome `upheld`/`adjusted`/`denied`, a required note, and — for
   `adjusted` — grading fields (`points`/`comment`/`excluded`) plus

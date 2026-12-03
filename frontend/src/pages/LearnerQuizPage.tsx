@@ -98,7 +98,7 @@ function ReleasedQuestionGrade({
   questionId,
   title,
   grade,
-  summary,
+  summaries,
   onFiled,
 }: {
   courseId: string;
@@ -106,15 +106,13 @@ function ReleasedQuestionGrade({
   questionId: number;
   title: string;
   grade: LearnerQuizGrade | undefined;
-  summary: LearnerQuizRegradeSummary | undefined;
+  summaries: LearnerQuizRegradeSummary[] | undefined;
   onFiled: (questionId: number, summary: LearnerQuizRegradeSummary) => void;
 }) {
   // A dispute needs a decided grade to contest (graded or excluded);
-  // any resolved request may be re-disputed (ADR 0085).
-  const canDispute =
-    grade !== undefined &&
-    grade.state !== "ungraded" &&
-    (summary === undefined || summary.status !== "pending");
+  // the status component offers re-dispute whenever the latest request
+  // is resolved (ADR 0085).
+  const canDispute = grade !== undefined && grade.state !== "ungraded";
   const [disputing, setDisputing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [disputeError, setDisputeError] = useState<string | null>(null);
@@ -152,7 +150,7 @@ function ReleasedQuestionGrade({
         />
       ) : (
         <RegradeRequestStatus
-          summary={summary ?? null}
+          summaries={summaries}
           canDispute={canDispute}
           onDispute={() => setDisputing(true)}
         />
@@ -354,7 +352,10 @@ export function LearnerQuizPage() {
               ...prev,
               regrade_requests: {
                 ...(prev.regrade_requests ?? {}),
-                [String(questionId)]: summary,
+                [String(questionId)]: [
+                  ...(prev.regrade_requests?.[String(questionId)] ?? []),
+                  summary,
+                ],
               },
             }
           : prev,
@@ -501,7 +502,7 @@ export function LearnerQuizPage() {
                         questionId={node.id}
                         title={node.title}
                         grade={attempt.grades?.[String(node.id)]}
-                        summary={attempt.regrade_requests?.[String(node.id)]}
+                        summaries={attempt.regrade_requests?.[String(node.id)]}
                         onFiled={onRegradeFiled}
                       />
                     </>
