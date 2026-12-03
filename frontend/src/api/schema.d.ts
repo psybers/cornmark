@@ -5091,6 +5091,8 @@ export interface components {
             readonly revision: number;
             readonly can_delete: boolean;
             readonly delete_blocker: string | null;
+            readonly can_change_language: boolean;
+            readonly language_change_blocker: string | null;
             readonly active_version: components["schemas"]["ProjectVersionRef"] | null;
             readonly tests: components["schemas"]["ProjectTest"][];
             readonly manual_criteria: components["schemas"]["ManualCriterion"][];
@@ -6640,6 +6642,8 @@ export interface components {
             group_submissions?: boolean;
             group_max_size?: number | null;
             expected_revision?: number;
+            language?: string;
+            confirm_language_change?: boolean;
         };
         PatchedQuestionUpdate: {
             title?: string;

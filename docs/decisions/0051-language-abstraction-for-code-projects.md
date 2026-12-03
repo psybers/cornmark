@@ -5,6 +5,7 @@
 - Affected phases: Post-Phase 18 hardening; no PLAN.md gate changes (PLAN.md scope remains the Python code-project workflow).
 - Supersedes: None.
 - Superseded by: None.
+- Amended by: [ADR 0105](0105-code-project-language-change.md) — `CodeProject.language` may change before submissions exist; the runtime pin lives in published versions and attempts.
 
 ## Context and problem
 

@@ -991,9 +991,10 @@ def enabled_language_names() -> set[str]:
     A language is offered when it is registered here and either has no
     ``ProjectLanguageConfig`` row (default: enabled) or its row has
     ``enabled=True`` — the admin manages availability without code
-    changes (ADR 0055). Existing projects are unaffected: their
-    immutable ``language`` resolves through :func:`get_language`
-    directly, never through this gate.
+    changes (ADR 0055). The gate also applies to language *changes* on
+    existing projects (ADR 0105); projects already on a disabled
+    language keep it because their ``language`` resolves through
+    :func:`get_language` directly, never through this gate.
     """
     configs = _language_configs()
     return {name for name in _REGISTRY if _config_enables(name, configs)}
