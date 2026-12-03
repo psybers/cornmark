@@ -44,7 +44,7 @@ def _copy_sources(src: Path, dst: Path) -> None:
     # ``/work/build`` read-write under a read-only ``/work``), so it must
     # never be removed — only its contents.
     dst.mkdir(parents=True, exist_ok=True)
-    for child in dst.iterdir():
+    for child in list(dst.iterdir()):
         if child.is_dir() and not child.is_symlink():
             shutil.rmtree(child)
         else:

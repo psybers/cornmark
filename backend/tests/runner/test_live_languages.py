@@ -29,6 +29,11 @@ Prerequisites (same as ``test_live.py`` plus per-language images):
   ``runner-proxy``; the ``RunnerConfig`` default ``runner`` only
   resolves inside the Compose network alias setup). Without it,
   package stages for ``unit_test`` kinds fail DNS on the proxy host.
+- the image-presence/arch probes shell out to the ``docker`` CLI
+  (``DOCKER_HOST``/contexts apply), while ``RunnerService`` talks to
+  ``RUNNER_DOCKER_SOCKET`` — on hosts where those diverge (rootless
+  Docker, remote daemons) the skip checks and the runs can disagree;
+  keep them pointed at the same daemon.
 
 Every registered language must have a fixture below — the
 ``test_every_language_has_fixture`` guard fails the live run otherwise,
@@ -476,6 +481,10 @@ def runner_config() -> service.RunnerConfig:
     if suffix:
         for var, default in _IMAGE_TEMPLATE_DEFAULTS.items():
             env.setdefault(var, default + suffix)
+    # The suite calls ``handle()`` directly, so runner auth is orthogonal;
+    # a deploy ``.env`` exporting RUNNER_AUTH_TOKEN would otherwise 401
+    # every case.
+    env.pop("RUNNER_AUTH_TOKEN", None)
     return service.RunnerConfig.from_env(env)
 
 
