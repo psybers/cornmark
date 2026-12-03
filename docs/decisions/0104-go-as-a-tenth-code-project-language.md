@@ -35,8 +35,10 @@ as Java: a compile stage, a per-run package stage, and a sandbox image.
   Go binary built from `cornmark_runner/goharness`) does AST-level
   function/package/main discovery, while `go_harness.py` (Python control
   plane, mirroring the Java harness pattern) marshals cases, injects
-  `_test.go` shims into a writable module copy, and parses `go test`
-  output. Function invocation uses reflection through the
+  `_test.go` shims into a writable module copy, compiles the test binary
+  with `go test -c`, and runs it directly — cases (nonces + encoded
+  arguments) travel over stdin so hidden inputs never touch the
+  filesystem. Function invocation uses reflection through the
   `internal/cornmarkfn` helper package injected into the module copy.
 
 ## Decision
@@ -54,8 +56,11 @@ Implement `go` following `docs/code-language-support.md`:
   host paths, versions must be full semver — dist-tags, URLs, `replace`
   syntax, and shell metacharacters are rejected.
 - Module resolution is pinned: `GOPROXY=https://proxy.golang.org`,
-  `GOSUMDB=sum.golang.org`, `GOTOOLCHAIN=local`, `CGO_ENABLED=0`;
-  `proxy.golang.org`/`sum.golang.org` join the package-proxy allowlist.
+  `GOSUMDB=sum.golang.org`, `GOTOOLCHAIN=local`, `GOWORK=off`,
+  `CGO_ENABLED=0`; `proxy.golang.org`/`sum.golang.org` join the
+  package-proxy allowlist. `goenv prepare` also strips student
+  `go.work`/`go.work.sum`/`vendor/` so workspace replace directives and
+  vendored deps cannot bypass the pinned module set.
 - Images: sandbox `cornmark-runner-sandbox:go{version}`
   (`sandbox.go.Dockerfile`, `golang:<version>-bookworm` + python3 +
   `goindex`); env images hash requirements + base image id and store the

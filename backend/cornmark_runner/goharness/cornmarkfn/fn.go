@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"reflect"
@@ -42,25 +43,26 @@ func workerErr(nonce string, typ, msg string) {
 	})
 }
 
-// Run executes every case in casesPath against fn and emits one result
-// marker per case. fn must be a function value; argument conversion and
-// result encoding failures become per-case worker errors, never test
-// failures.
-func Run(fn interface{}, casesPath string) {
+// Run executes every case delivered on src (a JSON array, drained
+// fully before any student code runs so nonces/arguments never touch
+// the filesystem) against fn and emits one result marker per case. fn
+// must be a function value; argument conversion and result encoding
+// failures become per-case worker errors, never test failures.
+func Run(fn interface{}, src io.Reader) {
 	fv := reflect.ValueOf(fn)
-	data, err := os.ReadFile(casesPath)
+	data, err := io.ReadAll(src)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "cornmarkfn: cannot read cases: %v\n", err)
 		return
 	}
-	var cases []caseEntry
+	var entries []caseEntry
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
-	if err := dec.Decode(&cases); err != nil {
+	if err := dec.Decode(&entries); err != nil {
 		fmt.Fprintf(os.Stderr, "cornmarkfn: bad cases JSON: %v\n", err)
 		return
 	}
-	for _, entry := range cases {
+	for _, entry := range entries {
 		if entry.WorkerError != nil {
 			workerErr(entry.Nonce, entry.WorkerError.Type, entry.WorkerError.Message)
 			continue
@@ -110,7 +112,7 @@ func runCase(fv reflect.Value, entry caseEntry) {
 		})
 		return
 	}
-	enc, err := encodeValue(out[0])
+	enc, err := encodeValue(out[0], 0)
 	if err != nil {
 		workerErr(entry.Nonce, "UnsupportedResult", err.Error())
 		return
@@ -407,7 +409,15 @@ func toFloat64(v interface{}) (float64, error) {
 
 // --- result encoding -----------------------------------------------------
 
-func encodeValue(rv reflect.Value) (interface{}, error) {
+// maxEncodeDepth mirrors literals.MAX_ENCODE_DEPTH: cyclic or absurdly
+// deep results must become a per-case worker error, never a stack
+// overflow that kills the whole test binary.
+const maxEncodeDepth = 100
+
+func encodeValue(rv reflect.Value, depth int) (interface{}, error) {
+	if depth > maxEncodeDepth {
+		return nil, fmt.Errorf("result is too deeply nested")
+	}
 	if !rv.IsValid() {
 		return map[string]interface{}{"t": "none", "v": nil}, nil
 	}
@@ -415,13 +425,9 @@ func encodeValue(rv reflect.Value) (interface{}, error) {
 		if rv.IsNil() {
 			return map[string]interface{}{"t": "none", "v": nil}, nil
 		}
-		if rv.Kind() == reflect.Ptr {
-			rv = rv.Elem()
-		} else {
-			rv = rv.Elem()
-		}
+		rv = rv.Elem()
 	}
-	tagged, err := encodeScalar(rv)
+	tagged, err := encodeScalar(rv, depth)
 	if err != nil {
 		return nil, err
 	}
@@ -432,7 +438,7 @@ func tagged(tag string, v interface{}) map[string]interface{} {
 	return map[string]interface{}{"t": tag, "v": v}
 }
 
-func encodeScalar(rv reflect.Value) (interface{}, error) {
+func encodeScalar(rv reflect.Value, depth int) (interface{}, error) {
 	switch rv.Kind() {
 	case reflect.Bool:
 		return tagged("bool", rv.Bool()), nil
@@ -458,7 +464,7 @@ func encodeScalar(rv reflect.Value) (interface{}, error) {
 		}
 		items := make([]interface{}, 0, rv.Len())
 		for i := 0; i < rv.Len(); i++ {
-			enc, err := encodeValue(rv.Index(i))
+			enc, err := encodeValue(rv.Index(i), depth+1)
 			if err != nil {
 				return nil, err
 			}
@@ -468,7 +474,7 @@ func encodeScalar(rv reflect.Value) (interface{}, error) {
 	case reflect.Array:
 		items := make([]interface{}, 0, rv.Len())
 		for i := 0; i < rv.Len(); i++ {
-			enc, err := encodeValue(rv.Index(i))
+			enc, err := encodeValue(rv.Index(i), depth+1)
 			if err != nil {
 				return nil, err
 			}
@@ -487,11 +493,11 @@ func encodeScalar(rv reflect.Value) (interface{}, error) {
 		pairs := []pair{}
 		iter := rv.MapRange()
 		for iter.Next() {
-			kenc, err := encodeValue(iter.Key())
+			kenc, err := encodeValue(iter.Key(), depth+1)
 			if err != nil {
 				return nil, fmt.Errorf("unsupported map key: %v", err)
 			}
-			venc, err := encodeValue(iter.Value())
+			venc, err := encodeValue(iter.Value(), depth+1)
 			if err != nil {
 				return nil, err
 			}

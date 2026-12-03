@@ -27,8 +27,8 @@ import sys
 from pathlib import Path
 
 MODULE_PATH = "cornmark.local/submission"
-_SKIP_NAMES = {"go.mod", "go.sum"}
-_SKIP_DIRS = {".git", ".hg", ".svn"}
+_SKIP_NAMES = {"go.mod", "go.sum", "go.work", "go.work.sum"}
+_SKIP_DIRS = {".git", ".hg", ".svn", "vendor"}
 
 
 def _copy_sources(src: Path, dst: Path) -> None:

@@ -23,6 +23,7 @@ generated test binaries — never in this Python process.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -64,6 +65,7 @@ def _module_root(spec: dict[str, Any]) -> Path | None:
 
 def _go_env(spec: dict[str, Any]) -> dict[str, str]:
     env = dict(os.environ)
+    env.setdefault("GOWORK", "off")
     if Path("/work/gomodcache").is_dir():
         env.setdefault("GOMODCACHE", "/work/gomodcache")
     env.setdefault("GOCACHE", "/tmp/go-cache")
@@ -335,7 +337,11 @@ def _build_cli_binary(
     if root is None:
         _binary_cache[key] = (None, {"stderr": "module unavailable"})
         return _binary_cache[key]
-    binary = Path(spec["work_dir"]) / "jt" / f"cli-{abs(hash(key)) % 100000}"
+    # Filename derives from the package dir (sanitized) plus a short hash
+    # so distinct packages can never collide on one binary path.
+    safe = _h._sanitize_test_id(pkg_dir.replace("/", "-")) or "root"
+    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:8]
+    binary = Path(spec["work_dir"]) / "jt" / f"cli-{safe}-{digest}"
     pkg_arg = f"./{pkg_dir}" if pkg_dir else "."
     outcome = _run_go(
         ["go", "build", "-o", str(binary), pkg_arg],
@@ -441,12 +447,16 @@ def _encode_case_arguments(
     return encoded, None
 
 
-def _function_shim_source(pkg_name: str, func_name: str, cases_path: str, test_func: str) -> str:
+def _function_shim_source(pkg_name: str, func_name: str, test_func: str) -> str:
+    # Cases (nonces + encoded arguments) arrive on stdin — they are never
+    # written to the filesystem where student code could read the hidden
+    # inputs or forge result markers.
     return (
         f"package {pkg_name}\n\n"
-        'import (\n\t"testing"\n\tcmfn "cornmark.local/submission/internal/cornmarkfn"\n)\n\n'
+        'import (\n\t"os"\n\t"testing"\n'
+        '\tcmfn "cornmark.local/submission/internal/cornmarkfn"\n)\n\n'
         f"func {test_func}(t *testing.T) {{\n"
-        f"\tcmfn.Run({func_name}, {json.dumps(cases_path)})\n"
+        f"\tcmfn.Run({func_name}, os.Stdin)\n"
         "}\n"
     )
 
@@ -506,8 +516,6 @@ def _run_function_go(
     shim_counter[0] += 1
     n = shim_counter[0]
     test_func = f"TestCornMarkFn{n}"
-    test_id = _h._sanitize_test_id(str(test.get("id") or "fn"))
-    cases_path = Path(spec["work_dir"]) / "jt" / f"cases-{test_id}-{n}.json"
     entries = []
     nonces = []
     for case in test.get("cases") or []:
@@ -519,22 +527,44 @@ def _run_function_go(
             entries.append({"nonce": nonce, "worker_error": err["error"]})
         else:
             entries.append({"nonce": nonce, "arguments": encoded})
-    cases_path.write_text(json.dumps(entries), encoding="utf-8")
+    cases_bytes = json.dumps(entries).encode("utf-8")
     shim_name = f"zz_cornmark_fn_{n}_test.go"
     (target_dir / shim_name).write_text(
-        _function_shim_source(pkg_name, str(func.get("name") or ""), str(cases_path), test_func),
+        _function_shim_source(pkg_name, str(func.get("name") or ""), test_func),
         encoding="utf-8",
     )
     pkg_arg = f"./{pkg_dir}" if pkg_dir else "."
-    outcome = _run_go(
-        # -v is required: without it `go test` swallows the worker's
-        # stdout (result markers) for passing tests.
-        ["go", "test", "-count=1", "-v", "-run", f"^{test_func}$", pkg_arg],
+    # Compile the test binary once, then run it directly with the cases
+    # JSON on stdin: `go test` does not reliably forward stdin to the
+    # test binary, and running the binary ourselves keeps nonces and
+    # hidden arguments off the filesystem entirely.
+    binary = Path(spec["work_dir"]) / "jt" / f"fn-{n}.test"
+    build = _run_go(
+        ["go", "test", "-c", "-o", str(binary), pkg_arg],
         cwd=mod,
         env=_go_env(spec),
         timeout=min(timeout, _TEST_TIMEOUT),
         max_output=max_output,
     )
+    if build.get("exit_code") != 0 or build.get("timed_out") or build.get("spawn_error"):
+        outcome: dict[str, Any] = {
+            "exit_code": build.get("exit_code"),
+            "stdout": "",
+            "stderr": build.get("stderr") or "",
+            "timed_out": bool(build.get("timed_out")),
+            "output_exceeded": bool(build.get("output_exceeded")),
+            "spawn_error": build.get("spawn_error"),
+            "truncated": bool(build.get("truncated")),
+        }
+    else:
+        outcome = _run_go(
+            [str(binary), "-test.v", "-test.run", f"^{test_func}$"],
+            cwd=mod,
+            env=_go_env(spec),
+            timeout=min(timeout, _TEST_TIMEOUT),
+            max_output=max_output,
+            stdin=cases_bytes,
+        )
     markers = _parse_function_markers(outcome.get("stdout") or "", nonces)
     infra = (
         outcome.get("timed_out")
