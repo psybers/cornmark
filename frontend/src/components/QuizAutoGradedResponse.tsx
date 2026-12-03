@@ -283,10 +283,13 @@ export function QuizAutoGradedResponse({
   node,
   response,
   feedback,
+  showExpectedAnswer = true,
 }: {
   node: QuizQuestionNode | undefined;
   response: QuizStaffResponse | undefined;
   feedback: QuizStaffAnswerFeedback | undefined;
+  /** Set false when the surrounding view already renders the answer key. */
+  showExpectedAnswer?: boolean;
 }) {
   if (!feedback || feedback.question_type !== node?.question_type) {
     return response ? (
@@ -310,7 +313,7 @@ export function QuizAutoGradedResponse({
           showCorrectOrder
         />
       ) : null}
-      <ExpectedAnswer node={node} feedback={feedback} />
+      {showExpectedAnswer ? <ExpectedAnswer node={node} feedback={feedback} /> : null}
     </div>
   );
 }

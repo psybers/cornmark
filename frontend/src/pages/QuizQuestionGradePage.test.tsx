@@ -102,6 +102,17 @@ const GROUPS = {
     {
       key: '{"text":"water"}',
       label: '{"text":"water"}',
+      answer_feedback: {
+        question_type: "short_answer",
+        status: "correct",
+        answered: true,
+        details: {
+          accepted: ["water"],
+          regex: null,
+          strip_spaces: false,
+          lowercase: false,
+        },
+      },
       members: [
         {
           attempt_id: 7,
@@ -152,6 +163,17 @@ const GROUPS = {
     {
       key: null,
       label: "No answer",
+      answer_feedback: {
+        question_type: "short_answer",
+        status: "unanswered",
+        answered: false,
+        details: {
+          accepted: ["water"],
+          regex: null,
+          strip_spaces: false,
+          lowercase: false,
+        },
+      },
       members: [
         {
           attempt_id: 9,
@@ -302,6 +324,8 @@ describe("QuizQuestionGradePage", () => {
     expect(await screen.findByText("Define osmosis")).toBeInTheDocument();
     expect(screen.getByText(/2 students gave this answer/)).toBeInTheDocument();
     expect(screen.getByText("water")).toBeInTheDocument();
+    // Right/wrong markup: status badge on the shared answer.
+    expect(screen.getByText("Correct")).toBeInTheDocument();
     expect(screen.getByText("Correct answer")).toBeInTheDocument();
     expect(
       screen.getByText("Accepted answers: water"),

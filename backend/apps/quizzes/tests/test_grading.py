@@ -1172,6 +1172,69 @@ def test_grading_groups_mc_order_and_numeric_canonical(
     assert len(n_doc["groups"][0]["members"]) == 2
 
 
+def test_grading_groups_answer_feedback(
+    course: Course, quiz: Quiz, instructor: User, members: None, learner: tuple[User, Enrollment]
+) -> None:
+    _published_quiz_with(
+        quiz,
+        [
+            {
+                "title": "MC",
+                "points": "10",
+                "question_type": "multiple_choice",
+                "selection_mode": "multi",
+                "options": [
+                    {"text": "A", "is_correct": True},
+                    {"text": "B", "is_correct": True},
+                    {"text": "C", "is_correct": False},
+                ],
+            }
+        ],
+    )
+    q = QuizQuestion.objects.get(quiz=quiz)
+    opts = list(q.options.order_by("position"))
+    enrollments = _extra_enrollments(course, 3)
+    # Two learners share the same partial answer (one of two correct picks).
+    for e in (learner[1], enrollments[0]):
+        _attempt_with_response(
+            quiz,
+            e,
+            q,
+            {"option_ids": [str(opts[0].public_id)]},
+        )
+    # One fully correct answer (both correct options); one never responds.
+    _attempt_with_response(
+        quiz,
+        enrollments[1],
+        q,
+        {"option_ids": [str(opts[0].public_id), str(opts[1].public_id)]},
+    )
+    attempts_svc.get_or_create_attempt(quiz=quiz, enrollment_id=enrollments[2].id)
+
+    client = _client(instructor)
+    doc = client.get(_groups_url(course, quiz, q.id)).json()
+    by_status = {g["answer_feedback"]["status"]: g for g in doc["groups"]}
+    assert set(by_status) == {"partial", "correct", "unanswered"}
+
+    partial = by_status["partial"]["answer_feedback"]
+    assert partial["question_type"] == "multiple_choice"
+    assert partial["answered"] is True
+    marks = {m["id"]: m for m in partial["details"]["options"]}
+    # Staff id space: sequential int ids, never public_id UUIDs.
+    assert set(marks) == {o.id for o in opts}
+    assert all(isinstance(i, int) for i in marks)
+    assert marks[opts[0].id] == {"id": opts[0].id, "selected": True, "correct": True}
+    assert marks[opts[1].id]["selected"] is False and marks[opts[1].id]["correct"] is True
+    assert marks[opts[2].id] == {"id": opts[2].id, "selected": False, "correct": False}
+    assert len(by_status["partial"]["members"]) == 2
+
+    correct = by_status["correct"]["answer_feedback"]
+    assert correct["status"] == "correct"
+    unanswered = by_status["unanswered"]["answer_feedback"]
+    assert unanswered["status"] == "unanswered" and unanswered["answered"] is False
+    assert by_status["unanswered"]["key"] is None
+
+
 def test_grading_groups_file_uploads_never_group(
     course: Course, quiz: Quiz, instructor: User, members: None
 ) -> None:
@@ -1197,6 +1260,8 @@ def test_grading_groups_file_uploads_never_group(
     assert len(doc["groups"]) == 2
     assert all(g["label"] == "File upload" for g in doc["groups"])
     assert all(len(g["members"]) == 1 for g in doc["groups"])
+    # Manual types carry no auto-grading marks.
+    assert all(g["answer_feedback"] is None for g in doc["groups"])
 
 
 def test_grading_groups_permissions_and_leaf_only(
