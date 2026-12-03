@@ -60,6 +60,35 @@ const QUESTION = {
   match_items: [],
 };
 
+const QUESTIONS = {
+  revision: 4,
+  questions: [
+    QUESTION,
+    {
+      ...QUESTION,
+      id: 12,
+      position: 1,
+      title: "Explain diffusion",
+    },
+    {
+      ...QUESTION,
+      id: 13,
+      position: 2,
+      kind: "group",
+      question_type: null,
+      title: "Section B",
+    },
+    {
+      ...QUESTION,
+      id: 14,
+      parent_id: 13,
+      position: 0,
+      depth: 1,
+      title: "Label the cell",
+    },
+  ],
+};
+
 const GROUPS = {
   question: QUESTION,
   groups: [
@@ -202,11 +231,19 @@ function stubFetch(regradeDetail: unknown = REGRADE_DETAIL) {
     if (url === "/api/v1/courses/1/quizzes/7/regrade-requests/11/") {
       return Promise.resolve(jsonResponse(regradeDetail));
     }
-    if (
-      url === "/api/v1/courses/1/quizzes/7/questions/11/grading-groups/" &&
-      method === "GET"
-    ) {
-      return Promise.resolve(jsonResponse(GROUPS));
+    if (url === "/api/v1/courses/1/quizzes/7/questions/") {
+      return Promise.resolve(jsonResponse(QUESTIONS));
+    }
+    const groupsMatch = url.match(
+      /\/quizzes\/7\/questions\/(\d+)\/grading-groups\//,
+    );
+    if (groupsMatch && method === "GET") {
+      const node = QUESTIONS.questions.find(
+        (q) => q.id === Number(groupsMatch[1]),
+      );
+      return Promise.resolve(
+        jsonResponse({ ...GROUPS, question: node ?? QUESTION }),
+      );
     }
     if (
       url === "/api/v1/courses/1/quizzes/7/questions/11/grades/apply/" &&
@@ -260,6 +297,42 @@ describe("QuizQuestionGradePage", () => {
     expect(screen.getByText(/1 student — No answer/)).toBeInTheDocument();
     // Per-member grade summaries.
     expect(screen.getAllByText("Auto: 5.00 / 5.00").length).toBeGreaterThan(0);
+  });
+
+  it("links to the previous and next leaf questions in order", async () => {
+    stubFetch();
+    renderPage();
+
+    expect(await screen.findByText("Define osmosis")).toBeInTheDocument();
+    expect(
+      screen.getByRole("navigation", { name: "Question navigation" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Question 1 of 3")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Explain diffusion →" }),
+    ).toHaveAttribute("href", "/courses/1/quizzes/7/grading/12");
+    expect(
+      screen.queryByRole("link", { name: /←/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows both neighbors and preserves query params on a middle question", async () => {
+    stubFetch();
+    renderPage("/courses/1/quizzes/7/grading/12?attempt=7&regrade_request=11");
+
+    expect(
+      await screen.findByRole("link", { name: "← Define osmosis" }),
+    ).toHaveAttribute(
+      "href",
+      "/courses/1/quizzes/7/grading/11?attempt=7&regrade_request=11",
+    );
+    expect(
+      screen.getByRole("link", { name: "Label the cell →" }),
+    ).toHaveAttribute(
+      "href",
+      "/courses/1/quizzes/7/grading/14?attempt=7&regrade_request=11",
+    );
+    expect(screen.getByText("Question 2 of 3")).toBeInTheDocument();
   });
 
   it("shows the linked regrade request and focuses the disputed attempt", async () => {
