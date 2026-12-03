@@ -382,6 +382,22 @@ export async function listAllRosterStaff(courseId: string): Promise<StaffEnrollm
   return all;
 }
 
+export type RosterReviewRequest = components["schemas"]["RosterReviewRequest"];
+
+export type RosterReviewResult =
+  paths["/api/v1/courses/{course_id}/roster/review/"]["post"]["responses"][200]["content"]["application/json"];
+
+/** Instructor: clear roster "Changed — review" flags (specific rows or all flagged). */
+export function reviewRosterChanges(
+  courseId: string,
+  body: RosterReviewRequest,
+): Promise<RosterReviewResult> {
+  return apiFetch<RosterReviewResult>(`/api/v1/courses/${courseId}/roster/review/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 /** Start (or return the active) roster sync for a course. */
 export function syncCourseRoster(courseId: string): Promise<Job> {
   return apiFetch<Job>(`/api/v1/courses/${courseId}/jobs/`, {

@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -94,6 +95,61 @@ function renderApp(path: string) {
       <App />
     </MemoryRouter>,
   );
+}
+
+/**
+ * Stub variant for the roster-review endpoint: the POST clears the flag
+ * server-side, so subsequent roster GETs return `needs_review: false`.
+ * Returns the captured POST bodies for assertions.
+ */
+function stubApiWithReview(role: string = "instructor", postFails = false) {
+  const posts: { url: string; body: Record<string, unknown> }[] = [];
+  let flagged = true;
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = (init?.method ?? "GET").toUpperCase();
+    let body: unknown = { detail: "not found", code: "not_found", request_id: "t" };
+    if (url === "/api/v1/auth/me/") {
+      body = { detail: "unauthenticated", code: "unauthenticated", request_id: "t" };
+    } else if (url === "/api/v1/auth/csrf/") {
+      body = { csrf_token: "test-csrf" };
+    } else if (url === "/api/v1/courses/c1/roster/review/" && method === "POST") {
+      posts.push({
+        url,
+        body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+      });
+      if (postFails) {
+        body = { detail: "boom", code: "validation_error", request_id: "t" };
+      } else {
+        flagged = false;
+        body = { cleared: 1 };
+      }
+    } else if (url.startsWith("/api/v1/courses/c1/roster/staff/")) {
+      body = paginated([]);
+    } else if (url.startsWith("/api/v1/courses/c1/roster/")) {
+      body = paginated([{ ...ENROLLMENT, id: "7", needs_review: flagged }]);
+    } else if (url.startsWith("/api/v1/courses/c1/members/")) {
+      body = paginated([MEMBER]);
+    } else if (url.startsWith("/api/v1/courses/c1/jobs/")) {
+      body = { count: 0, next: null, previous: null, results: [] };
+    } else if (url.startsWith("/api/v1/courses/c1/registrations/")) {
+      body = { count: 0, next: null, previous: null, results: [] };
+    } else if (url === "/api/v1/courses/c1/") {
+      body = { ...COURSE, role };
+    }
+    const status =
+      typeof body === "object" &&
+      body !== null &&
+      "code" in body &&
+      (body as { code?: string }).code === "unauthenticated"
+        ? 401
+        : postFails && url === "/api/v1/courses/c1/roster/review/"
+          ? 400
+          : 200;
+    return Promise.resolve(jsonResponse(body, status));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { fetchMock, posts };
 }
 
 beforeEach(() => {
@@ -375,5 +431,65 @@ describe("RosterPage", () => {
     expect(screen.queryByText("Student join requests")).not.toBeInTheDocument();
     const called = (fetchMock.mock.calls as unknown as [string][]).map(([u]) => u);
     expect(called.some((u) => u.includes("/registrations/"))).toBe(false);
+  });
+
+  it("lets an instructor clear a single review flag", async () => {
+    const { posts } = stubApiWithReview();
+    const user = userEvent.setup();
+    renderApp("/courses/c1/roster");
+    expect(await screen.findByText("Changed — review")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Mark reviewed" }));
+
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0].url).toBe("/api/v1/courses/c1/roster/review/");
+    expect(posts[0].body).toEqual({ enrollment_ids: [7], all_flagged: false });
+    // The roster reloads and the badge/count clear.
+    await waitFor(() =>
+      expect(screen.queryByText("Changed — review")).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Mark all reviewed" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("lets an instructor mark every flagged row reviewed", async () => {
+    const { posts } = stubApiWithReview();
+    const user = userEvent.setup();
+    renderApp("/courses/c1/roster");
+    expect(await screen.findByText("Changed — review")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Mark all reviewed" }));
+
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0].body).toEqual({ all_flagged: true });
+    await waitFor(() =>
+      expect(screen.queryByText("Changed — review")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("shows the badge but no clear actions to TAs", async () => {
+    stubApiWithReview("ta");
+    renderApp("/courses/c1/roster");
+    expect(await screen.findByText("Changed — review")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Mark reviewed" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Mark all reviewed" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the flag and shows an error when clearing fails", async () => {
+    const { posts } = stubApiWithReview("instructor", true);
+    const user = userEvent.setup();
+    renderApp("/courses/c1/roster");
+    expect(await screen.findByText("Changed — review")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Mark all reviewed" }));
+
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(await screen.findByRole("alert")).toHaveTextContent("boom");
+    expect(screen.getByText("Changed — review")).toBeInTheDocument();
   });
 });
