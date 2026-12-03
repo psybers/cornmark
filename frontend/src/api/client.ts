@@ -3846,6 +3846,53 @@ export type LearnerQuizCorrectAnswer =
       matches: Record<string, string>;
     };
 
+/**
+ * Post-release per-item right/wrong markup for one auto-gradable leaf.
+ * Option identifiers are `public_id` UUID strings — the same ids the
+ * learner question/response documents expose (ADR 0086).
+ */
+export type LearnerQuizAnswerFeedback = QuizAnswerFeedbackBase &
+  (
+    | {
+        question_type: "short_answer";
+        details: {
+          accepted: string[];
+          regex: string | null;
+          strip_spaces: boolean;
+          lowercase: boolean;
+        };
+      }
+    | {
+        question_type: "numeric";
+        details: { value: string; tolerance: string | null };
+      }
+    | {
+        question_type: "true_false";
+        details: { answer: boolean };
+      }
+    | {
+        question_type: "multiple_choice";
+        details: {
+          options: { id: string; selected: boolean; correct: boolean }[];
+        };
+      }
+    | {
+        question_type: "ordering";
+        details: { submitted_ids: string[]; correct_ids: string[] };
+      }
+    | {
+        question_type: "matching";
+        details: {
+          pairs: {
+            left_id: number;
+            submitted_right: string | null;
+            correct_right: string;
+            correct: boolean;
+          }[];
+        };
+      }
+  );
+
 export interface LearnerQuizRegradeSummary {
   id: number;
   status: string;
@@ -3857,12 +3904,13 @@ export interface LearnerQuizRegradeSummary {
 export interface LearnerQuizAttemptView
   extends Omit<
     QuizLearnerAttempt,
-    "responses" | "grades" | "correct_answers" | "grade_totals" | "regrade_requests"
+    "responses" | "grades" | "correct_answers" | "answer_feedback" | "grade_totals" | "regrade_requests"
   > {
   responses: Record<string, LearnerQuizSavedResponse>;
   released: boolean;
   grades: Record<string, LearnerQuizGrade>;
   correct_answers: Record<string, LearnerQuizCorrectAnswer>;
+  answer_feedback: Record<string, LearnerQuizAnswerFeedback>;
   grade_totals: QuizGradeTotals | null;
   regrade_requests: Record<string, LearnerQuizRegradeSummary>;
 }

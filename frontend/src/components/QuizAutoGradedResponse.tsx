@@ -1,11 +1,26 @@
 import type { ReactNode } from "react";
 
 import type {
+  LearnerQuizAnswerFeedback,
+  LearnerQuizQuestionNode,
+  LearnerQuizSavedResponse,
   QuizQuestionNode,
   QuizStaffAnswerFeedback,
   QuizStaffResponse,
 } from "../api/client";
 import { QuizResponseValue } from "./QuizResponseValue";
+
+/** Option identifiers are DB ids for staff and ``public_id`` UUIDs for learners. */
+type OptionId = string | number;
+
+type AnyAnswerFeedback = QuizStaffAnswerFeedback | LearnerQuizAnswerFeedback;
+
+/** Minimal question shape the mark renderers need across staff/learner docs. */
+interface MarkupNode {
+  options?: readonly { id: OptionId; text: string }[];
+  match_items?: readonly { id: number; left: string }[];
+  match_lefts?: readonly { id: number; text: string }[];
+}
 
 const STATUS_STYLES: Record<string, string> = {
   correct: "bg-green-100 text-green-800",
@@ -33,24 +48,31 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-function optionText(node: QuizQuestionNode | undefined, id: number): string {
-  return node?.options.find((o) => o.id === id)?.text ?? `#${id}`;
+function AnsweredBadge({ answered }: { answered: boolean }) {
+  return answered ? null : (
+    <span className="text-sm text-slate-500">No answer submitted</span>
+  );
 }
 
-function matchLeftText(node: QuizQuestionNode | undefined, id: number): string {
-  return node?.match_items.find((m) => m.id === id)?.left ?? `#${id}`;
+function optionText(node: MarkupNode | undefined, id: OptionId): string {
+  return node?.options?.find((o) => o.id === id)?.text ?? `#${id}`;
+}
+
+function matchLeftText(node: MarkupNode | undefined, id: number): string {
+  const staffItem = node?.match_items?.find((m) => m.id === id);
+  if (staffItem) return staffItem.left;
+  return node?.match_lefts?.find((m) => m.id === id)?.text ?? `#${id}`;
 }
 
 function ScalarAnswer({
-  node,
-  response,
+  questionType,
+  payload,
   status,
 }: {
-  node: QuizQuestionNode | undefined;
-  response: QuizStaffResponse | undefined;
+  questionType: string | null | undefined;
+  payload: Record<string, unknown>;
   status: string;
 }) {
-  const payload = response?.payload ?? {};
   const tone =
     status === "correct"
       ? "text-green-800"
@@ -60,31 +82,31 @@ function ScalarAnswer({
           ? "text-amber-800"
           : "text-slate-700";
   let body: ReactNode = "—";
-  if (node?.question_type === "short_answer") {
+  if (questionType === "short_answer") {
     body =
       typeof payload.text === "string" && payload.text !== "" ? (
         <span className="whitespace-pre-wrap">{payload.text}</span>
       ) : (
         <span className="text-slate-500">Empty answer</span>
       );
-  } else if (node?.question_type === "numeric") {
+  } else if (questionType === "numeric") {
     body = String(payload.value ?? "—");
-  } else if (node?.question_type === "true_false") {
+  } else if (questionType === "true_false") {
     body = payload.answer === true ? "True" : payload.answer === false ? "False" : "—";
   }
   return <div className={`text-sm ${tone}`}>{body}</div>;
 }
 
 function MultipleChoiceAnswer({
-  node,
-  feedback,
+  marks,
+  optionTextFor,
 }: {
-  node: QuizQuestionNode | undefined;
-  feedback: Extract<QuizStaffAnswerFeedback, { question_type: "multiple_choice" }>;
+  marks: readonly { id: OptionId; selected: boolean; correct: boolean }[];
+  optionTextFor: (id: OptionId) => string;
 }) {
   return (
     <ul className="space-y-1">
-      {feedback.details.options.map((mark) => {
+      {marks.map((mark) => {
         const selected = mark.selected;
         const correct = mark.correct;
         const className = selected
@@ -104,13 +126,13 @@ function MultipleChoiceAnswer({
             : "incorrect option not selected";
         return (
           <li
-            key={mark.id}
+            key={String(mark.id)}
             className={`flex items-center gap-2 rounded border px-2 py-1 text-sm ${className}`}
           >
             <span aria-hidden="true" className="w-4 text-center font-bold">
               {icon}
             </span>
-            <span>{optionText(node, mark.id)}</span>
+            <span>{optionTextFor(mark.id)}</span>
             <span className="sr-only">{description}</span>
           </li>
         );
@@ -120,22 +142,25 @@ function MultipleChoiceAnswer({
 }
 
 function OrderingAnswer({
-  node,
-  feedback,
+  submittedIds,
+  correctIds,
+  optionTextFor,
+  showCorrectOrder,
 }: {
-  node: QuizQuestionNode | undefined;
-  feedback: Extract<QuizStaffAnswerFeedback, { question_type: "ordering" }>;
+  submittedIds: readonly OptionId[];
+  correctIds: readonly OptionId[];
+  optionTextFor: (id: OptionId) => string;
+  showCorrectOrder: boolean;
 }) {
-  const { submitted_ids: submitted, correct_ids: correct } = feedback.details;
   return (
     <div className="space-y-2">
       <ol className="space-y-1">
-        {submitted.map((id, index) => {
-          const isCorrect = correct[index] === id;
-          const correctPosition = correct.indexOf(id) + 1;
+        {submittedIds.map((id, index) => {
+          const isCorrect = correctIds[index] === id;
+          const correctPosition = correctIds.indexOf(id) + 1;
           return (
             <li
-              key={`${id}-${index}`}
+              key={`${String(id)}-${index}`}
               className={`flex items-center gap-2 rounded border px-2 py-1 text-sm ${
                 isCorrect
                   ? "border-green-200 bg-green-50 text-green-900"
@@ -146,7 +171,7 @@ function OrderingAnswer({
                 {isCorrect ? "✓" : "✗"}
               </span>
               <span>
-                {index + 1}. {optionText(node, id)}
+                {index + 1}. {optionTextFor(id)}
               </span>
               <span className="sr-only">
                 {isCorrect ? (
@@ -161,28 +186,35 @@ function OrderingAnswer({
           );
         })}
       </ol>
-      <div className="text-sm">
-        <p className="font-medium text-slate-700">Correct order</p>
-        <ol className="list-decimal pl-5">
-          {correct.map((id) => (
-            <li key={id}>{optionText(node, id)}</li>
-          ))}
-        </ol>
-      </div>
+      {showCorrectOrder ? (
+        <div className="text-sm">
+          <p className="font-medium text-slate-700">Correct order</p>
+          <ol className="list-decimal pl-5">
+            {correctIds.map((id) => (
+              <li key={String(id)}>{optionTextFor(id)}</li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
     </div>
   );
 }
 
 function MatchingAnswer({
-  node,
-  feedback,
+  pairs,
+  matchLeftTextFor,
 }: {
-  node: QuizQuestionNode | undefined;
-  feedback: Extract<QuizStaffAnswerFeedback, { question_type: "matching" }>;
+  pairs: readonly {
+    left_id: number;
+    submitted_right: string | null;
+    correct_right: string;
+    correct: boolean;
+  }[];
+  matchLeftTextFor: (id: number) => string;
 }) {
   return (
     <ul className="space-y-1">
-      {feedback.details.pairs.map((pair) => (
+      {pairs.map((pair) => (
         <li
           key={pair.left_id}
           className={`rounded border px-2 py-1 text-sm ${
@@ -194,7 +226,7 @@ function MatchingAnswer({
           <span aria-hidden="true" className="mr-2 font-bold">
             {pair.correct ? "✓" : "✗"}
           </span>
-          {matchLeftText(node, pair.left_id)} → {pair.submitted_right ?? "No match"}
+          {matchLeftTextFor(pair.left_id)} → {pair.submitted_right ?? "No match"}
           {!pair.correct ? (
             <span className="ml-2 text-xs">Correct: {pair.correct_right}</span>
           ) : null}
@@ -204,6 +236,113 @@ function MatchingAnswer({
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Per-type right/wrong rendering of the submitted answer itself. */
+function MarkedAnswerBody({
+  feedback,
+  node,
+  payload,
+  showCorrectOrder,
+}: {
+  feedback: AnyAnswerFeedback;
+  node: MarkupNode | undefined;
+  payload: Record<string, unknown>;
+  showCorrectOrder: boolean;
+}) {
+  const textFor = (id: OptionId) => optionText(node, id);
+  const leftFor = (id: number) => matchLeftText(node, id);
+  switch (feedback.question_type) {
+    case "multiple_choice":
+      return <MultipleChoiceAnswer marks={feedback.details.options} optionTextFor={textFor} />;
+    case "ordering":
+      return (
+        <OrderingAnswer
+          submittedIds={feedback.details.submitted_ids}
+          correctIds={feedback.details.correct_ids}
+          optionTextFor={textFor}
+          showCorrectOrder={showCorrectOrder}
+        />
+      );
+    case "matching":
+      return <MatchingAnswer pairs={feedback.details.pairs} matchLeftTextFor={leftFor} />;
+    default:
+      return (
+        <ScalarAnswer
+          questionType={feedback.question_type}
+          payload={payload}
+          status={feedback.status}
+        />
+      );
+  }
+}
+
+/** Render a staff response with server-computed auto-grading marks. */
+export function QuizAutoGradedResponse({
+  node,
+  response,
+  feedback,
+}: {
+  node: QuizQuestionNode | undefined;
+  response: QuizStaffResponse | undefined;
+  feedback: QuizStaffAnswerFeedback | undefined;
+}) {
+  if (!feedback || feedback.question_type !== node?.question_type) {
+    return response ? (
+      <QuizResponseValue node={node} response={response} />
+    ) : (
+      <p className="text-sm text-slate-500">No answer</p>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusBadge status={feedback.status} />
+        <AnsweredBadge answered={feedback.answered} />
+      </div>
+      {feedback.answered ? (
+        <MarkedAnswerBody
+          feedback={feedback}
+          node={node}
+          payload={response?.payload ?? {}}
+          showCorrectOrder
+        />
+      ) : null}
+      <ExpectedAnswer node={node} feedback={feedback} />
+    </div>
+  );
+}
+
+/**
+ * Render a learner's own answer with post-release right/wrong marks.
+ * The answer key itself is rendered separately by ``QuizCorrectAnswer``.
+ */
+export function QuizLearnerAutoGradedResponse({
+  node,
+  saved,
+  feedback,
+}: {
+  node: LearnerQuizQuestionNode;
+  saved: LearnerQuizSavedResponse | undefined;
+  feedback: LearnerQuizAnswerFeedback;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusBadge status={feedback.status} />
+        <AnsweredBadge answered={feedback.answered} />
+      </div>
+      {feedback.answered ? (
+        <MarkedAnswerBody
+          feedback={feedback}
+          node={node}
+          payload={saved?.payload ?? {}}
+          showCorrectOrder={false}
+        />
+      ) : null}
+    </div>
   );
 }
 
@@ -257,7 +396,7 @@ function ExpectedAnswer({
       body = (
         <ol className="list-decimal pl-5">
           {feedback.details.correct_ids.map((id) => (
-            <li key={id}>{optionText(node, id)}</li>
+            <li key={String(id)}>{optionText(node, id)}</li>
           ))}
         </ol>
       );
@@ -280,48 +419,6 @@ function ExpectedAnswer({
     <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
       <p className="font-medium">Correct answer</p>
       <div className="mt-1">{body}</div>
-    </div>
-  );
-}
-
-/** Render a staff response with server-computed auto-grading marks. */
-export function QuizAutoGradedResponse({
-  node,
-  response,
-  feedback,
-}: {
-  node: QuizQuestionNode | undefined;
-  response: QuizStaffResponse | undefined;
-  feedback: QuizStaffAnswerFeedback | undefined;
-}) {
-  if (!feedback || feedback.question_type !== node?.question_type) {
-    return response ? (
-      <QuizResponseValue node={node} response={response} />
-    ) : (
-      <p className="text-sm text-slate-500">No answer</p>
-    );
-  }
-
-  return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge status={feedback.status} />
-        {!feedback.answered ? (
-          <span className="text-sm text-slate-500">No answer submitted</span>
-        ) : null}
-      </div>
-      {feedback.answered ? (
-        feedback.question_type === "multiple_choice" ? (
-          <MultipleChoiceAnswer node={node} feedback={feedback} />
-        ) : feedback.question_type === "ordering" ? (
-          <OrderingAnswer node={node} feedback={feedback} />
-        ) : feedback.question_type === "matching" ? (
-          <MatchingAnswer node={node} feedback={feedback} />
-        ) : (
-          <ScalarAnswer node={node} response={response} status={feedback.status} />
-        )
-      ) : null}
-      <ExpectedAnswer node={node} feedback={feedback} />
     </div>
   );
 }

@@ -45332,6 +45332,11 @@
                         "additionalProperties": {},
                         "readOnly": true
                     },
+                    "answer_feedback": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
+                    },
                     "grade_totals": {
                         "type": "object",
                         "additionalProperties": {},
@@ -45345,6 +45350,7 @@
                     }
                 },
                 "required": [
+                    "answer_feedback",
                     "correct_answers",
                     "created_at",
                     "due_at",
