@@ -613,6 +613,7 @@ def test_release_gates_learner_scores(
     assert body["released"] is False
     assert body["grades"] == {}
     assert body["correct_answers"] == {}
+    assert body["answer_feedback"] == {}
     assert body["grade_totals"] is None
     assert "points" not in json.dumps(body["responses"])
 
@@ -665,6 +666,7 @@ def test_released_grades_hidden_until_submit(
     assert body["released"] is False
     assert body["grades"] == {}
     assert body["correct_answers"] == {}
+    assert body["answer_feedback"] == {}
     assert body["grade_totals"] is None
     # After submit the released grades and answer key appear.
     client.post(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/submit/")
@@ -735,6 +737,7 @@ def test_release_gates_correct_answers(
     body = resp.json()["attempt"]
     assert body["released"] is False
     assert body["correct_answers"] == {}
+    assert body["answer_feedback"] == {}
 
     staff = _client(instructor)
     assert staff.post(_release_url(course, quiz)).status_code == 200
@@ -778,6 +781,138 @@ def test_release_gates_correct_answers(
     # Manual-only leaves and auto types without a configured key stay hidden.
     for title in ("Essay", "File", "Keyless"):
         assert str(questions[title].id) not in answers
+
+
+def test_learner_answer_feedback_uses_public_ids(
+    course: Course, quiz: Quiz, instructor: User, members: None, learner: tuple[User, Enrollment]
+) -> None:
+    """Post-release learner markup marks items with public_id UUIDs only."""
+    specs: list[dict[str, Any]] = [
+        {
+            "title": "SA",
+            "points": "1",
+            "question_type": "short_answer",
+            "expected": {"accepted": ["water"]},
+        },
+        {
+            "title": "MC",
+            "points": "1",
+            "question_type": "multiple_choice",
+            "selection_mode": "multi",
+            "options": [
+                {"text": "A", "is_correct": True},
+                {"text": "B", "is_correct": True},
+                {"text": "C", "is_correct": False},
+            ],
+        },
+        {
+            "title": "Ord",
+            "points": "1",
+            "question_type": "ordering",
+            "options": [{"text": "First"}, {"text": "Second"}, {"text": "Third"}],
+        },
+        {
+            "title": "Match",
+            "points": "1",
+            "question_type": "matching",
+            "match_items": [
+                {"left": "Mitochondria", "right": "Powerhouse"},
+                {"left": "Nucleus", "right": "Control center"},
+            ],
+        },
+        {"title": "Essay", "points": "6", "question_type": "essay"},
+    ]
+    _quiz, nodes = _published_quiz_with(quiz, specs)
+    questions = {spec["title"]: node for spec, node in zip(specs, nodes, strict=True)}
+    client, _attempt_doc = _start_attempt(course, quiz, learner)
+
+    mc = questions["MC"]
+    mc_options = list(mc.options.all())
+    correct_mc = [o for o in mc_options if o.is_correct]
+    wrong_mc = next(o for o in mc_options if not o.is_correct)
+    _save(
+        client,
+        course,
+        quiz,
+        mc.id,
+        {"option_ids": [str(o.public_id) for o in correct_mc]},
+    )
+    _save(client, course, quiz, questions["SA"].id, {"text": "salt"})
+
+    ordering = questions["Ord"]
+    ordered = list(ordering.options.all())
+    # Swap the last two positions -> partial credit, wrong positions marked.
+    submitted_order = [ordered[0], ordered[2], ordered[1]]
+    _save(
+        client,
+        course,
+        quiz,
+        ordering.id,
+        {"option_ids": [str(o.public_id) for o in submitted_order]},
+    )
+
+    matching = questions["Match"]
+    match_items = list(matching.match_items.all())
+    _save(
+        client,
+        course,
+        quiz,
+        matching.id,
+        {
+            # Swap the right-hand values: valid (each used once) but both wrong.
+            "matches": {
+                str(match_items[0].id): match_items[1].right,
+                str(match_items[1].id): match_items[0].right,
+            }
+        },
+    )
+    client.post(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/submit/")
+
+    # Released gate: no marks before release.
+    resp = client.get(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/")
+    assert resp.json()["attempt"]["answer_feedback"] == {}
+
+    staff = _client(instructor)
+    assert staff.post(_release_url(course, quiz)).status_code == 200
+    resp = client.get(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/")
+    feedback = resp.json()["attempt"]["answer_feedback"]
+
+    # Manual leaves never get feedback.
+    assert str(questions["Essay"].id) not in feedback
+
+    sa = feedback[str(questions["SA"].id)]
+    assert sa["question_type"] == "short_answer"
+    assert sa["status"] == "incorrect"
+    assert sa["answered"] is True
+
+    mc_fb = feedback[str(mc.id)]
+    assert mc_fb["status"] == "correct"
+    marks = {m["id"]: m for m in mc_fb["details"]["options"]}
+    # Every emitted id is the option's public_id UUID string, never the
+    # sequential DB id — and no int ids appear anywhere in the payload.
+    assert set(marks) == {str(o.public_id) for o in mc_options}
+    assert marks[str(wrong_mc.public_id)]["selected"] is False
+    for mark in marks.values():
+        assert isinstance(mark["id"], str)
+        assert mark["selected"] == mark["correct"]
+    assert not any(m["selected"] and not m["correct"] for m in marks.values())
+
+    ord_fb = feedback[str(ordering.id)]
+    assert ord_fb["status"] == "partial"
+    assert ord_fb["details"]["submitted_ids"] == [str(o.public_id) for o in submitted_order]
+    assert ord_fb["details"]["correct_ids"] == [str(o.public_id) for o in ordered]
+
+    match_fb = feedback[str(matching.id)]
+    assert match_fb["status"] == "incorrect"
+    pairs = {p["left_id"]: p for p in match_fb["details"]["pairs"]}
+    assert set(pairs) == {m.id for m in match_items}
+    first, second = match_items
+    assert pairs[first.id]["correct"] is False
+    assert pairs[first.id]["submitted_right"] == second.right
+    assert pairs[first.id]["correct_right"] == first.right
+    assert pairs[second.id]["correct"] is False
+    assert pairs[second.id]["submitted_right"] == first.right
+    assert pairs[second.id]["correct_right"] == second.right
 
 
 def test_staff_grade_routes_require_membership(

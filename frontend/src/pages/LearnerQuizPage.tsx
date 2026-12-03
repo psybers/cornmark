@@ -18,6 +18,7 @@ import {
   type LearnerQuizRegradeSummary,
 } from "../api/client";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
+import { QuizLearnerAutoGradedResponse } from "../components/QuizAutoGradedResponse";
 import { QuizCorrectAnswer } from "../components/QuizCorrectAnswer";
 import { HelpLink } from "../components/HelpLink";
 import {
@@ -400,6 +401,42 @@ export function LearnerQuizPage() {
   const writable = attempt?.writable === true;
   const leaves = (detail.questions ?? []).filter((n) => n.kind === "leaf");
 
+  // Post-release auto-graded leaves show right/wrong marks instead of
+  // the read-only answer editor; everything else keeps QuizQuestionAnswer.
+  const renderLeafAnswer = (node: LearnerQuizQuestionNode) => {
+    const feedback = attempt?.answer_feedback?.[String(node.id)];
+    const marked =
+      attempt !== null &&
+      attempt.released &&
+      attempt.state === "submitted" &&
+      feedback !== undefined &&
+      feedback.question_type === node.question_type;
+    if (marked && attempt) {
+      return (
+        <QuizLearnerAutoGradedResponse
+          node={node}
+          saved={attempt.responses[String(node.id)]}
+          feedback={feedback}
+        />
+      );
+    }
+    return (
+      <QuizQuestionAnswer
+        node={node}
+        saved={attempt?.responses[String(node.id)]}
+        writable={writable}
+        status={statuses[node.id] ?? "idle"}
+        draft={drafts[node.id] ?? initialAnswerDraft(node)}
+        onDraft={(d) => onDraft(node, d)}
+        onFile={(f) => void onFile(node, f)}
+        fileBusy={fileBusy[node.id] === true}
+        fileStatus={fileStatuses[node.id] ?? "idle"}
+        courseId={cid}
+        quizId={qid}
+      />
+    );
+  };
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
@@ -477,19 +514,7 @@ export function LearnerQuizPage() {
                   style={{ marginLeft: `${node.depth * 1.25}rem` }}
                 >
                   <h3 className="mb-2 font-semibold">{node.title}</h3>
-                  <QuizQuestionAnswer
-                    node={node}
-                    saved={attempt.responses[String(node.id)]}
-                    writable={writable}
-                    status={statuses[node.id] ?? "idle"}
-                    draft={drafts[node.id] ?? initialAnswerDraft(node)}
-                    onDraft={(d) => onDraft(node, d)}
-                    onFile={(f) => void onFile(node, f)}
-                    fileBusy={fileBusy[node.id] === true}
-                    fileStatus={fileStatuses[node.id] ?? "idle"}
-                    courseId={cid}
-                    quizId={qid}
-                  />
+                  {renderLeafAnswer(node)}
                   {attempt.released && attempt.state === "submitted" ? (
                     <>
                       <QuizCorrectAnswer

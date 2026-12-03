@@ -257,6 +257,7 @@ describe("LearnerQuizPage", () => {
     expect(await screen.findByText(/Submitted/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Submit quiz" })).not.toBeInTheDocument();
     expect(screen.getByText("water")).toBeInTheDocument();
+    expect(screen.queryByText("Incorrect")).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Define osmosis" })).not.toBeInTheDocument();
   });
 
@@ -369,6 +370,60 @@ describe("LearnerQuizPage", () => {
     expect(await screen.findByText("Correct answer")).toBeInTheDocument();
     expect(screen.getByText("Accepted answers: water")).toBeInTheDocument();
     expect(screen.getAllByText("Correct answer")).toHaveLength(1);
+  });
+
+  it("marks a released auto-graded answer right or wrong", async () => {
+    stubFetch({
+      attempt: attemptDoc({
+        state: "submitted",
+        submitted_at: "2026-01-02T00:00:00Z",
+        writable: false,
+        released: true,
+        grades: {
+          "11": { state: "graded", points: "0.00", max_points: "10.00", comment: "" },
+          "12": { state: "ungraded", points: null, max_points: "10.00", comment: "" },
+        },
+        correct_answers: {
+          "11": {
+            question_type: "short_answer",
+            accepted: ["water"],
+            strip_spaces: false,
+            lowercase: false,
+            regex: null,
+          },
+        },
+        answer_feedback: {
+          "11": {
+            question_type: "short_answer",
+            status: "incorrect",
+            answered: true,
+            details: {
+              accepted: ["water"],
+              regex: null,
+              strip_spaces: false,
+              lowercase: false,
+            },
+          },
+        },
+        grade_totals: { earned: "0.00", possible: "20.00", ungraded: 1, complete: false },
+        responses: {
+          "11": {
+            question_id: 11,
+            revision: 0,
+            payload: { text: "salt" },
+            has_file: false,
+            file_filename: null,
+          },
+        },
+      }),
+    });
+    renderPage();
+
+    expect(await screen.findByText("Incorrect")).toBeInTheDocument();
+    expect(screen.getByText("salt")).toBeInTheDocument();
+    // The answer key still renders once via QuizCorrectAnswer.
+    expect(screen.getAllByText("Correct answer")).toHaveLength(1);
+    expect(screen.queryByRole("textbox", { name: "Define osmosis" })).not.toBeInTheDocument();
   });
 
   it("lets the learner dispute a released grade and shows the request status", async () => {
