@@ -1246,15 +1246,32 @@ on the API host only.
 
 `tests/runner/test_live.py` exercises the real gVisor boundary (runtime
 registration, sandbox image, end-to-end evaluate, network denial,
-wall-clock kill). It is skipped unless explicitly enabled and **cannot
+wall-clock kill). `tests/runner/test_live_languages.py` parametrizes the
+same `/v1/runs` `evaluate` path across every registered code-project
+language (function, cli, and unit_test kinds each), skipping languages
+whose sandbox image is not built and the amd64-only Racket image on
+arm64 hosts. Both are skipped unless explicitly enabled and **cannot
 run on macOS** (runsc is Linux-only):
 
 ```sh
-RUNNER_LIVE=1 uv run pytest tests/runner/test_live.py -v
+RUNNER_LIVE=1 uv run pytest tests/runner/test_live.py tests/runner/test_live_languages.py -v
 ```
 
-Run it on the Linux deployment host after installing runsc and building
-the sandbox image; record results in `docs/PROGRESS.md`. The remainder
+On a dev macOS host the documented `RUNNER_ALLOW_RUNC=1` fallback plus a
+package proxy reachable as `RUNNER_PROXY_HOST` (the Compose `runner`
+service uses `runner-proxy`; `.env` does not set it) is enough:
+
+```sh
+set -a; . .env; set +a
+RUNNER_LIVE=1 RUNNER_ALLOW_RUNC=1 RUNNER_PROXY_HOST=runner-proxy \
+  uv run pytest tests/runner/test_live_languages.py -v
+```
+
+When `SANDBOX_TAG_SUFFIX` is set (e.g. `-amd64` for the arm64 dev
+images), the suite folds it into the `RUNNER_*_IMAGE_TEMPLATE` defaults
+the same way `docker-compose.yml` does for the deployed runner. Run the
+suites on the Linux deployment host after installing runsc and building
+the sandbox images; record results in `docs/PROGRESS.md`. The remainder
 of `tests/runner/` verifies contract validation, archive/requirements
 policy, literal/matcher safety, harness execution semantics (real
 subprocesses, no mocks), service orchestration against a scripted Docker
