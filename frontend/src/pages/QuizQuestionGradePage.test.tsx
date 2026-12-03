@@ -91,6 +91,13 @@ const QUESTIONS = {
 
 const GROUPS = {
   question: QUESTION,
+  correct_answer: {
+    question_type: "short_answer",
+    accepted: ["water"],
+    strip_spaces: false,
+    lowercase: false,
+    regex: null,
+  },
   groups: [
     {
       key: '{"text":"water"}',
@@ -194,6 +201,7 @@ const REGRADE_DETAIL = {
 function stubFetch(
   regradeDetail: unknown = REGRADE_DETAIL,
   questions: typeof QUESTIONS = QUESTIONS,
+  groupsDoc: Record<string, unknown> = GROUPS,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -245,7 +253,7 @@ function stubFetch(
         (q) => q.id === Number(groupsMatch[1]),
       );
       return Promise.resolve(
-        jsonResponse({ ...GROUPS, question: node ?? QUESTION }),
+        jsonResponse({ ...groupsDoc, question: node ?? QUESTION }),
       );
     }
     if (
@@ -294,6 +302,10 @@ describe("QuizQuestionGradePage", () => {
     expect(await screen.findByText("Define osmosis")).toBeInTheDocument();
     expect(screen.getByText(/2 students gave this answer/)).toBeInTheDocument();
     expect(screen.getByText("water")).toBeInTheDocument();
+    expect(screen.getByText("Correct answer")).toBeInTheDocument();
+    expect(
+      screen.getByText("Accepted answers: water"),
+    ).toBeInTheDocument();
     expect(screen.getByText("Learner One")).toBeInTheDocument();
     expect(screen.getByText("Learner Two")).toBeInTheDocument();
     // Unanswered bucket renders separately.
@@ -362,6 +374,14 @@ describe("QuizQuestionGradePage", () => {
     expect(
       screen.queryByRole("navigation", { name: "Question navigation" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("does not render a correct-answer panel for manual-only questions", async () => {
+    stubFetch(REGRADE_DETAIL, QUESTIONS, { ...GROUPS, correct_answer: null });
+    renderPage();
+
+    expect(await screen.findByText("Define osmosis")).toBeInTheDocument();
+    expect(screen.queryByText("Correct answer")).not.toBeInTheDocument();
   });
 
   it("shows the linked regrade request and focuses the disputed attempt", async () => {

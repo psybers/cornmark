@@ -7259,6 +7259,9 @@ export interface components {
         };
         QuizGradingGroupsDocument: {
             readonly question: components["schemas"]["QuizQuestionNode"];
+            readonly correct_answer: {
+                [key: string]: unknown;
+            } | null;
             readonly groups: components["schemas"]["QuizAnswerGroup"][];
         };
         QuizGroupFile: {
