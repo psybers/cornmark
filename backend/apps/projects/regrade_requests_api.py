@@ -254,21 +254,22 @@ class LearnerAttemptRegradeRequestCreateView(APIView):
 
 
 def annotate_learner_results(doc: dict[str, Any], attempt: CodeAttempt) -> dict[str, Any]:
-    """Embed per-item regrade-request summaries into a student results doc.
+    """Embed per-item regrade-request history into a student results doc.
 
     Tests key on ``test:<test_ref>`` and manual criteria on
     ``criterion:<stable_key>`` — the same refs the filing endpoint
-    accepts.
+    accepts. Each entry's ``regrade_requests`` list carries the full
+    dispute chain oldest-first.
     """
     summaries = regrade_requests.learner_request_summaries(attempt=attempt)
     for entry in doc.get("tests") or []:
         run_id = entry.get("id")
         if run_id is not None:
-            entry["regrade_request"] = summaries.get(f"test:{run_id}")
+            entry["regrade_requests"] = summaries.get(f"test:{run_id}", [])
     for entry in doc.get("manual") or []:
         key = entry.get("stable_key")
         if key is not None:
-            entry["regrade_request"] = summaries.get(f"criterion:{key}")
+            entry["regrade_requests"] = summaries.get(f"criterion:{key}", [])
     return doc
 
 

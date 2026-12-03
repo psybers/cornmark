@@ -488,8 +488,8 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
         grading.release_for(quiz) is not None and attempt.state == QuizAttempt.State.SUBMITTED
     )
     grades = _learner_grades(attempt, released=released)
-    # Latest regrade request per question (ADR 0085) — post-release only,
-    # same gate as grades so dispute state never leaks pre-release.
+    # Full regrade-request history per question (ADR 0085) — post-release
+    # only, same gate as grades so dispute state never leaks pre-release.
     regrade_requests = (
         regrade_services.learner_request_summaries(attempt=attempt) if released else {}
     )
