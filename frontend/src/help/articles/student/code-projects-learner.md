@@ -34,7 +34,7 @@ Open a project to see its description, due date, attempt limit, and cooldown. Th
 
 If the project enables **group submissions**, use the **Your group** section to start or manage a group up to the configured size. Group members share submissions, attempt limits, cooldowns, and the exported grade; a group attempt is attributed to the member who submitted it.
 
-Upload your project files or a ZIP archive — the file types depend on the project's language (Python, Java, Kotlin, C, C++, JavaScript, TypeScript, Haskell, Racket, Prolog `.pl`/`.plt`/`.pro`, Go `.go`, or Swift `.swift` sources). When your instructor allows it and the language supports dependencies, an extra-packages field is available; if it is hidden, only the instructor-provided packages are installed. Track progress while the run executes; certain failed attempts (for example dependency-resolution, compile-error, or infrastructure failures) do not count against your attempt limit.
+Upload your project files or a ZIP archive — the file types depend on the project's language (Python, Java, Kotlin, C, C++, JavaScript, TypeScript, Haskell, Racket, Prolog `.pl`/`.plt`/`.pro`, Go `.go`, Swift `.swift`, or Rust `.rs` sources). When your instructor allows it and the language supports dependencies, an extra-packages field is available; if it is hidden, only the instructor-provided packages are installed. Track progress while the run executes; certain failed attempts (for example dependency-resolution, compile-error, or infrastructure failures) do not count against your attempt limit.
 
 ![Learner project page](images/learner-project.png)
 

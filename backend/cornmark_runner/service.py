@@ -151,6 +151,13 @@ class RunnerConfig:
     # Swift formats its own template (``swift{version}``) since the
     # Python-shaped default cannot express it (ADR 0107).
     swift_image_template: str = "cornmark-runner-sandbox:swift{version}"
+    # Rust formats its own template (``rust{version}``) since the
+    # Python-shaped default cannot express it (ADR 0108).
+    rust_image_template: str = "cornmark-runner-sandbox:rust{version}"
+    # rustc/linking dwarf the other toolchains; the Rust runtime asks
+    # for this bound on its sandbox stages instead of RUNNER_MEMORY
+    # (ADR 0108). Docker size string.
+    rust_memory: str = "4g"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
     # the runner itself runs containerized this must be a path mounted
@@ -173,6 +180,8 @@ class RunnerConfig:
         "github.com",
         "proxy.golang.org",
         "sum.golang.org",
+        "index.crates.io",
+        "static.crates.io",
     )
     proxy_host: str = "runner"
     proxy_port: int = 8899
@@ -254,7 +263,7 @@ class RunnerConfig:
                 "pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org,"
                 "registry.npmjs.org,hackage.haskell.org,pkgs.racket-lang.org,"
                 "download.racket-lang.org,mirror.racket-lang.org,github.com,"
-                "proxy.golang.org,sum.golang.org",
+                "proxy.golang.org,sum.golang.org,index.crates.io,static.crates.io",
             ).split(",")
             if h.strip()
         )
@@ -307,6 +316,11 @@ class RunnerConfig:
                 "RUNNER_SWIFT_IMAGE_TEMPLATE",
                 "cornmark-runner-sandbox:swift{version}",
             ),
+            rust_image_template=s(
+                "RUNNER_RUST_IMAGE_TEMPLATE",
+                "cornmark-runner-sandbox:rust{version}",
+            ),
+            rust_memory=s("RUNNER_RUST_MEMORY", "4g"),
             work_dir=s("RUNNER_WORK_DIR", ""),
             package_network=s("RUNNER_PACKAGE_NETWORK", "cornmark-runner-pkg"),
             package_index_url=s("RUNNER_PACKAGE_INDEX_URL", "https://pypi.org/simple"),
@@ -632,7 +646,9 @@ class RunnerService:
                 if system_site and lang.test_runner_in_environment_image(cfg)
                 else lang.test_runner_requirements(cfg, test_kinds)
             )
-            needs_packages = bool(req_lines) or bool(extra_requirements)
+            needs_packages = (
+                bool(req_lines) or bool(extra_requirements) or lang.requires_package_stage(cfg)
+            )
             package_seconds = 0.0
             execution_seconds = 0.0
             harness_result: dict[str, Any] | None = None
@@ -699,6 +715,23 @@ class RunnerService:
                 )
                 execution_seconds = time.monotonic() - started
                 record["execution_seconds"] = round(execution_seconds, 3)
+                # Post-exec size sanity on the run-environment bind,
+                # mirroring the post-package check: languages whose
+                # harness compiles inside the exec stage (Rust cargo
+                # builds write target/ under /work/home) can grow the
+                # bind during execution, and the package-stage bound
+                # alone does not cover that growth (ADR 0108).
+                env_bind = lang.run_env_bind(workdir)
+                if env_bind is not None:
+                    env_dir = Path(env_bind[0])
+                    if env_dir.is_dir():
+                        total = sum(p.stat().st_size for p in env_dir.rglob("*") if p.is_file())
+                        if total > 2 * 1024 * 1024 * 1024:
+                            return 200, contract.error_response(
+                                request.request_id,
+                                "infrastructure",
+                                "execution environment exceeds size limit",
+                            )
             else:
                 harness_result = {"ok": True, "tests": [], "resolved_requirements": None}
 
@@ -920,6 +953,7 @@ class RunnerService:
                     runtime=runtime,
                     user="0:0",
                     readonly_rootfs=False,
+                    memory=lang.sandbox_memory(cfg),
                 )
             except DockerError as exc:
                 return 503, contract.error_response(
@@ -1129,6 +1163,7 @@ class RunnerService:
                 runtime=runtime,
                 debug_stage="package",
                 debug_containers=record["containers"],
+                memory=lang.sandbox_memory(cfg),
             )
         finally:
             for cid in containers:
@@ -1178,6 +1213,7 @@ class RunnerService:
         debug_containers: list[dict[str, Any]] | None = None,
         user: str = SANDBOX_USER,
         readonly_rootfs: bool = True,
+        memory: str | None = None,
     ) -> tuple[int | None, str | None, str]:
         """Like ``_run_container`` but with a per-stage wall-clock timeout."""
         config = {
@@ -1193,6 +1229,7 @@ class RunnerService:
                     readonly_rootfs=readonly_rootfs,
                     user=user,
                 ),
+                "Memory": _parse_size(memory or self.config.memory),
                 "Binds": binds,
                 "Tmpfs": tmpfs,
             },
@@ -1305,6 +1342,7 @@ class RunnerService:
             runtime=runtime,
             debug_stage="compile",
             debug_containers=record["containers"],
+            memory=lang.sandbox_memory(cfg),
         )
         elapsed = time.monotonic() - started
         detail = log_tail[-1500:].strip()
@@ -1368,6 +1406,7 @@ class RunnerService:
             runtime=runtime,
             debug_stage="exec",
             debug_containers=record["containers"],
+            memory=lang.sandbox_memory(cfg),
         )
         if err_kind == "timeout":
             return None, ("execution_timeout", "execution exceeded the wall-clock limit"), log_tail

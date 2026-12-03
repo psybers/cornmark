@@ -274,6 +274,26 @@ const SWIFT: LanguageUi = {
     'import XCTest\n\nfinal class CalcTests: XCTestCase {\n    func testAdd() {\n        XCTAssertEqual(add(1, 2), 3)\n    }\n}',
 };
 
+const RUST: LanguageUi = {
+  name: "rust",
+  label: "Rust",
+  dependencyLabel: "Rust crates (Cargo)",
+  supportsDependencies: true,
+  requirementsPlaceholder:
+    'Cargo dependency entries, one per line, e.g. serde = "1" or tokio = { version = "1", features = ["full"] }',
+  argumentHint:
+    "Each argument is a Python-style literal (int, float, bool, string, list, or null) or a JSON value; validated server-side.",
+  targetFunctionPlaceholder: "e.g. add or utils::add",
+  entrypointGuard: "fn main()",
+  matcherHint:
+    "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
+  unitTestRunner: "cargo test",
+  unitTestSourceHint:
+    "Write a Rust integration test file using #[test] functions. It links the generated cornmark_student library — items under test must be pub — and each #[test] is reported individually; dependencies come from the project's Cargo manifest.",
+  unitTestSourcePlaceholder:
+    'use cornmark_student::calculator::add;\n\n#[test]\nfn adds() {\n    assert_eq!(add(1, 2), 3);\n}',
+};
+
 const REGISTRY: Record<string, LanguageUi> = {
   python: PYTHON,
   java: JAVA,
@@ -287,6 +307,7 @@ const REGISTRY: Record<string, LanguageUi> = {
   prolog: PROLOG,
   go: GO,
   swift: SWIFT,
+  rust: RUST,
 };
 
 /**
