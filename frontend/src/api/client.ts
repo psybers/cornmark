@@ -3815,8 +3815,7 @@ export interface LearnerQuizGrade {
   comment: string;
 }
 
-/** Post-release answer key for one auto-gradable leaf (ADR 0087). */
-export type LearnerQuizCorrectAnswer =
+export type QuizCorrectAnswerDocument =
   | {
       question_type: "short_answer";
       accepted: string[];
@@ -3845,6 +3844,9 @@ export type LearnerQuizCorrectAnswer =
       question_type: "matching";
       matches: Record<string, string>;
     };
+
+/** Post-release answer key for one auto-gradable leaf (ADR 0087). */
+export type LearnerQuizCorrectAnswer = QuizCorrectAnswerDocument;
 
 export interface LearnerQuizRegradeSummary {
   id: number;
@@ -4096,8 +4098,12 @@ export type QuizGroupMember = components["schemas"]["QuizGroupMember"];
 export type QuizAnswerGroup = components["schemas"]["QuizAnswerGroup"];
 
 /** GET .../questions/<qid>/grading-groups/ document. */
-export type QuizQuestionGradeGroups =
-  components["schemas"]["QuizGradingGroupsDocument"];
+export type QuizQuestionGradeGroups = Omit<
+  components["schemas"]["QuizGradingGroupsDocument"],
+  "correct_answer"
+> & {
+  correct_answer: QuizCorrectAnswerDocument | null;
+};
 
 export type QuizGroupGradeApplyBody = components["schemas"]["QuizGroupGradeApply"];
 export type QuizGroupGradeApplyResult =

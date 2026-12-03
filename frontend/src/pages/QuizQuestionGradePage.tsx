@@ -16,6 +16,7 @@ import {
   type QuizQuestionGradeGroups,
 } from "../api/client";
 import { QuizGradeEditor, quizGradeSummary } from "../components/QuizGradeEditor";
+import { QuizStaffCorrectAnswer } from "../components/QuizCorrectAnswer";
 import { QuizRegradeResolveControls } from "../components/QuizRegradeResolve";
 import { RegradeRequestContext } from "../components/RegradeRequestContext";
 import { QuizResponseValue } from "../components/QuizResponseValue";
@@ -238,6 +239,7 @@ export function QuizQuestionGradePage() {
             {question.points ?? "—"} pts · {TYPE_LABELS[question.question_type ?? ""] ?? question.question_type}
           </span>
         </div>
+        <QuizStaffCorrectAnswer question={question} answer={doc.correct_answer} />
         {question.body ? (
           <div className="mt-2 max-w-3xl text-sm text-slate-600">
             <AnnotationMarkdown text={question.body} />
