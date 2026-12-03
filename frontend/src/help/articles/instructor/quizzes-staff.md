@@ -5,11 +5,11 @@ category: Quizzes
 order: 10
 ---
 
-Quizzes are timed, auto-graded assessments linked to an existing LMS assignment — the in-app counterpart to PDF assignments and code projects. Each quiz links to one LMS assignment (CornMark never creates assignments), inherits its availability dates unless you override them, and has its own publish lifecycle. An assignment already used by an exam, code project, PDF assignment, or another quiz can't be linked.
+Quizzes are timed, auto-graded assessments linked to a course assignment — the in-app counterpart to PDF assignments and code projects. Each quiz links to one assignment, inherits its availability dates unless you override them, and has its own publish lifecycle. On LMS-linked courses the assignment normally comes from the LMS; on LTI-linked or disconnected courses you can also pick **+ New CornMark assignment…** in the create form to make the assignment inline. An assignment already used by an exam, code project, PDF assignment, or another quiz can't be linked.
 
 ## Creating and settings
 
-On the course **Quizzes** tab, **New quiz** links an unmapped LMS assignment and prefills the open/due window from the LMS. The quiz page shows the effective window, points, and state (**draft** or **published**), plus section tabs for **Rubric**, **Submissions**, **Grading**, and **Review & export** that stay visible under the course tabs on every quiz page. Settings let you override the open/due dates and write a Markdown description shown to students. **Preview as student** renders exactly what learners see.
+On the course **Quizzes** tab, **New quiz** links an unmapped assignment and prefills the open/due window from the LMS when the assignment has one. The quiz page shows the effective window, points, and state (**draft** or **published**), plus section tabs for **Rubric**, **Submissions**, **Grading**, and **Review & export** that stay visible under the course tabs on every quiz page. Settings let you override the open/due dates and write a Markdown description shown to students. **Preview as student** renders exactly what learners see.
 
 When LMS assignment metadata changes (dates or points), a **LMS changes to review** prompt appears on the quizzes page: **Use LMS …** adopts the LMS value for a date override, **Keep override** retains yours, and **Dismiss** closes the prompt; a points change instead offers **Open quiz**/**Dismiss** since quiz points live on questions.
 

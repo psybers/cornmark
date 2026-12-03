@@ -1,11 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import {
+  createLocalAssignment,
   getCourse,
   listAllAssignments,
   type Assignment,
 } from "../api/client";
+import {
+  isNewLocalAssignment,
+  localAssignmentError,
+  localAssignmentPayload,
+  LocalAssignmentFields,
+  NEW_LOCAL_ASSIGNMENT,
+} from "../components/LocalAssignmentFields";
 import { DuplicateExamDialog } from "../components/DuplicateExamDialog";
 import { PhaseLink } from "../components/PhaseLink";
 import { StatusBadge } from "../components/StatusBadge";
@@ -29,6 +37,8 @@ export function CourseDetailPage() {
   const navigate = useNavigate();
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
+  const [canCreateLocal, setCanCreateLocal] = useState(false);
+  const [hasLms, setHasLms] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showNewExam, setShowNewExam] = useState(false);
   const [showDuplicate, setShowDuplicate] = useState(false);
@@ -42,6 +52,8 @@ export function CourseDetailPage() {
       ]);
       setAssignments(a);
       setIsInstructor(course.role === "instructor");
+      setCanCreateLocal(course.lms_provider === "lti" || !course.has_lms);
+      setHasLms(course.has_lms);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load course.");
@@ -114,9 +126,12 @@ export function CourseDetailPage() {
         />
       ) : null}
 
-      {showNewExam ? (
+      {showNewExam && courseId ? (
         <NewExamForm
+          courseId={courseId}
           assignments={assignments}
+          canCreateLocal={canCreateLocal}
+          hasLms={hasLms}
           onCancel={() => setShowNewExam(false)}
           onContinue={(assignmentId) => {
             if (courseId) {
@@ -230,15 +245,25 @@ export function CourseDetailPage() {
 }
 
 function NewExamForm({
+  courseId,
   assignments,
+  canCreateLocal,
+  hasLms,
   onCancel,
   onContinue,
 }: {
+  courseId: string;
   assignments: Assignment[];
+  canCreateLocal: boolean;
+  hasLms: boolean;
   onCancel: () => void;
   onContinue: (assignmentId: string) => void;
 }) {
   const [assignmentId, setAssignmentId] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newPoints, setNewPoints] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const assignmentSelectRef = useRef<HTMLSelectElement>(null);
   const eligibleAssignments = assignments.filter(
     (a) =>
@@ -252,25 +277,56 @@ function NewExamForm({
     assignmentSelectRef.current?.focus();
   }, []);
 
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!assignmentId) return;
+    if (!isNewLocalAssignment(assignmentId)) {
+      onContinue(assignmentId);
+      return;
+    }
+    const fieldError = localAssignmentError(newName, newPoints);
+    if (fieldError) {
+      setError(fieldError);
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const created = await createLocalAssignment(
+        courseId,
+        localAssignmentPayload(newName, newPoints),
+      );
+      onContinue(created.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to create the assignment.");
+      setSubmitting(false);
+    }
+  }
+
   return (
     <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (assignmentId) onContinue(assignmentId);
-      }}
+      onSubmit={(event) => void handleSubmit(event)}
       className="max-w-xl space-y-4 rounded-lg border border-slate-200 bg-white p-6"
       aria-label="New exam"
     >
       <div>
         <h2 className="text-lg font-semibold">New exam</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Choose the existing LMS assignment to map, then upload its blank
-          exam template.
+          {hasLms
+            ? canCreateLocal
+              ? "Choose an existing LMS assignment or create a new CornMark assignment, then upload its blank exam template."
+              : "Choose the existing LMS assignment to map, then upload its blank exam template."
+            : "Create a CornMark assignment for this exam, then upload its blank exam template."}
         </p>
       </div>
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
       <div>
         <label htmlFor="new-exam-assignment" className="block text-sm font-medium">
-          LMS assignment
+          {hasLms ? "LMS assignment" : "Assignment"}
         </label>
         <select
           id="new-exam-assignment"
@@ -282,6 +338,11 @@ function NewExamForm({
           className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
         >
           <option value="">Select an assignment…</option>
+          {canCreateLocal ? (
+            <option value={NEW_LOCAL_ASSIGNMENT}>
+              + New CornMark assignment…
+            </option>
+          ) : null}
           {eligibleAssignments.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name} ({a.points_possible} pts)
@@ -289,23 +350,36 @@ function NewExamForm({
           ))}
         </select>
         <p id="new-exam-assignment-hint" className="mt-1 text-xs text-slate-500">
-          Only LMS assignments that are not already exams, quizzes, code
-          projects, or PDF assignments are listed. Exams link to an existing
-          LMS assignment; CornMark never creates assignments.
+          {hasLms
+            ? canCreateLocal
+              ? "Only assignments that are not already exams, quizzes, code projects, or PDF assignments are listed."
+              : "Only LMS assignments that are not already exams, quizzes, code projects, or PDF assignments are listed. Exams link to an existing LMS assignment; CornMark never creates assignments."
+            : "Create a CornMark assignment for this exam; it can be linked to the LMS later."}
         </p>
-        {eligibleAssignments.length === 0 ? (
+        {eligibleAssignments.length === 0 && !canCreateLocal ? (
           <p className="mt-1 text-xs text-amber-700">
             No unmapped LMS assignments are available.
           </p>
+        ) : null}
+        {isNewLocalAssignment(assignmentId) ? (
+          <div className="mt-3">
+            <LocalAssignmentFields
+              idPrefix="exam-new-assignment"
+              name={newName}
+              points={newPoints}
+              onNameChange={setNewName}
+              onPointsChange={setNewPoints}
+            />
+          </div>
         ) : null}
       </div>
       <div className="flex gap-2">
         <button
           type="submit"
-          disabled={!assignmentId}
+          disabled={submitting || !assignmentId}
           className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
-          Continue to template
+          {submitting ? "Creating…" : "Continue to template"}
         </button>
         <button
           type="button"

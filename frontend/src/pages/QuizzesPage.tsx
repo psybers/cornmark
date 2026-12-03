@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
+  createLocalAssignment,
   createQuiz,
   getCourse,
   listAllAssignments,
@@ -12,6 +13,13 @@ import {
   type QuizListItem,
   type QuizSyncPrompt,
 } from "../api/client";
+import {
+  isNewLocalAssignment,
+  localAssignmentError,
+  localAssignmentPayload,
+  LocalAssignmentFields,
+  NEW_LOCAL_ASSIGNMENT,
+} from "../components/LocalAssignmentFields";
 import { QuizSyncPromptsPanel } from "../components/QuizSyncPromptsPanel";
 import { SubmissionProgress } from "../components/SubmissionProgress";
 import { StatusBadge } from "../components/StatusBadge";
@@ -41,6 +49,8 @@ export function QuizzesPage() {
   const [syncPrompts, setSyncPrompts] = useState<QuizSyncPrompt[]>([]);
   const [role, setRole] = useState<string | null>(null);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
+  const [canCreateLocal, setCanCreateLocal] = useState(false);
+  const [hasLms, setHasLms] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchParams] = useSearchParams();
   const [showCreate, setShowCreate] = useState(
@@ -60,6 +70,8 @@ export function QuizzesPage() {
       setLmsAssignments(a);
       setRole(course.role);
       setLmsTimeZone(course.lms_time_zone ?? null);
+      setCanCreateLocal(course.lms_provider === "lti" || !course.has_lms);
+      setHasLms(course.has_lms);
       setError(null);
       if (course.role === "instructor" || course.role === "ta") {
         try {
@@ -132,6 +144,8 @@ export function QuizzesPage() {
           assignments={lmsAssignments}
           linkedAssignmentIds={linkedAssignmentIds}
           timeZone={lmsTimeZone}
+          canCreateLocal={canCreateLocal}
+          hasLms={hasLms}
           initialAssignmentId={initialAssignmentId}
           onCancel={() => setShowCreate(false)}
           onCreated={(quiz) => {
@@ -213,6 +227,8 @@ interface CreateQuizFormProps {
   assignments: Assignment[];
   linkedAssignmentIds: Set<number>;
   timeZone: string | null;
+  canCreateLocal: boolean;
+  hasLms: boolean;
   initialAssignmentId?: string;
   onCancel: () => void;
   onCreated: (quiz: { id: number }) => void;
@@ -240,6 +256,8 @@ function CreateQuizForm({
   assignments,
   linkedAssignmentIds,
   timeZone,
+  canCreateLocal,
+  hasLms,
   initialAssignmentId,
   onCancel,
   onCreated,
@@ -261,6 +279,8 @@ function CreateQuizForm({
     initial?.due_at ? formatInTimeZone(initial.due_at, timeZone) : "",
   );
   const [description, setDescription] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newPoints, setNewPoints] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -269,8 +289,22 @@ function CreateQuizForm({
     setSubmitting(true);
     setError(null);
     try {
+      let resolvedAssignmentId = assignmentId;
+      if (isNewLocalAssignment(assignmentId)) {
+        const fieldError = localAssignmentError(newName, newPoints);
+        if (fieldError) {
+          setError(fieldError);
+          setSubmitting(false);
+          return;
+        }
+        const created = await createLocalAssignment(
+          courseId,
+          localAssignmentPayload(newName, newPoints),
+        );
+        resolvedAssignmentId = created.id;
+      }
       const quiz = await createQuiz(courseId, {
-        assignment_id: Number(assignmentId),
+        assignment_id: Number(resolvedAssignmentId),
         open_at: parseInTimeZone(openAt, timeZone),
         due_at: parseInTimeZone(dueAt, timeZone),
         description,
@@ -297,7 +331,7 @@ function CreateQuizForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="quiz-assignment" className="block text-sm font-medium">
-            LMS assignment
+            {hasLms ? "LMS assignment" : "Assignment"}
           </label>
           <select
             id="quiz-assignment"
@@ -315,6 +349,11 @@ function CreateQuizForm({
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
             <option value="">Select an assignment…</option>
+            {canCreateLocal ? (
+              <option value={NEW_LOCAL_ASSIGNMENT}>
+                + New CornMark assignment…
+              </option>
+            ) : null}
             {assignments.map((a) => {
               const reason = assignmentUnavailableReason(
                 a,
@@ -328,9 +367,23 @@ function CreateQuizForm({
             })}
           </select>
           <p className="mt-1 text-xs text-slate-500">
-            Quizzes link to an existing LMS assignment; CornMark never
-            creates assignments. LMS dates are shown in the course timezone.
+            {hasLms
+              ? canCreateLocal
+                ? "Quizzes link to an existing LMS assignment or a new CornMark assignment. LMS dates are shown in the course timezone."
+                : "Quizzes link to an existing LMS assignment; CornMark never creates assignments. LMS dates are shown in the course timezone."
+              : "Quizzes link to a CornMark assignment. Dates are shown in the course timezone."}
           </p>
+          {isNewLocalAssignment(assignmentId) ? (
+            <div className="mt-3">
+              <LocalAssignmentFields
+                idPrefix="quiz-new-assignment"
+                name={newName}
+                points={newPoints}
+                onNameChange={setNewName}
+                onPointsChange={setNewPoints}
+              />
+            </div>
+          ) : null}
         </div>
         <div>
           <label htmlFor="quiz-open-at" className="block text-sm font-medium">

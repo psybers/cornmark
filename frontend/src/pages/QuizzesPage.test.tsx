@@ -109,6 +109,7 @@ function stubFetch(
   onPost?: (body: unknown) => Response,
   quizzes: unknown[] = [QUIZ_LIST_ITEM],
   prompts: unknown[] = [],
+  course: unknown = COURSE,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const resolvedPromptIds = new Set<number>();
@@ -121,7 +122,10 @@ function stubFetch(
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
     if (url === "/api/v1/courses/1/" && method === "GET") {
-      return Promise.resolve(jsonResponse(COURSE));
+      return Promise.resolve(jsonResponse(course));
+    }
+    if (url === "/api/v1/courses/1/assignments/local/" && method === "POST") {
+      return Promise.resolve(jsonResponse({ id: "42", name: "New quiz" }, 201));
     }
     if (url === "/api/v1/courses/1/quizzes/" && method === "GET") {
       return Promise.resolve(jsonResponse(quizzes));
@@ -202,6 +206,41 @@ describe("QuizzesPage", () => {
       );
       expect(post).toBeDefined();
       expect(post?.body).toMatchObject({ assignment_id: 6 });
+    });
+  });
+
+  it("creates a quiz with a new CornMark assignment on a disconnected course", async () => {
+    const requests = stubFetch(undefined, [QUIZ_LIST_ITEM], [], {
+      ...COURSE,
+      has_lms: false,
+      lms_provider: null,
+    });
+    renderPage("/courses/1/quizzes?new=1");
+    expect(await screen.findByLabelText("Assignment")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Assignment"), {
+      target: { value: "__new_local__" },
+    });
+    fireEvent.change(screen.getByLabelText("Assignment name"), {
+      target: { value: "Week 5 quiz" },
+    });
+    fireEvent.change(screen.getByLabelText("Points possible"), {
+      target: { value: "15" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create quiz" }));
+    await waitFor(() => {
+      const localPost = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/assignments/local/" &&
+          r.method === "POST",
+      );
+      expect(localPost?.body).toEqual({
+        name: "Week 5 quiz",
+        points_possible: "15",
+      });
+      const post = requests.find(
+        (r) => r.url === "/api/v1/courses/1/quizzes/" && r.method === "POST",
+      );
+      expect(post?.body).toMatchObject({ assignment_id: 42 });
     });
   });
 

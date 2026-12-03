@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
+  createLocalAssignment,
   createPdfAssignment,
   getCourse,
   listAllAssignments,
@@ -10,6 +11,13 @@ import {
   type Assignment,
   type PdfAssignmentListItem,
 } from "../api/client";
+import {
+  isNewLocalAssignment,
+  localAssignmentError,
+  localAssignmentPayload,
+  LocalAssignmentFields,
+  NEW_LOCAL_ASSIGNMENT,
+} from "../components/LocalAssignmentFields";
 import { PhaseLink } from "../components/PhaseLink";
 import { StatusBadge } from "../components/StatusBadge";
 import { SubmissionProgress } from "../components/SubmissionProgress";
@@ -38,6 +46,8 @@ export function PdfAssignmentsPage() {
   const [lmsAssignments, setLmsAssignments] = useState<Assignment[]>([]);
   const [role, setRole] = useState<string | null>(null);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
+  const [canCreateLocal, setCanCreateLocal] = useState(false);
+  const [hasLms, setHasLms] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchParams] = useSearchParams();
   const [showCreate, setShowCreate] = useState(
@@ -57,6 +67,8 @@ export function PdfAssignmentsPage() {
       setLmsAssignments(a);
       setRole(course.role);
       setLmsTimeZone(course.lms_time_zone ?? null);
+      setCanCreateLocal(course.lms_provider === "lti" || !course.has_lms);
+      setHasLms(course.has_lms);
       setError(null);
     } catch (e) {
       setError(errorDetail(e, "Failed to load assignments."));
@@ -108,6 +120,8 @@ export function PdfAssignmentsPage() {
           assignments={lmsAssignments}
           linkedAssignmentIds={linkedAssignmentIds}
           timeZone={lmsTimeZone}
+          canCreateLocal={canCreateLocal}
+          hasLms={hasLms}
           initialAssignmentId={initialAssignmentId}
           onCancel={() => setShowCreate(false)}
           onCreated={(pdf) => {
@@ -221,6 +235,8 @@ interface CreatePdfAssignmentFormProps {
   assignments: Assignment[];
   linkedAssignmentIds: Set<number>;
   timeZone: string | null;
+  canCreateLocal: boolean;
+  hasLms: boolean;
   initialAssignmentId?: string;
   onCancel: () => void;
   onCreated: (pdf: { id: number }) => void;
@@ -231,6 +247,8 @@ function CreatePdfAssignmentForm({
   assignments,
   linkedAssignmentIds,
   timeZone,
+  canCreateLocal,
+  hasLms,
   initialAssignmentId,
   onCancel,
   onCreated,
@@ -263,6 +281,8 @@ function CreatePdfAssignmentForm({
   const [groupSubmissions, setGroupSubmissions] = useState(false);
   const [groupMaxSize, setGroupMaxSize] = useState("");
   const [description, setDescription] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newPoints, setNewPoints] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -279,8 +299,22 @@ function CreatePdfAssignmentForm({
     setSubmitting(true);
     setError(null);
     try {
+      let resolvedAssignmentId = assignmentId;
+      if (isNewLocalAssignment(assignmentId)) {
+        const fieldError = localAssignmentError(newName, newPoints);
+        if (fieldError) {
+          setError(fieldError);
+          setSubmitting(false);
+          return;
+        }
+        const created = await createLocalAssignment(
+          courseId,
+          localAssignmentPayload(newName, newPoints),
+        );
+        resolvedAssignmentId = created.id;
+      }
       const pdf = await createPdfAssignment(courseId, {
-        assignment_id: Number(assignmentId),
+        assignment_id: Number(resolvedAssignmentId),
         open_at: parseInTimeZone(openAt, timeZone),
         due_at: parseInTimeZone(dueAt, timeZone),
         group_submissions: groupSubmissions,
@@ -309,7 +343,7 @@ function CreatePdfAssignmentForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="pdf-assignment" className="block text-sm font-medium">
-            LMS assignment
+            {hasLms ? "LMS assignment" : "Assignment"}
           </label>
           <select
             id="pdf-assignment"
@@ -327,6 +361,11 @@ function CreatePdfAssignmentForm({
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
             <option value="">Select an assignment…</option>
+            {canCreateLocal ? (
+              <option value={NEW_LOCAL_ASSIGNMENT}>
+                + New CornMark assignment…
+              </option>
+            ) : null}
             {assignments.map((a) => {
               const linked = linkedAssignmentIds.has(Number(a.id));
               const reason = linked
@@ -352,9 +391,23 @@ function CreatePdfAssignmentForm({
             })}
           </select>
           <p className="mt-1 text-xs text-slate-500">
-            PDF assignments link to an existing LMS assignment; CornMark never
-            creates assignments. LMS dates are shown in the course timezone.
+            {hasLms
+              ? canCreateLocal
+                ? "PDF assignments link to an existing LMS assignment or a new CornMark assignment. LMS dates are shown in the course timezone."
+                : "PDF assignments link to an existing LMS assignment; CornMark never creates assignments. LMS dates are shown in the course timezone."
+              : "PDF assignments link to a CornMark assignment. Dates are shown in the course timezone."}
           </p>
+          {isNewLocalAssignment(assignmentId) ? (
+            <div className="mt-3">
+              <LocalAssignmentFields
+                idPrefix="pdf-new-assignment"
+                name={newName}
+                points={newPoints}
+                onNameChange={setNewName}
+                onPointsChange={setNewPoints}
+              />
+            </div>
+          ) : null}
         </div>
         <div>
           <label htmlFor="pdf-open-at" className="block text-sm font-medium">

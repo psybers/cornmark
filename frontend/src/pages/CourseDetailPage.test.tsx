@@ -78,6 +78,7 @@ function stubFetch(
     versions: 1,
   },
   courseRole = "instructor",
+  course: unknown = COURSE,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -100,7 +101,12 @@ function stubFetch(
       return Promise.resolve(jsonResponse(duplicateResponse, 201));
     }
     if (url === "/api/v1/courses/1/" && method === "GET") {
-      return Promise.resolve(jsonResponse({ ...COURSE, role: courseRole }));
+      return Promise.resolve(
+        jsonResponse({ ...(course as object), role: courseRole }),
+      );
+    }
+    if (url === "/api/v1/courses/1/assignments/local/" && method === "POST") {
+      return Promise.resolve(jsonResponse({ id: "42", name: "Final" }, 201));
     }
     if (url === "/api/v1/courses/1/assignments/" && method === "GET") {
       return Promise.resolve(jsonResponse(ASSIGNMENTS));
@@ -250,6 +256,37 @@ describe("CourseDetailPage exams", () => {
     );
     const post = requests.find((r) => r.url.endsWith("/exam-duplicate/"));
     expect(post?.body).toEqual({ source_assignment_id: 21 });
+  });
+
+  it("creates a new CornMark assignment inline for an exam on a disconnected course", async () => {
+    const requests = stubFetch(undefined, "instructor", {
+      ...COURSE,
+      has_lms: false,
+      lms_provider: null,
+    });
+    renderPage();
+    await screen.findByText("Midterm");
+    fireEvent.click(screen.getByRole("button", { name: "New exam" }));
+    const select = (await screen.findByLabelText("Assignment")) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "__new_local__" } });
+    fireEvent.change(screen.getByLabelText("Assignment name"), {
+      target: { value: "Final exam" },
+    });
+    fireEvent.change(screen.getByLabelText("Points possible"), {
+      target: { value: "100" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue to template" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/assignments/local/" &&
+            r.method === "POST" &&
+            (r.body as { name?: string })?.name === "Final exam",
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("Exam template")).toBeInTheDocument();
   });
 
   it("disables already-mapped and code-project target assignments", async () => {

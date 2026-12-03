@@ -5,7 +5,7 @@ category: Exam grading
 order: 10
 ---
 
-Grading an uploaded exam in CornMark follows the assignment's pipeline links: **Outline**, **Template**, **Batches**, **Matches**, **Grading**, and **Review**. The Exams tab lists assignments with exam grading setup or results, including LMS-imported submissions; instructors use **New exam** to choose an unmapped LMS assignment and continue to setup. Later steps unlock as earlier requirements are met.
+Grading an uploaded exam in CornMark follows the assignment's pipeline links: **Outline**, **Template**, **Batches**, **Matches**, **Grading**, and **Review**. The Exams tab lists assignments with exam grading setup or results, including LMS-imported submissions; instructors use **New exam** to choose an unmapped assignment — or create a new CornMark assignment inline on LTI-linked and disconnected courses — and continue to setup. Later steps unlock as earlier requirements are met.
 
 The **Duplicate** button copies an existing exam's outline (questions, points, and rubrics) and its exam template — every version's current layout, marked regions, and applicable-question sets — onto an unmapped LMS assignment in any course you instruct, as an unpublished draft. Scan batches, packet matches, grades, and history are never copied; the target course's roster must already be synced, and the copy still needs publication and its own scan uploads.
 
