@@ -1101,7 +1101,8 @@ class LearnerExamResultSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class LearnerExamRegradeRequestSummarySerializer(serializers.Serializer[dict[str, Any]]):
-    """Latest regrade request on one question (Phase 19, ADR 0071)."""
+    """One regrade request on a question (Phase 19, ADR 0071); the
+    question's ``regrade_requests`` list carries the full history."""
 
     id = serializers.IntegerField(read_only=True)
     status = serializers.CharField(read_only=True)
@@ -1117,7 +1118,7 @@ class LearnerExamQuestionSerializer(serializers.Serializer[dict[str, Any]]):
     title = serializers.CharField(read_only=True)
     points = serializers.CharField(read_only=True, allow_null=True)
     scoring_mode = serializers.CharField(read_only=True)
-    regrade_request = LearnerExamRegradeRequestSummarySerializer(read_only=True, allow_null=True)
+    regrade_requests = LearnerExamRegradeRequestSummarySerializer(many=True, read_only=True)
     result = LearnerExamResultSerializer(read_only=True, allow_null=True)
 
 

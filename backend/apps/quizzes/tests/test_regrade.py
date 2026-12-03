@@ -203,11 +203,11 @@ def test_file_and_list_roundtrip(
     assert body["status"] == "pending"
     assert body["reason"] == "please review"
 
-    # Learner attempt document exposes the latest request per question.
+    # Learner attempt document exposes the request history per question.
     doc = client.get(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/").json()
-    summary = doc["attempt"]["regrade_requests"][str(question.pk)]
-    assert summary["status"] == "pending"
-    assert summary["id"] == body["id"]
+    history = doc["attempt"]["regrade_requests"][str(question.pk)]
+    assert [r["status"] for r in history] == ["pending"]
+    assert history[0]["id"] == body["id"]
 
     # Staff queue shows it pending-first.
     staff = _client(instructor)
@@ -498,9 +498,9 @@ def test_adjusted_resolution_updates_grade_with_cas(
 
     # Learner sees the resolution note + adjusted status.
     doc = _client(user).get(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/").json()
-    summary = doc["attempt"]["regrade_requests"][str(question.pk)]
-    assert summary["status"] == "adjusted"
-    assert summary["resolution_note"] == "Partial credit."
+    history = doc["attempt"]["regrade_requests"][str(question.pk)]
+    assert history[-1]["status"] == "adjusted"
+    assert history[-1]["resolution_note"] == "Partial credit."
 
 
 def test_adjusted_comment_only_preserves_score(

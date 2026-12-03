@@ -347,7 +347,7 @@ def answer_feedback_map(
 
 
 def correct_answer_document(question: QuizQuestion) -> dict[str, Any] | None:
-    """Learner-facing answer key for one auto-gradable leaf.
+    """Answer-key document for one auto-gradable leaf.
 
     Returns ``None`` for manual-only leaves and auto types without a
     usable configured key. Option ids are ``public_id`` UUIDs so the
@@ -744,6 +744,7 @@ def question_grading_groups(*, quiz: Quiz, question: QuizQuestion) -> dict[str, 
     groups.sort(key=lambda g: (g["key"] is None, -len(g["members"]), g["label"] or ""))
     return {
         "question": {**quiz_services.question_document(question), "depth": 0},
+        "correct_answer": correct_answer_document(question),
         "groups": groups,
     }
 

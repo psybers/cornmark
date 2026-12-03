@@ -1059,6 +1059,13 @@ def test_grading_groups_exact_match_and_unanswered(
     doc = resp.json()
     assert doc["question"]["id"] == q.id
     assert doc["question"]["question_type"] == "short_answer"
+    assert doc["correct_answer"] == {
+        "question_type": "short_answer",
+        "accepted": ["water"],
+        "strip_spaces": True,
+        "lowercase": True,
+        "regex": None,
+    }
     groups = doc["groups"]
     # Largest group first: the two "water" answers (normalized equal).
     assert len(groups[0]["members"]) == 2
@@ -1186,6 +1193,7 @@ def test_grading_groups_file_uploads_never_group(
         )
     client = _client(instructor)
     doc = client.get(_groups_url(course, quiz, q.id)).json()
+    assert doc["correct_answer"] is None
     assert len(doc["groups"]) == 2
     assert all(g["label"] == "File upload" for g in doc["groups"])
     assert all(len(g["members"]) == 1 for g in doc["groups"])

@@ -420,6 +420,14 @@ def test_denied_redispute_links_prior_request(
     assert second_request.previous_id == first_id
     assert second_request.status == "pending"
 
+    # The learner's grade view exposes the full chain, oldest first.
+    doc = client.get(f"/api/v1/learner/courses/{course.pk}/exams/{assignment.pk}/").json()
+    question_doc = next(q for q in doc["questions"] if q["id"] == leaf.pk)
+    history = question_doc["regrade_requests"]
+    assert [r["id"] for r in history] == [first_id, second_id]
+    assert [r["status"] for r in history] == ["denied", "pending"]
+    assert history[0]["resolution_note"] == "Grade stands."
+
 
 @pytest.mark.django_db
 def test_upheld_item_can_be_redisputed(
@@ -508,8 +516,8 @@ def test_learner_exam_detail_shows_request_status_and_note(
 
     doc = client.get(detail_url).json()
     question_doc = next(q for q in doc["questions"] if q["id"] == leaf.pk)
-    assert question_doc["regrade_request"]["status"] == "pending"
-    assert question_doc["regrade_request"]["resolution_note"] == ""
+    assert [r["status"] for r in question_doc["regrade_requests"]] == ["pending"]
+    assert question_doc["regrade_requests"][0]["resolution_note"] == ""
 
     request = ExamRegradeRequest.objects.get()
     client.force_login(instructor)
@@ -524,7 +532,7 @@ def test_learner_exam_detail_shows_request_status_and_note(
     client.force_login(learner)
     doc = client.get(detail_url).json()
     question_doc = next(q for q in doc["questions"] if q["id"] == leaf.pk)
-    summary = question_doc["regrade_request"]
+    summary = question_doc["regrade_requests"][-1]
     assert summary["status"] == "denied"
     assert summary["resolution_note"] == "The applied rubric is correct."
     assert summary["resolved_at"] is not None
@@ -712,8 +720,10 @@ def test_instructor_adjusted_resolution_flows_through_save_path(
     exam_doc = client.get(f"/api/v1/learner/courses/{course.pk}/exams/{assignment.pk}/").json()
     question_doc = next(q for q in exam_doc["questions"] if q["id"] == leaf.pk)
     assert question_doc["result"]["score"] == "10.00"
-    assert question_doc["regrade_request"]["status"] == "adjusted"
-    assert question_doc["regrade_request"]["resolution_note"] == "You were right — full credit."
+    assert question_doc["regrade_requests"][-1]["status"] == "adjusted"
+    assert (
+        question_doc["regrade_requests"][-1]["resolution_note"] == "You were right — full credit."
+    )
 
 
 @pytest.mark.django_db
