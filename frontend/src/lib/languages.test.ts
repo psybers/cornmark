@@ -19,6 +19,14 @@ describe("getLanguageUi", () => {
     expect(ui.supportsDependencies).toBe(true);
   });
 
+  it("returns Swift metadata for swift projects", () => {
+    const ui = getLanguageUi("swift");
+    expect(ui.name).toBe("swift");
+    expect(ui.label).toBe("Swift");
+    expect(ui.unitTestRunner).toBe("XCTest");
+    expect(ui.supportsDependencies).toBe(false);
+  });
+
   it("falls back to Python for unknown languages", () => {
     expect(getLanguageUi("cobol").name).toBe("python");
     expect(getLanguageUi(null).name).toBe("python");
