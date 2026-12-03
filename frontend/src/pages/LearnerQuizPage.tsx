@@ -37,6 +37,16 @@ import { usePageTitle } from "../lib/usePageTitle";
 
 const AUTOSAVE_DELAY_MS = 800;
 
+/** Leaf types the backend auto-scores (mirrors grading._AUTO_TYPES). */
+const AUTO_GRADED_TYPES = new Set([
+  "short_answer",
+  "numeric",
+  "true_false",
+  "multiple_choice",
+  "ordering",
+  "matching",
+]);
+
 type SaveStatus = QuizAnswerSaveStatus;
 type Draft = QuizAnswerDraft;
 
@@ -66,7 +76,13 @@ function fmtDateTime(value: string | null): string {
   return Number.isNaN(d.getTime()) ? value : d.toLocaleString();
 }
 
-function ReleasedGrade({ grade }: { grade: LearnerQuizGrade | undefined }) {
+function ReleasedGrade({
+  grade,
+  autoGraded,
+}: {
+  grade: LearnerQuizGrade | undefined;
+  autoGraded: boolean;
+}) {
   if (!grade) {
     return <p className="mt-1 text-xs text-slate-500">Not yet graded.</p>;
   }
@@ -85,6 +101,12 @@ function ReleasedGrade({ grade }: { grade: LearnerQuizGrade | undefined }) {
       <span className="font-medium">
         Score: {grade.points} / {grade.max_points}
       </span>
+      {autoGraded ? (
+        <>
+          {" "}
+          <HelpLink slug="quiz-auto-grading" />
+        </>
+      ) : null}
       {grade.comment ? (
         <span className="ml-2 text-slate-600">— {grade.comment}</span>
       ) : null}
@@ -98,6 +120,7 @@ function ReleasedQuestionGrade({
   quizId,
   questionId,
   title,
+  autoGraded,
   grade,
   summaries,
   onFiled,
@@ -106,6 +129,7 @@ function ReleasedQuestionGrade({
   quizId: number;
   questionId: number;
   title: string;
+  autoGraded: boolean;
   grade: LearnerQuizGrade | undefined;
   summaries: LearnerQuizRegradeSummary[] | undefined;
   onFiled: (questionId: number, summary: LearnerQuizRegradeSummary) => void;
@@ -137,7 +161,7 @@ function ReleasedQuestionGrade({
 
   return (
     <div>
-      <ReleasedGrade grade={grade} />
+      <ReleasedGrade grade={grade} autoGraded={autoGraded} />
       {disputing ? (
         <RegradeDisputeForm
           itemLabel={title}
@@ -461,10 +485,16 @@ export function LearnerQuizPage() {
               : writable
                 ? "In progress — answers save automatically."
                 : "In progress — the deadline has passed; answers are locked."}
-            {attempt.released && attempt.state === "submitted" && attempt.grade_totals
-              ? ` · Score ${attempt.grade_totals.earned} / ${attempt.grade_totals.possible}` +
-                (attempt.grade_totals.complete ? "" : " (some questions not yet graded)")
-              : ""}
+            {attempt.released && attempt.state === "submitted" && attempt.grade_totals ? (
+              <>
+                {` · Score ${attempt.grade_totals.earned} / ${attempt.grade_totals.possible}` +
+                  (attempt.grade_totals.complete ? "" : " (some questions not yet graded)") +
+                  " "}
+                <HelpLink slug="quiz-auto-grading" />
+              </>
+            ) : (
+              ""
+            )}
           </p>
         ) : null}
       </div>
@@ -526,6 +556,10 @@ export function LearnerQuizPage() {
                         quizId={qid}
                         questionId={node.id}
                         title={node.title}
+                        autoGraded={
+                          node.question_type !== null &&
+                          AUTO_GRADED_TYPES.has(node.question_type)
+                        }
                         grade={attempt.grades?.[String(node.id)]}
                         summaries={attempt.regrade_requests?.[String(node.id)]}
                         onFiled={onRegradeFiled}
