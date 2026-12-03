@@ -56,15 +56,29 @@ User-approved scope:
 - `POST /api/v1/courses/` creates a course for any authenticated
   non-learner account; the creator becomes its instructor. The course
   has `lms_connection=NULL`, `external_course_id=NULL`, and no provider
-  identity. Display fields are stored as instructor overrides.
+  identity. Display fields (including the name, via `name_override`)
+  are stored as instructor overrides so a later provider sync cannot
+  silently replace them.
 - `Student.connection` is nullable. Join-request approval accepts an
   omitted `enrollment_id` **only** when `course.lms_connection_id is
   None`; the service then find-or-creates the learner's native
   `Student` (`connection=None`, generated `native-` provider key,
-  `login_id` = claimed email for display/auto-match stability) and an
-  active `Enrollment` in that course. LMS-linked courses still require
-  an explicit roster enrollment — the ADR 0038 never-infer rule is
-  unchanged there.
+  `login_id` = claimed email for display/search) and an active
+  `Enrollment` in that course. LMS-linked courses still require an
+  explicit roster enrollment — the ADR 0038 never-infer rule is
+  unchanged there. The Django admin join-request workflow supports the
+  same blank-enrollment approval for disconnected courses.
+- Auto-approve invites (`approval_mode=AUTO`) can never match on a
+  disconnected course: `_auto_match_enrollment` only counts
+  provider-roster-backed enrollments (`student__connection` set),
+  because a native student's `login_id` is the self-asserted claimed
+  email — matching it would let a claim approve itself. The UI does not
+  offer auto-approve for disconnected courses.
+- Revoking an approved join request deactivates its native `Enrollment`
+  (when no other approved link references it): unlike provider courses,
+  there is no external roster to keep the row active, so revoked learners
+  leave active-roster surfaces such as exam-match candidates. Re-approval
+  reactivates the same row via `_native_enrollment`.
 - `create_unlinked_assignment` accepts courses that are LTI-linked
   **or** have no LMS connection; credentialed-connection courses still
   must link a real provider assignment.
@@ -100,10 +114,9 @@ course that actually has a provider roster to pick from.
   queries by construction; the partial unique constraint
   `unique_native_student_provider_id` dedupes them because Postgres
   treats NULL connections as distinct in the provider-scoped constraint.
-- Auto-approve invites (`approval_mode=AUTO`) can never match on a
-  disconnected course's first join (no roster yet); after native
-  enrollments exist, `login_id` matching follows the same
-  exactly-one-active-enrollment rule as provider rosters.
+- Auto-approve invites can never fire on a disconnected course (no
+  provider roster exists to supply match evidence); instructors use
+  manual approval, and the invite UI reflects that.
 - An instructor who later LTI-links a manual course gets roster sync
   scoped to the new connection only; native students are untouched but
   also receive no provider identity unless they launch via LTI.

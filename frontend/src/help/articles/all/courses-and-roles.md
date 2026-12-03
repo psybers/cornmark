@@ -38,7 +38,7 @@ Students self-register for course access with one reusable account per email:
 2. Open the course's **invite code** link or enter the code on the join page.
 3. The invite controls approval:
    - **Manual approval** sends the request to the instructor, who links it to an active roster enrollment (or, on a disconnected course with no LMS roster, approves the learner directly) or rejects it.
-   - **Auto-approve on roster match** approves the request immediately only when the claimed email matches exactly one active roster student's login ID or SIS ID; anything else stays in the manual queue.
+   - **Auto-approve on roster match** approves the request immediately only when the claimed email matches exactly one active roster student's login ID or SIS ID; anything else stays in the manual queue. This mode needs an LMS-linked course — disconnected courses always use manual approval.
 
 An instructor may revoke approved access later. Access is never inferred from a claimed email or name alone except under the exact auto-approve rule above.
 

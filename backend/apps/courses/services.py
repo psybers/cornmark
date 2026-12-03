@@ -88,13 +88,15 @@ def create_course(
     import, and grade export remain unavailable until the course is later
     linked (an LTI deep link sets the connection fields on launch). The
     supplied details are stored as instructor-owned overrides — there is
-    no provider default for a manual course to fall back to.
+    no provider default for a manual course to fall back to, and keeping
+    the name as an override preserves it if a provider name ever lands.
     """
     if StudentRegistration.objects.filter(user=creator).exists():
         raise exceptions.PermissionDenied("Student accounts cannot create courses.")
     with transaction.atomic():
         course = Course.objects.create(
             name=name,
+            name_override=name,
             description_override=description,
             term_override=term,
             year_override=year,

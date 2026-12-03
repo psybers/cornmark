@@ -266,7 +266,8 @@ class Assignment(models.Model):
     points_possible = models.DecimalField(max_digits=8, decimal_places=2)
     published = models.BooleanField(default=True)
     # False for CornMark-native assignments created inside an LTI course
-    # before a platform lineitem is bound (ADR 0101). Such rows keep a
+    # or a disconnected course (ADR 0101/0109) before a platform lineitem
+    # is bound. Such rows keep a
     # generated ``cm-local-`` external id so provider sync never touches
     # them, and LMS grade export/submission import stay disabled until a
     # deep link or AGS sync links them to a real lineitem.

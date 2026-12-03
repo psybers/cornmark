@@ -305,7 +305,7 @@ export async function listAllAssignments(
 }
 
 /** Create a CornMark-native assignment with no LMS counterpart yet
- * (LTI-linked courses only; ADR 0101). */
+ * (LTI-linked courses and disconnected courses; ADRs 0101/0109). */
 export function createLocalAssignment(
   courseId: string,
   data: { name: string; points_possible: string },
