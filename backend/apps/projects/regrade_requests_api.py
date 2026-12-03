@@ -131,6 +131,7 @@ class LearnerProjectRegradeRequestSerializer(serializers.Serializer[dict[str, An
     """Learner-visible request summary embedded per disputed item."""
 
     id = serializers.IntegerField(read_only=True)
+    reason = serializers.CharField(read_only=True)
     status = serializers.CharField(read_only=True)
     resolution_note = serializers.CharField(read_only=True)
     created_at = serializers.DateTimeField(read_only=True)
@@ -244,6 +245,7 @@ class LearnerAttemptRegradeRequestCreateView(APIView):
         return Response(
             {
                 "id": obj.pk,
+                "reason": obj.reason,
                 "status": obj.status,
                 "resolution_note": obj.resolution_note,
                 "created_at": obj.created_at,

@@ -413,19 +413,29 @@ def learner_request_summaries(*, attempt: QuizAttempt) -> dict[int, list[dict[st
 
     Returns ``{question_id: [summary, ...]}`` with every request in each
     dispute chain ordered oldest-first, so the quiz page can show the
-    complete history — status and student-visible resolution note per
-    request — on next load (no notifications, same as exams).
+    complete history — the learner's own request reason, status, and
+    student-visible resolution note per request — on next load (no
+    notifications, same as exams).
     """
     summaries: dict[int, list[dict[str, Any]]] = {}
     rows = (
         QuizRegradeRequest.objects.filter(attempt=attempt)
         .order_by("id")
-        .only("id", "question_id", "status", "resolution_note", "created_at", "resolved_at")
+        .only(
+            "id",
+            "question_id",
+            "reason",
+            "status",
+            "resolution_note",
+            "created_at",
+            "resolved_at",
+        )
     )
     for row in rows:
         summaries.setdefault(row.question_id, []).append(
             {
                 "id": row.pk,
+                "reason": row.reason,
                 "status": row.status,
                 "resolution_note": row.resolution_note,
                 "created_at": row.created_at.isoformat(),

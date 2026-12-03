@@ -25,6 +25,6 @@ Auto-graded question types (short answer, numeric, choice, ordering, matching, t
 
 ## Regrade requests
 
-If a released grade looks wrong, use **Request a regrade** on that question with a short reason. The question's full request history — each request's status and resolution note, upheld, adjusted, or denied — appears in the same panel. Any resolved request can be disputed again, and a pending one blocks duplicates.
+If a released grade looks wrong, use **Request a regrade** on that question with a short reason. The question's full request history — each request's text, status, and resolution note, upheld, adjusted, or denied — appears in the same panel. Any resolved request can be disputed again, and a pending one blocks duplicates.
 
 See [Coursework for students](code-projects-learner.md) for how the coursework list works.

@@ -359,6 +359,7 @@ def test_file_criterion_and_hidden_test_targets(
     hidden_entry = next(t for t in doc["tests"] if t["id"] == hidden_ref)
     assert hidden_entry["name"] == "Hidden 1"
     assert hidden_entry["regrade_requests"][0]["status"] == "pending"
+    assert hidden_entry["regrade_requests"][0]["reason"] == "I think this was marked wrong"
     criterion_entry = next(m for m in doc["manual"] if m["stable_key"] == str(criterion_key))
     assert criterion_entry["regrade_requests"][0]["status"] == "pending"
     # Undisputed items carry an empty history.
