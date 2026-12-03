@@ -6,6 +6,7 @@
 - Affected phases: P15 code projects.
 - Supersedes: None.
 - Superseded by: None.
+- Amended by: [ADR 0105](0105-code-project-language-change.md) — the enabled gate also applies to language changes on existing projects.
 
 ## Context and problem
 
