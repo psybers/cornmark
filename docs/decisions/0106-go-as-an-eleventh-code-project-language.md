@@ -1,4 +1,4 @@
-# ADR 0105: Go as an eleventh code-project language
+# ADR 0106: Go as an eleventh code-project language
 
 - Status: Accepted (implementation in progress on branch `cornmark-go-language`).
 - Source: User request — add Go as another programming language for code

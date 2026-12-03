@@ -191,6 +191,8 @@ class CodeProjectSerializer(serializers.Serializer[dict[str, Any]]):
     revision = serializers.IntegerField(read_only=True)
     can_delete = serializers.BooleanField(read_only=True)
     delete_blocker = serializers.CharField(read_only=True, allow_null=True)
+    can_change_language = serializers.BooleanField(read_only=True)
+    language_change_blocker = serializers.CharField(read_only=True, allow_null=True)
     active_version = ProjectVersionRefSerializer(allow_null=True, read_only=True)
     tests = ProjectTestSerializer(many=True, read_only=True)
     manual_criteria = ManualCriterionSerializer(many=True, read_only=True)
@@ -229,12 +231,18 @@ class _ProjectFieldsMixin(serializers.Serializer[dict[str, Any]]):
 class ProjectCreateSerializer(_ProjectFieldsMixin):
     assignment_id = serializers.IntegerField()
     # Optional; validated against the language registry in the service.
-    # Language is fixed at creation — published versions pin the runtime.
+    # Published versions pin the runtime they were authored against.
     language = serializers.CharField(max_length=32, required=False, allow_blank=True)
 
 
 class ProjectUpdateSerializer(_ProjectFieldsMixin):
-    pass
+    # Optional language change; validated against the registry and the
+    # enabled-language gate in the service. Changing the language deletes
+    # all draft tests, so a project with tests requires
+    # ``confirm_language_change``; projects with submissions cannot change
+    # language at all (published versions keep their pinned language).
+    language = serializers.CharField(max_length=32, required=False)
+    confirm_language_change = serializers.BooleanField(required=False)
 
 
 class ProjectDuplicateSerializer(serializers.Serializer[dict[str, Any]]):
@@ -373,6 +381,14 @@ def project_document(project: CodeProject) -> dict[str, Any]:
         "can_delete": not has_attempts,
         "delete_blocker": (
             "Projects with submissions cannot be deleted." if has_attempts else None
+        ),
+        "can_change_language": not has_attempts and project.active_version_id is None,
+        "language_change_blocker": (
+            "The language cannot be changed after submissions exist."
+            if has_attempts
+            else "Unpublish the project before changing its language."
+            if project.active_version_id is not None
+            else None
         ),
         "active_version": _version_ref(project.active_version),
         "tests": [_test_dict(t) for t in project.tests.all()],
@@ -550,6 +566,9 @@ class ProjectDetailView(APIView):
             group_submissions_set="group_submissions" in data,
             group_max_size=data.get("group_max_size"),
             group_max_size_set="group_max_size" in data,
+            language=data.get("language"),
+            language_set="language" in data,
+            confirm_language_change=data.get("confirm_language_change", False),
         )
         return Response(project_document(services.project_for(project.course, project.id)))
 
