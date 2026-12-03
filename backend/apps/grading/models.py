@@ -374,7 +374,7 @@ class ExamRegradeRequest(models.Model):
     filing. The request stays open if that target is later superseded —
     staff resolve against current state or deny it as moot. At most one
     ``pending`` request exists per (submission, question), enforced by
-    a partial unique constraint; a ``denied`` item may be re-disputed
+    a partial unique constraint; any resolved request may be re-disputed
     as a new request linked through ``previous``.
     """
 

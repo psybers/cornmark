@@ -1094,8 +1094,8 @@ class ProjectRegradeRequest(models.Model):
 
     Lifecycle ``pending → upheld | adjusted | denied``; at most one
     ``pending`` request per (attempt, target), enforced by a partial
-    unique constraint; a ``denied`` item may be re-disputed as a new
-    request linked through ``previous``. Criterion ``adjusted``
+    unique constraint; any resolved request may be re-disputed as a
+    new request linked through ``previous``. Criterion ``adjusted``
     resolutions re-save the ``ManualScore`` through the audited
     ``upsert_manual_score`` path; test ``adjusted``/``upheld``
     resolutions require the forced re-execution machinery (P19-03) —

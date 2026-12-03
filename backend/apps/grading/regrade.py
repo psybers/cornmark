@@ -65,8 +65,9 @@ def file_exam_regrade_request(
     status, and the course-wide grade release. The target must be a leaf
     question applicable to the learner's *current* active acknowledged
     version with a persisted grading result — there is no grade to
-    dispute otherwise. Re-disputes are allowed only after a ``denied``
-    resolution and link to the prior request in the sequence.
+    dispute otherwise. Any resolved request may be re-disputed as a
+    new request linked to the prior request in the sequence; only an
+    open (``pending``) request blocks filing.
     """
     reason = _clean_text(reason, "reason", max_length=_MAX_REASON)
 
@@ -100,11 +101,8 @@ def file_exam_regrade_request(
             # newest committed request; the one-open constraint below is
             # still the race guard for concurrent filings.
             previous = _latest_request(submission=submission, question=question)
-            if previous is not None:
-                if previous.status == ExamRegradeRequest.Status.PENDING:
-                    raise ConflictError("An open regrade request already exists for this item.")
-                if previous.status != ExamRegradeRequest.Status.DENIED:
-                    raise ConflictError("Only a denied regrade request may be disputed again.")
+            if previous is not None and previous.status == ExamRegradeRequest.Status.PENDING:
+                raise ConflictError("An open regrade request already exists for this item.")
             request = ExamRegradeRequest.objects.create(
                 assignment=assignment,
                 submission=submission,
