@@ -537,7 +537,7 @@ def test_dependency_disable_preserves_idempotent_replay(
     """Retrying an already-accepted submission key after the instructor
     disables student dependencies returns the original attempt."""
     user, _e = learner
-    project = _published_project(course, assignment, owner)
+    project = _published_project(course, assignment, owner, allow_student_dependencies=True)
     prepared = submissions.prepare_submission(
         project=project,
         filename="solution.py",
