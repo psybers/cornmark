@@ -31,6 +31,11 @@ ARG NODE_VERSION=22
 ARG TYPESCRIPT_VERSION=5.9.3
 FROM node:${NODE_VERSION}-bookworm-slim
 
+# Re-declare so the pin reaches the RUN below — a pre-FROM ARG is not
+# visible inside the build stage without this (an empty expansion would
+# silently install typescript@latest).
+ARG TYPESCRIPT_VERSION
+
 # python3 for the harness control plane. Node/npm come from the base
 # image — no apt packages for them.
 RUN apt-get update \
