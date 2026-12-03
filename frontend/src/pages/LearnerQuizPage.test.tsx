@@ -336,9 +336,47 @@ describe("LearnerQuizPage", () => {
 
     expect(await screen.findByText(/Score 10.00 \/ 20.00/)).toBeInTheDocument();
     expect(screen.getByText(/some questions not yet graded/)).toBeInTheDocument();
-    expect(screen.getByText("Score: 10.00 / 10.00")).toBeInTheDocument();
+    const autoScoreLine = screen.getByText("Score: 10.00 / 10.00").closest("p");
+    expect(autoScoreLine).not.toBeNull();
+    expect(
+      within(autoScoreLine as HTMLElement).getByRole("link", {
+        name: "Help: How quiz questions are auto-graded",
+      }),
+    ).toBeInTheDocument();
+    // Total score + the one auto-graded question each get a help link.
+    expect(
+      screen.getAllByRole("link", { name: "Help: How quiz questions are auto-graded" }),
+    ).toHaveLength(2);
     expect(screen.getByText(/Nice/)).toBeInTheDocument();
     expect(screen.getByText("Not yet graded.")).toBeInTheDocument();
+  });
+
+  it("does not link auto-grading help next to manually graded scores", async () => {
+    stubFetch({
+      attempt: attemptDoc({
+        state: "submitted",
+        submitted_at: "2026-01-02T00:00:00Z",
+        writable: false,
+        released: true,
+        grades: {
+          "11": { state: "graded", points: "10.00", max_points: "10.00", comment: "" },
+          "12": { state: "graded", points: "8.00", max_points: "10.00", comment: "" },
+        },
+        grade_totals: { earned: "18.00", possible: "20.00", ungraded: 0, complete: true },
+      }),
+    });
+    renderPage();
+
+    const essayScoreLine = (await screen.findByText("Score: 8.00 / 10.00")).closest("p");
+    expect(essayScoreLine).not.toBeNull();
+    expect(
+      within(essayScoreLine as HTMLElement).queryByRole("link"),
+    ).not.toBeInTheDocument();
+    // Total score + the auto-graded question's score link to the article;
+    // the manually graded essay score does not.
+    expect(
+      screen.getAllByRole("link", { name: "Help: How quiz questions are auto-graded" }),
+    ).toHaveLength(2);
   });
 
   it("shows released answer keys only for auto-gradable questions", async () => {
