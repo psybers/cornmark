@@ -234,9 +234,8 @@ describe("PdfAssignmentsPage", () => {
     renderPage();
     await screen.findByText("No PDF assignments yet");
     fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
-    fireEvent.change(screen.getByLabelText("Assignment"), {
-      target: { value: "__new_local__" },
-    });
+    // Disconnected courses default to a new CornMark assignment.
+    expect(await screen.findByLabelText("Assignment name")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Assignment name"), {
       target: { value: "Take-home set" },
     });
