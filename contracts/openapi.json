@@ -46115,10 +46115,16 @@
                         "type": "object",
                         "additionalProperties": {},
                         "readOnly": true
+                    },
+                    "answer_feedback": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "anon_id",
+                    "answer_feedback",
                     "created_at",
                     "enrollment_id",
                     "grade_totals",

@@ -110,6 +110,25 @@ const ATTEMPT = {
     },
   },
   grade_totals: { earned: "5.00", possible: "15.00", ungraded: 2, complete: false },
+  answer_feedback: {
+    "11": {
+      question_type: "short_answer",
+      status: "incorrect",
+      answered: true,
+      details: {
+        accepted: ["water"],
+        regex: null,
+        strip_spaces: true,
+        lowercase: true,
+      },
+    },
+    "12": {
+      question_type: "ordering",
+      status: "incorrect",
+      answered: true,
+      details: { submitted_ids: [23, 21, 22], correct_ids: [21, 22, 23] },
+    },
+  },
 };
 
 function stubFetch(
@@ -177,10 +196,14 @@ describe("QuizAttemptsPanel", () => {
 
     const review = await screen.findByText("water movement");
     expect(review).toBeInTheDocument();
+    // Auto-graded leaves carry server-computed right/wrong marks.
+    expect(screen.getAllByText("Incorrect")).toHaveLength(2);
+    expect(screen.getByText("Accepted answers: water")).toBeInTheDocument();
+    expect(screen.getByText("Correct order")).toBeInTheDocument();
     // Ordering renders the submitted permutation in order.
     const ordered = screen.getAllByRole("listitem").map((li) => li.textContent);
-    expect(ordered).toContain("Third");
-    expect(ordered).toContain("First");
+    expect(ordered.some((text) => text?.includes("1. Third"))).toBe(true);
+    expect(ordered.some((text) => text?.includes("2. First"))).toBe(true);
     // File answer links to the authenticated download.
     const link = screen.getByRole("link", { name: "answers.pdf" });
     expect(link).toHaveAttribute(
