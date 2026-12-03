@@ -59,7 +59,10 @@ KOTLINC_BIN = "kotlinc"
 
 # Kotlin package directives have no trailing semicolon (unlike Java).
 _PACKAGE_RE = re.compile(r"^\s*package\s+([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*;?\s*$", re.M)
-_CLASS_RE = re.compile(r"\b(?:class|interface|enum|annotation)\s+([A-Za-z_$][\w$]*)")
+_CLASS_RE = re.compile(
+    r"\b(?:annotation\s+class|enum\s+class|class|interface|enum|annotation)"
+    r"\s+([A-Za-z_$][\w$]*)"
+)
 
 _BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
 _LINE_COMMENT_RE = re.compile(r"//[^\n]*")
@@ -271,14 +274,14 @@ def _run_unit_test(
             or compile_outcome["exit_code"] != 0
         ):
             compile_outcome["cases"] = []
-            compile_outcome["kt_source"] = source
+            compile_outcome["jt_source"] = source
             return compile_outcome
         if not fqcn:
             outcome = dict(compile_outcome)
             outcome["exit_code"] = 1
             outcome["stderr"] = outcome.get("stderr", "") + "\nno class declaration found"
             outcome["cases"] = []
-            outcome["kt_source"] = source
+            outcome["jt_source"] = source
             return outcome
         full_cp = f"{CLASSPATH}:{classes_dir}"
         run_outcome = _run(
@@ -300,7 +303,7 @@ def _run_unit_test(
             max_output=max_output,
         )
         run_outcome["cases"] = _junit_cases(reports_dir / "dummy.xml")
-        run_outcome["kt_source"] = source
+        run_outcome["jt_source"] = source
         return run_outcome
     finally:
         with suppress(OSError):

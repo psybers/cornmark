@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from cornmark_runner import maven
+from cornmark_runner import kotlin_harness, maven
 from cornmark_runner.languages import get_language
 from cornmark_runner.languages.base import LanguageError, LanguageRuntime
 from cornmark_runner.service import RunnerConfig
@@ -121,3 +121,16 @@ def test_kotlin_run_env_bind_points_at_work_libs(tmp_path: Path) -> None:
     libs = tmp_path / "libs"
     libs.mkdir()
     assert rt.run_env_bind(tmp_path) == (str(libs), "/work/libs:ro")
+
+
+def test_kotlin_declared_class_handles_kotlin_modifiers() -> None:
+    assert kotlin_harness._declared_class("package com.example\n\nannotation class Marker\n") == (
+        "com.example.Marker",
+        "Marker",
+    )
+    assert kotlin_harness._declared_class(
+        "package com.example\n\nenum class Direction { NORTH }\n"
+    ) == ("com.example.Direction", "Direction")
+    assert kotlin_harness._declared_class(
+        "// class CommentedOut\nclass CalcTest {\n    @Test fun works() {}\n}\n"
+    ) == ("CalcTest", "CalcTest")
