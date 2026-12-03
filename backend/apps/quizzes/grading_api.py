@@ -150,6 +150,7 @@ class QuizAnswerGroupSerializer(serializers.Serializer[dict[str, Any]]):
     key = serializers.CharField(read_only=True, allow_null=True)
     label = serializers.CharField(read_only=True)  # type: ignore[assignment]
     members = QuizGroupMemberSerializer(many=True, read_only=True)
+    answer_feedback = serializers.DictField(read_only=True, allow_null=True)
 
 
 class QuizGradingGroupsDocumentSerializer(serializers.Serializer[dict[str, Any]]):

@@ -44638,9 +44638,16 @@
                             "$ref": "#/components/schemas/QuizGroupMember"
                         },
                         "readOnly": true
+                    },
+                    "answer_feedback": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
+                    "answer_feedback",
                     "key",
                     "label",
                     "members"

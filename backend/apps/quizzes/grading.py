@@ -692,6 +692,9 @@ def question_grading_groups(*, quiz: Quiz, question: QuizQuestion) -> dict[str, 
     from apps.quizzes import services as quiz_services
 
     _ensure_leaf(quiz, question)
+    # Prefetch once: the per-group feedback documents below read options
+    # and match items for every group.
+    question = QuizQuestion.objects.prefetch_related("options", "match_items").get(pk=question.pk)
     attempt_qs = QuizAttempt.objects.filter(quiz=quiz).select_related(
         "enrollment__student", "enrollment__course", "quiz"
     )
@@ -742,6 +745,14 @@ def question_grading_groups(*, quiz: Quiz, question: QuizQuestion) -> dict[str, 
             label = key
         groups.append({"key": key, "label": label, "members": members})
     groups.sort(key=lambda g: (g["key"] is None, -len(g["members"]), g["label"] or ""))
+    # One feedback document per group: members share a canonical answer,
+    # so the first member's payload marks the whole group. Manual types
+    # and file uploads return ``None`` and render the plain response.
+    for group in groups:
+        payload = group["members"][0]["response"]["payload"]
+        group["answer_feedback"] = answer_feedback_document(
+            question, payload if isinstance(payload, dict) else {}
+        )
     return {
         "question": {**quiz_services.question_document(question), "depth": 0},
         "correct_answer": correct_answer_document(question),
