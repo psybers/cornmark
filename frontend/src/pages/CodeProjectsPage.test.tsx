@@ -209,6 +209,7 @@ function stubFetch(
   languages = DEFAULT_LANGUAGES,
   syncPrompts: unknown[] = [],
   projects: unknown[] = [PROJECT_LIST_ITEM],
+  course: unknown = COURSE,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const remainingPrompts = [...syncPrompts];
@@ -235,7 +236,10 @@ function stubFetch(
       return Promise.resolve(jsonResponse({ id: 12 }, 201));
     }
     if (url === "/api/v1/courses/1/" && method === "GET") {
-      return Promise.resolve(jsonResponse(COURSE));
+      return Promise.resolve(jsonResponse(course));
+    }
+    if (url === "/api/v1/courses/1/assignments/local/" && method === "POST") {
+      return Promise.resolve(jsonResponse({ id: "42", name: "New project" }, 201));
     }
     if (url === "/api/v1/courses/1/code-languages/" && method === "GET") {
       return Promise.resolve(jsonResponse(languages));
@@ -362,6 +366,56 @@ describe("CodeProjectsPage", () => {
     });
     // Successful create navigates to the project editor.
     expect(await screen.findByText("Project detail")).toBeInTheDocument();
+  });
+
+  it("creates a project with a new CornMark assignment on a disconnected course", async () => {
+    const requests = stubFetch(undefined, DEFAULT_LANGUAGES, [], [PROJECT_LIST_ITEM], {
+      ...COURSE,
+      has_lms: false,
+      lms_provider: null,
+    });
+    renderPage();
+    await screen.findByText("Project 1");
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    fireEvent.change(screen.getByLabelText("Assignment"), {
+      target: { value: "__new_local__" },
+    });
+    fireEvent.change(screen.getByLabelText("Assignment name"), {
+      target: { value: "Sprint project" },
+    });
+    fireEvent.change(screen.getByLabelText("Language"), { target: { value: "python" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
+    await waitFor(() => {
+      const localPost = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/assignments/local/" &&
+          r.method === "POST",
+      );
+      expect(localPost?.body).toMatchObject({
+        name: "Sprint project",
+        points_possible: "100",
+      });
+      const post = requests.find(
+        (r) => r.url === "/api/v1/courses/1/code-projects/" && r.method === "POST",
+      );
+      expect(post?.body).toMatchObject({ assignment_id: 42, language: "python" });
+    });
+  });
+
+  it("hides the new-assignment option for TAs on a disconnected course", async () => {
+    stubFetch(undefined, DEFAULT_LANGUAGES, [], [PROJECT_LIST_ITEM], {
+      ...COURSE,
+      role: "ta",
+      has_lms: false,
+      lms_provider: null,
+    });
+    renderPage();
+    await screen.findByText("Project 1");
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    const select = (await screen.findByLabelText("Assignment")) as HTMLSelectElement;
+    expect(
+      Array.from(select.options).some((o) => o.value === "__new_local__"),
+    ).toBe(false);
   });
 
   it("keeps Create project disabled until a language is picked", async () => {
