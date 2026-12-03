@@ -66,6 +66,10 @@ class TemplateError(exceptions.APIException):
 
 
 def require_roster_synced(course: Any) -> None:
+    # Disconnected courses (no LMS connection, ADR 0109) have no roster sync;
+    # their roster is built from approved join requests instead.
+    if course.lms_connection_id is None:
+        return
     if course.last_roster_sync_at is None:
         raise exceptions.ValidationError(
             {"detail": "Sync the course roster before configuring uploaded exams."}

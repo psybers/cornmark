@@ -1389,7 +1389,14 @@ class TestLocalAssignmentCreate:
         assignment = Assignment.objects.get(pk=body["id"])
         assert assignment.lms_linked is False
 
-    def test_rejects_non_lti_course(self, client: Client, owner: User, course: Course) -> None:
+    def test_rejects_non_lti_course(
+        self, client: Client, owner: User, course: Course, connection: LmsConnection
+    ) -> None:
+        # A course designated to a credentialed LMS connection (no LTI
+        # link) must link a real provider assignment; unlinked rows are
+        # for LTI-linked or fully disconnected courses (ADR 0109).
+        course.lms_connection = connection
+        course.save(update_fields=["lms_connection"])
         client.force_login(owner)
         csrf = client.get("/api/v1/auth/csrf/").json()["csrf_token"]
         response = client.post(
@@ -1400,6 +1407,22 @@ class TestLocalAssignmentCreate:
         )
         assert response.status_code == 400
         assert not Assignment.objects.filter(course=course).exists()
+
+    def test_creates_unlinked_assignment_on_disconnected_course(
+        self, client: Client, owner: User, course: Course
+    ) -> None:
+        # The bare ``course`` fixture has no lms_connection and no LTI
+        # link — a fully disconnected course (ADR 0109).
+        client.force_login(owner)
+        csrf = client.get("/api/v1/auth/csrf/").json()["csrf_token"]
+        response = client.post(
+            f"/api/v1/courses/{course.pk}/assignments/local/",
+            {"name": "A1", "points_possible": "10"},
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        assert response.status_code == 201, response.content
+        assert response.json()["lms_linked"] is False
 
     def test_rejects_invalid_points(self, client: Client, owner: User, link: LtiCourseLink) -> None:
         client.force_login(owner)

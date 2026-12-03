@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import {
+  createCourse,
   getAppConfig,
   listConnections,
   listConnectionJobs,
@@ -106,13 +107,133 @@ function CourseGrid({ courses }: { courses: Course[] }) {
   );
 }
 
+const TERMS = ["spring", "summer", "fall", "winter"] as const;
+
+function CreateCourseForm({
+  pending,
+  onCancel,
+  onSubmit,
+}: {
+  pending: boolean;
+  onCancel: () => void;
+  onSubmit: (data: {
+    name: string;
+    description: string | null;
+    term: string | null;
+    year: number | null;
+  }) => void;
+}) {
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [term, setTerm] = useState("");
+  const [year, setYear] = useState("");
+  const yearNumber = year.trim() === "" ? null : Number(year);
+  const yearInvalid = yearNumber !== null && (!Number.isInteger(yearNumber) || yearNumber < 1900 || yearNumber > 2100);
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!name.trim() || yearInvalid) return;
+    onSubmit({
+      name: name.trim(),
+      description: description.trim() || null,
+      term: term || null,
+      year: yearNumber,
+    });
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      aria-label="Create course"
+      className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+    >
+      <p className="text-sm text-slate-600">
+        Creates a CornMark course with no LMS connection. Students join with an
+        invite code you generate on the course roster page.
+      </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm font-medium text-slate-900">
+          Name
+          <input
+            type="text"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="mt-1 block w-64 rounded border border-slate-300 px-3 py-2 text-sm"
+          />
+        </label>
+        <label className="text-sm font-medium text-slate-900">
+          Term
+          <select
+            value={term}
+            onChange={(e) => setTerm(e.target.value)}
+            className="mt-1 block rounded border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="">—</option>
+            {TERMS.map((t) => (
+              <option key={t} value={t}>
+                {t[0].toUpperCase() + t.slice(1)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm font-medium text-slate-900">
+          Year
+          <input
+            type="text"
+            inputMode="numeric"
+            value={year}
+            onChange={(e) => setYear(e.target.value)}
+            aria-invalid={yearInvalid}
+            className="mt-1 block w-28 rounded border border-slate-300 px-3 py-2 text-sm"
+          />
+        </label>
+      </div>
+      <label className="block text-sm font-medium text-slate-900">
+        Description
+        <textarea
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          rows={2}
+          className="mt-1 block w-full max-w-2xl rounded border border-slate-300 px-3 py-2 text-sm"
+        />
+      </label>
+      {yearInvalid ? (
+        <p role="alert" className="text-sm text-red-700">
+          Year must be a whole number between 1900 and 2100.
+        </p>
+      ) : null}
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={pending || !name.trim() || yearInvalid}
+          className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+        >
+          {pending ? "Creating…" : "Create course"}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:border-slate-500"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function CoursesPage() {
+  const navigate = useNavigate();
   const [courses, setCourses] = useState<Course[] | null>(null);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [connJobs, setConnJobs] = useState<Record<string, Job>>({});
   const [providers, setProviders] = useState<AppConfig["lms_providers"]>([]);
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createPending, setCreatePending] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const loadingRef = useRef(false);
 
   const refreshConnectionJobs = useCallback(async (connList: Connection[]) => {
@@ -183,6 +304,25 @@ export function CoursesPage() {
     }
   }
 
+  async function handleCreateCourse(data: {
+    name: string;
+    description: string | null;
+    term: string | null;
+    year: number | null;
+  }) {
+    setCreatePending(true);
+    setCreateError(null);
+    try {
+      const course = await createCourse(data);
+      navigate(`/courses/${course.id}`);
+    } catch (e) {
+      setCreateError(
+        e instanceof Error ? e.message : "Failed to create the course.",
+      );
+      setCreatePending(false);
+    }
+  }
+
   if (error && !courses) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
@@ -222,18 +362,45 @@ export function CoursesPage() {
           <h2 className="text-xl font-bold">Courses</h2>
           <HelpLink slug="courses-and-roles" />
         </div>
-        {unlinked.length > 0 ? (
-          <p className="text-sm text-slate-500">
-            {unlinked.length} course{unlinked.length === 1 ? "" : "s"} not linked to an
-            LMS.
-          </p>
-        ) : null}
+        <div className="flex items-center gap-3">
+          {unlinked.length > 0 ? (
+            <p className="text-sm text-slate-500">
+              {unlinked.length} course{unlinked.length === 1 ? "" : "s"} not linked to an
+              LMS.
+            </p>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => {
+              setCreating((v) => !v);
+              setCreateError(null);
+            }}
+            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+          >
+            {creating ? "Close" : "New course"}
+          </button>
+        </div>
       </div>
+
+      {creating ? (
+        <div className="space-y-2">
+          <CreateCourseForm
+            pending={createPending}
+            onCancel={() => setCreating(false)}
+            onSubmit={(data) => void handleCreateCourse(data)}
+          />
+          {createError ? (
+            <p role="alert" className="text-sm text-red-700">
+              {createError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {courses.length === 0 ? (
         <EmptyState
           title="No courses yet"
-          description="Connect an LMS account, then sync to import your visible courses."
+          description="Connect an LMS account and sync to import your courses, or create a CornMark course without an LMS."
         />
       ) : (
         <>

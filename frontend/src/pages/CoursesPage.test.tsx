@@ -198,6 +198,52 @@ describe("CoursesPage", () => {
     expect(await screen.findByText("No courses yet")).toBeInTheDocument();
   });
 
+  it("creates a disconnected course and navigates to it", async () => {
+    const user = userEvent.setup();
+    const created = {
+      ...COURSE,
+      id: "c9",
+      name: "Study Hall",
+      has_lms: false,
+      lms_provider: "",
+    };
+    const posts: { url: string; body: unknown }[] = [];
+    const base = stubApi({
+      "/api/v1/courses/": { count: 0, next: null, previous: null, results: [] },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/v1/courses/" && init?.method === "POST") {
+          posts.push({ url, body: init.body ? JSON.parse(String(init.body)) : null });
+          return Promise.resolve(jsonResponse(created, 201));
+        }
+        return (
+          base as unknown as (
+            input: RequestInfo | URL,
+            init?: RequestInit,
+          ) => Promise<Response>
+        )(input, init);
+      }),
+    );
+    renderApp("/");
+
+    await user.click(await screen.findByRole("button", { name: "New course" }));
+    await user.type(screen.getByLabelText("Name"), "Study Hall");
+    await user.click(screen.getByRole("button", { name: "Create course" }));
+
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0].body).toMatchObject({ name: "Study Hall" });
+    await waitFor(() =>
+      expect(
+        (base.mock.calls as unknown as [string][]).some(([url]) =>
+          url.startsWith("/api/v1/courses/c9/"),
+        ),
+      ).toBe(true),
+    );
+  });
+
   it("explicit connection sync posts a job", async () => {
     const user = userEvent.setup();
     const fetchMock = stubApi({

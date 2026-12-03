@@ -25,7 +25,7 @@ from apps.accounts.models import (
     User,
 )
 from apps.courses.models import Course, CourseInvite
-from apps.lms.models import Enrollment
+from apps.lms.models import Enrollment, Student
 from config.exceptions import ConflictError
 
 
@@ -328,43 +328,67 @@ def _sync_registration_status(registration: StudentRegistration) -> None:
         registration.save(update_fields=update_fields)
 
 
+def _native_enrollment(
+    *, course: Course, registration: StudentRegistration, user: User
+) -> Enrollment:
+    """Find-or-create the CornMark-native roster row for a disconnected course.
+
+    Courses with no LMS/LTI connection have no provider roster to pick
+    from, so approval creates the learner's ``Enrollment`` directly: one
+    ``Student`` per login user (``connection=None``, generated
+    ``native-<user id>`` provider key) shared across disconnected courses,
+    mirroring how provider students are shared across a connection's
+    courses. ``login_id`` carries the claimed email so roster displays and
+    the auto-match rule see a stable identifier; roster sync never
+    reconciles these rows because it scopes by ``student__connection``.
+    """
+    student, _created = Student.objects.get_or_create(
+        connection=None,
+        provider_user_id=f"native-{user.pk}",
+        defaults={
+            "name": registration.name[:255],
+            "login_id": registration.email[:255],
+        },
+    )
+    enrollment, created = Enrollment.objects.get_or_create(
+        course=course,
+        student=student,
+        defaults={"state": Enrollment.State.ACTIVE},
+    )
+    if not created and enrollment.state != Enrollment.State.ACTIVE:
+        enrollment.state = Enrollment.State.ACTIVE
+        enrollment.save(update_fields=["state"])
+    return enrollment
+
+
 def approve_join_request(
     *,
     join_request: CourseJoinRequest,
-    enrollment: Enrollment,
+    enrollment: Enrollment | None,
     actor: User | None,
     auto: bool = False,
 ) -> CourseJoinRequest:
-    """Approve a pending join request and link it to a roster enrollment.
+    """Approve a pending join request and link it to a course enrollment.
 
     ``actor`` is the deciding instructor, or ``None`` for an auto-approve
     invite's roster match (``auto=True``, recorded on the request and the
-    audit event). The enrollment must belong to the join's course and be
-    active; the caller is responsible for having verified the actor is an
-    instructor of that course. All state checks and writes serialize on
-    the join request, registration, and enrollment rows, and the partial
-    unique constraints make concurrent approvals of different requests to
-    the same target fail closed.
+    audit event). ``enrollment`` is the roster row the instructor picked;
+    pass ``None`` only for courses with no LMS/LTI connection, where the
+    service creates the learner's native enrollment instead — LMS-linked
+    courses still require an explicit roster choice (the claimed
+    email/name is never used to infer the link, ADR 0038). The enrollment
+    must belong to the join's course and be active; the caller is
+    responsible for having verified the actor is an instructor of that
+    course. All state checks and writes serialize on the join request,
+    registration, and enrollment rows, and the partial unique constraints
+    make concurrent approvals of different requests to the same target
+    fail closed.
     """
     try:
         with transaction.atomic():
             locked = _locked_join_request(join_request)
             if locked.status != CourseJoinRequest.Status.PENDING:
                 raise ConflictError("This join request is no longer pending.")
-            # Lock the enrollment row so its state cannot change between
-            # this check and the commit (ADR 0038 approval/enrollment race).
-            try:
-                enrollment = Enrollment.objects.select_for_update().get(pk=enrollment.pk)
-            except Enrollment.DoesNotExist as exc:
-                raise ConflictError("The selected enrollment is no longer available.") from exc
-            if enrollment.course_id != locked.course_id:
-                raise exceptions.ValidationError(
-                    {"enrollment_id": "The selected enrollment is not in this course."}
-                )
-            if enrollment.state != Enrollment.State.ACTIVE:
-                raise exceptions.ValidationError(
-                    {"enrollment_id": "The selected enrollment is not active."}
-                )
             registration = _locked_registration(locked.registration)
             # One approved course link per claimed email: a second
             # registration row for the same email (e.g. after revoke →
@@ -380,8 +404,32 @@ def approve_join_request(
             )
             if duplicate:
                 raise ConflictError("This email already holds an approved link in this course.")
-            registration.user = _resolve_learner_user(registration)
+            user = _resolve_learner_user(registration)
+            registration.user = user
             registration.save(update_fields=["user"])
+            if enrollment is None:
+                if locked.course.lms_connection_id is not None:
+                    raise exceptions.ValidationError(
+                        {"enrollment_id": "A roster enrollment is required for this course."}
+                    )
+                enrollment = _native_enrollment(
+                    course=locked.course, registration=registration, user=user
+                )
+            else:
+                # Lock the enrollment row so its state cannot change between
+                # this check and the commit (ADR 0038 approval/enrollment race).
+                try:
+                    enrollment = Enrollment.objects.select_for_update().get(pk=enrollment.pk)
+                except Enrollment.DoesNotExist as exc:
+                    raise ConflictError("The selected enrollment is no longer available.") from exc
+                if enrollment.course_id != locked.course_id:
+                    raise exceptions.ValidationError(
+                        {"enrollment_id": "The selected enrollment is not in this course."}
+                    )
+                if enrollment.state != Enrollment.State.ACTIVE:
+                    raise exceptions.ValidationError(
+                        {"enrollment_id": "The selected enrollment is not active."}
+                    )
             locked.enrollment = enrollment
             locked.status = CourseJoinRequest.Status.APPROVED
             locked.auto_approved = auto
