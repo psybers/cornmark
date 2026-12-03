@@ -361,15 +361,16 @@ def seed_review_quiz_demo(
         enrollments.get((course_key, "fake-student-001")) if course_key is not None else None
     )
     if blake_attempt is not None and blake_enrollment is not None:
-        # Re-file only when nothing is on record or the latest was denied
-        # (re-disputes after upheld/adjusted resolutions are rejected by
-        # the service, so a resolved request must not be re-seeded).
+        # Re-file only when nothing is on record or the latest request is
+        # resolved (any resolution may be re-disputed; a pending one
+        # would conflict, so a resolved request must not be re-seeded
+        # while still open).
         latest = (
             QuizRegradeRequest.objects.filter(attempt=blake_attempt, question=essay)
             .order_by("-id")
             .first()
         )
-        if latest is None or latest.status == QuizRegradeRequest.Status.DENIED:
+        if latest is None or latest.status != QuizRegradeRequest.Status.PENDING:
             quiz_regrade.file_quiz_regrade_request(
                 quiz=quiz,
                 attempt=blake_attempt,
