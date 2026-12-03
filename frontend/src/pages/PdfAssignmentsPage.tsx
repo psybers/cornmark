@@ -67,7 +67,10 @@ export function PdfAssignmentsPage() {
       setLmsAssignments(a);
       setRole(course.role);
       setLmsTimeZone(course.lms_time_zone ?? null);
-      setCanCreateLocal(course.lms_provider === "lti" || !course.has_lms);
+      setCanCreateLocal(
+        course.role === "instructor" &&
+          (course.lms_provider === "lti" || !course.has_lms),
+      );
       setHasLms(course.has_lms);
       setError(null);
     } catch (e) {

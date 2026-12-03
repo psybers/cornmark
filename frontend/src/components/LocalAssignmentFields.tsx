@@ -68,8 +68,12 @@ export function localAssignmentError(
   if (!name.trim()) return "Assignment name is required.";
   const trimmed = points.trim();
   if (trimmed !== "") {
-    if (!/^\d+(\.\d{1,2})?$/.test(trimmed) || Number(trimmed) <= 0) {
-      return "Points possible must be a positive number with at most two decimals.";
+    if (
+      !/^\d+(\.\d{1,2})?$/.test(trimmed) ||
+      Number(trimmed) <= 0 ||
+      Number(trimmed) > 999999.99
+    ) {
+      return "Points possible must be a positive number up to 999999.99 with at most two decimals.";
     }
   }
   return null;
