@@ -416,7 +416,7 @@ describe("LearnerQuizPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows an existing regrade status and allows re-dispute only after denial", async () => {
+  it("shows an existing regrade status and allows re-dispute after any resolution", async () => {
     stubFetch({
       attempt: attemptDoc({
         state: "submitted",
@@ -431,7 +431,7 @@ describe("LearnerQuizPage", () => {
         regrade_requests: {
           "11": {
             id: 9,
-            status: "denied",
+            status: "upheld",
             resolution_note: "Applied as written.",
             created_at: "2026-01-03T00:00:00Z",
             resolved_at: "2026-01-04T00:00:00Z",
@@ -449,14 +449,14 @@ describe("LearnerQuizPage", () => {
     });
     renderPage();
 
-    expect(await screen.findByText("Regrade request denied")).toBeInTheDocument();
+    expect(await screen.findByText("Regrade request upheld")).toBeInTheDocument();
     expect(screen.getByText("Regrade requested — under review")).toBeInTheDocument();
-    // Denied → re-dispute offered; pending → no dispute action.
+    // Resolved → re-dispute offered; pending → no dispute action.
     expect(
       screen.queryAllByRole("button", { name: "Request a regrade" }),
     ).toHaveLength(0);
     expect(
-      screen.getAllByRole("button", { name: "Dispute this decision" }),
+      screen.getAllByRole("button", { name: "Request another regrade" }),
     ).toHaveLength(1);
   });
 

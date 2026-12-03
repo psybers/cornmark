@@ -57,12 +57,12 @@ function QuestionResult({
 }) {
   const result = question.result;
   const summary = question.regrade_request ?? null;
-  // A dispute needs a persisted grade to contest; re-disputes are only
-  // allowed after a denied resolution (ADR 0071).
+  // A dispute needs a persisted grade to contest; any resolved
+  // request may be re-disputed (ADR 0071).
   const canDispute =
     applicable &&
     result !== null &&
-    (summary === null || summary.status === "denied");
+    (summary === null || summary.status !== "pending");
   const [disputing, setDisputing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [disputeError, setDisputeError] = useState<string | null>(null);
