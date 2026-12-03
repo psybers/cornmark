@@ -208,6 +208,7 @@ def test_file_and_list_roundtrip(
     history = doc["attempt"]["regrade_requests"][str(question.pk)]
     assert [r["status"] for r in history] == ["pending"]
     assert history[0]["id"] == body["id"]
+    assert history[0]["reason"] == "please review"
 
     # Staff queue shows it pending-first.
     staff = _client(instructor)

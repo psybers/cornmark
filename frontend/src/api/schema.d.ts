@@ -5992,6 +5992,7 @@ export interface components {
          */
         LearnerExamRegradeRequestSummary: {
             readonly id: number;
+            readonly reason: string;
             readonly status: string;
             readonly resolution_note: string;
             readonly created_at: string;
@@ -6093,6 +6094,7 @@ export interface components {
         /** @description Learner-visible request summary embedded per disputed item. */
         LearnerProjectRegradeRequest: {
             readonly id: number;
+            readonly reason: string;
             readonly status: string;
             readonly resolution_note: string;
             /** Format: date-time */

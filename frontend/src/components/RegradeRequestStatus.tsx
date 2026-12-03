@@ -3,8 +3,9 @@
  *
  * Shared by the exam grade view, the quiz grade view, and the
  * code-project results view: shows every request on the item
- * oldest-first — status, student-visible resolution note, and
- * timestamps — and offers the file/re-dispute action when the domain
+ * oldest-first — the learner's request text, status,
+ * student-visible resolution note, and timestamps — and offers the
+ * file/re-dispute action when the domain
  * allows it (no open request; any resolved request may be re-disputed).
  */
 
@@ -12,6 +13,7 @@ import { useState, type FormEvent } from "react";
 
 export interface RegradeRequestSummaryLike {
   id: number;
+  reason: string;
   status: string;
   resolution_note: string;
   created_at: string;
@@ -46,6 +48,9 @@ function RegradeRequestEntry({ summary }: { summary: RegradeRequestSummaryLike }
       >
         {regradeStatusLabel(summary.status)}
       </span>
+      <p className="text-xs text-slate-600">
+        <span className="font-medium">Your request:</span> {summary.reason}
+      </p>
       {summary.resolution_note ? (
         <p className="text-xs text-slate-600">
           <span className="font-medium">Note from staff:</span>{" "}
