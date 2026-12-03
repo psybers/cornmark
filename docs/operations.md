@@ -850,6 +850,35 @@ nothing; there is no fallback runtime.
    `prolog_driver.pl` control plane; CLI cases run
    `swipl -q -s <entrypoint> -- <argv>`.
 
+   **Rust:** `backend/sandbox.rust.Dockerfile` (official
+   `rust:<ver>-slim-bookworm` toolchain + python3/gcc/ca-certificates
+   for the trusted harness control plane) builds
+   `cornmark-runner-sandbox:rust<ver>` via `RUNNER_RUST_IMAGE_TEMPLATE`
+   (default `rust{version}`); set `SANDBOX_DOCKERFILE` +
+   `SANDBOX_IMAGE`/`RUNNER_RUST_IMAGE_TEMPLATE` together when building
+   it through the Compose `sandbox-image` target.
+   `CORNMARK_CODE_PROJECT_RUST_VERSION` (default `1.85.0`) is the
+   app-side pin recorded into published snapshots.
+   `RUNNER_RUST_MEMORY` (default `4g`) raises the per-container memory
+   bound for Rust stages — `rustc`/linking exceed the global
+   `RUNNER_MEMORY` default. Rust has **no compile stage**: the harness
+   generates a Cargo project per run (`cornmark_lib.rs` with `#[path]`
+   modules over the flat `.rs` archive, `include!`-based worker bins
+   under `src/bin/`, std-only tagged-JSON codec — no serde_json dep).
+   Dependencies are Cargo manifest entries in `dependencies.txt`
+   (name/version/features/default-features only — no git/path/registry
+   sources); the package stage fetches them through the allowlisting
+   proxy (`index.crates.io`/`static.crates.io` are in the default
+   allowed hosts) into `CARGO_HOME=/work/home/cargo` with
+   `CARGO_TARGET_DIR=/work/home/target`, and builds run `--offline`
+   afterwards. Because Cargo needs a writable home even with zero
+   dependencies, `RustRuntime.requires_package_stage()` returns `True`
+   so the stage always runs and seeds `/work/home` (ADR 0104).
+   `unit_test` sources are `#[test]` integration tests linked against
+   the generated `cornmark_student` library (items under test must be
+   `pub`); function tests target `name` or `module::name` with
+   scalar/`String`/`Vec` arguments through the shared literal contract.
+
    **Supported Python version:** `CORNMARK_CODE_PROJECT_PYTHON_VERSION`
    (default `3.13`) is recorded into each published `ProjectVersion`
    snapshot and sent with every run request; the runner resolves the

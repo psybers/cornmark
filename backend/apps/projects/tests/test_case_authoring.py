@@ -581,3 +581,71 @@ def test_prolog_dependencies_rejected(project: CodeProject) -> None:
             language="prolog",
             required_packages=["foo"],
         )
+
+
+# --- Rust cases (ADR 0104) ---
+
+
+@pytest.fixture
+def rust_project(course: Course, assignment: Assignment) -> CodeProject:
+    return services.create_project(course=course, assignment=assignment, language="rust")
+
+
+def _rust_test(project: CodeProject, cases: object, target_function: str = "add") -> ProjectTest:
+    return services.create_test(
+        project=project,
+        name="t",
+        kind=ProjectTest.Kind.FUNCTION,
+        points=Decimal("1"),
+        cases=cases,
+        target_function=target_function,
+    )
+
+
+def test_rust_function_case_literal_path(rust_project: CodeProject) -> None:
+    test = _rust_test(
+        rust_project,
+        [{"arguments": ["1", "2"], "expected": {"literal": "3"}}],
+    )
+    # Bare string arguments normalize to quoted literal sources, same as
+    # the other literal-based languages.
+    assert test.cases[0]["arguments"] == [{"literal": "'1'"}, {"literal": "'2'"}]
+    assert test.cases[0]["expected"] == {"literal": "3"}
+
+
+def test_rust_target_function_accepts_module_path(rust_project: CodeProject) -> None:
+    test = _rust_test(
+        rust_project,
+        [{"arguments": [], "expected": {"literal": "None"}}],
+        "utils::add",
+    )
+    assert test.target_function == "utils::add"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    ["", "add/2", "add::", "::add", "a::b::c", "9add", "add-sum"],
+)
+def test_rust_target_function_rejects_bad(rust_project: CodeProject, bad: str) -> None:
+    with pytest.raises(exceptions.ValidationError):
+        _rust_test(rust_project, [{"arguments": [], "expected": {"literal": "1"}}], bad)
+
+
+def test_rust_dependencies_cargo_manifest(course: Course, assignment: Assignment) -> None:
+    project = services.create_project(
+        course=course,
+        assignment=assignment,
+        language="rust",
+        required_packages=['serde = "1"', 'tokio = { version = "1", features = ["full"] }'],
+    )
+    assert project.required_packages == [
+        'serde = "1"',
+        'tokio = { version = "1", features = ["full"] }',
+    ]
+    with pytest.raises(exceptions.ValidationError):
+        services.create_project(
+            course=course,
+            assignment=assignment,
+            language="rust",
+            required_packages=['serde = { git = "https://example.com/x" }'],
+        )
