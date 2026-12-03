@@ -241,7 +241,11 @@ function NewExamForm({
   const [assignmentId, setAssignmentId] = useState("");
   const assignmentSelectRef = useRef<HTMLSelectElement>(null);
   const eligibleAssignments = assignments.filter(
-    (a) => !isExamMapped(a) && !a.has_code_project && !a.has_pdf_assignment,
+    (a) =>
+      !isExamMapped(a) &&
+      !a.has_code_project &&
+      !a.has_pdf_assignment &&
+      !a.has_quiz,
   );
 
   useEffect(() => {
@@ -285,9 +289,9 @@ function NewExamForm({
           ))}
         </select>
         <p id="new-exam-assignment-hint" className="mt-1 text-xs text-slate-500">
-          Only LMS assignments that are not already exams, code projects, or
-          PDF assignments are listed. Exams link to an existing LMS assignment;
-          CornMark never creates assignments.
+          Only LMS assignments that are not already exams, quizzes, code
+          projects, or PDF assignments are listed. Exams link to an existing
+          LMS assignment; CornMark never creates assignments.
         </p>
         {eligibleAssignments.length === 0 ? (
           <p className="mt-1 text-xs text-amber-700">

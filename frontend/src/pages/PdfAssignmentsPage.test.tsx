@@ -98,6 +98,23 @@ const ASSIGNMENTS = {
       has_template: false,
       has_code_project: true,
       has_pdf_assignment: false,
+      has_quiz: false,
+      has_batches: false,
+      has_confirmed_matches: false,
+      has_grades: false,
+      unlock_at: null,
+      due_at: null,
+    },
+    {
+      id: "9",
+      name: "Weekly Quiz",
+      points_possible: "5.00",
+      published: true,
+      external_assignment_id: "ext-9",
+      has_template: false,
+      has_code_project: false,
+      has_pdf_assignment: false,
+      has_quiz: true,
       has_batches: false,
       has_confirmed_matches: false,
       has_grades: false,
@@ -243,7 +260,7 @@ describe("PdfAssignmentsPage", () => {
     expect(select.value).toBe("");
   });
 
-  it("disables assignments already used by exams, projects, or PDF profiles", async () => {
+  it("disables assignments already used by exams, projects, quizzes, or PDF profiles", async () => {
     stubFetch();
     renderPage();
     await screen.findByText("Lab report");
@@ -256,6 +273,8 @@ describe("PdfAssignmentsPage", () => {
     expect(byId("7")?.textContent).toContain("already an exam");
     expect(byId("8")?.disabled).toBe(true);
     expect(byId("8")?.textContent).toContain("already a project");
+    expect(byId("9")?.disabled).toBe(true);
+    expect(byId("9")?.textContent).toContain("already a quiz");
     expect(byId("6")?.disabled).toBe(false);
   });
 
