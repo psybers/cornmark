@@ -14,6 +14,7 @@ describe("languageForPath", () => {
     expect(languageForPath("main.pl")).toBe("prolog");
     expect(languageForPath("tests/calc.plt")).toBe("prolog");
     expect(languageForPath("solver.pro")).toBe("prolog");
+    expect(languageForPath("Sources/Calc.swift")).toBe("swift");
     expect(languageForPath("main.tsx")).toBe("tsx");
     expect(languageForPath("dir.with.dots/file")).toBeNull();
     expect(languageForPath("Makefile")).toBeNull();

@@ -430,6 +430,32 @@ def test_prepare_kotlin_project_single_kt_and_dependencies(
         )
 
 
+def test_prepare_swift_project_single_swift_and_no_dependencies(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    """Swift projects accept ``.swift`` uploads; any dependency manifest
+    content is rejected (stdlib + XCTest only, ADR 0107)."""
+    project = _published_project(course, assignment, owner, language="swift")
+    prepared = _prepare(project, "main.swift", b'print("hi")\n')
+    assert _zip_names(prepared.archive_bytes) == ["main.swift"]
+
+    data = _zip_bytes(
+        {
+            "proj/src/calc.swift": b"func add(_ a: Int, _ b: Int) -> Int { a + b }\n",
+            "proj/src/util.swift": b"func helper() -> Int { 1 }\n",
+        }
+    )
+    prepared = _prepare(project, "proj.zip", data)
+    assert _zip_names(prepared.archive_bytes) == ["calc.swift", "util.swift"]
+
+    with pytest.raises(exceptions.ValidationError):
+        submissions.prepare_submission(
+            project=project,
+            filename="proj.zip",
+            data=_zip_bytes({"calc.swift": b"func add() {}\n", "dependencies.txt": b"Alamofire\n"}),
+        )
+
+
 @pytest.mark.parametrize(
     "req",
     [
