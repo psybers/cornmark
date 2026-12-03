@@ -121,6 +121,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0101](0101-cornmark-native-unlinked-assignments.md) | CornMark-native unlinked assignments and LTI assignment linking | Accepted |
 | [0102](0102-provider-staff-roster-cache.md) | Provider staff roster caching and the merged roster page | Accepted |
 | [0103](0103-roster-section-tracking.md) | Roster section tracking via LMS sync and LTI launch claims | Accepted |
+| [0104](0104-go-as-a-tenth-code-project-language.md) | Go as a tenth code-project language | Accepted |
 
 ## Pending decisions
 

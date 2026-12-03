@@ -451,6 +451,10 @@ CODE_PROJECT_RACKET_VERSION = _env_str("CORNMARK_CODE_PROJECT_RACKET_VERSION", "
 # SWI-Prolog major version for Prolog code projects (ADR 0094); Debian
 # trixie ships the 9.x series via the swi-prolog package.
 CODE_PROJECT_PROLOG_VERSION = _env_str("CORNMARK_CODE_PROJECT_PROLOG_VERSION", "9")
+# Go major.minor toolchain version for Go code projects
+# (golang:{ver}-bookworm image); the runner image tag is
+# RUNNER_GO_IMAGE_TEMPLATE:go{version}.
+CODE_PROJECT_GO_VERSION = _env_str("CORNMARK_CODE_PROJECT_GO_VERSION", "1.25")
 CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS = _env_int(
     "CORNMARK_CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS", 60
 )

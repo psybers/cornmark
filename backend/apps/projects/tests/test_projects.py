@@ -797,6 +797,7 @@ def test_code_languages_endpoint_lists_enabled_only(
     assert {o["name"] for o in resp.json()} == {
         "c",
         "cpp",
+        "go",
         "haskell",
         "java",
         "javascript",
@@ -815,6 +816,7 @@ def test_code_languages_endpoint_lists_enabled_only(
     assert [o["name"] for o in resp.json()] == [
         "c",
         "cpp",
+        "go",
         "haskell",
         "java",
         "javascript",
@@ -832,6 +834,7 @@ def test_code_languages_endpoint_lists_enabled_only(
     assert options == {
         "c": "C",
         "cpp": "C++",
+        "go": "Go",
         "haskell": "Haskell",
         "java": "Java",
         "javascript": "JavaScript",
@@ -851,6 +854,7 @@ def test_code_languages_endpoint_lists_enabled_only(
     assert placeholders["cpp"] == "(C++ projects do not support external packages)"
     assert "checksum" in placeholders["racket"]
     assert placeholders["prolog"] == "(Prolog projects do not support external packages)"
+    assert placeholders["go"] == "github.com/stretchr/testify@v1.10.0"
 
 
 def test_code_languages_endpoint_requires_membership(
@@ -889,6 +893,7 @@ def test_disabled_language_keeps_existing_project_usable(
         "haskell",
         "racket",
         "prolog",
+        "go",
     ):
         config = ProjectLanguageConfig.objects.get_or_create(name=name)[0]
         config.enabled = False
@@ -1317,6 +1322,27 @@ def test_prolog_normalize_archive_strips_wrapper() -> None:
 def test_create_prolog_project(course: Course, assignment: Assignment) -> None:
     project = services.create_project(course=course, assignment=assignment, language="prolog")
     assert project.language == "prolog"
+
+
+def test_go_language_adapter_rules() -> None:
+    """GoProjectLanguage: .go sources, module pins, ident targets."""
+    lang = languages.get_language("go")
+    assert lang.name == "go" and lang.label == "Go"
+    assert lang.runtime_version() == "1.25"
+    assert lang.is_source_filename("main.go")
+    assert lang.is_source_filename("cmd/app/main.go")
+    assert not lang.is_source_filename("main.py")
+    assert lang.is_source_member("pkg/util/helper.go")
+    assert lang.requirements_member_name() == "dependencies.txt"
+    assert lang.validate_dependencies("github.com/x/y@v1.0.0") == ["github.com/x/y@v1.0.0"]
+    from cornmark_runner.requirements import RequirementsError
+
+    with pytest.raises(RequirementsError):
+        lang.validate_dependencies("github.com/x/y")
+    assert lang.is_valid_target_function("Add")
+    assert not lang.is_valid_target_function("main")
+    assert not lang.is_valid_target_function("init")
+    assert not lang.is_valid_target_function("not-an-ident")
 
 
 def test_language_config_admin_superuser_only(db: None) -> None:

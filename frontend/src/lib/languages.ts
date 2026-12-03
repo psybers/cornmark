@@ -218,6 +218,24 @@ const PROLOG: LanguageUi = {
     ":- begin_tests(calc).\n\ntest(add) :- add(1, 2, 3).\ntest(member) :- member(a, [a, b]).\n\n:- end_tests(calc).",
 };
 
+const GO: LanguageUi = {
+  name: "go",
+  label: "Go",
+  dependencyLabel: "Go modules",
+  supportsDependencies: true,
+  requirementsPlaceholder: "Go modules, one per line, e.g. github.com/stretchr/testify@v1.10.0",
+  argumentHint:
+    "Each argument is a Python-style literal (int, float, bool, string, list, dict, or null) or a JSON value; validated server-side.",
+  entrypointGuard: null,
+  matcherHint:
+    "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
+  unitTestRunner: "go test",
+  unitTestSourceHint:
+    "Write a Go test file with a package clause matching a student package (package main for the main package, or the package name for libraries; an external foo_test package also works). It is compiled and run with 'go test'; dependencies come from the project's Go modules.",
+  unitTestSourcePlaceholder:
+    'package main\n\nimport "testing"\n\nfunc TestAdd(t *testing.T) {\n\tif Add(1, 2) != 3 {\n\t\tt.Fatal("bad sum")\n\t}\n}',
+};
+
 const REGISTRY: Record<string, LanguageUi> = {
   python: PYTHON,
   java: JAVA,
@@ -228,6 +246,7 @@ const REGISTRY: Record<string, LanguageUi> = {
   haskell: HASKELL,
   racket: RACKET,
   prolog: PROLOG,
+  go: GO,
 };
 
 /**

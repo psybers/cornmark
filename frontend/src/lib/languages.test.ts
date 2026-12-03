@@ -11,6 +11,14 @@ describe("getLanguageUi", () => {
     expect(ui.supportsDependencies).toBe(true);
   });
 
+  it("returns Go metadata for go projects", () => {
+    const ui = getLanguageUi("go");
+    expect(ui.name).toBe("go");
+    expect(ui.label).toBe("Go");
+    expect(ui.unitTestRunner).toBe("go test");
+    expect(ui.supportsDependencies).toBe(true);
+  });
+
   it("falls back to Python for unknown languages", () => {
     expect(getLanguageUi("cobol").name).toBe("python");
     expect(getLanguageUi(null).name).toBe("python");
