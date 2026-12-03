@@ -382,9 +382,13 @@ def project_document(project: CodeProject) -> dict[str, Any]:
         "delete_blocker": (
             "Projects with submissions cannot be deleted." if has_attempts else None
         ),
-        "can_change_language": not has_attempts,
+        "can_change_language": not has_attempts and project.active_version_id is None,
         "language_change_blocker": (
-            "The language cannot be changed after submissions exist." if has_attempts else None
+            "The language cannot be changed after submissions exist."
+            if has_attempts
+            else "Unpublish the project before changing its language."
+            if project.active_version_id is not None
+            else None
         ),
         "active_version": _version_ref(project.active_version),
         "tests": [_test_dict(t) for t in project.tests.all()],

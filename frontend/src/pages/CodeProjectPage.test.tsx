@@ -266,12 +266,20 @@ describe("CodeProjectPage", () => {
   });
 
   it("warns before a language change deletes tests, then confirms", async () => {
-    const { requests } = stubFetch();
+    const { requests } = stubFetch({
+      project: makeProject({ required_packages: ["numpy>=1.0"] }),
+    });
     renderPage();
     await screen.findByRole("heading", { name: "Settings", level: 1 });
+    // Picking a new language clears the old manifest so the save can't
+    // fail validation against the new language's dependency policy.
+    fireEvent.change(document.getElementById("ps-packages")!, {
+      target: { value: "requests==2.0" },
+    });
     fireEvent.change(document.getElementById("ps-language")!, {
       target: { value: "java" },
     });
+    expect(document.getElementById("ps-packages")).toHaveValue("");
     fireEvent.submit(document.getElementById("ps-description")!.closest("form")!);
     // First submit only arms the warning — no PATCH yet.
     expect(
