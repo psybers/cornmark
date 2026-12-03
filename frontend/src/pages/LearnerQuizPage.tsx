@@ -110,11 +110,11 @@ function ReleasedQuestionGrade({
   onFiled: (questionId: number, summary: LearnerQuizRegradeSummary) => void;
 }) {
   // A dispute needs a decided grade to contest (graded or excluded);
-  // re-disputes are only allowed after a denied resolution (ADR 0085).
+  // any resolved request may be re-disputed (ADR 0085).
   const canDispute =
     grade !== undefined &&
     grade.state !== "ungraded" &&
-    (summary === undefined || summary.status === "denied");
+    (summary === undefined || summary.status !== "pending");
   const [disputing, setDisputing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [disputeError, setDisputeError] = useState<string | null>(null);
