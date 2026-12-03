@@ -9,6 +9,8 @@ order: 2
 
 Everything in CornMark happens inside a **course**. Staff see a list of their courses on the home page; each course has tabs for Overview, Roster, Exams, Assignments, Quizzes, Code projects, Extensions, and Settings, with its own exam templates, PDF assignments, quizzes, projects, and grading data.
 
+Courses normally come from an LMS sync or an LTI launch, but instructors can also choose **New course** to create a CornMark-native course with no LMS connection. Disconnected courses support the same assignment types; learners join by invite code and LMS sync, submission import, and grade export stay unavailable unless the course is later linked to an LMS.
+
 Instructors edit course settings such as name/description/term/year, **anonymous grading**, and default rubric scoring. Anonymous grading shows staff each student's random identifier instead of their name (students still see real names) and redacts identity evidence in staff exam views; TAs can view settings but not change them.
 
 ![Course overview page](images/course-overview.png)
@@ -22,7 +24,7 @@ Only a superadmin creates staff accounts. Instructors add existing users to a co
 
 ## Students and the roster
 
-The course **roster** is the list of students synced from the institution's LMS. Roster entries are not login accounts — they are the identities that scanned exam packets are matched against.
+The course **roster** is the list of students synced from the institution's LMS — or, for a disconnected course, the learners added through approved join requests. Roster entries are not login accounts — they are the identities that scanned exam packets are matched against.
 
 When a roster sync detects a changed name, institutional ID, enrollment state, or section, the row shows a **Changed — review** badge. Instructors check the row and clear the flag with **Mark reviewed** (or **Mark all reviewed** for the whole list); the flag stays until then.
 
@@ -35,8 +37,8 @@ Students self-register for course access with one reusable account per email:
 1. Register with an email address, or sign in if you already have an account.
 2. Open the course's **invite code** link or enter the code on the join page.
 3. The invite controls approval:
-   - **Manual approval** sends the request to the instructor, who links it to an active roster enrollment or rejects it.
-   - **Auto-approve on roster match** approves the request immediately only when the claimed email matches exactly one active roster student's login ID or SIS ID; anything else stays in the manual queue.
+   - **Manual approval** sends the request to the instructor, who links it to an active roster enrollment (or, on a disconnected course with no LMS roster, approves the learner directly) or rejects it.
+   - **Auto-approve on roster match** approves the request immediately only when the claimed email matches exactly one active roster student's login ID or SIS ID; anything else stays in the manual queue. This mode needs an LMS-linked course — disconnected courses always use manual approval.
 
 An instructor may revoke approved access later. Access is never inferred from a claimed email or name alone except under the exact auto-approve rule above.
 

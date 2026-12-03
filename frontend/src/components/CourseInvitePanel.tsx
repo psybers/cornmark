@@ -26,7 +26,16 @@ function describeError(err: unknown): string {
  * always shows the live join link/code, not just once after creation.
  * Rendered only for instructors; the API independently enforces that.
  */
-export function CourseInvitePanel({ courseId }: { courseId: string }) {
+export function CourseInvitePanel({
+  courseId,
+  hasLms,
+}: {
+  courseId: string;
+  /** Whether the course has an LMS connection. Disconnected courses have
+   * no roster to auto-match against, so auto-approve is not offered
+   * (ADR 0109). */
+  hasLms: boolean;
+}) {
   const [invite, setInvite] = useState<CourseInvite | null>(null);
   const [exists, setExists] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -135,7 +144,9 @@ export function CourseInvitePanel({ courseId }: { courseId: string }) {
       {!exists ? (
         <div className="mt-4 space-y-3">
           <p className="text-sm text-slate-600">
-            No invite yet. Choose how join requests are handled:
+            {hasLms
+              ? "No invite yet. Choose how join requests are handled:"
+              : "No invite yet. This course has no LMS roster, so join requests always go to your manual queue:"}
           </p>
           <div className="flex flex-wrap gap-2">
             <button
@@ -146,14 +157,16 @@ export function CourseInvitePanel({ courseId }: { courseId: string }) {
             >
               Create invite — manual approval
             </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onCreate("auto")}
-              className="rounded border border-sky-700 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50 disabled:opacity-50"
-            >
-              Create invite — auto-approve on roster match
-            </button>
+            {hasLms ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onCreate("auto")}
+                className="rounded border border-sky-700 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50 disabled:opacity-50"
+              >
+                Create invite — auto-approve on roster match
+              </button>
+            ) : null}
           </div>
         </div>
       ) : invite ? (
@@ -211,7 +224,9 @@ export function CourseInvitePanel({ courseId }: { courseId: string }) {
                   className="rounded border border-slate-300 px-2 py-1 text-sm"
                 >
                   <option value="manual">Manual approval</option>
-                  <option value="auto">Auto-approve on roster match</option>
+                  <option value="auto" disabled={!hasLms}>
+                    Auto-approve on roster match
+                  </option>
                 </select>
               </dd>
             </div>

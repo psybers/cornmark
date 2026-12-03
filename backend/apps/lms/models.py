@@ -79,9 +79,24 @@ class LmsConnection(models.Model):
 
 
 class Student(models.Model):
-    """A provider-side learner identity. Never a login user (PLAN.md)."""
+    """A provider-side learner identity. Never a login user (PLAN.md).
 
-    connection = models.ForeignKey(LmsConnection, on_delete=models.CASCADE, related_name="students")
+    ``connection`` is null for CornMark-native learners: students approved
+    into a course that has no LMS/LTI connection get a ``Student`` row with
+    no provider identity (``provider_user_id`` is a generated ``native-``
+    key). Native students are shared across disconnected courses the same
+    way provider students are shared across a connection's courses, and
+    roster sync never touches them because every sync path scopes by
+    ``student__connection``.
+    """
+
+    connection = models.ForeignKey(
+        LmsConnection,
+        on_delete=models.CASCADE,
+        related_name="students",
+        null=True,
+        blank=True,
+    )
     provider_user_id = models.CharField(max_length=255)
     name = models.CharField(max_length=255)
     sis_user_id = models.CharField(max_length=255, null=True, blank=True)
@@ -93,6 +108,14 @@ class Student(models.Model):
         constraints = (
             models.UniqueConstraint(
                 fields=("connection", "provider_user_id"), name="unique_student_provider_id"
+            ),
+            # Postgres treats NULL connections as distinct, so the
+            # provider-scoped constraint above cannot dedupe native rows;
+            # their generated provider_user_id is globally unique instead.
+            models.UniqueConstraint(
+                fields=("provider_user_id",),
+                condition=models.Q(connection__isnull=True),
+                name="unique_native_student_provider_id",
             ),
         )
 
@@ -243,7 +266,8 @@ class Assignment(models.Model):
     points_possible = models.DecimalField(max_digits=8, decimal_places=2)
     published = models.BooleanField(default=True)
     # False for CornMark-native assignments created inside an LTI course
-    # before a platform lineitem is bound (ADR 0101). Such rows keep a
+    # or a disconnected course (ADR 0101/0109) before a platform lineitem
+    # is bound. Such rows keep a
     # generated ``cm-local-`` external id so provider sync never touches
     # them, and LMS grade export/submission import stay disabled until a
     # deep link or AGS sync links them to a real lineitem.

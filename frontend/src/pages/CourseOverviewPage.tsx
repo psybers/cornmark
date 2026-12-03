@@ -530,9 +530,9 @@ export function CourseOverviewPage() {
       <section aria-labelledby="course-assignments-heading" className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 id="course-assignments-heading" className="text-lg font-semibold">
-            LMS assignments
+            {course.has_lms ? "LMS assignments" : "Assignments"}
           </h2>
-          {isInstructor && course.lms_provider === "lti" ? (
+          {isInstructor && (course.lms_provider === "lti" || !course.has_lms) ? (
             <button
               type="button"
               onClick={() => setCreatingAssignment((v) => !v)}
@@ -545,9 +545,9 @@ export function CourseOverviewPage() {
         {creatingAssignment ? (
           <div className="rounded-lg border border-slate-200 bg-white p-4">
             <p className="text-sm text-slate-600">
-              Creates a CornMark assignment with no LMS counterpart yet. Link it
-              to the LMS later via an LTI assignment deep link; grade export
-              and submission import stay disabled until then.
+              {course.has_lms
+                ? "Creates a CornMark assignment with no LMS counterpart yet. Link it to the LMS later via an LTI assignment deep link; grade export and submission import stay disabled until then."
+                : "Creates a CornMark-native assignment. This course has no LMS connection, so grade export and submission import stay disabled; if the course is later linked to an LMS, the assignment can be bound via an LTI deep link."}
             </p>
             <div className="mt-3 flex flex-wrap items-end gap-3">
               <label className="text-sm font-medium text-slate-900">
@@ -590,8 +590,12 @@ export function CourseOverviewPage() {
         ) : null}
         {assignments.length === 0 ? (
           <EmptyState
-            title="No synced assignments"
-            description="Assignments appear here after a sync imports them from the LMS."
+            title={course.has_lms ? "No synced assignments" : "No assignments yet"}
+            description={
+              course.has_lms
+                ? "Assignments appear here after a sync imports them from the LMS."
+                : "Create an assignment above, then set up a quiz, code project, PDF assignment, or exam on it."
+            }
           />
         ) : (
           <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">

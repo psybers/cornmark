@@ -276,8 +276,15 @@ def test_admin_approve_pending_creates_user_and_audits(
 
 @pytest.mark.django_db
 def test_admin_approve_requires_enrollment(
-    admin_user: User, registration: StudentRegistration, course: Course
+    admin_user: User,
+    registration: StudentRegistration,
+    course: Course,
+    connection: LmsConnection,
 ) -> None:
+    # LMS-linked courses still require an explicit roster pick; only
+    # disconnected courses (no lms_connection) may approve without one.
+    course.lms_connection = connection
+    course.save(update_fields=["lms_connection"])
     join_request = _join_request(registration, course)
     client = _client_for(admin_user)
     response = client.post(
@@ -288,6 +295,31 @@ def test_admin_approve_requires_enrollment(
     join_request.refresh_from_db()
     assert join_request.status == CourseJoinRequest.Status.PENDING
     assert join_request.enrollment_id is None
+
+
+@pytest.mark.django_db
+def test_admin_approve_disconnected_course_creates_native_enrollment(
+    admin_user: User, registration: StudentRegistration, course: Course
+) -> None:
+    """The ``course`` fixture has no LMS connection, so a blank enrollment
+    approves against a CornMark-native enrollment (ADR 0109)."""
+    join_request = _join_request(registration, course)
+    client = _client_for(admin_user)
+    response = client.post(
+        _jr_change_url(join_request),
+        _jr_change_data(
+            join_request,
+            status=CourseJoinRequest.Status.APPROVED,
+            enrollment="",
+        ),
+    )
+    assert response.status_code == 302
+    join_request.refresh_from_db()
+    assert join_request.status == CourseJoinRequest.Status.APPROVED
+    enrollment = join_request.enrollment
+    assert enrollment is not None
+    assert enrollment.course_id == course.pk
+    assert enrollment.student.connection_id is None
 
 
 @pytest.mark.django_db

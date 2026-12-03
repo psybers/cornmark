@@ -707,7 +707,7 @@
         "/api/v1/courses/": {
             "get": {
                 "operationId": "courses_list",
-                "description": "List courses the authenticated user belongs to (any role).",
+                "description": "List courses the authenticated user belongs to (any role), or\ncreate a disconnected CornMark-native course (ADR 0109).",
                 "parameters": [
                     {
                         "name": "page",
@@ -779,6 +779,130 @@
                         }
                     },
                     "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "courses_create",
+                "description": "List courses the authenticated user belongs to (any role), or\ncreate a disconnected CornMark-native course (ADR 0109).",
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CourseCreate"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CourseCreate"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CourseCreate"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Course"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
                         "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
                         "content": {
                             "application/json": {
@@ -28885,7 +29009,7 @@
         "/api/v1/courses/{course_id}/registrations/{registration_id}/approve/": {
             "post": {
                 "operationId": "courses_registrations_approve_create",
-                "description": "Approve a pending join request, linking it to an enrollment in this\ncourse. The instructor must pick the roster enrollment explicitly —\nthe claimed email/name is never used to infer the link (ADR 0038).",
+                "description": "Approve a pending join request, linking it to an enrollment in this\ncourse. The instructor must pick the roster enrollment explicitly —\nthe claimed email/name is never used to infer the link (ADR 0038).\nCourses with no LMS/LTI connection have no roster: omitting\n``enrollment_id`` approves against a CornMark-native enrollment\ncreated for the learner (ADR 0109).",
                 "parameters": [
                     {
                         "in": "path",
@@ -28924,8 +29048,7 @@
                                 "$ref": "#/components/schemas/ApproveJoinRequest"
                             }
                         }
-                    },
-                    "required": true
+                    }
                 },
                 "security": [
                     {
@@ -37244,15 +37367,13 @@
             },
             "ApproveJoinRequest": {
                 "type": "object",
-                "description": "Instructor-chosen roster enrollment for an approval.",
+                "description": "Instructor-chosen roster enrollment for an approval.\n\nOptional: courses with no LMS/LTI connection have no roster to pick\nfrom, so omitting it approves against a CornMark-native enrollment\nthe service creates (ADR 0109). LMS-linked courses still require an\nexplicit enrollment choice.",
                 "properties": {
                     "enrollment_id": {
-                        "type": "integer"
+                        "type": "integer",
+                        "nullable": true
                     }
-                },
-                "required": [
-                    "enrollment_id"
-                ]
+                }
             },
             "Assignment": {
                 "type": "object",
@@ -37921,6 +38042,42 @@
                     "sync_stale",
                     "term",
                     "year"
+                ]
+            },
+            "CourseCreate": {
+                "type": "object",
+                "description": "Create a CornMark-native course with no LMS/LTI connection.",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "term": {
+                        "enum": [
+                            "spring",
+                            "summer",
+                            "fall",
+                            "winter",
+                            null
+                        ],
+                        "type": "string",
+                        "description": "* `spring` - Spring\n* `summer` - Summer\n* `fall` - Fall\n* `winter` - Winter",
+                        "x-spec-enum-id": "c9a73893281b7d25",
+                        "nullable": true
+                    },
+                    "year": {
+                        "type": "integer",
+                        "maximum": 2100,
+                        "minimum": 1900,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "name"
                 ]
             },
             "CourseInvite": {
