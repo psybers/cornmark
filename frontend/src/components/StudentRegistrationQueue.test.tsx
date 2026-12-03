@@ -134,9 +134,13 @@ function stubFetch(options: StubOptions = {}) {
   return { fetchMock, posts };
 }
 
-function renderQueue() {
+function renderQueue(hasLms = true) {
   return render(
-    <StudentRegistrationQueue courseId="c1" enrollments={ENROLLMENTS} />,
+    <StudentRegistrationQueue
+      courseId="c1"
+      enrollments={ENROLLMENTS}
+      hasLms={hasLms}
+    />,
   );
 }
 
@@ -280,5 +284,28 @@ describe("StudentRegistrationQueue", () => {
     renderQueue();
 
     expect(await screen.findByText("No join requests")).toBeInTheDocument();
+  });
+
+  it("approves without an enrollment pick on disconnected courses", async () => {
+    const user = userEvent.setup();
+    const { posts } = stubFetch();
+    renderQueue(false);
+
+    expect(
+      await screen.findByText(/approval adds the learner directly/),
+    ).toBeInTheDocument();
+    const approve = screen.getByRole("button", { name: "Approve" });
+    expect(approve).toBeEnabled();
+    await user.click(approve);
+
+    await waitFor(() =>
+      expect(
+        posts.some(
+          (p) =>
+            p.url.endsWith("/registrations/5/approve/") &&
+            (p.body as { enrollment_id?: number }).enrollment_id === undefined,
+        ),
+      ).toBe(true),
+    );
   });
 });
