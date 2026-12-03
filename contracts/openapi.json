@@ -40691,6 +40691,10 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "reason": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "status": {
                         "type": "string",
                         "readOnly": true
@@ -40712,6 +40716,7 @@
                 "required": [
                     "created_at",
                     "id",
+                    "reason",
                     "resolution_note",
                     "resolved_at",
                     "status"
@@ -41121,6 +41126,10 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "reason": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "status": {
                         "type": "string",
                         "readOnly": true
@@ -41144,6 +41153,7 @@
                 "required": [
                     "created_at",
                     "id",
+                    "reason",
                     "resolution_note",
                     "resolved_at",
                     "status"

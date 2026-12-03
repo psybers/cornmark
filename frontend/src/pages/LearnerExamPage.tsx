@@ -74,6 +74,7 @@ function QuestionResult({
       });
       onRequestFiled(question.id, {
         id: created.id,
+        reason: created.reason,
         status: created.status,
         resolution_note: created.resolution_note,
         created_at: created.created_at,
