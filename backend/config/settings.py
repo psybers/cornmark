@@ -432,6 +432,9 @@ GROUPING_MARKS_TIMEOUT_SECONDS = _env_int("CORNMARK_GROUPING_MARKS_TIMEOUT_SECON
 CODE_PROJECT_PYTHON_VERSION = _env_str("CORNMARK_CODE_PROJECT_PYTHON_VERSION", "3.13")
 # JDK feature release for Java code projects (eclipse-temurin:{ver}-jdk).
 CODE_PROJECT_JAVA_VERSION = _env_str("CORNMARK_CODE_PROJECT_JAVA_VERSION", "25")
+# Kotlin compiler/runtime release for Kotlin code projects
+# (backend/sandbox.kotlin.Dockerfile, ADR 0104).
+CODE_PROJECT_KOTLIN_VERSION = _env_str("CORNMARK_CODE_PROJECT_KOTLIN_VERSION", "2.4.21")
 # GCC major version for C code projects (debian:<rel>-slim toolchain).
 CODE_PROJECT_C_VERSION = _env_str("CORNMARK_CODE_PROJECT_C_VERSION", "14")
 # GCC major version for C++ code projects (ADR 0062); shares the C
