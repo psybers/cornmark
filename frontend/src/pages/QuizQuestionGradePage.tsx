@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useParams, useSearchParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
   applyQuizQuestionGrade,
   getQuiz,
   getQuizQuestionGradeGroups,
+  getQuizQuestions,
   getQuizRegradeRequest,
+  type QuestionsDocument,
   type Quiz,
   type QuizRegradeRequestDetail,
   type QuizAnswerGroup,
@@ -69,6 +71,7 @@ export function QuizQuestionGradePage() {
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [doc, setDoc] = useState<QuizQuestionGradeGroups | null>(null);
+  const [questionsDoc, setQuestionsDoc] = useState<QuestionsDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [regradeRequest, setRegradeRequest] =
     useState<QuizRegradeRequestDetail | null>(null);
@@ -79,12 +82,14 @@ export function QuizQuestionGradePage() {
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(qid) || Number.isNaN(questionNum)) return;
     try {
-      const [q, groups] = await Promise.all([
+      const [q, groups, questions] = await Promise.all([
         getQuiz(courseId, qid),
         getQuizQuestionGradeGroups(courseId, qid, questionNum),
+        getQuizQuestions(courseId, qid),
       ]);
       setQuiz(q);
       setDoc(groups);
+      setQuestionsDoc(questions);
       setError(null);
     } catch (e) {
       setError(errorDetail(e, "Failed to load question grading."));
@@ -163,11 +168,24 @@ export function QuizQuestionGradePage() {
   if (error && !doc) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
-  if (!quiz || !doc) {
+  if (!quiz || !doc || !questionsDoc) {
     return <LoadingState label="Loading question grading…" />;
   }
 
   const question = doc.question;
+  const leafQuestions = questionsDoc.questions.filter(
+    (q) => q.kind === "leaf",
+  );
+  const questionIndex = leafQuestions.findIndex((q) => q.id === question.id);
+  const prevQuestion =
+    questionIndex > 0 ? leafQuestions[questionIndex - 1] : null;
+  const nextQuestion =
+    questionIndex >= 0 && questionIndex < leafQuestions.length - 1
+      ? leafQuestions[questionIndex + 1]
+      : null;
+  const navQuery = searchParams.toString();
+  const gradingHref = (id: number) =>
+    `/courses/${courseId}/quizzes/${quiz.id}/grading/${id}${navQuery ? `?${navQuery}` : ""}`;
   const visibleRegradeRequest =
     regradeRequest !== null &&
     regradeRequestId !== null &&
@@ -183,6 +201,36 @@ export function QuizQuestionGradePage() {
 
   return (
     <div className="space-y-4">
+      {questionIndex >= 0 && leafQuestions.length > 1 ? (
+        <nav
+          aria-label="Question navigation"
+          className="flex items-center justify-between gap-3 text-sm"
+        >
+          {prevQuestion ? (
+            <Link
+              to={gradingHref(prevQuestion.id)}
+              className="max-w-56 truncate text-sky-700 hover:underline"
+            >
+              ← {prevQuestion.title}
+            </Link>
+          ) : (
+            <span />
+          )}
+          <span className="text-slate-500">
+            Question {questionIndex + 1} of {leafQuestions.length}
+          </span>
+          {nextQuestion ? (
+            <Link
+              to={gradingHref(nextQuestion.id)}
+              className="max-w-56 truncate text-sky-700 hover:underline"
+            >
+              {nextQuestion.title} →
+            </Link>
+          ) : (
+            <span />
+          )}
+        </nav>
+      ) : null}
       <div>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">{question.title}</h1>
