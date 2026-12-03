@@ -40,6 +40,8 @@ function makeProject(overrides: Partial<CodeProject> = {}): CodeProject {
     revision: 3,
     can_delete: true,
     delete_blocker: null,
+    can_change_language: true,
+    language_change_blocker: null,
     active_version: null,
     tests: [
       {

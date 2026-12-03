@@ -13,8 +13,8 @@ harness) live in ``cornmark_runner.languages`` — the runner service's own
 registry — so each side owns its layer while sharing the low-level
 primitives in ``cornmark_runner`` (``archive``, ``requirements``).
 
-``python``, ``java``, ``c``, ``cpp``, ``javascript``, ``typescript``,
-``haskell``, ``racket``, ``prolog``, and ``rust`` are registered;
+``python``, ``java``, ``kotlin``, ``c``, ``cpp``, ``javascript``,
+``typescript``, ``haskell``, ``racket``, ``prolog``, and ``rust`` are registered;
 adding a language means adding one adapter here plus one
 ``cornmark_runner.languages`` runtime and a ``CodeProject.language``
 value — no schema or API-shape change beyond the language identifier
@@ -292,6 +292,27 @@ class JavaProjectLanguage:
                 new_info.compress_type = zipfile.ZIP_DEFLATED
                 dst.writestr(new_info, src.read(info))
         return buffer.getvalue()
+
+
+class KotlinProjectLanguage(JavaProjectLanguage):
+    """Kotlin/JVM: ``.kt`` sources, ``dependencies.txt`` Maven coordinates (ADR 0104)."""
+
+    name = "kotlin"
+    label = "Kotlin"
+    source_label = "Kotlin (.kt)"
+    required_packages_placeholder = "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"
+
+    def runtime_version(self) -> str:
+        return str(settings.CODE_PROJECT_KOTLIN_VERSION)
+
+    def is_source_filename(self, filename: str) -> bool:
+        return filename.lower().endswith(".kt")
+
+    def is_source_member(self, filename: str) -> bool:
+        return self.is_source_filename(filename)
+
+    def upload_error(self) -> str:
+        return "Upload a Kotlin (.kt) file or ZIP."
 
 
 class CProjectLanguage:
@@ -819,7 +840,7 @@ class PrologProjectLanguage:
 
 
 class RustProjectLanguage:
-    """rustc/Cargo: ``.rs`` sources, ``dependencies.txt`` Cargo entries (ADR 0104)."""
+    """rustc/Cargo: ``.rs`` sources, ``dependencies.txt`` Cargo entries (ADR 0106)."""
 
     name = "rust"
     label = "Rust"
@@ -827,7 +848,7 @@ class RustProjectLanguage:
     required_packages_placeholder = 'serde = "1"\ntokio = { version = "1", features = ["full"] }'
     # Cargo dependencies must be declared in the run's Cargo.toml, so
     # run payloads carry the merged instructor+student set and the
-    # runner resolves all of it into the per-run Cargo.lock (ADR 0104).
+    # runner resolves all of it into the per-run Cargo.lock (ADR 0106).
     environment_uses_merged_requirements = True
 
     # ``func`` or ``module::func`` — module is the sanitized file-stem
@@ -902,6 +923,7 @@ class RustProjectLanguage:
 _REGISTRY: dict[str, ProjectLanguage] = {
     PythonProjectLanguage.name: PythonProjectLanguage(),
     JavaProjectLanguage.name: JavaProjectLanguage(),
+    KotlinProjectLanguage.name: KotlinProjectLanguage(),
     CProjectLanguage.name: CProjectLanguage(),
     CppProjectLanguage.name: CppProjectLanguage(),
     JavaScriptProjectLanguage.name: JavaScriptProjectLanguage(),
@@ -971,9 +993,10 @@ def enabled_language_names() -> set[str]:
     A language is offered when it is registered here and either has no
     ``ProjectLanguageConfig`` row (default: enabled) or its row has
     ``enabled=True`` — the admin manages availability without code
-    changes (ADR 0055). Existing projects are unaffected: their
-    immutable ``language`` resolves through :func:`get_language`
-    directly, never through this gate.
+    changes (ADR 0055). The gate also applies to language *changes* on
+    existing projects (ADR 0105); projects already on a disabled
+    language keep it because their ``language`` resolves through
+    :func:`get_language` directly, never through this gate.
     """
     configs = _language_configs()
     return {name for name in _REGISTRY if _config_enables(name, configs)}

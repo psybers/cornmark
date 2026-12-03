@@ -277,7 +277,8 @@ function CreateProjectForm({
     candidate &&
     !linkedAssignmentIds.has(Number(candidate.id)) &&
     !candidate.has_template &&
-    !candidate.has_pdf_assignment
+    !candidate.has_pdf_assignment &&
+    !candidate.has_quiz
       ? candidate
       : undefined;
   const [assignmentId, setAssignmentId] = useState(initial?.id ?? "");
@@ -291,7 +292,7 @@ function CreateProjectForm({
   const [attemptLimit, setAttemptLimit] = useState("");
   const [cooldownSeconds, setCooldownSeconds] = useState("");
   const [packages, setPackages] = useState("");
-  const [allowStudentDeps, setAllowStudentDeps] = useState(true);
+  const [allowStudentDeps, setAllowStudentDeps] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const packagesPlaceholder = languages.find((l) => l.name === language)
@@ -367,7 +368,7 @@ function CreateProjectForm({
             ))}
           </select>
           <p className="mt-1 text-xs text-slate-500">
-            The language is fixed once the project is created.
+            Can be changed later until the project has submissions.
           </p>
           {languages.length === 0 ? (
             <p role="alert" className="mt-1 text-xs text-red-700">
@@ -399,13 +400,16 @@ function CreateProjectForm({
               const linked = linkedAssignmentIds.has(Number(a.id));
               const exam = a.has_template;
               const pdf = a.has_pdf_assignment;
+              const quiz = a.has_quiz;
               const reason = linked
                 ? "already a project"
                 : exam
                   ? "already an exam"
                   : pdf
                     ? "already a PDF assignment"
-                    : null;
+                    : quiz
+                      ? "already a quiz"
+                      : null;
               return (
                 <option key={a.id} value={a.id} disabled={reason !== null}>
                   {a.name} ({a.points_possible} pts){reason ? ` — ${reason}` : ""}

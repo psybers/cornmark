@@ -113,8 +113,8 @@ def test_create_project_links_existing_assignment(course: Course, assignment: As
     assert project.state == CodeProject.State.DRAFT
     assert project.assignment_id == assignment.id
     assert project.required_packages == ["numpy>=1.0"]
-    # Student dependencies are allowed unless the instructor opts out.
-    assert project.allow_student_dependencies is True
+    # Student dependencies are disallowed unless the instructor opts in.
+    assert project.allow_student_dependencies is False
 
 
 def test_create_project_rejects_foreign_assignment(course: Course, assignment: Assignment) -> None:
@@ -145,10 +145,11 @@ def test_create_project_language_defaults_and_rejects_unknown(
         services.create_project(course=course, assignment=other, language="cobol")
 
 
-def test_project_language_is_immutable(
+def test_project_language_change_rejects_unknown(
     client: Client, course: Course, assignment: Assignment, instructor: User, members: None
 ) -> None:
-    """``language`` is fixed at creation; update payloads cannot change it."""
+    """``language`` is changeable (ADR 0105) but only to a registered,
+    enabled language; unknown names are a validation error."""
     client.force_login(instructor)
     resp = client.post(
         _url(course),
@@ -163,9 +164,200 @@ def test_project_language_is_immutable(
         data=json.dumps({"language": "cobol", "expected_revision": resp.json()["revision"]}),
         content_type="application/json",
     )
-    assert resp.status_code == 200, resp.content
-    assert resp.json()["language"] == "python"
+    assert resp.status_code == 400, resp.content
     assert CodeProject.objects.get(pk=project_id).language == "python"
+
+
+def test_project_language_change_api_requires_confirm_when_tests_exist(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    """PATCH language deletes draft tests only after explicit confirmation."""
+    client.force_login(instructor)
+    resp = client.post(
+        _url(course),
+        data=json.dumps({"assignment_id": assignment.id, "required_packages": ["numpy"]}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    project_id = resp.json()["id"]
+    base = f"{_url(course)}{project_id}"
+    resp = client.post(
+        f"{base}/tests/",
+        data=json.dumps(
+            {
+                "name": "unit",
+                "kind": "unit_test",
+                "points": "5.00",
+                "source": "def test_x(): pass",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    doc = client.get(f"{base}/").json()
+    resp = client.patch(
+        f"{base}/",
+        data=json.dumps({"language": "java", "expected_revision": doc["revision"]}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 400, resp.content
+    assert "confirm_language_change" in resp.json()["field_errors"]["language"][0]
+    resp = client.patch(
+        f"{base}/",
+        data=json.dumps(
+            {
+                "language": "java",
+                "confirm_language_change": True,
+                "expected_revision": doc["revision"],
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    assert body["language"] == "java"
+    assert body["required_packages"] == []
+    assert body["tests"] == []
+
+
+def _submission(project: CodeProject, owner: User) -> CodeAttempt:
+    """Publish the project and record one attempt against it."""
+    _publishable(project)
+    version = services.publish_project(project=project, actor=owner)
+    connection = LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://lang.fake.invalid",
+    )
+    student = Student.objects.create(connection=connection, provider_user_id="s1", name="Learner")
+    enrollment = Enrollment.objects.create(course=project.course, student=student)
+    return CodeAttempt.objects.create(
+        project=project,
+        enrollment=enrollment,
+        project_version=version,
+        attempt_number=1,
+        state=CodeAttempt.State.COMPLETED,
+    )
+
+
+def test_update_project_language_deletes_tests_and_resets_packages(
+    project: CodeProject,
+) -> None:
+    """A confirmed language change wipes language-specific draft tests
+    and the dependency manifest; manual criteria carry over."""
+    services.update_project(
+        project=project,
+        required_packages=["numpy>=1.0"],
+        required_packages_set=True,
+    )
+    services.create_test(
+        project=project,
+        name="unit",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=Decimal("5"),
+        source="def test_x(): pass",
+    )
+    services.create_criterion(project=project, name="style", max_points=Decimal("5"))
+    project.refresh_from_db()
+
+    # Without confirmation the tests block the change.
+    with pytest.raises(exceptions.ValidationError):
+        services.update_project(project=project, language="java", language_set=True)
+    project.refresh_from_db()
+    assert project.language == "python"
+    assert project.tests.count() == 1
+
+    services.update_project(
+        project=project,
+        language="java",
+        language_set=True,
+        confirm_language_change=True,
+    )
+    project.refresh_from_db()
+    assert project.language == "java"
+    assert project.required_packages == []
+    assert project.tests.count() == 0
+    assert project.manual_criteria.count() == 1
+
+
+def test_update_project_language_blocked_by_submissions(project: CodeProject, owner: User) -> None:
+    """Any attempt pins the language the project was authored against."""
+    _submission(project, owner)
+    project.refresh_from_db()
+    with pytest.raises(ConflictError, match="language"):
+        services.update_project(
+            project=project,
+            language="java",
+            language_set=True,
+            confirm_language_change=True,
+        )
+    project.refresh_from_db()
+    assert project.language == "python"
+    document = project_document(project)
+    assert document["can_change_language"] is False
+    assert document["language_change_blocker"] == (
+        "The language cannot be changed after submissions exist."
+    )
+
+
+def test_update_project_language_blocked_while_published(project: CodeProject, owner: User) -> None:
+    """A published version pins its snapshot language; intake validates
+    against ``project.language`` — changing under it would split the
+    two. Unpublish first; the change then succeeds."""
+    _publishable(project)
+    services.publish_project(project=project, actor=owner)
+    project.refresh_from_db()
+    with pytest.raises(ConflictError, match="Unpublish"):
+        services.update_project(
+            project=project,
+            language="java",
+            language_set=True,
+            confirm_language_change=True,
+        )
+    project.refresh_from_db()
+    assert project.language == "python"
+    document = project_document(project)
+    assert document["can_change_language"] is False
+    assert document["language_change_blocker"] == (
+        "Unpublish the project before changing its language."
+    )
+    services.unpublish_project(project=project)
+    services.update_project(
+        project=project,
+        language="java",
+        language_set=True,
+        confirm_language_change=True,
+    )
+    project.refresh_from_db()
+    assert project.language == "java"
+    assert project.tests.count() == 0
+
+
+def test_update_project_language_requires_enabled_target(
+    project: CodeProject,
+) -> None:
+    """The admin availability gate applies to changes, not just creation."""
+    ProjectLanguageConfig.objects.create(name="java", enabled=False)
+    with pytest.raises(exceptions.ValidationError):
+        services.update_project(project=project, language="java", language_set=True)
+    project.refresh_from_db()
+    assert project.language == "python"
+
+
+def test_update_project_language_same_value_is_noop(project: CodeProject) -> None:
+    """Resubmitting the current language neither deletes tests nor needs
+    the confirmation flag — even if that language was since disabled."""
+    ProjectLanguageConfig.objects.update_or_create(name="python", defaults={"enabled": False})
+    services.create_test(
+        project=project,
+        name="unit",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=Decimal("5"),
+        source="def test_x(): pass",
+    )
+    services.update_project(project=project, language="python", language_set=True)
+    project.refresh_from_db()
+    assert project.tests.count() == 1
 
 
 def test_create_project_validates_schedule_and_packages(
@@ -800,6 +992,7 @@ def test_code_languages_endpoint_lists_enabled_only(
         "haskell",
         "java",
         "javascript",
+        "kotlin",
         "prolog",
         "python",
         "racket",
@@ -819,6 +1012,7 @@ def test_code_languages_endpoint_lists_enabled_only(
         "haskell",
         "java",
         "javascript",
+        "kotlin",
         "prolog",
         "racket",
         "rust",
@@ -837,6 +1031,7 @@ def test_code_languages_endpoint_lists_enabled_only(
         "haskell": "Haskell",
         "java": "Java",
         "javascript": "JavaScript",
+        "kotlin": "Kotlin",
         "prolog": "Prolog",
         "python": "Python 3",
         "racket": "Racket",
@@ -850,6 +1045,7 @@ def test_code_languages_endpoint_lists_enabled_only(
     assert placeholders["javascript"] == "lodash@4.17.21"
     assert placeholders["typescript"] == "lodash@4.17.21"
     assert placeholders["haskell"] == "aeson==2.2.5.1\ntext"
+    assert placeholders["kotlin"] == "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"
     assert placeholders["c"] == "(C projects do not support external packages)"
     assert placeholders["cpp"] == "(C++ projects do not support external packages)"
     assert "checksum" in placeholders["racket"]
@@ -889,6 +1085,7 @@ def test_disabled_language_keeps_existing_project_usable(
         "c",
         "cpp",
         "javascript",
+        "kotlin",
         "typescript",
         "haskell",
         "racket",
@@ -953,6 +1150,57 @@ def test_java_normalize_archive_strips_wrapper(tmp_path: Path) -> None:
 def test_create_java_project(course: Course, assignment: Assignment) -> None:
     project = services.create_project(course=course, assignment=assignment, language="java")
     assert project.language == "java"
+
+
+def test_kotlin_language_adapter_rules() -> None:
+    """KotlinProjectLanguage: .kt sources, Maven coords, JVM idents (ADR 0104)."""
+    lang = languages.get_language("kotlin")
+    assert lang.name == "kotlin" and lang.label == "Kotlin"
+    assert lang.runtime_version() == "2.4.21"
+    assert lang.is_source_filename("Main.kt")
+    assert not lang.is_source_filename("main.java")
+    assert lang.is_source_member("com/example/Main.kt")
+    assert lang.requirements_member_name() == "dependencies.txt"
+    assert lang.validate_dependencies("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2") == [
+        "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"
+    ]
+    from cornmark_runner.requirements import RequirementsError
+
+    with pytest.raises(RequirementsError):
+        lang.validate_dependencies("org.jetbrains.kotlinx:kotlinx-coroutines-core")
+    assert lang.dependency_key("Org.Jetbrains.Kotlinx:Kotlinx-Coroutines-Core:1") == (
+        "Org.Jetbrains.Kotlinx:Kotlinx-Coroutines-Core"
+    )
+    assert lang.is_valid_target_function("add")
+    assert lang.is_valid_target_function("_private$")
+    assert not lang.is_valid_target_function("add-these")
+    assert not lang.is_valid_target_function("")
+
+
+def test_kotlin_normalize_archive_strips_wrapper(tmp_path: Path) -> None:
+    """Kotlin inherits Java's wrapper stripping — packages are in-source."""
+    import io
+    import zipfile
+
+    lang = languages.get_language("kotlin")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("proj/src/com/example/Main.kt", "fun main() {}")
+        zf.writestr("proj/src/com/example/Util.kt", "object Util {}")
+        zf.writestr("proj/dependencies.txt", "com.x:y:1")
+    buf.seek(0)
+    files = [i for i in __import__("zipfile").ZipFile(buf).infolist() if not i.is_dir()]
+    buf.seek(0)
+    out = lang.normalize_archive(buf.read(), files)
+    names = set(__import__("zipfile").ZipFile(io.BytesIO(out)).namelist())
+    assert "src/com/example/Main.kt" in names
+    assert "dependencies.txt" in names
+    assert not any(n.startswith("proj/") for n in names)
+
+
+def test_create_kotlin_project(course: Course, assignment: Assignment) -> None:
+    project = services.create_project(course=course, assignment=assignment, language="kotlin")
+    assert project.language == "kotlin"
 
 
 def test_c_language_adapter_rules() -> None:
@@ -1326,7 +1574,7 @@ def test_create_prolog_project(course: Course, assignment: Assignment) -> None:
 
 def test_rust_language_adapter_rules() -> None:
     """RustProjectLanguage: .rs sources, Cargo deps, module::name targets
-    (ADR 0104)."""
+    (ADR 0106)."""
     lang = languages.get_language("rust")
     assert lang.name == "rust" and lang.label == "Rust"
     assert lang.is_source_filename("main.rs")
@@ -1335,7 +1583,7 @@ def test_rust_language_adapter_rules() -> None:
     assert lang.is_source_member("src/lib.rs")
     assert lang.requirements_member_name() == "dependencies.txt"
     # Cargo deps must be declared in the run's manifest, so run
-    # payloads carry the merged instructor+student set (ADR 0104).
+    # payloads carry the merged instructor+student set (ADR 0106).
     assert getattr(lang, "environment_uses_merged_requirements", False) is True
     assert lang.is_valid_target_function("add")
     assert lang.is_valid_target_function("utils::add")

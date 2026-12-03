@@ -121,6 +121,9 @@ class RunnerConfig:
     # template (``java{version}``) since the Python-shaped default
     # cannot express it.
     java_image_template: str = "cornmark-runner-sandbox:java{version}"
+    # Kotlin submissions format their own template (``kotlin{version}``)
+    # since the Python-shaped default cannot express it (ADR 0104).
+    kotlin_image_template: str = "cornmark-runner-sandbox:kotlin{version}"
     # C submissions format their own template (``c{version}``) since the
     # Python-shaped default cannot express it (ADR 0061).
     c_image_template: str = "cornmark-runner-sandbox:c{version}"
@@ -143,11 +146,11 @@ class RunnerConfig:
     # Python-shaped default cannot express it (ADR 0094).
     prolog_image_template: str = "cornmark-runner-sandbox:prolog{version}"
     # Rust formats its own template (``rust{version}``) since the
-    # Python-shaped default cannot express it (ADR 0104).
+    # Python-shaped default cannot express it (ADR 0106).
     rust_image_template: str = "cornmark-runner-sandbox:rust{version}"
     # rustc/linking dwarf the other toolchains; the Rust runtime asks
     # for this bound on its sandbox stages instead of RUNNER_MEMORY
-    # (ADR 0104). Docker size string.
+    # (ADR 0106). Docker size string.
     rust_memory: str = "4g"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
@@ -264,6 +267,10 @@ class RunnerConfig:
             java_image_template=s(
                 "RUNNER_JAVA_IMAGE_TEMPLATE",
                 "cornmark-runner-sandbox:java{version}",
+            ),
+            kotlin_image_template=s(
+                "RUNNER_KOTLIN_IMAGE_TEMPLATE",
+                "cornmark-runner-sandbox:kotlin{version}",
             ),
             c_image_template=s(
                 "RUNNER_C_IMAGE_TEMPLATE",
@@ -697,7 +704,7 @@ class RunnerService:
                 # harness compiles inside the exec stage (Rust cargo
                 # builds write target/ under /work/home) can grow the
                 # bind during execution, and the package-stage bound
-                # alone does not cover that growth (ADR 0104).
+                # alone does not cover that growth (ADR 0106).
                 env_bind = lang.run_env_bind(workdir)
                 if env_bind is not None:
                     env_dir = Path(env_bind[0])
