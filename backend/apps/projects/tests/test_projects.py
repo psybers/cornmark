@@ -801,6 +801,7 @@ def test_code_languages_endpoint_lists_enabled_only(
         "haskell",
         "java",
         "javascript",
+        "kotlin",
         "prolog",
         "python",
         "racket",
@@ -820,6 +821,7 @@ def test_code_languages_endpoint_lists_enabled_only(
         "haskell",
         "java",
         "javascript",
+        "kotlin",
         "prolog",
         "racket",
         "typescript",
@@ -838,6 +840,7 @@ def test_code_languages_endpoint_lists_enabled_only(
         "haskell": "Haskell",
         "java": "Java",
         "javascript": "JavaScript",
+        "kotlin": "Kotlin",
         "prolog": "Prolog",
         "python": "Python 3",
         "racket": "Racket",
@@ -850,6 +853,7 @@ def test_code_languages_endpoint_lists_enabled_only(
     assert placeholders["javascript"] == "lodash@4.17.21"
     assert placeholders["typescript"] == "lodash@4.17.21"
     assert placeholders["haskell"] == "aeson==2.2.5.1\ntext"
+    assert placeholders["kotlin"] == "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"
     assert placeholders["c"] == "(C projects do not support external packages)"
     assert placeholders["cpp"] == "(C++ projects do not support external packages)"
     assert "checksum" in placeholders["racket"]
@@ -889,6 +893,7 @@ def test_disabled_language_keeps_existing_project_usable(
         "c",
         "cpp",
         "javascript",
+        "kotlin",
         "typescript",
         "haskell",
         "racket",
@@ -953,6 +958,57 @@ def test_java_normalize_archive_strips_wrapper(tmp_path: Path) -> None:
 def test_create_java_project(course: Course, assignment: Assignment) -> None:
     project = services.create_project(course=course, assignment=assignment, language="java")
     assert project.language == "java"
+
+
+def test_kotlin_language_adapter_rules() -> None:
+    """KotlinProjectLanguage: .kt sources, Maven coords, JVM idents (ADR 0104)."""
+    lang = languages.get_language("kotlin")
+    assert lang.name == "kotlin" and lang.label == "Kotlin"
+    assert lang.runtime_version() == "2.4.21"
+    assert lang.is_source_filename("Main.kt")
+    assert not lang.is_source_filename("main.java")
+    assert lang.is_source_member("com/example/Main.kt")
+    assert lang.requirements_member_name() == "dependencies.txt"
+    assert lang.validate_dependencies("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2") == [
+        "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"
+    ]
+    from cornmark_runner.requirements import RequirementsError
+
+    with pytest.raises(RequirementsError):
+        lang.validate_dependencies("org.jetbrains.kotlinx:kotlinx-coroutines-core")
+    assert lang.dependency_key("Org.Jetbrains.Kotlinx:Kotlinx-Coroutines-Core:1") == (
+        "Org.Jetbrains.Kotlinx:Kotlinx-Coroutines-Core"
+    )
+    assert lang.is_valid_target_function("add")
+    assert lang.is_valid_target_function("_private$")
+    assert not lang.is_valid_target_function("add-these")
+    assert not lang.is_valid_target_function("")
+
+
+def test_kotlin_normalize_archive_strips_wrapper(tmp_path: Path) -> None:
+    """Kotlin inherits Java's wrapper stripping — packages are in-source."""
+    import io
+    import zipfile
+
+    lang = languages.get_language("kotlin")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("proj/src/com/example/Main.kt", "fun main() {}")
+        zf.writestr("proj/src/com/example/Util.kt", "object Util {}")
+        zf.writestr("proj/dependencies.txt", "com.x:y:1")
+    buf.seek(0)
+    files = [i for i in __import__("zipfile").ZipFile(buf).infolist() if not i.is_dir()]
+    buf.seek(0)
+    out = lang.normalize_archive(buf.read(), files)
+    names = set(__import__("zipfile").ZipFile(io.BytesIO(out)).namelist())
+    assert "src/com/example/Main.kt" in names
+    assert "dependencies.txt" in names
+    assert not any(n.startswith("proj/") for n in names)
+
+
+def test_create_kotlin_project(course: Course, assignment: Assignment) -> None:
+    project = services.create_project(course=course, assignment=assignment, language="kotlin")
+    assert project.language == "kotlin"
 
 
 def test_c_language_adapter_rules() -> None:

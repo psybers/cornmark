@@ -1,4 +1,4 @@
-# ADR 0104: Go as a tenth code-project language
+# ADR 0105: Go as an eleventh code-project language
 
 - Status: Accepted (implementation in progress on branch `cornmark-go-language`).
 - Source: User request — add Go as another programming language for code
@@ -9,8 +9,9 @@
 
 ## Context and problem
 
-CornMark code projects support Python, Java, C, C++, JavaScript,
-TypeScript, Haskell, Racket, and Prolog (ADR 0094). Go is a compiled,
+CornMark code projects support Python, Java, Kotlin, C, C++,
+JavaScript, TypeScript, Haskell, Racket, and Prolog (ADRs 0094, 0104).
+Go is a compiled,
 statically typed language with a first-class module/dependency system
 (`go.mod`/`go.sum`, the Go module proxy) and no conventional unit-test
 manifest — it exercises the same language-abstraction seams (ADR 0051)
