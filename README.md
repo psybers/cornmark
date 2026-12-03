@@ -67,6 +67,17 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for the full command register, test prerequ
 
 Everything except student-code execution runs natively. For code projects, `runsc` (gVisor) cannot run on Docker Desktop for Mac, so set `RUNNER_ALLOW_RUNC=1` in `.env` (dev-only — see the warning in `.env.example`). To also run the sandbox image as `linux/amd64` under Rosetta — needed when a package only publishes `manylinux_x86_64` wheels, e.g. `z3-solver` — enable Rosetta in Docker Desktop settings, then set `SANDBOX_PLATFORM=linux/amd64` and `SANDBOX_TAG_SUFFIX=-amd64` in `.env` before `docker compose --profile sandbox build sandbox-image` — the tag's Python version comes from `CORNMARK_CODE_PROJECT_PYTHON_VERSION` and the runner picks up the suffix automatically. Full setup and caveats: [DEVELOPMENT.md — Code runner on macOS](DEVELOPMENT.md#code-runner-on-macos-apple-silicon).
 
+### Runner sandbox images (code projects)
+
+Student code runs in per-language sandbox images that `docker compose up` does not build. To build all of them on the Docker host:
+
+```bash
+set -a; . .env; set +a   # export .env so CORNMARK_CODE_PROJECT_*_VERSION applies
+(cd backend && uv run python manage.py build_runner_sandbox_images)
+```
+
+The command resolves each language's image tag the same way the runner does — honoring `SANDBOX_PLATFORM`/`SANDBOX_TAG_SUFFIX`/`RUNNER_*_IMAGE_TEMPLATE` from `.env` — and builds from that language's `backend/sandbox.*.Dockerfile` (C and C++ share one image). Useful flags: `--language python` for a single language, `--dry-run` to preview the `docker build` commands, `--platform` to override the target arch. See [docs/operations.md §11](docs/operations.md) for the full operator checklist.
+
 ## Checks
 
 ```bash

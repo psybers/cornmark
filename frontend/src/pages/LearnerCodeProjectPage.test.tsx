@@ -739,7 +739,7 @@ describe("LearnerCodeProjectPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the resolution note and re-dispute action after a denial", async () => {
+  it("shows the resolution note and re-dispute action after a resolution", async () => {
     stubFetch({
       results: {
         ...RESULTS,
@@ -753,7 +753,7 @@ describe("LearnerCodeProjectPage", () => {
             comment: "Clean",
             regrade_request: {
               id: 4,
-              status: "denied",
+              status: "upheld",
               resolution_note: "Rubric applied as written.",
               created_at: "2026-11-21T00:00:00Z",
               resolved_at: "2026-11-22T00:00:00Z",
@@ -765,10 +765,10 @@ describe("LearnerCodeProjectPage", () => {
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
 
-    expect(await screen.findByText("Regrade request denied")).toBeInTheDocument();
+    expect(await screen.findByText("Regrade request upheld")).toBeInTheDocument();
     expect(screen.getByText(/Rubric applied as written/)).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Dispute this decision" }),
+      screen.getByRole("button", { name: "Request another regrade" }),
     ).toBeInTheDocument();
   });
 

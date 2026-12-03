@@ -125,9 +125,9 @@ function AttemptResults({
   const [disputeError, setDisputeError] = useState<string | null>(null);
 
   // Filing requires the course-wide results release (same gate as the
-  // endpoint); re-disputes are only allowed after a denied resolution.
+  // endpoint); any resolved request may be re-disputed.
   const canDispute = (summary: LearnerProjectRegradeRequestSummary | null) =>
-    results.released && (summary === null || summary.status === "denied");
+    results.released && (summary === null || summary.status !== "pending");
 
   async function submitDispute(
     kind: "test" | "criterion",

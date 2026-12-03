@@ -2,8 +2,8 @@
 
 Covers the learner filing endpoint, the staff queue/detail/resolve
 endpoints, the pending → upheld|adjusted|denied lifecycle with
-append-only events, one-open-request enforcement, denied-only
-re-disputes, instructor/TA last-saver resolution authority, superseded
+append-only events, one-open-request enforcement, re-disputes
+after any resolution, instructor/TA last-saver resolution authority, superseded
 targets resolving against current state, and anonymous-grading label
 safety.
 """
@@ -422,7 +422,7 @@ def test_denied_redispute_links_prior_request(
 
 
 @pytest.mark.django_db
-def test_upheld_item_cannot_be_redisputed(
+def test_upheld_item_can_be_redisputed(
     client: Client,
     course: Course,
     instructor: User,
@@ -437,17 +437,20 @@ def test_upheld_item_cannot_be_redisputed(
     client.force_login(learner)
     filed = _file(client, course, assignment, leaf.pk, reason="Dispute")
     assert filed.status_code == 201
+    first_id = filed.json()["id"]
     client.force_login(instructor)
     resolved = _resolve(
-        client, course, assignment, filed.json()["id"], outcome="upheld", note="Grade stands."
+        client, course, assignment, first_id, outcome="upheld", note="Grade stands."
     )
     assert resolved.status_code == 200
     client.force_login(learner)
-    assert _file(client, course, assignment, leaf.pk).status_code == 409
+    second = _file(client, course, assignment, leaf.pk, reason="Still disagree.")
+    assert second.status_code == 201
+    assert ExamRegradeRequest.objects.get(pk=second.json()["id"]).previous_id == first_id
 
 
 @pytest.mark.django_db
-def test_adjusted_item_cannot_be_redisputed(
+def test_adjusted_item_can_be_redisputed(
     client: Client,
     course: Course,
     instructor: User,
@@ -478,7 +481,9 @@ def test_adjusted_item_cannot_be_redisputed(
     )
     assert resolved.status_code == 200, resolved.content
     client.force_login(learner)
-    assert _file(client, course, assignment, second_leaf.pk).status_code == 409
+    second = _file(client, course, assignment, second_leaf.pk, reason="Still disagree.")
+    assert second.status_code == 201
+    assert ExamRegradeRequest.objects.get(pk=second.json()["id"]).previous_id == request_id
 
 
 # --- Learner grade-view embedding -------------------------------------------
