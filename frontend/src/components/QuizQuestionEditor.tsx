@@ -178,7 +178,7 @@ function ShortAnswerExpected({
                   emit({ lowercase: e.target.checked });
                 }}
               />
-              Lowercase
+              Ignore case
             </label>
           </div>
           <div>

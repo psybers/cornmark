@@ -186,7 +186,7 @@ describe("QuizQuestionEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
     fireEvent.click(await screen.findByLabelText("Auto-grade with accepted answers"));
     const strip = screen.getByLabelText("Strip spaces");
-    const lower = screen.getByLabelText("Lowercase");
+    const lower = screen.getByLabelText("Ignore case");
     expect(strip).toBeChecked();
     expect(lower).toBeChecked();
     fireEvent.click(lower);
@@ -217,7 +217,7 @@ describe("QuizQuestionEditor", () => {
     await screen.findByText("Define osmosis");
     fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
     expect(await screen.findByLabelText("Strip spaces")).not.toBeChecked();
-    expect(screen.getByLabelText("Lowercase")).not.toBeChecked();
+    expect(screen.getByLabelText("Ignore case")).not.toBeChecked();
   });
 
   it("switches a leaf to multiple choice and sends options", async () => {
