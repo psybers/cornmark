@@ -8,6 +8,10 @@ from apps.pdfassignments.api import (
     PdfAssignmentPublishView,
     PdfAssignmentUnpublishView,
 )
+from apps.pdfassignments.extensions_api import (
+    CoursePdfExtensionDetailView,
+    CoursePdfExtensionListCreateView,
+)
 from apps.pdfassignments.groups_api import (
     LearnerPdfGroupMemberAddView,
     LearnerPdfGroupMemberRemoveView,
@@ -50,6 +54,17 @@ urlpatterns = [
         "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/unpublish/",
         PdfAssignmentUnpublishView.as_view(),
         name="pdf-assignment-unpublish",
+    ),
+    # ADR 0114: per-scope due-date extensions (instructor-managed).
+    path(
+        "courses/<str:course_id>/pdf-assignment-extensions/",
+        CoursePdfExtensionListCreateView.as_view(),
+        name="pdf-assignment-extension-list-create",
+    ),
+    path(
+        "courses/<str:course_id>/pdf-assignment-extensions/<int:extension_id>/",
+        CoursePdfExtensionDetailView.as_view(),
+        name="pdf-assignment-extension-detail",
     ),
     # ADR 0064 parity: assignment group membership (staff correction path).
     path(

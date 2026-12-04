@@ -129,7 +129,7 @@ def set_pages(
                 raise exceptions.ValidationError(
                     {"detail": "This submission was excluded by the course staff."}
                 )
-            if not pdf_services.submission_window_open(locked_pdf):
+            if not pdf_services.submission_window_open(locked_pdf, enrollment=enrollment):
                 raise exceptions.ValidationError(
                     {"detail": "The page-selection deadline has passed."}
                 )

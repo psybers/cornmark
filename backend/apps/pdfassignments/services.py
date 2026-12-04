@@ -23,7 +23,7 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.courses.models import Course
-from apps.lms.models import Assignment, Submission
+from apps.lms.models import Assignment, Enrollment, Submission
 from apps.pdfassignments.models import PdfAssignment
 from config.exceptions import ConflictError
 
@@ -282,15 +282,25 @@ def pdf_for(course: Course, pdf_id: int) -> PdfAssignment:
     )
 
 
-def submission_window_open(pdf: PdfAssignment, *, now: datetime | None = None) -> bool:
+def submission_window_open(
+    pdf: PdfAssignment,
+    *,
+    now: datetime | None = None,
+    enrollment: Enrollment | None = None,
+) -> bool:
     """Whether the effective window currently accepts uploads/writes.
 
     ``now`` is injectable for tests; defaults to the current time. The
     due boundary matches ``uploads._check_upload_window`` and the
     learner ``can_upload`` flag: the window closes only *after* the
-    effective due instant.
+    effective due instant. When ``enrollment`` is given, that learner's
+    scope extension (ADR 0114) extends the due side of the window.
     """
+    from apps.pdfassignments import extensions  # local: extensions locks via this module
+
     open_at, due_at = pdf.effective_window()
+    if enrollment is not None:
+        due_at = extensions.effective_due_at(pdf, extensions.extension_for_learner(pdf, enrollment))
     moment = now if now is not None else timezone.now()
     if open_at is not None and moment < open_at:
         return False

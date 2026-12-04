@@ -131,6 +131,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0111](0111-quiz-file-upload-allowed-types.md) | Per-question allowed file types for quiz file uploads | Accepted |
 | [0112](0112-quiz-attempt-time-limits.md) | Quiz attempt time limits and auto-submit | Accepted |
 | [0113](0113-quiz-attempt-extra-time.md) | Per-attempt extra time on timed quizzes | Accepted |
+| [0114](0114-assignment-due-date-extensions.md) | Due-date extensions for PDF assignments and quizzes | Accepted |
 
 ## Pending decisions
 

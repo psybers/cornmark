@@ -31,7 +31,11 @@ from apps.lms.models import (
 )
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.pdfassignments import groups, selections
-from apps.pdfassignments.models import PdfAssignment, PdfAssignmentGroup
+from apps.pdfassignments.models import (
+    PdfAssignment,
+    PdfAssignmentExtension,
+    PdfAssignmentGroup,
+)
 from apps.storage import default_store
 from config.exceptions import ConflictError
 
@@ -43,13 +47,26 @@ def _lock_pdf(pdf: PdfAssignment) -> PdfAssignment:
     return PdfAssignment.objects.select_for_update().get(pk=pdf.pk)
 
 
-def _check_upload_window(pdf: PdfAssignment) -> None:
+def _check_upload_window(
+    pdf: PdfAssignment,
+    *,
+    enrollment: Enrollment | None = None,
+    group: PdfAssignmentGroup | None = None,
+) -> None:
     """Effective-window enforcement: override else LMS cache.
 
     Rejections are explicit 400s — the due date never silently drops
-    work, and opens/closes are never inferred client-side.
+    work, and opens/closes are never inferred client-side. When the
+    learner's ``enrollment`` (and resolved ``group``) is given, their
+    scope extension (ADR 0114) extends the due side of the window.
     """
+    from apps.pdfassignments import extensions as ext_services
+
     open_at, due_at = pdf.effective_window()
+    if enrollment is not None:
+        due_at = ext_services.effective_due_at(
+            pdf, ext_services.extension_for_scope(pdf, enrollment, group)
+        )
     now = timezone.now()
     if open_at is not None and now < open_at:
         raise exceptions.ValidationError({"detail": "This assignment is not open yet."})
@@ -58,16 +75,20 @@ def _check_upload_window(pdf: PdfAssignment) -> None:
 
 
 def _submission_subject(
-    pdf: PdfAssignment, enrollment: Enrollment
+    pdf: PdfAssignment,
+    enrollment: Enrollment,
+    group: PdfAssignmentGroup | None = None,
 ) -> tuple[Submission, PdfAssignmentGroup | None]:
     """Resolve (or create) the learner's submission subject under the pdf lock.
 
     Membership — not the ``group_submissions`` flag — decides the
     subject: groups persist while the flag is off (staff delete them as
     cleanup), and routing by membership keeps exactly-one-accounting
-    intact during that wind-down.
+    intact during that wind-down. ``group`` may be passed pre-resolved
+    so the upload window check and subject creation share one lookup.
     """
-    group = groups.group_for(pdf, enrollment)
+    if group is None:
+        group = groups.group_for(pdf, enrollment)
     if group is not None:
         submission, _ = Submission.objects.get_or_create(
             assignment=pdf.assignment, submission_group=group
@@ -118,8 +139,11 @@ def submit_pdf(
     """
     # Cheap unlocked pre-check so out-of-window/malformed ordering gives
     # the deadline error without paying sandboxed parse cost; the locked
-    # re-check inside the transaction stays authoritative.
-    _check_upload_window(pdf)
+    # re-check inside the transaction stays authoritative. The learner's
+    # current group is resolved here too so group-scoped extensions
+    # (ADR 0114) apply on both checks.
+    group = groups.group_for(pdf, enrollment)
+    _check_upload_window(pdf, enrollment=enrollment, group=group)
     try:
         page_count = validate_pdf_bytes(data)
     except PdfValidationError as exc:
@@ -132,8 +156,11 @@ def submit_pdf(
         # too so no caller can intake against an unpublished profile.
         if locked.state != PdfAssignment.State.PUBLISHED:
             raise ConflictError("This assignment is not open for submissions.")
-        _check_upload_window(locked)
-        submission, _group = _submission_subject(locked, enrollment)
+        # Resolve the submission scope once: the window check (extension
+        # due date, ADR 0114) and subject creation share the same group.
+        group = groups.group_for(locked, enrollment)
+        _check_upload_window(locked, enrollment=enrollment, group=group)
+        submission, _group = _submission_subject(locked, enrollment, group)
         if submission.state == Submission.State.EXCLUDED:
             raise exceptions.ValidationError(
                 {"detail": "This submission was excluded by the course staff."}
@@ -258,14 +285,20 @@ def learner_assignment_document(
     submission: Submission | None,
     *,
     attempt_count: int = 0,
+    extension: PdfAssignmentExtension | None = None,
 ) -> dict[str, Any]:
     """Learner-safe assignment card: availability, window, own status.
 
     No grade fields exist yet (learner grade visibility is deferred,
     ADR 0073); ``can_upload`` mirrors the intake window/exclusion rules
-    so the UI can disable submit without guessing.
+    so the UI can disable submit without guessing. ``extension`` is the
+    caller's scope-resolved due-date grant (ADR 0114); it extends the
+    effective due shown and enforced for this learner only.
     """
-    open_at, due_at = pdf.effective_window()
+    from apps.pdfassignments import extensions as ext_services
+
+    open_at, _base_due = pdf.effective_window()
+    due_at = ext_services.effective_due_at(pdf, extension)
     now = timezone.now()
     window_open = (open_at is None or now >= open_at) and (due_at is None or now <= due_at)
     excluded = submission is not None and submission.state == Submission.State.EXCLUDED
