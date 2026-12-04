@@ -253,6 +253,9 @@ class StudentRegistrationCreateSerializer(serializers.Serializer[Any]):
 
     email = serializers.EmailField()
     name = serializers.CharField(max_length=255)
+    # Optional self-asserted institutional student ID (ADR 0110); stored
+    # on the claim at creation and pre-fills the per-course join field.
+    student_id = serializers.CharField(max_length=255, required=False, allow_blank=True)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
 
     def validate_email(self, value: str) -> str:
@@ -319,6 +322,7 @@ class StudentRegistrationCreateView(APIView):
             email=serializer.validated_data["email"],
             name=serializer.validated_data["name"],
             password=serializer.validated_data["password"],
+            student_id=serializer.validated_data.get("student_id"),
         )
         return Response(
             {"status": StudentRegistration.Status.PENDING},
@@ -341,6 +345,27 @@ class JoinSubmitSerializer(serializers.Serializer[Any]):
     """Uniform acceptance body for a join submission."""
 
     status = serializers.CharField()
+
+
+class JoinRegistrationSerializer(StudentRegistrationCreateSerializer):
+    """Anonymous join submission: registration credentials plus the
+    claimed institutional student ID, which is required on every join
+    (ADR 0110) — it feeds the auto-approve roster match and is shown to
+    the approving instructor.
+    """
+
+    student_id = serializers.CharField(max_length=255)
+
+
+class LearnerJoinSerializer(serializers.Serializer[Any]):
+    """Authenticated join submission: claimed student ID only.
+
+    Signed-in learners reuse their session identity, so credentials are
+    neither accepted nor required — only the per-course claimed student
+    ID is collected.
+    """
+
+    student_id = serializers.CharField(max_length=255)
 
 
 class JoinInviteInfoView(APIView):
@@ -370,14 +395,16 @@ class JoinInviteInfoView(APIView):
 class JoinRequestCreateView(APIView):
     """Submit a course join request against an invite token.
 
-    Authenticated callers join with their session identity — their open
-    registration claim is resolved from the authenticated email, so no
-    credentials are re-submitted. Anonymous callers provide
-    email/name/password, which flows through the same uniform,
-    anti-enumeration registration path as ``POST /registrations/`` before
-    the join request is recorded. The response reports only this
-    request's own status (``pending`` or ``approved``); it never reveals
-    whether the email maps to an existing account elsewhere.
+    Every submission carries the registrant's claimed institutional
+    student ID (ADR 0110): anonymous callers provide
+    email/name/password/student_id, which flows through the same
+    uniform, anti-enumeration registration path as ``POST
+    /registrations/`` before the join request is recorded; authenticated
+    callers provide ``student_id`` only and join with their session
+    identity — their open registration claim is resolved from the
+    authenticated email. The response reports only this request's own
+    status (``pending`` or ``approved``); it never reveals whether the
+    email maps to an existing account elsewhere.
     """
 
     permission_classes = (AllowAny,)
@@ -385,7 +412,7 @@ class JoinRequestCreateView(APIView):
     serializer_class = JoinSubmitSerializer
 
     @extend_schema(
-        request=StudentRegistrationCreateSerializer,
+        request=JoinRegistrationSerializer,
         responses={201: JoinSubmitSerializer},
     )
     def post(self, request: Request, token: str) -> Response:
@@ -397,22 +424,30 @@ class JoinRequestCreateView(APIView):
             raise Http404
         user = request.user
         if user is not None and user.is_authenticated:
+            serializer = LearnerJoinSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            student_id = serializer.validated_data["student_id"]
             registration = registration_services.open_registration_for_user(user)
             if registration is None:
                 raise Http404
         else:
-            serializer = StudentRegistrationCreateSerializer(data=request.data)
-            serializer.is_valid(raise_exception=True)
+            registration_serializer = JoinRegistrationSerializer(data=request.data)
+            registration_serializer.is_valid(raise_exception=True)
+            student_id = registration_serializer.validated_data["student_id"]
             registration = registration_services.submit_registration(
-                email=serializer.validated_data["email"],
-                name=serializer.validated_data["name"],
-                password=serializer.validated_data["password"],
+                email=registration_serializer.validated_data["email"],
+                name=registration_serializer.validated_data["name"],
+                password=registration_serializer.validated_data["password"],
                 # Reusing an existing claim requires proving its password;
                 # a wrong guess gets the same 404 as an unknown token.
-                existing_password=serializer.validated_data["password"],
+                existing_password=registration_serializer.validated_data["password"],
+                student_id=student_id,
             )
         join_request = registration_services.request_join(
-            registration=registration, course=invite.course, invite=invite
+            registration=registration,
+            course=invite.course,
+            invite=invite,
+            student_id=student_id,
         )
         return Response(
             {"status": join_request.status},

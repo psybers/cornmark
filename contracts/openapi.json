@@ -30203,7 +30203,7 @@
         "/api/v1/invites/{token}/join/": {
             "post": {
                 "operationId": "invites_join_create",
-                "description": "Submit a course join request against an invite token.\n\nAuthenticated callers join with their session identity — their open\nregistration claim is resolved from the authenticated email, so no\ncredentials are re-submitted. Anonymous callers provide\nemail/name/password, which flows through the same uniform,\nanti-enumeration registration path as ``POST /registrations/`` before\nthe join request is recorded. The response reports only this\nrequest's own status (``pending`` or ``approved``); it never reveals\nwhether the email maps to an existing account elsewhere.",
+                "description": "Submit a course join request against an invite token.\n\nEvery submission carries the registrant's claimed institutional\nstudent ID (ADR 0110): anonymous callers provide\nemail/name/password/student_id, which flows through the same\nuniform, anti-enumeration registration path as ``POST\n/registrations/`` before the join request is recorded; authenticated\ncallers provide ``student_id`` only and join with their session\nidentity — their open registration claim is resolved from the\nauthenticated email. The response reports only this request's own\nstatus (``pending`` or ``approved``); it never reveals whether the\nemail maps to an existing account elsewhere.",
                 "parameters": [
                     {
                         "in": "path",
@@ -30221,17 +30221,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/StudentRegistrationCreate"
+                                "$ref": "#/components/schemas/JoinRegistration"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/StudentRegistrationCreate"
+                                "$ref": "#/components/schemas/JoinRegistration"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/StudentRegistrationCreate"
+                                "$ref": "#/components/schemas/JoinRegistration"
                             }
                         }
                     },
@@ -34572,7 +34572,7 @@
         "/api/v1/learner/registration/": {
             "get": {
                 "operationId": "learner_registration_retrieve",
-                "description": "Return the caller's own student registration plus course links.\n\nA reachable registration here belongs to a login account, which only\nexists after at least one course approval — revoked rows deactivate\nthe login and rejected rows never get one. If a user ever accumulates\nmultiple registration rows (revoke → re-register → re-approve), the\napproved row wins; otherwise the most recent row is returned. Users\nwith no registration (staff, unrelated accounts) get the same 404 as\nany out-of-scope record.",
+                "description": "Return the caller's own student registration plus course links.\n\nA reachable registration here belongs to a login account, which only\nexists after at least one course approval — revoked rows deactivate\nthe login and rejected rows never get one. If a user ever accumulates\nmultiple registration rows (revoke → re-register → re-approve), the\napproved row wins; otherwise the most recent row is returned. When\nno user-linked row exists, the caller's open claim matched by the\nauthenticated email is returned instead — the same binding the join\nendpoint uses — so a signed-in learner can read their claimed\nstudent ID for join pre-fill even before any approval (ADR 0110).\nUsers with no registration (staff, unrelated accounts) get the same\n404 as any out-of-scope record.",
                 "tags": [
                     "learner"
                 ],
@@ -38187,6 +38187,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "student_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "status": {
                         "enum": [
                             "pending",
@@ -38239,7 +38243,8 @@
                     "enrollment",
                     "id",
                     "name",
-                    "status"
+                    "status",
+                    "student_id"
                 ]
             },
             "CourseMember": {
@@ -40401,6 +40406,34 @@
                     "status"
                 ]
             },
+            "JoinRegistration": {
+                "type": "object",
+                "description": "Anonymous join submission: registration credentials plus the\nclaimed institutional student ID, which is required on every join\n(ADR 0110) — it feeds the auto-approve roster match and is shown to\nthe approving instructor.",
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "student_id": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "password": {
+                        "type": "string",
+                        "writeOnly": true
+                    }
+                },
+                "required": [
+                    "email",
+                    "name",
+                    "password",
+                    "student_id"
+                ]
+            },
             "JoinRequestEnrollment": {
                 "type": "object",
                 "description": "Roster link shown to instructors deciding a join request.",
@@ -40555,6 +40588,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "student_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "enrollment_id": {
                         "type": "string",
                         "readOnly": true
@@ -40589,6 +40626,7 @@
                     "enrollment_state",
                     "id",
                     "status",
+                    "student_id",
                     "student_name"
                 ]
             },
@@ -41597,6 +41635,11 @@
                         "readOnly": true,
                         "title": "Claimed name"
                     },
+                    "student_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "title": "Claimed student ID"
+                    },
                     "status": {
                         "enum": [
                             "pending",
@@ -41642,7 +41685,8 @@
                     "email",
                     "id",
                     "name",
-                    "status"
+                    "status",
+                    "student_id"
                 ]
             },
             "LearnerSubmission": {
@@ -48809,6 +48853,10 @@
                         "format": "email"
                     },
                     "name": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "student_id": {
                         "type": "string",
                         "maxLength": 255
                     },
