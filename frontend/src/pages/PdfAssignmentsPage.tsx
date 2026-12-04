@@ -346,7 +346,7 @@ function CreatePdfAssignmentForm({
         </p>
       ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
+        <div className="sm:col-span-2">
           <label htmlFor="pdf-assignment" className="block text-sm font-medium">
             {hasLms ? "LMS assignment" : "Assignment"}
           </label>
