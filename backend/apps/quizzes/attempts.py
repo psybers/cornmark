@@ -36,6 +36,7 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
+from apps.quizzes import extensions as quiz_extensions
 from apps.quizzes import grading
 from apps.quizzes import regrade as regrade_services
 from apps.quizzes import services as quiz_services
@@ -133,7 +134,9 @@ def attempt_deadline(quiz: Quiz, attempt: QuizAttempt) -> datetime | None:
     if started is None:
         return None
     deadline = started + timedelta(minutes=quiz.time_limit_minutes)
-    _open_at, due = quiz.effective_window()
+    # The learner's scope extension (ADR 0114) extends the due clamp
+    # for this attempt only; everyone else's deadline is unchanged.
+    due = quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
     if due is not None and due < deadline:
         deadline = due
     return deadline + extra
@@ -190,7 +193,7 @@ def _ensure_writable(quiz: Quiz, attempt: QuizAttempt) -> None:
         if _now() > deadline:
             raise ConflictError("The time limit has passed; answers are frozen.")
         return
-    _open_at, due = quiz.effective_window()
+    due = quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
     if due is not None and _now() > due:
         raise ConflictError("The deadline has passed; answers are frozen.")
 
@@ -207,7 +210,7 @@ def _ensure_submittable(quiz: Quiz, attempt: QuizAttempt) -> None:
     _mark_resumed(attempt)
     if attempt_deadline(quiz, attempt) is not None:
         return
-    _open_at, due = quiz.effective_window()
+    due = quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
     if due is not None and _now() > due:
         raise ConflictError("The deadline has passed; answers are frozen.")
 
@@ -227,7 +230,7 @@ def get_or_create_attempt(*, quiz: Quiz, enrollment_id: int) -> tuple[QuizAttemp
         with transaction.atomic():
             locked = quiz_services._lock(quiz)
             _ensure_quiz_takeable(locked, require_open=True)
-            _open_at, due = locked.effective_window()
+            due = quiz_extensions.effective_due_at(locked, enrollment_id)
             if due is not None and _now() > due:
                 raise ConflictError("The due time has passed; this quiz cannot be started.")
             attempt = QuizAttempt.objects.create(
@@ -760,7 +763,10 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
     """
     if attempt is None:
         return {"attempt": None}
-    open_at, due_at = quiz.effective_window()
+    open_at, _base_due = quiz.effective_window()
+    # The learner's scope extension (ADR 0114) moves the due shown and
+    # enforced for this attempt window only.
+    due_at = quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
     now = _now()
     deadline = attempt_deadline(quiz, attempt)
     # Mirrors _ensure_writable: a timed attempt's deadline (due clamp +

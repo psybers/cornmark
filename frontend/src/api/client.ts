@@ -2759,6 +2759,95 @@ export function deleteProjectExtension(
   });
 }
 
+// --- PDF-assignment + quiz extensions (ADR 0114) -----------------------------
+
+export type PdfAssignmentExtension = components["schemas"]["PdfExtensionDocument"];
+export type PdfAssignmentExtensionCreateBody = components["schemas"]["PdfExtensionCreate"];
+export type PdfAssignmentExtensionUpdateBody =
+  components["schemas"]["PatchedPdfExtensionUpdate"];
+export type QuizExtension = components["schemas"]["QuizExtensionDocument"];
+export type QuizExtensionCreateBody = components["schemas"]["QuizExtensionCreate"];
+export type QuizExtensionUpdateBody = components["schemas"]["PatchedQuizExtensionUpdate"];
+
+function pdfAssignmentExtensionsBase(courseId: string): string {
+  return `/api/v1/courses/${courseId}/pdf-assignment-extensions`;
+}
+
+function quizExtensionsBase(courseId: string): string {
+  return `/api/v1/courses/${courseId}/quiz-extensions`;
+}
+
+/** Staff: every PDF-assignment extension in the course (instructor + TA). */
+export function listPdfAssignmentExtensions(
+  courseId: string,
+): Promise<PdfAssignmentExtension[]> {
+  return apiFetch<PdfAssignmentExtension[]>(`${pdfAssignmentExtensionsBase(courseId)}/`);
+}
+
+/** Instructor: extend the due date for one PDF-assignment scope. */
+export function createPdfAssignmentExtension(
+  courseId: string,
+  body: PdfAssignmentExtensionCreateBody,
+): Promise<PdfAssignmentExtension> {
+  return apiFetch<PdfAssignmentExtension>(`${pdfAssignmentExtensionsBase(courseId)}/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updatePdfAssignmentExtension(
+  courseId: string,
+  extensionId: number,
+  body: PdfAssignmentExtensionUpdateBody,
+): Promise<PdfAssignmentExtension> {
+  return apiFetch<PdfAssignmentExtension>(
+    `${pdfAssignmentExtensionsBase(courseId)}/${extensionId}/`,
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+}
+
+export function deletePdfAssignmentExtension(
+  courseId: string,
+  extensionId: number,
+): Promise<void> {
+  return apiFetch<void>(`${pdfAssignmentExtensionsBase(courseId)}/${extensionId}/`, {
+    method: "DELETE",
+  });
+}
+
+/** Staff: every quiz extension in the course (instructor + TA). */
+export function listQuizExtensions(courseId: string): Promise<QuizExtension[]> {
+  return apiFetch<QuizExtension[]>(`${quizExtensionsBase(courseId)}/`);
+}
+
+/** Instructor: extend the due date for one quiz learner. */
+export function createQuizExtension(
+  courseId: string,
+  body: QuizExtensionCreateBody,
+): Promise<QuizExtension> {
+  return apiFetch<QuizExtension>(`${quizExtensionsBase(courseId)}/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateQuizExtension(
+  courseId: string,
+  extensionId: number,
+  body: QuizExtensionUpdateBody,
+): Promise<QuizExtension> {
+  return apiFetch<QuizExtension>(`${quizExtensionsBase(courseId)}/${extensionId}/`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteQuizExtension(courseId: string, extensionId: number): Promise<void> {
+  return apiFetch<void>(`${quizExtensionsBase(courseId)}/${extensionId}/`, {
+    method: "DELETE",
+  });
+}
+
 // --- Similar-answer grouping (P12-02) --------------------------------------
 
 const answerQuestionBase = (courseId: string, assignmentId: number, questionId: number) =>

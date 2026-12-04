@@ -24,6 +24,7 @@ from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course
 from apps.quizzes import attempts, grading
+from apps.quizzes import extensions as quiz_extensions
 from apps.quizzes.api import _quiz
 from apps.quizzes.models import Quiz, QuizAttempt, QuizRelease, QuizResponse
 
@@ -219,9 +220,12 @@ class LearnerQuizListView(APIView):
         released_ids = set(
             QuizRelease.objects.filter(quiz__in=quizzes).values_list("quiz_id", flat=True)
         )
+        # ADR 0114: one batch query resolves each learner's due extension.
+        ext_by_quiz = quiz_extensions.extensions_by_quiz(quizzes, enrollment)
         rows = []
         for quiz in quizzes:
-            open_at, due_at = quiz.effective_window()
+            open_at, _base_due = quiz.effective_window()
+            due_at = quiz_extensions.effective_due_for_extension(quiz, ext_by_quiz.get(quiz.id))
             attempt = attempts.attempt_for(quiz, enrollment.id)
             rows.append(
                 {
@@ -245,8 +249,17 @@ class LearnerQuizListView(APIView):
         return Response({"quizzes": rows})
 
 
-def _learner_detail_document(quiz: Quiz, *, shuffle_seed: str | None = None) -> dict[str, Any]:
-    open_at, due_at = quiz.effective_window()
+def _learner_detail_document(
+    quiz: Quiz, *, shuffle_seed: str | None = None, enrollment_id: int | None = None
+) -> dict[str, Any]:
+    open_at, _base_due = quiz.effective_window()
+    # Staff preview passes no enrollment and sees the base window; the
+    # learner view resolves their scope extension (ADR 0114).
+    due_at = (
+        quiz_extensions.effective_due_at(quiz, enrollment_id)
+        if enrollment_id is not None
+        else _base_due
+    )
     return {
         "id": quiz.id,
         "title": quiz.assignment.name,
@@ -266,9 +279,13 @@ class LearnerQuizDetailView(APIView):
 
     @extend_schema(responses={200: QuizLearnerDetailSerializer})
     def get(self, request: Request, course_id: str, quiz_id: int) -> Response:
-        _course, quiz, _enrollment = _learner_scope(request, course_id, quiz_id)
+        _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
         return Response(
-            _learner_detail_document(quiz, shuffle_seed=f"user:{cast(User, request.user).id}")
+            _learner_detail_document(
+                quiz,
+                shuffle_seed=f"user:{cast(User, request.user).id}",
+                enrollment_id=enrollment.id,
+            )
         )
 
 

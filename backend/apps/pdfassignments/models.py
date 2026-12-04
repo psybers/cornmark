@@ -203,6 +203,78 @@ class PdfAssignmentGroupMember(models.Model):
         return f"{self.enrollment_id} in group {self.group_id}"
 
 
+class PdfAssignmentExtension(models.Model):
+    """One instructor-managed due-date extension for a submission scope.
+
+    Targets mirror the ADR 0064 submission scopes: a roster
+    ``Enrollment`` for individual work or a ``PdfAssignmentGroup`` for
+    grouped work — exactly one must be set. ``extended_due_at`` is an
+    absolute deadline: the later of the assignment's effective due and
+    this value wins, so an extension can never shorten the schedule
+    (ADR 0114). Unlike ``ProjectExtension`` there is no attempt grant —
+    PDF assignments accept unlimited resubmissions until the deadline.
+    """
+
+    class TargetKind(models.TextChoices):
+        STUDENT = "student", "Student"
+        GROUP = "group", "Group"
+
+    pdf_assignment = models.ForeignKey(
+        PdfAssignment, on_delete=models.CASCADE, related_name="extensions"
+    )
+    enrollment = models.ForeignKey(
+        "lms.Enrollment",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="pdf_assignment_extensions",
+    )
+    group = models.ForeignKey(
+        PdfAssignmentGroup,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="extensions",
+    )
+    extended_due_at = models.DateTimeField(
+        help_text="Absolute deadline override for this submission scope.",
+    )
+    created_by = models.ForeignKey(
+        "accounts.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("pdf_assignment_id", "id")
+        constraints = (
+            models.CheckConstraint(
+                condition=(
+                    Q(enrollment__isnull=False, group__isnull=True)
+                    | Q(enrollment__isnull=True, group__isnull=False)
+                ),
+                name="pdfextension_one_target",
+            ),
+            models.UniqueConstraint(
+                fields=("pdf_assignment", "enrollment"),
+                condition=Q(enrollment__isnull=False),
+                name="uniq_pdf_extension_enrollment",
+            ),
+            models.UniqueConstraint(
+                fields=("pdf_assignment", "group"),
+                condition=Q(group__isnull=False),
+                name="uniq_pdf_extension_group",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"PdfAssignmentExtension {self.pk} ({self.pdf_assignment_id})"
+
+
 class QuestionPageSelection(models.Model):
     """Current ordered page selection for one (attempt, leaf question).
 
