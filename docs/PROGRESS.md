@@ -4420,3 +4420,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `QuizQuestionEditor.test.tsx` (+2: partial selection + Delete bulk-removal with PATCH assertion; select-all → Delete empties the list, shows the required-type error, and disables Save).
 - **Verification** — `pnpm vitest run src/components/QuizQuestionEditor.test.tsx` → 23 passed; `pnpm typecheck`/`pnpm lint` clean.
 - **Not done / next** — land per worktree workflow (PR + CI + merge + redeploy).
+
+### ⌘A/Ctrl+A selects all file-type chips (branch `quiz-filetype-cmda`)
+
+- **Change** — user request: the file-upload "Allowed file types" chip box now supports the platform select-all shortcut — ⌘A on macOS, Ctrl+A elsewhere — to select every chip, complementing the "Select all" button. In the autocomplete input the shortcut keeps its native select-text meaning while the input has text; when the input is empty it falls through to selecting the chips.
+- **Frontend** — `onBoxKeyDown` in `AllowedFileTypesEditor` handles `metaKey`/`ctrlKey` + `a`; hint copy updated.
+- **Tests** — `QuizQuestionEditor.test.tsx` (+1: empty-input ⌘A selects all; non-empty input Ctrl+A leaves chips unselected).
+- **Verification** — `pnpm vitest run src/components/QuizQuestionEditor.test.tsx` → 24 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Not done / next** — land per worktree workflow (PR + CI + merge + redeploy).

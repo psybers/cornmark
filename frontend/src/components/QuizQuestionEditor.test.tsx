@@ -652,4 +652,37 @@ describe("QuizQuestionEditor", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save question" })).toBeDisabled();
   });
+
+  it("selects all chips with Cmd/Ctrl+A, unless the input has text", async () => {
+    const uploadLeaf = {
+      ...LEAF,
+      question_type: "file_upload",
+      expected: null,
+      allowed_file_types: ["pdf", "png"],
+    };
+    stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/": () => jsonResponse(doc([uploadLeaf]), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
+    expect(await screen.findByText("PDF (.pdf)")).toBeInTheDocument();
+
+    const input = screen.getByLabelText("Add file type");
+    // Empty input: ⌘A falls through to selecting the chips.
+    fireEvent.keyDown(input, { key: "a", metaKey: true });
+    expect(
+      screen.getByRole("button", { name: "Clear selection" }),
+    ).toBeInTheDocument();
+    // Toggle back off, then verify a non-empty input keeps native behavior.
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    fireEvent.change(input, { target: { value: "zzz" } });
+    fireEvent.keyDown(input, { key: "a", ctrlKey: true });
+    expect(
+      screen.getByRole("button", { name: "Select all" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Select PDF (.pdf)" }),
+    ).toHaveAttribute("aria-pressed", "false");
+  });
 });

@@ -539,12 +539,21 @@ function AllowedFileTypesEditor({
   }
 
   function onBoxKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    const target = e.target as HTMLElement;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
+      // ⌘A / Ctrl+A selects every chip. In the autocomplete input it keeps
+      // its native select-text meaning — unless the input is empty, where
+      // there's no text to select anyway.
+      if (target instanceof HTMLInputElement && target.value !== "") return;
+      e.preventDefault();
+      setSelected(new Set(value));
+      return;
+    }
     if (e.key === "Escape") {
       setSelected(new Set());
       return;
     }
     if (e.key !== "Delete" && e.key !== "Backspace") return;
-    const target = e.target as HTMLElement;
     // Don't hijack Backspace/Delete while the user is editing the input.
     if (target instanceof HTMLInputElement && target.value !== "") return;
     if (sel.size === 0) return;
@@ -561,7 +570,8 @@ function AllowedFileTypesEditor({
           <p className="mt-0.5 text-xs text-slate-500">
             Learners may upload only these types. The full supported set is shown
             by default — remove the ones you don't want. Click a chip to select
-            it, then press Delete to remove several at once.
+            it, then press Delete to remove several at once (⌘A / Ctrl+A selects
+            all).
           </p>
         </div>
         {value.length > 0 ? (
