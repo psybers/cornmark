@@ -158,7 +158,10 @@ function PendingCoursePanel({
  * explains the pending state and offers cancellation. The selected course
  * is kept in the `course` query param so detail-page links can reopen the
  * right tab. Rejected, revoked, cancelled, and inactive-roster links
- * remain visible as status cards below the tabs.
+ * remain visible as status cards below the tabs. A course can accumulate
+ * several request rows (rejected → re-joined → approved); only the
+ * latest request per course is shown — superseded rows are history, not
+ * a second link.
  */
 export function LearnerCourses() {
   const [registration, setRegistration] =
@@ -216,7 +219,16 @@ export function LearnerCourses() {
     return null;
   }
 
-  const links = registration.course_links;
+  // The API returns every join request row in chronological order. When
+  // a course has been re-requested after a rejection/cancellation, only
+  // the newest row represents its current state; older rows would render
+  // as a confusing duplicate card (or tab) for the same course.
+  const linksByCourse = new Map<string, LearnerCourseLink>();
+  for (const link of registration.course_links) {
+    linksByCourse.delete(link.course_id);
+    linksByCourse.set(link.course_id, link);
+  }
+  const links = [...linksByCourse.values()];
   const tabLinks = links.filter(isTabLink);
   const otherLinks = links.filter((link) => !isTabLink(link));
   const requestedCourseId = searchParams.get("course");
