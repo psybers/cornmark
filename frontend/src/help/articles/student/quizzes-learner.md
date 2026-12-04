@@ -15,7 +15,7 @@ Published quizzes appear in your coursework list under **Currently open**; sched
 - Answers **save automatically** as you type — a per-question save indicator shows the status. If you lose connection or your session expires, your saved answers are preserved.
 - **File upload** questions accept a file through the same picker; the upload saves like any other answer. The question lists its accepted file types — the picker only offers those, and the server rejects anything else.
 - If your instructor set a **time limit**, a countdown appears once you start — the quiz **submits itself** when time runs out, even if you leave the page. The limit never extends past the due date, so starting late means less time.
-- The quiz **freezes at the due time** — after that, answers are locked even if you haven't submitted.
+- The quiz **freezes at the deadline** — the due time, or the time limit for timed quizzes — after that, answers are locked even if you haven't submitted.
 - Choose **Submit quiz** and confirm to finalize. After submitting you can't change answers, and the attempt shows as submitted with its timestamp.
 
 ## Grades

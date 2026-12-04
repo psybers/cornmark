@@ -33,7 +33,7 @@ Each leaf has a point value, Markdown body, and an expected-answer configuration
 
 ## Taking the quiz (what learners do)
 
-Learners get one attempt per quiz. They start it from their coursework list inside the open window; answers **autosave** as they work and the server freezes them at the due time. They submit explicitly to finalize — after submitting, answers can't change. File-upload answers go through validated private storage. Unsubmitted attempts stay visible to staff as in-progress work.
+Learners get one attempt per quiz. They start it from their coursework list inside the open window; answers **autosave** as they work and the server freezes them at the deadline — the due time, or the per-attempt time limit for timed quizzes (which also auto-submits the attempt). They submit explicitly to finalize — after submitting, answers can't change. File-upload answers go through validated private storage. Unsubmitted attempts stay visible to staff as in-progress work.
 
 ## Grading
 
