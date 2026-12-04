@@ -142,19 +142,64 @@ def test_auto_score_short_answer_variants(course: Course, quiz: Quiz) -> None:
     assert grading.auto_score(q, {"text": "  Water "}) == Decimal("4.00")
     assert grading.auto_score(q, {"text": "h2 o"}) == Decimal("4.00")
     assert grading.auto_score(q, {"text": "salt"}) == Decimal("0.00")
-    # Regex-only key.
+    # Regex-enabled key: each accepted line is a whole-answer pattern.
     q2 = _q(
         quiz,
         title="SA2",
         points="2",
         question_type="short_answer",
-        expected={"regex": r"\d{3}-\d{4}"},
+        expected={
+            "accepted": [r"\d{3}-\d{4}", r"[A-Z]{2}\d+"],
+            "regex_enabled": True,
+        },
     )
     assert grading.auto_score(q2, {"text": "555-1234"}) == Decimal("2.00")
+    assert grading.auto_score(q2, {"text": "AB12"}) == Decimal("2.00")
+    assert grading.auto_score(q2, {"text": "x555-1234"}) == Decimal("0.00")
     assert grading.auto_score(q2, {"text": "nope"}) == Decimal("0.00")
+    assert grading.correct_answer_document(q2) == {
+        "question_type": "short_answer",
+        "accepted": [r"^\d{3}-\d{4}$", r"^[A-Z]{2}\d+$"],
+        "strip_spaces": False,
+        "lowercase": False,
+        "regex_enabled": True,
+    }
+    # Legacy regex documents still grade through the canonical key.
+    q2b = _q(
+        quiz,
+        title="SA2 legacy",
+        points="2",
+        question_type="short_answer",
+        expected={"regex": r"\d{3}-\d{4}"},
+    )
+    assert grading.auto_score(q2b, {"text": "555-1234"}) == Decimal("2.00")
+    assert grading.auto_score(q2b, {"text": "nope"}) == Decimal("0.00")
     # No key → manual.
     q3 = _q(quiz, title="SA3", points="2", question_type="short_answer")
     assert grading.auto_score(q3, {"text": "anything"}) is None
+
+
+def test_legacy_regex_expected_is_canonicalized_on_read(course: Course, quiz: Quiz) -> None:
+    q = _q(
+        quiz,
+        title="SA legacy stored",
+        points="2",
+        question_type="short_answer",
+        expected={"accepted": ["water"]},
+    )
+    QuizQuestion.objects.filter(pk=q.pk).update(expected={"accepted": ["water"], "regex": "^H2O$"})
+    q.refresh_from_db()
+
+    assert grading.correct_answer_document(q) == {
+        "question_type": "short_answer",
+        "accepted": ["^water$", "^H2O$"],
+        "strip_spaces": False,
+        "lowercase": False,
+        "regex_enabled": True,
+    }
+    assert grading.auto_score(q, {"text": "water"}) == Decimal("2.00")
+    assert grading.auto_score(q, {"text": "H2O"}) == Decimal("2.00")
+    assert grading.auto_score(q, {"text": "salt"}) == Decimal("0.00")
 
 
 def test_auto_score_numeric_tolerance(course: Course, quiz: Quiz) -> None:
@@ -290,6 +335,7 @@ def test_answer_feedback_document_status_and_details(course: Course, quiz: Quiz)
     assert feedback["status"] == "incorrect"
     assert feedback["answered"] is True
     assert feedback["details"]["accepted"] == ["water"]
+    assert feedback["details"]["regex_enabled"] is False
     missing = grading.answer_feedback_document(short, None)
     assert missing is not None and missing["status"] == "unanswered"
 
@@ -750,7 +796,7 @@ def test_release_gates_correct_answers(
         "accepted": ["water"],
         "strip_spaces": False,
         "lowercase": True,
-        "regex": None,
+        "regex_enabled": False,
     }
     num = questions["Num"]
     assert answers[str(num.id)] == {
@@ -1064,7 +1110,7 @@ def test_grading_groups_exact_match_and_unanswered(
         "accepted": ["water"],
         "strip_spaces": True,
         "lowercase": True,
-        "regex": None,
+        "regex_enabled": False,
     }
     groups = doc["groups"]
     # Largest group first: the two "water" answers (normalized equal).

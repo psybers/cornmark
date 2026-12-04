@@ -61,7 +61,7 @@ describe("QuizAutoGradedResponse", () => {
       answered: true,
       details: {
         accepted: ["water"],
-        regex: null,
+        regex_enabled: false,
         strip_spaces: true,
         lowercase: true,
       },
@@ -77,6 +77,32 @@ describe("QuizAutoGradedResponse", () => {
     expect(screen.getByText("Incorrect")).toBeInTheDocument();
     expect(screen.getByText("salt")).toBeInTheDocument();
     expect(screen.getByText("Accepted answers: water")).toBeInTheDocument();
+  });
+
+  it("shows regex answer patterns for a short-answer key", () => {
+    const feedback: QuizStaffAnswerFeedback = {
+      question_type: "short_answer",
+      status: "incorrect",
+      answered: true,
+      details: {
+        accepted: ["^w.*$", "^h2o$"],
+        regex_enabled: true,
+        strip_spaces: true,
+        lowercase: true,
+      },
+    };
+    render(
+      <QuizAutoGradedResponse
+        node={node({ question_type: "short_answer" })}
+        response={response({ text: "salt" })}
+        feedback={feedback}
+      />,
+    );
+
+    expect(screen.getByText("Incorrect")).toBeInTheDocument();
+    expect(screen.getByText("Matching patterns:")).toBeInTheDocument();
+    expect(screen.getByText("^w.*$")).toBeInTheDocument();
+    expect(screen.getByText("^h2o$")).toBeInTheDocument();
   });
 
   it("marks multiple-choice selections, misses, and the answer key", () => {

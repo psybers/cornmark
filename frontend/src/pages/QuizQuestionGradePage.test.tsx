@@ -96,7 +96,7 @@ const GROUPS = {
     accepted: ["water"],
     strip_spaces: false,
     lowercase: false,
-    regex: null,
+    regex_enabled: false,
   },
   groups: [
     {
@@ -108,7 +108,7 @@ const GROUPS = {
         answered: true,
         details: {
           accepted: ["water"],
-          regex: null,
+          regex_enabled: false,
           strip_spaces: false,
           lowercase: false,
         },
@@ -169,7 +169,7 @@ const GROUPS = {
         answered: false,
         details: {
           accepted: ["water"],
-          regex: null,
+          regex_enabled: false,
           strip_spaces: false,
           lowercase: false,
         },

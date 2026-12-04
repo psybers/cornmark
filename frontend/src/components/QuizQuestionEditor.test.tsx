@@ -45,7 +45,7 @@ const LEAF = {
   question_type: "short_answer",
   selection_mode: null,
   points: "10.00",
-  expected: { accepted: ["diffusion of water"], strip_spaces: true, lowercase: true, regex: null },
+  expected: { accepted: ["diffusion of water"], strip_spaces: true, lowercase: true, regex_enabled: false },
   options: [],
   match_items: [],
 };
@@ -171,7 +171,70 @@ describe("QuizQuestionEditor", () => {
           accepted: ["diffusion of water", "osmosis"],
           strip_spaces: true,
           lowercase: true,
-          regex: null,
+          regex_enabled: false,
+        },
+      });
+    });
+  });
+
+  it("sends regex_enabled and pattern lines for short answers", async () => {
+    const requests = stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/11/": () => jsonResponse(doc(), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
+    fireEvent.click(await screen.findByLabelText("Enable regular expressions"));
+    const patterns = screen.getByLabelText("Answer patterns");
+    expect(patterns).toHaveValue("diffusion of water");
+    fireEvent.change(patterns, { target: { value: "foo\n^bar$\nbaz|qux" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save question" }));
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/quizzes/7/questions/11/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({
+        expected: {
+          accepted: ["foo", "^bar$", "baz|qux"],
+          strip_spaces: true,
+          lowercase: true,
+          regex_enabled: true,
+        },
+      });
+    });
+  });
+
+  it("recovers literal answers when regex mode is toggled off", async () => {
+    const regexLeaf = {
+      ...LEAF,
+      expected: {
+        accepted: ["^diffusion\\ of\\ water$", "^(?:a\\+\\+|C\\+\\+)$"],
+        strip_spaces: true,
+        lowercase: true,
+        regex_enabled: true,
+      },
+    };
+    const requests = stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/": () => jsonResponse(doc([regexLeaf]), 200),
+      "/api/v1/courses/1/quizzes/7/questions/11/": () => jsonResponse(doc([regexLeaf]), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
+    fireEvent.click(await screen.findByLabelText("Enable regular expressions"));
+    const accepted = screen.getByLabelText("Accepted answers");
+    expect(accepted).toHaveValue("diffusion of water\na++|C++");
+    fireEvent.click(screen.getByRole("button", { name: "Save question" }));
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/quizzes/7/questions/11/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({
+        expected: {
+          accepted: ["diffusion of water", "a++|C++"],
+          regex_enabled: false,
         },
       });
     });
@@ -210,7 +273,7 @@ describe("QuizQuestionEditor", () => {
   it("keeps explicit false normalization flags unchecked", async () => {
     const strictLeaf = {
       ...LEAF,
-      expected: { accepted: ["osmosis"], strip_spaces: false, lowercase: false, regex: null },
+      expected: { accepted: ["osmosis"], strip_spaces: false, lowercase: false, regex_enabled: false },
     };
     stubFetch({
       "/api/v1/courses/1/quizzes/7/questions/": () => jsonResponse(doc([strictLeaf]), 200),

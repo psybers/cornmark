@@ -358,6 +358,153 @@ def _decimal_string(value: Any, field: str) -> str:
     return str(value)
 
 
+def _split_regex_global_flags(pattern: str) -> tuple[str, str]:
+    """Split leading Python ``re`` global-flag groups from the pattern body."""
+    flags = ""
+    rest = pattern
+    while match := re.match(r"\(\?[aiLmsux]+\)", rest):
+        flags += match.group(0)
+        rest = rest[match.end() :]
+    return flags, rest
+
+
+def _has_start_anchor(pattern: str) -> bool:
+    return pattern.startswith("^") or pattern.startswith(r"\A")
+
+
+def _preceding_backslashes(pattern: str, index: int) -> int:
+    count = 0
+    pos = index - 1
+    while pos >= 0 and pattern[pos] == "\\":
+        count += 1
+        pos -= 1
+    return count
+
+
+def _has_end_anchor(pattern: str) -> bool:
+    if pattern.endswith("$"):
+        return _preceding_backslashes(pattern, len(pattern) - 1) % 2 == 0
+    if pattern.endswith(r"\Z"):
+        # Count the backslashes immediately before ``Z``; an odd count means
+        # the final ``\Z`` is the end anchor rather than an escaped backslash.
+        count = 0
+        pos = len(pattern) - 2
+        while pos >= 0 and pattern[pos] == "\\":
+            count += 1
+            pos -= 1
+        return count % 2 == 1
+    return False
+
+
+def _has_top_level_alternation(pattern: str) -> bool:
+    depth = 0
+    in_class = False
+    escaped = False
+    for char in pattern:
+        if escaped:
+            escaped = False
+            continue
+        if char == "\\":
+            escaped = True
+            continue
+        if in_class:
+            if char == "]":
+                in_class = False
+            continue
+        if char == "[":
+            in_class = True
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth = max(0, depth - 1)
+        elif char == "|" and depth == 0:
+            return True
+    return False
+
+
+def anchor_regex(pattern: str) -> str:
+    """Return ``pattern`` anchored for whole-answer matching.
+
+    Unanchored expressions gain ``^``/``$`` (or wrap alternations in a
+    non-capturing group); already anchored expressions are unchanged.
+    """
+    flags, rest = _split_regex_global_flags(pattern)
+    if not rest:
+        return f"{flags}^$" if flags else "^$"
+    if _has_start_anchor(rest) and _has_end_anchor(rest):
+        return pattern
+    if _has_top_level_alternation(rest):
+        return f"{flags}^(?:{rest})$"
+    start = "" if _has_start_anchor(rest) else "^"
+    end = "" if _has_end_anchor(rest) else "$"
+    return f"{flags}{start}{rest}{end}"
+
+
+# Conservative nested-quantifier detector: a parenthesized group whose body
+# contains ``+``/``*``/``{`` and which is itself quantified (``(a+)+``) can
+# backtrack catastrophically on long learner answers. Grading runs
+# synchronously inside row locks, so these shapes are rejected at authoring
+# time; bounded forms like ``(a{2})+`` are also rejected — rewrite as
+# ``(?:aa)+``.
+_NESTED_QUANTIFIER_RE = re.compile(r"\((?:[^()\\]|\\.)*[+*{](?:[^()\\]|\\.)*\)[+*{]")
+
+
+def _has_nested_quantifier(pattern: str) -> bool:
+    return _NESTED_QUANTIFIER_RE.search(pattern) is not None
+
+
+def _normalize_short_answer_text(text: str, *, strip_spaces: bool, lowercase: bool) -> str:
+    if strip_spaces:
+        text = "".join(text.split())
+    if lowercase:
+        text = text.lower()
+    return text
+
+
+def _literal_answer_regex(text: str, *, strip_spaces: bool, lowercase: bool) -> str:
+    normalized = _normalize_short_answer_text(text, strip_spaces=strip_spaces, lowercase=lowercase)
+    return anchor_regex(re.escape(normalized))
+
+
+def canonical_short_answer_expected(expected: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Return the current short-answer key shape for a stored document.
+
+    Pre-``regex_enabled`` documents used a separate ``regex`` string plus
+    literal ``accepted`` answers; they are converted so literals remain
+    exact matches and the legacy pattern joins the regex list.
+    """
+    if not isinstance(expected, dict):
+        return expected
+    accepted_raw = expected.get("accepted")
+    accepted = (
+        [str(item) for item in accepted_raw if isinstance(item, str)]
+        if isinstance(accepted_raw, list)
+        else []
+    )
+    strip_spaces = bool(expected.get("strip_spaces"))
+    lowercase = bool(expected.get("lowercase"))
+    legacy_regex = expected.get("regex")
+    if isinstance(legacy_regex, str) and legacy_regex:
+        patterns = [
+            _literal_answer_regex(item, strip_spaces=strip_spaces, lowercase=lowercase)
+            for item in accepted
+        ]
+        patterns.append(anchor_regex(legacy_regex))
+        return {
+            "accepted": patterns,
+            "strip_spaces": strip_spaces,
+            "lowercase": lowercase,
+            "regex_enabled": True,
+        }
+    regex_enabled = bool(expected.get("regex_enabled"))
+    return {
+        "accepted": ([anchor_regex(item) for item in accepted] if regex_enabled else accepted),
+        "strip_spaces": strip_spaces,
+        "lowercase": lowercase,
+        "regex_enabled": regex_enabled,
+    }
+
+
 def _validate_expected(question_type: str, expected: Any) -> dict[str, Any] | None:
     """Validate and normalize the per-type expected-answer document.
 
@@ -375,7 +522,7 @@ def _validate_expected(question_type: str, expected: Any) -> dict[str, Any] | No
         raise exceptions.ValidationError({"expected": "Must be an object."})
 
     if question_type == QuizQuestion.Type.SHORT_ANSWER:
-        allowed = {"accepted", "strip_spaces", "lowercase", "regex"}
+        allowed = {"accepted", "strip_spaces", "lowercase", "regex_enabled", "regex"}
         unknown = set(expected) - allowed
         if unknown:
             raise exceptions.ValidationError(
@@ -390,22 +537,6 @@ def _validate_expected(question_type: str, expected: Any) -> dict[str, Any] | No
             _clean_text(a, "expected.accepted", MAX_ITEM_TEXT_CHARS, required=True)
             for a in accepted_raw
         ]
-        regex = expected.get("regex")
-        if regex is not None:
-            if not isinstance(regex, str) or not regex or len(regex) > MAX_REGEX_CHARS:
-                raise exceptions.ValidationError(
-                    {"expected": f"'regex' must be at most {MAX_REGEX_CHARS} characters."}
-                )
-            try:
-                re.compile(regex)
-            except re.error as exc:
-                raise exceptions.ValidationError(
-                    {"expected": f"Invalid regular expression: {exc}."}
-                ) from None
-        if not accepted and regex is None:
-            raise exceptions.ValidationError(
-                {"expected": "Provide at least one accepted answer or a regex."}
-            )
 
         def _flag(name: str) -> bool:
             value = expected.get(name, False)
@@ -413,11 +544,101 @@ def _validate_expected(question_type: str, expected: Any) -> dict[str, Any] | No
                 raise exceptions.ValidationError({"expected": f"'{name}' must be true or false."})
             return value
 
+        strip_spaces = _flag("strip_spaces")
+        lowercase = _flag("lowercase")
+        regex_enabled = expected.get("regex_enabled", False)
+        if not isinstance(regex_enabled, bool):
+            raise exceptions.ValidationError({"expected": "'regex_enabled' must be true or false."})
+        legacy_regex = expected.get("regex")
+
+        if legacy_regex is not None:
+            if "regex_enabled" in expected:
+                raise exceptions.ValidationError(
+                    {"expected": "Do not combine 'regex' with 'regex_enabled'."}
+                )
+            if not isinstance(legacy_regex, str) or not legacy_regex:
+                raise exceptions.ValidationError(
+                    {"expected": "'regex' must be a non-empty string."}
+                )
+            if len(legacy_regex) > MAX_REGEX_CHARS:
+                raise exceptions.ValidationError(
+                    {"expected": f"'regex' must be at most {MAX_REGEX_CHARS} characters."}
+                )
+            anchored_legacy = anchor_regex(legacy_regex)
+            if len(anchored_legacy) > MAX_REGEX_CHARS:
+                raise exceptions.ValidationError(
+                    {"expected": f"'regex' must be at most {MAX_REGEX_CHARS} characters."}
+                )
+            if _has_nested_quantifier(anchored_legacy):
+                raise exceptions.ValidationError(
+                    {"expected": "'regex' uses a nested quantifier, which is not allowed."}
+                )
+            try:
+                re.compile(anchored_legacy)
+            except re.error as exc:
+                raise exceptions.ValidationError(
+                    {"expected": f"Invalid regular expression: {exc}."}
+                ) from None
+            patterns = [
+                _literal_answer_regex(item, strip_spaces=strip_spaces, lowercase=lowercase)
+                for item in accepted
+            ]
+            patterns.append(anchored_legacy)
+            return {
+                "accepted": patterns,
+                "strip_spaces": strip_spaces,
+                "lowercase": lowercase,
+                "regex_enabled": True,
+            }
+
+        if regex_enabled:
+            if not accepted:
+                raise exceptions.ValidationError(
+                    {"expected": "Provide at least one answer or regular expression."}
+                )
+            anchored: list[str] = []
+            for item in accepted:
+                pattern = anchor_regex(item)
+                if len(pattern) > MAX_REGEX_CHARS:
+                    raise exceptions.ValidationError(
+                        {
+                            "expected": (
+                                f"Regular expressions must be at most {MAX_REGEX_CHARS} characters."
+                            )
+                        }
+                    )
+                if _has_nested_quantifier(pattern):
+                    raise exceptions.ValidationError(
+                        {
+                            "expected": (
+                                f"Regular expression '{item}' uses a nested quantifier, "
+                                "which is not allowed."
+                            )
+                        }
+                    )
+                try:
+                    re.compile(pattern)
+                except re.error as exc:
+                    raise exceptions.ValidationError(
+                        {"expected": f"Invalid regular expression '{item}': {exc}."}
+                    ) from None
+                anchored.append(pattern)
+            return {
+                "accepted": anchored,
+                "strip_spaces": strip_spaces,
+                "lowercase": lowercase,
+                "regex_enabled": True,
+            }
+
+        if not accepted:
+            raise exceptions.ValidationError(
+                {"expected": "Provide at least one accepted answer or enable regular expressions."}
+            )
         return {
             "accepted": accepted,
-            "strip_spaces": _flag("strip_spaces"),
-            "lowercase": _flag("lowercase"),
-            "regex": regex,
+            "strip_spaces": strip_spaces,
+            "lowercase": lowercase,
+            "regex_enabled": False,
         }
 
     if question_type == QuizQuestion.Type.NUMERIC:
@@ -733,7 +954,11 @@ def question_document(question: QuizQuestion) -> dict[str, Any]:
         "selection_mode": question.selection_mode,
         "randomize_options": question.randomize_options,
         "points": str(question.points) if question.points is not None else None,
-        "expected": question.expected,
+        "expected": (
+            canonical_short_answer_expected(question.expected)
+            if question.question_type == QuizQuestion.Type.SHORT_ANSWER
+            else question.expected
+        ),
         "allowed_file_types": question.allowed_file_types,
         "options": [
             {

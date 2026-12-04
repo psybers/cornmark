@@ -19,7 +19,7 @@ When LMS assignment metadata changes (dates or points), a **LMS changes to revie
 
 The question editor builds a nested tree of **groups** and **leaf questions** — only leaves carry points and types. Eight question types are supported:
 
-- **Short answer** — accepted strings with normalization flags (strip spaces, lowercase, regex); regex is validated and resource-bounded.
+- **Short answer** — accepted strings with normalization flags (strip spaces, ignore case); optionally enable regular expressions to treat each line as an anchored whole-answer pattern. Patterns are validated and resource-bounded.
 - **Numeric** — expected value plus tolerance.
 - **Multiple choice** — single- or multi-select options with a randomize-order option.
 - **Ordering** — items sequenced into the correct order.

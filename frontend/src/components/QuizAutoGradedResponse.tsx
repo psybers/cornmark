@@ -360,18 +360,23 @@ function ExpectedAnswer({
   switch (feedback.question_type) {
     case "short_answer": {
       const accepted = feedback.details.accepted;
-      const regex = feedback.details.regex;
-      if (accepted.length === 0 && !regex) return null;
-      body = (
-        <div className="space-y-1">
-          {accepted.length > 0 ? <p>Accepted answers: {accepted.join(", ")}</p> : null}
-          {regex ? (
-            <p>
-              Any answer matching <code>{regex}</code>
-            </p>
-          ) : null}
-        </div>
-      );
+      if (accepted.length === 0) return null;
+      if (feedback.details.regex_enabled) {
+        body = (
+          <div className="space-y-1">
+            <p>Matching patterns:</p>
+            <ul className="list-disc space-y-0.5 pl-5">
+              {accepted.map((pattern, index) => (
+                <li key={`${pattern}-${index}`}>
+                  <code>{pattern}</code>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      } else {
+        body = <p>Accepted answers: {accepted.join(", ")}</p>;
+      }
       break;
     }
     case "numeric":

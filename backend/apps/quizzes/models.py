@@ -202,8 +202,8 @@ class QuizQuestion(models.Model):
     distinguishes select-one from select-many multiple choice.
 
     ``expected`` is a per-type JSON document validated by the service
-    layer (never trusted raw): accepted strings + normalization flags +
-    regex for ``short_answer``, ``{"value", "tolerance"}`` for
+    layer (never trusted raw): accepted answers or regex patterns +
+    normalization flags for ``short_answer``, ``{"value", "tolerance"}`` for
     ``numeric``, and ``{"answer": bool}`` for ``true_false``.
     Multiple-choice correctness lives on ``QuizQuestionOption.is_correct``
     (ordering correctness is the authored option order; matching

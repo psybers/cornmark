@@ -62,7 +62,7 @@ describe("QuizCorrectAnswer", () => {
             accepted: ["water", "H2O"],
             strip_spaces: false,
             lowercase: false,
-            regex: null,
+            regex_enabled: false,
           }}
         />
         <QuizCorrectAnswer
@@ -80,6 +80,25 @@ describe("QuizCorrectAnswer", () => {
     expect(screen.getByText("3.5 (±0.5)")).toBeInTheDocument();
     expect(screen.getByText("True")).toBeInTheDocument();
     expect(screen.getAllByText("Correct answer")).toHaveLength(3);
+  });
+
+  it("renders regex answer keys as matching patterns", () => {
+    render(
+      <QuizCorrectAnswer
+        node={node({ question_type: "short_answer" })}
+        answer={{
+          question_type: "short_answer",
+          accepted: ["^foo$", "^(?:bar|baz)$"],
+          strip_spaces: false,
+          lowercase: false,
+          regex_enabled: true,
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Matching patterns:")).toBeInTheDocument();
+    expect(screen.getByText("^foo$")).toBeInTheDocument();
+    expect(screen.getByText("^(?:bar|baz)$")).toBeInTheDocument();
   });
 
   it("renders option answer keys using learner-facing option ids", () => {
