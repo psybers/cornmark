@@ -380,6 +380,78 @@ def test_file_upload_and_download(course: Course, members: None, quiz: Quiz) -> 
     assert client.get(url + "download/").status_code == 404
 
 
+def test_file_upload_respects_question_allowed_types(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    question = services.create_question(
+        quiz=quiz,
+        title="Upload",
+        points="10",
+        question_type=QuizQuestion.Type.FILE_UPLOAD,
+        allowed_file_types=["pdf"],
+    )
+    services.publish_quiz(quiz=quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    url = _resp_url(course, quiz, question.pk) + "file/"
+
+    # PNG is in the global catalog but not this question's allowlist.
+    png = SimpleUploadedFile("diagram.png", b"\x89PNG" + b"\x00" * 32, "image/png")
+    resp = client.post(url, {"file": png})
+    assert resp.status_code == 400
+    assert "pdf" in resp.json()["field_errors"]["file"][0]
+
+    # PDF passes; a .jpg file maps to the ``jpeg`` token, still rejected.
+    resp = client.post(url, {"file": SimpleUploadedFile("ans.pdf", PDF_BYTES, "application/pdf")})
+    assert resp.status_code == 200
+    jpg = SimpleUploadedFile("photo.jpg", b"\xff\xd8\xff" + b"\x00" * 32, "image/jpeg")
+    resp = client.post(url, {"file": jpg})
+    assert resp.status_code == 400
+
+
+def test_file_upload_jpeg_alias_covers_jpg_and_jpeg(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    question = services.create_question(
+        quiz=quiz,
+        title="Upload",
+        points="10",
+        question_type=QuizQuestion.Type.FILE_UPLOAD,
+        allowed_file_types=["jpeg"],
+    )
+    services.publish_quiz(quiz=quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    url = _resp_url(course, quiz, question.pk) + "file/"
+    for name in ("a.jpg", "b.jpeg"):
+        resp = client.post(
+            url,
+            {"file": SimpleUploadedFile(name, b"\xff\xd8\xff" + b"\x00" * 32, "image/jpeg")},
+        )
+        assert resp.status_code == 200
+
+
+def test_learner_questions_document_includes_allowed_file_types(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    services.create_question(
+        quiz=quiz,
+        title="Upload",
+        points="10",
+        question_type=QuizQuestion.Type.FILE_UPLOAD,
+        allowed_file_types=["pdf", "csv"],
+    )
+    services.publish_quiz(quiz=quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+    resp = client.get(_quiz_url(course, quiz))
+    assert resp.status_code == 200
+    node = resp.json()["questions"][0]
+    assert node["allowed_file_types"] == ["csv", "pdf"]
+
+
 def test_file_answer_is_private_to_owner_and_staff(
     course: Course, members: None, quiz: Quiz
 ) -> None:
@@ -748,12 +820,12 @@ def test_mc_randomize_options_shuffle(course: Course, members: None, monkeypatch
 
 
 def _shuffle_tree_quiz(course: Course) -> tuple[Quiz, dict[str, QuizQuestion]]:
-    """Published quiz with two top-level groups and four top-level leaves."""
+    """Published quiz with two top-level groups, nested group, top-level leaves."""
     assignment = Assignment.objects.create(
         course=course,
         external_assignment_id="ext-q-shuffle-tree",
         name="Shuffle tree quiz",
-        points_possible=Decimal("7"),
+        points_possible=Decimal("8"),
     )
     quiz = services.create_quiz(course=course, assignment=assignment)
     nodes: dict[str, QuizQuestion] = {}
@@ -775,6 +847,18 @@ def _shuffle_tree_quiz(course: Course) -> tuple[Quiz, dict[str, QuizQuestion]]:
         quiz=quiz,
         title="Child A2",
         parent_id=nodes["group_a"].id,
+        points="1",
+        question_type=QuizQuestion.Type.ESSAY,
+    )
+    nodes["subgroup_a"] = services.create_question(
+        quiz=quiz,
+        title="Subgroup A",
+        parent_id=nodes["group_a"].id,
+    )
+    nodes["grandchild_a"] = services.create_question(
+        quiz=quiz,
+        title="Grandchild A",
+        parent_id=nodes["subgroup_a"].id,
         points="1",
         question_type=QuizQuestion.Type.ESSAY,
     )
@@ -832,6 +916,8 @@ def test_shuffle_questions_keeps_group_subtrees_together(course: Course, monkeyp
         nodes["group_a"].id,
         nodes["child_a1"].id,
         nodes["child_a2"].id,
+        nodes["subgroup_a"].id,
+        nodes["grandchild_a"].id,
         nodes["top_a"].id,
     ]
 
@@ -853,11 +939,11 @@ def test_shuffle_questions_is_stable_per_learner(course: Course, members: None) 
     assert first_order != second_order
 
     # Every moved group remains one contiguous authored subtree.
-    for group_key, child_keys in (
-        ("group_a", ("child_a1", "child_a2")),
+    for group_key, descendant_keys in (
+        ("group_a", ("child_a1", "child_a2", "subgroup_a", "grandchild_a")),
         ("group_b", ("child_b1",)),
     ):
-        expected = [nodes[group_key].id, *(nodes[k].id for k in child_keys)]
+        expected = [nodes[group_key].id, *(nodes[k].id for k in descendant_keys)]
         assert any(first_order[i : i + len(expected)] == expected for i in range(len(first_order)))
 
 
@@ -884,6 +970,8 @@ def test_shuffle_questions_staff_preview_uses_random_order(
         nodes["group_a"].id,
         nodes["child_a1"].id,
         nodes["child_a2"].id,
+        nodes["subgroup_a"].id,
+        nodes["grandchild_a"].id,
         nodes["top_a"].id,
     ]
 

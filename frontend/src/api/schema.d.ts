@@ -6762,6 +6762,7 @@ export interface components {
             selection_mode?: "single" | "multi" | null;
             randomize_options?: boolean | null;
             expected?: unknown;
+            allowed_file_types?: string[] | null;
             options?: components["schemas"]["QuizQuestionOptionIn"][];
             match_items?: components["schemas"]["QuizQuestionMatchItemIn"][];
             expected_revision?: number;
@@ -7509,6 +7510,7 @@ export interface components {
             selection_mode?: "single" | "multi" | null;
             randomize_options?: boolean | null;
             expected?: unknown;
+            allowed_file_types?: string[] | null;
             options?: components["schemas"]["QuizQuestionOptionIn"][];
             match_items?: components["schemas"]["QuizQuestionMatchItemIn"][];
             expected_revision?: number;
@@ -7558,6 +7560,7 @@ export interface components {
             readonly randomize_options: boolean;
             readonly points: string | null;
             readonly expected: unknown;
+            readonly allowed_file_types: string[] | null;
             readonly options: components["schemas"]["QuizQuestionOptionOut"][];
             readonly match_items: components["schemas"]["QuizQuestionMatchItemOut"][];
         };

@@ -61,6 +61,9 @@ class QuizQuestionNodeSerializer(serializers.Serializer[dict[str, Any]]):
     randomize_options = serializers.BooleanField(read_only=True)
     points = serializers.CharField(allow_null=True, read_only=True)
     expected = serializers.JSONField(allow_null=True, read_only=True)
+    allowed_file_types = serializers.ListField(
+        child=serializers.CharField(), allow_null=True, read_only=True
+    )
     options = QuizQuestionOptionOutSerializer(many=True, read_only=True)
     match_items = QuizQuestionMatchItemOutSerializer(many=True, read_only=True)
 
@@ -98,6 +101,9 @@ class _QuizQuestionFieldsMixin(serializers.Serializer[dict[str, Any]]):
     )
     randomize_options = serializers.BooleanField(required=False, allow_null=True)
     expected = serializers.JSONField(required=False, allow_null=True)
+    allowed_file_types = serializers.ListField(
+        child=serializers.CharField(), required=False, allow_null=True
+    )
     options = serializers.ListField(
         child=QuizQuestionOptionInSerializer(),
         required=False,
@@ -159,6 +165,7 @@ class QuizQuestionsView(APIView):
             expected=data.get("expected"),
             options=data.get("options") or None,
             match_items=data.get("match_items") or None,
+            allowed_file_types=data.get("allowed_file_types"),
         )
         return _questions_response(quiz, status.HTTP_201_CREATED)
 
@@ -203,6 +210,8 @@ class QuizQuestionDetailView(APIView):
             options_set="options" in data,
             match_items=data.get("match_items"),
             match_items_set="match_items" in data,
+            allowed_file_types=data.get("allowed_file_types"),
+            allowed_file_types_set="allowed_file_types" in data,
         )
         return _questions_response(quiz)
 

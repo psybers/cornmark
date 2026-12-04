@@ -268,6 +268,15 @@ class QuizQuestion(models.Model):
         blank=True,
         help_text="Per-type expected-answer config for auto-grading; null means manual grading.",
     )
+    allowed_file_types = models.JSONField(
+        null=True,
+        blank=True,
+        help_text=(
+            "File-upload leaves only: canonical file-type tokens learners may "
+            "upload (subset of the supported catalog, ADR 0111). Null on "
+            "other types."
+        ),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

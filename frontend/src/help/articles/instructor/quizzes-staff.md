@@ -25,7 +25,7 @@ The question editor builds a nested tree of **groups** and **leaf questions** �
 - **Ordering** — items sequenced into the correct order.
 - **Matching** — left/right pairs.
 - **True/False** — a fixed key.
-- **Essay** and **File upload** — always manually graded; file answers upload through private storage.
+- **Essay** and **File upload** — always manually graded; file answers upload through private storage. File-upload questions can restrict accepted file types to a subset of the supported set (PDF, images, CSV, text/Markdown, Office docs) via removable chips — learners only see and can upload those types.
 
 Each leaf has a point value, Markdown body, and an expected-answer configuration where the type supports one. You can upload private images (PNG/JPEG/GIF/WebP) and insert them into question text. The header shows the **leaf total vs. LMS maximum** — publishing is blocked until they match. Once published, the question tree is read-only until you **Unpublish**; after the first learner attempt, unpublish and delete are permanently blocked (attempts are retained academic records).
 

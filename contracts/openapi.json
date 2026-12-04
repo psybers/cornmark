@@ -43254,6 +43254,13 @@
                     "expected": {
                         "nullable": true
                     },
+                    "allowed_file_types": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "nullable": true
+                    },
                     "options": {
                         "type": "array",
                         "items": {
@@ -45964,6 +45971,13 @@
                     "expected": {
                         "nullable": true
                     },
+                    "allowed_file_types": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "nullable": true
+                    },
                     "options": {
                         "type": "array",
                         "items": {
@@ -46109,6 +46123,14 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "allowed_file_types": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "options": {
                         "type": "array",
                         "items": {
@@ -46125,6 +46147,7 @@
                     }
                 },
                 "required": [
+                    "allowed_file_types",
                     "body",
                     "depth",
                     "expected",
