@@ -36,6 +36,7 @@ const SHORT_ANSWER = {
   question_type: "short_answer",
   selection_mode: null,
   randomize_options: false,
+  allowed_file_types: null,
   options: [],
   match_lefts: [],
   match_rights: [],
