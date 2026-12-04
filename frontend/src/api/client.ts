@@ -3766,7 +3766,7 @@ export type QuizStaffAnswerFeedback = QuizAnswerFeedbackBase &
         question_type: "short_answer";
         details: {
           accepted: string[];
-          regex: string | null;
+          regex_enabled: boolean;
           strip_spaces: boolean;
           lowercase: boolean;
         };
@@ -3870,7 +3870,7 @@ export type QuizCorrectAnswerDocument =
       accepted: string[];
       strip_spaces: boolean;
       lowercase: boolean;
-      regex: string | null;
+      regex_enabled: boolean;
     }
   | {
       question_type: "numeric";
@@ -3908,7 +3908,7 @@ export type LearnerQuizAnswerFeedback = QuizAnswerFeedbackBase &
         question_type: "short_answer";
         details: {
           accepted: string[];
-          regex: string | null;
+          regex_enabled: boolean;
           strip_spaces: boolean;
           lowercase: boolean;
         };

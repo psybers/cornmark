@@ -100,6 +100,32 @@ type ExpectedState = Record<string, unknown>;
 
 // --- per-type expected-answer editors ---------------------------------------
 
+// Best-effort reversal of the backend's canonical anchoring/escaping so
+// unchecking "Enable regular expressions" does not leave "^foo$"-style
+// anchors or escaped literals in the accepted-answers list. Patterns that
+// were genuine regexes (e.g. "\d{3}") cannot be recovered and stay as typed.
+function patternToLiteral(pattern: string): string {
+  let p = pattern.trim().replace(/^(\(\?[aiLmsux]+\))+/, "");
+  const wrapped = p.match(/^\^\(\?:(.*)\)\$$/);
+  if (wrapped) {
+    p = wrapped[1];
+  } else {
+    if (p.startsWith("\\A")) p = p.slice(2);
+    else if (p.startsWith("^")) p = p.slice(1);
+    const endsAnchor = (suffix: string) => {
+      if (!p.endsWith(suffix)) return false;
+      let backslashes = 0;
+      for (let i = p.length - suffix.length - 1; i >= 0 && p[i] === "\\"; i -= 1) {
+        backslashes += 1;
+      }
+      return backslashes % 2 === 0;
+    };
+    if (endsAnchor("\\Z")) p = p.slice(0, -2);
+    else if (endsAnchor("$")) p = p.slice(0, -1);
+  }
+  return p.replace(/\\([^a-zA-Z0-9])/g, "$1");
+}
+
 function ShortAnswerExpected({
   value,
   onChange,
@@ -110,7 +136,7 @@ function ShortAnswerExpected({
   const [auto, setAuto] = useState(value !== null);
   const accepted = Array.isArray(value?.accepted) ? (value.accepted as string[]) : [];
   const [answers, setAnswers] = useState(accepted.join("\n"));
-  const [regex, setRegex] = useState(typeof value?.regex === "string" ? value.regex : "");
+  const [regexEnabled, setRegexEnabled] = useState(value?.regex_enabled === true);
   // New/unconfigured short answers default to normalized matching; an
   // explicit false from a saved question is preserved.
   const [stripSpaces, setStripSpaces] = useState(value?.strip_spaces !== false);
@@ -118,7 +144,7 @@ function ShortAnswerExpected({
 
   function emit(next: {
     answers?: string;
-    regex?: string;
+    regex_enabled?: boolean;
     strip_spaces?: boolean;
     lowercase?: boolean;
     auto?: boolean;
@@ -135,7 +161,7 @@ function ShortAnswerExpected({
         .filter(Boolean),
       strip_spaces: next.strip_spaces ?? stripSpaces,
       lowercase: next.lowercase ?? lowercase,
-      regex: (next.regex ?? regex).trim() || null,
+      regex_enabled: next.regex_enabled ?? regexEnabled,
     });
   }
 
@@ -156,20 +182,41 @@ function ShortAnswerExpected({
         <>
           <div>
             <label className="block text-xs font-medium text-slate-600">
-              Accepted answers (one per line)
+              {regexEnabled ? "Answer patterns (one per line)" : "Accepted answers (one per line)"}
             </label>
             <textarea
-              aria-label="Accepted answers"
+              aria-label={regexEnabled ? "Answer patterns" : "Accepted answers"}
               rows={3}
               value={answers}
               onChange={(e) => {
                 setAnswers(e.target.value);
                 emit({ answers: e.target.value });
               }}
-              className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-sm"
+              placeholder={regexEnabled ? "^mito(chondria)?$" : undefined}
+              className={`mt-1 w-full rounded border border-slate-300 px-2 py-1 text-sm ${
+                regexEnabled ? "font-mono" : ""
+              }`}
             />
           </div>
           <div className="flex flex-wrap items-center gap-4 text-sm">
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={regexEnabled}
+                onChange={(e) => {
+                  const enabled = e.target.checked;
+                  setRegexEnabled(enabled);
+                  if (enabled) {
+                    emit({ regex_enabled: true });
+                  } else {
+                    const literals = answers.split("\n").map(patternToLiteral).join("\n");
+                    setAnswers(literals);
+                    emit({ answers: literals, regex_enabled: false });
+                  }
+                }}
+              />
+              Enable regular expressions
+            </label>
             <label className="flex items-center gap-1.5">
               <input
                 type="checkbox"
@@ -193,21 +240,12 @@ function ShortAnswerExpected({
               Ignore case
             </label>
           </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600">
-              Regular expression (optional)
-            </label>
-            <input
-              aria-label="Answer regex"
-              value={regex}
-              onChange={(e) => {
-                setRegex(e.target.value);
-                emit({ regex: e.target.value });
-              }}
-              placeholder="^mito(chondria)?$"
-              className="mt-1 w-full rounded border border-slate-300 px-2 py-1 font-mono text-sm"
-            />
-          </div>
+          {regexEnabled ? (
+            <p className="text-xs text-slate-500">
+              Each line is a regular expression matched against the whole answer; unanchored
+              patterns are anchored automatically.
+            </p>
+          ) : null}
         </>
       ) : (
         <p className="text-xs text-slate-500">Manually graded.</p>

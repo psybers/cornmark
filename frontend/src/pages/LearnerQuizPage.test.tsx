@@ -474,7 +474,7 @@ describe("LearnerQuizPage", () => {
             accepted: ["water"],
             strip_spaces: false,
             lowercase: false,
-            regex: null,
+            regex_enabled: false,
           },
         },
         grade_totals: { earned: "10.00", possible: "20.00", ungraded: 1, complete: false },
@@ -505,7 +505,7 @@ describe("LearnerQuizPage", () => {
             accepted: ["water"],
             strip_spaces: false,
             lowercase: false,
-            regex: null,
+            regex_enabled: false,
           },
         },
         answer_feedback: {
@@ -515,7 +515,7 @@ describe("LearnerQuizPage", () => {
             answered: true,
             details: {
               accepted: ["water"],
-              regex: null,
+              regex_enabled: false,
               strip_spaces: false,
               lowercase: false,
             },

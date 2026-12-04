@@ -9,7 +9,7 @@ Most quiz question types are scored automatically the moment you submit — no w
 
 ## Question types
 
-- **Short answer** — full credit when your answer matches one of the instructor's accepted answers. Depending on the question's settings, capitalization and spaces may be ignored, and an instructor-set pattern can also earn credit. Anything else scores zero.
+- **Short answer** — full credit when your answer matches one of the instructor's accepted answers. Depending on the question's settings, capitalization and spaces may be ignored, and when enabled, instructor-set regular-expression patterns (one per line) can also earn credit. Anything else scores zero.
 - **Numeric** — full credit when your value is within the allowed tolerance of the expected answer.
 - **True/false** — full credit for the correct choice, zero otherwise.
 - **Multiple choice** — scored on the set of options you selected, not the order you clicked them. Each correct pick earns a share of the points, and each incorrect pick cancels one correct pick:

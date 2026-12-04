@@ -117,7 +117,7 @@ const ATTEMPT = {
       answered: true,
       details: {
         accepted: ["water"],
-        regex: null,
+        regex_enabled: false,
         strip_spaces: true,
         lowercase: true,
       },

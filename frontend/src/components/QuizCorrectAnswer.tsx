@@ -29,19 +29,22 @@ function CorrectAnswerBody({
 }): ReactNode {
   switch (answer.question_type) {
     case "short_answer": {
-      if (answer.accepted.length === 0 && !answer.regex) return null;
-      return (
-        <div className="space-y-1">
-          {answer.accepted.length > 0 ? (
-            <p>Accepted answers: {answer.accepted.join(", ")}</p>
-          ) : null}
-          {answer.regex ? (
-            <p>
-              Any answer matching <code>{answer.regex}</code>
-            </p>
-          ) : null}
-        </div>
-      );
+      if (answer.accepted.length === 0) return null;
+      if (answer.regex_enabled) {
+        return (
+          <div className="space-y-1">
+            <p>Matching patterns:</p>
+            <ul className="list-disc space-y-0.5 pl-5">
+              {answer.accepted.map((pattern, index) => (
+                <li key={`${pattern}-${index}`}>
+                  <code>{pattern}</code>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      }
+      return <p>Accepted answers: {answer.accepted.join(", ")}</p>;
     }
     case "numeric":
       return (
