@@ -523,3 +523,33 @@ def test_manual_identity_read_fixture_rejected_by_revision_filter(
     assert suggestion["enrollment_id"] is None
     assert suggestion["stale_reads"] == 1
     assert _enrollment(student_a, course).pk not in [suggestion["enrollment_id"]]
+
+
+@pytest.mark.django_db
+def test_native_student_matched_by_claimed_student_id(
+    private_root: Any,
+    template: Any,
+    packets: list[ExamPacket],
+    course: Course,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ADR 0110: a disconnected-course native student's claimed student
+    ID (stored as ``sis_user_id``) produces an ID-basis suggestion."""
+    native = Student.objects.create(
+        connection=None,
+        provider_user_id="native-1",
+        name="Native Student",
+        login_id="native.student@example.com",
+        sis_user_id="N00999",
+    )
+    native_enrollment = Enrollment.objects.create(course=course, student=native)
+
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Native Student", "N00999"])
+    _run_ocr_item(packet)
+    packet.refresh_from_db()
+
+    suggestion = packet.suggestion
+    assert suggestion["status"] == "suggested"
+    assert suggestion["basis"] == "id"
+    assert suggestion["enrollment_id"] == native_enrollment.pk

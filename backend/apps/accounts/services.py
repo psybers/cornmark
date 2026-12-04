@@ -135,18 +135,46 @@ def submit_registration(
         raise
 
 
-def _open_join_request(
+def _locked_open_join_request(
     registration: StudentRegistration, course: Course
 ) -> CourseJoinRequest | None:
-    """Return the pending/approved join request for a registration+course."""
-    return CourseJoinRequest.objects.filter(
-        registration=registration,
-        course=course,
-        status__in=(
-            CourseJoinRequest.Status.PENDING,
-            CourseJoinRequest.Status.APPROVED,
-        ),
-    ).first()
+    """Return the pending/approved join request for a registration+course
+    under ``select_for_update`` — callers must hold a transaction so the
+    status check and any write serialize with concurrent approvals and
+    resubmissions on the same row."""
+    return (
+        CourseJoinRequest.objects.select_for_update()
+        .filter(
+            registration=registration,
+            course=course,
+            status__in=(
+                CourseJoinRequest.Status.PENDING,
+                CourseJoinRequest.Status.APPROVED,
+            ),
+        )
+        .first()
+    )
+
+
+def _correct_pending_student_id(
+    join_request: CourseJoinRequest, student_id: str
+) -> CourseJoinRequest:
+    """Apply a resubmitted claimed student ID to a locked pending row.
+
+    No-op for an empty claim or an unchanged value. A real correction is
+    audited with an ``EDITED`` event so the claim history is preserved.
+    """
+    if not student_id or join_request.student_id == student_id:
+        return join_request
+    join_request.student_id = student_id
+    join_request.save(update_fields=["student_id"])
+    StudentRegistrationEvent.objects.create(
+        registration=join_request.registration,
+        join_request=join_request,
+        action=StudentRegistrationEvent.Action.EDITED,
+        detail="Student ID corrected on resubmission",
+    )
+    return join_request
 
 
 def _auto_match_enrollment(
@@ -174,15 +202,15 @@ def _auto_match_enrollment(
         identity_filter |= Q(student__login_id__iexact=student_id) | Q(
             student__sis_user_id__iexact=student_id
         )
-    matches = (
+    matches = list(
         Enrollment.objects.filter(course=course, state=Enrollment.State.ACTIVE)
         .exclude(student__connection__isnull=True)
         .filter(identity_filter)
-        .distinct()
+        .distinct()[:2]
     )
-    if matches.count() != 1:
+    if len(matches) != 1:
         return None
-    return matches.first()
+    return matches[0]
 
 
 def _sync_registration_student_id(registration: StudentRegistration, student_id: str) -> None:
@@ -248,41 +276,34 @@ def request_join(
     else stays pending for the course's instructor queue.
     """
     student_id = student_id.strip()
-    existing = _open_join_request(registration, course)
-    if existing is not None:
-        if existing.status != CourseJoinRequest.Status.PENDING:
-            return existing
-        if not student_id or existing.student_id == student_id:
-            return existing
-        existing.student_id = student_id
-        existing.save(update_fields=["student_id"])
-        join_request = existing
-    else:
-        try:
-            with transaction.atomic():
-                join_request = CourseJoinRequest.objects.create(
-                    registration=registration,
-                    course=course,
-                    student_id=student_id,
-                )
-                StudentRegistrationEvent.objects.create(
-                    registration=registration,
-                    join_request=join_request,
-                    action=StudentRegistrationEvent.Action.SUBMITTED,
-                )
-        except IntegrityError:
-            # A concurrent submission won the unique-open-request race;
-            # apply the same pending/ID rules to the winning row.
-            existing = _open_join_request(registration, course)
-            if existing is None:
-                raise
+    with transaction.atomic():
+        existing = _locked_open_join_request(registration, course)
+        if existing is not None:
             if existing.status != CourseJoinRequest.Status.PENDING:
                 return existing
-            if not student_id or existing.student_id == student_id:
-                return existing
-            existing.student_id = student_id
-            existing.save(update_fields=["student_id"])
-            join_request = existing
+            join_request = _correct_pending_student_id(existing, student_id)
+        else:
+            try:
+                with transaction.atomic():
+                    join_request = CourseJoinRequest.objects.create(
+                        registration=registration,
+                        course=course,
+                        student_id=student_id,
+                    )
+                    StudentRegistrationEvent.objects.create(
+                        registration=registration,
+                        join_request=join_request,
+                        action=StudentRegistrationEvent.Action.SUBMITTED,
+                    )
+            except IntegrityError:
+                # A concurrent submission won the unique-open-request race;
+                # apply the same pending/ID rules to the winning row.
+                existing = _locked_open_join_request(registration, course)
+                if existing is None:
+                    raise
+                if existing.status != CourseJoinRequest.Status.PENDING:
+                    return existing
+                join_request = _correct_pending_student_id(existing, student_id)
     _sync_registration_student_id(registration, student_id)
     join_request = _maybe_auto_approve(join_request=join_request, invite=invite)
     from apps.notifications import services as notification_services
