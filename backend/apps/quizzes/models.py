@@ -80,9 +80,10 @@ class Quiz(models.Model):
         help_text=(
             "Split the learner quiz view into pages: each top-level "
             "outline group (with its questions and subgroups) becomes "
-            "a page, and each contiguous run of ungrouped questions "
-            "shares a page. When false, every question renders on one "
-            "page."
+            "a page that also carries any ungrouped questions "
+            "following it; only a leading run of ungrouped questions "
+            "gets a page of its own. When false, every question "
+            "renders on one page."
         ),
     )
     state = models.CharField(

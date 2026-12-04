@@ -257,6 +257,16 @@ export function QuizPreviewPage() {
           <ol className="space-y-6">
             {section.nodes.map(renderOutlineNode)}
           </ol>
+          {section.ungroupedTail.length > 0 ? (
+            <>
+              <h3 className="pt-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
+                Ungrouped questions
+              </h3>
+              <ol className="space-y-6">
+                {section.ungroupedTail.map(renderOutlineNode)}
+              </ol>
+            </>
+          ) : null}
         </div>
       ) : (
         <ol className="space-y-6">

@@ -39,10 +39,41 @@ describe("buildQuizSections", () => {
     expect(sections).toHaveLength(1);
     expect(sections[0].group).toBeNull();
     expect(sections[0].nodes.map((n) => n.id)).toEqual([1, 2]);
+    expect(sections[0].ungroupedTail).toEqual([]);
   });
 
-  it("splits top-level groups from contiguous ungrouped runs", () => {
-    // leaf, groupA(Q+nested group+Q), leaf, groupB(Q)
+  it("attaches ungrouped runs to the preceding group's page", () => {
+    // Group1, Group2, ungrouped, Group3, ungrouped → 3 pages.
+    const questions = [
+      group(10),
+      leaf(11, 1, 10),
+      group(20),
+      leaf(21, 1, 20),
+      leaf(1),
+      leaf(2),
+      group(30),
+      leaf(31, 1, 30),
+      leaf(3),
+    ];
+    const sections = buildQuizSections(questions);
+    expect(sections.map((s) => s.key)).toEqual(["group-10", "group-20", "group-30"]);
+    expect(sections[0].ungroupedTail).toEqual([]);
+    expect(sections[1].ungroupedTail.map((n) => n.id)).toEqual([1, 2]);
+    expect(sections[2].ungroupedTail.map((n) => n.id)).toEqual([3]);
+  });
+
+  it("gives a leading ungrouped run its own page", () => {
+    const questions = [leaf(1), leaf(2), group(10), leaf(11, 1, 10), leaf(3)];
+    const sections = buildQuizSections(questions);
+    expect(sections.map((s) => s.key)).toEqual(["ungrouped-0", "group-10"]);
+    expect(sections[0].group).toBeNull();
+    expect(sections[0].nodes.map((n) => n.id)).toEqual([1, 2]);
+    expect(sections[0].label).toBe("Start");
+    expect(sections[1].ungroupedTail.map((n) => n.id)).toEqual([3]);
+  });
+
+  it("splits nested subtrees out of group pages correctly", () => {
+    // leaf, groupA(Q+nested group+Q), leaf, groupB(Q), trailing leaf
     const questions = [
       leaf(1),
       group(10),
@@ -52,35 +83,20 @@ describe("buildQuizSections", () => {
       leaf(2),
       group(20),
       leaf(21, 1, 20),
+      leaf(3),
     ];
     const sections = buildQuizSections(questions);
-    expect(sections.map((s) => s.key)).toEqual([
-      "ungrouped-0",
-      "group-10",
-      "ungrouped-2",
-      "group-20",
-    ]);
-    // Group pages carry their whole subtree, minus the header node.
+    expect(sections.map((s) => s.key)).toEqual(["ungrouped-0", "group-10", "group-20"]);
     expect(sections[1].nodes.map((n) => n.id)).toEqual([11, 12, 13]);
-    expect(sections[3].nodes.map((n) => n.id)).toEqual([21]);
-    // Runs keep document order; labels disambiguate repeated titles.
-    expect(sections[0].label).toBe("Before Q10");
-    expect(sections[2].label).toBe("Between Q10 and Q20");
-  });
-
-  it("labels trailing and leading runs relative to their group", () => {
-    const questions = [group(10, 0, null), leaf(11, 1, 10), leaf(1), leaf(2)];
-    // group title defaults to Q10 via the leaf() spread
-    const sections = buildQuizSections(questions);
-    expect(sections).toHaveLength(2);
-    expect(sections[1].label).toBe("After Q10");
-    expect(sections[1].nodes.map((n) => n.id)).toEqual([1, 2]);
+    expect(sections[1].ungroupedTail.map((n) => n.id)).toEqual([2]);
+    expect(sections[2].nodes.map((n) => n.id)).toEqual([21]);
+    expect(sections[2].ungroupedTail.map((n) => n.id)).toEqual([3]);
   });
 
   it("keeps a group with no questions as its own (empty) page", () => {
     const sections = buildQuizSections([group(10), leaf(1)]);
-    expect(sections).toHaveLength(2);
+    expect(sections).toHaveLength(1);
     expect(sections[0].nodes).toEqual([]);
-    expect(sections[1].nodes.map((n) => n.id)).toEqual([1]);
+    expect(sections[0].ungroupedTail.map((n) => n.id)).toEqual([1]);
   });
 });
