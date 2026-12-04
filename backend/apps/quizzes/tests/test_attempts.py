@@ -1154,3 +1154,74 @@ def test_learner_detail_exposes_time_limit(course: Course, members: None) -> Non
     resp = _client(user).get(_quiz_url(course, quiz))
     assert resp.status_code == 200
     assert resp.json()["time_limit_minutes"] == 20
+
+
+def test_attempt_cannot_start_after_due_timed(course: Course, members: None) -> None:
+    """A timed quiz started after the due date must not auto-submit zeros."""
+    quiz = _timed_quiz(course, minutes=30)
+    user, _enrollment = _learner(course)
+    client = _client(user)
+    quiz.due_at = timezone.now() - timedelta(minutes=1)
+    quiz.save()
+    resp = client.post(_quiz_url(course, quiz, "attempt/"))
+    assert resp.status_code == 409
+    assert not QuizAttempt.objects.filter(quiz=quiz).exists()
+
+
+def test_attempt_cannot_start_after_due_untimed(course: Course, members: None, quiz: Quiz) -> None:
+    _publish(quiz)
+    user, _enrollment = _learner(course)
+    client = _client(user)
+    quiz.due_at = timezone.now() - timedelta(minutes=1)
+    quiz.save()
+    resp = client.post(_quiz_url(course, quiz, "attempt/"))
+    assert resp.status_code == 409
+    assert not QuizAttempt.objects.filter(quiz=quiz).exists()
+
+
+def test_existing_attempt_still_returned_after_due(course: Course, members: None) -> None:
+    """Post-start calls keep returning the attempt so it can expire."""
+    quiz = _timed_quiz(course, minutes=30)
+    user, _enrollment = _learner(course)
+    client = _client(user)
+    first = client.post(_quiz_url(course, quiz, "attempt/"))
+    assert first.status_code == 200
+    quiz.due_at = timezone.now() - timedelta(minutes=1)
+    quiz.save()
+    resp = client.post(_quiz_url(course, quiz, "attempt/"))
+    assert resp.status_code == 200
+    # The clamped deadline already passed, so the attempt auto-submits.
+    assert resp.json()["attempt"]["state"] == "submitted"
+
+
+def test_time_limit_falls_back_to_created_at(course: Course, members: None) -> None:
+    """Attempts predating ``started_at`` still get a deadline."""
+    quiz = _timed_quiz(course, minutes=30)
+    user, enrollment = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    QuizAttempt.objects.filter(quiz=quiz, enrollment=enrollment).update(
+        started_at=None, created_at=timezone.now() - timedelta(minutes=31)
+    )
+    resp = client.get(_quiz_url(course, quiz, "attempt/"))
+    assert resp.json()["attempt"]["state"] == "submitted"
+
+
+def test_auto_submit_revalidates_deadline_under_lock(course: Course, members: None) -> None:
+    """A limit change between precheck and lock must not submit early."""
+    quiz = _timed_quiz(course, minutes=30)
+    user, enrollment = _learner(course)
+    _client(user).post(_quiz_url(course, quiz, "attempt/"))
+    _age_attempt(quiz, enrollment.id, minutes_ago=31)
+    # Staff extends the limit before the sweep reaches the attempt.
+    services.update_quiz(quiz=quiz, time_limit_minutes=600, time_limit_minutes_set=True)
+    attempt = QuizAttempt.objects.get(quiz=quiz, enrollment=enrollment)
+    result, closed = attempt_services.auto_submit_attempt(quiz=quiz, attempt=attempt)
+    assert closed is False
+    assert result.state == QuizAttempt.State.IN_PROGRESS
+    # The sweep agrees: nothing is submitted while the deadline is future.
+    from apps.quizzes.tasks import submit_expired_attempts
+
+    assert submit_expired_attempts() == {"submitted": 0}
+    attempt.refresh_from_db()
+    assert attempt.state == QuizAttempt.State.IN_PROGRESS

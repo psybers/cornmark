@@ -5,9 +5,10 @@ Learner-side invariants:
 - One ``QuizAttempt`` per ``(quiz, enrollment)``; the enrollment is the
   roster-linked approved identity resolved by the API layer.
 - Attempts are created only while the quiz is published and the
-  effective window is open; autosave/submit are rejected once the
-  effective due time has passed (deadline freeze) or the attempt is
-  submitted.
+  effective window is open (never after the effective due time);
+  autosave/submit are rejected once the effective due time has passed
+  (deadline freeze), the optional per-attempt time limit has elapsed
+  (auto-submit), or the attempt is submitted.
 - Responses exist only for leaf questions of the same quiz; payloads
   are validated per ``question_type`` against the authored options /
   match items so a learner cannot submit ids from another question.
@@ -101,13 +102,16 @@ def attempt_deadline(quiz: Quiz, attempt: QuizAttempt) -> datetime | None:
     """Auto-submit instant for a timed attempt, clamped to the due date.
 
     Counts ``time_limit_minutes`` from ``attempt.started_at`` (set when
-    the learner starts the quiz); the result never exceeds the effective
-    due time, so a late start shortens the limit. ``None`` for untimed
-    quizzes — the due date alone freezes answers but never auto-submits.
+    the learner starts the quiz; rows predating the field fall back to
+    ``created_at``, which is the same instant); the result never
+    exceeds the effective due time, so a late start shortens the
+    limit. ``None`` for untimed quizzes — the due date alone freezes
+    answers but never auto-submits.
     """
-    if quiz.time_limit_minutes is None or attempt.started_at is None:
+    started = attempt.started_at or attempt.created_at
+    if quiz.time_limit_minutes is None or started is None:
         return None
-    deadline = attempt.started_at + timedelta(minutes=quiz.time_limit_minutes)
+    deadline = started + timedelta(minutes=quiz.time_limit_minutes)
     _open_at, due = quiz.effective_window()
     if due is not None and due < deadline:
         return due
@@ -157,6 +161,9 @@ def get_or_create_attempt(*, quiz: Quiz, enrollment_id: int) -> tuple[QuizAttemp
         with transaction.atomic():
             locked = quiz_services._lock(quiz)
             _ensure_quiz_takeable(locked, require_open=True)
+            _open_at, due = locked.effective_window()
+            if due is not None and _now() > due:
+                raise ConflictError("The due time has passed; this quiz cannot be started.")
             attempt = QuizAttempt.objects.create(
                 quiz=locked, enrollment_id=enrollment_id, started_at=_now()
             )
@@ -199,19 +206,27 @@ def submit_attempt(*, quiz: Quiz, attempt: QuizAttempt) -> QuizAttempt:
     return locked_attempt
 
 
-def auto_submit_attempt(*, quiz: Quiz, attempt: QuizAttempt) -> QuizAttempt:
+def auto_submit_attempt(*, quiz: Quiz, attempt: QuizAttempt) -> tuple[QuizAttempt, bool]:
     """System-initiated close for a deadline-expired attempt (idempotent).
 
-    Unlike ``submit_attempt`` this performs no window checks: it runs
-    *because* the deadline passed, so it must still work afterwards.
+    Unlike ``submit_attempt`` this performs no open/due window checks:
+    it runs *because* the deadline passed, so it must still work
+    afterwards. The deadline itself is revalidated under the row locks
+    so a limit change or extended due between the caller's precheck and
+    the lock cannot submit an attempt that is no longer expired.
+    Returns ``(attempt, closed)`` — ``closed`` is True only when this
+    call performed the in-progress → submitted transition.
     """
     with transaction.atomic():
         locked_attempt = QuizAttempt.objects.select_for_update().get(pk=attempt.pk)
         locked_quiz = quiz_services._lock(quiz)
         if locked_attempt.state == QuizAttempt.State.SUBMITTED:
-            return locked_attempt
+            return locked_attempt, False
+        deadline = attempt_deadline(locked_quiz, locked_attempt)
+        if deadline is None or _now() <= deadline:
+            return locked_attempt, False
         _close_attempt(locked_quiz, locked_attempt)
-    return locked_attempt
+    return locked_attempt, True
 
 
 def expire_attempt_if_due(*, quiz: Quiz, attempt: QuizAttempt) -> QuizAttempt:
@@ -221,7 +236,8 @@ def expire_attempt_if_due(*, quiz: Quiz, attempt: QuizAttempt) -> QuizAttempt:
     deadline = attempt_deadline(quiz, attempt)
     if deadline is None or _now() <= deadline:
         return attempt
-    return auto_submit_attempt(quiz=quiz, attempt=attempt)
+    closed, _did_close = auto_submit_attempt(quiz=quiz, attempt=attempt)
+    return closed
 
 
 def _leaf_question(quiz: Quiz, question_id: int) -> QuizQuestion:

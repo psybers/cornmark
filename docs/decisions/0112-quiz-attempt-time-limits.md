@@ -38,14 +38,18 @@ which the attempt submits itself. Requirements that shape the design:
 ## Decision
 
 - `Quiz.time_limit_minutes` (nullable positive int) configures the limit;
-  `QuizAttempt.started_at` records the start instant (attempt creation).
+  `QuizAttempt.started_at` records the start instant (attempt creation),
+  with `created_at` as the fallback for rows predating the field.
 - `attempts.attempt_deadline` computes `min(started_at + limit, effective
-  due)`; `None` for untimed quizzes.
+  due)`; `None` for untimed quizzes. Attempts cannot be created after the
+  effective due time, so a late start can never produce an auto-submitted
+  empty attempt.
 - `quizzes.submit_expired_attempts` runs on Celery beat every 30 s and
-  calls `attempts.auto_submit_attempt` (idempotent, no window checks — it
-  runs *because* the deadline passed). Learner attempt GET/POST/submit
-  endpoints additionally call `expire_attempt_if_due` so a returning
-  learner sees the closed attempt immediately.
+  calls `attempts.auto_submit_attempt` (idempotent; it revalidates the
+  deadline under the row locks so a mid-flight limit/due change cannot
+  submit an attempt that is no longer expired). Learner attempt
+  GET/POST/submit endpoints additionally call `expire_attempt_if_due` so
+  a returning learner sees the closed attempt immediately.
 - Autosave/file writes freeze at the deadline via `_ensure_writable`;
   the explicit submit endpoint treats a submit at/past the deadline as
   the auto-submit landing (`_ensure_submittable`), while untimed quizzes

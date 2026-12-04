@@ -501,28 +501,51 @@ export function LearnerQuizPage() {
   const autoSubmitAt = Number.isFinite(parsedDeadline) ? parsedDeadline : null;
   const [nowMs, setNowMs] = useState(() => Date.now());
   const autoSubmitFiredFor = useRef<number | null>(null);
+  const autoSubmitRetryAt = useRef(0);
 
+  const fireAutoSubmit = useCallback(() => {
+    if (autoSubmitAt === null) return;
+    const now = Date.now();
+    if (now < autoSubmitAt || now < autoSubmitRetryAt.current) return;
+    if (autoSubmitFiredFor.current === autoSubmitAt) return;
+    autoSubmitFiredFor.current = autoSubmitAt;
+    performSubmit()
+      .then(() => setError(null))
+      .catch(async (e) => {
+        // Back off before the next attempt; the server-side sweep is
+        // the ultimate fallback if the client keeps failing.
+        autoSubmitFiredFor.current = null;
+        autoSubmitRetryAt.current = Date.now() + 10_000;
+        if (e instanceof ApiError && e.status === 409) {
+          // The attempt was already closed elsewhere (sweep, another
+          // tab) — resync instead of leaving stale writable UI.
+          try {
+            const doc = await getLearnerQuizAttempt(cid, qid);
+            if (doc.attempt) {
+              setAttempt(doc.attempt);
+              latest.current.attempt = doc.attempt;
+            }
+          } catch {
+            // Resync failed; the error below still surfaces.
+          }
+        }
+        setError(errorDetail(e, "Could not auto-submit the quiz."));
+      });
+  }, [autoSubmitAt, performSubmit, cid, qid]);
+
+  // The countdown ticks once a second and also drives the auto-submit
+  // check — no giant setTimeout, which overflows for very long limits.
   useEffect(() => {
     if (autoSubmitAt === null) return;
     setNowMs(Date.now());
-    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    fireAutoSubmit();
+    const id = setInterval(() => {
+      const t = Date.now();
+      setNowMs(t);
+      if (t >= autoSubmitAt) fireAutoSubmit();
+    }, 1000);
     return () => clearInterval(id);
-  }, [autoSubmitAt]);
-
-  useEffect(() => {
-    if (autoSubmitAt === null || autoSubmitFiredFor.current === autoSubmitAt) return;
-    const fire = () => {
-      autoSubmitFiredFor.current = autoSubmitAt;
-      performSubmit().catch(() => setError("Could not auto-submit the quiz."));
-    };
-    const delay = autoSubmitAt - Date.now();
-    if (delay <= 0) {
-      fire();
-      return;
-    }
-    const id = setTimeout(fire, delay);
-    return () => clearTimeout(id);
-  }, [autoSubmitAt, performSubmit]);
+  }, [autoSubmitAt, fireAutoSubmit]);
 
   if (error && !detail) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -677,22 +700,31 @@ export function LearnerQuizPage() {
       ) : null}
 
       {attempt === null ? (
-        <div className="rounded-lg border border-slate-200 bg-white p-5">
-          <p className="mb-3 text-sm text-slate-600">
-            This quiz is open. Start when you are ready — you can keep editing
-            your answers until the due date.
-            {detail.time_limit_minutes
-              ? ` It has a ${detail.time_limit_minutes}-minute time limit that starts when you begin; the quiz submits itself when time runs out.`
-              : ""}
-          </p>
-          <button
-            type="button"
-            onClick={() => void onStart()}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-          >
-            Start quiz
-          </button>
-        </div>
+        detail.due_at && Date.parse(detail.due_at) <= Date.now() ? (
+          <div className="rounded-lg border border-slate-200 bg-white p-5">
+            <p className="text-sm text-slate-600">
+              The due time for this quiz has passed; it can no longer be started.
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-slate-200 bg-white p-5">
+            <p className="mb-3 text-sm text-slate-600">
+              This quiz is open. Start when you are ready — you can keep editing
+              your answers until the due date
+              {detail.time_limit_minutes
+                ? `, or until your ${detail.time_limit_minutes}-minute time limit runs out — whichever comes first; the quiz submits itself when time runs out`
+                : ""}
+              .
+            </p>
+            <button
+              type="button"
+              onClick={() => void onStart()}
+              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+            >
+              Start quiz
+            </button>
+          </div>
+        )
       ) : (
         <>
           {paginated && sections.length > 1 && section ? (
