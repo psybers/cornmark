@@ -25,6 +25,7 @@ const QUIZ: Quiz = {
   effective_open_at: null,
   effective_due_at: null,
   description: "",
+  paginate_by_group: false,
   state: "draft",
   revision: 3,
   export: { released: false, results_revision: 0, destination: null },

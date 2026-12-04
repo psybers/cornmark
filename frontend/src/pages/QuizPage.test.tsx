@@ -37,6 +37,7 @@ const QUIZ = {
   effective_open_at: null,
   effective_due_at: "2026-03-01T06:59:00Z",
   description: "Answer all questions.",
+  paginate_by_group: false,
   state: "draft",
   revision: 2,
   export: { released: false, results_revision: 0, destination: null },
@@ -116,5 +117,22 @@ describe("QuizPage", () => {
       });
     });
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+  });
+
+  it("saves the paginate-by-group toggle", async () => {
+    const requests = stubFetch();
+    renderPage();
+    const toggle = await screen.findByRole("checkbox", {
+      name: /Paginate by outline group/,
+    });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) => r.url === "/api/v1/courses/1/quizzes/7/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({ paginate_by_group: true });
+    });
   });
 });
