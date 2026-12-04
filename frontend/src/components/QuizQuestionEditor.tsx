@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import {
   ApiError,
@@ -16,6 +16,10 @@ import {
 } from "../api/client";
 import { MarkdownField } from "./MarkdownField";
 import { EmptyState } from "./states";
+import {
+  ALL_QUIZ_FILE_TYPE_TOKENS,
+  QUIZ_FILE_TYPES,
+} from "../lib/quizFileTypes";
 
 interface TreeNode {
   q: QuizQuestionNode;
@@ -468,6 +472,80 @@ function MatchItemsEditor({
   );
 }
 
+// --- file-upload allowed types ------------------------------------------------
+
+function AllowedFileTypesEditor({
+  value,
+  onChange,
+}: {
+  value: string[];
+  onChange: (tokens: string[]) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const listId = useId();
+  const remaining = QUIZ_FILE_TYPES.filter((t) => !value.includes(t.token));
+
+  function add(raw: string) {
+    const needle = raw.trim().toLowerCase();
+    if (!needle) return;
+    const match = remaining.find(
+      (t) => t.label.toLowerCase() === needle || t.token === needle,
+    );
+    if (match) {
+      onChange([...value, match.token]);
+      setQuery("");
+    }
+  }
+
+  return (
+    <div className="rounded border border-slate-200 bg-slate-50 p-3">
+      <p className="text-xs font-medium text-slate-600">Allowed file types</p>
+      <p className="mt-0.5 text-xs text-slate-500">
+        Learners may upload only these types. The full supported set is shown by
+        default — remove the ones you don't want.
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded border border-slate-300 bg-white px-2 py-1.5">
+        {value.map((token) => {
+          const t = QUIZ_FILE_TYPES.find((x) => x.token === token);
+          return (
+            <span
+              key={token}
+              className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-900"
+            >
+              {t?.label ?? token}
+              <button
+                type="button"
+                aria-label={`Remove ${t?.label ?? token}`}
+                onClick={() => onChange(value.filter((x) => x !== token))}
+                className="rounded-full px-1 font-semibold text-sky-700 hover:bg-sky-200"
+              >
+                ×
+              </button>
+            </span>
+          );
+        })}
+        <input
+          aria-label="Add file type"
+          list={listId}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            // Datalist selections arrive as the full option label.
+            add(e.target.value);
+          }}
+          placeholder={value.length === 0 ? "Add a type…" : "Filter types…"}
+          className="min-w-32 flex-1 bg-transparent px-1 py-0.5 text-sm outline-none"
+        />
+        <datalist id={listId}>
+          {remaining.map((t) => (
+            <option key={t.token} value={t.label} />
+          ))}
+        </datalist>
+      </div>
+    </div>
+  );
+}
+
 // --- leaf edit form -----------------------------------------------------------
 
 function QuestionEditForm({
@@ -505,6 +583,9 @@ function QuestionEditForm({
   const [matchItems, setMatchItems] = useState<MatchDraft[]>(
     q.match_items.map((m) => ({ left: m.left, right: m.right })),
   );
+  const [allowedTypes, setAllowedTypes] = useState<string[]>(
+    q.allowed_file_types ?? ALL_QUIZ_FILE_TYPE_TOKENS,
+  );
   const fileRef = useRef<HTMLInputElement>(null);
   const [savedError, setSavedError] = useState(false);
 
@@ -539,6 +620,7 @@ function QuestionEditForm({
       patch.randomize_options =
         kind === "multiple_choice" ? randomize : null;
       patch.points = points.trim() === "" ? null : points.trim();
+      patch.allowed_file_types = kind === "file_upload" ? allowedTypes : null;
       if (kind === "group" || MANUAL_TYPES.has(kind) || KEY_ON_ITEMS.has(kind)) {
         patch.expected = null;
         patch.options = needsOptions
@@ -687,6 +769,9 @@ function QuestionEditForm({
         />
       ) : null}
       {needsMatch ? <MatchItemsEditor items={matchItems} onChange={setMatchItems} /> : null}
+      {kind === "file_upload" ? (
+        <AllowedFileTypesEditor value={allowedTypes} onChange={setAllowedTypes} />
+      ) : null}
       {MANUAL_TYPES.has(kind) ? (
         <p className="text-xs text-slate-500">This question type is always manually graded.</p>
       ) : null}

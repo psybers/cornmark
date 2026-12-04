@@ -379,6 +379,78 @@ def test_file_upload_and_download(course: Course, members: None, quiz: Quiz) -> 
     assert client.get(url + "download/").status_code == 404
 
 
+def test_file_upload_respects_question_allowed_types(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    question = services.create_question(
+        quiz=quiz,
+        title="Upload",
+        points="10",
+        question_type=QuizQuestion.Type.FILE_UPLOAD,
+        allowed_file_types=["pdf"],
+    )
+    services.publish_quiz(quiz=quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    url = _resp_url(course, quiz, question.pk) + "file/"
+
+    # PNG is in the global catalog but not this question's allowlist.
+    png = SimpleUploadedFile("diagram.png", b"\x89PNG" + b"\x00" * 32, "image/png")
+    resp = client.post(url, {"file": png})
+    assert resp.status_code == 400
+    assert "pdf" in resp.json()["field_errors"]["file"][0]
+
+    # PDF passes; a .jpg file maps to the ``jpeg`` token, still rejected.
+    resp = client.post(url, {"file": SimpleUploadedFile("ans.pdf", PDF_BYTES, "application/pdf")})
+    assert resp.status_code == 200
+    jpg = SimpleUploadedFile("photo.jpg", b"\xff\xd8\xff" + b"\x00" * 32, "image/jpeg")
+    resp = client.post(url, {"file": jpg})
+    assert resp.status_code == 400
+
+
+def test_file_upload_jpeg_alias_covers_jpg_and_jpeg(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    question = services.create_question(
+        quiz=quiz,
+        title="Upload",
+        points="10",
+        question_type=QuizQuestion.Type.FILE_UPLOAD,
+        allowed_file_types=["jpeg"],
+    )
+    services.publish_quiz(quiz=quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    url = _resp_url(course, quiz, question.pk) + "file/"
+    for name in ("a.jpg", "b.jpeg"):
+        resp = client.post(
+            url,
+            {"file": SimpleUploadedFile(name, b"\xff\xd8\xff" + b"\x00" * 32, "image/jpeg")},
+        )
+        assert resp.status_code == 200
+
+
+def test_learner_questions_document_includes_allowed_file_types(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    services.create_question(
+        quiz=quiz,
+        title="Upload",
+        points="10",
+        question_type=QuizQuestion.Type.FILE_UPLOAD,
+        allowed_file_types=["pdf", "csv"],
+    )
+    services.publish_quiz(quiz=quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+    resp = client.get(_quiz_url(course, quiz))
+    assert resp.status_code == 200
+    node = resp.json()["questions"][0]
+    assert node["allowed_file_types"] == ["csv", "pdf"]
+
+
 def test_file_answer_is_private_to_owner_and_staff(
     course: Course, members: None, quiz: Quiz
 ) -> None:

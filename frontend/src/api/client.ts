@@ -3837,6 +3837,8 @@ export interface LearnerQuizQuestionNode {
   selection_mode: string | null;
   /** Server already shuffled options when true; display order only. */
   randomize_options: boolean;
+  /** File-upload leaves: canonical tokens learners may upload (null = all). */
+  allowed_file_types: string[] | null;
   options: LearnerQuizQuestionOption[];
   match_lefts: LearnerQuizMatchLeft[];
   match_rights: string[];

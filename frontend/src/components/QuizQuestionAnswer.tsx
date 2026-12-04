@@ -1,10 +1,15 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import {
   learnerQuizResponseFileUrl,
   type LearnerQuizQuestionNode,
   type LearnerQuizSavedResponse,
 } from "../api/client";
+import {
+  fileMatchesAllowedTypes,
+  fileTypeAccept,
+  fileTypeSummary,
+} from "../lib/quizFileTypes";
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
 import { FilePicker } from "./FilePicker";
 import { MarkdownField } from "./MarkdownField";
@@ -208,6 +213,8 @@ export interface QuizQuestionAnswerProps {
   onFile: (file: File | null) => void;
   fileBusy: boolean;
   fileStatus: QuizAnswerSaveStatus;
+  /** Server-side upload failure detail, when the API returned one. */
+  fileError?: string | null;
   courseId: string;
   quizId: number;
   /** Staff preview: file uploads are shown but cannot attach bytes. */
@@ -256,12 +263,26 @@ export function QuizQuestionAnswer({
   onFile,
   fileBusy,
   fileStatus,
+  fileError = null,
   courseId,
   quizId,
   preview = false,
 }: QuizQuestionAnswerProps) {
   const disabled = !writable || status === "conflict";
   const body = node.body ? <AnnotationMarkdown text={node.body} /> : null;
+  const [rejectedFile, setRejectedFile] = useState<string | null>(null);
+
+  const pickFile = (files: File[], allowed: string[] | null | undefined) => {
+    const file = files[0];
+    if (!file) return;
+    // Client-side hint only — the upload endpoint re-validates.
+    if (!fileMatchesAllowedTypes(file, allowed)) {
+      setRejectedFile(file.name);
+      return;
+    }
+    setRejectedFile(null);
+    onFile(file);
+  };
 
   let control: ReactNode;
   switch (node.question_type) {
@@ -392,13 +413,11 @@ export function QuizQuestionAnswer({
               </p>
             ) : null}
             <FilePicker
-              accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.csv,.txt,.md,.docx,.xlsx,.pptx"
+              accept={fileTypeAccept(node.allowed_file_types)}
               ariaLabel={`Upload file for ${node.title}`}
               label={hasFile ? "Replace file" : "Choose file"}
               disabled={fileBusy}
-              onChange={(files) => {
-                if (files.length > 0) onFile(files[0]);
-              }}
+              onChange={(files) => pickFile(files, node.allowed_file_types)}
             />
             <p className="text-xs text-slate-500">Preview only — files are not uploaded.</p>
           </div>
@@ -434,21 +453,30 @@ export function QuizQuestionAnswer({
             </p>
           ) : null}
           {!disabled && (
-            <div className="flex items-center gap-3">
-              <FilePicker
-                accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.csv,.txt,.md,.docx,.xlsx,.pptx"
-                ariaLabel={`Upload file for ${node.title}`}
-                label={hasFile ? "Replace file" : "Choose file"}
-                disabled={fileBusy}
-                onChange={(files) => {
-                  if (files.length > 0) onFile(files[0]);
-                }}
-              />
-              {fileBusy ? <span className="text-sm text-slate-500">Uploading…</span> : null}
+            <div className="space-y-1">
+              <div className="flex items-center gap-3">
+                <FilePicker
+                  accept={fileTypeAccept(node.allowed_file_types)}
+                  ariaLabel={`Upload file for ${node.title}`}
+                  label={hasFile ? "Replace file" : "Choose file"}
+                  disabled={fileBusy}
+                  onChange={(files) => pickFile(files, node.allowed_file_types)}
+                />
+                {fileBusy ? <span className="text-sm text-slate-500">Uploading…</span> : null}
+              </div>
+              <p className="text-xs text-slate-500">
+                Accepted files: {fileTypeSummary(node.allowed_file_types)}
+              </p>
+              {rejectedFile ? (
+                <p className="text-sm text-red-700">
+                  {rejectedFile} isn't an accepted file type — allowed:{" "}
+                  {fileTypeSummary(node.allowed_file_types)}.
+                </p>
+              ) : null}
             </div>
           )}
           {fileStatus === "error" && (
-            <p className="text-sm text-red-700">Upload failed — try again.</p>
+            <p className="text-sm text-red-700">{fileError ?? "Upload failed — try again."}</p>
           )}
         </div>
       );

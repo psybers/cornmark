@@ -349,6 +349,15 @@ def save_response_file(
         raise exceptions.ValidationError(
             {"file": "Unsupported file type. Allowed: PDF, images, CSV, text, Office docs."}
         )
+    # Per-question allowlist (ADR 0111): narrows the global catalog; the
+    # detected type — not the claimed filename — is what is checked.
+    allowed = question.allowed_file_types
+    if allowed:
+        token = quiz_services.file_type_token(ext)
+        if token not in allowed:
+            raise exceptions.ValidationError(
+                {"file": (f"This question accepts only these file types: {', '.join(allowed)}.")}
+            )
     # Verify magic bytes for binary formats; text-like types pass through.
     if ext in _FILE_MAGIC:
         if not data.startswith(_FILE_MAGIC[ext]):

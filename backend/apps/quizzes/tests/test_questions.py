@@ -287,6 +287,84 @@ def test_essay_and_file_upload_are_manual_only(quiz: Quiz) -> None:
             )
 
 
+def test_file_upload_allowed_file_types_default_and_subset(quiz: Quiz) -> None:
+    q = services.create_question(
+        quiz=quiz, title="Upload", points="5", question_type=QuizQuestion.Type.FILE_UPLOAD
+    )
+    assert q.allowed_file_types == sorted(services.FILE_UPLOAD_TYPE_CATALOG)
+
+    q2 = services.create_question(
+        quiz=quiz,
+        title="Upload2",
+        points="5",
+        question_type=QuizQuestion.Type.FILE_UPLOAD,
+        allowed_file_types=["pdf", "png", "pdf"],
+    )
+    assert q2.allowed_file_types == ["pdf", "png"]
+
+
+def test_file_upload_allowed_file_types_rejects_invalid(quiz: Quiz) -> None:
+    for bad in (["exe"], [], ["pdf", 3], "pdf"):
+        with pytest.raises(exceptions.ValidationError):
+            services.create_question(
+                quiz=quiz,
+                title="X",
+                points="5",
+                question_type=QuizQuestion.Type.FILE_UPLOAD,
+                allowed_file_types=bad,
+            )
+    # Non-file types and groups cannot carry the field.
+    with pytest.raises(exceptions.ValidationError):
+        services.create_question(
+            quiz=quiz,
+            title="Essay",
+            points="5",
+            question_type=QuizQuestion.Type.ESSAY,
+            allowed_file_types=["pdf"],
+        )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_question(quiz=quiz, title="Group", allowed_file_types=["pdf"])
+
+
+def test_file_upload_allowed_file_types_update(quiz: Quiz) -> None:
+    q = services.create_question(
+        quiz=quiz,
+        title="Upload",
+        points="5",
+        question_type=QuizQuestion.Type.FILE_UPLOAD,
+        allowed_file_types=["pdf"],
+    )
+    # Unrelated leaf edit carries the restriction over.
+    services.update_question(quiz=quiz, question=q, title="Renamed", title_set=True)
+    q.refresh_from_db()
+    assert q.allowed_file_types == ["pdf"]
+    # Explicit narrowing/widening.
+    services.update_question(
+        quiz=quiz,
+        question=q,
+        allowed_file_types=["csv", "pdf"],
+        allowed_file_types_set=True,
+    )
+    q.refresh_from_db()
+    assert q.allowed_file_types == ["csv", "pdf"]
+    # null resets to the full catalog.
+    services.update_question(
+        quiz=quiz, question=q, allowed_file_types=None, allowed_file_types_set=True
+    )
+    q.refresh_from_db()
+    assert q.allowed_file_types == sorted(services.FILE_UPLOAD_TYPE_CATALOG)
+    # Type change away clears the field.
+    services.update_question(
+        quiz=quiz,
+        question=q,
+        question_type=QuizQuestion.Type.ESSAY,
+        question_type_set=True,
+    )
+    q.refresh_from_db()
+    assert q.question_type == QuizQuestion.Type.ESSAY
+    assert q.allowed_file_types is None
+
+
 def test_multiple_choice_modes_and_correct_counts(quiz: Quiz) -> None:
     opts_single = [
         {"text": "A", "is_correct": True},
@@ -778,6 +856,43 @@ def test_questions_api_crud_and_document(
         content_type="application/json",
     )
     assert resp.status_code == 409
+
+
+def test_questions_api_allowed_file_types(
+    course: Course, members: None, instructor: User, quiz: Quiz
+) -> None:
+    client = _client(instructor)
+    url = _questions_url(course, quiz)
+    resp = client.post(
+        url,
+        {
+            "title": "Upload",
+            "points": "10",
+            "question_type": "file_upload",
+            "allowed_file_types": ["pdf", "png"],
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 201
+    node = resp.json()["questions"][0]
+    assert node["allowed_file_types"] == ["pdf", "png"]
+    question = QuizQuestion.objects.get(quiz=quiz)
+
+    # PATCH narrows further; an unsupported token is rejected.
+    bad = client.patch(
+        _question_url(course, quiz, question),
+        {"allowed_file_types": ["pdf", "exe"]},
+        content_type="application/json",
+    )
+    assert bad.status_code == 400
+    rev = resp.json()["revision"]
+    ok = client.patch(
+        _question_url(course, quiz, question),
+        {"allowed_file_types": ["pdf"], "expected_revision": rev},
+        content_type="application/json",
+    )
+    assert ok.status_code == 200
+    assert ok.json()["questions"][0]["allowed_file_types"] == ["pdf"]
 
 
 def test_questions_api_delete(course: Course, members: None, instructor: User, quiz: Quiz) -> None:
