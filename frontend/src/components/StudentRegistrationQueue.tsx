@@ -191,6 +191,9 @@ export function StudentRegistrationQueue({
                       Email
                     </th>
                     <th scope="col" className="px-4 py-3 font-semibold">
+                      Student ID
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-semibold">
                       Submitted
                     </th>
                     <th scope="col" className="px-4 py-3 font-semibold">
@@ -219,6 +222,7 @@ export function StudentRegistrationQueue({
                           ) : null}
                         </td>
                         <td className="px-4 py-3">{r.email}</td>
+                        <td className="px-4 py-3">{r.student_id || "—"}</td>
                         <td className="px-4 py-3">
                           {new Date(r.created_at).toLocaleString()}
                         </td>
@@ -323,6 +327,9 @@ export function StudentRegistrationQueue({
                       Email
                     </th>
                     <th scope="col" className="px-4 py-3 font-semibold">
+                      Student ID
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-semibold">
                       Status
                     </th>
                     <th scope="col" className="px-4 py-3 font-semibold">
@@ -353,6 +360,7 @@ export function StudentRegistrationQueue({
                           ) : null}
                         </td>
                         <td className="px-4 py-3">{r.email}</td>
+                        <td className="px-4 py-3">{r.student_id || "—"}</td>
                         <td className="px-4 py-3">
                           <span
                             className={

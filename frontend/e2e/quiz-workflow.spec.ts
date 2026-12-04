@@ -165,6 +165,7 @@ test.describe("Quiz workflow", () => {
             email: QUIZ_STUDENT.email,
             name: "Quiz Student",
             password: QUIZ_STUDENT.password,
+            student_id: "S000002",
           },
           headers: { "X-CSRFToken": csrf_token },
         },

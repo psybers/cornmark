@@ -41,6 +41,7 @@ const PENDING = {
   id: "5",
   email: "student@example.com",
   name: "Claimed Student",
+  student_id: "S00001",
   status: "pending",
   auto_approved: false,
   enrollment: null,
@@ -53,6 +54,7 @@ const APPROVED = {
   id: "6",
   email: "approved@example.com",
   name: "Approved Student",
+  student_id: "S00002",
   status: "approved",
   auto_approved: false,
   enrollment: {
@@ -156,6 +158,7 @@ describe("StudentRegistrationQueue", () => {
 
     expect(await screen.findByText("Claimed Student")).toBeInTheDocument();
     expect(screen.getByText("student@example.com")).toBeInTheDocument();
+    expect(screen.getByText("S00001")).toBeInTheDocument();
     expect(screen.getByText("1 pending · 0 decided for this course")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Approve" }),
