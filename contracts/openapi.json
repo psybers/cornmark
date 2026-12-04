@@ -43299,6 +43299,9 @@
                     "paginate_by_group": {
                         "type": "boolean"
                     },
+                    "shuffle_questions": {
+                        "type": "boolean"
+                    },
                     "expected_revision": {
                         "type": "integer",
                         "minimum": 0
@@ -44924,6 +44927,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "shuffle_questions": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "state": {
                         "enum": [
                             "draft",
@@ -44968,6 +44975,7 @@
                     "paginate_by_group",
                     "points_possible",
                     "revision",
+                    "shuffle_questions",
                     "state"
                 ]
             },
@@ -45022,6 +45030,9 @@
                         "type": "string"
                     },
                     "paginate_by_group": {
+                        "type": "boolean"
+                    },
+                    "shuffle_questions": {
                         "type": "boolean"
                     },
                     "expected_revision": {

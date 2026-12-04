@@ -239,7 +239,7 @@ class LearnerQuizListView(APIView):
         return Response({"quizzes": rows})
 
 
-def _learner_detail_document(quiz: Quiz) -> dict[str, Any]:
+def _learner_detail_document(quiz: Quiz, *, shuffle_seed: str | None = None) -> dict[str, Any]:
     open_at, due_at = quiz.effective_window()
     return {
         "id": quiz.id,
@@ -250,7 +250,7 @@ def _learner_detail_document(quiz: Quiz) -> dict[str, Any]:
         "opens_at": open_at,
         "due_at": due_at,
         "paginate_by_group": quiz.paginate_by_group,
-        "questions": attempts.learner_questions_document(quiz),
+        "questions": attempts.learner_questions_document(quiz, shuffle_seed=shuffle_seed),
     }
 
 
@@ -260,7 +260,9 @@ class LearnerQuizDetailView(APIView):
     @extend_schema(responses={200: QuizLearnerDetailSerializer})
     def get(self, request: Request, course_id: str, quiz_id: int) -> Response:
         _course, quiz, _enrollment = _learner_scope(request, course_id, quiz_id)
-        return Response(_learner_detail_document(quiz))
+        return Response(
+            _learner_detail_document(quiz, shuffle_seed=f"user:{cast(User, request.user).id}")
+        )
 
 
 class LearnerAttemptView(APIView):

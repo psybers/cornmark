@@ -38,6 +38,7 @@ const QUIZ = {
   effective_due_at: "2026-03-01T06:59:00Z",
   description: "Answer all questions.",
   paginate_by_group: false,
+  shuffle_questions: false,
   state: "draft",
   revision: 2,
   export: { released: false, results_revision: 0, destination: null },
@@ -133,6 +134,23 @@ describe("QuizPage", () => {
         (r) => r.url === "/api/v1/courses/1/quizzes/7/" && r.method === "PATCH",
       );
       expect(patch?.body).toMatchObject({ paginate_by_group: true });
+    });
+  });
+
+  it("saves the shuffle-questions toggle", async () => {
+    const requests = stubFetch();
+    renderPage();
+    const toggle = await screen.findByRole("checkbox", {
+      name: /Shuffle top-level questions/,
+    });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) => r.url === "/api/v1/courses/1/quizzes/7/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({ shuffle_questions: true });
     });
   });
 });

@@ -526,14 +526,51 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
     }
 
 
-def learner_questions_document(quiz: Quiz) -> list[dict[str, Any]]:
+def _top_level_segments(
+    document: list[dict[str, Any]],
+) -> list[list[dict[str, Any]]]:
+    """Split a preorder question document into top-level node subtrees."""
+    segments: list[list[dict[str, Any]]] = []
+    for node in document:
+        if node.get("depth") == 0 or not segments:
+            segments.append([node])
+        else:
+            segments[-1].append(node)
+    return segments
+
+
+def _order_for_learner(
+    document: list[dict[str, Any]], *, quiz: Quiz, shuffle_seed: str | None
+) -> list[dict[str, Any]]:
+    """Apply the quiz's top-level shuffle without disturbing subtrees."""
+    if not quiz.shuffle_questions:
+        return document
+    segments = _top_level_segments(document)
+    if shuffle_seed is None:
+        # Staff preview has no learner identity; show one random order.
+        random.SystemRandom().shuffle(segments)
+    else:
+        # Stable per learner: the same seed reproduces the same order on
+        # every quiz load while the published tree stays fixed.
+        random.Random(f"{quiz.id}:{shuffle_seed}").shuffle(segments)
+    return [node for segment in segments for node in segment]
+
+
+def learner_questions_document(
+    quiz: Quiz, *, shuffle_seed: str | None = None
+) -> list[dict[str, Any]]:
     """Question tree for learners: strips expected answers and keys.
 
     Multiple-choice/ordering options lose ``is_correct``; matching items
     are split into unpaired left/right lists so the correct pairing is
-    not derivable from the payload.
+    not derivable from the payload. When ``Quiz.shuffle_questions`` is
+    enabled, top-level nodes (groups and ungrouped questions) are
+    reordered while each group's descendants keep authored order;
+    ``shuffle_seed`` makes the order stable per learner.
     """
-    doc = quiz_services.questions_document(quiz)
+    doc = _order_for_learner(
+        quiz_services.questions_document(quiz), quiz=quiz, shuffle_seed=shuffle_seed
+    )
     out: list[dict[str, Any]] = []
     for node in doc:
         node = dict(node)
