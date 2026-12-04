@@ -4,7 +4,7 @@ import json
 import uuid
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -1225,3 +1225,236 @@ def test_auto_submit_revalidates_deadline_under_lock(course: Course, members: No
     assert submit_expired_attempts() == {"submitted": 0}
     attempt.refresh_from_db()
     assert attempt.state == QuizAttempt.State.IN_PROGRESS
+
+
+# --- per-attempt extra time (ADR 0113) ---------------------------------------
+
+
+def _extra_time_url(course: Course, quiz: Quiz, attempt_id: int) -> str:
+    return _staff_url(course, quiz, f"attempts/{attempt_id}/extra-time/")
+
+
+def _start_attempt(client: Client, course: Course, quiz: Quiz) -> dict[str, Any]:
+    resp = client.post(_quiz_url(course, quiz, "attempt/"))
+    assert resp.status_code == 200
+    return cast(dict[str, Any], resp.json()["attempt"])
+
+
+def test_extra_time_extends_in_progress_deadline(
+    course: Course, members: None, instructor: User
+) -> None:
+    quiz = _timed_quiz(course, minutes=30)
+    user, _enrollment = _learner(course)
+    learner = _client(user)
+    staff = _client(instructor)
+    attempt = _start_attempt(learner, course, quiz)
+    before = datetime.fromisoformat(attempt["auto_submit_at"])
+
+    resp = staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 15},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["extra_time_minutes"] == 15
+    after = datetime.fromisoformat(body["auto_submit_at"])
+    assert after - before == timedelta(minutes=15)
+
+    # Grants accumulate.
+    resp = staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 10},
+        content_type="application/json",
+    )
+    assert resp.json()["extra_time_minutes"] == 25
+    assert datetime.fromisoformat(resp.json()["auto_submit_at"]) - before == timedelta(minutes=25)
+
+
+def test_extra_time_can_exceed_due_date(course: Course, members: None, instructor: User) -> None:
+    """The granted extension may run past the effective due date."""
+    due = timezone.now() + timedelta(minutes=20)
+    quiz = _timed_quiz(course, minutes=60, due_at=due)
+    user, _enrollment = _learner(course)
+    learner = _client(user)
+    staff = _client(instructor)
+    attempt = _start_attempt(learner, course, quiz)
+    question = QuizQuestion.objects.get(quiz=quiz)
+
+    staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 120},
+        content_type="application/json",
+    )
+    # Move the due date into the past; the extension still covers it.
+    quiz.due_at = timezone.now() - timedelta(minutes=1)
+    quiz.save()
+
+    resp = learner.get(_quiz_url(course, quiz, "attempt/"))
+    doc = resp.json()["attempt"]
+    assert doc["state"] == "in_progress"
+    assert doc["writable"] is True
+    resp = learner.put(
+        _resp_url(course, quiz, question.pk),
+        data=json.dumps({"payload": {"text": "late but allowed"}}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+
+
+def test_extra_time_reopens_submitted_attempt(
+    course: Course, members: None, instructor: User
+) -> None:
+    """A submitted attempt re-opens with extension minutes only."""
+    quiz = _timed_quiz(course, minutes=30)
+    user, _enrollment = _learner(course)
+    learner = _client(user)
+    staff = _client(instructor)
+    attempt = _start_attempt(learner, course, quiz)
+    question = QuizQuestion.objects.get(quiz=quiz)
+    learner.put(
+        _resp_url(course, quiz, question.pk),
+        data=json.dumps({"payload": {"text": "kept"}}),
+        content_type="application/json",
+    )
+    learner.post(_quiz_url(course, quiz, "attempt/submit/"))
+
+    resp = staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 20},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["state"] == "in_progress"
+    assert body["submitted_at"] is None
+    assert body["extra_time_minutes"] == 20
+    # Extension only: the reopened window is ~20 minutes, not 30 + 20.
+    deadline = datetime.fromisoformat(body["auto_submit_at"])
+    assert deadline - timezone.now() < timedelta(minutes=21)
+
+    # The learner sees the reopened attempt, can still edit, and resubmit.
+    resp = learner.get(_quiz_url(course, quiz, "attempt/"))
+    doc = resp.json()["attempt"]
+    assert doc["state"] == "in_progress"
+    assert doc["writable"] is True
+    assert doc["responses"][str(question.pk)]["payload"]["text"] == "kept"
+    resp = learner.put(
+        _resp_url(course, quiz, question.pk),
+        data=json.dumps({"payload": {"text": "revised"}}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    resp = learner.post(_quiz_url(course, quiz, "attempt/submit/"))
+    assert resp.json()["attempt"]["state"] == "submitted"
+
+
+def test_extra_time_grant_after_resubmit_reopens_again(
+    course: Course, members: None, instructor: User
+) -> None:
+    """A second grant after the learner resubmits re-opens once more.
+
+    Each grant re-stamps ``reopened_at`` and the window is the total
+    accumulated extension counted from the latest reopen — the ADR 0113
+    accepted tradeoff that can be generous to the learner.
+    """
+    quiz = _timed_quiz(course, minutes=30)
+    user, _enrollment = _learner(course)
+    learner = _client(user)
+    staff = _client(instructor)
+    attempt = _start_attempt(learner, course, quiz)
+    staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 10},
+        content_type="application/json",
+    )
+    learner.post(_quiz_url(course, quiz, "attempt/submit/"))
+    resp = staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 5},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["state"] == "in_progress"
+    assert body["extra_time_minutes"] == 15
+    deadline = datetime.fromisoformat(body["auto_submit_at"])
+    # Reopened window = total extension (15 min) from the new reopen.
+    assert deadline - timezone.now() < timedelta(minutes=16)
+    assert deadline - timezone.now() > timedelta(minutes=14)
+
+
+def test_extra_time_reopened_attempt_auto_submits_after_extension(
+    course: Course, members: None, instructor: User
+) -> None:
+    quiz = _timed_quiz(course, minutes=30)
+    user, _enrollment = _learner(course)
+    learner = _client(user)
+    staff = _client(instructor)
+    attempt = _start_attempt(learner, course, quiz)
+    learner.post(_quiz_url(course, quiz, "attempt/submit/"))
+    staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 15},
+        content_type="application/json",
+    )
+    QuizAttempt.objects.filter(pk=attempt["id"]).update(
+        reopened_at=timezone.now() - timedelta(minutes=16)
+    )
+    resp = learner.get(_quiz_url(course, quiz, "attempt/"))
+    assert resp.json()["attempt"]["state"] == "submitted"
+
+
+def test_extra_time_rejected_for_untimed_quiz(
+    course: Course, members: None, instructor: User, quiz: Quiz
+) -> None:
+    _publish(quiz)
+    user, _enrollment = _learner(course)
+    attempt = _start_attempt(_client(user), course, quiz)
+    resp = _client(instructor).post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 15},
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+
+
+def test_extra_time_validates_minutes(course: Course, members: None, instructor: User) -> None:
+    quiz = _timed_quiz(course, minutes=30)
+    user, _enrollment = _learner(course)
+    attempt = _start_attempt(_client(user), course, quiz)
+    staff = _client(instructor)
+    for bad in (0, -5, "abc", 1.5, attempt_services.MAX_EXTRA_TIME_MINUTES + 1):
+        resp = staff.post(
+            _extra_time_url(course, quiz, attempt["id"]),
+            {"minutes": bad},
+            content_type="application/json",
+        )
+        assert resp.status_code == 400, bad
+
+
+def test_extra_time_requires_staff(course: Course, members: None) -> None:
+    quiz = _timed_quiz(course, minutes=30)
+    user, _enrollment = _learner(course)
+    attempt = _start_attempt(_client(user), course, quiz)
+    resp = _client(user).post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 15},
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
+
+
+def test_extra_time_grant_by_ta(course: Course, members: None) -> None:
+    quiz = _timed_quiz(course, minutes=30)
+    ta = User.objects.create_user(email="ta@example.com", password="pw")
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    user, _enrollment = _learner(course)
+    attempt = _start_attempt(_client(user), course, quiz)
+    resp = _client(ta).post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 15},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.json()["extra_time_minutes"] == 15

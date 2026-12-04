@@ -413,6 +413,14 @@ class QuizAttempt(models.Model):
     (frozen by the window) so staff can still review partial work in
     Phase 28, except timed quizzes whose attempts auto-submit at their
     deadline.
+
+    Staff may grant per-attempt ``extra_time_minutes`` on timed quizzes
+    (ADR 0113): the extension is added on top of the clamped deadline —
+    and may run past the effective due date for that attempt. Granting
+    extra time to a ``submitted`` attempt re-opens it
+    (``state`` → ``in_progress``, ``reopened_at`` set, ``submitted_at``
+    cleared); the reopened window is the accumulated extension counted
+    from ``reopened_at`` — extension minutes only, no fresh full limit.
     """
 
     class State(models.TextChoices):
@@ -428,6 +436,12 @@ class QuizAttempt(models.Model):
     # Set when the learner starts the quiz (attempt creation); the
     # optional quiz time limit counts from this instant.
     started_at = models.DateTimeField(null=True, blank=True)
+    # Staff-granted accommodation on timed quizzes (ADR 0113): total
+    # extra minutes added on top of the attempt deadline.
+    extra_time_minutes = models.PositiveIntegerField(default=0)
+    # Set when a submitted attempt is re-opened by an extra-time grant;
+    # the reopened window is ``reopened_at + extra_time_minutes``.
+    reopened_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
