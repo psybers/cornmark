@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import {
@@ -14,7 +14,9 @@ import {
   QuizQuestionAnswer,
   type QuizAnswerDraft,
 } from "../components/QuizQuestionAnswer";
+import { QuizSectionNav } from "../components/QuizSectionNav";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { buildQuizSections } from "../lib/quizSections";
 import { usePageTitle } from "../lib/usePageTitle";
 
 const STATE_LABELS: Record<string, string> = {
@@ -53,6 +55,7 @@ export function QuizPreviewPage() {
   const [error, setError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<number, QuizAnswerDraft>>({});
   const [previewFiles, setPreviewFiles] = useState<Record<number, string>>({});
+  const [sectionIndex, setSectionIndex] = useState(0);
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(qid)) {
@@ -62,6 +65,7 @@ export function QuizPreviewPage() {
     try {
       const doc = await getQuizPreview(courseId, qid);
       setPreview(doc);
+      setSectionIndex(0);
       const nextDrafts: Record<number, QuizAnswerDraft> = {};
       for (const node of doc.questions) {
         if (node.kind === "leaf") {
@@ -111,6 +115,32 @@ export function QuizPreviewPage() {
     [previewFiles],
   );
 
+  // Same group pagination the learner sees (quiz.paginate_by_group).
+  const sections = useMemo(
+    () =>
+      preview?.paginate_by_group === true
+        ? buildQuizSections(preview.questions ?? [])
+        : [],
+    [preview],
+  );
+  const paginated = sections.length > 0;
+  const safeSectionIndex =
+    sections.length > 0 ? Math.min(sectionIndex, sections.length - 1) : 0;
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const prevSectionIndex = useRef<number | null>(null);
+  useEffect(() => {
+    if (
+      prevSectionIndex.current !== null &&
+      prevSectionIndex.current !== safeSectionIndex
+    ) {
+      contentRef.current?.scrollIntoView?.({ block: "start" });
+    }
+    prevSectionIndex.current = safeSectionIndex;
+  }, [safeSectionIndex]);
+  const goToSection = useCallback((index: number) => {
+    setSectionIndex(index);
+  }, []);
+
   if (error && !preview) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
@@ -119,6 +149,46 @@ export function QuizPreviewPage() {
   }
 
   const leaves = (preview.questions ?? []).filter((n) => n.kind === "leaf");
+  const section = paginated ? sections[safeSectionIndex] : null;
+
+  const renderOutlineNode = (node: LearnerQuizQuestionNode) =>
+    node.kind === "group" ? (
+      <li key={node.id}>
+        <h2
+          className="text-lg font-semibold"
+          style={{ marginLeft: `${node.depth * 1.25}rem` }}
+        >
+          {node.title}
+        </h2>
+        {node.body ? (
+          <div className="text-sm text-slate-600" style={{ marginLeft: `${node.depth * 1.25}rem` }}>
+            <AnnotationMarkdown text={node.body} />
+          </div>
+        ) : null}
+      </li>
+    ) : (
+      <li
+        key={node.id}
+        className="rounded-lg border border-slate-200 bg-white p-5"
+        style={{ marginLeft: `${node.depth * 1.25}rem` }}
+      >
+        <h3 className="mb-2 font-semibold">{node.title}</h3>
+        <QuizQuestionAnswer
+          node={node}
+          saved={savedFor(node)}
+          writable
+          status="idle"
+          draft={drafts[node.id] ?? initialAnswerDraft(node)}
+          onDraft={(d) => onDraft(node, d)}
+          onFile={(f) => onFile(node, f)}
+          fileBusy={false}
+          fileStatus="idle"
+          courseId={courseId}
+          quizId={qid}
+          preview
+        />
+      </li>
+    );
 
   return (
     <div className="space-y-6">
@@ -162,47 +232,37 @@ export function QuizPreviewPage() {
         </p>
       ) : null}
 
-      <ol className="space-y-6">
-        {(preview.questions ?? []).map((node) =>
-          node.kind === "group" ? (
-            <li key={node.id}>
-              <h2
-                className="text-lg font-semibold"
-                style={{ marginLeft: `${node.depth * 1.25}rem` }}
-              >
-                {node.title}
-              </h2>
-              {node.body ? (
-                <div className="text-sm text-slate-600" style={{ marginLeft: `${node.depth * 1.25}rem` }}>
-                  <AnnotationMarkdown text={node.body} />
+      {paginated && sections.length > 1 && section ? (
+        <QuizSectionNav
+          sections={sections}
+          index={safeSectionIndex}
+          onSelect={goToSection}
+        />
+      ) : null}
+
+      {paginated && section ? (
+        <div ref={contentRef} className="space-y-4">
+          {section.group ? (
+            <div>
+              <h2 className="text-lg font-semibold">{section.group.title}</h2>
+              {section.group.body ? (
+                <div className="text-sm text-slate-600">
+                  <AnnotationMarkdown text={section.group.body} />
                 </div>
               ) : null}
-            </li>
-          ) : (
-            <li
-              key={node.id}
-              className="rounded-lg border border-slate-200 bg-white p-5"
-              style={{ marginLeft: `${node.depth * 1.25}rem` }}
-            >
-              <h3 className="mb-2 font-semibold">{node.title}</h3>
-              <QuizQuestionAnswer
-                node={node}
-                saved={savedFor(node)}
-                writable
-                status="idle"
-                draft={drafts[node.id] ?? initialAnswerDraft(node)}
-                onDraft={(d) => onDraft(node, d)}
-                onFile={(f) => onFile(node, f)}
-                fileBusy={false}
-                fileStatus="idle"
-                courseId={courseId}
-                quizId={qid}
-                preview
-              />
-            </li>
-          ),
-        )}
-      </ol>
+            </div>
+          ) : sections.length > 1 ? (
+            <h2 className="text-lg font-semibold">{section.title}</h2>
+          ) : null}
+          <ol className="space-y-6">
+            {section.nodes.map(renderOutlineNode)}
+          </ol>
+        </div>
+      ) : (
+        <ol className="space-y-6">
+          {(preview.questions ?? []).map(renderOutlineNode)}
+        </ol>
+      )}
 
       {leaves.length === 0 ? (
         <EmptyState title="No questions" description="This quiz has no questions yet." />

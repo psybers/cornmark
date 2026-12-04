@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router";
 
 import {
@@ -20,6 +20,7 @@ import {
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { QuizLearnerAutoGradedResponse } from "../components/QuizAutoGradedResponse";
 import { QuizCorrectAnswer } from "../components/QuizCorrectAnswer";
+import { QuizSectionNav } from "../components/QuizSectionNav";
 import { HelpLink } from "../components/HelpLink";
 import {
   initialAnswerDraft,
@@ -33,6 +34,7 @@ import {
   RegradeRequestStatus,
 } from "../components/RegradeRequestStatus";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { buildQuizSections } from "../lib/quizSections";
 import { usePageTitle } from "../lib/usePageTitle";
 
 const AUTOSAVE_DELAY_MS = 800;
@@ -202,6 +204,7 @@ export function LearnerQuizPage() {
   const [fileStatuses, setFileStatuses] = useState<Record<number, SaveStatus>>({});
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [submitBusy, setSubmitBusy] = useState(false);
+  const [sectionIndex, setSectionIndex] = useState(0);
   const timers = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
   // Latest attempt/drafts for debounced saves — timers capture stable
   // callbacks, so they must read current state through a ref.
@@ -226,6 +229,7 @@ export function LearnerQuizPage() {
         getLearnerQuizAttempt(courseId, qid),
       ]);
       setDetail(quiz);
+      setSectionIndex(0);
       const a = att.attempt;
       setAttempt(a);
       setAttemptLoaded(true);
@@ -252,6 +256,36 @@ export function LearnerQuizPage() {
   useEffect(() => {
     latest.current = { attempt, drafts };
   }, [attempt, drafts]);
+
+  // Group pagination (quiz.paginate_by_group): one page per top-level
+  // outline group plus one page per contiguous run of ungrouped
+  // questions. Off → the whole outline renders on a single page.
+  const sections = useMemo(
+    () =>
+      detail?.paginate_by_group === true
+        ? buildQuizSections(detail.questions ?? [])
+        : [],
+    [detail],
+  );
+  const paginated = sections.length > 0;
+  const safeSectionIndex =
+    sections.length > 0 ? Math.min(sectionIndex, sections.length - 1) : 0;
+  const section = paginated ? sections[safeSectionIndex] : null;
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const prevSectionIndex = useRef<number | null>(null);
+  useEffect(() => {
+    if (
+      prevSectionIndex.current !== null &&
+      prevSectionIndex.current !== safeSectionIndex
+    ) {
+      contentRef.current?.scrollIntoView?.({ block: "start" });
+    }
+    prevSectionIndex.current = safeSectionIndex;
+  }, [safeSectionIndex]);
+
+  const goToSection = useCallback((index: number) => {
+    setSectionIndex(index);
+  }, []);
 
   const setStatus = useCallback((qidKey: number, s: SaveStatus) => {
     setStatuses((prev) => ({ ...prev, [qidKey]: s }));
@@ -461,6 +495,53 @@ export function LearnerQuizPage() {
     );
   };
 
+  const renderOutlineNode = (node: LearnerQuizQuestionNode) =>
+    node.kind === "group" ? (
+      <li key={node.id}>
+        <h2
+          className="text-lg font-semibold"
+          style={{ marginLeft: `${node.depth * 1.25}rem` }}
+        >
+          {node.title}
+        </h2>
+        {node.body ? (
+          <div className="text-sm text-slate-600" style={{ marginLeft: `${node.depth * 1.25}rem` }}>
+            <AnnotationMarkdown text={node.body} />
+          </div>
+        ) : null}
+      </li>
+    ) : (
+      <li
+        key={node.id}
+        className="rounded-lg border border-slate-200 bg-white p-5"
+        style={{ marginLeft: `${node.depth * 1.25}rem` }}
+      >
+        <h3 className="mb-2 font-semibold">{node.title}</h3>
+        {renderLeafAnswer(node)}
+        {attempt !== null && attempt.released && attempt.state === "submitted" ? (
+          <>
+            <QuizCorrectAnswer
+              node={node}
+              answer={attempt.correct_answers?.[String(node.id)]}
+            />
+            <ReleasedQuestionGrade
+              courseId={cid}
+              quizId={qid}
+              questionId={node.id}
+              title={node.title}
+              autoGraded={
+                node.question_type !== null &&
+                AUTO_GRADED_TYPES.has(node.question_type)
+              }
+              grade={attempt.grades?.[String(node.id)]}
+              summaries={attempt.regrade_requests?.[String(node.id)]}
+              onFiled={onRegradeFiled}
+            />
+          </>
+        ) : null}
+      </li>
+    );
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
@@ -521,55 +602,37 @@ export function LearnerQuizPage() {
         </div>
       ) : (
         <>
-          <ol className="space-y-6">
-            {(detail.questions ?? []).map((node) =>
-              node.kind === "group" ? (
-                <li key={node.id}>
-                  <h2
-                    className="text-lg font-semibold"
-                    style={{ marginLeft: `${node.depth * 1.25}rem` }}
-                  >
-                    {node.title}
-                  </h2>
-                  {node.body ? (
-                    <div className="text-sm text-slate-600" style={{ marginLeft: `${node.depth * 1.25}rem` }}>
-                      <AnnotationMarkdown text={node.body} />
+          {paginated && sections.length > 1 && section ? (
+            <QuizSectionNav
+              sections={sections}
+              index={safeSectionIndex}
+              onSelect={goToSection}
+            />
+          ) : null}
+
+          {paginated && section ? (
+            <div ref={contentRef} className="space-y-4">
+              {section.group ? (
+                <div>
+                  <h2 className="text-lg font-semibold">{section.group.title}</h2>
+                  {section.group.body ? (
+                    <div className="text-sm text-slate-600">
+                      <AnnotationMarkdown text={section.group.body} />
                     </div>
                   ) : null}
-                </li>
-              ) : (
-                <li
-                  key={node.id}
-                  className="rounded-lg border border-slate-200 bg-white p-5"
-                  style={{ marginLeft: `${node.depth * 1.25}rem` }}
-                >
-                  <h3 className="mb-2 font-semibold">{node.title}</h3>
-                  {renderLeafAnswer(node)}
-                  {attempt.released && attempt.state === "submitted" ? (
-                    <>
-                      <QuizCorrectAnswer
-                        node={node}
-                        answer={attempt.correct_answers?.[String(node.id)]}
-                      />
-                      <ReleasedQuestionGrade
-                        courseId={cid}
-                        quizId={qid}
-                        questionId={node.id}
-                        title={node.title}
-                        autoGraded={
-                          node.question_type !== null &&
-                          AUTO_GRADED_TYPES.has(node.question_type)
-                        }
-                        grade={attempt.grades?.[String(node.id)]}
-                        summaries={attempt.regrade_requests?.[String(node.id)]}
-                        onFiled={onRegradeFiled}
-                      />
-                    </>
-                  ) : null}
-                </li>
-              ),
-            )}
-          </ol>
+                </div>
+              ) : sections.length > 1 ? (
+                <h2 className="text-lg font-semibold">{section.title}</h2>
+              ) : null}
+              <ol className="space-y-6">
+                {section.nodes.map(renderOutlineNode)}
+              </ol>
+            </div>
+          ) : (
+            <ol className="space-y-6">
+              {(detail.questions ?? []).map(renderOutlineNode)}
+            </ol>
+          )}
 
           {leaves.length === 0 ? (
             <EmptyState title="No questions" description="This quiz has no questions yet." />

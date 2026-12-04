@@ -75,6 +75,16 @@ class Quiz(models.Model):
         default="",
         help_text=("Markdown description shown to approved learners on the quiz page."),
     )
+    paginate_by_group = models.BooleanField(
+        default=False,
+        help_text=(
+            "Split the learner quiz view into pages: each top-level "
+            "outline group (with its questions and subgroups) becomes "
+            "a page, and each contiguous run of ungrouped questions "
+            "shares a page. When false, every question renders on one "
+            "page."
+        ),
+    )
     state = models.CharField(
         max_length=20,
         choices=State.choices,

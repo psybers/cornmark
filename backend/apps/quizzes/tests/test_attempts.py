@@ -156,6 +156,20 @@ def test_learner_detail_hides_answers_and_points(course: Course, members: None, 
             assert "is_correct" not in opt
 
 
+def test_learner_detail_reports_paginate_by_group(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    _publish(quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+    assert client.get(_quiz_url(course, quiz)).json()["paginate_by_group"] is False
+    services.update_quiz(quiz=quiz, paginate_by_group=True, paginate_by_group_set=True)
+    assert client.get(_quiz_url(course, quiz)).json()["paginate_by_group"] is True
+    # The staff preview serves the same document.
+    staff = _client(User.objects.get(email="instructor@example.com"))
+    assert staff.get(_staff_url(course, quiz, "preview/")).json()["paginate_by_group"] is True
+
+
 def test_learner_detail_404_for_draft_and_outsider(
     course: Course, members: None, quiz: Quiz
 ) -> None:

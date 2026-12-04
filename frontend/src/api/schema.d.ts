@@ -6773,6 +6773,7 @@ export interface components {
             /** Format: date-time */
             due_at?: string | null;
             description?: string;
+            paginate_by_group?: boolean;
             expected_revision?: number;
         };
         PatchedRubricConfigUpdate: {
@@ -7226,6 +7227,7 @@ export interface components {
             /** Format: date-time */
             readonly effective_due_at: string | null;
             readonly description: string;
+            readonly paginate_by_group: boolean;
             /**
              * @description * `draft` - Draft
              *     * `published` - Published
@@ -7251,6 +7253,7 @@ export interface components {
             /** Format: date-time */
             due_at?: string | null;
             description?: string;
+            paginate_by_group?: boolean;
             expected_revision?: number;
             assignment_id: number;
         };
@@ -7447,6 +7450,7 @@ export interface components {
             readonly opens_at: string | null;
             /** Format: date-time */
             readonly due_at: string | null;
+            readonly paginate_by_group: boolean;
             readonly questions: {
                 [key: string]: unknown;
             }[];
