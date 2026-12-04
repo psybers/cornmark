@@ -290,6 +290,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "notifications.sweep_open_windows",
         "schedule": 60.0,
     },
+    # Auto-submit quiz attempts whose optional time limit has elapsed,
+    # including learners who navigated away (lazy expiry covers reads).
+    "quizzes-submit-expired-attempts": {
+        "task": "quizzes.submit_expired_attempts",
+        "schedule": 30.0,
+    },
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

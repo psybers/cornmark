@@ -58,6 +58,7 @@ const PREVIEW = {
   points_possible: "20.00",
   opens_at: null,
   due_at: "2026-03-01T06:59:00Z",
+  time_limit_minutes: null,
   questions: [SHORT_ANSWER, FILE_UPLOAD],
 };
 
