@@ -1880,17 +1880,26 @@ export function getJoinInviteInfo(token: string): Promise<JoinInviteInfo> {
 }
 
 /**
- * Submit a course join request against an invite token. Anonymous callers
- * must pass registration credentials; authenticated callers join with
- * their session identity and may omit the body entirely.
+ * Join submission body (ADR 0110): the claimed institutional student ID is
+ * required on every join. Anonymous callers also send registration
+ * credentials; authenticated callers send ``student_id`` only — the
+ * session identity supplies the rest (extra credential fields are
+ * ignored server-side).
+ */
+export type JoinRequestBody = { student_id: string } & Partial<
+  Pick<StudentRegistrationCreate, "email" | "name" | "password">
+>;
+
+/**
+ * Submit a course join request against an invite token.
  */
 export function joinCourseViaInvite(
   token: string,
-  body?: StudentRegistrationCreate,
+  body: JoinRequestBody,
 ): Promise<JoinSubmitResponse> {
   return apiFetch<JoinSubmitResponse>(
     `/api/v1/invites/${encodeURIComponent(token)}/join/`,
-    body ? { method: "POST", body: JSON.stringify(body) } : { method: "POST" },
+    { method: "POST", body: JSON.stringify(body) },
   );
 }
 
@@ -1945,8 +1954,9 @@ export async function listAllLearnerEnrollments(): Promise<LearnerEnrollment[]> 
 }
 
 /**
- * The signed-in user's own student registration (approved learners only —
- * pending registrations have no account and staff get a 404).
+ * The signed-in user's own student registration claim — pending claims
+ * included (the join page uses it to pre-fill the claimed student ID);
+ * staff and unrelated accounts get a 404.
  */
 export function getLearnerRegistration(): Promise<LearnerRegistration> {
   return apiFetch<LearnerRegistration>("/api/v1/learner/registration/");
