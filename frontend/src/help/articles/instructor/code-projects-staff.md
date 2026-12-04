@@ -31,7 +31,7 @@ Manual rubric criteria are configured separately for instructor-graded aspects. 
 
 When **Group submissions** is enabled, students can form groups up to the configured size. Group members share submissions, attempt limits, cooldowns, and the exported grade; staff can also create or edit groups from the project's **Submissions & review** page — including a **Not in a group** list that adds a missing student to an existing group in one step. Membership changes invalidate review approval and exports.
 
-The course **Extensions** tab lets instructors grant a student extra attempts and/or a later absolute due date on one project. Extra attempts add to the project limit, and the due override can only move the deadline later. If that student is in a project group, the extension applies to the whole group; otherwise it applies to that student's individual scope. TAs can view extensions but cannot create, edit, or delete them.
+The course **Extensions** tab lets instructors grant accommodations on one assignment: extra attempts and/or a later absolute due date on a code project, and a later due date on a PDF assignment or quiz. Extra attempts add to the project limit, and due overrides can only move the deadline later. PDF and quiz extensions target a single student (or a PDF submission group, which applies to the whole group); quiz extensions are enrollment-only. If that student is in a project group, the extension applies to the whole group; otherwise it applies to that student's individual scope. TAs can view extensions but cannot create, edit, or delete them.
 
 ## Attempts and grading
 

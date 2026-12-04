@@ -58,6 +58,65 @@ const EXTENSION = {
   updated_at: "2026-01-02T00:00:00Z",
 };
 
+const PDF_ASSIGNMENT = {
+  id: 4,
+  assignment_id: 9,
+  assignment_name: "Worksheet 3",
+  points_possible: "10.00",
+  open_at: "2026-01-01T00:00:00Z",
+  due_at: "2026-02-10T23:59:00Z",
+  effective_open_at: "2026-01-01T00:00:00Z",
+  effective_due_at: "2026-02-10T23:59:00Z",
+  group_submissions: false,
+  group_max_size: null,
+  state: "published",
+  revision: 1,
+  published: true,
+  submitted_count: 0,
+  enrolled_count: 2,
+};
+
+const PDF_EXTENSION = {
+  id: 21,
+  pdf_assignment_id: 4,
+  pdf_assignment_name: "Worksheet 3",
+  pdf_assignment_due_at: "2026-02-10T23:59:00Z",
+  target: { type: "student", id: 11, name: "Ada", members: [] },
+  extended_due_at: "2026-02-17T23:59:00Z",
+  effective_due_at: "2026-02-17T23:59:00Z",
+  created_by_email: "instructor@example.edu",
+  created_at: "2026-01-02T00:00:00Z",
+  updated_at: "2026-01-02T00:00:00Z",
+};
+
+const QUIZ = {
+  id: 6,
+  assignment_id: 10,
+  assignment_name: "Quiz 2",
+  points_possible: "10.00",
+  open_at: "2026-01-01T00:00:00Z",
+  due_at: "2026-02-10T23:59:00Z",
+  effective_open_at: "2026-01-01T00:00:00Z",
+  effective_due_at: "2026-02-10T23:59:00Z",
+  state: "published",
+  revision: 1,
+  submitted_count: 0,
+  enrolled_count: 2,
+};
+
+const QUIZ_EXTENSION = {
+  id: 31,
+  quiz_id: 6,
+  quiz_name: "Quiz 2",
+  quiz_due_at: "2026-02-10T23:59:00Z",
+  target: { type: "student", id: 11, name: "Ada", members: [] },
+  extended_due_at: "2026-02-17T23:59:00Z",
+  effective_due_at: "2026-02-17T23:59:00Z",
+  created_by_email: "instructor@example.edu",
+  created_at: "2026-01-02T00:00:00Z",
+  updated_at: "2026-01-02T00:00:00Z",
+};
+
 const ROSTER = {
   count: 2,
   next: null,
@@ -89,10 +148,18 @@ const ROSTER = {
 function stubFetch({
   role = "instructor",
   extensions = [EXTENSION],
+  pdfExtensions = [] as unknown[],
+  quizExtensions = [] as unknown[],
+  pdfAssignments = [PDF_ASSIGNMENT] as unknown[],
+  quizzes = [QUIZ] as unknown[],
   onPost,
 }: {
   role?: string;
   extensions?: unknown[];
+  pdfExtensions?: unknown[];
+  quizExtensions?: unknown[];
+  pdfAssignments?: unknown[];
+  quizzes?: unknown[];
   onPost?: (body: unknown) => Response;
 } = {}) {
   const requests: { url: string; method: string; body: unknown }[] = [];
@@ -108,6 +175,21 @@ function stubFetch({
     }
     if (url === "/api/v1/courses/1/code-project-extensions/" && method === "GET") {
       return Promise.resolve(jsonResponse(extensions));
+    }
+    if (url === "/api/v1/courses/1/pdf-assignment-extensions/" && method === "GET") {
+      return Promise.resolve(jsonResponse(pdfExtensions));
+    }
+    if (url === "/api/v1/courses/1/pdf-assignment-extensions/" && method === "POST") {
+      return Promise.resolve(jsonResponse(PDF_EXTENSION, 201));
+    }
+    if (url === "/api/v1/courses/1/quiz-extensions/" && method === "GET") {
+      return Promise.resolve(jsonResponse(quizExtensions));
+    }
+    if (url === "/api/v1/courses/1/pdf-assignments/" && method === "GET") {
+      return Promise.resolve(jsonResponse(pdfAssignments));
+    }
+    if (url === "/api/v1/courses/1/quizzes/" && method === "GET") {
+      return Promise.resolve(jsonResponse(quizzes));
     }
     if (url === "/api/v1/courses/1/code-project-extensions/" && method === "POST") {
       return Promise.resolve(
@@ -160,7 +242,7 @@ describe("ExtensionsPage", () => {
     const requests = stubFetch();
     renderPage();
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "New extension" }));
+    fireEvent.click(screen.getByRole("button", { name: "New project extension" }));
     fireEvent.change(screen.getByLabelText("Code project"), { target: { value: "2" } });
     fireEvent.change(screen.getByLabelText("Student"), { target: { value: "11" } });
     fireEvent.change(screen.getByLabelText("Extra attempts (optional)"), {
@@ -194,8 +276,67 @@ describe("ExtensionsPage", () => {
     stubFetch({ role: "ta" });
     renderPage();
     expect(await screen.findByText("Ada")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "New extension" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New project extension" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New PDF assignment extension" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New quiz extension" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+
+  it("lists and creates PDF-assignment extensions", async () => {
+    const requests = stubFetch({ pdfExtensions: [PDF_EXTENSION] });
+    renderPage();
+    expect(await screen.findByText("Worksheet 3")).toBeInTheDocument();
+    expect(screen.getByText("PDF assignments")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "New PDF assignment extension" }));
+    fireEvent.change(screen.getByLabelText("PDF assignment"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Student"), { target: { value: "11" } });
+    fireEvent.change(screen.getByLabelText("Extended due date/time"), {
+      target: { value: "2026-02-17T10:00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create extension" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/pdf-assignment-extensions/" && r.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    const post = requests.find((r) => r.method === "POST");
+    expect(post?.body).toMatchObject({
+      pdf_assignment_id: 4,
+      target_type: "learner",
+      target_id: 11,
+      extended_due_at: "2026-02-17T17:00:00.000Z",
+    });
+  });
+
+  it("lists and creates quiz extensions", async () => {
+    const requests = stubFetch({ quizExtensions: [QUIZ_EXTENSION] });
+    renderPage();
+    expect(await screen.findByText("Quiz 2")).toBeInTheDocument();
+    expect(screen.getByText("Quizzes")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "New quiz extension" }));
+    fireEvent.change(screen.getByLabelText("Quiz"), { target: { value: "6" } });
+    fireEvent.change(screen.getByLabelText("Student"), { target: { value: "11" } });
+    fireEvent.change(screen.getByLabelText("Extended due date/time"), {
+      target: { value: "2026-02-17T10:00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create extension" }));
+    await waitFor(() =>
+      expect(
+        requests.some((r) => r.url === "/api/v1/courses/1/quiz-extensions/" && r.method === "POST"),
+      ).toBe(true),
+    );
+    const post = requests.find((r) => r.method === "POST");
+    expect(post?.body).toMatchObject({
+      quiz_id: 6,
+      target_type: "learner",
+      target_id: 11,
+      extended_due_at: "2026-02-17T17:00:00.000Z",
+    });
   });
 });

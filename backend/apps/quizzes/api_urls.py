@@ -23,6 +23,10 @@ from apps.quizzes.export_api import (
     QuizExportRetryView,
     QuizResponsesCsvView,
 )
+from apps.quizzes.extensions_api import (
+    CourseQuizExtensionDetailView,
+    CourseQuizExtensionListCreateView,
+)
 from apps.quizzes.grading_api import (
     QuizAttemptGradeView,
     QuizGradingGroupsView,
@@ -100,6 +104,17 @@ urlpatterns = [
         "courses/<str:course_id>/quizzes/<int:quiz_id>/",
         QuizDetailView.as_view(),
         name="quiz-detail",
+    ),
+    # ADR 0114: per-learner due-date extensions (instructor-managed).
+    path(
+        "courses/<str:course_id>/quiz-extensions/",
+        CourseQuizExtensionListCreateView.as_view(),
+        name="quiz-extension-list-create",
+    ),
+    path(
+        "courses/<str:course_id>/quiz-extensions/<int:extension_id>/",
+        CourseQuizExtensionDetailView.as_view(),
+        name="quiz-extension-detail",
     ),
     # Phase 27: learner quiz-taking + staff attempt review (no scores).
     path(

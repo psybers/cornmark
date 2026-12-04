@@ -139,7 +139,7 @@ class LearnerPdfSelectionsView(APIView):
         submission = uploads.learner_submission_for(pdf, enrollment)
         version = uploads.active_attempt_version(submission) if submission is not None else None
         editable = (
-            pdf_services.submission_window_open(pdf)
+            pdf_services.submission_window_open(pdf, enrollment=enrollment)
             and submission is not None
             and submission.state != Submission.State.EXCLUDED
         )
