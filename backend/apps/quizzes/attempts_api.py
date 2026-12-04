@@ -69,6 +69,7 @@ class QuizLearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     due_at = serializers.DateTimeField(read_only=True, allow_null=True)
     started_at = serializers.DateTimeField(read_only=True, allow_null=True)
     auto_submit_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    extra_time_minutes = serializers.IntegerField(read_only=True)
     responses = serializers.DictField(read_only=True)
     released = serializers.BooleanField(read_only=True)
     grades = serializers.DictField(read_only=True)
@@ -103,6 +104,8 @@ class QuizStaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     enrollment_id = serializers.IntegerField(read_only=True)
     student_name = serializers.CharField(read_only=True)
     anon_id = serializers.CharField(read_only=True)
+    extra_time_minutes = serializers.IntegerField(read_only=True)
+    auto_submit_at = serializers.DateTimeField(read_only=True, allow_null=True)
     responses = serializers.ListField(read_only=True)
     grades = serializers.DictField(read_only=True)
     grade_totals = serializers.DictField(read_only=True)
@@ -406,6 +409,10 @@ class QuizPreviewView(APIView):
         return Response(_learner_detail_document(quiz))
 
 
+class QuizExtraTimeGrantSerializer(serializers.Serializer[dict[str, Any]]):
+    minutes = serializers.IntegerField(min_value=1)
+
+
 class StaffAttemptListView(APIView):
     """GET all attempts for a quiz (staff; no scores pre-release)."""
 
@@ -414,7 +421,7 @@ class StaffAttemptListView(APIView):
         _course, quiz, _membership = _staff_quiz(request, course_id, quiz_id)
         attempts_qs = (
             QuizAttempt.objects.filter(quiz=quiz)
-            .select_related("enrollment__student", "enrollment__course")
+            .select_related("enrollment__student", "enrollment__course", "quiz__assignment")
             .prefetch_related("responses__question", "grades__question")
         )
         feedback_questions = grading.leaf_questions(quiz)
@@ -426,6 +433,28 @@ class StaffAttemptListView(APIView):
                 ]
             }
         )
+
+
+class StaffAttemptExtraTimeView(APIView):
+    """POST grants extra minutes on a timed quiz attempt (staff, ADR 0113).
+
+    Accumulates on the attempt; granting to a submitted attempt re-opens
+    it with extension-minutes-only from the reopen instant.
+    """
+
+    @extend_schema(
+        request=QuizExtraTimeGrantSerializer, responses={200: QuizStaffAttemptSerializer}
+    )
+    def post(self, request: Request, course_id: str, quiz_id: int, attempt_id: int) -> Response:
+        _course, quiz, _membership = _staff_quiz(request, course_id, quiz_id)
+        attempt = get_object_or_404(QuizAttempt, pk=attempt_id, quiz=quiz)
+        serializer = QuizExtraTimeGrantSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        attempts.grant_extra_time(
+            quiz=quiz, attempt=attempt, minutes=serializer.validated_data["minutes"]
+        )
+        attempt.refresh_from_db()
+        return Response(attempts.staff_attempt_document(attempt))
 
 
 class StaffAttemptFileView(APIView):

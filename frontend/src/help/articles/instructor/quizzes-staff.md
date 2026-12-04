@@ -37,7 +37,7 @@ Learners get one attempt per quiz. They start it from their coursework list insi
 
 ## Grading
 
-- **Submissions** lists every learner attempt with per-question responses (Markdown, images, ordering/matching displays, file downloads).
+- **Submissions** lists every learner attempt with per-question responses (Markdown, images, ordering/matching displays, file downloads). On a quiz with a **time limit**, each attempt also shows an **Extra time** row: enter minutes and **Grant extra time** to extend that learner's deadline — grants add up, can run past the due date for that attempt, and granting to a submitted attempt re-opens it so the learner gets the granted minutes to revise and resubmit.
 - **Grading** is a per-question matrix showing grading progress across attempts. Selecting a question opens its **answer groups**: students with identical answers are grouped so you can apply a shared score/comment/exclusion to the whole group or to selected members — each member keeps an individual grade underneath.
 - Per attempt and question, staff set a manual score, comment, or exclusion through a revision-checked editor. Auto-gradable types (short answer, numeric, choice, ordering, matching, T/F) are scored automatically on save; essay and file-upload questions — and any manual override — stay staff-graded.
 - Under **anonymous grading**, staff surfaces show random identifiers instead of learner names.

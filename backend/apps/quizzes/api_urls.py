@@ -12,6 +12,7 @@ from apps.quizzes.attempts_api import (
     LearnerResponseFileView,
     LearnerResponseView,
     QuizPreviewView,
+    StaffAttemptExtraTimeView,
     StaffAttemptFileView,
     StaffAttemptListView,
 )
@@ -151,6 +152,12 @@ urlpatterns = [
         "courses/<str:course_id>/quizzes/<int:quiz_id>/attempts/<int:attempt_id>/responses/<int:question_id>/file/",
         StaffAttemptFileView.as_view(),
         name="quiz-attempt-response-file",
+    ),
+    # ADR 0113: per-attempt extra time on timed quizzes (staff).
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/attempts/<int:attempt_id>/extra-time/",
+        StaffAttemptExtraTimeView.as_view(),
+        name="quiz-attempt-extra-time",
     ),
     # Per-question grading groups + bulk grade apply (staff).
     path(
