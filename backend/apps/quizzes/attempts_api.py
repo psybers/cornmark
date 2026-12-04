@@ -459,7 +459,10 @@ class StaffAttemptExtraTimeView(APIView):
         serializer = QuizExtraTimeGrantSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         attempts.adjust_extra_time(
-            quiz=quiz, attempt=attempt, minutes=serializer.validated_data["minutes"]
+            quiz=quiz,
+            attempt=attempt,
+            minutes=serializer.validated_data["minutes"],
+            actor=request.user,  # type: ignore[arg-type]
         )
         attempt.refresh_from_db()
         return Response(attempts.staff_attempt_document(attempt))

@@ -1432,6 +1432,8 @@ def test_extra_time_reopened_attempt_stays_open_until_resumed(
     QuizAttempt.objects.filter(pk=attempt["id"]).update(
         reopened_at=timezone.now() - timedelta(hours=2)
     )
+    original_submitted_at = QuizAttempt.objects.get(pk=attempt["id"]).submitted_at
+    assert original_submitted_at is not None
     from apps.quizzes.tasks import submit_expired_attempts
 
     submit_expired_attempts()
@@ -1439,11 +1441,12 @@ def test_extra_time_reopened_attempt_stays_open_until_resumed(
     assert row.state == QuizAttempt.State.IN_PROGRESS
     assert attempt_services.attempt_deadline(quiz, row) is None
 
-    # Grade release is the backstop that closes it.
+    # Grade release is the backstop that closes it; the learner never
+    # resumed, so the original submission instant is preserved.
     grading.release_quiz(quiz=quiz, actor=instructor)
     row.refresh_from_db()
     assert row.state == QuizAttempt.State.SUBMITTED
-    assert row.submitted_at is not None
+    assert row.submitted_at == original_submitted_at
 
 
 def test_extra_time_revoke_partial(course: Course, members: None, instructor: User) -> None:
@@ -1549,7 +1552,13 @@ def test_extra_time_validates_minutes(course: Course, members: None, instructor:
     user, _enrollment = _learner(course)
     attempt = _start_attempt(_client(user), course, quiz)
     staff = _client(instructor)
-    for bad in (0, -5, "abc", 1.5, attempt_services.MAX_EXTRA_TIME_MINUTES + 1):
+    for bad in (
+        0,
+        "abc",
+        1.5,
+        attempt_services.MAX_EXTRA_TIME_MINUTES + 1,
+        -attempt_services.MAX_EXTRA_TIME_MINUTES - 1,
+    ):
         resp = staff.post(
             _extra_time_url(course, quiz, attempt["id"]),
             {"minutes": bad},
@@ -1583,3 +1592,144 @@ def test_extra_time_grant_by_ta(course: Course, members: None) -> None:
     )
     assert resp.status_code == 200
     assert resp.json()["extra_time_minutes"] == 15
+
+
+def test_extra_time_revoke_on_submitted_attempt_does_not_reopen(
+    course: Course, members: None, instructor: User
+) -> None:
+    """Negative adjustments never re-open a submitted attempt."""
+    quiz = _timed_quiz(course, minutes=30)
+    user, _enrollment = _learner(course)
+    learner = _client(user)
+    staff = _client(instructor)
+    attempt = _start_attempt(learner, course, quiz)
+    staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 10},
+        content_type="application/json",
+    )
+    learner.post(_quiz_url(course, quiz, "attempt/submit/"))
+
+    # Partial revoke: stays submitted, stored total drops.
+    resp = staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": -4},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["state"] == "submitted"
+    assert body["extra_time_minutes"] == 6
+
+    # Revoking the rest also leaves it submitted — only a positive
+    # adjustment may re-open.
+    resp = staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": -6},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["state"] == "submitted"
+    assert body["extra_time_minutes"] == 0
+
+
+def test_extra_time_adjustment_rejected_after_release(
+    course: Course, members: None, instructor: User
+) -> None:
+    """Grants/revokes are frozen once grades are released — a reopened
+    attempt would otherwise have no deadline and no close path."""
+    quiz = _timed_quiz(course, minutes=30)
+    user, _enrollment = _learner(course)
+    learner = _client(user)
+    staff = _client(instructor)
+    attempt = _start_attempt(learner, course, quiz)
+    staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 10},
+        content_type="application/json",
+    )
+    grading.release_quiz(quiz=quiz, actor=instructor)
+
+    for minutes in (5, -5):
+        resp = staff.post(
+            _extra_time_url(course, quiz, attempt["id"]),
+            {"minutes": minutes},
+            content_type="application/json",
+        )
+        assert resp.status_code == 409, minutes
+    assert QuizAttempt.objects.get(pk=attempt["id"]).extra_time_minutes == 10
+
+
+def test_extra_time_grant_on_reopened_attempt_extends_window(
+    course: Course, members: None, instructor: User
+) -> None:
+    """A further grant while the reopened window runs extends it from
+    the same resume instant — it does not re-base the clock."""
+    quiz = _timed_quiz(course, minutes=30)
+    user, _enrollment = _learner(course)
+    learner = _client(user)
+    staff = _client(instructor)
+    attempt = _start_attempt(learner, course, quiz)
+    learner.post(_quiz_url(course, quiz, "attempt/submit/"))
+    staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 10},
+        content_type="application/json",
+    )
+    staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 5},
+        content_type="application/json",
+    )
+    # Learner resumes; window = 15 min from now.
+    learner.get(_quiz_url(course, quiz, "attempt/"))
+    row = QuizAttempt.objects.get(pk=attempt["id"])
+    resumed_at = row.resumed_at
+    assert resumed_at is not None
+
+    # Mid-window grant of 10 more: deadline = resumed_at + 25 min.
+    resp = staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 10},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.json()["extra_time_minutes"] == 25
+    deadline = attempt_services.attempt_deadline(quiz, QuizAttempt.objects.get(pk=attempt["id"]))
+    assert deadline is not None
+    assert deadline - resumed_at == timedelta(minutes=25)
+
+
+def test_extra_time_revoke_allowed_after_time_limit_cleared(
+    course: Course, members: None, instructor: User
+) -> None:
+    """Clearing the quiz's time limit must not strand a stale grant —
+    revokes stay allowed so staff can still zero it out."""
+    quiz = _timed_quiz(course, minutes=30)
+    user, _enrollment = _learner(course)
+    learner = _client(user)
+    staff = _client(instructor)
+    attempt = _start_attempt(learner, course, quiz)
+    staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 10},
+        content_type="application/json",
+    )
+    quiz.time_limit_minutes = None
+    quiz.save(update_fields=["time_limit_minutes", "updated_at"])
+
+    resp = staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": -10},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.json()["extra_time_minutes"] == 0
+    # Positive grants remain rejected on an untimed quiz.
+    resp = staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 5},
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
