@@ -81,7 +81,13 @@ export function JoinCoursePage() {
           // the field empty.
           getLearnerRegistration()
             .then((registration) => {
-              if (!cancelled) setStudentId(registration.student_id ?? "");
+              // Don't clobber an ID the learner already typed while the
+              // claim was loading.
+              if (!cancelled) {
+                setStudentId((current) =>
+                  current.trim() ? current : (registration.student_id ?? ""),
+                );
+              }
             })
             .catch(() => {});
         }

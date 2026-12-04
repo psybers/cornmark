@@ -1954,8 +1954,9 @@ export async function listAllLearnerEnrollments(): Promise<LearnerEnrollment[]> 
 }
 
 /**
- * The signed-in user's own student registration (approved learners only —
- * pending registrations have no account and staff get a 404).
+ * The signed-in user's own student registration claim — pending claims
+ * included (the join page uses it to pre-fill the claimed student ID);
+ * staff and unrelated accounts get a 404.
  */
 export function getLearnerRegistration(): Promise<LearnerRegistration> {
   return apiFetch<LearnerRegistration>("/api/v1/learner/registration/");
