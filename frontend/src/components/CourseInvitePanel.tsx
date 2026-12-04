@@ -8,6 +8,7 @@ import {
   updateCourseInvite,
   type CourseInvite,
 } from "../api/client";
+import { CopyIconButton } from "./CopyIconButton";
 import { LoadingState } from "./states";
 
 function describeError(err: unknown): string {
@@ -41,6 +42,7 @@ export function CourseInvitePanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmRotate, setConfirmRotate] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -62,6 +64,12 @@ export function CourseInvitePanel({
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true);
@@ -174,19 +182,26 @@ export function CourseInvitePanel({
           {joinUrl && invite.token ? (
             <div className="rounded border border-slate-200 bg-slate-50 p-4">
               <p className="text-sm font-medium text-slate-700">Current join code</p>
-              <p className="mt-2 break-all rounded bg-white px-3 py-2 font-mono text-sm">
-                {invite.token}
-              </p>
-              <p className="mt-2 break-all rounded bg-white px-3 py-2 font-mono text-xs text-slate-600">
-                {joinUrl}
-              </p>
-              <button
-                type="button"
-                onClick={() => void navigator.clipboard?.writeText(joinUrl)}
-                className="mt-2 rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800"
-              >
-                Copy link
-              </button>
+              <div className="mt-2 flex items-start gap-2 rounded bg-white px-3 py-2">
+                <p className="min-w-0 flex-1 break-all font-mono text-sm">
+                  {invite.token}
+                </p>
+                <CopyIconButton
+                  label="Copy invite code"
+                  value={invite.token}
+                  onCopied={() => setToast("Invite code copied to clipboard")}
+                />
+              </div>
+              <div className="mt-2 flex items-start gap-2 rounded bg-white px-3 py-2">
+                <p className="min-w-0 flex-1 break-all font-mono text-xs text-slate-600">
+                  {joinUrl}
+                </p>
+                <CopyIconButton
+                  label="Copy link"
+                  value={joinUrl}
+                  onCopied={() => setToast("Join link copied to clipboard")}
+                />
+              </div>
               {invite.active === false ? (
                 <p className="mt-2 text-xs text-slate-500">
                   This code is disabled and will not accept join requests
@@ -279,6 +294,15 @@ export function CourseInvitePanel({
               </button>
             )}
           </div>
+        </div>
+      ) : null}
+
+      {toast ? (
+        <div
+          role="status"
+          className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-md bg-slate-900 px-4 py-2 text-sm text-white shadow-lg"
+        >
+          {toast}
         </div>
       ) : null}
     </section>

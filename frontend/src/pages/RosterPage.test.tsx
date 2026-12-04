@@ -401,8 +401,48 @@ describe("RosterPage", () => {
       screen.getByText(`${window.location.origin}/join/invite-token-123`),
     ).toBeInTheDocument();
     expect(
+      screen.getByRole("button", { name: "Copy invite code" }),
+    ).toBeInTheDocument();
+    expect(
       screen.getByRole("button", { name: "Copy link" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows a toast after copying the invite code or link", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    stubApi({
+      "/api/v1/courses/c1/invite/": {
+        active: true,
+        approval_mode: "manual",
+        created_at: "2026-01-02T00:00:00Z",
+        token: "invite-token-123",
+        invite_path: "/join/invite-token-123",
+      },
+    });
+    renderApp("/courses/c1/roster");
+
+    await user.click(
+      await screen.findByRole("button", { name: "Copy invite code" }),
+    );
+    expect(
+      await screen.findByText("Invite code copied to clipboard"),
+    ).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith("invite-token-123");
+
+    await user.click(screen.getByRole("button", { name: "Copy link" }));
+    await waitFor(() =>
+      expect(
+        screen.getByText("Join link copied to clipboard"),
+      ).toBeInTheDocument(),
+    );
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}/join/invite-token-123`,
+    );
   });
 
   it("prompts to rotate when the stored code cannot be decrypted", async () => {
