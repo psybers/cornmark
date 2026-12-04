@@ -563,6 +563,46 @@ describe("LearnerCourses", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows only the latest request when a course was rejected then re-approved", async () => {
+    const rejectedLink = {
+      ...APPROVED_LINK,
+      id: "8",
+      status: "rejected",
+      enrollment_id: null,
+      student_name: null,
+      enrollment_state: null,
+      decided_at: "2026-01-01T12:00:00Z",
+      created_at: "2026-01-01T00:00:00Z",
+    };
+    const reapprovedLink = {
+      ...APPROVED_LINK,
+      id: "13",
+      created_at: "2026-01-03T00:00:00Z",
+      decided_at: "2026-01-04T00:00:00Z",
+    };
+    vi.stubGlobal(
+      "fetch",
+      stubFetch({
+        ...APPROVED_REGISTRATION,
+        course_links: [rejectedLink, reapprovedLink],
+      }),
+    );
+    render(
+      <MemoryRouter>
+        <LearnerCourses />
+      </MemoryRouter>,
+    );
+
+    // The approved request owns the tab; the superseded rejection must
+    // not resurface as a duplicate card under "Other course links".
+    expect(
+      await screen.findByRole("tab", { name: "Biology 101" }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText("Other course links")).not.toBeInTheDocument();
+    expect(screen.queryByText("Rejected")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Biology 101")).toHaveLength(1);
+  });
+
   it("keeps the invite-code prompt below the list", async () => {
     vi.stubGlobal("fetch", stubFetch(APPROVED_REGISTRATION));
     render(
