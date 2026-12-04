@@ -74,6 +74,17 @@ def _validate_description(value: Any) -> str:
     return value
 
 
+def _validate_time_limit(value: Any) -> int | None:
+    """Optional per-attempt limit in whole minutes; null disables it."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise exceptions.ValidationError(
+            {"time_limit_minutes": "Must be a positive whole number of minutes."}
+        )
+    return value
+
+
 def _assignment_in_use(assignment: Assignment) -> bool:
     """Whether the LMS assignment already carries another CornMark feature.
 
@@ -103,12 +114,14 @@ def create_quiz(
     open_at: Any = None,
     due_at: Any = None,
     description: Any = None,
+    time_limit_minutes: Any = None,
     paginate_by_group: bool = False,
     shuffle_questions: bool = False,
 ) -> Quiz:
     """Create a quiz profile linked to an existing course assignment."""
     _validate_schedule(open_at, due_at)
     description = _validate_description(description)
+    time_limit_minutes = _validate_time_limit(time_limit_minutes)
     if assignment.course_id != course.id:
         raise exceptions.ValidationError({"assignment_id": "Assignment not found in this course."})
     try:
@@ -125,6 +138,7 @@ def create_quiz(
                 open_at=open_at,
                 due_at=due_at,
                 description=description,
+                time_limit_minutes=time_limit_minutes,
                 paginate_by_group=paginate_by_group,
                 shuffle_questions=shuffle_questions,
             )
@@ -143,6 +157,8 @@ def update_quiz(
     due_at_set: bool = False,
     description: Any = None,
     description_set: bool = False,
+    time_limit_minutes: Any = None,
+    time_limit_minutes_set: bool = False,
     paginate_by_group: bool | None = None,
     paginate_by_group_set: bool = False,
     shuffle_questions: bool | None = None,
@@ -167,6 +183,9 @@ def update_quiz(
         if description_set:
             locked.description = _validate_description(description)
             fields.append("description")
+        if time_limit_minutes_set:
+            locked.time_limit_minutes = _validate_time_limit(time_limit_minutes)
+            fields.append("time_limit_minutes")
         if paginate_by_group_set:
             locked.paginate_by_group = bool(paginate_by_group)
             fields.append("paginate_by_group")

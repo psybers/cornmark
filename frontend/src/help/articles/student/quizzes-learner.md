@@ -14,7 +14,8 @@ Published quizzes appear in your coursework list under **Currently open**; sched
 - Questions are grouped and ordered by your instructor; each shows its point value. If your instructor enabled **Shuffle top-level questions**, your order of top-level questions and groups is shuffled for you while questions inside a group keep their authored order. If your instructor enabled **Paginate by outline group**, the quiz splits into pages — one per top-level group (each also carries any ungrouped questions that follow it; only a leading run of ungrouped questions gets its own page, labeled **Start**) — with **Previous**/**Next** buttons and a page list for jumping between sections; otherwise everything is on a single page.
 - Answers **save automatically** as you type — a per-question save indicator shows the status. If you lose connection or your session expires, your saved answers are preserved.
 - **File upload** questions accept a file through the same picker; the upload saves like any other answer. The question lists its accepted file types — the picker only offers those, and the server rejects anything else.
-- The quiz **freezes at the due time** — after that, answers are locked even if you haven't submitted.
+- If your instructor set a **time limit**, a countdown appears once you start — the quiz **submits itself** when time runs out, even if you leave the page. The limit never extends past the due date, so starting late means less time.
+- The quiz **freezes at the deadline** — the due time, or the time limit for timed quizzes — after that, answers are locked even if you haven't submitted.
 - Choose **Submit quiz** and confirm to finalize. After submitting you can't change answers, and the attempt shows as submitted with its timestamp.
 
 ## Grades
