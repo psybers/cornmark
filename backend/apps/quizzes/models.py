@@ -75,6 +75,15 @@ class Quiz(models.Model):
         default="",
         help_text=("Markdown description shown to approved learners on the quiz page."),
     )
+    time_limit_minutes = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Optional per-attempt time limit in minutes, counted from "
+            "when the learner starts the quiz. The attempt auto-submits "
+            "at start + limit, clamped to the effective due date."
+        ),
+    )
     paginate_by_group = models.BooleanField(
         default=False,
         help_text=(
@@ -398,9 +407,12 @@ class QuizAttempt(models.Model):
     At most one attempt per ``(quiz, enrollment)`` — the roster-linked
     approved learner identity resolved through ``CourseJoinRequest``.
     ``in_progress`` attempts accept autosaved responses until the
-    effective due time; ``submit_attempt`` freezes them permanently.
-    Unsubmitted attempts stay ``in_progress`` (frozen by the window)
-    so staff can still review partial work in Phase 28.
+    effective due time or — when the quiz sets ``time_limit_minutes`` —
+    the attempt's own deadline, whichever comes first; ``submit_attempt``
+    freezes them permanently. Unsubmitted attempts stay ``in_progress``
+    (frozen by the window) so staff can still review partial work in
+    Phase 28, except timed quizzes whose attempts auto-submit at their
+    deadline.
     """
 
     class State(models.TextChoices):
@@ -413,6 +425,9 @@ class QuizAttempt(models.Model):
     )
     state = models.CharField(max_length=20, choices=State.choices, default=State.IN_PROGRESS)
     submitted_at = models.DateTimeField(null=True, blank=True)
+    # Set when the learner starts the quiz (attempt creation); the
+    # optional quiz time limit counts from this instant.
+    started_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

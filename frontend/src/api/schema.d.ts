@@ -6774,6 +6774,7 @@ export interface components {
             /** Format: date-time */
             due_at?: string | null;
             description?: string;
+            time_limit_minutes?: number | null;
             paginate_by_group?: boolean;
             shuffle_questions?: boolean;
             expected_revision?: number;
@@ -7229,6 +7230,7 @@ export interface components {
             /** Format: date-time */
             readonly effective_due_at: string | null;
             readonly description: string;
+            readonly time_limit_minutes: number | null;
             readonly paginate_by_group: boolean;
             readonly shuffle_questions: boolean;
             /**
@@ -7256,6 +7258,7 @@ export interface components {
             /** Format: date-time */
             due_at?: string | null;
             description?: string;
+            time_limit_minutes?: number | null;
             paginate_by_group?: boolean;
             shuffle_questions?: boolean;
             expected_revision?: number;
@@ -7421,6 +7424,10 @@ export interface components {
             readonly opens_at: string | null;
             /** Format: date-time */
             readonly due_at: string | null;
+            /** Format: date-time */
+            readonly started_at: string | null;
+            /** Format: date-time */
+            readonly auto_submit_at: string | null;
             readonly responses: {
                 [key: string]: unknown;
             };
@@ -7454,6 +7461,7 @@ export interface components {
             readonly opens_at: string | null;
             /** Format: date-time */
             readonly due_at: string | null;
+            readonly time_limit_minutes: number | null;
             readonly paginate_by_group: boolean;
             readonly questions: {
                 [key: string]: unknown;

@@ -43296,6 +43296,11 @@
                     "description": {
                         "type": "string"
                     },
+                    "time_limit_minutes": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "nullable": true
+                    },
                     "paginate_by_group": {
                         "type": "boolean"
                     },
@@ -44923,6 +44928,11 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "time_limit_minutes": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "paginate_by_group": {
                         "type": "boolean",
                         "readOnly": true
@@ -44976,7 +44986,8 @@
                     "points_possible",
                     "revision",
                     "shuffle_questions",
-                    "state"
+                    "state",
+                    "time_limit_minutes"
                 ]
             },
             "QuizAnswerGroup": {
@@ -45028,6 +45039,11 @@
                     },
                     "description": {
                         "type": "string"
+                    },
+                    "time_limit_minutes": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "nullable": true
                     },
                     "paginate_by_group": {
                         "type": "boolean"
@@ -45700,6 +45716,18 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "started_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "auto_submit_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "responses": {
                         "type": "object",
                         "additionalProperties": {},
@@ -45738,6 +45766,7 @@
                 },
                 "required": [
                     "answer_feedback",
+                    "auto_submit_at",
                     "correct_answers",
                     "created_at",
                     "due_at",
@@ -45748,6 +45777,7 @@
                     "regrade_requests",
                     "released",
                     "responses",
+                    "started_at",
                     "state",
                     "submitted_at",
                     "writable"
@@ -45805,6 +45835,11 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "time_limit_minutes": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "paginate_by_group": {
                         "type": "boolean",
                         "readOnly": true
@@ -45827,6 +45862,7 @@
                     "points_possible",
                     "questions",
                     "state",
+                    "time_limit_minutes",
                     "title"
                 ]
             },

@@ -448,6 +448,63 @@ def test_create_accepts_shuffle_questions(
     assert response.json()["shuffle_questions"] is True
 
 
+def test_time_limit_minutes_defaults_null_and_patches(
+    course: Course, members: None, instructor: User, quiz: Quiz
+) -> None:
+    client = _client(instructor)
+    detail = client.get(_detail(course, quiz)).json()
+    assert detail["time_limit_minutes"] is None
+    response = client.patch(
+        _detail(course, quiz),
+        {"time_limit_minutes": 45, "expected_revision": 0},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    assert response.json()["time_limit_minutes"] == 45
+    quiz.refresh_from_db()
+    assert quiz.time_limit_minutes == 45
+    # Explicit null clears the limit; omitting the field leaves it alone.
+    response = client.patch(
+        _detail(course, quiz),
+        {"description": "x", "expected_revision": quiz.revision},
+        content_type="application/json",
+    )
+    assert response.json()["time_limit_minutes"] == 45
+    quiz.refresh_from_db()
+    response = client.patch(
+        _detail(course, quiz),
+        {"time_limit_minutes": None, "expected_revision": quiz.revision},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    assert response.json()["time_limit_minutes"] is None
+
+
+def test_time_limit_minutes_rejects_invalid_values(
+    course: Course, members: None, instructor: User, quiz: Quiz
+) -> None:
+    client = _client(instructor)
+    for bad in (0, -5, "abc", 1.5):
+        response = client.patch(
+            _detail(course, quiz),
+            {"time_limit_minutes": bad, "expected_revision": quiz.revision},
+            content_type="application/json",
+        )
+        assert response.status_code == 400, bad
+
+
+def test_create_accepts_time_limit_minutes(
+    course: Course, members: None, instructor: User, assignment: Assignment
+) -> None:
+    response = _client(instructor).post(
+        _url(course),
+        {"assignment_id": assignment.pk, "time_limit_minutes": 30},
+        content_type="application/json",
+    )
+    assert response.status_code == 201
+    assert response.json()["time_limit_minutes"] == 30
+
+
 def test_delete_via_api(course: Course, members: None, instructor: User, quiz: Quiz) -> None:
     response = _client(instructor).delete(
         _detail(course, quiz), {}, content_type="application/json"

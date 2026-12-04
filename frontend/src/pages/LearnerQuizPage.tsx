@@ -90,6 +90,17 @@ function fmtDateTime(value: string | null): string {
   return Number.isNaN(d.getTime()) ? value : d.toLocaleString();
 }
 
+/** Countdown display for the quiz time limit (mm:ss, or h:mm:ss). */
+function formatRemaining(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const mm = h > 0 ? String(m).padStart(2, "0") : String(m);
+  const ss = String(s).padStart(2, "0");
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
 function ReleasedGrade({
   grade,
   autoGraded,
@@ -445,23 +456,28 @@ export function LearnerQuizPage() {
     [],
   );
 
+  // Flush pending autosaves AND in-flight saves so the last edits are
+  // captured before the attempt freezes. Shared by the manual submit
+  // button and the time-limit auto-submit.
+  const performSubmit = useCallback(async () => {
+    for (const [key, t] of Object.entries(timers.current)) {
+      clearTimeout(t);
+      delete timers.current[Number(key)];
+      const node = detail?.questions.find((n) => n.id === Number(key));
+      if (node) await saveNow(node);
+    }
+    await Promise.allSettled(Object.values(inFlight.current));
+    const res = await submitLearnerQuizAttempt(cid, qid);
+    if (res.attempt) {
+      setAttempt(res.attempt);
+      latest.current.attempt = res.attempt;
+    }
+  }, [cid, detail, qid, saveNow]);
+
   const onSubmit = useCallback(async () => {
     setSubmitBusy(true);
     try {
-      // Flush pending autosaves AND in-flight saves so the last
-      // edits are captured before the attempt freezes.
-      for (const [key, t] of Object.entries(timers.current)) {
-        clearTimeout(t);
-        delete timers.current[Number(key)];
-        const node = detail?.questions.find((n) => n.id === Number(key));
-        if (node) await saveNow(node);
-      }
-      await Promise.allSettled(Object.values(inFlight.current));
-      const res = await submitLearnerQuizAttempt(cid, qid);
-      if (res.attempt) {
-        setAttempt(res.attempt);
-        latest.current.attempt = res.attempt;
-      }
+      await performSubmit();
       setConfirmSubmit(false);
       setError(null);
     } catch (e) {
@@ -469,7 +485,67 @@ export function LearnerQuizPage() {
     } finally {
       setSubmitBusy(false);
     }
-  }, [cid, detail, qid, saveNow]);
+  }, [performSubmit]);
+
+  // Optional quiz time limit: the server reports the auto-submit
+  // instant (`auto_submit_at`, already clamped to the due date); the
+  // countdown ticks once a second and fires the same submit path when
+  // it reaches zero — including when the learner navigates away, where
+  // the server-side sweep performs the close instead.
+  const parsedDeadline =
+    attempt !== null &&
+    attempt.state === "in_progress" &&
+    attempt.auto_submit_at
+      ? Date.parse(attempt.auto_submit_at)
+      : NaN;
+  const autoSubmitAt = Number.isFinite(parsedDeadline) ? parsedDeadline : null;
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const autoSubmitFiredFor = useRef<number | null>(null);
+  const autoSubmitRetryAt = useRef(0);
+
+  const fireAutoSubmit = useCallback(() => {
+    if (autoSubmitAt === null) return;
+    const now = Date.now();
+    if (now < autoSubmitAt || now < autoSubmitRetryAt.current) return;
+    if (autoSubmitFiredFor.current === autoSubmitAt) return;
+    autoSubmitFiredFor.current = autoSubmitAt;
+    performSubmit()
+      .then(() => setError(null))
+      .catch(async (e) => {
+        // Back off before the next attempt; the server-side sweep is
+        // the ultimate fallback if the client keeps failing.
+        autoSubmitFiredFor.current = null;
+        autoSubmitRetryAt.current = Date.now() + 10_000;
+        if (e instanceof ApiError && e.status === 409) {
+          // The attempt was already closed elsewhere (sweep, another
+          // tab) — resync instead of leaving stale writable UI.
+          try {
+            const doc = await getLearnerQuizAttempt(cid, qid);
+            if (doc.attempt) {
+              setAttempt(doc.attempt);
+              latest.current.attempt = doc.attempt;
+            }
+          } catch {
+            // Resync failed; the error below still surfaces.
+          }
+        }
+        setError(errorDetail(e, "Could not auto-submit the quiz."));
+      });
+  }, [autoSubmitAt, performSubmit, cid, qid]);
+
+  // The countdown ticks once a second and also drives the auto-submit
+  // check — no giant setTimeout, which overflows for very long limits.
+  useEffect(() => {
+    if (autoSubmitAt === null) return;
+    setNowMs(Date.now());
+    fireAutoSubmit();
+    const id = setInterval(() => {
+      const t = Date.now();
+      setNowMs(t);
+      if (t >= autoSubmitAt) fireAutoSubmit();
+    }, 1000);
+    return () => clearInterval(id);
+  }, [autoSubmitAt, fireAutoSubmit]);
 
   if (error && !detail) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -480,6 +556,7 @@ export function LearnerQuizPage() {
 
   const writable = attempt?.writable === true;
   const leaves = (detail.questions ?? []).filter((n) => n.kind === "leaf");
+  const remainingMs = autoSubmitAt !== null ? autoSubmitAt - nowMs : null;
 
   // Post-release auto-graded leaves show right/wrong marks instead of
   // the read-only answer editor; everything else keeps QuizQuestionAnswer.
@@ -601,6 +678,19 @@ export function LearnerQuizPage() {
             )}
           </p>
         ) : null}
+        {attempt !== null &&
+        attempt.state === "in_progress" &&
+        remainingMs !== null ? (
+          <p
+            role="timer"
+            className={`mt-1 text-sm font-medium ${
+              remainingMs <= 60_000 ? "text-red-700" : "text-slate-700"
+            }`}
+          >
+            Time remaining: {formatRemaining(remainingMs)} — this quiz submits
+            automatically when time runs out.
+          </p>
+        ) : null}
       </div>
 
       {error ? (
@@ -610,19 +700,31 @@ export function LearnerQuizPage() {
       ) : null}
 
       {attempt === null ? (
-        <div className="rounded-lg border border-slate-200 bg-white p-5">
-          <p className="mb-3 text-sm text-slate-600">
-            This quiz is open. Start when you are ready — you can keep editing
-            your answers until the due date.
-          </p>
-          <button
-            type="button"
-            onClick={() => void onStart()}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-          >
-            Start quiz
-          </button>
-        </div>
+        detail.due_at && Date.parse(detail.due_at) <= Date.now() ? (
+          <div className="rounded-lg border border-slate-200 bg-white p-5">
+            <p className="text-sm text-slate-600">
+              The due time for this quiz has passed; it can no longer be started.
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-slate-200 bg-white p-5">
+            <p className="mb-3 text-sm text-slate-600">
+              This quiz is open. Start when you are ready — you can keep editing
+              your answers until the due date
+              {detail.time_limit_minutes
+                ? `, or until your ${detail.time_limit_minutes}-minute time limit runs out — whichever comes first; the quiz submits itself when time runs out`
+                : ""}
+              .
+            </p>
+            <button
+              type="button"
+              onClick={() => void onStart()}
+              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+            >
+              Start quiz
+            </button>
+          </div>
+        )
       ) : (
         <>
           {paginated && sections.length > 1 && section ? (

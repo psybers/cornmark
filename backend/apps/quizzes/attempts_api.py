@@ -67,6 +67,8 @@ class QuizLearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     writable = serializers.BooleanField(read_only=True)
     opens_at = serializers.DateTimeField(read_only=True, allow_null=True)
     due_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    started_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    auto_submit_at = serializers.DateTimeField(read_only=True, allow_null=True)
     responses = serializers.DictField(read_only=True)
     released = serializers.BooleanField(read_only=True)
     grades = serializers.DictField(read_only=True)
@@ -88,6 +90,7 @@ class QuizLearnerDetailSerializer(serializers.Serializer[dict[str, Any]]):
     points_possible = serializers.CharField(read_only=True)
     opens_at = serializers.DateTimeField(read_only=True, allow_null=True)
     due_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    time_limit_minutes = serializers.IntegerField(read_only=True, allow_null=True)
     paginate_by_group = serializers.BooleanField(read_only=True)
     questions = serializers.ListField(child=serializers.DictField(), read_only=True)
 
@@ -249,6 +252,7 @@ def _learner_detail_document(quiz: Quiz, *, shuffle_seed: str | None = None) -> 
         "points_possible": str(quiz.assignment.points_possible),
         "opens_at": open_at,
         "due_at": due_at,
+        "time_limit_minutes": quiz.time_limit_minutes,
         "paginate_by_group": quiz.paginate_by_group,
         "questions": attempts.learner_questions_document(quiz, shuffle_seed=shuffle_seed),
     }
@@ -272,12 +276,17 @@ class LearnerAttemptView(APIView):
     def get(self, request: Request, course_id: str, quiz_id: int) -> Response:
         _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
         attempt = attempts.attempt_for(quiz, enrollment.id)
+        if attempt is not None:
+            # Lazy auto-submit: a returning learner past the time limit
+            # sees the closed attempt even before the beat sweep runs.
+            attempt = attempts.expire_attempt_if_due(quiz=quiz, attempt=attempt)
         return Response(attempts.learner_attempt_document(quiz, attempt))
 
     @extend_schema(request=None, responses={200: QuizLearnerAttemptEnvelopeSerializer})
     def post(self, request: Request, course_id: str, quiz_id: int) -> Response:
         _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
         attempt, _created = attempts.get_or_create_attempt(quiz=quiz, enrollment_id=enrollment.id)
+        attempt = attempts.expire_attempt_if_due(quiz=quiz, attempt=attempt)
         return Response(attempts.learner_attempt_document(quiz, attempt))
 
 
@@ -288,7 +297,12 @@ class LearnerAttemptSubmitView(APIView):
     def post(self, request: Request, course_id: str, quiz_id: int) -> Response:
         _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
         attempt = _attempt_or_404(quiz, enrollment.id)
-        attempts.submit_attempt(quiz=quiz, attempt=attempt)
+        was_in_progress = attempt.state == QuizAttempt.State.IN_PROGRESS
+        attempt = attempts.expire_attempt_if_due(quiz=quiz, attempt=attempt)
+        if attempt.state == QuizAttempt.State.IN_PROGRESS or not was_in_progress:
+            # Still open → finalize; already submitted → the service's
+            # 409 is preserved. (A deadline auto-close returns below.)
+            attempts.submit_attempt(quiz=quiz, attempt=attempt)
         attempt.refresh_from_db()
         return Response(attempts.learner_attempt_document(quiz, attempt))
 
