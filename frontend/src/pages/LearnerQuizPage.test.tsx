@@ -112,7 +112,8 @@ const Q_IN_B = {
 };
 
 // Outline: ungrouped Q, group A (Q + nested group + Q), ungrouped Q,
-// group B (Q) → four pages when paginate_by_group is on.
+// group B (Q) → three pages when paginate_by_group is on: the middle
+// ungrouped question rides on group A's page and group B has no tail.
 const PAGINATED_QUESTIONS = [
   SHORT_ANSWER,
   GROUP_A,
@@ -761,28 +762,28 @@ describe("LearnerQuizPage", () => {
     // Page 1: the leading run of ungrouped questions only.
     expect(await screen.findByRole("textbox", { name: "Define osmosis" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Question in A" })).not.toBeInTheDocument();
-    expect(screen.getByText(/Page 1 of 4/)).toBeInTheDocument();
+    expect(screen.getByText(/Page 1 of 3/)).toBeInTheDocument();
 
-    // Jump straight to group A's page via the section list.
+    // Jump straight to group A's page via the section list. The
+    // ungrouped essay that follows group A renders on the same page.
     await userEvent.click(screen.getByRole("button", { name: "Section A" }));
     expect(await screen.findByRole("textbox", { name: "Question in A" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Nested group" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Nested question" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Explain diffusion" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Define osmosis" })).not.toBeInTheDocument();
 
-    // Next walks forward through the trailing ungrouped run.
+    // Next walks to the last group.
     await userEvent.click(screen.getByRole("button", { name: "Next →" }));
-    expect(await screen.findByRole("textbox", { name: "Explain diffusion" })).toBeInTheDocument();
-    expect(screen.getByText(/Page 3 of 4/)).toBeInTheDocument();
-
-    // And to the last group.
-    await userEvent.click(screen.getByRole("button", { name: "Section B" }));
     expect(await screen.findByRole("textbox", { name: "Question in B" })).toBeInTheDocument();
+    expect(screen.getByText(/Page 3 of 3/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Explain diffusion" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next →" })).toBeDisabled();
 
-    // Previous returns to the prior page.
+    // Previous returns to group A's page.
     await userEvent.click(screen.getByRole("button", { name: "← Previous" }));
-    expect(await screen.findByRole("textbox", { name: "Explain diffusion" })).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "Question in A" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Explain diffusion" })).toBeInTheDocument();
   });
 
   it("autosaves answers typed on later quiz pages", async () => {
