@@ -43245,6 +43245,9 @@
                     "description": {
                         "type": "string"
                     },
+                    "paginate_by_group": {
+                        "type": "boolean"
+                    },
                     "expected_revision": {
                         "type": "integer",
                         "minimum": 0
@@ -44866,6 +44869,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "paginate_by_group": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "state": {
                         "enum": [
                             "draft",
@@ -44907,6 +44914,7 @@
                     "lms_due_at",
                     "lms_open_at",
                     "open_at",
+                    "paginate_by_group",
                     "points_possible",
                     "revision",
                     "state"
@@ -44961,6 +44969,9 @@
                     },
                     "description": {
                         "type": "string"
+                    },
+                    "paginate_by_group": {
+                        "type": "boolean"
                     },
                     "expected_revision": {
                         "type": "integer",
@@ -45732,6 +45743,10 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "paginate_by_group": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "questions": {
                         "type": "array",
                         "items": {
@@ -45746,6 +45761,7 @@
                     "due_at",
                     "id",
                     "opens_at",
+                    "paginate_by_group",
                     "points_possible",
                     "questions",
                     "state",

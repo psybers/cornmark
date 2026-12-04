@@ -193,6 +193,7 @@ function QuizSettingsForm({
     quiz.due_at ? formatInTimeZone(quiz.due_at, timeZone) : "",
   );
   const [description, setDescription] = useState(quiz.description);
+  const [paginateByGroup, setPaginateByGroup] = useState(quiz.paginate_by_group);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedTick, setSavedTick] = useState(false);
@@ -209,6 +210,7 @@ function QuizSettingsForm({
         open_at: parseInTimeZone(openAt, timeZone),
         due_at: parseInTimeZone(dueAt, timeZone),
         description,
+        paginate_by_group: paginateByGroup,
         expected_revision: quiz.revision,
       });
       onSaved(updated);
@@ -272,6 +274,24 @@ function QuizSettingsForm({
             onChange={(v) => { setSavedTick(false); setDescription(v); }}
             rows={5}
           />
+        </div>
+        <div className="sm:col-span-2">
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={paginateByGroup}
+              onChange={(e) => { setSavedTick(false); setPaginateByGroup(e.target.checked); }}
+              className="mt-0.5"
+            />
+            <span>
+              <span className="font-medium">Paginate by outline group</span>
+              <span className="block text-slate-600">
+                Show each top-level group on its own page while taking the
+                quiz; ungrouped questions between groups share a page. When
+                off, every question appears on a single page.
+              </span>
+            </span>
+          </label>
         </div>
       </div>
       <button

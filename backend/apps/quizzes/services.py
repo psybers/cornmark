@@ -103,6 +103,7 @@ def create_quiz(
     open_at: Any = None,
     due_at: Any = None,
     description: Any = None,
+    paginate_by_group: bool = False,
 ) -> Quiz:
     """Create a quiz profile linked to an existing course assignment."""
     _validate_schedule(open_at, due_at)
@@ -123,6 +124,7 @@ def create_quiz(
                 open_at=open_at,
                 due_at=due_at,
                 description=description,
+                paginate_by_group=paginate_by_group,
             )
     except IntegrityError as exc:
         # The exists() race: the assignment OneToOne is the authoritative guard.
@@ -139,6 +141,8 @@ def update_quiz(
     due_at_set: bool = False,
     description: Any = None,
     description_set: bool = False,
+    paginate_by_group: bool | None = None,
+    paginate_by_group_set: bool = False,
 ) -> Quiz:
     """Apply a partial profile edit under the row lock."""
     with transaction.atomic():
@@ -159,6 +163,9 @@ def update_quiz(
         if description_set:
             locked.description = _validate_description(description)
             fields.append("description")
+        if paginate_by_group_set:
+            locked.paginate_by_group = bool(paginate_by_group)
+            fields.append("paginate_by_group")
         _bump(locked, fields)
     return locked
 
