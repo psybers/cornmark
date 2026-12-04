@@ -763,11 +763,13 @@ describe("LearnerQuizPage", () => {
     expect(await screen.findByRole("textbox", { name: "Define osmosis" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Question in A" })).not.toBeInTheDocument();
     expect(screen.getByText(/Page 1 of 3/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start" })).toHaveAttribute("aria-current", "page");
 
     // Jump straight to group A's page via the section list. The
     // ungrouped essay that follows group A renders on the same page.
     await userEvent.click(screen.getByRole("button", { name: "Section A" }));
     expect(await screen.findByRole("textbox", { name: "Question in A" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ungrouped questions" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Nested group" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Nested question" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Explain diffusion" })).toBeInTheDocument();
