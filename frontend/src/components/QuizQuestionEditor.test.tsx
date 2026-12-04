@@ -585,4 +585,71 @@ describe("QuizQuestionEditor", () => {
     expect(screen.getByText("PowerPoint (.pptx)")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Remove / })).toHaveLength(11);
   });
+
+  it("toggles chip selection and bulk-removes selected types with Delete", async () => {
+    const uploadLeaf = {
+      ...LEAF,
+      question_type: "file_upload",
+      expected: null,
+      allowed_file_types: ["pdf", "png", "csv"],
+    };
+    const requests = stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/": () => jsonResponse(doc([uploadLeaf]), 200),
+      "/api/v1/courses/1/quizzes/7/questions/11/": () => jsonResponse(doc([uploadLeaf]), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
+    expect(await screen.findByText("PDF (.pdf)")).toBeInTheDocument();
+
+    // Select two chips individually, then Delete removes both at once.
+    fireEvent.click(screen.getByRole("button", { name: "Select PNG image (.png)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Select CSV (.csv)" }));
+    expect(
+      screen.getByRole("button", { name: "Select PNG image (.png)" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    fireEvent.keyDown(
+      screen.getByRole("button", { name: "Select CSV (.csv)" }),
+      { key: "Delete" },
+    );
+    expect(screen.queryByText("PNG image (.png)")).not.toBeInTheDocument();
+    expect(screen.queryByText("CSV (.csv)")).not.toBeInTheDocument();
+    expect(screen.getByText("PDF (.pdf)")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save question" }));
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/quizzes/7/questions/11/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({ allowed_file_types: ["pdf"] });
+    });
+  });
+
+  it("select all + Delete empties the list and blocks saving", async () => {
+    const uploadLeaf = {
+      ...LEAF,
+      question_type: "file_upload",
+      expected: null,
+      allowed_file_types: ["pdf", "png"],
+    };
+    stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/": () => jsonResponse(doc([uploadLeaf]), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
+    expect(await screen.findByText("PDF (.pdf)")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Select all" }));
+    expect(
+      screen.getByRole("button", { name: "Clear selection" }),
+    ).toBeInTheDocument();
+    // Focus moved into the chips box, so Delete reaches the handler.
+    fireEvent.keyDown(document.activeElement as Element, { key: "Delete" });
+    expect(
+      await screen.findByText("At least one file type is required."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save question" })).toBeDisabled();
+  });
 });

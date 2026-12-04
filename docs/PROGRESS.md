@@ -4412,3 +4412,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — backend `test_quizzes.py` (+2: default/off PATCH/create semantics), `test_attempts.py` (+3: subtree integrity under reversed shuffle, stable distinct learner orders, random staff preview). Frontend `QuizPage.test.tsx` (+1: settings PATCH), fixtures updated for the required schema field.
 - **Verification** — post-merge `uv run pytest apps/quizzes -q --create-db` → 187 passed; `pnpm test` → 801 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean; `uv run ruff check apps/quizzes`/`ruff format --check apps/quizzes` clean; strict `mypy apps/quizzes` clean; `manage.py check` clean; `makemigrations --check --dry-run` clean. OpenAPI/`schema.d.ts` regenerated after merging `main` (shuffle migration renumbered to `quizzes.0015` behind `0014_quizquestion_allowed_file_types`).
 - **Not done / next** — land per worktree workflow (PR + review + CI + merge + redeploy).
+
+### Chip selection + bulk delete in file-type picker (branch `quiz-filetype-chip-select`)
+
+- **Change** — user request: the file-upload "Allowed file types" chip box supports click-to-toggle selection — chips highlight when selected (aria-pressed), a "Select all"/"Clear selection" shortcut selects everything at once, and Delete/Backspace removes all selected chips (Escape clears the selection). Backspace/Delete inside the autocomplete input still edits text normally.
+- **Frontend** — `AllowedFileTypesEditor` in `QuizQuestionEditor.tsx` gained selection state; chip labels are toggle buttons, "Select all" moves focus into the chips box so the keydown handler fires, and chip clicks keep focus for keyboard flow.
+- **Tests** — `QuizQuestionEditor.test.tsx` (+2: partial selection + Delete bulk-removal with PATCH assertion; select-all → Delete empties the list, shows the required-type error, and disables Save).
+- **Verification** — `pnpm vitest run src/components/QuizQuestionEditor.test.tsx` → 23 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Not done / next** — land per worktree workflow (PR + CI + merge + redeploy).

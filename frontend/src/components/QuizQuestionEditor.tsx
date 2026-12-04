@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 
 import {
   ApiError,
@@ -482,8 +490,13 @@ function AllowedFileTypesEditor({
   onChange: (tokens: string[]) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const listId = useId();
+  const boxRef = useRef<HTMLDivElement>(null);
   const remaining = QUIZ_FILE_TYPES.filter((t) => !value.includes(t.token));
+  // Selection only applies to chips that still exist.
+  const sel = new Set([...selected].filter((t) => value.includes(t)));
+  const allSelected = value.length > 0 && sel.size === value.length;
 
   function add(raw: string) {
     const needle = raw.trim().toLowerCase();
@@ -497,27 +510,110 @@ function AllowedFileTypesEditor({
     }
   }
 
+  function toggleSelect(token: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(token)) {
+        next.delete(token);
+      } else {
+        next.add(token);
+      }
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    setSelected(allSelected ? new Set() : new Set(value));
+    // Move focus into the chips box so Delete/Backspace reaches the
+    // keydown handler right after clicking "Select all".
+    boxRef.current?.focus();
+  }
+
+  function removeOne(token: string) {
+    onChange(value.filter((x) => x !== token));
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.delete(token);
+      return next;
+    });
+  }
+
+  function onBoxKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key === "Escape") {
+      setSelected(new Set());
+      return;
+    }
+    if (e.key !== "Delete" && e.key !== "Backspace") return;
+    const target = e.target as HTMLElement;
+    // Don't hijack Backspace/Delete while the user is editing the input.
+    if (target instanceof HTMLInputElement && target.value !== "") return;
+    if (sel.size === 0) return;
+    e.preventDefault();
+    onChange(value.filter((t) => !sel.has(t)));
+    setSelected(new Set());
+  }
+
   return (
     <div className="rounded border border-slate-200 bg-slate-50 p-3">
-      <p className="text-xs font-medium text-slate-600">Allowed file types</p>
-      <p className="mt-0.5 text-xs text-slate-500">
-        Learners may upload only these types. The full supported set is shown by
-        default — remove the ones you don't want.
-      </p>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded border border-slate-300 bg-white px-2 py-1.5">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-xs font-medium text-slate-600">Allowed file types</p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Learners may upload only these types. The full supported set is shown
+            by default — remove the ones you don't want. Click a chip to select
+            it, then press Delete to remove several at once.
+          </p>
+        </div>
+        {value.length > 0 ? (
+          <button
+            type="button"
+            onClick={toggleAll}
+            className="shrink-0 text-xs font-medium text-sky-700 underline"
+          >
+            {allSelected ? "Clear selection" : "Select all"}
+          </button>
+        ) : null}
+      </div>
+      <div
+        ref={boxRef}
+        tabIndex={-1}
+        onKeyDown={onBoxKeyDown}
+        className="mt-2 flex flex-wrap items-center gap-1.5 rounded border border-slate-300 bg-white px-2 py-1.5 focus:outline-none"
+      >
         {value.map((token) => {
           const t = QUIZ_FILE_TYPES.find((x) => x.token === token);
+          const label = t?.label ?? token;
+          const isSel = sel.has(token);
           return (
             <span
               key={token}
-              className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-900"
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${
+                isSel ? "bg-sky-600 text-white" : "bg-sky-100 text-sky-900"
+              }`}
             >
-              {t?.label ?? token}
               <button
                 type="button"
-                aria-label={`Remove ${t?.label ?? token}`}
-                onClick={() => onChange(value.filter((x) => x !== token))}
-                className="rounded-full px-1 font-semibold text-sky-700 hover:bg-sky-200"
+                aria-pressed={isSel}
+                aria-label={`Select ${label}`}
+                onClick={(e) => {
+                  toggleSelect(token);
+                  // Keep focus on the chip so Delete/Backspace removes the
+                  // selection even when the browser didn't focus on click.
+                  e.currentTarget.focus();
+                }}
+                className="rounded-full"
+              >
+                {label}
+              </button>
+              <button
+                type="button"
+                aria-label={`Remove ${label}`}
+                onClick={() => removeOne(token)}
+                className={`rounded-full px-1 font-semibold ${
+                  isSel
+                    ? "text-sky-100 hover:bg-sky-500"
+                    : "text-sky-700 hover:bg-sky-200"
+                }`}
               >
                 ×
               </button>
