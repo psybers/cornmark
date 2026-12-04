@@ -25,6 +25,7 @@ const QUIZ: Quiz = {
   effective_open_at: null,
   effective_due_at: null,
   description: "",
+  time_limit_minutes: null,
   paginate_by_group: false,
   shuffle_questions: false,
   state: "draft",

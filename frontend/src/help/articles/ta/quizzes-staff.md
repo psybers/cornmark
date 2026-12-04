@@ -9,7 +9,7 @@ Quizzes are timed assessments linked to LMS assignments, with auto-grading plus 
 
 ## What you can do
 
-- **Create and configure quizzes** on the course **Quizzes** tab — link an existing LMS assignment, set open/due overrides, and write the student-facing description. **Preview as student** shows the learner view.
+- **Create and configure quizzes** on the course **Quizzes** tab — link an existing LMS assignment, set open/due overrides and an optional per-attempt time limit, and write the student-facing description. **Preview as student** shows the learner view.
 - **Author questions** on the Rubric page: groups and leaf questions in all eight types (short answer, essay, numeric, file upload, multiple choice, ordering, matching, true/false), expected-answer configuration, points, Markdown bodies, and private images. File-upload questions can restrict accepted file types to a subset of the supported set via removable chips — learners only see and can upload those types. Publishing requires the leaf total to match the LMS maximum; the tree locks while published and permanently once attempts exist.
 - **Review attempts** on Submissions — every learner's responses, including file uploads.
 - **Grade** on the Grading page: per-question answer groups let you apply one score/comment/exclusion to students who gave the same answer, and per-attempt manual scores, comments, and exclusions use revision-checked saves. Auto-gradable types score themselves on save; essay and file-upload questions are always manual.

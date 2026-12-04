@@ -84,6 +84,7 @@ class QuizSerializer(serializers.Serializer[dict[str, Any]]):
     effective_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
     effective_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     description = serializers.CharField(read_only=True)
+    time_limit_minutes = serializers.IntegerField(read_only=True, allow_null=True)
     paginate_by_group = serializers.BooleanField(read_only=True)
     shuffle_questions = serializers.BooleanField(read_only=True)
     state = serializers.ChoiceField(choices=Quiz.State.choices, read_only=True)
@@ -113,6 +114,7 @@ class _QuizFieldsMixin(serializers.Serializer[dict[str, Any]]):
     open_at = serializers.DateTimeField(allow_null=True, required=False)
     due_at = serializers.DateTimeField(allow_null=True, required=False)
     description = serializers.CharField(allow_blank=True, required=False)
+    time_limit_minutes = serializers.IntegerField(min_value=1, allow_null=True, required=False)
     paginate_by_group = serializers.BooleanField(required=False)
     shuffle_questions = serializers.BooleanField(required=False)
     expected_revision = serializers.IntegerField(min_value=0, required=False)
@@ -153,6 +155,7 @@ def quiz_document(quiz: Quiz) -> dict[str, Any]:
         "effective_open_at": effective_open,
         "effective_due_at": effective_due,
         "description": quiz.description,
+        "time_limit_minutes": quiz.time_limit_minutes,
         "paginate_by_group": quiz.paginate_by_group,
         "shuffle_questions": quiz.shuffle_questions,
         "state": quiz.state,
@@ -225,6 +228,7 @@ class QuizListCreateView(APIView):
             open_at=data.get("open_at"),
             due_at=data.get("due_at"),
             description=data.get("description"),
+            time_limit_minutes=data.get("time_limit_minutes"),
             paginate_by_group=bool(data.get("paginate_by_group")),
             shuffle_questions=bool(data.get("shuffle_questions")),
         )
@@ -257,6 +261,8 @@ class QuizDetailView(APIView):
             due_at_set="due_at" in data,
             description=data.get("description"),
             description_set="description" in data,
+            time_limit_minutes=data.get("time_limit_minutes"),
+            time_limit_minutes_set="time_limit_minutes" in data,
             paginate_by_group=data.get("paginate_by_group"),
             paginate_by_group_set="paginate_by_group" in data,
             shuffle_questions=data.get("shuffle_questions"),

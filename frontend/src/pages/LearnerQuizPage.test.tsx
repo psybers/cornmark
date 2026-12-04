@@ -133,6 +133,7 @@ const QUIZ = {
   points_possible: "10.00",
   opens_at: null,
   due_at: "2099-01-01T00:00:00Z",
+  time_limit_minutes: null,
   questions: [SHORT_ANSWER, ESSAY],
 };
 
@@ -151,6 +152,8 @@ function attemptDoc(overrides: Record<string, unknown> = {}) {
     writable: true,
     opens_at: null,
     due_at: "2099-01-01T00:00:00Z",
+    started_at: "2026-01-01T00:00:00Z",
+    auto_submit_at: null,
     responses: {},
     correct_answers: {},
     ...overrides,
@@ -855,5 +858,44 @@ describe("LearnerQuizPage", () => {
     expect(await screen.findByRole("textbox", { name: "Define osmosis" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Explain diffusion" })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Quiz pages" })).not.toBeInTheDocument();
+  });
+
+  it("shows the time limit on the start screen", async () => {
+    stubFetch({ quiz: { ...QUIZ, time_limit_minutes: 30 }, attempt: null });
+    renderPage();
+
+    expect(await screen.findByText(/30-minute time limit/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start quiz" })).toBeInTheDocument();
+  });
+
+  it("shows a countdown while a timed attempt is in progress", async () => {
+    stubFetch({
+      quiz: { ...QUIZ, time_limit_minutes: 30 },
+      attempt: attemptDoc({
+        auto_submit_at: new Date(Date.now() + 90_000).toISOString(),
+      }),
+    });
+    renderPage();
+
+    const timer = await screen.findByRole("timer");
+    expect(timer).toHaveTextContent(/Time remaining: \d+:\d\d/);
+    expect(timer).toHaveTextContent(/submits automatically/);
+  });
+
+  it("auto-submits when the reported deadline has passed", async () => {
+    const calls = stubFetch({
+      quiz: { ...QUIZ, time_limit_minutes: 1 },
+      attempt: attemptDoc({
+        auto_submit_at: new Date(Date.now() - 1000).toISOString(),
+      }),
+    });
+    renderPage();
+
+    await waitFor(() => {
+      expect(
+        calls.some((c) => c.method === "POST" && c.url.endsWith("/attempt/submit/")),
+      ).toBe(true);
+    });
+    expect(await screen.findByText(/Submitted/)).toBeInTheDocument();
   });
 });

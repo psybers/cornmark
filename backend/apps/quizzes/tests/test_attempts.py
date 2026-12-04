@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -1004,3 +1004,153 @@ def test_delete_quiz_blocked_once_attempt_exists(course: Course, members: None, 
     with pytest.raises(ConflictError):
         services.delete_quiz(quiz=quiz)
     assert Quiz.objects.filter(pk=quiz.pk).exists()
+
+
+# --- optional time limit / auto-submit ---------------------------------------
+
+
+def _timed_quiz(course: Course, minutes: int = 30, due_at: datetime | None = None) -> Quiz:
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id=f"ext-q-timed-{minutes}-{due_at is not None}",
+        name="Timed quiz",
+        points_possible=Decimal("10"),
+        due_at=due_at,
+    )
+    quiz = services.create_quiz(course=course, assignment=assignment, time_limit_minutes=minutes)
+    _publish(quiz)
+    return quiz
+
+
+def _age_attempt(quiz: Quiz, enrollment_id: int, *, minutes_ago: int) -> None:
+    QuizAttempt.objects.filter(quiz=quiz, enrollment_id=enrollment_id).update(
+        started_at=timezone.now() - timedelta(minutes=minutes_ago)
+    )
+
+
+def test_attempt_exposes_started_at_and_deadline(course: Course, members: None) -> None:
+    quiz = _timed_quiz(course, minutes=45)
+    user, _enrollment = _learner(course)
+    client = _client(user)
+    resp = client.post(_quiz_url(course, quiz, "attempt/"))
+    attempt = resp.json()["attempt"]
+    assert attempt["started_at"] is not None
+    assert attempt["auto_submit_at"] is not None
+    delta = datetime.fromisoformat(attempt["auto_submit_at"]) - datetime.fromisoformat(
+        attempt["started_at"]
+    )
+    assert delta == timedelta(minutes=45)
+
+
+def test_time_limit_auto_submits_on_return(course: Course, members: None) -> None:
+    quiz = _timed_quiz(course, minutes=30)
+    user, enrollment = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    _age_attempt(quiz, enrollment.id, minutes_ago=31)
+    resp = client.get(_quiz_url(course, quiz, "attempt/"))
+    attempt = resp.json()["attempt"]
+    assert attempt["state"] == "submitted"
+    assert attempt["writable"] is False
+    assert attempt["submitted_at"] is not None
+
+
+def test_time_limit_freezes_writes_after_deadline(course: Course, members: None) -> None:
+    quiz = _timed_quiz(course, minutes=30)
+    user, enrollment = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    question = QuizQuestion.objects.get(quiz=quiz)
+    _age_attempt(quiz, enrollment.id, minutes_ago=31)
+    resp = client.put(
+        _resp_url(course, quiz, question.pk),
+        data=json.dumps({"payload": {"text": "late"}}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+
+
+def test_time_limit_submit_after_deadline_lands_as_auto_submit(
+    course: Course, members: None
+) -> None:
+    quiz = _timed_quiz(course, minutes=30)
+    user, enrollment = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    _age_attempt(quiz, enrollment.id, minutes_ago=31)
+    resp = client.post(_quiz_url(course, quiz, "attempt/submit/"))
+    assert resp.status_code == 200
+    assert resp.json()["attempt"]["state"] == "submitted"
+
+
+def test_time_limit_clamps_to_due_date(course: Course, members: None) -> None:
+    due = timezone.now() + timedelta(minutes=10)
+    quiz = _timed_quiz(course, minutes=60, due_at=due)
+    user, _enrollment = _learner(course)
+    client = _client(user)
+    resp = client.post(_quiz_url(course, quiz, "attempt/"))
+    attempt = resp.json()["attempt"]
+    assert attempt["auto_submit_at"] is not None
+    deadline = datetime.fromisoformat(attempt["auto_submit_at"])
+    assert deadline <= due + timedelta(seconds=1)
+    # The nominal 60-minute limit is clamped to the earlier due date;
+    # once the due passes the lazy expire auto-submits the attempt.
+    quiz.due_at = timezone.now() - timedelta(minutes=1)
+    quiz.save()
+    resp = client.get(_quiz_url(course, quiz, "attempt/"))
+    assert resp.json()["attempt"]["state"] == "submitted"
+
+
+def test_untimed_quiz_has_no_deadline_and_no_auto_submit(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    _publish(quiz)
+    user, enrollment = _learner(course)
+    client = _client(user)
+    resp = client.post(_quiz_url(course, quiz, "attempt/"))
+    attempt = resp.json()["attempt"]
+    assert attempt["auto_submit_at"] is None
+    assert attempt["started_at"] is not None
+    # Way past any plausible limit the untimed attempt stays open.
+    _age_attempt(quiz, enrollment.id, minutes_ago=60 * 24 * 30)
+    resp = client.get(_quiz_url(course, quiz, "attempt/"))
+    assert resp.json()["attempt"]["state"] == "in_progress"
+
+
+def test_sweep_submits_only_expired_timed_attempts(course: Course, members: None) -> None:
+    from apps.quizzes.tasks import submit_expired_attempts
+
+    timed = _timed_quiz(course, minutes=30)
+    untimed_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-q-untimed-sweep",
+        name="Untimed quiz",
+        points_possible=Decimal("10"),
+    )
+    untimed = services.create_quiz(course=course, assignment=untimed_assignment)
+    _publish(untimed)
+    user1, enrollment1 = _learner(course, "sweep1@example.com")
+    user2, enrollment2 = _learner(course, "sweep2@example.com")
+    client1 = _client(user1)
+    client2 = _client(user2)
+    client1.post(_quiz_url(course, timed, "attempt/"))
+    client2.post(_quiz_url(course, untimed, "attempt/"))
+    # Neither attempt is read through the API, so only the sweep can close them.
+    _age_attempt(timed, enrollment1.id, minutes_ago=31)
+    _age_attempt(untimed, enrollment2.id, minutes_ago=60 * 24 * 30)
+    result = submit_expired_attempts()
+    assert result == {"submitted": 1}
+    timed_attempt = QuizAttempt.objects.get(quiz=timed, enrollment=enrollment1)
+    untimed_attempt = QuizAttempt.objects.get(quiz=untimed, enrollment=enrollment2)
+    assert timed_attempt.state == QuizAttempt.State.SUBMITTED
+    assert untimed_attempt.state == QuizAttempt.State.IN_PROGRESS
+    # Idempotent: a second sweep submits nothing.
+    assert submit_expired_attempts() == {"submitted": 0}
+
+
+def test_learner_detail_exposes_time_limit(course: Course, members: None) -> None:
+    quiz = _timed_quiz(course, minutes=20)
+    user, _e = _learner(course)
+    resp = _client(user).get(_quiz_url(course, quiz))
+    assert resp.status_code == 200
+    assert resp.json()["time_limit_minutes"] == 20

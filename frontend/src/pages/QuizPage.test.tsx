@@ -37,6 +37,7 @@ const QUIZ = {
   effective_open_at: null,
   effective_due_at: "2026-03-01T06:59:00Z",
   description: "Answer all questions.",
+  time_limit_minutes: null,
   paginate_by_group: false,
   shuffle_questions: false,
   state: "draft",
@@ -118,6 +119,29 @@ describe("QuizPage", () => {
       });
     });
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+  });
+
+  it("saves and clears the optional time limit", async () => {
+    const requests = stubFetch();
+    renderPage();
+    const input = await screen.findByLabelText(/Time limit in minutes/);
+    fireEvent.change(input, { target: { value: "45" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) => r.url === "/api/v1/courses/1/quizzes/7/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({ time_limit_minutes: 45 });
+    });
+    // Clearing the field sends null (no time limit).
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => {
+      const patches = requests.filter(
+        (r) => r.url === "/api/v1/courses/1/quizzes/7/" && r.method === "PATCH",
+      );
+      expect(patches.at(-1)?.body).toMatchObject({ time_limit_minutes: null });
+    });
   });
 
   it("saves the paginate-by-group toggle", async () => {

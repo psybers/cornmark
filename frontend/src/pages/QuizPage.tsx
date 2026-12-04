@@ -193,6 +193,9 @@ function QuizSettingsForm({
     quiz.due_at ? formatInTimeZone(quiz.due_at, timeZone) : "",
   );
   const [description, setDescription] = useState(quiz.description);
+  const [timeLimit, setTimeLimit] = useState(
+    quiz.time_limit_minutes ? String(quiz.time_limit_minutes) : "",
+  );
   const [paginateByGroup, setPaginateByGroup] = useState(quiz.paginate_by_group);
   const [shuffleQuestions, setShuffleQuestions] = useState(quiz.shuffle_questions);
   const [busy, setBusy] = useState(false);
@@ -206,11 +209,19 @@ function QuizSettingsForm({
     event.preventDefault();
     setBusy(true);
     setError(null);
+    const trimmed = timeLimit.trim();
+    const parsedLimit = trimmed === "" ? null : Number(trimmed);
+    if (parsedLimit !== null && (!Number.isInteger(parsedLimit) || parsedLimit < 1)) {
+      setError("Time limit must be a positive whole number of minutes.");
+      setBusy(false);
+      return;
+    }
     try {
       const updated = await updateQuiz(courseId, quiz.id, {
         open_at: parseInTimeZone(openAt, timeZone),
         due_at: parseInTimeZone(dueAt, timeZone),
         description,
+        time_limit_minutes: parsedLimit,
         paginate_by_group: paginateByGroup,
         shuffle_questions: shuffleQuestions,
         expected_revision: quiz.revision,
@@ -265,6 +276,25 @@ function QuizSettingsForm({
             onChange={(e) => { setSavedTick(false); setDueAt(e.target.value); }}
             className={inputClass}
           />
+        </div>
+        <div>
+          <label htmlFor="quiz-settings-time-limit" className={labelClass}>
+            Time limit in minutes (optional)
+          </label>
+          <input
+            id="quiz-settings-time-limit"
+            type="number"
+            min={1}
+            step={1}
+            value={timeLimit}
+            onChange={(e) => { setSavedTick(false); setTimeLimit(e.target.value); }}
+            className={inputClass}
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            When set, each attempt auto-submits this many minutes after the
+            learner starts the quiz — never past the due date, so a late
+            start gets a shorter limit. Leave blank for no time limit.
+          </p>
         </div>
         <div className="sm:col-span-2">
           <label htmlFor="quiz-settings-description" className={labelClass}>
