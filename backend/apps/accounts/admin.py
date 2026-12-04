@@ -182,9 +182,9 @@ class StudentRegistrationAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         # Rows are retained for audit; rejected/revoked may re-register.
         return False
 
-    list_display = ("email", "name", "status", "user", "created_at", "decided_at")
+    list_display = ("email", "name", "student_id", "status", "user", "created_at", "decided_at")
     list_filter = ("status",)
-    search_fields = ("email", "name", "user__email")
+    search_fields = ("email", "name", "student_id", "user__email")
     readonly_fields = (
         "status",
         "user",
@@ -195,7 +195,7 @@ class StudentRegistrationAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     exclude = ("password_hash",)
     inlines = (_RegistrationEventsInline,)
     fieldsets = (
-        (None, {"fields": ("email", "name", "status")}),
+        (None, {"fields": ("email", "name", "student_id", "status")}),
         (_("Decision"), {"fields": ("user", "decided_by", "decided_at")}),
         (_("Important dates"), {"fields": ("created_at",)}),
     )
@@ -235,7 +235,7 @@ class JoinRequestForm(forms.ModelForm):  # type: ignore[type-arg]
 
     class Meta:
         model = CourseJoinRequest
-        fields = ("status", "enrollment", "auto_approved")
+        fields = ("status", "enrollment", "auto_approved", "student_id")
 
     def clean(self) -> dict[str, object]:
         cleaned = super().clean() or {}
@@ -327,7 +327,12 @@ class CourseJoinRequestAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         "decided_at",
     )
     list_filter = ("status", "auto_approved")
-    search_fields = ("registration__email", "registration__name", "course__name")
+    search_fields = (
+        "registration__email",
+        "registration__name",
+        "student_id",
+        "course__name",
+    )
     raw_id_fields = ("enrollment",)
     readonly_fields = (
         "registration",
@@ -337,7 +342,10 @@ class CourseJoinRequestAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         "created_at",
     )
     fieldsets = (
-        (None, {"fields": ("registration", "course", "status", "auto_approved")}),
+        (
+            None,
+            {"fields": ("registration", "course", "status", "auto_approved", "student_id")},
+        ),
         (_("Approval"), {"fields": ("enrollment", "decided_by", "decided_at")}),
         (_("Important dates"), {"fields": ("created_at",)}),
     )

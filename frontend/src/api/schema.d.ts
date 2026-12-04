@@ -3791,14 +3791,16 @@ export interface paths {
         /**
          * @description Submit a course join request against an invite token.
          *
-         *     Authenticated callers join with their session identity — their open
-         *     registration claim is resolved from the authenticated email, so no
-         *     credentials are re-submitted. Anonymous callers provide
-         *     email/name/password, which flows through the same uniform,
-         *     anti-enumeration registration path as ``POST /registrations/`` before
-         *     the join request is recorded. The response reports only this
-         *     request's own status (``pending`` or ``approved``); it never reveals
-         *     whether the email maps to an existing account elsewhere.
+         *     Every submission carries the registrant's claimed institutional
+         *     student ID (ADR 0110): anonymous callers provide
+         *     email/name/password/student_id, which flows through the same
+         *     uniform, anti-enumeration registration path as ``POST
+         *     /registrations/`` before the join request is recorded; authenticated
+         *     callers provide ``student_id`` only and join with their session
+         *     identity — their open registration claim is resolved from the
+         *     authenticated email. The response reports only this request's own
+         *     status (``pending`` or ``approved``); it never reveals whether the
+         *     email maps to an existing account elsewhere.
          */
         post: operations["invites_join_create"];
         delete?: never;
@@ -4443,9 +4445,13 @@ export interface paths {
          *     exists after at least one course approval — revoked rows deactivate
          *     the login and rejected rows never get one. If a user ever accumulates
          *     multiple registration rows (revoke → re-register → re-approve), the
-         *     approved row wins; otherwise the most recent row is returned. Users
-         *     with no registration (staff, unrelated accounts) get the same 404 as
-         *     any out-of-scope record.
+         *     approved row wins; otherwise the most recent row is returned. When
+         *     no user-linked row exists, the caller's open claim matched by the
+         *     authenticated email is returned instead — the same binding the join
+         *     endpoint uses — so a signed-in learner can read their claimed
+         *     student ID for join pre-fill even before any approval (ADR 0110).
+         *     Users with no registration (staff, unrelated accounts) get the same
+         *     404 as any out-of-scope record.
          */
         get: operations["learner_registration_retrieve"];
         put?: never;
@@ -5260,6 +5266,7 @@ export interface components {
             readonly id: string;
             readonly email: string;
             readonly name: string;
+            readonly student_id: string;
             /**
              * @description * `pending` - Pending
              *     * `approved` - Approved
@@ -5868,6 +5875,19 @@ export interface components {
             readonly attempts: number;
             readonly error: string;
         };
+        /**
+         * @description Anonymous join submission: registration credentials plus the
+         *     claimed institutional student ID, which is required on every join
+         *     (ADR 0110) — it feeds the auto-approve roster match and is shown to
+         *     the approving instructor.
+         */
+        JoinRegistration: {
+            /** Format: email */
+            email: string;
+            name: string;
+            student_id: string;
+            password: string;
+        };
         /** @description Roster link shown to instructors deciding a join request. */
         JoinRequestEnrollment: {
             readonly id: string;
@@ -5940,6 +5960,7 @@ export interface components {
              */
             readonly status: "pending" | "approved" | "rejected" | "revoked" | "cancelled";
             readonly auto_approved: boolean;
+            readonly student_id: string;
             readonly enrollment_id: string;
             readonly student_name: string;
             readonly enrollment_state: string;
@@ -6207,6 +6228,8 @@ export interface components {
             readonly email: string;
             /** Claimed name */
             readonly name: string;
+            /** Claimed student ID */
+            readonly student_id: string;
             /**
              * @description * `pending` - Pending
              *     * `approved` - Approved
@@ -8306,6 +8329,7 @@ export interface components {
             /** Format: email */
             email: string;
             name: string;
+            student_id?: string;
             password: string;
         };
         StudentTestResult: {
@@ -29686,9 +29710,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StudentRegistrationCreate"];
-                "application/x-www-form-urlencoded": components["schemas"]["StudentRegistrationCreate"];
-                "multipart/form-data": components["schemas"]["StudentRegistrationCreate"];
+                "application/json": components["schemas"]["JoinRegistration"];
+                "application/x-www-form-urlencoded": components["schemas"]["JoinRegistration"];
+                "multipart/form-data": components["schemas"]["JoinRegistration"];
             };
         };
         responses: {
