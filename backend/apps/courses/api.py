@@ -618,6 +618,7 @@ class CourseJoinRequestSerializer(serializers.ModelSerializer[CourseJoinRequest]
             "id",
             "email",
             "name",
+            "student_id",
             "status",
             "auto_approved",
             "enrollment",
@@ -689,7 +690,11 @@ class CourseRegistrationListView(ListAPIView[CourseJoinRequest]):
             qs = qs.filter(status=status_filter)
         q = (self.request.query_params.get("q") or "").strip()
         if q:
-            qs = qs.filter(Q(registration__email__icontains=q) | Q(registration__name__icontains=q))
+            qs = qs.filter(
+                Q(registration__email__icontains=q)
+                | Q(registration__name__icontains=q)
+                | Q(student_id__icontains=q)
+            )
         return qs
 
 
@@ -1490,6 +1495,7 @@ class LearnerCourseLinkSerializer(serializers.ModelSerializer[CourseJoinRequest]
     enrollment_id = serializers.CharField(read_only=True)
     student_name = serializers.CharField(source="enrollment.student.name", read_only=True)
     enrollment_state = serializers.CharField(source="enrollment.state", read_only=True)
+    student_id = serializers.CharField(read_only=True)
 
     class Meta:
         model = CourseJoinRequest
@@ -1499,6 +1505,7 @@ class LearnerCourseLinkSerializer(serializers.ModelSerializer[CourseJoinRequest]
             "course_name",
             "status",
             "auto_approved",
+            "student_id",
             "enrollment_id",
             "student_name",
             "enrollment_state",
@@ -1526,6 +1533,7 @@ class LearnerRegistrationSerializer(serializers.ModelSerializer[StudentRegistrat
             "id",
             "email",
             "name",
+            "student_id",
             "status",
             "course_links",
             "decided_by_email",
@@ -1553,9 +1561,13 @@ class LearnerRegistrationView(APIView):
     exists after at least one course approval — revoked rows deactivate
     the login and rejected rows never get one. If a user ever accumulates
     multiple registration rows (revoke → re-register → re-approve), the
-    approved row wins; otherwise the most recent row is returned. Users
-    with no registration (staff, unrelated accounts) get the same 404 as
-    any out-of-scope record.
+    approved row wins; otherwise the most recent row is returned. When
+    no user-linked row exists, the caller's open claim matched by the
+    authenticated email is returned instead — the same binding the join
+    endpoint uses — so a signed-in learner can read their claimed
+    student ID for join pre-fill even before any approval (ADR 0110).
+    Users with no registration (staff, unrelated accounts) get the same
+    404 as any out-of-scope record.
     """
 
     serializer_class = LearnerRegistrationSerializer
@@ -1570,6 +1582,8 @@ class LearnerRegistrationView(APIView):
             qs.filter(status=StudentRegistration.Status.APPROVED).first()
             or qs.order_by("-created_at", "-id").first()
         )
+        if registration is None:
+            registration = registration_services.open_registration_for_user(user)
         if registration is None:
             raise Http404
         return Response(LearnerRegistrationSerializer(registration).data)

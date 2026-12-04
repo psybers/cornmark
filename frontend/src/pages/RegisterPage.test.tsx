@@ -95,6 +95,29 @@ describe("RegisterPage", () => {
     });
   });
 
+  it("sends the optional student ID when provided", async () => {
+    const fetchMock = stubRegistrationFetch();
+    renderRegister();
+    fillForm();
+    fireEvent.change(screen.getByLabelText(/Student ID/), {
+      target: { value: "  S00123  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Registration received" }),
+    ).toBeInTheDocument();
+    const post = (fetchMock.mock.calls as unknown as [string, RequestInit?][]).find(
+      ([url, init]) => url === "/api/v1/registrations/" && init?.method === "POST",
+    );
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({
+      email: "student@example.com",
+      name: "Claimed Student",
+      password: "a-good-passphrase",
+      student_id: "S00123",
+    });
+  });
+
   it("shows an API error and preserves input on failure", async () => {
     stubRegistrationFetch(() =>
       jsonResponse(

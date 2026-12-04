@@ -304,7 +304,12 @@ def test_student_journey_registration_to_feedback(
     resp = anon.post(
         f"/api/v1/invites/{token}/join/",
         data=json.dumps(
-            {"email": "new.student@example.com", "name": "New Student", "password": PASSWORD}
+            {
+                "email": "new.student@example.com",
+                "name": "New Student",
+                "password": PASSWORD,
+                "student_id": "S001",
+            }
         ),
         content_type="application/json",
         HTTP_X_CSRFTOKEN=_csrf(anon),

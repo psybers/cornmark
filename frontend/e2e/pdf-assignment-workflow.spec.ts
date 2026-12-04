@@ -364,6 +364,7 @@ test.describe("PDF assignment workflow", () => {
             email: "new.student@demo.cornmark.com",
             name: "New Student",
             password: "cornmark-demo",
+            student_id: "S000001",
           },
           headers: { "X-CSRFToken": csrf_token },
         },

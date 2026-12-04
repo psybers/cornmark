@@ -203,7 +203,10 @@ def test_local_assignment_still_rejected_on_lms_course(
 
 
 def _pending_join(
-    course: Course, email: str = "student@example.com", name: str = "Claimed Name"
+    course: Course,
+    email: str = "student@example.com",
+    name: str = "Claimed Name",
+    student_id: str = "S001",
 ) -> tuple[StudentRegistration, CourseJoinRequest]:
     """Create a registration + pending join request directly via services."""
     registration = registration_services.submit_registration(
@@ -213,7 +216,7 @@ def _pending_join(
         course=course, approval_mode=CourseInvite.ApprovalMode.MANUAL
     )
     join_request = registration_services.request_join(
-        registration=registration, course=course, invite=invite
+        registration=registration, course=course, invite=invite, student_id=student_id
     )
     assert join_request.status == CourseJoinRequest.Status.PENDING
     return registration, join_request
@@ -248,6 +251,9 @@ def test_approve_without_enrollment_creates_native_enrollment(
     assert student.connection_id is None
     assert student.provider_user_id == f"native-{join_request.registration.user_id}"
     assert student.login_id == "student@example.com"
+    # ADR 0110: the claimed student ID becomes the native student's
+    # sis_user_id so exam packet matching gets institutional-ID evidence.
+    assert student.sis_user_id == "S001"
 
     # The learner login was created and can see the course enrollment.
     user = join_request.registration.user
@@ -288,6 +294,43 @@ def test_native_enrollment_reused_across_disconnected_courses(
     assert enrollments.count() == 2
     assert len({e.student_id for e in enrollments}) == 1
     assert len({e.student.provider_user_id for e in enrollments}) == 1
+
+
+@pytest.mark.django_db
+def test_native_student_id_latest_nonempty_claim_wins(
+    csrf_client: Client, instructor: User
+) -> None:
+    """The shared native Student's ``sis_user_id`` refreshes on each
+    approved join's non-empty claim; an empty claim never wipes it
+    (ADR 0110)."""
+    course_a = Course.objects.create(name="Course A")
+    course_b = Course.objects.create(name="Course B")
+    for c in (course_a, course_b):
+        CourseMember.objects.create(course=c, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+    _registration, join_a = _pending_join(course_a, student_id="S111")
+    # The same learner joins a second course: the open registration is
+    # reused, so request a second join directly on it.
+    registration = join_a.registration
+    invite_b, _token = CourseInvite.create_for_course(
+        course=course_b, approval_mode=CourseInvite.ApprovalMode.MANUAL
+    )
+    join_b = registration_services.request_join(
+        registration=registration, course=course_b, invite=invite_b, student_id="S222"
+    )
+
+    _login(csrf_client, "instructor@example.com")
+    for course, join_request in ((course_a, join_a), (course_b, join_b)):
+        response = _send(
+            csrf_client,
+            "POST",
+            f"{COURSES_URL}{course.pk}/registrations/{join_request.pk}/approve/",
+            {},
+        )
+        assert response.status_code == 200, response.content
+
+    students = Student.objects.filter(connection__isnull=True)
+    assert students.count() == 1
+    assert students.get().sis_user_id == "S222"
 
 
 @pytest.mark.django_db
@@ -412,6 +455,7 @@ def test_revoke_deactivates_native_enrollment(csrf_client: Client, instructor: U
         registration=registration,
         course=course,
         invite=CourseInvite.objects.get(course=course),
+        student_id="S001",
     )
     new_request = CourseJoinRequest.objects.get(
         registration=registration, course=course, status=CourseJoinRequest.Status.PENDING
@@ -447,7 +491,7 @@ def test_auto_approve_never_matches_native_enrollments(instructor: User) -> None
     )
     invite = CourseInvite.objects.get(course=course)
     join_request = registration_services.request_join(
-        registration=registration, course=course, invite=invite
+        registration=registration, course=course, invite=invite, student_id="S999"
     )
     assert join_request.status == CourseJoinRequest.Status.PENDING
     assert join_request.enrollment_id is None

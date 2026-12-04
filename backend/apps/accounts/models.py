@@ -71,6 +71,10 @@ class StudentRegistration(models.Model):
 
     email = models.EmailField(_("email address"))
     name = models.CharField(_("claimed name"), max_length=255)
+    # Optional self-asserted institutional student ID collected at
+    # registration (ADR 0110). Pre-fills the per-course join field; the
+    # join request carries its own snapshot for audit and matching.
+    student_id = models.CharField(_("claimed student ID"), max_length=255, blank=True, default="")
     # Django password hash (``make_password``) copied onto the ``User`` at
     # first approval. Never serialized by the API, logged, or shown in admin.
     password_hash = models.CharField(max_length=255)
@@ -155,6 +159,11 @@ class CourseJoinRequest(models.Model):
     )
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     auto_approved = models.BooleanField(default=False)
+    # Self-asserted institutional student ID captured at join submission
+    # (ADR 0110). Feeds the auto-approve roster match and is shown to the
+    # approving instructor; on disconnected courses it becomes the
+    # native roster student's ``sis_user_id`` exam-match evidence.
+    student_id = models.CharField(max_length=255, blank=True, default="")
     # Latest instructor/system decision; the full history lives in
     # ``StudentRegistrationEvent`` rows pointing at this request.
     decided_by = models.ForeignKey(

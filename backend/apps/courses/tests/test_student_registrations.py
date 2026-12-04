@@ -145,6 +145,7 @@ def _join(
     token: str,
     email: str = "student@example.com",
     name: str = "Claimed Name",
+    student_id: str = "S001",
 ) -> tuple[StudentRegistration, CourseJoinRequest]:
     """Anonymous join via invite: creates the registration + join request.
 
@@ -156,7 +157,12 @@ def _join(
         client,
         "POST",
         _join_url(token),
-        {"email": email, "name": name, "password": PASSWORD},
+        {
+            "email": email,
+            "name": name,
+            "password": PASSWORD,
+            "student_id": student_id,
+        },
     )
     assert response.status_code == 201
     registration = (
@@ -232,7 +238,12 @@ def test_join_rejects_email_outside_allowed_domain(csrf_client: Client, course: 
             csrf_client,
             "POST",
             _join_url(token),
-            {"email": "student@other.edu", "name": "A", "password": PASSWORD},
+            {
+                "email": "student@other.edu",
+                "name": "A",
+                "password": PASSWORD,
+                "student_id": "S001",
+            },
         )
         assert response.status_code == 400
         assert _json(response)["code"] == "validation_error"
@@ -437,7 +448,7 @@ def test_learner_registration_status_shows_own_record_and_course_links(
     _invite_b, token_b = _make_invite(other_course)
     learner = Client(enforce_csrf_checks=True)
     assert _login(learner, "student@example.com", PASSWORD).status_code == 200
-    assert _send(learner, "POST", _join_url(token_b)).status_code == 201
+    assert _send(learner, "POST", _join_url(token_b), {"student_id": "S002"}).status_code == 201
     rejected = StudentRegistration.objects.get(email="student@example.com").join_requests.get(
         course=other_course
     )
@@ -783,7 +794,8 @@ def test_existing_account_joins_second_course_via_invite(
     )
 
     # The approved learner opens course B's invite and joins while
-    # authenticated — the endpoint ignores any submitted credentials.
+    # authenticated — only the claimed student ID is submitted; any
+    # credential fields are ignored.
     _invite_b, token_b = _make_invite(other_course)
     learner = Client(enforce_csrf_checks=True)
     assert _login(learner, "student@example.com", PASSWORD).status_code == 200
@@ -791,7 +803,12 @@ def test_existing_account_joins_second_course_via_invite(
         learner,
         "POST",
         _join_url(token_b),
-        {"email": "attacker@example.com", "name": "X", "password": "whatever-pass-1"},
+        {
+            "student_id": "S002",
+            "email": "attacker@example.com",
+            "name": "X",
+            "password": "whatever-pass-1",
+        },
     )
     assert response.status_code == 201
     assert _json(response)["status"] == "pending"
@@ -828,7 +845,12 @@ def test_anonymous_join_requires_password_for_existing_registration(
         anon,
         "POST",
         _join_url(token_b),
-        {"email": "student@example.com", "name": "X", "password": "wrong-password-1"},
+        {
+            "email": "student@example.com",
+            "name": "X",
+            "password": "wrong-password-1",
+            "student_id": "S002",
+        },
     )
     assert response.status_code == 404
     registration.refresh_from_db()
@@ -839,7 +861,12 @@ def test_anonymous_join_requires_password_for_existing_registration(
         anon,
         "POST",
         _join_url(token_b),
-        {"email": "student@example.com", "name": "X", "password": PASSWORD},
+        {
+            "email": "student@example.com",
+            "name": "X",
+            "password": PASSWORD,
+            "student_id": "S002",
+        },
     )
     assert response.status_code == 201
 
@@ -915,7 +942,12 @@ def test_auto_invite_approves_on_unique_roster_login_id_match(
         csrf_client,
         "POST",
         _join_url(token),
-        {"email": "student@example.com", "name": "Claimed", "password": PASSWORD},
+        {
+            "email": "student@example.com",
+            "name": "Claimed",
+            "password": PASSWORD,
+            "student_id": "S777",
+        },
     )
     assert response.status_code == 201
     assert _json(response)["status"] == "approved"
@@ -1031,6 +1063,198 @@ def test_auto_invite_login_id_and_sis_id_on_different_students_is_ambiguous(
     _registration, join_request = _join(token, email="split@example.com", name="Split")
     assert join_request.status == CourseJoinRequest.Status.PENDING
     assert join_request.auto_approved is False
+
+
+@pytest.mark.django_db
+def test_auto_invite_approves_on_unique_roster_student_id_match(
+    course: Course, connection: LmsConnection
+) -> None:
+    """ADR 0110: the claimed student ID matches a roster ``sis_user_id``
+    even when the claimed email matches nothing."""
+    student = Student.objects.create(
+        connection=connection,
+        provider_user_id="stu-sid",
+        name="ID Student",
+        login_id="other-login@example.com",
+        sis_user_id="S12345",
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    _invite, token = _make_invite(course, mode="auto")
+
+    _registration, join_request = _join(
+        token, email="id.student@example.com", name="ID Claim", student_id="S12345"
+    )
+    assert join_request.status == CourseJoinRequest.Status.APPROVED
+    assert join_request.auto_approved is True
+    assert join_request.enrollment_id == enrollment.pk
+
+
+@pytest.mark.django_db
+def test_auto_invite_student_id_match_on_login_id(
+    course: Course, connection: LmsConnection
+) -> None:
+    """The claimed student ID also matches roster ``login_id``."""
+    student = Student.objects.create(
+        connection=connection,
+        provider_user_id="stu-lid",
+        name="Login ID Student",
+        login_id="S67890",
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    _invite, token = _make_invite(course, mode="auto")
+
+    _registration, join_request = _join(
+        token, email="lid.student@example.com", name="LID Claim", student_id="S67890"
+    )
+    assert join_request.status == CourseJoinRequest.Status.APPROVED
+    assert join_request.enrollment_id == enrollment.pk
+
+
+@pytest.mark.django_db
+def test_auto_invite_split_email_and_student_id_claims_stay_pending(
+    course: Course, connection: LmsConnection
+) -> None:
+    """Email matching enrollment A while the student ID matches
+    enrollment B is ambiguous — the join stays pending rather than
+    guessing which claim is real."""
+    for pid, field, value in (
+        ("stu-e", "login_id", "split2@example.com"),
+        ("stu-i", "sis_user_id", "S24680"),
+    ):
+        student = Student.objects.create(
+            connection=connection,
+            provider_user_id=pid,
+            name="Split",
+            **{field: value},
+        )
+        Enrollment.objects.create(course=course, student=student)
+    _invite, token = _make_invite(course, mode="auto")
+
+    _registration, join_request = _join(
+        token, email="split2@example.com", name="Split", student_id="S24680"
+    )
+    assert join_request.status == CourseJoinRequest.Status.PENDING
+    assert join_request.auto_approved is False
+
+
+@pytest.mark.django_db
+def test_pending_join_resubmission_corrects_student_id_and_rematches(
+    course: Course, connection: LmsConnection
+) -> None:
+    """Resubmitting a pending join with a corrected student ID updates
+    the request and re-runs auto-approval (ADR 0110)."""
+    student = Student.objects.create(
+        connection=connection,
+        provider_user_id="stu-fix",
+        name="Fix Student",
+        sis_user_id="S13579",
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    _invite, token = _make_invite(course, mode="auto")
+
+    registration, join_request = _join(
+        token, email="fix.student@example.com", name="Fix", student_id="S00000"
+    )
+    assert join_request.status == CourseJoinRequest.Status.PENDING
+
+    # Same email + password proves ownership of the claim; the corrected
+    # ID updates the pending row and auto-approves against the roster.
+    client = Client(enforce_csrf_checks=True)
+    response = _send(
+        client,
+        "POST",
+        _join_url(token),
+        {
+            "email": "fix.student@example.com",
+            "name": "Fix",
+            "password": PASSWORD,
+            "student_id": "S13579",
+        },
+    )
+    assert response.status_code == 201
+    assert _json(response)["status"] == "approved"
+
+    join_request.refresh_from_db()
+    assert join_request.student_id == "S13579"
+    assert join_request.status == CourseJoinRequest.Status.APPROVED
+    assert join_request.auto_approved is True
+    assert join_request.enrollment_id == enrollment.pk
+    registration.refresh_from_db()
+    assert registration.student_id == "S13579"
+
+
+@pytest.mark.django_db
+def test_join_requires_student_id(csrf_client: Client, course: Course) -> None:
+    _invite, token = _make_invite(course)
+    response = _send(
+        csrf_client,
+        "POST",
+        _join_url(token),
+        {
+            "email": "missing.id@example.com",
+            "name": "Missing ID",
+            "password": PASSWORD,
+        },
+    )
+    assert response.status_code == 400
+    assert "student_id" in _json(response)["field_errors"]
+
+
+@pytest.mark.django_db
+def test_authenticated_join_requires_student_id(csrf_client: Client, course: Course) -> None:
+    """The session-identity join path also requires the claimed ID."""
+    registration_services.submit_registration(
+        email="authed.join@example.com", name="Authed", password=PASSWORD
+    )
+    # The learner login exists the way approval creates it.
+    User.objects.create_user(email="authed.join@example.com", password=PASSWORD)
+    _invite, token = _make_invite(course)
+    _login(csrf_client, "authed.join@example.com", PASSWORD)
+
+    response = _send(csrf_client, "POST", _join_url(token), {})
+    assert response.status_code == 400
+
+    response = _send(csrf_client, "POST", _join_url(token), {"student_id": "S555"})
+    assert response.status_code == 201
+    assert _json(response)["status"] == "pending"
+    assert CourseJoinRequest.objects.get(course=course).student_id == "S555"
+
+
+@pytest.mark.django_db
+def test_registration_student_id_optional_and_exposed_to_learner(
+    csrf_client: Client, course: Course
+) -> None:
+    """Standalone registration accepts an optional student ID; once the
+    learner is approved, ``/learner/registration/`` exposes it for the
+    join-page pre-fill (ADR 0110)."""
+    response = _send(
+        csrf_client,
+        "POST",
+        REGISTER_URL,
+        {
+            "email": "prefill@example.com",
+            "name": "Prefill",
+            "password": PASSWORD,
+            "student_id": "S99999",
+        },
+    )
+    assert response.status_code == 201
+    registration = StudentRegistration.objects.get(email="prefill@example.com")
+    assert registration.student_id == "S99999"
+
+    # Registration without the field still works.
+    response = _send(
+        csrf_client,
+        "POST",
+        REGISTER_URL,
+        {
+            "email": "noid@example.com",
+            "name": "No ID",
+            "password": PASSWORD,
+        },
+    )
+    assert response.status_code == 201
+    assert StudentRegistration.objects.get(email="noid@example.com").student_id == ""
 
 
 @pytest.mark.django_db
@@ -1358,7 +1582,7 @@ def test_learner_cancels_own_pending_join_request(
 
     # A second pending request is cancellable by its owner.
     _invite_b, token_b = _make_invite(other_course)
-    assert _send(learner, "POST", _join_url(token_b)).status_code == 201
+    assert _send(learner, "POST", _join_url(token_b), {"student_id": "S002"}).status_code == 201
     registration = StudentRegistration.objects.get(email="student@example.com")
     pending = registration.join_requests.get(course=other_course)
     cancel_url = f"/api/v1/learner/join-requests/{pending.pk}/cancel/"
@@ -1388,7 +1612,7 @@ def test_learner_cancels_own_pending_join_request(
 
     # Cancellation is terminal for the row; a fresh request is allowed.
     assert _send(learner, "POST", cancel_url).status_code == 409
-    assert _send(learner, "POST", _join_url(token_b)).status_code == 201
+    assert _send(learner, "POST", _join_url(token_b), {"student_id": "S002"}).status_code == 201
     fresh = registration.join_requests.get(
         course=other_course, status=CourseJoinRequest.Status.PENDING
     )
@@ -1414,7 +1638,7 @@ def test_learner_cannot_cancel_foreign_approved_or_anonymous_requests(
     learner = Client(enforce_csrf_checks=True)
     assert _login(learner, "student@example.com", PASSWORD).status_code == 200
     _invite_b, token_b = _make_invite(other_course)
-    assert _send(learner, "POST", _join_url(token_b)).status_code == 201
+    assert _send(learner, "POST", _join_url(token_b), {"student_id": "S002"}).status_code == 201
     pending = StudentRegistration.objects.get(email="student@example.com").join_requests.get(
         course=other_course
     )

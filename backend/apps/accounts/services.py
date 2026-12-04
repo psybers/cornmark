@@ -74,7 +74,12 @@ def registration_email_domain_error(email: str) -> str | None:
 
 
 def submit_registration(
-    *, email: str, name: str, password: str, existing_password: str | None = None
+    *,
+    email: str,
+    name: str,
+    password: str,
+    existing_password: str | None = None,
+    student_id: str | None = None,
 ) -> StudentRegistration:
     """Record a self-asserted registration. Idempotent per open email.
 
@@ -83,7 +88,10 @@ def submit_registration(
     instructor approves a course join. A second submission for an email
     with an open (pending or approved) registration returns the existing
     row; the API response is uniform either way so submissions reveal
-    nothing about existing accounts or registrations.
+    nothing about existing accounts or registrations. ``student_id`` is
+    stored only on creation — reuse never rewrites claim fields because
+    the caller has not proven ownership of the existing claim (the join
+    path proves it separately and syncs the value there).
 
     ``existing_password``, when given (the join endpoint), proves
     ownership of a pre-existing claim: reusing an open registration
@@ -107,6 +115,7 @@ def submit_registration(
             registration = StudentRegistration.objects.create(
                 email=normalized,
                 name=name.strip(),
+                student_id=(student_id or "").strip(),
                 password_hash=make_password(password),
             )
             StudentRegistrationEvent.objects.create(
@@ -126,93 +135,177 @@ def submit_registration(
         raise
 
 
-def _open_join_request(
+def _locked_open_join_request(
     registration: StudentRegistration, course: Course
 ) -> CourseJoinRequest | None:
-    """Return the pending/approved join request for a registration+course."""
-    return CourseJoinRequest.objects.filter(
-        registration=registration,
-        course=course,
-        status__in=(
-            CourseJoinRequest.Status.PENDING,
-            CourseJoinRequest.Status.APPROVED,
-        ),
-    ).first()
+    """Return the pending/approved join request for a registration+course
+    under ``select_for_update`` — callers must hold a transaction so the
+    status check and any write serialize with concurrent approvals and
+    resubmissions on the same row."""
+    return (
+        CourseJoinRequest.objects.select_for_update()
+        .filter(
+            registration=registration,
+            course=course,
+            status__in=(
+                CourseJoinRequest.Status.PENDING,
+                CourseJoinRequest.Status.APPROVED,
+            ),
+        )
+        .first()
+    )
 
 
-def _auto_match_enrollment(course: Course, email: str) -> Enrollment | None:
-    """Find the single active roster enrollment matching a claimed email.
+def _correct_pending_student_id(
+    join_request: CourseJoinRequest, student_id: str
+) -> CourseJoinRequest:
+    """Apply a resubmitted claimed student ID to a locked pending row.
 
-    Auto-approve invites (ADR 0038 amendment) link only on an unambiguous
-    roster match: exactly one active enrollment in the course whose
-    ``student.login_id`` or ``student.sis_user_id`` equals the normalized
-    claimed email. Zero or multiple matches return ``None`` and the join
-    request stays pending for manual instructor review.
+    No-op for an empty claim or an unchanged value. A real correction is
+    audited with an ``EDITED`` event so the claim history is preserved.
+    """
+    if not student_id or join_request.student_id == student_id:
+        return join_request
+    join_request.student_id = student_id
+    join_request.save(update_fields=["student_id"])
+    StudentRegistrationEvent.objects.create(
+        registration=join_request.registration,
+        join_request=join_request,
+        action=StudentRegistrationEvent.Action.EDITED,
+        detail="Student ID corrected on resubmission",
+    )
+    return join_request
+
+
+def _auto_match_enrollment(
+    course: Course, *, email: str, student_id: str = ""
+) -> Enrollment | None:
+    """Find the single active roster enrollment matching the claimed identity.
+
+    Auto-approve invites (ADR 0038 amendment, extended by ADR 0110) link
+    only on an unambiguous roster match: exactly one active enrollment
+    in the course whose ``student.login_id`` or ``student.sis_user_id``
+    equals the normalized claimed email **or** the claimed student ID.
+    Zero or multiple matched enrollments return ``None`` and the join
+    request stays pending for manual instructor review — so conflicting
+    claims (email pointing at one student, ID at another) never
+    auto-approve.
 
     Only provider-roster-backed enrollments count as evidence
-    (``student__connection`` set): native students (ADR 0109) store the
-    self-asserted registration email as ``login_id``, so matching them
-    would let a claimed email approve itself — the exact inference the
-    auto-approve rule exists to avoid.
+    (``student__connection`` set): native students (ADR 0109) store
+    self-asserted claim values, so matching them would let a claimed
+    identifier approve itself — the exact inference the auto-approve
+    rule exists to avoid.
     """
-    matches = (
+    identity_filter = Q(student__login_id__iexact=email) | Q(student__sis_user_id__iexact=email)
+    if student_id:
+        identity_filter |= Q(student__login_id__iexact=student_id) | Q(
+            student__sis_user_id__iexact=student_id
+        )
+    matches = list(
         Enrollment.objects.filter(course=course, state=Enrollment.State.ACTIVE)
         .exclude(student__connection__isnull=True)
-        .filter(Q(student__login_id__iexact=email) | Q(student__sis_user_id__iexact=email))
-        .distinct()
+        .filter(identity_filter)
+        .distinct()[:2]
     )
-    if matches.count() != 1:
+    if len(matches) != 1:
         return None
-    return matches.first()
+    return matches[0]
+
+
+def _sync_registration_student_id(registration: StudentRegistration, student_id: str) -> None:
+    """Keep the claim-level student ID at the latest proven value.
+
+    Only called from the join path, where ownership of the registration
+    is already established (fresh claim, password proof, or session
+    binding). The per-course ``CourseJoinRequest.student_id`` remains
+    the audit/match snapshot. An empty value (internal callers that
+    predate the field) never wipes a stored claim.
+    """
+    if student_id and registration.student_id != student_id:
+        registration.student_id = student_id
+        registration.save(update_fields=["student_id"])
+
+
+def _maybe_auto_approve(
+    *, join_request: CourseJoinRequest, invite: CourseInvite | None
+) -> CourseJoinRequest:
+    """Attempt roster-match auto-approval for an auto-mode invite.
+
+    Best-effort: any invariant failure leaves the request pending for
+    manual review rather than failing the join submission.
+    """
+    if invite is None or invite.approval_mode != CourseInvite.ApprovalMode.AUTO:
+        return join_request
+    enrollment = _auto_match_enrollment(
+        join_request.course,
+        email=join_request.registration.email,
+        student_id=join_request.student_id,
+    )
+    if enrollment is None:
+        return join_request
+    try:
+        return approve_join_request(
+            join_request=join_request,
+            enrollment=enrollment,
+            actor=None,
+            auto=True,
+        )
+    except (ConflictError, exceptions.APIException, IntegrityError):
+        join_request.refresh_from_db()
+        return join_request
 
 
 def request_join(
-    *, registration: StudentRegistration, course: Course, invite: CourseInvite | None
+    *,
+    registration: StudentRegistration,
+    course: Course,
+    invite: CourseInvite | None,
+    student_id: str,
 ) -> CourseJoinRequest:
     """Create (or return the existing open) join request for a course.
 
-    Idempotent per registration+course: an existing pending or approved
-    request is returned unchanged so repeat submissions never duplicate
-    or re-decide. When the presenting invite uses ``auto`` approval mode,
-    an unambiguous roster match approves the request immediately; anything
+    ``student_id`` is the registrant's self-asserted institutional ID,
+    required by the public join endpoint (ADR 0110). Idempotent per
+    registration+course: an existing approved request is returned
+    unchanged, and an existing pending request is returned unchanged
+    when the claimed ID matches — a resubmission that *corrects* the
+    claimed ID updates the pending row and re-runs auto-matching.
+    When the presenting invite uses ``auto`` approval mode, an
+    unambiguous roster match approves the request immediately; anything
     else stays pending for the course's instructor queue.
     """
-    existing = _open_join_request(registration, course)
-    if existing is not None:
-        return existing
-    try:
-        with transaction.atomic():
-            join_request = CourseJoinRequest.objects.create(
-                registration=registration,
-                course=course,
-            )
-            StudentRegistrationEvent.objects.create(
-                registration=registration,
-                join_request=join_request,
-                action=StudentRegistrationEvent.Action.SUBMITTED,
-            )
-    except IntegrityError:
-        # A concurrent submission won the unique-open-request race.
-        existing = _open_join_request(registration, course)
+    student_id = student_id.strip()
+    with transaction.atomic():
+        existing = _locked_open_join_request(registration, course)
         if existing is not None:
-            return existing
-        raise
-    if invite is not None and invite.approval_mode == CourseInvite.ApprovalMode.AUTO:
-        enrollment = _auto_match_enrollment(course, registration.email)
-        if enrollment is not None:
+            if existing.status != CourseJoinRequest.Status.PENDING:
+                return existing
+            join_request = _correct_pending_student_id(existing, student_id)
+        else:
             try:
-                join_request = approve_join_request(
-                    join_request=join_request,
-                    enrollment=enrollment,
-                    actor=None,
-                    auto=True,
-                )
-            except (ConflictError, exceptions.APIException, IntegrityError):
-                # Auto-approval is best-effort: any invariant failure
-                # (duplicate link, concurrent decision, stale enrollment)
-                # leaves the request pending for manual review rather
-                # than failing the public join submission.
-                join_request.refresh_from_db()
+                with transaction.atomic():
+                    join_request = CourseJoinRequest.objects.create(
+                        registration=registration,
+                        course=course,
+                        student_id=student_id,
+                    )
+                    StudentRegistrationEvent.objects.create(
+                        registration=registration,
+                        join_request=join_request,
+                        action=StudentRegistrationEvent.Action.SUBMITTED,
+                    )
+            except IntegrityError:
+                # A concurrent submission won the unique-open-request race;
+                # apply the same pending/ID rules to the winning row.
+                existing = _locked_open_join_request(registration, course)
+                if existing is None:
+                    raise
+                if existing.status != CourseJoinRequest.Status.PENDING:
+                    return existing
+                join_request = _correct_pending_student_id(existing, student_id)
+    _sync_registration_student_id(registration, student_id)
+    join_request = _maybe_auto_approve(join_request=join_request, invite=invite)
     from apps.notifications import services as notification_services
 
     notification_services.join_request_pending(join_request)
@@ -336,7 +429,7 @@ def _sync_registration_status(registration: StudentRegistration) -> None:
 
 
 def _native_enrollment(
-    *, course: Course, registration: StudentRegistration, user: User
+    *, course: Course, registration: StudentRegistration, user: User, student_id: str = ""
 ) -> Enrollment:
     """Find-or-create the CornMark-native roster row for a disconnected course.
 
@@ -348,8 +441,12 @@ def _native_enrollment(
     courses. ``login_id`` carries the claimed email for roster displays
     and search; it is never auto-approve evidence because it is
     self-asserted (``_auto_match_enrollment`` requires a provider
-    connection). Roster sync never reconciles these rows because it
-    scopes by ``student__connection``.
+    connection). ``sis_user_id`` carries the join request's claimed
+    student ID (ADR 0110) so exam packet matching gets institutional-ID
+    evidence on unlinked courses; because the ``Student`` row is shared
+    across the learner's disconnected courses, the latest non-empty
+    approved claim wins. Roster sync never reconciles these rows because
+    it scopes by ``student__connection``.
     """
     student, created = Student.objects.get_or_create(
         connection=None,
@@ -357,18 +454,25 @@ def _native_enrollment(
         defaults={
             "name": registration.name[:255],
             "login_id": registration.email[:255],
+            "sis_user_id": student_id[:255] or None,
         },
     )
-    if not created and (
-        student.name != registration.name[:255] or student.login_id != registration.email[:255]
-    ):
+    identity_changed = student.name != registration.name[:255] or (
+        student.login_id != registration.email[:255]
+    )
+    # A non-empty claimed student ID refreshes the shared identity like
+    # name/login_id; an empty one (legacy join rows) never wipes it.
+    if student_id and student.sis_user_id != student_id[:255]:
+        student.sis_user_id = student_id[:255]
+        identity_changed = True
+    if not created and identity_changed:
         # The native identity is shared across disconnected courses, so a
         # re-registration with updated claims refreshes it everywhere —
         # the same role roster sync's identity update plays for provider
         # students.
         student.name = registration.name[:255]
         student.login_id = registration.email[:255]
-        student.save(update_fields=["name", "login_id"])
+        student.save(update_fields=["name", "login_id", "sis_user_id"])
     enrollment, created = Enrollment.objects.get_or_create(
         course=course,
         student=student,
@@ -432,7 +536,10 @@ def approve_join_request(
                         {"enrollment_id": "A roster enrollment is required for this course."}
                     )
                 enrollment = _native_enrollment(
-                    course=locked.course, registration=registration, user=user
+                    course=locked.course,
+                    registration=registration,
+                    user=user,
+                    student_id=locked.student_id,
                 )
             else:
                 # Lock the enrollment row so its state cannot change between

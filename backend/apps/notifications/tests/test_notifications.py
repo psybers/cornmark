@@ -355,7 +355,7 @@ def test_join_request_pending_notifies_instructors_only(
     invite, _token = CourseInvite.create_for_course(course=course, approval_mode="manual")
     with django_capture_on_commit_callbacks(execute=True):
         join_request = registration_services.request_join(
-            registration=registration, course=course, invite=invite
+            registration=registration, course=course, invite=invite, student_id="S001"
         )
     assert join_request.status == CourseJoinRequest.Status.PENDING
     assert len(_emails_to("instructor@example.com")) == 1
@@ -376,7 +376,7 @@ def test_join_request_cancelled_notifies_instructors_only(
     invite, _token = CourseInvite.create_for_course(course=course, approval_mode="manual")
     with django_capture_on_commit_callbacks(execute=True):
         join_request = registration_services.request_join(
-            registration=registration, course=course, invite=invite
+            registration=registration, course=course, invite=invite, student_id="S001"
         )
     assert join_request.status == CourseJoinRequest.Status.PENDING
     # The pending notice already emailed the instructor once; cancellation
@@ -417,7 +417,7 @@ def test_join_request_auto_approved_sends_nothing(
     invite, _token = CourseInvite.create_for_course(course=course, approval_mode="auto")
     with django_capture_on_commit_callbacks(execute=True):
         join_request = registration_services.request_join(
-            registration=registration, course=course, invite=invite
+            registration=registration, course=course, invite=invite, student_id="S001"
         )
     assert join_request.status == CourseJoinRequest.Status.APPROVED
     assert _outbox() == []
