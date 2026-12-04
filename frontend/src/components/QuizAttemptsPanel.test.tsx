@@ -313,6 +313,30 @@ describe("QuizAttemptsPanel", () => {
     });
   });
 
+  it("revokes extra time with a negative adjustment", async () => {
+    const fetchMock = stubFetch();
+    render(
+      <QuizAttemptsPanel courseId="1" quizId={5} timeZone={null} timeLimitMinutes={30} />,
+    );
+
+    await screen.findByText(/Extra time: none granted/);
+    const input = screen.getByRole("spinbutton", {
+      name: /Extra minutes for attempt 7/,
+    });
+    await userEvent.type(input, "-5");
+    await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
+
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(
+        ([url, init]) =>
+          String(url).includes("/attempts/7/extra-time/") &&
+          (init as RequestInit | undefined)?.method === "POST",
+      );
+      expect(post).toBeDefined();
+      expect(JSON.parse(String((post![1] as RequestInit).body))).toEqual({ minutes: -5 });
+    });
+  });
+
   it("hides the extra-time control on untimed quizzes", async () => {
     stubFetch();
     renderPanel();

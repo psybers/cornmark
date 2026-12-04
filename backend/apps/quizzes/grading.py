@@ -835,6 +835,11 @@ def release_quiz(*, quiz: Quiz, actor: User) -> QuizRelease:
         locked = quiz_services._lock(quiz)
         release = QuizRelease.objects.filter(quiz=locked).first()
         if release is None:
+            # Re-opened extra-time attempts have no deadline until the
+            # learner resumes; grade release is their backstop close.
+            from apps.quizzes import attempts as attempt_services  # local: avoids cycle
+
+            attempt_services.close_reopened_attempts(quiz=locked)
             release = QuizRelease.objects.create(quiz=locked, released_at=_now(), released_by=actor)
             locked.results_revision += 1
             locked.save(update_fields=["results_revision", "updated_at"])

@@ -419,8 +419,13 @@ class QuizAttempt(models.Model):
     and may run past the effective due date for that attempt. Granting
     extra time to a ``submitted`` attempt re-opens it
     (``state`` → ``in_progress``, ``reopened_at`` set, ``submitted_at``
-    cleared); the reopened window is the accumulated extension counted
-    from ``reopened_at`` — extension minutes only, no fresh full limit.
+    preserved as the last submission time); the reopened clock does not
+    start until the learner opens the attempt again — ``resumed_at`` is
+    stamped on their first attempt read/write — and the reopened window
+    is the accumulated extension counted from ``resumed_at`` —
+    extension minutes only, no fresh full limit. A reopened attempt the
+    learner never opens has no deadline and stays open until grade
+    release closes it.
     """
 
     class State(models.TextChoices):
@@ -440,8 +445,11 @@ class QuizAttempt(models.Model):
     # extra minutes added on top of the attempt deadline.
     extra_time_minutes = models.PositiveIntegerField(default=0)
     # Set when a submitted attempt is re-opened by an extra-time grant;
-    # the reopened window is ``reopened_at + extra_time_minutes``.
+    # cleared again when the attempt is (re)submitted.
     reopened_at = models.DateTimeField(null=True, blank=True)
+    # Stamped when the learner next opens a reopened attempt — the
+    # reopened deadline counts from this instant, not the grant.
+    resumed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

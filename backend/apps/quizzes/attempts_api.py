@@ -280,6 +280,8 @@ class LearnerAttemptView(APIView):
         _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
         attempt = attempts.attempt_for(quiz, enrollment.id)
         if attempt is not None:
+            # Opening a re-opened attempt starts its extension clock.
+            attempt = attempts.mark_attempt_resumed(attempt=attempt)
             # Lazy auto-submit: a returning learner past the time limit
             # sees the closed attempt even before the beat sweep runs.
             attempt = attempts.expire_attempt_if_due(quiz=quiz, attempt=attempt)
@@ -289,6 +291,7 @@ class LearnerAttemptView(APIView):
     def post(self, request: Request, course_id: str, quiz_id: int) -> Response:
         _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
         attempt, _created = attempts.get_or_create_attempt(quiz=quiz, enrollment_id=enrollment.id)
+        attempt = attempts.mark_attempt_resumed(attempt=attempt)
         attempt = attempts.expire_attempt_if_due(quiz=quiz, attempt=attempt)
         return Response(attempts.learner_attempt_document(quiz, attempt))
 
@@ -410,7 +413,12 @@ class QuizPreviewView(APIView):
 
 
 class QuizExtraTimeGrantSerializer(serializers.Serializer[dict[str, Any]]):
-    minutes = serializers.IntegerField(min_value=1, max_value=attempts.MAX_EXTRA_TIME_MINUTES)
+    # Signed adjustment: positive grants, negative revokes (the service
+    # rejects zero, non-integers, and revokes beyond the granted total).
+    minutes = serializers.IntegerField(
+        min_value=-attempts.MAX_EXTRA_TIME_MINUTES,
+        max_value=attempts.MAX_EXTRA_TIME_MINUTES,
+    )
 
 
 class StaffAttemptListView(APIView):
@@ -450,7 +458,7 @@ class StaffAttemptExtraTimeView(APIView):
         attempt = get_object_or_404(QuizAttempt, pk=attempt_id, quiz=quiz)
         serializer = QuizExtraTimeGrantSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        attempts.grant_extra_time(
+        attempts.adjust_extra_time(
             quiz=quiz, attempt=attempt, minutes=serializer.validated_data["minutes"]
         )
         attempt.refresh_from_db()

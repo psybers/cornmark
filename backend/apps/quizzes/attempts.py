@@ -112,8 +112,11 @@ def attempt_deadline(quiz: Quiz, attempt: QuizAttempt) -> datetime | None:
     it may run past the due date for that attempt.
 
     Attempts re-opened by an extra-time grant (``reopened_at`` set)
-    instead get the accumulated extension counted from the reopen
-    instant — extension minutes only, never a fresh full limit.
+    instead get the accumulated extension counted from ``resumed_at``
+    — the instant the learner next opens the attempt — extension
+    minutes only, never a fresh full limit. Until then there is no
+    deadline: the attempt stays open (due-date freeze only) until grade
+    release closes it.
 
     ``None`` for untimed quizzes — the due date alone freezes answers
     but never auto-submits.
@@ -122,7 +125,9 @@ def attempt_deadline(quiz: Quiz, attempt: QuizAttempt) -> datetime | None:
         return None
     extra = timedelta(minutes=attempt.extra_time_minutes)
     if attempt.reopened_at is not None:
-        return attempt.reopened_at + extra
+        if attempt.resumed_at is None:
+            return None
+        return attempt.resumed_at + extra
     started = attempt.started_at or attempt.created_at
     if started is None:
         return None
@@ -131,6 +136,32 @@ def attempt_deadline(quiz: Quiz, attempt: QuizAttempt) -> datetime | None:
     if due is not None and due < deadline:
         deadline = due
     return deadline + extra
+
+
+def _mark_resumed(locked_attempt: QuizAttempt) -> None:
+    """Start the reopened-attempt clock on first learner contact.
+
+    A reopened attempt has no deadline until the learner opens it
+    again; the first attempt read or write stamps ``resumed_at`` and
+    the extension window counts from that instant (ADR 0113).
+    """
+    if (
+        locked_attempt.reopened_at is not None
+        and locked_attempt.resumed_at is None
+        and locked_attempt.state == QuizAttempt.State.IN_PROGRESS
+    ):
+        locked_attempt.resumed_at = _now()
+        locked_attempt.save(update_fields=["resumed_at", "updated_at"])
+
+
+def mark_attempt_resumed(*, attempt: QuizAttempt) -> QuizAttempt:
+    """Public wrapper for learner attempt reads (GET attempt)."""
+    if attempt.reopened_at is None or attempt.resumed_at is not None:
+        return attempt
+    with transaction.atomic():
+        locked = QuizAttempt.objects.select_for_update().get(pk=attempt.pk)
+        _mark_resumed(locked)
+    return locked
 
 
 def _ensure_writable(quiz: Quiz, attempt: QuizAttempt) -> None:
@@ -143,6 +174,7 @@ def _ensure_writable(quiz: Quiz, attempt: QuizAttempt) -> None:
     """
     if attempt.state == QuizAttempt.State.SUBMITTED:
         raise ConflictError("This attempt has already been submitted.")
+    _mark_resumed(attempt)
     deadline = attempt_deadline(quiz, attempt)
     if deadline is not None:
         if _now() > deadline:
@@ -162,6 +194,7 @@ def _ensure_submittable(quiz: Quiz, attempt: QuizAttempt) -> None:
     """
     if attempt.state == QuizAttempt.State.SUBMITTED:
         raise ConflictError("This attempt has already been submitted.")
+    _mark_resumed(attempt)
     if attempt_deadline(quiz, attempt) is not None:
         return
     _open_at, due = quiz.effective_window()
@@ -205,7 +238,17 @@ def _close_attempt(locked_quiz: Quiz, locked_attempt: QuizAttempt) -> None:
     """Freeze an in-progress attempt and recompute its grades."""
     locked_attempt.state = QuizAttempt.State.SUBMITTED
     locked_attempt.submitted_at = _now()
-    locked_attempt.save(update_fields=["state", "submitted_at", "updated_at"])
+    locked_attempt.reopened_at = None
+    locked_attempt.resumed_at = None
+    locked_attempt.save(
+        update_fields=[
+            "state",
+            "submitted_at",
+            "reopened_at",
+            "resumed_at",
+            "updated_at",
+        ]
+    )
     grading.recompute_attempt_grades(attempt=locked_attempt)
     locked_quiz.results_revision += 1
     locked_quiz.save(update_fields=["results_revision", "updated_at"])
@@ -252,40 +295,104 @@ def auto_submit_attempt(*, quiz: Quiz, attempt: QuizAttempt) -> tuple[QuizAttemp
     return locked_attempt, True
 
 
-def grant_extra_time(*, quiz: Quiz, attempt: QuizAttempt, minutes: int) -> QuizAttempt:
-    """Grant ``minutes`` of extra time on a timed quiz (staff, ADR 0113).
+def adjust_extra_time(*, quiz: Quiz, attempt: QuizAttempt, minutes: int) -> QuizAttempt:
+    """Grant (positive) or revoke (negative) extra minutes on a timed quiz.
 
     Grants accumulate on ``extra_time_minutes`` and extend the attempt
     deadline — including past the effective due date for that attempt.
     Granting to a ``submitted`` attempt re-opens it: the learner keeps
     their responses and gets only the accumulated extension counted
-    from the reopen instant. Untimed quizzes reject the grant.
+    from the instant they next open the attempt (``resumed_at``);
+    ``submitted_at`` is preserved as the last submission time. Revoking
+    down to zero on a re-opened attempt re-closes it as ``submitted``
+    with its preserved responses. Untimed quizzes reject adjustments.
     """
     if (
         isinstance(minutes, bool)
         or not isinstance(minutes, int)
-        or minutes < 1
-        or minutes > MAX_EXTRA_TIME_MINUTES
+        or minutes == 0
+        or abs(minutes) > MAX_EXTRA_TIME_MINUTES
     ):
         raise exceptions.ValidationError(
-            {"minutes": f"Enter a whole number of minutes from 1 to {MAX_EXTRA_TIME_MINUTES}."}
+            {
+                "minutes": (
+                    "Enter a nonzero whole number of minutes "
+                    f"from -{MAX_EXTRA_TIME_MINUTES} to {MAX_EXTRA_TIME_MINUTES}."
+                )
+            }
         )
     with transaction.atomic():
         locked_attempt = QuizAttempt.objects.select_for_update().get(pk=attempt.pk)
         locked_quiz = quiz_services._lock(quiz)
         if locked_quiz.time_limit_minutes is None:
             raise ConflictError("This quiz has no time limit; extra time does not apply.")
-        locked_attempt.extra_time_minutes += minutes
+        new_extra = locked_attempt.extra_time_minutes + minutes
+        if new_extra < 0:
+            raise exceptions.ValidationError(
+                {"minutes": "Cannot revoke more extra time than was granted."}
+            )
+        reopened = (
+            locked_attempt.reopened_at is not None
+            and locked_attempt.state == QuizAttempt.State.IN_PROGRESS
+        )
+        if new_extra == 0 and reopened:
+            # Full revoke of a re-opened attempt: re-close it. Responses
+            # may have changed during the reopened window, so grades are
+            # recomputed; ``submitted_at`` keeps the original submission
+            # instant rather than stamping the revoke time.
+            locked_attempt.extra_time_minutes = 0
+            locked_attempt.state = QuizAttempt.State.SUBMITTED
+            locked_attempt.reopened_at = None
+            locked_attempt.resumed_at = None
+            locked_attempt.save(
+                update_fields=[
+                    "extra_time_minutes",
+                    "state",
+                    "reopened_at",
+                    "resumed_at",
+                    "updated_at",
+                ]
+            )
+            grading.recompute_attempt_grades(attempt=locked_attempt)
+            locked_quiz.results_revision += 1
+            locked_quiz.save(update_fields=["results_revision", "updated_at"])
+            return locked_attempt
+        locked_attempt.extra_time_minutes = new_extra
         fields = ["extra_time_minutes", "updated_at"]
         if locked_attempt.state == QuizAttempt.State.SUBMITTED:
             locked_attempt.state = QuizAttempt.State.IN_PROGRESS
-            locked_attempt.submitted_at = None
             locked_attempt.reopened_at = _now()
-            fields += ["state", "submitted_at", "reopened_at"]
+            locked_attempt.resumed_at = None
+            fields += ["state", "reopened_at", "resumed_at"]
         locked_attempt.save(update_fields=fields)
         locked_quiz.results_revision += 1
         locked_quiz.save(update_fields=["results_revision", "updated_at"])
     return locked_attempt
+
+
+def close_reopened_attempts(*, quiz: Quiz) -> int:
+    """System-close every re-opened in-progress attempt (grade release).
+
+    A re-opened attempt the learner never resumed has no deadline and
+    would otherwise stay ``in_progress`` forever; grade release is the
+    backstop that finalizes it (and any resumed window still running)
+    with its preserved responses. Returns the number closed.
+    """
+    closed = 0
+    with transaction.atomic():
+        locked_quiz = quiz_services._lock(quiz)
+        for attempt in (
+            QuizAttempt.objects.select_for_update()
+            .filter(
+                quiz=locked_quiz,
+                state=QuizAttempt.State.IN_PROGRESS,
+                reopened_at__isnull=False,
+            )
+            .order_by("id")
+        ):
+            _close_attempt(locked_quiz, attempt)
+            closed += 1
+    return closed
 
 
 def expire_attempt_if_due(*, quiz: Quiz, attempt: QuizAttempt) -> QuizAttempt:
