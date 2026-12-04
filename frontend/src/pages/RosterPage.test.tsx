@@ -384,6 +384,53 @@ describe("RosterPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("refreshes the roster after a join request is approved", async () => {
+    const fetchMock = stubApi({
+      "/api/v1/courses/c1/roster/": paginated([{ ...ENROLLMENT, id: "11" }]),
+      "/api/v1/courses/c1/registrations/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: "5",
+            email: "student@example.com",
+            name: "Claimed Student",
+            status: "pending",
+            auto_approved: false,
+            enrollment: null,
+            decided_by_email: null,
+            decided_at: null,
+            created_at: "2026-01-03T10:00:00Z",
+          },
+        ],
+      },
+    });
+    const user = userEvent.setup();
+    renderApp("/courses/c1/roster");
+    await screen.findByText("Claimed Student");
+
+    const rosterGets = () =>
+      (fetchMock.mock.calls as unknown as [string, RequestInit?][]).filter(
+        ([u, init]) =>
+          (init?.method ?? "GET").toUpperCase() === "GET" &&
+          (u === "/api/v1/courses/c1/roster/" ||
+            u.startsWith("/api/v1/courses/c1/roster/?")),
+      ).length;
+    const before = rosterGets();
+    expect(before).toBeGreaterThan(0);
+
+    await user.selectOptions(
+      screen.getByRole("combobox", {
+        name: "Roster enrollment for Claimed Student",
+      }),
+      "11",
+    );
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+
+    await waitFor(() => expect(rosterGets()).toBeGreaterThan(before));
+  });
+
   it("shows the current join code and link to instructors", async () => {
     stubApi({
       "/api/v1/courses/c1/invite/": {
