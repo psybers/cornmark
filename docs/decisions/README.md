@@ -127,6 +127,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0107](0107-swift-as-a-twelfth-code-project-language.md) | Swift as a twelfth code-project language | Accepted |
 | [0108](0108-rust-as-a-thirteenth-code-project-language.md) | Rust as a thirteenth code-project language | Accepted |
 | [0109](0109-disconnected-cornmark-native-courses.md) | Disconnected CornMark-native courses | Accepted |
+| [0110](0110-claimed-student-id-at-course-join.md) | Claimed student ID at course join | Accepted |
 
 ## Pending decisions
 

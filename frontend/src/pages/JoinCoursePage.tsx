@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import {
   ApiError,
   getJoinInviteInfo,
+  getLearnerRegistration,
   getMe,
   joinCourseViaInvite,
   type JoinInviteInfo,
@@ -44,6 +45,7 @@ export function JoinCoursePage() {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const [studentId, setStudentId] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +75,16 @@ export function JoinCoursePage() {
             ? { kind: "ready", invite, authenticated }
             : { kind: "missing" },
         );
+        if (invite && authenticated) {
+          // Pre-fill the claimed student ID from the learner's own
+          // registration claim (ADR 0110); a missing claim just leaves
+          // the field empty.
+          getLearnerRegistration()
+            .then((registration) => {
+              if (!cancelled) setStudentId(registration.student_id ?? "");
+            })
+            .catch(() => {});
+        }
       })
       .catch(() => {
         if (!cancelled) setState({ kind: "missing" });
@@ -101,7 +113,10 @@ export function JoinCoursePage() {
     setError(null);
     setSubmitting(true);
     try {
-      const res = await joinCourseViaInvite(token, body);
+      const res = await joinCourseViaInvite(token, {
+        student_id: studentId.trim(),
+        ...body,
+      });
       setResult(res.status === "approved" ? "approved" : "pending");
     } catch (e) {
       setError(errorDetail(e));
@@ -113,6 +128,10 @@ export function JoinCoursePage() {
   function onRegisterSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    if (!studentId.trim()) {
+      setError("Student ID is required.");
+      return;
+    }
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
       return;
@@ -227,7 +246,7 @@ export function JoinCoursePage() {
       <h1 className="text-2xl font-bold">Join {invite.course_name}</h1>
       <p className="mt-2 text-sm text-slate-600">
         {invite.approval_mode === "auto"
-          ? "This course auto-approves join requests when your email matches the roster; otherwise an instructor reviews it."
+          ? "This course auto-approves join requests when your email or student ID matches the roster; otherwise an instructor reviews it."
           : "An instructor reviews each join request before access is granted."}
       </p>
 
@@ -238,20 +257,52 @@ export function JoinCoursePage() {
       ) : null}
 
       {authenticated ? (
-        <div className="mt-6 space-y-4">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            setError(null);
+            if (!studentId.trim()) {
+              setError("Student ID is required.");
+              return;
+            }
+            void submitJoin();
+          }}
+          className="mt-6 space-y-4"
+        >
           <p className="text-sm text-slate-600">
             You&apos;re signed in — requesting to join uses your existing
             account.
           </p>
+          <div>
+            <label
+              htmlFor="join-student-id"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Student ID
+            </label>
+            <input
+              id="join-student-id"
+              name="student_id"
+              type="text"
+              required
+              maxLength={255}
+              value={studentId}
+              onChange={(e) => setStudentId(e.target.value)}
+              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              The institutional ID your instructor will verify against the
+              course roster.
+            </p>
+          </div>
           <button
-            type="button"
+            type="submit"
             disabled={submitting}
-            onClick={() => void submitJoin()}
             className="w-full rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-60"
           >
             {submitting ? "Submitting…" : "Request to join"}
           </button>
-        </div>
+        </form>
       ) : (
         <form onSubmit={onRegisterSubmit} noValidate className="mt-6 space-y-4">
           {/* noValidate: let the API return every field error at once
@@ -294,6 +345,28 @@ export function JoinCoursePage() {
             />
             <p className="mt-1 text-xs text-slate-500">
               The name your instructor will verify against the course roster.
+            </p>
+          </div>
+          <div>
+            <label
+              htmlFor="join-student-id-anon"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Student ID
+            </label>
+            <input
+              id="join-student-id-anon"
+              name="student_id"
+              type="text"
+              required
+              maxLength={255}
+              value={studentId}
+              onChange={(e) => setStudentId(e.target.value)}
+              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              The institutional ID your instructor will verify against the
+              course roster.
             </p>
           </div>
           <div>
