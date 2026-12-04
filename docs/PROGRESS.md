@@ -4349,3 +4349,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `StudentRegistrationQueue.test.tsx` (+1): decided rows render newest-`decided_at`-first regardless of API order.
 - **Verification** — `pnpm vitest run src/components/StudentRegistrationQueue.test.tsx` → 11 passed; `pnpm typecheck`/`pnpm lint` clean.
 - **Not done / next** — land per worktree workflow (PR + review + CI + merge + redeploy).
+
+### Learner homepage dedupes superseded course links (branch `learner-link-dedupe`)
+
+- **Change** — user report: a learner rejected from a course who re-joined and was approved saw the course both as a tab and again under "Other course links" with a stale Rejected badge. `course_links` returns every `CourseJoinRequest` row (rejected/cancelled rows stay for history; fresh requests are allowed per course), so the homepage rendered both rows.
+- **Frontend** — `LearnerCourses` now keeps only the latest `course_links` entry per `course_id` (API order is chronological; last wins) before splitting into tabs vs. status cards, so a superseded rejection can no longer duplicate an approved/pending tab. Single-request courses are unaffected.
+- **Tests** — `LearnerCourses.test.tsx` (+1): rejected-then-reapproved same-course links render one tab and no "Other course links"/Rejected card.
+- **Verification** — `pnpm vitest run src/components/LearnerCourses.test.tsx` → 17 passed; `pnpm lint`/`pnpm typecheck` clean.
+- **Not done / next** — land per worktree workflow (PR + review + CI + merge + redeploy).
