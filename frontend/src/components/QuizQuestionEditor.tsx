@@ -542,6 +542,11 @@ function AllowedFileTypesEditor({
           ))}
         </datalist>
       </div>
+      {value.length === 0 ? (
+        <p className="mt-1 text-xs text-red-700">
+          At least one file type is required.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -795,7 +800,11 @@ function QuestionEditForm({
           <>
             <button
               type="button"
-              disabled={busy || !title.trim()}
+              disabled={
+                busy ||
+                !title.trim() ||
+                (kind === "file_upload" && allowedTypes.length === 0)
+              }
               onClick={() => void save()}
               className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
             >

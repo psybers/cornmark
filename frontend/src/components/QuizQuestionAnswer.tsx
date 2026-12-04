@@ -419,6 +419,9 @@ export function QuizQuestionAnswer({
               disabled={fileBusy}
               onChange={(files) => pickFile(files, node.allowed_file_types)}
             />
+            <p className="text-xs text-slate-500">
+              Accepted files: {fileTypeSummary(node.allowed_file_types)}
+            </p>
             <p className="text-xs text-slate-500">Preview only — files are not uploaded.</p>
           </div>
         );
