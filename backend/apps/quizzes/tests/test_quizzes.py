@@ -412,6 +412,42 @@ def test_create_accepts_paginate_by_group(
     assert response.json()["paginate_by_group"] is True
 
 
+def test_shuffle_questions_defaults_off_and_patches(
+    course: Course, members: None, instructor: User, quiz: Quiz
+) -> None:
+    client = _client(instructor)
+    detail = client.get(_detail(course, quiz)).json()
+    assert detail["shuffle_questions"] is False
+    response = client.patch(
+        _detail(course, quiz),
+        {"shuffle_questions": True, "expected_revision": 0},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    assert response.json()["shuffle_questions"] is True
+    quiz.refresh_from_db()
+    assert quiz.shuffle_questions is True
+    # PATCH without the field leaves the setting untouched.
+    response = client.patch(
+        _detail(course, quiz),
+        {"description": "x", "expected_revision": quiz.revision},
+        content_type="application/json",
+    )
+    assert response.json()["shuffle_questions"] is True
+
+
+def test_create_accepts_shuffle_questions(
+    course: Course, members: None, instructor: User, assignment: Assignment
+) -> None:
+    response = _client(instructor).post(
+        _url(course),
+        {"assignment_id": assignment.pk, "shuffle_questions": True},
+        content_type="application/json",
+    )
+    assert response.status_code == 201
+    assert response.json()["shuffle_questions"] is True
+
+
 def test_delete_via_api(course: Course, members: None, instructor: User, quiz: Quiz) -> None:
     response = _client(instructor).delete(
         _detail(course, quiz), {}, content_type="application/json"
