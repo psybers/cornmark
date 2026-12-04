@@ -46,20 +46,40 @@ that shape the design:
 ## Decision
 
 - `QuizAttempt.extra_time_minutes` (non-negative int, default 0)
-  accumulates every grant; `QuizAttempt.reopened_at` records the last
-  re-open instant (null until a submitted attempt is re-opened).
+  accumulates every grant net of revocations;
+  `QuizAttempt.reopened_at` records the last re-open instant and
+  `QuizAttempt.resumed_at` the learner's first contact after it (both
+  null until a submitted attempt is re-opened / resumed).
 - `attempts.attempt_deadline` returns, for timed quizzes:
-  - `reopened_at + extra_time_minutes` when `reopened_at` is set —
-    extension minutes only, and it may exceed the due date;
+  - `resumed_at + extra_time_minutes` once the learner has re-opened
+    the attempt (`resumed_at` set), `None` before that — extension
+    minutes only, and it may exceed the due date;
   - otherwise `min(started_at + time_limit_minutes, effective due)
     + extra_time_minutes` — the extension is added **after** the due
     clamp, so it alone may push the deadline past the due date.
-- `attempts.grant_extra_time` adds minutes under the attempt+quiz row
-  locks; on a `submitted` attempt it also sets `state=in_progress`,
-  clears `submitted_at`, and stamps `reopened_at`. Untimed quizzes
-  reject grants (409). `POST .../attempts/<id>/extra-time/` is
-  staff-only (instructor or TA, course membership) and returns the
-  staff attempt document.
+- `attempts.adjust_extra_time` applies a signed minute adjustment
+  under the attempt+quiz row locks; on a `submitted` attempt a positive
+  adjustment also sets `state=in_progress`, stamps `reopened_at`, and
+  resets `resumed_at` — `submitted_at` is preserved as the last
+  submission time. Untimed quizzes reject adjustments (409).
+  `POST .../attempts/<id>/extra-time/` is staff-only (instructor or
+  TA, course membership), accepts `minutes` in
+  `[-MAX_EXTRA_TIME_MINUTES, MAX_EXTRA_TIME_MINUTES]` excluding zero,
+  and returns the staff attempt document. Revoking down to zero on a
+  re-opened attempt re-closes it as `submitted` (grades recomputed,
+  original `submitted_at` kept); revoking more than was granted is a
+  400.
+- The reopened clock starts on the learner's next open, not the
+  grant: `QuizAttempt.resumed_at` is stamped by the first learner
+  attempt read (GET/POST attempt) or write (autosave/file/submit)
+  after reopening, and `attempt_deadline` returns
+  `resumed_at + extra_time_minutes` — extension minutes only. Before
+  resume there is no deadline: the attempt stays open under the
+  due-date freeze alone.
+- Grade release (`grading.release_quiz`) closes every re-opened
+  in-progress attempt via `attempts.close_reopened_attempts` — the
+  backstop for attempts the learner never resumed (and any resumed
+  window still running) so release never leaves quiz attempts open.
 - `_ensure_writable` and the learner document's `writable` flag let a
   timed attempt's deadline govern writability alone — the due-date
   freeze applies only when no deadline exists (untimed quizzes), so an
@@ -73,22 +93,22 @@ that shape the design:
 
 ## Consequences and tradeoffs
 
-- Repeated grants accumulate: a second grant on a reopened attempt
-  re-bases the window to `new reopened_at + total extra`, so the
-  learner gets the full accumulated extension again — generous but
-  staff-controlled and simple to reason about.
-- A reopened attempt's earlier grades remain until resubmission
+- Repeated grants accumulate: a second grant on a re-opened attempt
+  re-bases the window to `new reopened_at + total extra` counted from
+  the next resume — generous but staff-controlled and simple to
+  reason about.
+- A re-opened attempt's earlier grades remain until resubmission
   recomputes them; release gating already hides scores while the
   attempt is `in_progress`.
 - Export eligibility is unchanged: only `submitted` attempts export,
-  so a reopened attempt drops out until the learner resubmits.
-- Clearing the quiz's `time_limit_minutes` later leaves reopened
+  so a re-opened attempt drops out until the learner resubmits.
+- Clearing the quiz's `time_limit_minutes` later leaves re-opened
   attempts without a deadline (untimed semantics) — acceptable since
   the limit is a quiz-level setting.
 - Grants are bounded at `MAX_EXTRA_TIME_MINUTES` (10 080 = one week)
-  per grant and cannot be revoked or reduced — a mistaken grant is
-  corrected by granting the difference only via support tooling, not
-  the API. Grant/reopen events are not separately audited beyond the
+  per adjustment and can be revoked with a negative adjustment;
+  revoking the entire grant on a re-opened attempt re-closes it.
+  Grant/revoke/re-open events are not separately audited beyond the
   attempt row and `results_revision` bump.
 - The learner client learns about a mid-quiz grant on its next
   attempt-document refresh: autosave responses and a 30-second poll
