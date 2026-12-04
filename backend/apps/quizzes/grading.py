@@ -4,8 +4,8 @@ Auto-grading is pure-Python ``Decimal`` scoring against the authored
 ``expected`` config / option keys — no Celery, no external calls:
 
 - ``short_answer``: normalize the learner text per the question's
-  ``strip_spaces``/``lowercase`` flags, then match any accepted answer
-  (same normalization) or the optional regex via ``re.fullmatch``.
+  ``strip_spaces``/``lowercase`` flags, then match the accepted answers —
+  literal matches, or anchored regular expressions when ``regex_enabled``.
 - ``numeric``: ``abs(value - expected.value) <= tolerance`` (default 0).
 - ``true_false``: exact boolean match.
 - ``multiple_choice``: partial credit —
@@ -82,10 +82,10 @@ def _normalize_text(text: str, *, strip_spaces: bool, lowercase: bool) -> str:
 
 
 def _short_answer_correct(question: QuizQuestion, payload: dict[str, Any]) -> bool | None:
-    expected = question.expected or {}
+    expected = quiz_services.canonical_short_answer_expected(question.expected or {}) or {}
     accepted = expected.get("accepted") or []
-    pattern = expected.get("regex")
-    if not accepted and not pattern:
+    regex_enabled = bool(expected.get("regex_enabled"))
+    if not accepted:
         return None  # no key configured → manual
     answer = payload.get("text")
     if not isinstance(answer, str):
@@ -94,14 +94,15 @@ def _short_answer_correct(question: QuizQuestion, payload: dict[str, Any]) -> bo
     lower = bool(expected.get("lowercase"))
     norm = _normalize_text(answer, strip_spaces=strip, lowercase=lower)
     for raw in accepted:
-        if _normalize_text(str(raw), strip_spaces=strip, lowercase=lower) == norm:
+        candidate = str(raw)
+        if regex_enabled:
+            try:
+                if re.fullmatch(candidate, norm):
+                    return True
+            except re.error:
+                pass  # invalid regex cannot have been authored; treat as non-match
+        elif _normalize_text(candidate, strip_spaces=strip, lowercase=lower) == norm:
             return True
-    if pattern:
-        try:
-            if re.fullmatch(pattern, norm):
-                return True
-        except re.error:
-            pass  # invalid regex cannot have been authored; treat as non-match
     return False
 
 
@@ -273,9 +274,10 @@ def _answer_feedback_details(
     qtype = question.question_type
     expected = question.expected or {}
     if qtype == QuizQuestion.Type.SHORT_ANSWER:
+        expected = quiz_services.canonical_short_answer_expected(expected) or {}
         return {
             "accepted": expected.get("accepted") or [],
-            "regex": expected.get("regex"),
+            "regex_enabled": bool(expected.get("regex_enabled")),
             "strip_spaces": bool(expected.get("strip_spaces")),
             "lowercase": bool(expected.get("lowercase")),
         }
@@ -360,16 +362,16 @@ def correct_answer_document(question: QuizQuestion) -> dict[str, Any] | None:
         return None
     expected = question.expected or {}
     if qtype == QuizQuestion.Type.SHORT_ANSWER:
+        expected = quiz_services.canonical_short_answer_expected(expected) or {}
         accepted = expected.get("accepted") or []
-        pattern = expected.get("regex")
-        if not accepted and not pattern:
+        if not accepted:
             return None
         return {
             "question_type": qtype,
             "accepted": accepted,
             "strip_spaces": bool(expected.get("strip_spaces")),
             "lowercase": bool(expected.get("lowercase")),
-            "regex": pattern,
+            "regex_enabled": bool(expected.get("regex_enabled")),
         }
     if qtype == QuizQuestion.Type.NUMERIC:
         if "value" not in expected:

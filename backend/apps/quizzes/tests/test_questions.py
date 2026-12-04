@@ -194,10 +194,29 @@ def test_short_answer_expected_normalization(quiz: Quiz) -> None:
         },
     )
     assert q.expected == {
-        "accepted": ["Mitochondria", "mito"],
+        "accepted": ["^mitochondria$", "^mito$", "^mito(chon)?dria$"],
         "strip_spaces": True,
         "lowercase": True,
-        "regex": "^mito(chon)?dria$",
+        "regex_enabled": True,
+    }
+
+
+def test_short_answer_regex_enabled_anchors_patterns(quiz: Quiz) -> None:
+    q = services.create_question(
+        quiz=quiz,
+        title="SA regex",
+        points="5",
+        question_type=QuizQuestion.Type.SHORT_ANSWER,
+        expected={
+            "accepted": ["foo", "^bar$", "baz|qux", r"\d{3}-\d{4}"],
+            "regex_enabled": True,
+        },
+    )
+    assert q.expected == {
+        "accepted": ["^foo$", "^bar$", "^(?:baz|qux)$", r"^\d{3}-\d{4}$"],
+        "strip_spaces": False,
+        "lowercase": False,
+        "regex_enabled": True,
     }
 
 
@@ -225,6 +244,30 @@ def test_short_answer_rejects_empty_expected_and_bad_regex(quiz: Quiz) -> None:
             points="5",
             question_type=QuizQuestion.Type.SHORT_ANSWER,
             expected={"regex": "([unclosed"},
+        )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_question(
+            quiz=quiz,
+            title="SA",
+            points="5",
+            question_type=QuizQuestion.Type.SHORT_ANSWER,
+            expected={"accepted": [], "regex_enabled": True},
+        )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_question(
+            quiz=quiz,
+            title="SA",
+            points="5",
+            question_type=QuizQuestion.Type.SHORT_ANSWER,
+            expected={"accepted": ["([unclosed"], "regex_enabled": True},
+        )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_question(
+            quiz=quiz,
+            title="SA",
+            points="5",
+            question_type=QuizQuestion.Type.SHORT_ANSWER,
+            expected={"accepted": ["a"], "regex_enabled": True, "regex": "b"},
         )
 
 
