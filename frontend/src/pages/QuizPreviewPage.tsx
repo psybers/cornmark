@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import {
@@ -123,6 +123,23 @@ export function QuizPreviewPage() {
         : [],
     [preview],
   );
+  const paginated = sections.length > 0;
+  const safeSectionIndex =
+    sections.length > 0 ? Math.min(sectionIndex, sections.length - 1) : 0;
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const prevSectionIndex = useRef<number | null>(null);
+  useEffect(() => {
+    if (
+      prevSectionIndex.current !== null &&
+      prevSectionIndex.current !== safeSectionIndex
+    ) {
+      contentRef.current?.scrollIntoView?.({ block: "start" });
+    }
+    prevSectionIndex.current = safeSectionIndex;
+  }, [safeSectionIndex]);
+  const goToSection = useCallback((index: number) => {
+    setSectionIndex(index);
+  }, []);
 
   if (error && !preview) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -132,9 +149,6 @@ export function QuizPreviewPage() {
   }
 
   const leaves = (preview.questions ?? []).filter((n) => n.kind === "leaf");
-  const paginated = sections.length > 0;
-  const safeSectionIndex =
-    sections.length > 0 ? Math.min(sectionIndex, sections.length - 1) : 0;
   const section = paginated ? sections[safeSectionIndex] : null;
 
   const renderOutlineNode = (node: LearnerQuizQuestionNode) =>
@@ -222,12 +236,12 @@ export function QuizPreviewPage() {
         <QuizSectionNav
           sections={sections}
           index={safeSectionIndex}
-          onSelect={setSectionIndex}
+          onSelect={goToSection}
         />
       ) : null}
 
       {paginated && section ? (
-        <div className="space-y-4">
+        <div ref={contentRef} className="space-y-4">
           {section.group ? (
             <div>
               <h2 className="text-lg font-semibold">{section.group.title}</h2>

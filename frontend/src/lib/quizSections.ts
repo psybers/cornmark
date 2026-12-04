@@ -16,6 +16,12 @@ export interface QuizSection {
   /** Heading for ungrouped runs. */
   title: string;
   /**
+   * Short label for the section nav. Ungrouped runs all share the
+   * "Ungrouped questions" title, so their labels name the neighboring
+   * groups instead ("Before Section A", "After Section B", …).
+   */
+  label: string;
+  /**
    * Outline nodes rendered on this page. Group pages exclude the
    * group header itself (the page renders its title/body); nested
    * groups and leaves keep their document order.
@@ -34,6 +40,7 @@ export function buildQuizSections(
       key: `ungrouped-${sections.length}`,
       group: null,
       title: "Ungrouped questions",
+      label: "Ungrouped questions",
       nodes: run,
     });
     run = [];
@@ -54,6 +61,7 @@ export function buildQuizSections(
         key: `group-${node.id}`,
         group: node,
         title: node.title,
+        label: node.title,
         nodes: members,
       });
       i = j - 1;
@@ -62,5 +70,20 @@ export function buildQuizSections(
     }
   }
   flushRun();
+  // Name each ungrouped run after its neighboring groups so repeated
+  // "Ungrouped questions" chips stay distinguishable in the nav.
+  for (let i = 0; i < sections.length; i += 1) {
+    const section = sections[i];
+    if (section.group !== null) continue;
+    const prev = sections[i - 1];
+    const next = sections[i + 1];
+    if (prev?.group && next?.group) {
+      section.label = `Between ${prev.title} and ${next.title}`;
+    } else if (next?.group) {
+      section.label = `Before ${next.title}`;
+    } else if (prev?.group) {
+      section.label = `After ${prev.title}`;
+    }
+  }
   return sections;
 }

@@ -34,7 +34,7 @@ export function QuizSectionNav({
         </button>
         <span className="text-sm text-slate-600">
           Page {index + 1} of {sections.length}
-          {current ? ` — ${current.title}` : ""}
+          {current ? ` — ${current.label}` : ""}
         </span>
         <button
           type="button"
@@ -58,7 +58,7 @@ export function QuizSectionNav({
                   : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
-              {section.title}
+              {section.label}
             </button>
           </li>
         ))}
