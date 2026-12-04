@@ -170,10 +170,12 @@ describe("QuizPreviewPage", () => {
     expect(screen.getByRole("button", { name: "Start" })).toHaveAttribute("aria-current", "page");
 
     // Group A's page carries its own question plus the trailing
-    // ungrouped question under a subheading.
+    // ungrouped question inline (no subheading).
     await userEvent.click(screen.getByRole("button", { name: "Section A" }));
     expect(await screen.findByRole("textbox", { name: "Question in A" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Ungrouped questions" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Ungrouped questions" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Trailing question" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Define osmosis" })).not.toBeInTheDocument();
   });
