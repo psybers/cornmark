@@ -769,7 +769,9 @@ describe("LearnerQuizPage", () => {
     // ungrouped essay that follows group A renders on the same page.
     await userEvent.click(screen.getByRole("button", { name: "Section A" }));
     expect(await screen.findByRole("textbox", { name: "Question in A" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Ungrouped questions" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Ungrouped questions" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Nested group" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Nested question" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Explain diffusion" })).toBeInTheDocument();
