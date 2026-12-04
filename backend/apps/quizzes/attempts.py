@@ -51,6 +51,9 @@ from config.exceptions import ConflictError
 MAX_TEXT_ANSWER_CHARS = 20000
 MAX_ESSAY_CHARS = 50000
 MAX_FILE_UPLOAD_BYTES = 10 * 1024 * 1024
+# Generous accommodation bound — one week — that also keeps the
+# accumulated grant far inside the integer column's range.
+MAX_EXTRA_TIME_MINUTES = 10_080
 _FILE_UPLOAD_EXTENSIONS = {
     "pdf",
     "png",
@@ -99,35 +102,55 @@ def _ensure_quiz_takeable(quiz: Quiz, *, require_open: bool) -> None:
 
 
 def attempt_deadline(quiz: Quiz, attempt: QuizAttempt) -> datetime | None:
-    """Auto-submit instant for a timed attempt, clamped to the due date.
+    """Auto-submit instant for a timed attempt (ADR 0112/0113).
 
-    Counts ``time_limit_minutes`` from ``attempt.started_at`` (set when
-    the learner starts the quiz; rows predating the field fall back to
-    ``created_at``, which is the same instant); the result never
-    exceeds the effective due time, so a late start shortens the
-    limit. ``None`` for untimed quizzes — the due date alone freezes
-    answers but never auto-submits.
+    Never-submitted attempts count ``time_limit_minutes`` from
+    ``attempt.started_at`` (set when the learner starts the quiz; rows
+    predating the field fall back to ``created_at``, which is the same
+    instant), clamped to the effective due time, plus any staff-granted
+    ``extra_time_minutes`` — the extension is added after the clamp, so
+    it may run past the due date for that attempt.
+
+    Attempts re-opened by an extra-time grant (``reopened_at`` set)
+    instead get the accumulated extension counted from the reopen
+    instant — extension minutes only, never a fresh full limit.
+
+    ``None`` for untimed quizzes — the due date alone freezes answers
+    but never auto-submits.
     """
+    if quiz.time_limit_minutes is None:
+        return None
+    extra = timedelta(minutes=attempt.extra_time_minutes)
+    if attempt.reopened_at is not None:
+        return attempt.reopened_at + extra
     started = attempt.started_at or attempt.created_at
-    if quiz.time_limit_minutes is None or started is None:
+    if started is None:
         return None
     deadline = started + timedelta(minutes=quiz.time_limit_minutes)
     _open_at, due = quiz.effective_window()
     if due is not None and due < deadline:
-        return due
-    return deadline
+        deadline = due
+    return deadline + extra
 
 
 def _ensure_writable(quiz: Quiz, attempt: QuizAttempt) -> None:
-    """Deadline freeze + submission freeze for autosave/file writes."""
+    """Deadline freeze + submission freeze for autosave/file writes.
+
+    A timed attempt's deadline already encodes the due clamp plus any
+    granted extension, so it alone governs writability — an extension
+    may legitimately keep the attempt writable past the due date. Only
+    untimed attempts (no deadline) fall back to the due-date freeze.
+    """
     if attempt.state == QuizAttempt.State.SUBMITTED:
         raise ConflictError("This attempt has already been submitted.")
+    deadline = attempt_deadline(quiz, attempt)
+    if deadline is not None:
+        if _now() > deadline:
+            raise ConflictError("The time limit has passed; answers are frozen.")
+        return
     _open_at, due = quiz.effective_window()
     if due is not None and _now() > due:
         raise ConflictError("The deadline has passed; answers are frozen.")
-    deadline = attempt_deadline(quiz, attempt)
-    if deadline is not None and _now() > deadline:
-        raise ConflictError("The time limit has passed; answers are frozen.")
 
 
 def _ensure_submittable(quiz: Quiz, attempt: QuizAttempt) -> None:
@@ -229,6 +252,42 @@ def auto_submit_attempt(*, quiz: Quiz, attempt: QuizAttempt) -> tuple[QuizAttemp
     return locked_attempt, True
 
 
+def grant_extra_time(*, quiz: Quiz, attempt: QuizAttempt, minutes: int) -> QuizAttempt:
+    """Grant ``minutes`` of extra time on a timed quiz (staff, ADR 0113).
+
+    Grants accumulate on ``extra_time_minutes`` and extend the attempt
+    deadline — including past the effective due date for that attempt.
+    Granting to a ``submitted`` attempt re-opens it: the learner keeps
+    their responses and gets only the accumulated extension counted
+    from the reopen instant. Untimed quizzes reject the grant.
+    """
+    if (
+        isinstance(minutes, bool)
+        or not isinstance(minutes, int)
+        or minutes < 1
+        or minutes > MAX_EXTRA_TIME_MINUTES
+    ):
+        raise exceptions.ValidationError(
+            {"minutes": f"Enter a whole number of minutes from 1 to {MAX_EXTRA_TIME_MINUTES}."}
+        )
+    with transaction.atomic():
+        locked_attempt = QuizAttempt.objects.select_for_update().get(pk=attempt.pk)
+        locked_quiz = quiz_services._lock(quiz)
+        if locked_quiz.time_limit_minutes is None:
+            raise ConflictError("This quiz has no time limit; extra time does not apply.")
+        locked_attempt.extra_time_minutes += minutes
+        fields = ["extra_time_minutes", "updated_at"]
+        if locked_attempt.state == QuizAttempt.State.SUBMITTED:
+            locked_attempt.state = QuizAttempt.State.IN_PROGRESS
+            locked_attempt.submitted_at = None
+            locked_attempt.reopened_at = _now()
+            fields += ["state", "submitted_at", "reopened_at"]
+        locked_attempt.save(update_fields=fields)
+        locked_quiz.results_revision += 1
+        locked_quiz.save(update_fields=["results_revision", "updated_at"])
+    return locked_attempt
+
+
 def expire_attempt_if_due(*, quiz: Quiz, attempt: QuizAttempt) -> QuizAttempt:
     """Auto-submit an in-progress attempt whose time-limit deadline passed."""
     if attempt.state != QuizAttempt.State.IN_PROGRESS:
@@ -236,8 +295,8 @@ def expire_attempt_if_due(*, quiz: Quiz, attempt: QuizAttempt) -> QuizAttempt:
     deadline = attempt_deadline(quiz, attempt)
     if deadline is None or _now() <= deadline:
         return attempt
-    closed, _did_close = auto_submit_attempt(quiz=quiz, attempt=attempt)
-    return closed
+    updated_attempt, _did_close = auto_submit_attempt(quiz=quiz, attempt=attempt)
+    return updated_attempt
 
 
 def _leaf_question(quiz: Quiz, question_id: int) -> QuizQuestion:
@@ -554,10 +613,12 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
     open_at, due_at = quiz.effective_window()
     now = _now()
     deadline = attempt_deadline(quiz, attempt)
-    writable = (
-        attempt.state == QuizAttempt.State.IN_PROGRESS
-        and (due_at is None or now <= due_at)
-        and (deadline is None or now <= deadline)
+    # Mirrors _ensure_writable: a timed attempt's deadline (due clamp +
+    # granted extension) governs alone, so an extension may keep the
+    # attempt writable past the due date; untimed attempts keep the
+    # due-date freeze.
+    writable = attempt.state == QuizAttempt.State.IN_PROGRESS and (
+        now <= deadline if deadline is not None else due_at is None or now <= due_at
     )
     option_public_ids: dict[int, str] | None = None
     responses: dict[int, dict[str, Any]] = {}
@@ -607,6 +668,7 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
             "due_at": due_at,
             "started_at": attempt.started_at,
             "auto_submit_at": deadline,
+            "extra_time_minutes": attempt.extra_time_minutes,
             "responses": responses,
             "released": released,
             "grades": grades,
@@ -746,6 +808,14 @@ def staff_attempt_document(
         "enrollment_id": enrollment.id,
         "student_name": enrollment.display_name,
         "anon_id": enrollment.anon_id or "",
+        "extra_time_minutes": attempt.extra_time_minutes,
+        # The deadline only matters while the attempt can still
+        # auto-submit; a submitted attempt's past deadline is noise.
+        "auto_submit_at": (
+            attempt_deadline(attempt.quiz, attempt)
+            if attempt.state != QuizAttempt.State.SUBMITTED
+            else None
+        ),
         "responses": [
             staff_response_entry(attempt, r)
             for r in attempt.responses.select_related("question").order_by("question__position")

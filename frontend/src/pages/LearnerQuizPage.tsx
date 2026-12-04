@@ -503,6 +503,20 @@ export function LearnerQuizPage() {
   const autoSubmitFiredFor = useRef<number | null>(null);
   const autoSubmitRetryAt = useRef(0);
 
+  // Best-effort resync of the attempt document — picks up server-side
+  // changes like staff-granted extra time or a close from another tab.
+  const refreshAttempt = useCallback(async () => {
+    try {
+      const doc = await getLearnerQuizAttempt(cid, qid);
+      if (doc.attempt) {
+        setAttempt(doc.attempt);
+        latest.current.attempt = doc.attempt;
+      }
+    } catch {
+      // Polling/resync is best-effort; the next tick retries.
+    }
+  }, [cid, qid]);
+
   const fireAutoSubmit = useCallback(() => {
     if (autoSubmitAt === null) return;
     const now = Date.now();
@@ -519,33 +533,33 @@ export function LearnerQuizPage() {
         if (e instanceof ApiError && e.status === 409) {
           // The attempt was already closed elsewhere (sweep, another
           // tab) — resync instead of leaving stale writable UI.
-          try {
-            const doc = await getLearnerQuizAttempt(cid, qid);
-            if (doc.attempt) {
-              setAttempt(doc.attempt);
-              latest.current.attempt = doc.attempt;
-            }
-          } catch {
-            // Resync failed; the error below still surfaces.
-          }
+          await refreshAttempt();
         }
         setError(errorDetail(e, "Could not auto-submit the quiz."));
       });
-  }, [autoSubmitAt, performSubmit, cid, qid]);
+  }, [autoSubmitAt, performSubmit, refreshAttempt]);
 
   // The countdown ticks once a second and also drives the auto-submit
   // check — no giant setTimeout, which overflows for very long limits.
+  // Every 30 s the attempt document is refetched so a staff-granted
+  // extra-time extension (which only changes server-side state) reaches
+  // an idle learner before the stale deadline fires the submit.
   useEffect(() => {
     if (autoSubmitAt === null) return;
     setNowMs(Date.now());
     fireAutoSubmit();
+    let lastRefresh = Date.now();
     const id = setInterval(() => {
       const t = Date.now();
       setNowMs(t);
       if (t >= autoSubmitAt) fireAutoSubmit();
+      if (t - lastRefresh >= 30_000) {
+        lastRefresh = t;
+        void refreshAttempt();
+      }
     }, 1000);
     return () => clearInterval(id);
-  }, [autoSubmitAt, fireAutoSubmit]);
+  }, [autoSubmitAt, fireAutoSubmit, refreshAttempt]);
 
   if (error && !detail) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -666,6 +680,9 @@ export function LearnerQuizPage() {
               : writable
                 ? "In progress — answers save automatically."
                 : "In progress — the deadline has passed; answers are locked."}
+            {attempt.extra_time_minutes
+              ? ` · ${attempt.extra_time_minutes} min extra time granted`
+              : ""}
             {attempt.released && attempt.state === "submitted" && attempt.grade_totals ? (
               <>
                 {` · Score ${attempt.grade_totals.earned} / ${attempt.grade_totals.possible}` +

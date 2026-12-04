@@ -288,4 +288,35 @@ describe("QuizAttemptsPanel", () => {
       expect(screen.getAllByText("No answer").length).toBeGreaterThan(0);
     });
   });
+
+  it("grants extra time on a timed quiz attempt", async () => {
+    const fetchMock = stubFetch();
+    render(
+      <QuizAttemptsPanel courseId="1" quizId={5} timeZone={null} timeLimitMinutes={30} />,
+    );
+
+    expect(await screen.findByText(/Extra time: none granted/)).toBeInTheDocument();
+    await userEvent.type(
+      screen.getByRole("spinbutton", { name: /Extra minutes for attempt 7/ }),
+      "15",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Grant extra time" }));
+
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(
+        ([url, init]) =>
+          String(url).includes("/attempts/7/extra-time/") &&
+          (init as RequestInit | undefined)?.method === "POST",
+      );
+      expect(post).toBeDefined();
+      expect(JSON.parse(String((post![1] as RequestInit).body))).toEqual({ minutes: 15 });
+    });
+  });
+
+  it("hides the extra-time control on untimed quizzes", async () => {
+    stubFetch();
+    renderPanel();
+    expect(await screen.findByText("AB12 CD34")).toBeInTheDocument();
+    expect(screen.queryByText(/Extra time:/)).not.toBeInTheDocument();
+  });
 });
