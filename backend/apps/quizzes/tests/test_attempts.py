@@ -1349,6 +1349,41 @@ def test_extra_time_reopens_submitted_attempt(
     assert resp.json()["attempt"]["state"] == "submitted"
 
 
+def test_extra_time_grant_after_resubmit_reopens_again(
+    course: Course, members: None, instructor: User
+) -> None:
+    """A second grant after the learner resubmits re-opens once more.
+
+    Each grant re-stamps ``reopened_at`` and the window is the total
+    accumulated extension counted from the latest reopen — the ADR 0113
+    accepted tradeoff that can be generous to the learner.
+    """
+    quiz = _timed_quiz(course, minutes=30)
+    user, _enrollment = _learner(course)
+    learner = _client(user)
+    staff = _client(instructor)
+    attempt = _start_attempt(learner, course, quiz)
+    staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 10},
+        content_type="application/json",
+    )
+    learner.post(_quiz_url(course, quiz, "attempt/submit/"))
+    resp = staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 5},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["state"] == "in_progress"
+    assert body["extra_time_minutes"] == 15
+    deadline = datetime.fromisoformat(body["auto_submit_at"])
+    # Reopened window = total extension (15 min) from the new reopen.
+    assert deadline - timezone.now() < timedelta(minutes=16)
+    assert deadline - timezone.now() > timedelta(minutes=14)
+
+
 def test_extra_time_reopened_attempt_auto_submits_after_extension(
     course: Course, members: None, instructor: User
 ) -> None:
@@ -1389,7 +1424,7 @@ def test_extra_time_validates_minutes(course: Course, members: None, instructor:
     user, _enrollment = _learner(course)
     attempt = _start_attempt(_client(user), course, quiz)
     staff = _client(instructor)
-    for bad in (0, -5, "abc", 1.5):
+    for bad in (0, -5, "abc", 1.5, attempt_services.MAX_EXTRA_TIME_MINUTES + 1):
         resp = staff.post(
             _extra_time_url(course, quiz, attempt["id"]),
             {"minutes": bad},

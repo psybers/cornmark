@@ -51,6 +51,9 @@ from config.exceptions import ConflictError
 MAX_TEXT_ANSWER_CHARS = 20000
 MAX_ESSAY_CHARS = 50000
 MAX_FILE_UPLOAD_BYTES = 10 * 1024 * 1024
+# Generous accommodation bound — one week — that also keeps the
+# accumulated grant far inside the integer column's range.
+MAX_EXTRA_TIME_MINUTES = 10_080
 _FILE_UPLOAD_EXTENSIONS = {
     "pdf",
     "png",
@@ -258,8 +261,15 @@ def grant_extra_time(*, quiz: Quiz, attempt: QuizAttempt, minutes: int) -> QuizA
     their responses and gets only the accumulated extension counted
     from the reopen instant. Untimed quizzes reject the grant.
     """
-    if isinstance(minutes, bool) or not isinstance(minutes, int) or minutes < 1:
-        raise exceptions.ValidationError({"minutes": "Must be a positive whole number of minutes."})
+    if (
+        isinstance(minutes, bool)
+        or not isinstance(minutes, int)
+        or minutes < 1
+        or minutes > MAX_EXTRA_TIME_MINUTES
+    ):
+        raise exceptions.ValidationError(
+            {"minutes": f"Enter a whole number of minutes from 1 to {MAX_EXTRA_TIME_MINUTES}."}
+        )
     with transaction.atomic():
         locked_attempt = QuizAttempt.objects.select_for_update().get(pk=attempt.pk)
         locked_quiz = quiz_services._lock(quiz)
@@ -285,8 +295,8 @@ def expire_attempt_if_due(*, quiz: Quiz, attempt: QuizAttempt) -> QuizAttempt:
     deadline = attempt_deadline(quiz, attempt)
     if deadline is None or _now() <= deadline:
         return attempt
-    closed, _did_close = auto_submit_attempt(quiz=quiz, attempt=attempt)
-    return closed
+    updated_attempt, _did_close = auto_submit_attempt(quiz=quiz, attempt=attempt)
+    return updated_attempt
 
 
 def _leaf_question(quiz: Quiz, question_id: int) -> QuizQuestion:
@@ -799,7 +809,13 @@ def staff_attempt_document(
         "student_name": enrollment.display_name,
         "anon_id": enrollment.anon_id or "",
         "extra_time_minutes": attempt.extra_time_minutes,
-        "auto_submit_at": attempt_deadline(attempt.quiz, attempt),
+        # The deadline only matters while the attempt can still
+        # auto-submit; a submitted attempt's past deadline is noise.
+        "auto_submit_at": (
+            attempt_deadline(attempt.quiz, attempt)
+            if attempt.state != QuizAttempt.State.SUBMITTED
+            else None
+        ),
         "responses": [
             staff_response_entry(attempt, r)
             for r in attempt.responses.select_related("question").order_by("question__position")
