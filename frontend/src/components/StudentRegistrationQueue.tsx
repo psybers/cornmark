@@ -152,7 +152,13 @@ export function StudentRegistrationQueue({
   }
 
   const pending = joinRequests.filter((r) => r.status === "pending");
-  const decided = joinRequests.filter((r) => r.status !== "pending");
+  const decided = joinRequests
+    .filter((r) => r.status !== "pending")
+    .sort(
+      (a, b) =>
+        new Date(b.decided_at ?? 0).getTime() -
+        new Date(a.decided_at ?? 0).getTime(),
+    );
   const linkable = enrollments.filter((e) => e.state === "active");
 
   return (

@@ -4342,3 +4342,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `StudentRegistrationQueue.test.tsx` (+1): `onChanged` fires once after a successful approve. `RosterPage.test.tsx` (+1): approving a pending request triggers a fresh roster GET.
 - **Verification** — `pnpm typecheck`/`pnpm lint` clean; `vitest` on touched specs → 28 passed.
 - **Not done / next** — land per worktree workflow (PR + review + CI + merge + redeploy).
+
+### Decided join requests sorted by decided time (branch `joinreq-decided-sort`)
+
+- **Change** — user request: the "Student join requests" decided table on the roster page now sorts by `decided_at` descending (most recent first; rows without a decided timestamp sort last) instead of API order.
+- **Tests** — `StudentRegistrationQueue.test.tsx` (+1): decided rows render newest-`decided_at`-first regardless of API order.
+- **Verification** — `pnpm vitest run src/components/StudentRegistrationQueue.test.tsx` → 11 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Not done / next** — land per worktree workflow (PR + review + CI + merge + redeploy).
