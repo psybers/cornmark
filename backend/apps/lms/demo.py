@@ -115,6 +115,7 @@ def _demo_learner_links(
             name=f"{identity.first_name} {identity.last_name}",
             password=password,
         )
+        sis_ids = {u.provider_user_id: u.sis_user_id for u in fixtures.ROSTER if u.sis_user_id}
         for course_id in identity.course_ids:
             course = courses[course_id]
             enrollment = enrollments.get((course_id, identity.provider_user_id))
@@ -124,6 +125,7 @@ def _demo_learner_links(
                 registration=registration,
                 course=course,
                 invite=None,
+                student_id=sis_ids.get(identity.provider_user_id, ""),
             )
             if join_request.status == CourseJoinRequest.Status.PENDING:
                 join_request = registration_services.approve_join_request(
@@ -281,12 +283,14 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
             email=spec.email,
             name=spec.name,
             password=password,
+            student_id=spec.student_id,
         )
         for course_id in spec.course_ids:
             registration_services.request_join(
                 registration=registration,
                 course=courses[course_id],
                 invite=None,
+                student_id=spec.student_id,
             )
 
     # Anonymous grading on the populated-demo course only: the workflow
