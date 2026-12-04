@@ -46,8 +46,8 @@ function ExtraTimeControl({
 
   const grant = async () => {
     const n = Number(minutes);
-    if (!Number.isInteger(n) || n < 1 || n > 10_080) {
-      setError("Enter a whole number of minutes between 1 and 10080.");
+    if (!Number.isInteger(n) || n === 0 || Math.abs(n) > 10_080) {
+      setError("Enter a nonzero whole number of minutes up to 10080.");
       return;
     }
     setBusy(true);
@@ -57,7 +57,7 @@ function ExtraTimeControl({
       setMinutes("");
       onSaved();
     } catch (e) {
-      setError(errorDetail(e, "Could not grant extra time."));
+      setError(errorDetail(e, "Could not adjust extra time."));
     } finally {
       setBusy(false);
     }
@@ -75,11 +75,10 @@ function ExtraTimeControl({
       </span>
       <input
         type="number"
-        min={1}
         step={1}
         value={minutes}
         onChange={(e) => setMinutes(e.target.value)}
-        placeholder="min"
+        placeholder="±min"
         aria-label={`Extra minutes for attempt ${attempt.id}`}
         className="w-20 rounded border border-slate-300 px-2 py-1 text-sm"
       />
@@ -89,7 +88,7 @@ function ExtraTimeControl({
         disabled={busy}
         className="rounded bg-sky-700 px-3 py-1 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
       >
-        {busy ? "Granting…" : "Grant extra time"}
+        {busy ? "Saving…" : Number(minutes) < 0 ? "Revoke" : "Grant extra time"}
       </button>
       {error ? (
         <span role="alert" className="text-red-700">

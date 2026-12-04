@@ -45486,7 +45486,7 @@
                     "minutes": {
                         "type": "integer",
                         "maximum": 10080,
-                        "minimum": 1
+                        "minimum": -10080
                     }
                 },
                 "required": [
