@@ -4335,3 +4335,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `RosterPage.test.tsx`: existing invite test now asserts both icon buttons; new test verifies clipboard payloads and the toast text for code and link copies (queries by text since the roster page has another `role="status"` element).
 - **Verification** — `pnpm vitest run src/pages/RosterPage.test.tsx src/pages/CoursesPage.test.tsx` → 45 passed; `pnpm lint`/`pnpm typecheck` clean.
 - **Not done / next** — land per worktree workflow (PR + review + CI + merge + redeploy).
+
+### Roster refresh after join-request decisions (branch `roster-refresh`)
+
+- **Change** — user report: on the roster page, approving a join request updated the queue's own list but the roster table above kept stale data until a manual page refresh. `StudentRegistrationQueue` now accepts an optional `onChanged` callback, invoked after every action (success or conflict reload); `RosterPage` passes its `load`, so roster/members/staff data refetches after approve/reject/revoke.
+- **Tests** — `StudentRegistrationQueue.test.tsx` (+1): `onChanged` fires once after a successful approve. `RosterPage.test.tsx` (+1): approving a pending request triggers a fresh roster GET.
+- **Verification** — `pnpm typecheck`/`pnpm lint` clean; `vitest` on touched specs → 28 passed.
+- **Not done / next** — land per worktree workflow (PR + review + CI + merge + redeploy).
