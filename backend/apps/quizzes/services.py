@@ -440,6 +440,19 @@ def anchor_regex(pattern: str) -> str:
     return f"{flags}{start}{rest}{end}"
 
 
+# Conservative nested-quantifier detector: a parenthesized group whose body
+# contains ``+``/``*``/``{`` and which is itself quantified (``(a+)+``) can
+# backtrack catastrophically on long learner answers. Grading runs
+# synchronously inside row locks, so these shapes are rejected at authoring
+# time; bounded forms like ``(a{2})+`` are also rejected — rewrite as
+# ``(?:aa)+``.
+_NESTED_QUANTIFIER_RE = re.compile(r"\((?:[^()\\]|\\.)*[+*{](?:[^()\\]|\\.)*\)[+*{]")
+
+
+def _has_nested_quantifier(pattern: str) -> bool:
+    return _NESTED_QUANTIFIER_RE.search(pattern) is not None
+
+
 def _normalize_short_answer_text(text: str, *, strip_spaces: bool, lowercase: bool) -> str:
     if strip_spaces:
         text = "".join(text.split())
@@ -462,8 +475,12 @@ def canonical_short_answer_expected(expected: dict[str, Any] | None) -> dict[str
     """
     if not isinstance(expected, dict):
         return expected
-    accepted_raw = expected.get("accepted") or []
-    accepted = [str(item) for item in accepted_raw if isinstance(item, str)]
+    accepted_raw = expected.get("accepted")
+    accepted = (
+        [str(item) for item in accepted_raw if isinstance(item, str)]
+        if isinstance(accepted_raw, list)
+        else []
+    )
     strip_spaces = bool(expected.get("strip_spaces"))
     lowercase = bool(expected.get("lowercase"))
     legacy_regex = expected.get("regex")
@@ -541,12 +558,20 @@ def _validate_expected(question_type: str, expected: Any) -> dict[str, Any] | No
                 )
             if not isinstance(legacy_regex, str) or not legacy_regex:
                 raise exceptions.ValidationError(
+                    {"expected": "'regex' must be a non-empty string."}
+                )
+            if len(legacy_regex) > MAX_REGEX_CHARS:
+                raise exceptions.ValidationError(
                     {"expected": f"'regex' must be at most {MAX_REGEX_CHARS} characters."}
                 )
             anchored_legacy = anchor_regex(legacy_regex)
             if len(anchored_legacy) > MAX_REGEX_CHARS:
                 raise exceptions.ValidationError(
                     {"expected": f"'regex' must be at most {MAX_REGEX_CHARS} characters."}
+                )
+            if _has_nested_quantifier(anchored_legacy):
+                raise exceptions.ValidationError(
+                    {"expected": "'regex' uses a nested quantifier, which is not allowed."}
                 )
             try:
                 re.compile(anchored_legacy)
@@ -579,6 +604,15 @@ def _validate_expected(question_type: str, expected: Any) -> dict[str, Any] | No
                         {
                             "expected": (
                                 f"Regular expressions must be at most {MAX_REGEX_CHARS} characters."
+                            )
+                        }
+                    )
+                if _has_nested_quantifier(pattern):
+                    raise exceptions.ValidationError(
+                        {
+                            "expected": (
+                                f"Regular expression '{item}' uses a nested quantifier, "
+                                "which is not allowed."
                             )
                         }
                     )

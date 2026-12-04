@@ -100,6 +100,32 @@ type ExpectedState = Record<string, unknown>;
 
 // --- per-type expected-answer editors ---------------------------------------
 
+// Best-effort reversal of the backend's canonical anchoring/escaping so
+// unchecking "Enable regular expressions" does not leave "^foo$"-style
+// anchors or escaped literals in the accepted-answers list. Patterns that
+// were genuine regexes (e.g. "\d{3}") cannot be recovered and stay as typed.
+function patternToLiteral(pattern: string): string {
+  let p = pattern.trim().replace(/^(\(\?[aiLmsux]+\))+/, "");
+  const wrapped = p.match(/^\^\(\?:(.*)\)\$$/);
+  if (wrapped) {
+    p = wrapped[1];
+  } else {
+    if (p.startsWith("\\A")) p = p.slice(2);
+    else if (p.startsWith("^")) p = p.slice(1);
+    const endsAnchor = (suffix: string) => {
+      if (!p.endsWith(suffix)) return false;
+      let backslashes = 0;
+      for (let i = p.length - suffix.length - 1; i >= 0 && p[i] === "\\"; i -= 1) {
+        backslashes += 1;
+      }
+      return backslashes % 2 === 0;
+    };
+    if (endsAnchor("\\Z")) p = p.slice(0, -2);
+    else if (endsAnchor("$")) p = p.slice(0, -1);
+  }
+  return p.replace(/\\([^a-zA-Z0-9])/g, "$1");
+}
+
 function ShortAnswerExpected({
   value,
   onChange,
@@ -178,8 +204,15 @@ function ShortAnswerExpected({
                 type="checkbox"
                 checked={regexEnabled}
                 onChange={(e) => {
-                  setRegexEnabled(e.target.checked);
-                  emit({ regex_enabled: e.target.checked });
+                  const enabled = e.target.checked;
+                  setRegexEnabled(enabled);
+                  if (enabled) {
+                    emit({ regex_enabled: true });
+                  } else {
+                    const literals = answers.split("\n").map(patternToLiteral).join("\n");
+                    setAnswers(literals);
+                    emit({ answers: literals, regex_enabled: false });
+                  }
                 }}
               />
               Enable regular expressions
