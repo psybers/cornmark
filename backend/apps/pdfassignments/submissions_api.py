@@ -30,7 +30,7 @@ from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course
 from apps.lms.models import Enrollment, Submission, SubmissionFile
-from apps.pdfassignments import uploads
+from apps.pdfassignments import extensions, uploads
 from apps.pdfassignments.api import _pdf
 from apps.pdfassignments.groups_api import _learner_scope
 from apps.pdfassignments.models import PdfAssignment, PdfAssignmentGroupMember
@@ -184,6 +184,8 @@ def _learner_pdf_documents(course: Course, enrollment: Enrollment) -> list[dict[
         .filter(Q(enrollment=enrollment) | Q(submission_group_id__in=group_ids))
         .annotate(_attempt_count=Count("versions"))
     }
+    # ADR 0114: one batch query resolves each learner's scope extension.
+    ext_by_pdf = extensions.scope_extensions_by_pdf(pdfs, enrollment, memberships=membership)
     docs: list[dict[str, Any]] = []
     for pdf in pdfs:
         group_id = membership.get(pdf.pk)
@@ -199,6 +201,7 @@ def _learner_pdf_documents(course: Course, enrollment: Enrollment) -> list[dict[
                     if submission is not None
                     else 0
                 ),
+                extension=ext_by_pdf.get(pdf.pk),
             )
         )
     return docs
@@ -226,7 +229,12 @@ class LearnerPdfAssignmentDetailView(APIView):
         submission = uploads.learner_submission_for(pdf, enrollment)
         attempt_count = submission.versions.count() if submission is not None else 0
         return Response(
-            uploads.learner_assignment_document(pdf, submission, attempt_count=attempt_count)
+            uploads.learner_assignment_document(
+                pdf,
+                submission,
+                attempt_count=attempt_count,
+                extension=extensions.extension_for_learner(pdf, enrollment),
+            )
             | {
                 "submission_detail": (
                     uploads.submission_document(submission) if submission is not None else None

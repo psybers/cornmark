@@ -3,17 +3,31 @@ import { Link, useParams } from "react-router";
 
 import {
   ApiError,
+  createPdfAssignmentExtension,
   createProjectExtension,
+  createQuizExtension,
+  deletePdfAssignmentExtension,
   deleteProjectExtension,
+  deleteQuizExtension,
   getCourse,
   listAllRoster,
   listCodeProjects,
+  listPdfAssignmentExtensions,
+  listPdfAssignments,
   listProjectExtensions,
+  listQuizExtensions,
+  listQuizzes,
+  updatePdfAssignmentExtension,
   updateProjectExtension,
+  updateQuizExtension,
   type CodeProjectListItem,
+  type PdfAssignmentExtension,
+  type PdfAssignmentListItem,
   type ProjectExtension,
   type ProjectExtensionCreateBody,
   type ProjectExtensionUpdateBody,
+  type QuizExtension,
+  type QuizListItem,
   type RosterEnrollment,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -43,7 +57,9 @@ function grantSummary(extension: ProjectExtension, timeZone: string | null): str
   return parts.join(" · ") || "—";
 }
 
-function targetSummary(extension: ProjectExtension): string {
+function targetSummary(extension: {
+  target: { type: string; name: string; members: { name: string }[] };
+}): string {
   if (extension.target.type === "student") {
     return extension.target.name;
   }
@@ -58,34 +74,111 @@ function parseAttempts(value: string): number | null {
   return Number.isInteger(parsed) && parsed >= 1 ? parsed : null;
 }
 
+// --- Normalized due-only extension rows (PDF assignments + quizzes) ---------
+
+type DueExtensionKind = "pdf" | "quiz";
+
+interface DueExtensionRow {
+  kind: DueExtensionKind;
+  id: number;
+  assignmentId: number;
+  assignmentName: string;
+  target: { type: string; name: string; members: { name: string }[] };
+  extendedDueAt: string;
+  effectiveDueAt: string | null;
+  createdByEmail: string | null;
+  createdAt: string;
+}
+
+function toDueRows(
+  kind: DueExtensionKind,
+  items: (PdfAssignmentExtension | QuizExtension)[],
+): DueExtensionRow[] {
+  return items.map((ext) => {
+    const isPdf = kind === "pdf";
+    const pdfExt = ext as PdfAssignmentExtension;
+    const quizExt = ext as QuizExtension;
+    const rawMembers = ext.target.members as { name?: unknown }[];
+    return {
+      kind,
+      id: ext.id,
+      assignmentId: isPdf ? pdfExt.pdf_assignment_id : quizExt.quiz_id,
+      assignmentName: isPdf ? pdfExt.pdf_assignment_name : quizExt.quiz_name,
+      target: {
+        type: String(ext.target.type),
+        name: ext.target.name,
+        members: rawMembers.map((m) => ({ name: String(m?.name ?? "") })),
+      },
+      extendedDueAt: ext.extended_due_at,
+      effectiveDueAt: ext.effective_due_at,
+      createdByEmail: ext.created_by_email,
+      createdAt: ext.created_at,
+    };
+  });
+}
+
+const DUE_KIND_CONFIG: Record<
+  DueExtensionKind,
+  { noun: string; sectionTitle: string; linkBase: string; emptyHint: string }
+> = {
+  pdf: {
+    noun: "PDF assignment",
+    sectionTitle: "PDF assignments",
+    linkBase: "pdf-assignments",
+    emptyHint: "Create an extension to give a student or group a later PDF deadline.",
+  },
+  quiz: {
+    noun: "quiz",
+    sectionTitle: "Quizzes",
+    linkBase: "quizzes",
+    emptyHint: "Create an extension to give a student a later quiz deadline.",
+  },
+};
+
 export function ExtensionsPage() {
   usePageTitle("Extensions");
   const { courseId } = useParams<{ courseId: string }>();
   const [role, setRole] = useState<string | null>(null);
   const [timeZone, setTimeZone] = useState<string | null>(null);
   const [extensions, setExtensions] = useState<ProjectExtension[] | null>(null);
+  const [pdfExtensions, setPdfExtensions] = useState<PdfAssignmentExtension[]>([]);
+  const [quizExtensions, setQuizExtensions] = useState<QuizExtension[]>([]);
   const [projects, setProjects] = useState<CodeProjectListItem[]>([]);
+  const [pdfAssignments, setPdfAssignments] = useState<PdfAssignmentListItem[]>([]);
+  const [quizzes, setQuizzes] = useState<QuizListItem[]>([]);
   const [roster, setRoster] = useState<RosterEnrollment[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [showPdfCreate, setShowPdfCreate] = useState(false);
+  const [showQuizCreate, setShowQuizCreate] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [pdfEditingId, setPdfEditingId] = useState<number | null>(null);
+  const [quizEditingId, setQuizEditingId] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<number | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!courseId) return;
     try {
-      const [course, ext, p, r] = await Promise.all([
+      const [course, ext, pext, qext, p, pa, q, r] = await Promise.all([
         getCourse(courseId),
         listProjectExtensions(courseId),
+        listPdfAssignmentExtensions(courseId),
+        listQuizExtensions(courseId),
         listCodeProjects(courseId),
+        listPdfAssignments(courseId),
+        listQuizzes(courseId),
         listAllRoster(courseId),
       ]);
       setRole(course.role);
       setTimeZone(course.lms_time_zone ?? null);
       setExtensions(ext);
+      setPdfExtensions(pext);
+      setQuizExtensions(qext);
       setProjects(p);
+      setPdfAssignments(pa);
+      setQuizzes(q);
       setRoster(r);
       setError(null);
     } catch (e) {
@@ -101,12 +194,32 @@ export function ExtensionsPage() {
     return <LoadingState label="Loading extensions…" />;
   }
 
-  async function remove(extension: ProjectExtension) {
+  async function removeProject(extension: ProjectExtension) {
     if (!courseId) return;
-    setBusyId(extension.id);
+    setBusyId(`project-${extension.id}`);
     setActionError(null);
     try {
       await deleteProjectExtension(courseId, extension.id);
+      setConfirmDeleteId(null);
+      await load();
+    } catch (e) {
+      setActionError(errorDetail(e, "Failed to delete extension."));
+      setConfirmDeleteId(null);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function removeDue(kind: DueExtensionKind, extensionId: number) {
+    if (!courseId) return;
+    setBusyId(`${kind}-${extensionId}`);
+    setActionError(null);
+    try {
+      if (kind === "pdf") {
+        await deletePdfAssignmentExtension(courseId, extensionId);
+      } else {
+        await deleteQuizExtension(courseId, extensionId);
+      }
       setConfirmDeleteId(null);
       await load();
     } catch (e) {
@@ -125,25 +238,18 @@ export function ExtensionsPage() {
   }
 
   const isInstructor = role === "instructor";
+  const pdfRows = toDueRows("pdf", pdfExtensions);
+  const quizRows = toDueRows("quiz", quizExtensions);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3">
+    <div className="space-y-8">
+      <div>
         <p className="text-sm text-slate-600">
-          Pick a student to give extra attempts and/or a later submission deadline on one
-          code project — if the student is in a project group, the whole group gets the
-          extension; otherwise just that student. Instructors manage extensions; TAs can
-          view them.
+          Grant per-student or per-group accommodations: extra attempts and/or a later
+          deadline on code projects, and a later due date on PDF assignments and quizzes.
+          For grouped work the extension applies to the whole group; otherwise just that
+          student. Instructors manage extensions; TAs can view them.
         </p>
-        {isInstructor && !showCreate ? (
-          <button
-            type="button"
-            onClick={() => setShowCreate(true)}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-          >
-            New extension
-          </button>
-        ) : null}
       </div>
 
       {actionError ? (
@@ -157,27 +263,286 @@ export function ExtensionsPage() {
         </p>
       ) : null}
 
-      {showCreate && courseId ? (
-        <ExtensionForm
+      {/* --- Code projects ------------------------------------------------ */}
+      <section className="space-y-4" aria-labelledby="ext-projects-heading">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="ext-projects-heading" className="text-lg font-semibold">
+            Code projects
+          </h2>
+          {isInstructor && !showCreate ? (
+            <button
+              type="button"
+              onClick={() => setShowCreate(true)}
+              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+            >
+              New project extension
+            </button>
+          ) : null}
+        </div>
+
+        {showCreate ? (
+          <ExtensionForm
+            courseId={courseId}
+            projects={projects}
+            roster={roster}
+            timeZone={timeZone}
+            onCancel={() => setShowCreate(false)}
+            onSaved={async () => {
+              setShowCreate(false);
+              await load();
+            }}
+          />
+        ) : null}
+
+        {extensions.length === 0 ? (
+          <EmptyState
+            title="No project extensions yet"
+            description={
+              isInstructor
+                ? "Create an extension to grant extra attempts or more time to a student or group."
+                : "No code-project extensions have been created for this course."
+            }
+          />
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50">
+                <tr>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Project
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Target
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Grant
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Effective limit / due
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Created
+                  </th>
+                  {isInstructor ? (
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Actions
+                    </th>
+                  ) : null}
+                </tr>
+              </thead>
+              <tbody>
+                {extensions.map((extension) => (
+                  <tr key={extension.id} className="border-b border-slate-100 last:border-0">
+                    <td className="px-4 py-3">
+                      <Link
+                        to={`/courses/${courseId}/code-projects/${extension.project_id}`}
+                        className="text-sky-700 hover:underline"
+                      >
+                        {extension.project_name}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3">{targetSummary(extension)}</td>
+                    <td className="px-4 py-3">{grantSummary(extension, timeZone)}</td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {extension.effective_attempt_limit === null
+                        ? "Unlimited"
+                        : extension.effective_attempt_limit}{" "}
+                      /{" "}
+                      {extension.effective_due_at
+                        ? formatDateTimeInTimeZone(extension.effective_due_at, timeZone)
+                        : "—"}
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {extension.created_by_email ?? "—"}
+                      <span className="block text-xs text-slate-500">
+                        {formatDateTimeInTimeZone(extension.created_at, timeZone)}
+                      </span>
+                    </td>
+                    {isInstructor ? (
+                      <td className="px-4 py-3">
+                        {editingId === extension.id ? (
+                          <ExtensionEditForm
+                            courseId={courseId}
+                            extension={extension}
+                            timeZone={timeZone}
+                            onCancel={() => setEditingId(null)}
+                            onSaved={async () => {
+                              setEditingId(null);
+                              await load();
+                            }}
+                          />
+                        ) : confirmDeleteId === `project-${extension.id}` ? (
+                          <span className="flex items-center gap-2">
+                            <span className="text-xs text-red-700">Delete?</span>
+                            <button
+                              type="button"
+                              disabled={busyId === `project-${extension.id}`}
+                              onClick={() => void removeProject(extension)}
+                              className="text-xs font-medium text-red-700 hover:underline disabled:opacity-50"
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="text-xs text-slate-600 hover:underline"
+                            >
+                              Keep
+                            </button>
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingId(extension.id);
+                                setConfirmDeleteId(null);
+                              }}
+                              className="text-xs text-sky-700 hover:underline"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteId(`project-${extension.id}`);
+                                setEditingId(null);
+                              }}
+                              className="text-xs text-red-700 hover:underline"
+                            >
+                              Delete
+                            </button>
+                          </span>
+                        )}
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* --- PDF assignments + quizzes (due-date only) --------------------- */}
+      <DueExtensionSection
+        courseId={courseId}
+        kind="pdf"
+        rows={pdfRows}
+        assignments={pdfAssignments.map((p) => ({ id: p.id, name: p.assignment_name }))}
+        roster={roster}
+        timeZone={timeZone}
+        isInstructor={isInstructor}
+        showCreate={showPdfCreate}
+        onToggleCreate={() => setShowPdfCreate((v) => !v)}
+        editingId={pdfEditingId}
+        setEditingId={setPdfEditingId}
+        confirmDeleteId={confirmDeleteId}
+        setConfirmDeleteId={setConfirmDeleteId}
+        busyId={busyId}
+        onDelete={(id) => void removeDue("pdf", id)}
+        onSaved={load}
+      />
+      <DueExtensionSection
+        courseId={courseId}
+        kind="quiz"
+        rows={quizRows}
+        assignments={quizzes.map((q) => ({ id: q.id, name: q.assignment_name }))}
+        roster={roster}
+        timeZone={timeZone}
+        isInstructor={isInstructor}
+        showCreate={showQuizCreate}
+        onToggleCreate={() => setShowQuizCreate((v) => !v)}
+        editingId={quizEditingId}
+        setEditingId={setQuizEditingId}
+        confirmDeleteId={confirmDeleteId}
+        setConfirmDeleteId={setConfirmDeleteId}
+        busyId={busyId}
+        onDelete={(id) => void removeDue("quiz", id)}
+        onSaved={load}
+      />
+    </div>
+  );
+}
+
+interface DueExtensionSectionProps {
+  courseId: string;
+  kind: DueExtensionKind;
+  rows: DueExtensionRow[];
+  assignments: { id: number; name: string }[];
+  roster: RosterEnrollment[];
+  timeZone: string | null;
+  isInstructor: boolean;
+  showCreate: boolean;
+  onToggleCreate: () => void;
+  editingId: number | null;
+  setEditingId: (id: number | null) => void;
+  confirmDeleteId: string | null;
+  setConfirmDeleteId: (id: string | null) => void;
+  busyId: string | null;
+  onDelete: (id: number) => void;
+  onSaved: () => Promise<void>;
+}
+
+function DueExtensionSection({
+  courseId,
+  kind,
+  rows,
+  assignments,
+  roster,
+  timeZone,
+  isInstructor,
+  showCreate,
+  onToggleCreate,
+  editingId,
+  setEditingId,
+  confirmDeleteId,
+  setConfirmDeleteId,
+  busyId,
+  onDelete,
+  onSaved,
+}: DueExtensionSectionProps) {
+  const config = DUE_KIND_CONFIG[kind];
+  const deleteKey = (id: number) => `${kind}-${id}`;
+  return (
+    <section className="space-y-4" aria-labelledby={`ext-${kind}-heading`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id={`ext-${kind}-heading`} className="text-lg font-semibold">
+          {config.sectionTitle}
+        </h2>
+        {isInstructor && !showCreate ? (
+          <button
+            type="button"
+            onClick={onToggleCreate}
+            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+          >
+            New {config.noun} extension
+          </button>
+        ) : null}
+      </div>
+
+      {showCreate ? (
+        <DueExtensionForm
           courseId={courseId}
-          projects={projects}
+          kind={kind}
+          assignments={assignments}
           roster={roster}
           timeZone={timeZone}
-          onCancel={() => setShowCreate(false)}
+          onCancel={onToggleCreate}
           onSaved={async () => {
-            setShowCreate(false);
-            await load();
+            onToggleCreate();
+            await onSaved();
           }}
         />
       ) : null}
 
-      {extensions.length === 0 ? (
+      {rows.length === 0 ? (
         <EmptyState
-          title="No extensions yet"
+          title={`No ${config.sectionTitle.toLowerCase()} extensions yet`}
           description={
             isInstructor
-              ? "Create an extension to grant extra attempts or more time to a student or group."
-              : "No code-project extensions have been created for this course."
+              ? config.emptyHint
+              : `No ${config.sectionTitle.toLowerCase()} extensions have been created for this course.`
           }
         />
       ) : (
@@ -186,16 +551,16 @@ export function ExtensionsPage() {
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Project
+                  {config.noun === "quiz" ? "Quiz" : "PDF assignment"}
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
                   Target
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Grant
+                  Extended due
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Effective limit / due
+                  Effective due
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
                   Created
@@ -208,53 +573,53 @@ export function ExtensionsPage() {
               </tr>
             </thead>
             <tbody>
-              {extensions.map((extension) => (
-                <tr key={extension.id} className="border-b border-slate-100 last:border-0">
+              {rows.map((row) => (
+                <tr key={row.id} className="border-b border-slate-100 last:border-0">
                   <td className="px-4 py-3">
                     <Link
-                      to={`/courses/${courseId}/code-projects/${extension.project_id}`}
+                      to={`/courses/${courseId}/${config.linkBase}/${row.assignmentId}`}
                       className="text-sky-700 hover:underline"
                     >
-                      {extension.project_name}
+                      {row.assignmentName}
                     </Link>
                   </td>
-                  <td className="px-4 py-3">{targetSummary(extension)}</td>
-                  <td className="px-4 py-3">{grantSummary(extension, timeZone)}</td>
+                  <td className="px-4 py-3">{targetSummary(row)}</td>
+                  <td className="px-4 py-3">
+                    {formatDateTimeInTimeZone(row.extendedDueAt, timeZone)}
+                  </td>
                   <td className="px-4 py-3 text-slate-600">
-                    {extension.effective_attempt_limit === null
-                      ? "Unlimited"
-                      : extension.effective_attempt_limit}{" "}
-                    /{" "}
-                    {extension.effective_due_at
-                      ? formatDateTimeInTimeZone(extension.effective_due_at, timeZone)
+                    {row.effectiveDueAt
+                      ? formatDateTimeInTimeZone(row.effectiveDueAt, timeZone)
                       : "—"}
                   </td>
                   <td className="px-4 py-3 text-slate-600">
-                    {extension.created_by_email ?? "—"}
+                    {row.createdByEmail ?? "—"}
                     <span className="block text-xs text-slate-500">
-                      {formatDateTimeInTimeZone(extension.created_at, timeZone)}
+                      {formatDateTimeInTimeZone(row.createdAt, timeZone)}
                     </span>
                   </td>
                   {isInstructor ? (
                     <td className="px-4 py-3">
-                      {editingId === extension.id ? (
-                        <ExtensionEditForm
+                      {editingId === row.id ? (
+                        <DueExtensionEditForm
                           courseId={courseId}
-                          extension={extension}
+                          kind={kind}
+                          extensionId={row.id}
+                          extendedDueAt={row.extendedDueAt}
                           timeZone={timeZone}
                           onCancel={() => setEditingId(null)}
                           onSaved={async () => {
                             setEditingId(null);
-                            await load();
+                            await onSaved();
                           }}
                         />
-                      ) : confirmDeleteId === extension.id ? (
+                      ) : confirmDeleteId === deleteKey(row.id) ? (
                         <span className="flex items-center gap-2">
                           <span className="text-xs text-red-700">Delete?</span>
                           <button
                             type="button"
-                            disabled={busyId === extension.id}
-                            onClick={() => void remove(extension)}
+                            disabled={busyId === deleteKey(row.id)}
+                            onClick={() => onDelete(row.id)}
                             className="text-xs font-medium text-red-700 hover:underline disabled:opacity-50"
                           >
                             Confirm
@@ -272,7 +637,7 @@ export function ExtensionsPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              setEditingId(extension.id);
+                              setEditingId(row.id);
                               setConfirmDeleteId(null);
                             }}
                             className="text-xs text-sky-700 hover:underline"
@@ -282,7 +647,7 @@ export function ExtensionsPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              setConfirmDeleteId(extension.id);
+                              setConfirmDeleteId(deleteKey(row.id));
                               setEditingId(null);
                             }}
                             className="text-xs text-red-700 hover:underline"
@@ -299,7 +664,252 @@ export function ExtensionsPage() {
           </table>
         </div>
       )}
-    </div>
+    </section>
+  );
+}
+
+interface DueExtensionFormProps {
+  courseId: string;
+  kind: DueExtensionKind;
+  assignments: { id: number; name: string }[];
+  roster: RosterEnrollment[];
+  timeZone: string | null;
+  onCancel: () => void;
+  onSaved: () => Promise<void>;
+}
+
+function DueExtensionForm({
+  courseId,
+  kind,
+  assignments,
+  roster,
+  timeZone,
+  onCancel,
+  onSaved,
+}: DueExtensionFormProps) {
+  const config = DUE_KIND_CONFIG[kind];
+  const [assignmentId, setAssignmentId] = useState("");
+  const [studentId, setStudentId] = useState("");
+  const [extendedDueAt, setExtendedDueAt] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const studentOptions = roster.filter((r) => r.state === "active");
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!studentId) {
+      setError("Choose a student.");
+      return;
+    }
+    const dueAt = parseInTimeZone(extendedDueAt, timeZone);
+    if (extendedDueAt === "" || dueAt === null) {
+      setError("Enter a valid extended due date.");
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      if (kind === "pdf") {
+        await createPdfAssignmentExtension(courseId, {
+          pdf_assignment_id: Number(assignmentId),
+          target_type: "learner",
+          target_id: Number(studentId),
+          extended_due_at: dueAt,
+        });
+      } else {
+        await createQuizExtension(courseId, {
+          quiz_id: Number(assignmentId),
+          target_type: "learner",
+          target_id: Number(studentId),
+          extended_due_at: dueAt,
+        });
+      }
+      await onSaved();
+    } catch (e) {
+      setError(errorDetail(e, "Failed to create extension."));
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(e) => void handleSubmit(e)}
+      className="space-y-4 rounded-lg border border-slate-200 bg-white p-6"
+      aria-label={`New ${config.noun} extension`}
+    >
+      <h3 className="text-base font-semibold">New {config.noun} extension</h3>
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div>
+          <label htmlFor={`due-ext-${kind}-assignment`} className="block text-sm font-medium">
+            {config.noun === "quiz" ? "Quiz" : "PDF assignment"}
+          </label>
+          <select
+            id={`due-ext-${kind}-assignment`}
+            required
+            value={assignmentId}
+            onChange={(e) => {
+              setAssignmentId(e.target.value);
+              setStudentId("");
+            }}
+            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+          >
+            <option value="">Select…</option>
+            {assignments.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor={`due-ext-${kind}-student`} className="block text-sm font-medium">
+            Student
+          </label>
+          <select
+            id={`due-ext-${kind}-student`}
+            required
+            value={studentId}
+            onChange={(e) => setStudentId(e.target.value)}
+            disabled={!assignmentId}
+            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+          >
+            <option value="">Select a student…</option>
+            {studentOptions.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.student_name}
+              </option>
+            ))}
+          </select>
+          {kind === "pdf" ? (
+            <p className="mt-1 text-xs text-slate-500">
+              If this student belongs to a submission group, the extension applies to the
+              whole group; otherwise it applies to just this student.
+            </p>
+          ) : null}
+        </div>
+        <div>
+          <label htmlFor={`due-ext-${kind}-due`} className="block text-sm font-medium">
+            Extended due date/time
+          </label>
+          <input
+            id={`due-ext-${kind}-due`}
+            type="datetime-local"
+            required
+            value={extendedDueAt}
+            onChange={(e) => setExtendedDueAt(e.target.value)}
+            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            Absolute deadline for this student{kind === "pdf" ? "/group" : ""}; must be
+            later than the {config.noun} due date.
+          </p>
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={submitting || !assignmentId || !studentId || !extendedDueAt}
+          className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+        >
+          {submitting ? "Saving…" : "Create extension"}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+interface DueExtensionEditFormProps {
+  courseId: string;
+  kind: DueExtensionKind;
+  extensionId: number;
+  extendedDueAt: string;
+  timeZone: string | null;
+  onCancel: () => void;
+  onSaved: () => Promise<void>;
+}
+
+function DueExtensionEditForm({
+  courseId,
+  kind,
+  extensionId,
+  extendedDueAt,
+  timeZone,
+  onCancel,
+  onSaved,
+}: DueExtensionEditFormProps) {
+  const [dueAt, setDueAt] = useState(formatInTimeZone(extendedDueAt, timeZone));
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const parsed = parseInTimeZone(dueAt, timeZone);
+    if (parsed === null) {
+      setError("Enter a valid extended due date.");
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      if (kind === "pdf") {
+        await updatePdfAssignmentExtension(courseId, extensionId, {
+          extended_due_at: parsed,
+        });
+      } else {
+        await updateQuizExtension(courseId, extensionId, { extended_due_at: parsed });
+      }
+      await onSaved();
+    } catch (e) {
+      setError(errorDetail(e, "Failed to update extension."));
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void handleSubmit(e)} className="mt-2 space-y-2">
+      {error ? (
+        <p role="alert" className="text-xs text-red-700">
+          {error}
+        </p>
+      ) : null}
+      <input
+        aria-label="Extended due date"
+        type="datetime-local"
+        required
+        value={dueAt}
+        onChange={(e) => setDueAt(e.target.value)}
+        className="rounded border border-slate-300 px-2 py-1 text-xs"
+      />
+      <div className="flex items-center gap-2">
+        <button
+          type="submit"
+          disabled={submitting || !dueAt}
+          className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+        >
+          {submitting ? "Saving…" : "Save"}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="text-xs text-slate-600 hover:underline"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -375,7 +985,7 @@ function ExtensionForm({
       className="space-y-4 rounded-lg border border-slate-200 bg-white p-6"
       aria-label="New extension"
     >
-      <h2 className="text-lg font-semibold">New extension</h2>
+      <h2 className="text-lg font-semibold">New project extension</h2>
       {error ? (
         <p role="alert" className="text-sm text-red-700">
           {error}
@@ -568,7 +1178,7 @@ function ExtensionEditForm({
         <button
           type="submit"
           disabled={submitting || !hasGrant || attemptsInvalid}
-          className="rounded bg-sky-700 px-2 py-1 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+          className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {submitting ? "Saving…" : "Save"}
         </button>

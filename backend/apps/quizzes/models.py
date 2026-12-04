@@ -604,6 +604,48 @@ class QuizRelease(models.Model):
         return f"quiz release for {self.quiz_id}"
 
 
+class QuizExtension(models.Model):
+    """One instructor-managed due-date extension for a quiz learner.
+
+    Targets a roster ``Enrollment`` — quizzes have no group submissions,
+    so the scope is always an individual learner. ``extended_due_at`` is
+    an absolute deadline: the later of the quiz's effective due and this
+    value wins for that learner's attempt window, so an extension can
+    never shorten the schedule (ADR 0114). Per-attempt extra time on
+    timed quizzes (ADR 0113) remains a separate, attempt-scoped grant.
+    """
+
+    quiz = models.ForeignKey(Quiz, on_delete=models.CASCADE, related_name="extensions")
+    enrollment = models.ForeignKey(
+        "lms.Enrollment",
+        on_delete=models.CASCADE,
+        related_name="quiz_extensions",
+    )
+    extended_due_at = models.DateTimeField(
+        help_text="Absolute deadline override for this learner's quiz window.",
+    )
+    created_by = models.ForeignKey(
+        "accounts.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("quiz_id", "id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("quiz", "enrollment"), name="uniq_quiz_extension_enrollment"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"QuizExtension {self.pk} ({self.quiz_id})"
+
+
 class QuizExportBatch(models.Model):
     """One explicit instructor-triggered LMS grade export (Phase 29).
 
