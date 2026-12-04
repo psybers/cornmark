@@ -58,10 +58,15 @@ that shape the design:
     + extra_time_minutes` — the extension is added **after** the due
     clamp, so it alone may push the deadline past the due date.
 - `attempts.adjust_extra_time` applies a signed minute adjustment
-  under the attempt+quiz row locks; on a `submitted` attempt a positive
-  adjustment also sets `state=in_progress`, stamps `reopened_at`, and
-  resets `resumed_at` — `submitted_at` is preserved as the last
-  submission time. Untimed quizzes reject adjustments (409).
+  under the attempt+quiz row locks; on a `submitted` attempt a
+  **positive** adjustment also sets `state=in_progress`, stamps
+  `reopened_at`, and resets `resumed_at` — `submitted_at` is preserved
+  as the last submission time. Negative adjustments never re-open; they
+  only reduce the stored total. Untimed quizzes reject positive
+  adjustments (409) but still accept revokes so a stale grant stays
+  remediable after the quiz's time limit is cleared, and all
+  adjustments are rejected once grades are released (409) — a
+  post-release re-open would have no deadline and no close path.
   `POST .../attempts/<id>/extra-time/` is staff-only (instructor or
   TA, course membership), accepts `minutes` in
   `[-MAX_EXTRA_TIME_MINUTES, MAX_EXTRA_TIME_MINUTES]` excluding zero,
@@ -80,6 +85,10 @@ that shape the design:
   in-progress attempt via `attempts.close_reopened_attempts` — the
   backstop for attempts the learner never resumed (and any resumed
   window still running) so release never leaves quiz attempts open.
+  Never-resumed attempts keep their original `submitted_at` (no new
+  submission occurred); the close runs before the quiz row lock so the
+  transaction preserves the attempt→quiz lock order used everywhere
+  else, and grade entries carry the releasing actor.
 - `_ensure_writable` and the learner document's `writable` flag let a
   timed attempt's deadline govern writability alone — the due-date
   freeze applies only when no deadline exists (untimed quizzes), so an
@@ -93,10 +102,17 @@ that shape the design:
 
 ## Consequences and tradeoffs
 
-- Repeated grants accumulate: a second grant on a re-opened attempt
-  re-bases the window to `new reopened_at + total extra` counted from
-  the next resume — generous but staff-controlled and simple to
-  reason about.
+- Grants are bounded at `MAX_EXTRA_TIME_MINUTES` (10 080 = one week)
+  per adjustment and can be revoked with a negative adjustment;
+  revoking the entire grant on a re-opened attempt re-closes it.
+  Grant/revoke/re-open events are not separately audited beyond the
+  attempt row and `results_revision` bump.
+- A further positive grant on an already re-opened attempt extends the
+  running window from the same `resumed_at` (`resumed_at + new total`)
+  rather than re-basing the clock; only a grant on a `submitted`
+  attempt re-opens and re-bases via a fresh `reopened_at`/`resumed_at`
+  pair. This can be generous to the learner but is staff-controlled
+  and simple to reason about.
 - A re-opened attempt's earlier grades remain until resubmission
   recomputes them; release gating already hides scores while the
   attempt is `in_progress`.
@@ -104,12 +120,11 @@ that shape the design:
   so a re-opened attempt drops out until the learner resubmits.
 - Clearing the quiz's `time_limit_minutes` later leaves re-opened
   attempts without a deadline (untimed semantics) — acceptable since
-  the limit is a quiz-level setting.
-- Grants are bounded at `MAX_EXTRA_TIME_MINUTES` (10 080 = one week)
-  per adjustment and can be revoked with a negative adjustment;
-  revoking the entire grant on a re-opened attempt re-closes it.
-  Grant/revoke/re-open events are not separately audited beyond the
-  attempt row and `results_revision` bump.
+  the limit is a quiz-level setting; positive adjustments are then
+  rejected while revokes remain allowed.
+- Grants/revokes are frozen once `QuizRelease` exists, so a mistaken
+  grant discovered after release is corrected through grade review
+  rather than attempt re-opening.
 - The learner client learns about a mid-quiz grant on its next
   attempt-document refresh: autosave responses and a 30-second poll
   while the countdown runs. A grant landing in the final seconds

@@ -832,14 +832,17 @@ def apply_group_grade(
 def release_quiz(*, quiz: Quiz, actor: User) -> QuizRelease:
     """Finalize grade release course-wide (idempotent, permanent-open)."""
     with transaction.atomic():
+        # Re-opened extra-time attempts have no deadline until the
+        # learner resumes; release is their backstop close. This runs
+        # before the quiz lock so the transaction keeps the
+        # attempt→quiz lock order every other writer uses, and on every
+        # call so stragglers are swept even when a release exists.
+        from apps.quizzes import attempts as attempt_services  # local: avoids cycle
+
+        attempt_services.close_reopened_attempts(quiz=quiz, actor=actor)
         locked = quiz_services._lock(quiz)
         release = QuizRelease.objects.filter(quiz=locked).first()
         if release is None:
-            # Re-opened extra-time attempts have no deadline until the
-            # learner resumes; grade release is their backstop close.
-            from apps.quizzes import attempts as attempt_services  # local: avoids cycle
-
-            attempt_services.close_reopened_attempts(quiz=locked)
             release = QuizRelease.objects.create(quiz=locked, released_at=_now(), released_by=actor)
             locked.results_revision += 1
             locked.save(update_fields=["results_revision", "updated_at"])
