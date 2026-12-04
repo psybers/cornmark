@@ -666,6 +666,9 @@ export function LearnerQuizPage() {
               : writable
                 ? "In progress — answers save automatically."
                 : "In progress — the deadline has passed; answers are locked."}
+            {attempt.extra_time_minutes
+              ? ` · ${attempt.extra_time_minutes} min extra time granted`
+              : ""}
             {attempt.released && attempt.state === "submitted" && attempt.grade_totals ? (
               <>
                 {` · Score ${attempt.grade_totals.earned} / ${attempt.grade_totals.possible}` +

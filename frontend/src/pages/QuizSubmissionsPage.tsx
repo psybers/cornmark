@@ -69,7 +69,12 @@ export function QuizSubmissionsPage() {
       ) : null}
 
       {isStaff ? (
-        <QuizAttemptsPanel courseId={courseId} quizId={quiz.id} timeZone={lmsTimeZone} />
+        <QuizAttemptsPanel
+          courseId={courseId}
+          quizId={quiz.id}
+          timeZone={lmsTimeZone}
+          timeLimitMinutes={quiz.time_limit_minutes}
+        />
       ) : (
         <p className="text-sm text-slate-600">
           Only course staff can review learner submissions.

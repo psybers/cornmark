@@ -4101,6 +4101,19 @@ export function listQuizAttempts(
   );
 }
 
+/** Staff: grant extra minutes on a timed quiz attempt (ADR 0113). */
+export function grantQuizAttemptExtraTime(
+  courseId: string,
+  quizId: number,
+  attemptId: number,
+  minutes: number,
+): Promise<QuizStaffAttemptView> {
+  return apiFetch<QuizStaffAttemptView>(
+    `${quizzesBase(courseId)}/${quizId}/attempts/${attemptId}/extra-time/`,
+    { method: "POST", body: JSON.stringify({ minutes }) },
+  );
+}
+
 /** Staff: save one leaf grade (score/comment/exclude) with CAS revision. */
 export function saveQuizAttemptGrade(
   courseId: string,
