@@ -4327,3 +4327,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — the four sentinel-flow specs added in the previous entry now assert the name field renders by default (no manual select change).
 - **Verification** — `pnpm typecheck`/`pnpm lint` clean; touched specs → 40 passed.
 - **Not done / next** — land per worktree workflow (PR + review + CI + merge + redeploy).
+
+### Invite copy buttons + toast on roster page (branch `invite-copy-ui`)
+
+- **Change** — user request: the roster page's "Student join invite" panel should match the course overview's invite display — copy icon buttons on the right of the code and link rows instead of a "Copy link" text button — and show a toast on copy.
+- **Frontend** — new shared `components/CopyIconButton.tsx` (extracted verbatim from `CourseOverviewPage`, which now imports it). `CourseInvitePanel` renders the code and join URL in the same `flex items-start gap-2 rounded bg-white px-3 py-2` rows as the overview, each with a `CopyIconButton` ("Copy invite code" / "Copy link"); the old "Copy link" button is removed. The panel owns a fixed-bottom toast (`role="status"`, 2s auto-dismiss, same styling as the overview toast) triggered via `onCopied`.
+- **Tests** — `RosterPage.test.tsx`: existing invite test now asserts both icon buttons; new test verifies clipboard payloads and the toast text for code and link copies (queries by text since the roster page has another `role="status"` element).
+- **Verification** — `pnpm vitest run src/pages/RosterPage.test.tsx src/pages/CoursesPage.test.tsx` → 45 passed; `pnpm lint`/`pnpm typecheck` clean.
+- **Not done / next** — land per worktree workflow (PR + review + CI + merge + redeploy).
