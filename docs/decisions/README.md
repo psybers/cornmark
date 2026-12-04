@@ -128,6 +128,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0108](0108-rust-as-a-thirteenth-code-project-language.md) | Rust as a thirteenth code-project language | Accepted |
 | [0109](0109-disconnected-cornmark-native-courses.md) | Disconnected CornMark-native courses | Accepted |
 | [0110](0110-claimed-student-id-at-course-join.md) | Claimed student ID at course join | Accepted |
+| [0111](0111-quiz-file-upload-allowed-types.md) | Per-question allowed file types for quiz file uploads | Accepted |
 
 ## Pending decisions
 

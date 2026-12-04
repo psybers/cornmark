@@ -231,6 +231,32 @@ MAX_MATCH_ITEMS = 100
 MAX_ACCEPTED_ANSWERS = 50
 MAX_REGEX_CHARS = 500
 
+# Canonical file-type tokens for ``file_upload`` questions (ADR 0111).
+# Instructors narrow this catalog per question; ``jpeg`` covers both
+# ``.jpg`` and ``.jpeg`` filenames. The upload path additionally requires
+# the file to pass the global extension + magic-byte checks in
+# ``apps.quizzes.attempts`` — this catalog can only restrict, never widen.
+FILE_UPLOAD_TYPE_CATALOG = (
+    "csv",
+    "docx",
+    "gif",
+    "jpeg",
+    "md",
+    "pdf",
+    "png",
+    "pptx",
+    "txt",
+    "webp",
+    "xlsx",
+)
+FILE_TYPE_ALIASES = {"jpg": "jpeg"}
+
+
+def file_type_token(extension: str) -> str:
+    """Canonical token for a detected file extension (``jpg`` → ``jpeg``)."""
+    return FILE_TYPE_ALIASES.get(extension, extension)
+
+
 _TYPES_WITH_OPTIONS = (QuizQuestion.Type.MULTIPLE_CHOICE, QuizQuestion.Type.ORDERING)
 _MANUAL_TYPES = (QuizQuestion.Type.ESSAY, QuizQuestion.Type.FILE_UPLOAD)
 _KEY_ON_ITEMS_TYPES = (*_TYPES_WITH_OPTIONS, QuizQuestion.Type.MATCHING)
@@ -484,6 +510,41 @@ def _validate_match_items_payload(
     return clean
 
 
+def _validate_allowed_file_types(value: Any, question_type: str) -> list[str] | None:
+    """Validate a file-upload leaf's allowed-type token list.
+
+    ``None`` means the full catalog (the default); an explicit list must
+    be a non-empty subset of ``FILE_UPLOAD_TYPE_CATALOG``. Other leaf
+    types and groups must not carry the field.
+    """
+    if question_type != QuizQuestion.Type.FILE_UPLOAD:
+        if value not in (None, []):
+            raise exceptions.ValidationError(
+                {"allowed_file_types": "Only file upload questions take allowed file types."}
+            )
+        return None
+    if value is None:
+        return list(FILE_UPLOAD_TYPE_CATALOG)
+    if not isinstance(value, list) or not value:
+        raise exceptions.ValidationError(
+            {"allowed_file_types": "Must be a non-empty list of supported file types."}
+        )
+    tokens: list[str] = []
+    for raw in value:
+        if not isinstance(raw, str) or raw not in FILE_UPLOAD_TYPE_CATALOG:
+            raise exceptions.ValidationError(
+                {
+                    "allowed_file_types": (
+                        f"'{raw}' is not a supported file type. "
+                        f"Supported: {', '.join(FILE_UPLOAD_TYPE_CATALOG)}."
+                    )
+                }
+            )
+        if raw not in tokens:
+            tokens.append(raw)
+    return sorted(tokens)
+
+
 def _validate_leaf_payload(
     *,
     question_type: Any,
@@ -493,6 +554,7 @@ def _validate_leaf_payload(
     expected: Any = None,
     options: Any = None,
     match_items: Any = None,
+    allowed_file_types: Any = None,
 ) -> dict[str, Any]:
     """Cross-field validation for a leaf's full type-specific payload."""
     if question_type not in QuizQuestion.Type.values:
@@ -538,6 +600,7 @@ def _validate_leaf_payload(
         "expected": clean_expected,
         "options": _validate_options_payload(question_type, selection_mode, options),
         "match_items": _validate_match_items_payload(question_type, match_items),
+        "allowed_file_types": _validate_allowed_file_types(allowed_file_types, question_type),
     }
 
 
@@ -652,6 +715,7 @@ def question_document(question: QuizQuestion) -> dict[str, Any]:
         "randomize_options": question.randomize_options,
         "points": str(question.points) if question.points is not None else None,
         "expected": question.expected,
+        "allowed_file_types": question.allowed_file_types,
         "options": [
             {
                 "id": o.id,
@@ -703,6 +767,7 @@ def create_question(
     expected: Any = None,
     options: Any = None,
     match_items: Any = None,
+    allowed_file_types: Any = None,
 ) -> QuizQuestion:
     """Create a question node (leaf or grouping parent) in the tree."""
     title = _clean_text(title, "title", MAX_TITLE_CHARS, required=True)
@@ -717,6 +782,7 @@ def create_question(
             expected=expected,
             options=options,
             match_items=match_items,
+            allowed_file_types=allowed_file_types,
         )
     else:
         clean = _validate_leaf_payload(
@@ -727,6 +793,7 @@ def create_question(
             expected=expected,
             options=options,
             match_items=match_items,
+            allowed_file_types=allowed_file_types,
         )
     with transaction.atomic():
         locked = _lock(quiz)
@@ -748,6 +815,7 @@ def create_question(
             randomize_options=False if is_group else clean["randomize_options"],
             points=None if is_group else clean["points"],
             expected=None if is_group else clean.get("expected"),
+            allowed_file_types=None if is_group else clean["allowed_file_types"],
         )
         nodes[node.id] = node
         _rewrite_question_positions([*siblings[:index], node, *siblings[index:]])
@@ -784,11 +852,14 @@ def update_question(
     options_set: bool = False,
     match_items: Any = None,
     match_items_set: bool = False,
+    allowed_file_types: Any = None,
+    allowed_file_types_set: bool = False,
 ) -> QuizQuestion:
     """Apply a partial question edit under the quiz row lock.
 
     Type-bearing fields (``question_type``, ``selection_mode``,
-    ``points``, ``expected``, ``options``, ``match_items``) are validated
+    ``points``, ``expected``, ``options``, ``match_items``,
+    ``allowed_file_types``) are validated
     against the node's *resulting* type: changing type re-validates the
     carried-over child lists, and converting leaf→group clears all leaf
     fields while group→leaf requires a full leaf payload.
@@ -813,6 +884,7 @@ def update_question(
                 expected_set,
                 options_set,
                 match_items_set,
+                allowed_file_types_set,
             )
         )
 
@@ -828,6 +900,7 @@ def update_question(
                 expected=expected if expected_set else None,
                 options=options if options_set else None,
                 match_items=match_items if match_items_set else None,
+                allowed_file_types=allowed_file_types if allowed_file_types_set else None,
             )
         elif leaf_fields_set:
             # Resolve the resulting leaf payload: provided values win,
@@ -844,6 +917,7 @@ def update_question(
                         expected_set,
                         options_set,
                         match_items_set,
+                        allowed_file_types_set,
                     )
                 ):
                     raise exceptions.ValidationError(
@@ -906,6 +980,15 @@ def update_question(
                         else []
                     )
                 )
+                new_allowed_file_types = (
+                    allowed_file_types
+                    if allowed_file_types_set
+                    else (
+                        node.allowed_file_types
+                        if new_type == QuizQuestion.Type.FILE_UPLOAD
+                        else None
+                    )
+                )
                 clean = _validate_leaf_payload(
                     question_type=new_type,
                     selection_mode=new_selection,
@@ -914,12 +997,14 @@ def update_question(
                     expected=new_expected,
                     options=new_options,
                     match_items=new_match_items,
+                    allowed_file_types=new_allowed_file_types,
                 )
                 node.question_type = new_type
                 node.points = clean["points"]
                 node.selection_mode = clean["selection_mode"]
                 node.randomize_options = clean["randomize_options"]
                 node.expected = clean["expected"]
+                node.allowed_file_types = clean["allowed_file_types"]
                 # Rewrite child rows on type change (sets or clears each
                 # collection) or when the client sent a replacement list —
                 # carried-over lists must not churn option ids.
@@ -942,6 +1027,7 @@ def update_question(
             node.selection_mode = None
             node.randomize_options = False
             node.expected = None
+            node.allowed_file_types = None
             node.options.all().delete()
             node.match_items.all().delete()
 
@@ -1100,6 +1186,7 @@ def _validate_publishable_tree(quiz: Quiz) -> list[str]:
                     expected=node.expected,
                     options=_existing_options_payload(node),
                     match_items=_existing_match_items_payload(node),
+                    allowed_file_types=node.allowed_file_types,
                 )
             except exceptions.ValidationError as exc:
                 detail = exc.detail

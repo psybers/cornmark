@@ -530,4 +530,58 @@ describe("QuizQuestionEditor", () => {
       });
     });
   });
+
+  it("edits file-upload allowed types as removable/autocompletable chips", async () => {
+    const uploadLeaf = {
+      ...LEAF,
+      question_type: "file_upload",
+      expected: null,
+      allowed_file_types: ["pdf", "png"],
+    };
+    const requests = stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/": () => jsonResponse(doc([uploadLeaf]), 200),
+      "/api/v1/courses/1/quizzes/7/questions/11/": () => jsonResponse(doc([uploadLeaf]), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
+    expect(await screen.findByText("PDF (.pdf)")).toBeInTheDocument();
+    expect(screen.getByText("PNG image (.png)")).toBeInTheDocument();
+    // Remove a chip, then autocomplete-add another supported type.
+    fireEvent.click(screen.getByRole("button", { name: "Remove PNG image (.png)" }));
+    expect(screen.queryByText("PNG image (.png)")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Add file type"), {
+      target: { value: "CSV (.csv)" },
+    });
+    expect(await screen.findByText("CSV (.csv)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save question" }));
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/quizzes/7/questions/11/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({
+        question_type: "file_upload",
+        allowed_file_types: ["pdf", "csv"],
+      });
+    });
+  });
+
+  it("defaults file-upload allowed types to the full supported set", async () => {
+    const uploadLeaf = {
+      ...LEAF,
+      question_type: "file_upload",
+      expected: null,
+      allowed_file_types: null,
+    };
+    stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/": () => jsonResponse(doc([uploadLeaf]), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
+    expect(await screen.findByText("PDF (.pdf)")).toBeInTheDocument();
+    expect(screen.getByText("PowerPoint (.pptx)")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Remove / })).toHaveLength(11);
+  });
 });

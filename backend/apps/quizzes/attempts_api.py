@@ -259,8 +259,10 @@ class LearnerQuizDetailView(APIView):
 
     @extend_schema(responses={200: QuizLearnerDetailSerializer})
     def get(self, request: Request, course_id: str, quiz_id: int) -> Response:
-        _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
-        return Response(_learner_detail_document(quiz, shuffle_seed=f"enrollment:{enrollment.id}"))
+        _course, quiz, _enrollment = _learner_scope(request, course_id, quiz_id)
+        return Response(
+            _learner_detail_document(quiz, shuffle_seed=f"user:{cast(User, request.user).id}")
+        )
 
 
 class LearnerAttemptView(APIView):

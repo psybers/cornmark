@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('quizzes', '0013_alter_quiz_paginate_by_group'),
+        ('quizzes', '0014_quizquestion_allowed_file_types'),
     ]
 
     operations = [
