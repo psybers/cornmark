@@ -254,6 +254,32 @@ describe("StudentRegistrationQueue", () => {
     );
   });
 
+  it("sorts decided join requests from most to least recent decided time", async () => {
+    const older = {
+      ...APPROVED,
+      id: "8",
+      email: "older@example.com",
+      name: "Older Decided",
+      decided_at: "2026-01-01T10:00:00Z",
+    };
+    const newer = {
+      ...APPROVED,
+      id: "9",
+      email: "newer@example.com",
+      name: "Newer Decided",
+      decided_at: "2026-01-05T10:00:00Z",
+    };
+    stubFetch({ registrations: [older, newer] });
+    renderQueue();
+
+    expect(await screen.findByText("Newer Decided")).toBeInTheDocument();
+    const rows = screen.getAllByRole("row").map((r) => r.textContent ?? "");
+    const newerIndex = rows.findIndex((t) => t.includes("Newer Decided"));
+    const olderIndex = rows.findIndex((t) => t.includes("Older Decided"));
+    expect(newerIndex).toBeGreaterThanOrEqual(0);
+    expect(olderIndex).toBeGreaterThan(newerIndex);
+  });
+
   it("surfaces action conflicts inline and reloads", async () => {
     const user = userEvent.setup();
     stubFetch({ actionStatus: 409 });
