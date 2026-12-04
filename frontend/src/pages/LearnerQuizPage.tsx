@@ -72,6 +72,18 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
+/** Upload failures arrive as field_errors; surface the file message. */
+function fileErrorDetail(e: unknown): string {
+  if (e instanceof ApiError) {
+    const msgs = e.fieldErrors?.file;
+    if (Array.isArray(msgs) && msgs.length > 0) {
+      return msgs.map(String).join(" ");
+    }
+    return e.message;
+  }
+  return errorDetail(e, "Upload failed — try again.");
+}
+
 function fmtDateTime(value: string | null): string {
   if (!value) return "";
   const d = new Date(value);
@@ -202,6 +214,7 @@ export function LearnerQuizPage() {
   const [statuses, setStatuses] = useState<Record<number, SaveStatus>>({});
   const [fileBusy, setFileBusy] = useState<Record<number, boolean>>({});
   const [fileStatuses, setFileStatuses] = useState<Record<number, SaveStatus>>({});
+  const [fileErrors, setFileErrors] = useState<Record<number, string>>({});
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [submitBusy, setSubmitBusy] = useState(false);
   const [sectionIndex, setSectionIndex] = useState(0);
@@ -375,8 +388,17 @@ export function LearnerQuizPage() {
         const att = await getLearnerQuizAttempt(cid, qid);
         if (att.attempt) setAttempt(att.attempt);
         setFileStatuses((p) => ({ ...p, [node.id]: "saved" }));
-      } catch {
+        setFileErrors((p) => {
+          const next = { ...p };
+          delete next[node.id];
+          return next;
+        });
+      } catch (e) {
         setFileStatuses((p) => ({ ...p, [node.id]: "error" }));
+        setFileErrors((p) => ({
+          ...p,
+          [node.id]: fileErrorDetail(e),
+        }));
       } finally {
         setFileBusy((p) => ({ ...p, [node.id]: false }));
       }
@@ -489,6 +511,7 @@ export function LearnerQuizPage() {
         onFile={(f) => void onFile(node, f)}
         fileBusy={fileBusy[node.id] === true}
         fileStatus={fileStatuses[node.id] ?? "idle"}
+        fileError={fileErrors[node.id] ?? null}
         courseId={cid}
         quizId={qid}
       />

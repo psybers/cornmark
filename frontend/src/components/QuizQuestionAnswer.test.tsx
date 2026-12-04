@@ -24,6 +24,7 @@ function node(overrides: Partial<LearnerQuizQuestionNode>): LearnerQuizQuestionN
     question_type: "ordering",
     selection_mode: null,
     randomize_options: false,
+    allowed_file_types: null,
     options: [
       { id: OPT_A, text: "First" },
       { id: OPT_B, text: "Second" },

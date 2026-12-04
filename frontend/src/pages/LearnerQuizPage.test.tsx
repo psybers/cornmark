@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -727,6 +727,40 @@ describe("LearnerQuizPage", () => {
     await waitFor(() => {
       expect(
         calls.some((c) => c.method === "DELETE" && c.url.includes("/responses/13/file/")),
+      ).toBe(true);
+    });
+  });
+
+  it("enforces the question's allowed file types before upload", async () => {
+    const restricted = { ...FILE_UPLOAD, allowed_file_types: ["pdf"] };
+    const calls = stubFetch({
+      quiz: { ...QUIZ, questions: [restricted] },
+      attempt: attemptDoc(),
+    });
+    renderPage();
+
+    const input = await screen.findByLabelText("Upload file for Upload your diagram");
+    expect(input).toHaveAttribute("accept", ".pdf");
+    expect(screen.getByText("Accepted files: PDF (.pdf)")).toBeInTheDocument();
+
+    // A disallowed type is rejected client-side — no upload request fires.
+    fireEvent.change(input, {
+      target: { files: [new File(["x"], "diagram.png", { type: "image/png" })] },
+    });
+    expect(
+      await screen.findByText(/diagram\.png isn't an accepted file type/),
+    ).toBeInTheDocument();
+    expect(
+      calls.some((c) => c.method === "POST" && c.url.includes("/responses/13/file/")),
+    ).toBe(false);
+
+    // An allowed type uploads normally.
+    fireEvent.change(input, {
+      target: { files: [new File(["%PDF"], "answers.pdf", { type: "application/pdf" })] },
+    });
+    await waitFor(() => {
+      expect(
+        calls.some((c) => c.method === "POST" && c.url.includes("/responses/13/file/")),
       ).toBe(true);
     });
   });
