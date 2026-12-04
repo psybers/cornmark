@@ -84,6 +84,7 @@ class QuizSerializer(serializers.Serializer[dict[str, Any]]):
     effective_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
     effective_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     description = serializers.CharField(read_only=True)
+    paginate_by_group = serializers.BooleanField(read_only=True)
     state = serializers.ChoiceField(choices=Quiz.State.choices, read_only=True)
     revision = serializers.IntegerField(read_only=True)
     export = QuizExportStateSerializer(read_only=True)
@@ -111,6 +112,7 @@ class _QuizFieldsMixin(serializers.Serializer[dict[str, Any]]):
     open_at = serializers.DateTimeField(allow_null=True, required=False)
     due_at = serializers.DateTimeField(allow_null=True, required=False)
     description = serializers.CharField(allow_blank=True, required=False)
+    paginate_by_group = serializers.BooleanField(required=False)
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
 
@@ -149,6 +151,7 @@ def quiz_document(quiz: Quiz) -> dict[str, Any]:
         "effective_open_at": effective_open,
         "effective_due_at": effective_due,
         "description": quiz.description,
+        "paginate_by_group": quiz.paginate_by_group,
         "state": quiz.state,
         "revision": quiz.revision,
         "export": quiz_export.export_state(quiz),
@@ -219,6 +222,7 @@ class QuizListCreateView(APIView):
             open_at=data.get("open_at"),
             due_at=data.get("due_at"),
             description=data.get("description"),
+            paginate_by_group=bool(data.get("paginate_by_group")),
         )
         quiz = services.quiz_for(course, quiz.id)
         return Response(quiz_document(quiz), status=status.HTTP_201_CREATED)
@@ -249,6 +253,8 @@ class QuizDetailView(APIView):
             due_at_set="due_at" in data,
             description=data.get("description"),
             description_set="description" in data,
+            paginate_by_group=data.get("paginate_by_group"),
+            paginate_by_group_set="paginate_by_group" in data,
         )
         return Response(quiz_document(services.quiz_for(quiz.course, quiz.id)))
 

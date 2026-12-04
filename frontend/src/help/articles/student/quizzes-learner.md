@@ -11,7 +11,7 @@ Quizzes are timed assessments your instructor publishes inside CornMark — ever
 
 Published quizzes appear in your coursework list under **Currently open**; scheduled ones show under **Upcoming** until their open date. Open the quiz and choose **Start quiz** — you get **one attempt**, so start when you're ready.
 
-- Questions are grouped and ordered by your instructor; each shows its point value.
+- Questions are grouped and ordered by your instructor; each shows its point value. If your instructor enabled **Paginate by outline group**, the quiz splits into pages — one per top-level group plus one per run of ungrouped questions — with **Previous**/**Next** buttons and a page list for jumping between sections; otherwise everything is on a single page.
 - Answers **save automatically** as you type — a per-question save indicator shows the status. If you lose connection or your session expires, your saved answers are preserved.
 - **File upload** questions accept a file through the same picker; the upload saves like any other answer.
 - The quiz **freezes at the due time** — after that, answers are locked even if you haven't submitted.

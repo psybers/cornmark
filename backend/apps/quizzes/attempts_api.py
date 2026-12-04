@@ -88,6 +88,7 @@ class QuizLearnerDetailSerializer(serializers.Serializer[dict[str, Any]]):
     points_possible = serializers.CharField(read_only=True)
     opens_at = serializers.DateTimeField(read_only=True, allow_null=True)
     due_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    paginate_by_group = serializers.BooleanField(read_only=True)
     questions = serializers.ListField(child=serializers.DictField(), read_only=True)
 
 
@@ -248,6 +249,7 @@ def _learner_detail_document(quiz: Quiz) -> dict[str, Any]:
         "points_possible": str(quiz.assignment.points_possible),
         "opens_at": open_at,
         "due_at": due_at,
+        "paginate_by_group": quiz.paginate_by_group,
         "questions": attempts.learner_questions_document(quiz),
     }
 

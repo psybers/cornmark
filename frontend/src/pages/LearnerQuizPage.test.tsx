@@ -56,6 +56,74 @@ const MATCHING = {
   match_rights: ["Powerhouse", "Control center"],
 };
 
+const GROUP_A = {
+  ...SHORT_ANSWER,
+  id: 20,
+  parent_id: null,
+  position: 1,
+  title: "Section A",
+  kind: "group",
+  question_type: null,
+};
+
+const Q_IN_A = {
+  ...SHORT_ANSWER,
+  id: 21,
+  parent_id: 20,
+  position: 0,
+  title: "Question in A",
+  depth: 1,
+};
+
+const NESTED_GROUP = {
+  ...GROUP_A,
+  id: 22,
+  parent_id: 20,
+  position: 1,
+  title: "Nested group",
+  depth: 1,
+};
+
+const Q_IN_NESTED = {
+  ...SHORT_ANSWER,
+  id: 23,
+  parent_id: 22,
+  position: 0,
+  title: "Nested question",
+  depth: 2,
+};
+
+const GROUP_B = {
+  ...GROUP_A,
+  id: 24,
+  parent_id: null,
+  position: 3,
+  title: "Section B",
+  depth: 0,
+};
+
+const Q_IN_B = {
+  ...SHORT_ANSWER,
+  id: 25,
+  parent_id: 24,
+  position: 0,
+  title: "Question in B",
+  depth: 1,
+};
+
+// Outline: ungrouped Q, group A (Q + nested group + Q), ungrouped Q,
+// group B (Q) → four pages when paginate_by_group is on.
+const PAGINATED_QUESTIONS = [
+  SHORT_ANSWER,
+  GROUP_A,
+  Q_IN_A,
+  NESTED_GROUP,
+  Q_IN_NESTED,
+  { ...ESSAY, position: 2 },
+  GROUP_B,
+  Q_IN_B,
+];
+
 const QUIZ = {
   id: 5,
   title: "Quiz 1",
@@ -65,6 +133,12 @@ const QUIZ = {
   opens_at: null,
   due_at: "2099-01-01T00:00:00Z",
   questions: [SHORT_ANSWER, ESSAY],
+};
+
+const PAGINATED_QUIZ = {
+  ...QUIZ,
+  paginate_by_group: true,
+  questions: PAGINATED_QUESTIONS,
 };
 
 function attemptDoc(overrides: Record<string, unknown> = {}) {
@@ -678,5 +752,69 @@ describe("LearnerQuizPage", () => {
     expect(within(first).getByRole("option", { name: "Powerhouse" })).toBeEnabled();
     expect(within(second).getByRole("option", { name: "Powerhouse" })).toBeDisabled();
     expect(within(second).getByRole("option", { name: "Control center" })).toBeEnabled();
+  });
+
+  it("paginates by outline group when the quiz enables it", async () => {
+    stubFetch({ quiz: PAGINATED_QUIZ, attempt: attemptDoc() });
+    renderPage();
+
+    // Page 1: the leading run of ungrouped questions only.
+    expect(await screen.findByRole("textbox", { name: "Define osmosis" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Question in A" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Page 1 of 4/)).toBeInTheDocument();
+
+    // Jump straight to group A's page via the section list.
+    await userEvent.click(screen.getByRole("button", { name: "Section A" }));
+    expect(await screen.findByRole("textbox", { name: "Question in A" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Nested group" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Nested question" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Define osmosis" })).not.toBeInTheDocument();
+
+    // Next walks forward through the trailing ungrouped run.
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    expect(await screen.findByRole("textbox", { name: "Explain diffusion" })).toBeInTheDocument();
+    expect(screen.getByText(/Page 3 of 4/)).toBeInTheDocument();
+
+    // And to the last group.
+    await userEvent.click(screen.getByRole("button", { name: "Section B" }));
+    expect(await screen.findByRole("textbox", { name: "Question in B" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next →" })).toBeDisabled();
+
+    // Previous returns to the prior page.
+    await userEvent.click(screen.getByRole("button", { name: "← Previous" }));
+    expect(await screen.findByRole("textbox", { name: "Explain diffusion" })).toBeInTheDocument();
+  });
+
+  it("autosaves answers typed on later quiz pages", async () => {
+    const calls = stubFetch({ quiz: PAGINATED_QUIZ, attempt: attemptDoc() });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Section B" }));
+    const box = await screen.findByRole("textbox", { name: "Question in B" });
+    await userEvent.type(box, "answer");
+
+    await waitFor(
+      () => {
+        expect(
+          calls.some(
+            (c) =>
+              c.method === "PUT" &&
+              c.url.includes("/responses/25/") &&
+              (c.body as { payload?: { text?: string } } | undefined)?.payload?.text ===
+                "answer",
+          ),
+        ).toBe(true);
+      },
+      { timeout: 4000 },
+    );
+  });
+
+  it("keeps the whole outline on one page when pagination is off", async () => {
+    stubFetch({ attempt: attemptDoc() });
+    renderPage();
+
+    expect(await screen.findByRole("textbox", { name: "Define osmosis" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Explain diffusion" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Quiz pages" })).not.toBeInTheDocument();
   });
 });
