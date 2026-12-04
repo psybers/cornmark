@@ -86,6 +86,14 @@ class Quiz(models.Model):
             "renders on one page."
         ),
     )
+    shuffle_questions = models.BooleanField(
+        default=False,
+        help_text=(
+            "Give each learner a stable shuffled order of top-level "
+            "questions and groups; questions inside each group keep "
+            "their authored order."
+        ),
+    )
     state = models.CharField(
         max_length=20,
         choices=State.choices,

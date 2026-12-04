@@ -194,6 +194,7 @@ function QuizSettingsForm({
   );
   const [description, setDescription] = useState(quiz.description);
   const [paginateByGroup, setPaginateByGroup] = useState(quiz.paginate_by_group);
+  const [shuffleQuestions, setShuffleQuestions] = useState(quiz.shuffle_questions);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedTick, setSavedTick] = useState(false);
@@ -211,6 +212,7 @@ function QuizSettingsForm({
         due_at: parseInTimeZone(dueAt, timeZone),
         description,
         paginate_by_group: paginateByGroup,
+        shuffle_questions: shuffleQuestions,
         expected_revision: quiz.revision,
       });
       onSaved(updated);
@@ -274,6 +276,24 @@ function QuizSettingsForm({
             onChange={(v) => { setSavedTick(false); setDescription(v); }}
             rows={5}
           />
+        </div>
+        <div className="sm:col-span-2">
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={shuffleQuestions}
+              onChange={(e) => { setSavedTick(false); setShuffleQuestions(e.target.checked); }}
+              className="mt-0.5"
+            />
+            <span>
+              <span className="font-medium">Shuffle top-level questions</span>
+              <span className="block text-slate-600">
+                Give each student a stable shuffled order of top-level
+                questions and groups; questions inside a group keep their
+                authored order.
+              </span>
+            </span>
+          </label>
         </div>
         <div className="sm:col-span-2">
           <label className="flex items-start gap-2 text-sm">

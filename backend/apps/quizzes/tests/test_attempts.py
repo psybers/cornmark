@@ -15,6 +15,7 @@ from apps.accounts.models import User
 from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
+from apps.quizzes import attempts as attempt_services
 from apps.quizzes import services
 from apps.quizzes.models import Quiz, QuizAttempt, QuizQuestion, QuizRelease, QuizResponse
 
@@ -744,6 +745,147 @@ def test_mc_randomize_options_shuffle(course: Course, members: None, monkeypatch
         assert set(opt) == {"id", "text"}
     fixed_authored = [str(o.public_id) for o in fixed.options.order_by("position")]
     assert [o["id"] for o in nodes[fixed.id]["options"]] == fixed_authored
+
+
+def _shuffle_tree_quiz(course: Course) -> tuple[Quiz, dict[str, QuizQuestion]]:
+    """Published quiz with two top-level groups and four top-level leaves."""
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-q-shuffle-tree",
+        name="Shuffle tree quiz",
+        points_possible=Decimal("7"),
+    )
+    quiz = services.create_quiz(course=course, assignment=assignment)
+    nodes: dict[str, QuizQuestion] = {}
+    nodes["top_a"] = services.create_question(
+        quiz=quiz,
+        title="Top A",
+        points="1",
+        question_type=QuizQuestion.Type.ESSAY,
+    )
+    nodes["group_a"] = services.create_question(quiz=quiz, title="Group A")
+    nodes["child_a1"] = services.create_question(
+        quiz=quiz,
+        title="Child A1",
+        parent_id=nodes["group_a"].id,
+        points="1",
+        question_type=QuizQuestion.Type.ESSAY,
+    )
+    nodes["child_a2"] = services.create_question(
+        quiz=quiz,
+        title="Child A2",
+        parent_id=nodes["group_a"].id,
+        points="1",
+        question_type=QuizQuestion.Type.ESSAY,
+    )
+    nodes["top_b"] = services.create_question(
+        quiz=quiz,
+        title="Top B",
+        points="1",
+        question_type=QuizQuestion.Type.ESSAY,
+    )
+    nodes["group_b"] = services.create_question(quiz=quiz, title="Group B")
+    nodes["child_b1"] = services.create_question(
+        quiz=quiz,
+        title="Child B1",
+        parent_id=nodes["group_b"].id,
+        points="1",
+        question_type=QuizQuestion.Type.ESSAY,
+    )
+    nodes["top_c"] = services.create_question(
+        quiz=quiz,
+        title="Top C",
+        points="1",
+        question_type=QuizQuestion.Type.ESSAY,
+    )
+    nodes["top_d"] = services.create_question(
+        quiz=quiz,
+        title="Top D",
+        points="1",
+        question_type=QuizQuestion.Type.ESSAY,
+    )
+    services.update_quiz(quiz=quiz, shuffle_questions=True, shuffle_questions_set=True)
+    services.publish_quiz(quiz=quiz)
+    quiz.refresh_from_db()
+    return quiz, nodes
+
+
+def test_shuffle_questions_keeps_group_subtrees_together(course: Course, monkeypatch: Any) -> None:
+    """Top-level groups/questions shuffle as units; descendants stay put."""
+    quiz, nodes = _shuffle_tree_quiz(course)
+
+    class _ReverseRandom:
+        def __init__(self, seed: Any) -> None:
+            self.seed = seed
+
+        def shuffle(self, seq: list[Any]) -> None:
+            seq.reverse()
+
+    monkeypatch.setattr("apps.quizzes.attempts.random.Random", _ReverseRandom)
+    doc = attempt_services.learner_questions_document(quiz, shuffle_seed="enrollment:1")
+    assert [n["id"] for n in doc] == [
+        nodes["top_d"].id,
+        nodes["top_c"].id,
+        nodes["group_b"].id,
+        nodes["child_b1"].id,
+        nodes["top_b"].id,
+        nodes["group_a"].id,
+        nodes["child_a1"].id,
+        nodes["child_a2"].id,
+        nodes["top_a"].id,
+    ]
+
+
+def test_shuffle_questions_is_stable_per_learner(course: Course, members: None) -> None:
+    quiz, nodes = _shuffle_tree_quiz(course)
+    first_user, _ = _learner(course, email="shuffle-one@example.com")
+    second_user, _ = _learner(course, email="shuffle-two@example.com")
+    first = _client(first_user)
+    second = _client(second_user)
+
+    def order(client: Client) -> list[int]:
+        return [n["id"] for n in client.get(_quiz_url(course, quiz)).json()["questions"]]
+
+    first_order = order(first)
+    second_order = order(second)
+    assert first_order == order(first)
+    assert second_order == order(second)
+    assert first_order != second_order
+
+    # Every moved group remains one contiguous authored subtree.
+    for group_key, child_keys in (
+        ("group_a", ("child_a1", "child_a2")),
+        ("group_b", ("child_b1",)),
+    ):
+        expected = [nodes[group_key].id, *(nodes[k].id for k in child_keys)]
+        assert any(first_order[i : i + len(expected)] == expected for i in range(len(first_order)))
+
+
+def test_shuffle_questions_staff_preview_uses_random_order(
+    course: Course, members: None, instructor: User, monkeypatch: Any
+) -> None:
+    quiz, nodes = _shuffle_tree_quiz(course)
+
+    class _Reverse:
+        @staticmethod
+        def shuffle(seq: list[Any]) -> None:
+            seq.reverse()
+
+    monkeypatch.setattr("apps.quizzes.attempts.random.SystemRandom", lambda: _Reverse)
+    staff = _client(instructor)
+    resp = staff.get(_staff_url(course, quiz, "preview/"))
+    assert resp.status_code == 200
+    assert [n["id"] for n in resp.json()["questions"]] == [
+        nodes["top_d"].id,
+        nodes["top_c"].id,
+        nodes["group_b"].id,
+        nodes["child_b1"].id,
+        nodes["top_b"].id,
+        nodes["group_a"].id,
+        nodes["child_a1"].id,
+        nodes["child_a2"].id,
+        nodes["top_a"].id,
+    ]
 
 
 # --- freeze / delete guards ---------------------------------------------------

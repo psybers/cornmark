@@ -85,6 +85,7 @@ class QuizSerializer(serializers.Serializer[dict[str, Any]]):
     effective_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     description = serializers.CharField(read_only=True)
     paginate_by_group = serializers.BooleanField(read_only=True)
+    shuffle_questions = serializers.BooleanField(read_only=True)
     state = serializers.ChoiceField(choices=Quiz.State.choices, read_only=True)
     revision = serializers.IntegerField(read_only=True)
     export = QuizExportStateSerializer(read_only=True)
@@ -113,6 +114,7 @@ class _QuizFieldsMixin(serializers.Serializer[dict[str, Any]]):
     due_at = serializers.DateTimeField(allow_null=True, required=False)
     description = serializers.CharField(allow_blank=True, required=False)
     paginate_by_group = serializers.BooleanField(required=False)
+    shuffle_questions = serializers.BooleanField(required=False)
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
 
@@ -152,6 +154,7 @@ def quiz_document(quiz: Quiz) -> dict[str, Any]:
         "effective_due_at": effective_due,
         "description": quiz.description,
         "paginate_by_group": quiz.paginate_by_group,
+        "shuffle_questions": quiz.shuffle_questions,
         "state": quiz.state,
         "revision": quiz.revision,
         "export": quiz_export.export_state(quiz),
@@ -223,6 +226,7 @@ class QuizListCreateView(APIView):
             due_at=data.get("due_at"),
             description=data.get("description"),
             paginate_by_group=bool(data.get("paginate_by_group")),
+            shuffle_questions=bool(data.get("shuffle_questions")),
         )
         quiz = services.quiz_for(course, quiz.id)
         return Response(quiz_document(quiz), status=status.HTTP_201_CREATED)
@@ -255,6 +259,8 @@ class QuizDetailView(APIView):
             description_set="description" in data,
             paginate_by_group=data.get("paginate_by_group"),
             paginate_by_group_set="paginate_by_group" in data,
+            shuffle_questions=data.get("shuffle_questions"),
+            shuffle_questions_set="shuffle_questions" in data,
         )
         return Response(quiz_document(services.quiz_for(quiz.course, quiz.id)))
 
