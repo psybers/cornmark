@@ -118,11 +118,13 @@ class PendingRegistration:
 
     ``course_ids`` are the provider course IDs the join request targets;
     the seed leaves every request PENDING (never approves) so the
-    registration review queue has demo rows.
+    registration review queue has demo rows. ``student_id`` is the
+    claimed institutional ID the join submissions carry (ADR 0110).
     """
 
     email: str
     name: str
+    student_id: str
     course_ids: tuple[str, ...]
 
 
@@ -130,16 +132,19 @@ PENDING_REGISTRATIONS: tuple[PendingRegistration, ...] = (
     PendingRegistration(
         email="pending.one@demo.cornmark.com",
         name="Pending One",
+        student_id="S0002001",
         course_ids=(COURSE3_ID,),
     ),
     PendingRegistration(
         email="pending.two@demo.cornmark.com",
         name="Pending Two",
+        student_id="S0002002",
         course_ids=(COURSE3_ID, COURSE_ID),
     ),
     PendingRegistration(
         email="pending.three@demo.cornmark.com",
         name="Pending Three",
+        student_id="S0002003",
         course_ids=(COURSE_ID,),
     ),
 )

@@ -6,7 +6,13 @@ import { ApiError, submitStudentRegistration } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
 import { usePageTitle } from "../lib/usePageTitle";
 
-const FIELD_IDS = ["email", "name", "password", "confirm-password"] as const;
+const FIELD_IDS = [
+  "email",
+  "name",
+  "student_id",
+  "password",
+  "confirm-password",
+] as const;
 type FieldId = (typeof FIELD_IDS)[number];
 
 function FieldErrors({ id, messages }: { id: FieldId; messages?: string[] }) {
@@ -41,6 +47,7 @@ export function RegisterPage() {
 
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const [studentId, setStudentId] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<
@@ -69,7 +76,12 @@ export function RegisterPage() {
     }
     setSubmitting(true);
     try {
-      await submitStudentRegistration({ email, name, password });
+      await submitStudentRegistration({
+        email,
+        name,
+        password,
+        student_id: studentId.trim() || undefined,
+      });
       // Uniform 201 whether the email is new or already registered — the
       // pending panel must not claim the submission created anything new
       // (ADR 0038 anti-enumeration).
@@ -183,6 +195,33 @@ export function RegisterPage() {
             The name your instructor will verify against the course roster.
           </p>
           <FieldErrors id="name" messages={fieldErrors.name} />
+        </div>
+        <div>
+          <label
+            htmlFor="student_id"
+            className="block text-sm font-medium text-slate-700"
+          >
+            Student ID <span className="font-normal text-slate-500">(optional)</span>
+          </label>
+          <input
+            id="student_id"
+            name="student_id"
+            type="text"
+            autoComplete="off"
+            maxLength={255}
+            value={studentId}
+            onChange={(e) => {
+              setStudentId(e.target.value);
+              clearFieldError("student_id");
+            }}
+            {...fieldErrorProps("student_id", fieldErrors)}
+            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            Your institutional student ID — it pre-fills the join form when
+            you enter a course invite code.
+          </p>
+          <FieldErrors id="student_id" messages={fieldErrors.student_id} />
         </div>
         <div>
           <label htmlFor="password" className="block text-sm font-medium text-slate-700">
