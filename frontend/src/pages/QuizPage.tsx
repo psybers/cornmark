@@ -287,7 +287,8 @@ function QuizSettingsForm({
               <span className="font-medium">Paginate by outline group</span>
               <span className="block text-slate-600">
                 Show each top-level group on its own page while taking the
-                quiz; ungrouped questions between groups share a page. When
+                quiz; ungrouped questions appear on the preceding group's
+                page (leading ungrouped questions get their own page). When
                 off, every question appears on a single page.
               </span>
             </span>

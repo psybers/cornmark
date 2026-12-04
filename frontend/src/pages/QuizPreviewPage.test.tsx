@@ -60,6 +60,39 @@ const PREVIEW = {
   questions: [SHORT_ANSWER, FILE_UPLOAD],
 };
 
+const GROUP = {
+  ...SHORT_ANSWER,
+  id: 20,
+  position: 1,
+  title: "Section A",
+  kind: "group",
+  question_type: null,
+};
+
+const IN_GROUP = {
+  ...SHORT_ANSWER,
+  id: 21,
+  parent_id: 20,
+  position: 0,
+  title: "Question in A",
+  depth: 1,
+};
+
+const TRAILING = {
+  ...SHORT_ANSWER,
+  id: 22,
+  position: 2,
+  title: "Trailing question",
+};
+
+// Leading ungrouped Q, then group A (Q) + trailing ungrouped Q →
+// two pages: "Start" and "Section A" (which carries the tail).
+const PAGINATED_PREVIEW = {
+  ...PREVIEW,
+  paginate_by_group: true,
+  questions: [SHORT_ANSWER, GROUP, IN_GROUP, TRAILING],
+};
+
 function stubFetch(preview: unknown = PREVIEW) {
   const calls: { method: string; url: string }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -125,6 +158,24 @@ describe("QuizPreviewPage", () => {
       "href",
       "/courses/1/quizzes/7/rubric",
     );
+  });
+
+  it("paginates by group with ungrouped runs attached to the preceding group", async () => {
+    stubFetch(PAGINATED_PREVIEW);
+    renderPage();
+
+    // Page 1 is the leading ungrouped run, labeled "Start".
+    expect(await screen.findByRole("textbox", { name: "Define osmosis" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Question in A" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start" })).toHaveAttribute("aria-current", "page");
+
+    // Group A's page carries its own question plus the trailing
+    // ungrouped question under a subheading.
+    await userEvent.click(screen.getByRole("button", { name: "Section A" }));
+    expect(await screen.findByRole("textbox", { name: "Question in A" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ungrouped questions" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Trailing question" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Define osmosis" })).not.toBeInTheDocument();
   });
 
   it("lets staff pick a file locally without uploading it", async () => {
