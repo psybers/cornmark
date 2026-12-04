@@ -46,8 +46,8 @@ function ExtraTimeControl({
 
   const grant = async () => {
     const n = Number(minutes);
-    if (!Number.isInteger(n) || n < 1) {
-      setError("Enter a positive whole number of minutes.");
+    if (!Number.isInteger(n) || n < 1 || n > 10_080) {
+      setError("Enter a whole number of minutes between 1 and 10080.");
       return;
     }
     setBusy(true);

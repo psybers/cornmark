@@ -410,7 +410,7 @@ class QuizPreviewView(APIView):
 
 
 class QuizExtraTimeGrantSerializer(serializers.Serializer[dict[str, Any]]):
-    minutes = serializers.IntegerField(min_value=1)
+    minutes = serializers.IntegerField(min_value=1, max_value=attempts.MAX_EXTRA_TIME_MINUTES)
 
 
 class StaffAttemptListView(APIView):

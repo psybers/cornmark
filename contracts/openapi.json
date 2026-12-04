@@ -45485,6 +45485,7 @@
                 "properties": {
                     "minutes": {
                         "type": "integer",
+                        "maximum": 10080,
                         "minimum": 1
                     }
                 },

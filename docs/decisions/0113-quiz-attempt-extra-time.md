@@ -85,3 +85,14 @@ that shape the design:
 - Clearing the quiz's `time_limit_minutes` later leaves reopened
   attempts without a deadline (untimed semantics) — acceptable since
   the limit is a quiz-level setting.
+- Grants are bounded at `MAX_EXTRA_TIME_MINUTES` (10 080 = one week)
+  per grant and cannot be revoked or reduced — a mistaken grant is
+  corrected by granting the difference only via support tooling, not
+  the API. Grant/reopen events are not separately audited beyond the
+  attempt row and `results_revision` bump.
+- The learner client learns about a mid-quiz grant on its next
+  attempt-document refresh: autosave responses and a 30-second poll
+  while the countdown runs. A grant landing in the final seconds
+  before the old deadline can still be beaten by the client-side
+  auto-submit; the server then treats it as a normal submit and staff
+  can grant again to re-open.
