@@ -355,7 +355,12 @@ export function RosterPage() {
       {isInstructor && courseId ? (
         <div className="space-y-6">
           <CourseInvitePanel courseId={courseId} hasLms={hasLms} />
-          <StudentRegistrationQueue courseId={courseId} enrollments={rows} hasLms={hasLms} />
+          <StudentRegistrationQueue
+            courseId={courseId}
+            enrollments={rows}
+            hasLms={hasLms}
+            onChanged={load}
+          />
         </div>
       ) : null}
     </div>
