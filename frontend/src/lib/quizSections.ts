@@ -30,8 +30,8 @@ export interface QuizSection {
   nodes: LearnerQuizQuestionNode[];
   /**
    * Ungrouped leaf questions trailing this group page — they render
-   * after the group's own content under an "Ungrouped questions"
-   * subheading. Always empty on standalone ungrouped pages.
+   * after the group's own content, in outline order. Always empty on
+   * standalone ungrouped pages.
    */
   ungroupedTail: LearnerQuizQuestionNode[];
 }
