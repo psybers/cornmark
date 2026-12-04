@@ -124,6 +124,34 @@ def test_extension_crud_and_auth(course: Course, members: None, instructor: User
     )
     assert resp.status_code == 403
 
+    # TA cannot PATCH or DELETE an existing extension either.
+    staff0 = _client(instructor)
+    resp0 = staff0.post(
+        _url(course),
+        data=json.dumps(
+            {
+                "quiz_id": quiz.pk,
+                "target_type": "student",
+                "target_id": enrollment.pk,
+                "extended_due_at": _future_due(),
+            }
+        ),
+        content_type="application/json",
+    )
+    ta_id = resp0.json()["id"]
+    ta_client = _client(ta)
+    assert (
+        ta_client.patch(
+            _url(course, f"{ta_id}/"),
+            data=json.dumps({"extended_due_at": _future_due()}),
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert ta_client.delete(_url(course, f"{ta_id}/")).status_code == 403
+    assert QuizExtension.objects.filter(pk=ta_id).exists()
+    staff0.delete(_url(course, f"{ta_id}/"))
+
     staff = _client(instructor)
     resp = staff.post(
         _url(course),
@@ -166,6 +194,19 @@ def test_extension_crud_and_auth(course: Course, members: None, instructor: User
         content_type="application/json",
     )
     assert resp.status_code == 200
+    # PATCH validates a changed value: not-later-than-base and past -> 400.
+    base_due = quiz.effective_window()[1]
+    assert base_due is not None
+    for bad in (
+        (base_due - timedelta(days=1)).isoformat(),
+        (timezone.now() - timedelta(hours=1)).isoformat(),
+    ):
+        resp = staff.patch(
+            _url(course, f"{ext_id}/"),
+            data=json.dumps({"extended_due_at": bad}),
+            content_type="application/json",
+        )
+        assert resp.status_code == 400, bad
     assert staff.delete(_url(course, f"{ext_id}/")).status_code == 204
     assert not QuizExtension.objects.filter(pk=ext_id).exists()
 

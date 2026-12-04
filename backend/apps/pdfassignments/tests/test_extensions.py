@@ -185,13 +185,39 @@ def test_create_update_delete_extension(
     assert resp.status_code == 200
     assert resp.json()["extended_due_at"].startswith(new_due[:10])
 
+    # PATCH validates a *changed* value: not-later-than-base and past -> 400.
+    base_due = pdf.effective_window()[1]
+    assert base_due is not None
+    for bad in (
+        (base_due - timedelta(days=1)).isoformat(),
+        (timezone.now() - timedelta(hours=1)).isoformat(),
+    ):
+        resp = staff.patch(
+            _url(course, f"{ext_id}/"),
+            data=json.dumps({"extended_due_at": bad}),
+            content_type="application/json",
+        )
+        assert resp.status_code == 400, bad
+    # Re-sending the unchanged value is a no-op validation-wise.
+    resp = staff.patch(
+        _url(course, f"{ext_id}/"),
+        data=json.dumps({"extended_due_at": new_due}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+
     resp = staff.delete(_url(course, f"{ext_id}/"))
     assert resp.status_code == 204
     assert not PdfAssignmentExtension.objects.filter(pk=ext_id).exists()
 
 
 def test_only_instructors_write(
-    course: Course, members: None, ta: User, pdf: PdfAssignment, connection: LmsConnection
+    course: Course,
+    members: None,
+    instructor: User,
+    ta: User,
+    pdf: PdfAssignment,
+    connection: LmsConnection,
 ) -> None:
     _user, enrollment = _learner(course, connection, "s2", "Sid")
     resp = _client(ta).post(
@@ -207,8 +233,34 @@ def test_only_instructors_write(
         content_type="application/json",
     )
     assert resp.status_code == 403
-    # TA can still list.
+    # TA can still list and read detail.
     assert _client(ta).get(_url(course)).status_code == 200
+
+    # TA cannot PATCH or DELETE an existing extension.
+    resp = _client(instructor).post(
+        _url(course),
+        data=json.dumps(
+            {
+                "pdf_assignment_id": pdf.pk,
+                "target_type": "student",
+                "target_id": enrollment.pk,
+                "extended_due_at": _future_due(),
+            }
+        ),
+        content_type="application/json",
+    )
+    ext_id = resp.json()["id"]
+    ta_client = _client(ta)
+    assert (
+        ta_client.patch(
+            _url(course, f"{ext_id}/"),
+            data=json.dumps({"extended_due_at": _future_due()}),
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert ta_client.delete(_url(course, f"{ext_id}/")).status_code == 403
+    assert PdfAssignmentExtension.objects.filter(pk=ext_id).exists()
 
 
 def test_create_validates_grant(

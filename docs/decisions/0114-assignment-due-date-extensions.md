@@ -74,6 +74,11 @@ request or a batched map for lists.
   it for that attempt only.
 - PDF extensions apply to the whole submission group when the learner is
   grouped, matching project-extension scope rules; changing group
-  membership changes which extension applies.
+  membership changes which extension applies. Learner group-membership
+  writes are not gated on the submission window (pre-existing behavior,
+  same as code projects): a member who joins a group between the base due
+  date and the group's extended due inherits that deadline. This is
+  accepted — the extension was granted to the group scope, and membership
+  is learner-managed anyway.
 - No audit trail beyond `created_by`/`created_at`/`updated_at`, matching
   the project-extension precedent.

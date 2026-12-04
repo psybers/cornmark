@@ -139,8 +139,11 @@ def submit_pdf(
     """
     # Cheap unlocked pre-check so out-of-window/malformed ordering gives
     # the deadline error without paying sandboxed parse cost; the locked
-    # re-check inside the transaction stays authoritative.
-    _check_upload_window(pdf, enrollment=enrollment)
+    # re-check inside the transaction stays authoritative. The learner's
+    # current group is resolved here too so group-scoped extensions
+    # (ADR 0114) apply on both checks.
+    group = groups.group_for(pdf, enrollment)
+    _check_upload_window(pdf, enrollment=enrollment, group=group)
     try:
         page_count = validate_pdf_bytes(data)
     except PdfValidationError as exc:
