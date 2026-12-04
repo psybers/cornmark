@@ -134,12 +134,13 @@ function stubFetch(options: StubOptions = {}) {
   return { fetchMock, posts };
 }
 
-function renderQueue(hasLms = true) {
+function renderQueue(hasLms = true, onChanged?: () => void) {
   return render(
     <StudentRegistrationQueue
       courseId="c1"
       enrollments={ENROLLMENTS}
       hasLms={hasLms}
+      onChanged={onChanged}
     />,
   );
 }
@@ -277,6 +278,23 @@ describe("StudentRegistrationQueue", () => {
 
     expect(await screen.findByText("denied")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("notifies the parent via onChanged after a successful action", async () => {
+    const user = userEvent.setup();
+    const onChanged = vi.fn();
+    stubFetch();
+    renderQueue(true, onChanged);
+
+    await user.selectOptions(
+      await screen.findByRole("combobox", {
+        name: "Roster enrollment for Claimed Student",
+      }),
+      "11",
+    );
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
   });
 
   it("shows an empty state when there are no join requests", async () => {

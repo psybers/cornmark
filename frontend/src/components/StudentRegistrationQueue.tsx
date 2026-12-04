@@ -40,6 +40,10 @@ interface StudentRegistrationQueueProps {
    * no roster, so approval creates a CornMark-native enrollment instead
    * of requiring an enrollment pick (ADR 0109). */
   hasLms: boolean;
+  /** Called after a join-request action reloads the queue, so the parent
+   * page can refresh roster/member data that the action may have changed
+   * (e.g. an approved learner appearing in the roster). */
+  onChanged?: () => void;
 }
 
 /**
@@ -55,6 +59,7 @@ export function StudentRegistrationQueue({
   courseId,
   enrollments,
   hasLms,
+  onChanged,
 }: StudentRegistrationQueueProps) {
   const [joinRequests, setJoinRequests] = useState<CourseJoinRequest[] | null>(
     null,
@@ -96,11 +101,13 @@ export function StudentRegistrationQueue({
       await action();
       setConfirming(null);
       await load();
+      onChanged?.();
     } catch (e) {
       // Stale-state conflicts (409) and validation failures surface inline;
       // reload so a concurrently-decided row reflects its real status.
       setRowErrors((prev) => ({ ...prev, [joinRequest.id]: describeError(e) }));
       await load();
+      onChanged?.();
     } finally {
       setBusyId(null);
     }
