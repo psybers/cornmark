@@ -614,18 +614,31 @@ function QuestionEditForm({
             </label>
             {kind === "multiple_choice" ? (
               <>
-                <label className="block text-xs font-medium text-slate-600">
-                  Selection
-                  <select
-                    aria-label="Selection mode"
-                    value={selectionMode}
-                    onChange={(e) => setSelectionMode(e.target.value)}
-                    className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 text-sm"
-                  >
-                    <option value="single">Select one</option>
-                    <option value="multi">Select many</option>
-                  </select>
-                </label>
+                <fieldset className="block text-xs font-medium text-slate-600">
+                  <legend className="mb-1">Selection</legend>
+                  <div className="flex items-center gap-4">
+                    <label className="flex items-center gap-1.5 font-normal">
+                      <input
+                        type="radio"
+                        name={`selection-mode-${q.id}`}
+                        aria-label="Select one"
+                        checked={selectionMode === "single"}
+                        onChange={() => setSelectionMode("single")}
+                      />
+                      Select one
+                    </label>
+                    <label className="flex items-center gap-1.5 font-normal">
+                      <input
+                        type="radio"
+                        name={`selection-mode-${q.id}`}
+                        aria-label="Select many"
+                        checked={selectionMode === "multi"}
+                        onChange={() => setSelectionMode("multi")}
+                      />
+                      Select many
+                    </label>
+                  </div>
+                </fieldset>
                 <label className="flex items-center gap-2 self-end pb-1 text-xs font-medium text-slate-600">
                   <input
                     type="checkbox"
