@@ -4428,3 +4428,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `QuizQuestionEditor.test.tsx` (+1: empty-input ⌘A selects all; non-empty input Ctrl+A leaves chips unselected).
 - **Verification** — `pnpm vitest run src/components/QuizQuestionEditor.test.tsx` → 24 passed; `pnpm typecheck`/`pnpm lint` clean.
 - **Not done / next** — land per worktree workflow (PR + CI + merge + redeploy).
+
+### Reset link in file-type picker (branch `quiz-filetype-reset`)
+
+- **Change** — user request: a "Reset" link in the top-right of the file-upload "Allowed file types" box restores the full supported catalog in one click. It only appears while the current selection differs from the full set, and clears any chip selection/autocomplete text.
+- **Frontend** — `AllowedFileTypesEditor` gained `isFullSet` detection and a `reset()` that restores `ALL_QUIZ_FILE_TYPE_TOKENS`; sits beside the Select all/Clear selection link.
+- **Tests** — `QuizQuestionEditor.test.tsx` (+1: Reset restores all 11 chips, hides itself, and PATCHes the full list).
+- **Verification** — `pnpm vitest run src/components/QuizQuestionEditor.test.tsx` → 25 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Not done / next** — land per worktree workflow (PR + CI + merge + redeploy).
