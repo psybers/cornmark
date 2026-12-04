@@ -685,4 +685,42 @@ describe("QuizQuestionEditor", () => {
       screen.getByRole("button", { name: "Select PDF (.pdf)" }),
     ).toHaveAttribute("aria-pressed", "false");
   });
+
+  it("Reset restores the full allowed-types list", async () => {
+    const uploadLeaf = {
+      ...LEAF,
+      question_type: "file_upload",
+      expected: null,
+      allowed_file_types: ["pdf", "png"],
+    };
+    const requests = stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/": () => jsonResponse(doc([uploadLeaf]), 200),
+      "/api/v1/courses/1/quizzes/7/questions/11/": () => jsonResponse(doc([uploadLeaf]), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
+    expect(await screen.findByText("PDF (.pdf)")).toBeInTheDocument();
+    expect(screen.queryByText("PowerPoint (.pptx)")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(await screen.findByText("PowerPoint (.pptx)")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Remove / })).toHaveLength(11);
+    // Full set restored — the Reset link hides itself again.
+    expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save question" }));
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/quizzes/7/questions/11/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({
+        allowed_file_types: [
+          "pdf", "png", "jpeg", "gif", "webp", "csv", "txt", "md", "docx",
+          "xlsx", "pptx",
+        ],
+      });
+    });
+  });
 });

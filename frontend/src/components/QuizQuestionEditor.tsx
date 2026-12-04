@@ -497,6 +497,9 @@ function AllowedFileTypesEditor({
   // Selection only applies to chips that still exist.
   const sel = new Set([...selected].filter((t) => value.includes(t)));
   const allSelected = value.length > 0 && sel.size === value.length;
+  const isFullSet =
+    value.length === ALL_QUIZ_FILE_TYPE_TOKENS.length &&
+    ALL_QUIZ_FILE_TYPE_TOKENS.every((t) => value.includes(t));
 
   function add(raw: string) {
     const needle = raw.trim().toLowerCase();
@@ -527,6 +530,12 @@ function AllowedFileTypesEditor({
     // Move focus into the chips box so Delete/Backspace reaches the
     // keydown handler right after clicking "Select all".
     boxRef.current?.focus();
+  }
+
+  function reset() {
+    onChange([...ALL_QUIZ_FILE_TYPE_TOKENS]);
+    setSelected(new Set());
+    setQuery("");
   }
 
   function removeOne(token: string) {
@@ -574,15 +583,26 @@ function AllowedFileTypesEditor({
             all).
           </p>
         </div>
-        {value.length > 0 ? (
-          <button
-            type="button"
-            onClick={toggleAll}
-            className="shrink-0 text-xs font-medium text-sky-700 underline"
-          >
-            {allSelected ? "Clear selection" : "Select all"}
-          </button>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-3">
+          {!isFullSet ? (
+            <button
+              type="button"
+              onClick={reset}
+              className="text-xs font-medium text-sky-700 underline"
+            >
+              Reset
+            </button>
+          ) : null}
+          {value.length > 0 ? (
+            <button
+              type="button"
+              onClick={toggleAll}
+              className="text-xs font-medium text-sky-700 underline"
+            >
+              {allSelected ? "Clear selection" : "Select all"}
+            </button>
+          ) : null}
+        </div>
       </div>
       <div
         ref={boxRef}
