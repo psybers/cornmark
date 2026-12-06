@@ -133,7 +133,7 @@ def _quiz_attempt_totals(quiz: Quiz, attempts: list[QuizAttempt]) -> dict[int, d
                 ungraded += 1
         ungraded += len(leaf_ids - seen)
         penalty = penalties_services.compute_penalty(
-            policy=quiz.late_penalty,
+            policy=quiz.late_penalty if quiz.allow_late_submissions else None,
             submitted_at=attempt.submitted_at,
             due_at=dues.get(attempt.enrollment_id),
             earned=earned,

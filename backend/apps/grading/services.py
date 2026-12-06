@@ -1302,7 +1302,7 @@ def _late_penalty_context(assignment: Assignment) -> dict[str, Any] | None:
         key = ("g", ext.group_id) if ext.group_id is not None else ("e", ext.enrollment_id)
         scope_exts[key] = ext
     return {
-        "policy": pdf.late_penalty,
+        "policy": pdf.late_penalty if pdf.allow_late_submissions else None,
         "base_due": base_due,
         "extensions": scope_exts,
         "possible": assignment.points_possible or ZERO,

@@ -53,22 +53,6 @@ def _automated_total(runs: list[Any]) -> Decimal:
     return sum((r.score for r in runs), ZERO)
 
 
-def _version_points_possible(version: ProjectVersion) -> Decimal:
-    """Max combined points under the version snapshot (tests + criteria)."""
-    snapshot = version.snapshot if isinstance(version.snapshot, dict) else {}
-    tests = snapshot.get("tests") or []
-    criteria = snapshot.get("manual_criteria") or []
-    total = sum(
-        (Decimal(str(t.get("points") or "0")) for t in tests if isinstance(t, dict)),
-        ZERO,
-    )
-    total += sum(
-        (Decimal(str(c.get("max_points") or "0")) for c in criteria if isinstance(c, dict)),
-        ZERO,
-    )
-    return total
-
-
 def _select_for_scope(
     attempts: list[CodeAttempt],
     version: ProjectVersion,
@@ -123,7 +107,7 @@ def _select_for_scope(
         submitted_at=best.submitted_at,
         due_at=due_at,
         earned=earned,
-        possible=_version_points_possible(version),
+        possible=results._version_points_possible(version),
     )
     return {
         "state": "complete" if totals["complete"] else "incomplete",

@@ -1449,6 +1449,92 @@ def test_extra_time_reopened_attempt_stays_open_until_resumed(
     assert row.submitted_at == original_submitted_at
 
 
+def test_late_submission_accepted_until_cutoff(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    """An in-progress untimed attempt may submit past due while the
+    late window is open (ADR 0117)."""
+    _publish(quiz)
+    user, _enrollment = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    quiz.due_at = timezone.now() - timedelta(hours=1)
+    quiz.allow_late_submissions = True
+    quiz.late_cutoff_at = timezone.now() + timedelta(hours=1)
+    quiz.save()
+    resp = client.post(_quiz_url(course, quiz, "attempt/submit/"))
+    assert resp.status_code == 200
+
+
+def test_late_submission_rejected_after_cutoff(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    _publish(quiz)
+    user, _enrollment = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    quiz.due_at = timezone.now() - timedelta(hours=2)
+    quiz.allow_late_submissions = True
+    quiz.late_cutoff_at = timezone.now() - timedelta(hours=1)
+    quiz.save()
+    resp = client.post(_quiz_url(course, quiz, "attempt/submit/"))
+    assert resp.status_code == 409
+
+
+def test_reopened_attempt_deadline_clamps_to_late_cutoff(
+    course: Course, members: None, instructor: User
+) -> None:
+    """Extra time on a reopened attempt cannot outlive the acceptance
+    deadline (ADR 0117)."""
+    quiz = _timed_quiz(course, minutes=30)
+    user, _enrollment = _learner(course)
+    learner = _client(user)
+    staff = _client(instructor)
+    attempt = _start_attempt(learner, course, quiz)
+    learner.post(_quiz_url(course, quiz, "attempt/submit/"))
+    staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 120},
+        content_type="application/json",
+    )
+    cutoff = timezone.now() + timedelta(minutes=30)
+    quiz.due_at = timezone.now() - timedelta(hours=1)
+    quiz.allow_late_submissions = True
+    quiz.late_cutoff_at = cutoff
+    quiz.save()
+    QuizAttempt.objects.filter(pk=attempt["id"]).update(resumed_at=timezone.now())
+    row = QuizAttempt.objects.get(pk=attempt["id"])
+    deadline = attempt_services.attempt_deadline(quiz, row)
+    assert deadline is not None
+    assert abs((deadline - cutoff).total_seconds()) < 1
+
+
+def test_reopened_attempt_auto_submits_at_late_cutoff(
+    course: Course, members: None, instructor: User
+) -> None:
+    """A reopened attempt resumed after the acceptance deadline closes
+    immediately rather than accepting more work (ADR 0117)."""
+    quiz = _timed_quiz(course, minutes=30)
+    user, _enrollment = _learner(course)
+    learner = _client(user)
+    staff = _client(instructor)
+    attempt = _start_attempt(learner, course, quiz)
+    learner.post(_quiz_url(course, quiz, "attempt/submit/"))
+    staff.post(
+        _extra_time_url(course, quiz, attempt["id"]),
+        {"minutes": 120},
+        content_type="application/json",
+    )
+    quiz.due_at = timezone.now() - timedelta(hours=2)
+    quiz.allow_late_submissions = True
+    quiz.late_cutoff_at = timezone.now() - timedelta(hours=1)
+    quiz.save()
+    QuizAttempt.objects.filter(pk=attempt["id"]).update(resumed_at=timezone.now())
+    resp = learner.post(_quiz_url(course, quiz, "attempt/submit/"))
+    assert resp.status_code == 200
+    assert resp.json()["attempt"]["state"] == "submitted"
+
+
 def test_extra_time_revoke_partial(course: Course, members: None, instructor: User) -> None:
     quiz = _timed_quiz(course, minutes=30)
     user, _enrollment = _learner(course)

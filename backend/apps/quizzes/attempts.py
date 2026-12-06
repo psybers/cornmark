@@ -141,7 +141,14 @@ def attempt_deadline(quiz: Quiz, attempt: QuizAttempt) -> datetime | None:
     if attempt.reopened_at is not None:
         if attempt.resumed_at is None:
             return None
-        return attempt.resumed_at + extra
+        deadline = attempt.resumed_at + extra
+        # A reopen may not outlive the acceptance deadline (ADR 0117):
+        # the late cutoff is the hard bound even for granted extra time.
+        due = quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
+        accept = _acceptance_deadline(quiz, due)
+        if accept is not None and accept < deadline:
+            deadline = accept
+        return deadline
     started = attempt.started_at or attempt.created_at
     if started is None:
         return None
@@ -226,6 +233,16 @@ def _ensure_submittable(quiz: Quiz, attempt: QuizAttempt) -> None:
         raise ConflictError("This attempt has already been submitted.")
     _mark_resumed(attempt)
     if attempt_deadline(quiz, attempt) is not None:
+        # Reopened attempts clamp their deadline to the acceptance
+        # deadline, but the extra-time tail can still land past it —
+        # a manual submit after the acceptance instant is frozen even
+        # though the auto-submit sweep may close it (ADR 0117).
+        if attempt.reopened_at is not None:
+            accept = _acceptance_deadline(
+                quiz, quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
+            )
+            if accept is not None and _now() > accept:
+                raise ConflictError("The deadline has passed; answers are frozen.")
         return
     accept = _acceptance_deadline(
         quiz, quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
