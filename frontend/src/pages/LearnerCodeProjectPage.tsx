@@ -209,6 +209,14 @@ function AttemptResults({
             <span>
               Combined: <strong>{results.combined_total}</strong>
             </span>
+            {results.late_penalty && Number(results.late_penalty) > 0 ? (
+              <span className="text-amber-700">
+                Late penalty −{results.late_penalty}
+                {results.adjusted_total != null
+                  ? ` · adjusted ${results.adjusted_total}`
+                  : ""}
+              </span>
+            ) : null}
             {!results.complete ? (
               <span className="text-amber-700">
                 Some criteria are still ungraded.
@@ -641,8 +649,10 @@ export function LearnerCodeProjectPage() {
 
   const lang = getLanguageUi(project.language);
   const currentTime = now;
-  const dueAt = project.due_at ? new Date(project.due_at) : null;
-  const deadlinePassed = dueAt !== null && dueAt.getTime() < currentTime;
+  const acceptanceDeadline = project.late_acceptance_deadline ?? project.due_at;
+  const deadlinePassed =
+    acceptanceDeadline !== null &&
+    new Date(acceptanceDeadline).getTime() < currentTime;
   const canSubmit =
     project.published && project.state === "published" && !deadlinePassed;
   const cooldownUntil = project.cooldown_until
@@ -652,7 +662,8 @@ export function LearnerCodeProjectPage() {
     canSubmit && cooldownUntil !== null && cooldownUntil.getTime() > now;
   const tz = project?.time_zone ?? null;
   const dueLabel = project.due_at
-    ? `Due ${formatDateTimeInTimeZone(project.due_at, tz)}`
+    ? `Due ${formatDateTimeInTimeZone(project.due_at, tz)}` +
+      (project.allow_late_submissions ? " (late submissions accepted)" : "")
     : null;
   const attemptsLabel =
     project.attempt_limit === null

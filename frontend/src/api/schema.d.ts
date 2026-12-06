@@ -5356,6 +5356,12 @@ export interface components {
             readonly group_max_size: number | null;
             readonly regrade_request_window_days: number | null;
             readonly regrade_request_window_unlimited: boolean;
+            readonly allow_late_submissions: boolean;
+            /** Format: date-time */
+            readonly late_cutoff_at: string | null;
+            readonly late_penalty: unknown;
+            /** Format: date-time */
+            readonly late_acceptance_deadline: string | null;
             readonly revision: number;
             readonly can_delete: boolean;
             readonly delete_blocker: string | null;
@@ -6334,6 +6340,9 @@ export interface components {
             readonly effective_open_at: string | null;
             /** Format: date-time */
             readonly effective_due_at: string | null;
+            readonly allow_late_submissions: boolean;
+            /** Format: date-time */
+            readonly late_acceptance_deadline: string | null;
             readonly group_submissions: boolean;
             readonly group_max_size: number | null;
             readonly time_zone: string | null;
@@ -6353,6 +6362,9 @@ export interface components {
             readonly effective_open_at: string | null;
             /** Format: date-time */
             readonly effective_due_at: string | null;
+            readonly allow_late_submissions: boolean;
+            /** Format: date-time */
+            readonly late_acceptance_deadline: string | null;
             readonly group_submissions: boolean;
             readonly group_max_size: number | null;
             readonly time_zone: string | null;
@@ -6391,6 +6403,10 @@ export interface components {
             readonly version: components["schemas"]["LearnerPdfGradeVersion"] | null;
             readonly questions: components["schemas"]["LearnerPdfGradeQuestion"][];
             readonly total: string | null;
+            readonly late: boolean;
+            readonly late_penalty: string;
+            readonly adjusted_total: string | null;
+            readonly late_detail: unknown;
             readonly all_graded: boolean;
         };
         /** @description Created request echo; status fields only — no staff internals. */
@@ -6452,6 +6468,9 @@ export interface components {
             readonly open_at: string | null;
             /** Format: date-time */
             readonly due_at: string | null;
+            readonly allow_late_submissions: boolean;
+            /** Format: date-time */
+            readonly late_acceptance_deadline: string | null;
             readonly attempt_limit: number | null;
             readonly cooldown: string | null;
             readonly group_submissions: boolean;
@@ -7016,6 +7035,10 @@ export interface components {
             group_max_size?: number | null;
             regrade_request_window_days?: number | null;
             regrade_request_window_unlimited?: boolean;
+            allow_late_submissions?: boolean;
+            /** Format: date-time */
+            late_cutoff_at?: string | null;
+            late_penalty?: unknown;
             description?: string;
             expected_revision?: number;
         };
@@ -7038,6 +7061,10 @@ export interface components {
             group_max_size?: number | null;
             regrade_request_window_days?: number | null;
             regrade_request_window_unlimited?: boolean;
+            allow_late_submissions?: boolean;
+            /** Format: date-time */
+            late_cutoff_at?: string | null;
+            late_penalty?: unknown;
             expected_revision?: number;
             language?: string;
             confirm_language_change?: boolean;
@@ -7098,6 +7125,10 @@ export interface components {
             shuffle_questions?: boolean;
             regrade_request_window_days?: number | null;
             regrade_request_window_unlimited?: boolean;
+            allow_late_submissions?: boolean;
+            /** Format: date-time */
+            late_cutoff_at?: string | null;
+            late_penalty?: unknown;
             expected_revision?: number;
         };
         PatchedRubricConfigUpdate: {
@@ -7185,6 +7216,12 @@ export interface components {
             readonly group_max_size: number | null;
             readonly regrade_request_window_days: number | null;
             readonly regrade_request_window_unlimited: boolean;
+            readonly allow_late_submissions: boolean;
+            /** Format: date-time */
+            readonly late_cutoff_at: string | null;
+            readonly late_penalty: unknown;
+            /** Format: date-time */
+            readonly late_acceptance_deadline: string | null;
             readonly description: string;
             /**
              * @description * `draft` - Draft
@@ -7206,6 +7243,10 @@ export interface components {
             group_max_size?: number | null;
             regrade_request_window_days?: number | null;
             regrade_request_window_unlimited?: boolean;
+            allow_late_submissions?: boolean;
+            /** Format: date-time */
+            late_cutoff_at?: string | null;
+            late_penalty?: unknown;
             description?: string;
             expected_revision?: number;
             assignment_id: number;
@@ -7374,6 +7415,10 @@ export interface components {
             group_max_size?: number | null;
             regrade_request_window_days?: number | null;
             regrade_request_window_unlimited?: boolean;
+            allow_late_submissions?: boolean;
+            /** Format: date-time */
+            late_cutoff_at?: string | null;
+            late_penalty?: unknown;
             expected_revision?: number;
             assignment_id: number;
             language?: string;
@@ -7685,6 +7730,12 @@ export interface components {
             readonly shuffle_questions: boolean;
             readonly regrade_request_window_days: number | null;
             readonly regrade_request_window_unlimited: boolean;
+            readonly allow_late_submissions: boolean;
+            /** Format: date-time */
+            readonly late_cutoff_at: string | null;
+            readonly late_penalty: unknown;
+            /** Format: date-time */
+            readonly late_acceptance_deadline: string | null;
             /**
              * @description * `draft` - Draft
              *     * `published` - Published
@@ -7715,6 +7766,10 @@ export interface components {
             shuffle_questions?: boolean;
             regrade_request_window_days?: number | null;
             regrade_request_window_unlimited?: boolean;
+            allow_late_submissions?: boolean;
+            /** Format: date-time */
+            late_cutoff_at?: string | null;
+            late_penalty?: unknown;
             expected_revision?: number;
             assignment_id: number;
         };
@@ -7957,6 +8012,9 @@ export interface components {
             readonly opens_at: string | null;
             /** Format: date-time */
             readonly due_at: string | null;
+            readonly allow_late_submissions: boolean;
+            /** Format: date-time */
+            readonly late_acceptance_deadline: string | null;
             readonly time_limit_minutes: number | null;
             readonly paginate_by_group: boolean;
             readonly questions: {
@@ -8653,6 +8711,10 @@ export interface components {
             readonly automated_total: string | null;
             readonly manual_total: string | null;
             readonly combined_total: string | null;
+            readonly late: boolean;
+            readonly late_penalty: string;
+            readonly adjusted_total: string | null;
+            readonly late_detail: unknown;
             readonly complete: boolean;
             readonly attempts_considered: number;
         };
@@ -8819,6 +8881,10 @@ export interface components {
             readonly automated_total: string;
             readonly manual_total: string | null;
             readonly combined_total: string | null;
+            readonly late: boolean | null;
+            readonly late_penalty: string | null;
+            readonly adjusted_total: string | null;
+            readonly late_detail: unknown;
             readonly complete: boolean | null;
             readonly selected_attempt_id: number | null;
             /** Format: date-time */

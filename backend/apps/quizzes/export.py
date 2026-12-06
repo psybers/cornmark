@@ -34,6 +34,8 @@ from apps.accounts.models import User
 from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import register_job_kind
 from apps.lms.models import Enrollment
+from apps.penalties import services as penalties_services
+from apps.quizzes import extensions as quiz_extensions
 from apps.quizzes import grading
 from apps.quizzes import services as quiz_services
 from apps.quizzes.models import (
@@ -108,6 +110,9 @@ def _quiz_attempt_totals(quiz: Quiz, attempts: list[QuizAttempt]) -> dict[int, d
     grades_by_attempt: dict[int, list[QuizAnswerGrade]] = {}
     for g in QuizAnswerGrade.objects.filter(attempt_id__in=attempt_ids):
         grades_by_attempt.setdefault(g.attempt_id, []).append(g)
+    # ADR 0117: penalty derives from each attempt's receipt time vs the
+    # learner's effective due — resolved in bulk for the whole quiz.
+    dues = quiz_extensions.effective_dues_for_enrollments(quiz, [a.enrollment_id for a in attempts])
     out: dict[int, dict[str, Any]] = {}
     for attempt in attempts:
         earned = Decimal("0")
@@ -127,11 +132,21 @@ def _quiz_attempt_totals(quiz: Quiz, attempts: list[QuizAttempt]) -> dict[int, d
             else:
                 ungraded += 1
         ungraded += len(leaf_ids - seen)
+        penalty = penalties_services.compute_penalty(
+            policy=quiz.late_penalty if quiz.allow_late_submissions else None,
+            submitted_at=attempt.submitted_at,
+            due_at=dues.get(attempt.enrollment_id),
+            earned=earned,
+            possible=possible,
+        )
         out[attempt.id] = {
             "earned": str(earned.quantize(_POINTS_QUANTUM, rounding=ROUND_HALF_UP)),
             "possible": str(possible.quantize(_POINTS_QUANTUM, rounding=ROUND_HALF_UP)),
             "ungraded": ungraded,
             "complete": ungraded == 0,
+            "late": penalty["late"],
+            "late_penalty": penalty["penalty"],
+            "adjusted": penalty["adjusted"],
         }
     return out
 
@@ -175,12 +190,12 @@ def _roster_dispositions(quiz: Quiz) -> tuple[list[dict[str, Any]], list[dict[st
                 totals = totals_by_attempt[attempt.id]
                 if totals["complete"]:
                     row["disposition"] = "exported"
-                    row["total"] = totals["earned"]
+                    row["total"] = totals["adjusted"]
                     targets.append(
                         {
                             "enrollment": enrollment,
                             "attempt": attempt,
-                            "total": Decimal(totals["earned"]),
+                            "total": Decimal(totals["adjusted"]),
                         }
                     )
                 else:
@@ -366,7 +381,7 @@ def mark_reexport_if_changed(*, quiz: Quiz, attempt: QuizAttempt) -> None:
     if item is None:
         return
     totals = _attempt_totals(attempt)
-    current = Decimal(str(totals["earned"])) if totals["complete"] else None
+    current = Decimal(str(totals["adjusted"])) if totals["complete"] else None
     QuizExportItem.objects.filter(pk=item.pk).update(
         needs_reexport=current != item.intended_total,
         updated_at=timezone.now(),
@@ -421,7 +436,7 @@ def _export_item_recheck(export_item: QuizExportItem) -> str | None:
         or attempt.state != QuizAttempt.State.SUBMITTED
         or totals is None
         or not totals["complete"]
-        or Decimal(str(totals["earned"])) != export_item.intended_total
+        or Decimal(str(totals["adjusted"])) != export_item.intended_total
     ):
         return "snapshot_mismatch"
     # Membership + provider target rechecked per write.
@@ -900,6 +915,8 @@ def attempts_csv(*, quiz: Quiz) -> str:
             "earned",
             "possible",
             "ungraded",
+            "late_penalty",
+            "adjusted",
             "question",
             "question_type",
             "response",
@@ -925,6 +942,8 @@ def attempts_csv(*, quiz: Quiz) -> str:
                     totals["earned"],
                     totals["possible"],
                     totals["ungraded"],
+                    totals.get("late_penalty", "0.00"),
+                    totals.get("adjusted", totals["earned"]),
                     node.get("title") or "",
                     node.get("question_type") or "",
                     _response_summary(responses.get((attempt.id, qid)), node),

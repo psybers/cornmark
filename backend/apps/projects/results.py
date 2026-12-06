@@ -43,7 +43,8 @@ from rest_framework import exceptions
 
 from apps.accounts.models import User
 from apps.courses import regrade_windows
-from apps.projects import services
+from apps.penalties import services as penalties_services
+from apps.projects import extensions, services
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
@@ -500,6 +501,22 @@ def _student_manual_entry(criterion: dict[str, Any], score: ManualScore | None) 
     }
 
 
+def _version_points_possible(version: ProjectVersion) -> Decimal:
+    """Max combined points under the version snapshot (tests + criteria)."""
+    snapshot = version.snapshot if isinstance(version.snapshot, dict) else {}
+    tests = snapshot.get("tests") or []
+    criteria = snapshot.get("manual_criteria") or []
+    total = sum(
+        (Decimal(str(t.get("points") or "0")) for t in tests if isinstance(t, dict)),
+        ZERO,
+    )
+    total += sum(
+        (Decimal(str(c.get("max_points") or "0")) for c in criteria if isinstance(c, dict)),
+        ZERO,
+    )
+    return total
+
+
 def student_results_document(attempt: CodeAttempt, *, released: bool) -> dict[str, Any]:
     """Per-attempt results for the owning learner, visibility-filtered.
 
@@ -527,6 +544,15 @@ def student_results_document(attempt: CodeAttempt, *, released: bool) -> dict[st
         is not None
     ]
     totals = _totals(version, runs, scores)
+    extension = extensions.extension_for_scope(project, attempt.enrollment, attempt.group)
+    scope_due = extensions.effective_due_at(project, extension)
+    penalty = penalties_services.compute_penalty(
+        policy=project.late_penalty if project.allow_late_submissions else None,
+        submitted_at=attempt.submitted_at,
+        due_at=scope_due,
+        earned=Decimal(str(totals["combined_total"])),
+        possible=_version_points_possible(version),
+    )
     release = release_for(project) if released else None
     window = regrade_windows.window_document(
         released_at=release.released_at if release is not None else None,
@@ -550,6 +576,13 @@ def student_results_document(attempt: CodeAttempt, *, released: bool) -> dict[st
         "manual_total": None,
         "combined_total": None,
         "complete": None,
+        # Penalty fields stay null until release: ``adjusted_total``
+        # derives from the combined total, which hides manual scores
+        # pre-release (ADR 0046).
+        "late": None,
+        "late_penalty": None,
+        "adjusted_total": None,
+        "late_detail": None,
         "selected_attempt_id": None,
         "submitted_at": attempt.submitted_at,
         "finished_at": attempt.finished_at,
@@ -564,6 +597,10 @@ def student_results_document(attempt: CodeAttempt, *, released: bool) -> dict[st
                 "manual_total": totals["manual_total"],
                 "combined_total": totals["combined_total"],
                 "complete": totals["complete"],
+                "late": penalty["late"],
+                "late_penalty": penalty["penalty"],
+                "adjusted_total": penalty["adjusted"],
+                "late_detail": penalty["detail"],
             }
         )
     return doc

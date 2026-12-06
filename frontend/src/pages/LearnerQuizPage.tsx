@@ -677,6 +677,7 @@ export function LearnerQuizPage() {
           {detail.points_possible} points
           {detail.opens_at ? ` · Opens ${fmtDateTime(detail.opens_at)}` : ""}
           {detail.due_at ? ` · Due ${fmtDateTime(detail.due_at)}` : ""}
+          {detail.allow_late_submissions ? " · late submissions accepted" : ""}
         </p>
         {attempt ? (
           <p className="mt-1 text-sm text-slate-600">
@@ -692,6 +693,13 @@ export function LearnerQuizPage() {
               <>
                 {` · Score ${attempt.grade_totals.earned} / ${attempt.grade_totals.possible}` +
                   (attempt.grade_totals.complete ? "" : " (some questions not yet graded)") +
+                  (attempt.grade_totals.late_penalty &&
+                  Number(attempt.grade_totals.late_penalty) > 0
+                    ? ` · late penalty −${attempt.grade_totals.late_penalty}` +
+                      (attempt.grade_totals.adjusted
+                        ? `, adjusted ${attempt.grade_totals.adjusted}`
+                        : "")
+                    : "") +
                   " "}
                 <HelpLink slug="quiz-auto-grading" />
               </>
@@ -729,7 +737,9 @@ export function LearnerQuizPage() {
       ) : null}
 
       {attempt === null ? (
-        detail.due_at && Date.parse(detail.due_at) <= Date.now() ? (
+        (detail.late_acceptance_deadline ?? detail.due_at) &&
+        Date.parse(detail.late_acceptance_deadline ?? detail.due_at ?? "") <=
+          Date.now() ? (
           <div className="rounded-lg border border-slate-200 bg-white p-5">
             <p className="text-sm text-slate-600">
               The due time for this quiz has passed; it can no longer be started.

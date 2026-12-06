@@ -141,7 +141,11 @@ def approve_review(*, project: CodeProject, actor: User) -> ProjectReviewApprova
                 "provider_user_id": s["provider_user_id"],
                 "group_id": s.get("group_id"),
                 "state": s["state"],
-                "total": s["combined_total"] if s["state"] == "complete" else None,
+                "total": (
+                    s.get("adjusted_total") or s["combined_total"]
+                    if s["state"] == "complete"
+                    else None
+                ),
             }
             for s in students
         ]
@@ -338,9 +342,10 @@ def _refresh_learner_reexport_mark(
     """Set/clear ``needs_reexport`` on the learner's latest ACCEPTED item.
 
     ``rows`` maps ``enrollment_id`` → ``selection_students`` row for the
-    active version (``combined_total`` is the current approved-able
-    total). The flag tracks the stored ``intended_total`` snapshot, so
-    net-same totals mark nothing and reconverged totals clear.
+    active version (``adjusted_total`` is the current approved-able
+    total — the earned ``combined_total`` minus any late penalty,
+    ADR 0117). The flag tracks the stored ``intended_total`` snapshot,
+    so net-same totals mark nothing and reconverged totals clear.
     """
     item = (
         ProjectExportItem.objects.filter(
@@ -354,7 +359,7 @@ def _refresh_learner_reexport_mark(
     if item is None:
         return
     row = rows.get(enrollment.pk)
-    current = row.get("combined_total") if row is not None else None
+    current = (row.get("adjusted_total") or row.get("combined_total")) if row is not None else None
     current_total = Decimal(str(current)) if current is not None else None
     ProjectExportItem.objects.filter(pk=item.pk).update(
         needs_reexport=current_total != item.intended_total,

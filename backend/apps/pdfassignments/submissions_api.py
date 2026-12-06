@@ -85,6 +85,8 @@ class LearnerPdfAssignmentSerializer(serializers.Serializer[dict[str, Any]]):
     description = serializers.CharField(read_only=True)
     effective_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
     effective_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    allow_late_submissions = serializers.BooleanField(read_only=True)
+    late_acceptance_deadline = serializers.DateTimeField(allow_null=True, read_only=True)
     group_submissions = serializers.BooleanField(read_only=True)
     group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
     time_zone = serializers.CharField(allow_null=True, read_only=True)

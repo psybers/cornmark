@@ -271,7 +271,7 @@ def test_review_csv_lists_both_subjects(pdf: PdfAssignment, subjects: dict[str, 
     # The group row must not leak member identities (ADR 0073).
     assert "Ben" not in csv_text and "Cora" not in csv_text
     group_row = next(line for line in lines if group_label in line)
-    assert group_row.rstrip().endswith(",6.00")
+    assert group_row.rstrip().endswith(",6.00,6.00,0.00")
     assert subjects["individual"].display_name in csv_text
 
 
