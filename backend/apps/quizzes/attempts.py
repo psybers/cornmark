@@ -36,6 +36,7 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
+from apps.courses import regrade_windows
 from apps.quizzes import extensions as quiz_extensions
 from apps.quizzes import grading
 from apps.quizzes import regrade as regrade_services
@@ -804,14 +805,19 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
     # Grades are learner-visible only for submitted attempts: an
     # in-progress attempt would otherwise get a live correctness oracle
     # (autosave -> see auto-score -> edit -> repeat) after release.
-    released = (
-        grading.release_for(quiz) is not None and attempt.state == QuizAttempt.State.SUBMITTED
-    )
+    release = grading.release_for(quiz)
+    released = release is not None and attempt.state == QuizAttempt.State.SUBMITTED
     grades = _learner_grades(attempt, released=released)
     # Full regrade-request history per question (ADR 0085) — post-release
     # only, same gate as grades so dispute state never leaks pre-release.
     regrade_requests = (
         regrade_services.learner_request_summaries(attempt=attempt) if released else {}
+    )
+    window = regrade_windows.window_document(
+        released_at=release.released_at if released and release is not None else None,
+        course=quiz.course,
+        override_unlimited=quiz.regrade_request_window_unlimited,
+        override_days=quiz.regrade_request_window_days,
     )
     return {
         "attempt": {
@@ -836,6 +842,9 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
             ),
             "grade_totals": grading.grade_totals(attempt) if released else None,
             "regrade_requests": {str(k): v for k, v in regrade_requests.items()},
+            "regrade_requests_enabled": window["regrade_requests_enabled"],
+            "regrade_request_deadline": window["regrade_request_deadline"],
+            "time_zone": quiz.course.lms_time_zone,
         }
     }
 

@@ -34,6 +34,7 @@ import {
   RegradeRequestStatus,
 } from "../components/RegradeRequestStatus";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { buildQuizSections } from "../lib/quizSections";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -148,6 +149,7 @@ function ReleasedQuestionGrade({
   autoGraded,
   grade,
   summaries,
+  requestsEnabled,
   onFiled,
 }: {
   courseId: string;
@@ -157,12 +159,14 @@ function ReleasedQuestionGrade({
   autoGraded: boolean;
   grade: LearnerQuizGrade | undefined;
   summaries: LearnerQuizRegradeSummary[] | undefined;
+  requestsEnabled: boolean;
   onFiled: (questionId: number, summary: LearnerQuizRegradeSummary) => void;
 }) {
-  // A dispute needs a decided grade to contest (graded or excluded);
-  // the status component offers re-dispute whenever the latest request
-  // is resolved (ADR 0085).
-  const canDispute = grade !== undefined && grade.state !== "ungraded";
+  // A dispute needs a decided grade to contest (graded or excluded) and
+  // an open request window; the status component offers re-dispute
+  // whenever the latest request is resolved (ADR 0085).
+  const canDispute =
+    grade !== undefined && grade.state !== "ungraded" && requestsEnabled;
   const [disputing, setDisputing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [disputeError, setDisputeError] = useState<string | null>(null);
@@ -649,6 +653,7 @@ export function LearnerQuizPage() {
               }
               grade={attempt.grades?.[String(node.id)]}
               summaries={attempt.regrade_requests?.[String(node.id)]}
+              requestsEnabled={attempt.regrade_requests_enabled}
               onFiled={onRegradeFiled}
             />
           </>
@@ -693,6 +698,13 @@ export function LearnerQuizPage() {
             ) : (
               ""
             )}
+          </p>
+        ) : null}
+        {attempt?.released && attempt.state === "submitted" ? (
+          <p className="mt-1 text-xs text-slate-500">
+            {attempt.regrade_requests_enabled && attempt.regrade_request_deadline
+              ? `Regrade requests close ${formatDateTimeInTimeZone(attempt.regrade_request_deadline, attempt.time_zone)}`
+              : "Regrade requests are closed"}
           </p>
         ) : null}
         {attempt !== null &&

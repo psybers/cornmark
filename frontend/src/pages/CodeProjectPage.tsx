@@ -19,6 +19,12 @@ import {
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
 import { MarkdownField } from "../components/MarkdownField";
+import {
+  assessmentWindowPayload,
+  RegradeWindowFields,
+  windowModeFromAssessment,
+  type RegradeWindowMode,
+} from "../components/RegradeWindowFields";
 import { ErrorState, LoadingState } from "../components/states";
 import { getLanguageUi } from "../lib/languages";
 import { formatInTimeZone, parseInTimeZone } from "../lib/timezone";
@@ -438,6 +444,8 @@ interface ProjectSettingsFormProps {
     description: string;
     group_submissions: boolean;
     group_max_size: number | null;
+    regrade_request_window_days: number | null;
+    regrade_request_window_unlimited: boolean;
     language?: string;
     confirm_language_change?: boolean;
     expected_revision: number;
@@ -469,6 +477,17 @@ function ProjectSettingsForm({
   const [groupMaxSize, setGroupMaxSize] = useState(
     project.group_max_size === null ? "" : String(project.group_max_size),
   );
+  const [windowMode, setWindowMode] = useState<RegradeWindowMode>(() =>
+    windowModeFromAssessment(
+      project.regrade_request_window_days,
+      project.regrade_request_window_unlimited,
+    ),
+  );
+  const [windowDays, setWindowDays] = useState(
+    project.regrade_request_window_days === null
+      ? ""
+      : String(project.regrade_request_window_days),
+  );
   const [savedTick, setSavedTick] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -491,6 +510,11 @@ function ProjectSettingsForm({
     }
     if (groupSubmissions && maxSize === null) {
       setLocalError("Group max size is required when group submissions are enabled.");
+      return;
+    }
+    const windowPayload = assessmentWindowPayload(windowMode, windowDays);
+    if (windowPayload === null) {
+      setLocalError("Regrade window must be a whole number of days (0 or more).");
       return;
     }
     const languageChanged = language !== project.language;
@@ -518,6 +542,7 @@ function ProjectSettingsForm({
       description,
       group_submissions: groupSubmissions,
       group_max_size: groupSubmissions ? maxSize : null,
+      ...windowPayload,
       language: languageChanged ? language : undefined,
       confirm_language_change: languageChanged ? true : undefined,
       expected_revision: project.revision,
@@ -758,6 +783,19 @@ function ProjectSettingsForm({
             </div>
           ) : null}
         </div>
+        <RegradeWindowFields
+          idPrefix="project-regrade-window"
+          mode={windowMode}
+          days={windowDays}
+          onModeChange={(mode) => {
+            setWindowMode(mode);
+            setSavedTick(false);
+          }}
+          onDaysChange={(value) => {
+            setWindowDays(value);
+            setSavedTick(false);
+          }}
+        />
         <div className="sm:col-span-2">
           <button
             type="submit"

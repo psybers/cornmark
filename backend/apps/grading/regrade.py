@@ -18,6 +18,7 @@ from rest_framework import exceptions
 
 from apps.accounts.models import User
 from apps.assignments.models import Question, RubricEntry
+from apps.courses import regrade_windows
 from apps.courses.models import CourseMember
 from apps.grading import services as grading_services
 from apps.grading.models import (
@@ -70,6 +71,15 @@ def file_exam_regrade_request(
     open (``pending``) request blocks filing.
     """
     reason = _clean_text(reason, "reason", max_length=_MAX_REASON)
+
+    release = grading_services.exam_grade_release(assignment=assignment)
+    if release is not None:
+        regrade_windows.assert_request_window_open(
+            released_at=release.released_at,
+            course=assignment.course,
+            override_unlimited=assignment.regrade_request_window_unlimited,
+            override_days=assignment.regrade_request_window_days,
+        )
 
     submission = Submission.objects.filter(assignment=assignment, enrollment=enrollment).first()
     if submission is None or submission.state != Submission.State.SUBMITTED:

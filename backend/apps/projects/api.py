@@ -188,6 +188,8 @@ class CodeProjectSerializer(serializers.Serializer[dict[str, Any]]):
     description = serializers.CharField(read_only=True)
     group_submissions = serializers.BooleanField(read_only=True)
     group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
+    regrade_request_window_days = serializers.IntegerField(allow_null=True, read_only=True)
+    regrade_request_window_unlimited = serializers.BooleanField(read_only=True)
     revision = serializers.IntegerField(read_only=True)
     can_delete = serializers.BooleanField(read_only=True)
     delete_blocker = serializers.CharField(read_only=True, allow_null=True)
@@ -225,6 +227,10 @@ class _ProjectFieldsMixin(serializers.Serializer[dict[str, Any]]):
     description = serializers.CharField(allow_blank=True, required=False)
     group_submissions = serializers.BooleanField(required=False)
     group_max_size = serializers.IntegerField(min_value=2, allow_null=True, required=False)
+    regrade_request_window_days = serializers.IntegerField(
+        min_value=0, allow_null=True, required=False
+    )
+    regrade_request_window_unlimited = serializers.BooleanField(required=False)
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
 
@@ -377,6 +383,8 @@ def project_document(project: CodeProject) -> dict[str, Any]:
         "description": project.description,
         "group_submissions": project.group_submissions,
         "group_max_size": project.group_max_size,
+        "regrade_request_window_days": project.regrade_request_window_days,
+        "regrade_request_window_unlimited": project.regrade_request_window_unlimited,
         "revision": project.revision,
         "can_delete": not has_attempts,
         "delete_blocker": (
@@ -480,6 +488,10 @@ class ProjectListCreateView(APIView):
             description=data.get("description"),
             group_submissions=bool(data.get("group_submissions") or False),
             group_max_size=data.get("group_max_size"),
+            regrade_request_window_days=data.get("regrade_request_window_days"),
+            regrade_request_window_unlimited=bool(
+                data.get("regrade_request_window_unlimited") or False
+            ),
         )
         project = services.project_for(course, project.id)
         return Response(project_document(project), status=status.HTTP_201_CREATED)
@@ -566,6 +578,10 @@ class ProjectDetailView(APIView):
             group_submissions_set="group_submissions" in data,
             group_max_size=data.get("group_max_size"),
             group_max_size_set="group_max_size" in data,
+            regrade_request_window_days=data.get("regrade_request_window_days"),
+            regrade_request_window_days_set="regrade_request_window_days" in data,
+            regrade_request_window_unlimited=data.get("regrade_request_window_unlimited"),
+            regrade_request_window_unlimited_set=("regrade_request_window_unlimited" in data),
             language=data.get("language"),
             language_set="language" in data,
             confirm_language_change=data.get("confirm_language_change", False),

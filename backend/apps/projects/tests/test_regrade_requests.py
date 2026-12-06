@@ -12,6 +12,7 @@ state, and anonymous-grading label safety.
 
 import json
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -291,6 +292,31 @@ def test_file_requires_release_and_learner_scope(
     doc = resp.json()
     assert doc["status"] == "pending"
     assert ProjectRegradeRequest.objects.get(pk=doc["id"]).version_id == attempt.project_version_id
+
+
+@pytest.mark.django_db
+def test_file_enforces_regrade_window(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    released: None,
+    members: None,
+) -> None:
+    release = results.release_for(project)
+    assert release is not None
+    release.released_at = timezone.now() - timedelta(days=5)
+    release.save(update_fields=["released_at"])
+    course.regrade_request_window_days = 4
+    course.save(update_fields=["regrade_request_window_days"])
+
+    user, _ = learner
+    client.force_login(user)
+    response = _file(client, course, project, attempt.pk, "test", _test_ref(project))
+    assert response.status_code == 400
+    assert "window" in response.json()["detail"].lower()
 
 
 @pytest.mark.django_db

@@ -35,6 +35,8 @@ const SETTINGS = {
   lms_term: "fall",
   lms_year: 2025,
   anonymous_grading: false,
+  regrade_request_window_days: 14,
+  regrade_request_window_unlimited: false,
   rubric_default_scoring_mode: "deductive",
   rubric_default_allow_negative: true,
   rubric_default_allow_over_max: false,

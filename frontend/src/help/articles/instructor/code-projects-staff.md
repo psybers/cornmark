@@ -39,7 +39,7 @@ The course **Extensions** tab lets instructors grant accommodations on one assig
 - Instructors and TAs grade attempts with manual criterion scores and comments, and annotate source ranges in a read-only viewer.
 - Publishing a new test/rubric version can trigger regrading of existing attempts with progress tracking.
 - **Release results to students** publishes results course-wide so students see outcomes, automated totals, and released feedback. Release is permanent and idempotent.
-- **Regrade requests** on the submissions page lists learner disputes. Criterion disputes are upheld or denied directly, or adjusted by re-saving the manual score with a revision check; test disputes can be denied directly or trigger a forced whole-attempt re-execution under the current version, resolving automatically once the new run lands.
+- **Regrade requests** on the submissions page lists learner disputes. Criterion disputes are upheld or denied directly, or adjusted by re-saving the manual score with a revision check; test disputes can be denied directly or trigger a forced whole-attempt re-execution under the current version, resolving automatically once the new run lands. New requests are accepted only within the regrade-request window set in the project's settings (inheriting the course default unless overridden).
 - If approved totals change after an export, the review offers a targeted **Re-export** that writes only the students whose totals differ from the LMS.
 - Review approval, LMS export, and extension management remain instructor-only. TAs can grade and release results; for regrade requests, instructors can resolve any item, while TAs resolve criterion items they last graded and automated-test disputes by re-running or denying them as ineligible.
 
