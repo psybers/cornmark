@@ -77,6 +77,11 @@ class PdfAssignment(models.Model):
             "rejected; grading/review/export are never blocked by it."
         ),
     )
+    # Regrade-request window override: null days inherits the course
+    # default live; ``unlimited`` removes the deadline and ``0`` days
+    # disables new learner requests.
+    regrade_request_window_days = models.PositiveIntegerField(null=True, blank=True)
+    regrade_request_window_unlimited = models.BooleanField(default=False)
     group_submissions = models.BooleanField(
         default=False,
         help_text=(

@@ -44,6 +44,7 @@ Upload your project files or a ZIP archive — the file types depend on the proj
 - **After your instructor releases results:** you also see manual criterion scores and comments, plus source annotations on your own attempts.
 - **Released exams:** **View exam** opens your own scanned exam beside a per-question breakdown — each question's score, the rubric items applied, any adjustment, and instructor comments. If a grade looks wrong, use **Request a regrade** on that question to dispute it; the question's full request history — each request's text, status, and resolution note — appears in the same panel.
 - **Released project results:** each automated test and manual criterion offers a regrade action once results are released. Automated-test disputes can trigger a forced re-run; manual-criterion disputes let the instructor re-score. Each item's full request history — request text, status, and resolution note — appears in the same panel; any resolved request can be disputed again, and a pending one blocks duplicates.
+- Regrade requests on released exams and project results are only accepted during the regrade window your instructor set after release — a number of days, or unlimited.
 - You can review your attempt history and resubmit if the project's retry settings allow it.
 
 ![Learner released-exam view](images/learner-exam.png)

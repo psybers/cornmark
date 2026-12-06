@@ -972,6 +972,8 @@ class CourseSettingsSerializer(serializers.Serializer[Any]):
     )
     rubric_default_allow_negative = serializers.BooleanField()
     rubric_default_allow_over_max = serializers.BooleanField()
+    regrade_request_window_days = serializers.IntegerField(read_only=True, min_value=0)
+    regrade_request_window_unlimited = serializers.BooleanField(read_only=True)
 
 
 class CourseSettingsUpdateSerializer(serializers.Serializer[Any]):
@@ -990,6 +992,8 @@ class CourseSettingsUpdateSerializer(serializers.Serializer[Any]):
     )
     rubric_default_allow_negative = serializers.BooleanField(required=False)
     rubric_default_allow_over_max = serializers.BooleanField(required=False)
+    regrade_request_window_days = serializers.IntegerField(required=False, min_value=0)
+    regrade_request_window_unlimited = serializers.BooleanField(required=False)
 
 
 def _settings_data(course: Course) -> dict[str, Any]:
@@ -1006,6 +1010,8 @@ def _settings_data(course: Course) -> dict[str, Any]:
         "rubric_default_scoring_mode": course.rubric_default_scoring_mode,
         "rubric_default_allow_negative": course.rubric_default_allow_negative,
         "rubric_default_allow_over_max": course.rubric_default_allow_over_max,
+        "regrade_request_window_days": course.regrade_request_window_days,
+        "regrade_request_window_unlimited": course.regrade_request_window_unlimited,
     }
 
 
@@ -1248,6 +1254,8 @@ class LearnerExamDetailSerializer(serializers.Serializer[dict[str, Any]]):
     due_at = serializers.DateTimeField(read_only=True, allow_null=True)
     time_zone = serializers.CharField(read_only=True, allow_null=True)
     released_at = serializers.CharField(read_only=True, allow_null=True)
+    regrade_requests_enabled = serializers.BooleanField(read_only=True)
+    regrade_request_deadline = serializers.CharField(read_only=True, allow_null=True)
     version = LearnerExamVersionSerializer(read_only=True, allow_null=True)
     applicable_question_ids = serializers.ListField(
         child=serializers.IntegerField(), read_only=True, allow_null=True

@@ -9,6 +9,7 @@ the shared assignment-scoped release endpoint dispatch.
 """
 
 import json
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -512,6 +513,31 @@ def test_file_without_submission_fails(
 ) -> None:
     client.force_login(learner)
     assert _file(client, course, pdf, leaf.pk).status_code == 400
+
+
+@pytest.mark.django_db
+def test_file_enforces_regrade_window(
+    client: Client,
+    course: Course,
+    learner: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version: SubmissionVersion,
+    result: GradingResult,
+    released: None,
+) -> None:
+    release = grade_services.pdf_grade_release(pdf=pdf)
+    assert release is not None
+    release.released_at = timezone.now() - timedelta(days=3)
+    release.save(update_fields=["released_at"])
+    course.regrade_request_window_days = 2
+    course.save(update_fields=["regrade_request_window_days"])
+
+    client.force_login(learner)
+    response = _file(client, course, pdf, leaf.pk)
+    assert response.status_code == 400
+    assert "window" in response.json()["detail"].lower()
 
 
 @pytest.mark.django_db

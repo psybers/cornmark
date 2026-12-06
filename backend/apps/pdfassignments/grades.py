@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.assignments.services import POINT_QUANTUM, leaf_questions_in_outline_order
+from apps.courses import regrade_windows
 from apps.grading import services as grading_services
 from apps.grading.models import GradingResult
 from apps.grading.services import ZERO
@@ -149,13 +150,22 @@ def learner_pdf_grade_document(*, pdf: PdfAssignment, enrollment: Enrollment) ->
     all_graded = bool(leaves) and all(
         q.pk in results and results[q.pk].status == GradingResult.Status.GRADED for q in leaves
     )
+    window = regrade_windows.window_document(
+        released_at=release.released_at if release else None,
+        course=pdf.course,
+        override_unlimited=pdf.regrade_request_window_unlimited,
+        override_days=pdf.regrade_request_window_days,
+    )
 
     return {
         "pdf_id": pdf.pk,
         "assignment_id": pdf.assignment_id,
         "name": pdf.assignment.name,
         "points_possible": str(pdf.assignment.points_possible),
+        "time_zone": pdf.course.lms_time_zone,
         "released_at": release.released_at.isoformat() if release else None,
+        "regrade_requests_enabled": window["regrade_requests_enabled"],
+        "regrade_request_deadline": window["regrade_request_deadline"],
         "version": (
             {"id": version.pk, "attempt": version.attempt} if version is not None else None
         ),

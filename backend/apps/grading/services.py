@@ -30,6 +30,7 @@ from apps.assignments.services import (
     POINT_QUANTUM,
     leaf_questions_in_outline_order,
 )
+from apps.courses import regrade_windows
 from apps.exams import services as exam_services
 from apps.grading.models import (
     ExamGradeRelease,
@@ -2997,6 +2998,12 @@ def learner_exam_document(*, assignment: Assignment, enrollment: Enrollment) -> 
             "packet_page_count": None,
         }
     )
+    window = regrade_windows.window_document(
+        released_at=release.released_at if release else None,
+        course=course,
+        override_unlimited=assignment.regrade_request_window_unlimited,
+        override_days=assignment.regrade_request_window_days,
+    )
     return {
         "id": assignment.pk,
         "name": assignment.name,
@@ -3004,6 +3011,8 @@ def learner_exam_document(*, assignment: Assignment, enrollment: Enrollment) -> 
         "due_at": assignment.due_at,
         "time_zone": course.lms_time_zone,
         "released_at": release.released_at.isoformat() if release else None,
+        "regrade_requests_enabled": window["regrade_requests_enabled"],
+        "regrade_request_deadline": window["regrade_request_deadline"],
         "version": (
             None
             if version is None

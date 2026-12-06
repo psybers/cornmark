@@ -60,6 +60,11 @@ class CodeProject(models.Model):
         blank=True,
         help_text="Optional deadline; a submission accepted before it may finish after.",
     )
+    # Regrade-request window override: null days inherits the course
+    # default live; ``unlimited`` removes the deadline and ``0`` days
+    # disables new learner requests.
+    regrade_request_window_days = models.PositiveIntegerField(null=True, blank=True)
+    regrade_request_window_unlimited = models.BooleanField(default=False)
     attempt_limit = models.PositiveIntegerField(
         null=True,
         blank=True,

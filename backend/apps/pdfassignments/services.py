@@ -22,6 +22,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import exceptions
 
+from apps.courses import regrade_windows
 from apps.courses.models import Course
 from apps.lms.models import Assignment, Enrollment, Submission
 from apps.pdfassignments.models import PdfAssignment
@@ -122,12 +123,17 @@ def create_pdf_assignment(
     assignment: Assignment,
     open_at: Any = None,
     due_at: Any = None,
+    regrade_request_window_days: Any = None,
+    regrade_request_window_unlimited: bool = False,
     group_submissions: bool = False,
     group_max_size: int | None = None,
     description: Any = None,
 ) -> PdfAssignment:
     """Create a PDF-assignment profile linked to an existing course assignment."""
     _validate_schedule(open_at, due_at)
+    regrade_request_window_days = regrade_windows.validate_regrade_window_days(
+        regrade_request_window_days, field="regrade_request_window_days"
+    )
     description = _validate_description(description)
     group_submissions, group_max_size = _validate_group_settings(group_submissions, group_max_size)
     if assignment.course_id != course.id:
@@ -144,6 +150,8 @@ def create_pdf_assignment(
                 assignment=assignment,
                 open_at=open_at,
                 due_at=due_at,
+                regrade_request_window_days=regrade_request_window_days,
+                regrade_request_window_unlimited=bool(regrade_request_window_unlimited),
                 group_submissions=group_submissions,
                 group_max_size=group_max_size,
                 description=description,
@@ -167,6 +175,10 @@ def update_pdf_assignment(
     open_at_set: bool = False,
     due_at: Any = None,
     due_at_set: bool = False,
+    regrade_request_window_days: Any = None,
+    regrade_request_window_days_set: bool = False,
+    regrade_request_window_unlimited: bool | None = None,
+    regrade_request_window_unlimited_set: bool = False,
     group_submissions: bool | None = None,
     group_submissions_set: bool = False,
     group_max_size: int | None = None,
@@ -183,6 +195,13 @@ def update_pdf_assignment(
                 open_at if open_at_set else locked.open_at,
                 due_at if due_at_set else locked.due_at,
             )
+        eff_window_days = (
+            regrade_windows.validate_regrade_window_days(
+                regrade_request_window_days, field="regrade_request_window_days"
+            )
+            if regrade_request_window_days_set
+            else locked.regrade_request_window_days
+        )
         eff_group_submissions = (
             bool(group_submissions) if group_submissions_set else locked.group_submissions
         )
@@ -195,6 +214,12 @@ def update_pdf_assignment(
         if due_at_set:
             locked.due_at = due_at
             fields.append("due_at")
+        if regrade_request_window_days_set:
+            locked.regrade_request_window_days = eff_window_days
+            fields.append("regrade_request_window_days")
+        if regrade_request_window_unlimited_set:
+            locked.regrade_request_window_unlimited = bool(regrade_request_window_unlimited)
+            fields.append("regrade_request_window_unlimited")
         if group_submissions_set:
             locked.group_submissions = bool(eff_group_submissions)
             fields.append("group_submissions")

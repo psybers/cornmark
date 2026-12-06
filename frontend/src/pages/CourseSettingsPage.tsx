@@ -12,6 +12,12 @@ import {
   type CourseSettingsUpdate,
 } from "../api/client";
 import { notifyCourseRenamed } from "../lib/courseUpdates";
+import {
+  courseWindowPayload,
+  RegradeWindowFields,
+  windowModeFromCourse,
+  type RegradeWindowMode,
+} from "../components/RegradeWindowFields";
 import { ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -63,6 +69,9 @@ export function CourseSettingsPage() {
   const [term, setTerm] = useState<TermValue | "">("");
   const [year, setYear] = useState("");
   const [anonymousGrading, setAnonymousGrading] = useState(false);
+  const [regradeWindowMode, setRegradeWindowMode] =
+    useState<RegradeWindowMode>("days");
+  const [regradeWindowDays, setRegradeWindowDays] = useState("14");
   const [rubricScoringMode, setRubricScoringMode] =
     useState<RubricScoringMode>("additive");
   const [rubricAllowNegative, setRubricAllowNegative] = useState(false);
@@ -88,6 +97,8 @@ export function CourseSettingsPage() {
       setTerm((courseSettings.term as TermValue | null) ?? "");
       setYear(courseSettings.year === null ? "" : String(courseSettings.year));
       setAnonymousGrading(courseSettings.anonymous_grading);
+      setRegradeWindowMode(windowModeFromCourse(courseSettings.regrade_request_window_unlimited));
+      setRegradeWindowDays(String(courseSettings.regrade_request_window_days));
       setRubricScoringMode(courseSettings.rubric_default_scoring_mode);
       setRubricAllowNegative(courseSettings.rubric_default_allow_negative);
       setRubricAllowOverMax(courseSettings.rubric_default_allow_over_max);
@@ -114,6 +125,8 @@ export function CourseSettingsPage() {
     setTerm("");
     setYear("");
     setAnonymousGrading(false);
+    setRegradeWindowMode("days");
+    setRegradeWindowDays("14");
     setRubricScoringMode("additive");
     setRubricAllowNegative(false);
     setRubricAllowOverMax(false);
@@ -153,12 +166,21 @@ export function CourseSettingsPage() {
         return;
       }
     }
+    const regradeWindow = courseWindowPayload(
+      regradeWindowMode === "unlimited" ? "unlimited" : "days",
+      regradeWindowDays,
+    );
+    if (regradeWindow === null) {
+      setFormError("Regrade request window must be a whole number of days (0 or more).");
+      return;
+    }
     const payload: CourseSettingsUpdate = {
       name: trimmedName,
       description,
       term: term === "" ? null : term,
       year: parsedYear,
       anonymous_grading: anonymousGrading,
+      ...regradeWindow,
     };
     setSaving(true);
     try {
@@ -172,6 +194,8 @@ export function CourseSettingsPage() {
       setTerm((updated.term as TermValue | null) ?? "");
       setYear(updated.year === null ? "" : String(updated.year));
       setAnonymousGrading(updated.anonymous_grading);
+      setRegradeWindowMode(windowModeFromCourse(updated.regrade_request_window_unlimited));
+      setRegradeWindowDays(String(updated.regrade_request_window_days));
       notifyCourseRenamed(courseId, updated.name);
       setSaved(true);
     } catch (e) {
@@ -227,6 +251,8 @@ export function CourseSettingsPage() {
       setTerm((updated.term as TermValue | null) ?? "");
       setYear(updated.year === null ? "" : String(updated.year));
       setAnonymousGrading(updated.anonymous_grading);
+      setRegradeWindowMode(windowModeFromCourse(updated.regrade_request_window_unlimited));
+      setRegradeWindowDays(String(updated.regrade_request_window_days));
       notifyCourseRenamed(courseId, updated.name);
       setSaved(true);
     } catch (e) {
@@ -380,6 +406,22 @@ export function CourseSettingsPage() {
               </span>
             </label>
 
+            <RegradeWindowFields
+              idPrefix="course-regrade-window"
+              mode={regradeWindowMode}
+              days={regradeWindowDays}
+              allowInherit={false}
+              inheritDescription="Counts whole days after grades are published."
+              onModeChange={(mode) => {
+                setRegradeWindowMode(mode === "inherit" ? "days" : mode);
+                setSaved(false);
+              }}
+              onDaysChange={(value) => {
+                setRegradeWindowDays(value);
+                setSaved(false);
+              }}
+            />
+
             <div className="flex items-center gap-3">
               <button
                 type="submit"
@@ -439,6 +481,17 @@ export function CourseSettingsPage() {
               <dt className="text-slate-600">Anonymous grading</dt>
               <dd className="font-medium">
                 {settings.anonymous_grading ? "On" : "Off"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-600">Regrade request window</dt>
+              <dd className="font-medium">
+                {settings.regrade_request_window_unlimited
+                  ? "Unlimited"
+                  : settings.regrade_request_window_days === 0
+                    ? "Disabled"
+                    : `${settings.regrade_request_window_days} day${settings.regrade_request_window_days === 1 ? "" : "s"}`}{" "}
+                after grade release
               </dd>
             </div>
             <p className="text-xs text-slate-500">

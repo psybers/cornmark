@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -40,6 +40,7 @@ const ASSIGNMENT = {
 };
 
 function stubApi(overrides: Record<string, unknown> = {}) {
+  const calls: { url: string; method: string; body: unknown }[] = [];
   const routes: Record<string, unknown> = {
     "/api/v1/auth/me/": {
       id: 1,
@@ -55,21 +56,33 @@ function stubApi(overrides: Record<string, unknown> = {}) {
       previous: null,
       results: [ASSIGNMENT],
     },
+    "/api/v1/courses/c1/assignments/13/regrade-window/": {
+      regrade_request_window_days: null,
+      regrade_request_window_unlimited: false,
+      course_regrade_request_window_days: 14,
+      course_regrade_request_window_unlimited: false,
+      effective_kind: "limited",
+      effective_days: 14,
+    },
     ...overrides,
   };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      const key = Object.keys(routes)
-        .sort((a, b) => b.length - a.length)
-        .find((k) => url === k || url.startsWith(`${k}?`) || url.startsWith(`${k}/`));
-      const body = key
-        ? routes[key]
-        : { detail: "not found", code: "not_found", request_id: "t" };
-      return Promise.resolve(jsonResponse(body));
-    }),
-  );
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    calls.push({
+      url,
+      method: init?.method ?? "GET",
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+    });
+    const key = Object.keys(routes)
+      .sort((a, b) => b.length - a.length)
+      .find((k) => url === k || url.startsWith(`${k}?`) || url.startsWith(`${k}/`));
+    const body = key
+      ? routes[key]
+      : { detail: "not found", code: "not_found", request_id: "t" };
+    return Promise.resolve(jsonResponse(body));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return calls;
 }
 
 function renderApp(path: string) {
@@ -106,6 +119,37 @@ describe("AssignmentSetupPage", () => {
       "href",
       "/courses/c1/code-projects?new=1&assignment=13",
     );
+  });
+
+  it("shows the regrade window and saves an override", async () => {
+    const calls = stubApi();
+    renderApp("/courses/c1/assignments/13/setup");
+
+    expect(
+      await screen.findByRole("heading", { name: "Regrade request window" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Effective now: 14 days after grade release/),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Regrade request window"), {
+      target: { value: "days" },
+    });
+    fireEvent.change(screen.getByLabelText("Days after grade release"), {
+      target: { value: "7" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save regrade window" }));
+
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "PATCH" &&
+            c.url === "/api/v1/courses/c1/assignments/13/regrade-window/" &&
+            (c.body as Record<string, unknown>).regrade_request_window_days === 7,
+        ),
+      ).toBe(true);
+    });
   });
 
   it("disables the exam option for non-instructors", async () => {

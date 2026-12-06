@@ -72,6 +72,8 @@ class PdfAssignmentSerializer(serializers.Serializer[dict[str, Any]]):
     effective_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     group_submissions = serializers.BooleanField(read_only=True)
     group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
+    regrade_request_window_days = serializers.IntegerField(allow_null=True, read_only=True)
+    regrade_request_window_unlimited = serializers.BooleanField(read_only=True)
     description = serializers.CharField(read_only=True)
     state = serializers.ChoiceField(choices=PdfAssignment.State.choices, read_only=True)
     revision = serializers.IntegerField(read_only=True)
@@ -104,6 +106,10 @@ class _PdfFieldsMixin(serializers.Serializer[dict[str, Any]]):
     due_at = serializers.DateTimeField(allow_null=True, required=False)
     group_submissions = serializers.BooleanField(required=False)
     group_max_size = serializers.IntegerField(min_value=2, allow_null=True, required=False)
+    regrade_request_window_days = serializers.IntegerField(
+        min_value=0, allow_null=True, required=False
+    )
+    regrade_request_window_unlimited = serializers.BooleanField(required=False)
     description = serializers.CharField(allow_blank=True, required=False)
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
@@ -144,6 +150,8 @@ def pdf_document(pdf: PdfAssignment) -> dict[str, Any]:
         "effective_due_at": effective_due,
         "group_submissions": pdf.group_submissions,
         "group_max_size": pdf.group_max_size,
+        "regrade_request_window_days": pdf.regrade_request_window_days,
+        "regrade_request_window_unlimited": pdf.regrade_request_window_unlimited,
         "description": pdf.description,
         "state": pdf.state,
         "revision": pdf.revision,
@@ -260,6 +268,10 @@ class PdfAssignmentListCreateView(APIView):
             due_at=data.get("due_at"),
             group_submissions=bool(data.get("group_submissions") or False),
             group_max_size=data.get("group_max_size"),
+            regrade_request_window_days=data.get("regrade_request_window_days"),
+            regrade_request_window_unlimited=bool(
+                data.get("regrade_request_window_unlimited") or False
+            ),
             description=data.get("description"),
         )
         pdf = services.pdf_for(course, pdf.id)
@@ -293,6 +305,10 @@ class PdfAssignmentDetailView(APIView):
             group_submissions_set="group_submissions" in data,
             group_max_size=data.get("group_max_size"),
             group_max_size_set="group_max_size" in data,
+            regrade_request_window_days=data.get("regrade_request_window_days"),
+            regrade_request_window_days_set="regrade_request_window_days" in data,
+            regrade_request_window_unlimited=data.get("regrade_request_window_unlimited"),
+            regrade_request_window_unlimited_set="regrade_request_window_unlimited" in data,
             description=data.get("description"),
             description_set="description" in data,
         )

@@ -124,9 +124,10 @@ function AttemptResults({
   const [disputeBusy, setDisputeBusy] = useState(false);
   const [disputeError, setDisputeError] = useState<string | null>(null);
 
-  // Filing requires the course-wide results release (same gate as the
-  // endpoint); any resolved request may be re-disputed.
-  const canDispute = () => results.released;
+  // Filing requires the course-wide results release and an open request
+  // window (same gates as the endpoint); any resolved request may be
+  // re-disputed while the window remains open.
+  const canDispute = () => results.released && results.regrade_requests_enabled;
 
   async function submitDispute(
     kind: "test" | "criterion",
@@ -219,6 +220,13 @@ function AttemptResults({
             Final scores and instructor feedback are released after grading.
           </span>
         )}
+        {results.released ? (
+          <span className="text-xs text-slate-500">
+            {results.regrade_requests_enabled && results.regrade_request_deadline
+              ? `Regrade requests close ${formatDateTimeInTimeZone(results.regrade_request_deadline, results.time_zone)}`
+              : "Regrade requests are closed"}
+          </span>
+        ) : null}
         {results.released && results.selected_attempt_id === results.attempt_id ? (
           <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
             Best attempt — selected for your grade

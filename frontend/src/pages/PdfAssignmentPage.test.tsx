@@ -39,6 +39,8 @@ const PDF = {
   group_submissions: true,
   group_max_size: 3,
   description: "Upload your lab report PDF.",
+  regrade_request_window_days: null,
+  regrade_request_window_unlimited: false,
   state: "published",
   revision: 2,
   can_delete: true,

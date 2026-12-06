@@ -89,6 +89,12 @@ class Course(models.Model):
     )
     rubric_default_allow_negative = models.BooleanField(default=False)
     rubric_default_allow_over_max = models.BooleanField(default=False)
+    # Course-wide default window for learner regrade requests, counted in
+    # whole days after grade release. ``0`` disables new requests;
+    # ``regrade_request_window_unlimited`` removes the deadline. Per-
+    # assessment overrides inherit this value while unset.
+    regrade_request_window_days = models.PositiveIntegerField(default=14)
+    regrade_request_window_unlimited = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

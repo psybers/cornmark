@@ -28,6 +28,7 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
+from apps.courses import regrade_windows
 from apps.courses.models import Course
 from apps.lms.models import Assignment
 from apps.projects import case_validation, languages
@@ -177,6 +178,8 @@ def create_project(
     language: str | None = None,
     open_at: Any = None,
     due_at: Any = None,
+    regrade_request_window_days: Any = None,
+    regrade_request_window_unlimited: bool = False,
     attempt_limit: int | None = None,
     cooldown: Any = None,
     required_packages: Any = None,
@@ -192,6 +195,9 @@ def create_project(
             {"language": f"Language {lang.name!r} is not enabled for new projects."}
         )
     _validate_schedule(open_at, due_at)
+    regrade_request_window_days = regrade_windows.validate_regrade_window_days(
+        regrade_request_window_days, field="regrade_request_window_days"
+    )
     packages = _validate_packages(required_packages, lang)
     description = _validate_description(description)
     group_submissions, group_max_size = _validate_group_settings(group_submissions, group_max_size)
@@ -214,6 +220,8 @@ def create_project(
             language=lang.name,
             open_at=open_at,
             due_at=due_at,
+            regrade_request_window_days=regrade_request_window_days,
+            regrade_request_window_unlimited=bool(regrade_request_window_unlimited),
             attempt_limit=attempt_limit,
             cooldown=cooldown,
             required_packages=packages,
@@ -252,6 +260,8 @@ def duplicate_project(
             language=source.language,
             open_at=source.open_at,
             due_at=source.due_at,
+            regrade_request_window_days=source.regrade_request_window_days,
+            regrade_request_window_unlimited=source.regrade_request_window_unlimited,
             attempt_limit=source.attempt_limit,
             cooldown=source.cooldown,
             required_packages=source.required_packages,
@@ -298,6 +308,10 @@ def update_project(
     open_at_set: bool = False,
     due_at: Any = None,
     due_at_set: bool = False,
+    regrade_request_window_days: Any = None,
+    regrade_request_window_days_set: bool = False,
+    regrade_request_window_unlimited: bool | None = None,
+    regrade_request_window_unlimited_set: bool = False,
     attempt_limit: int | None = None,
     attempt_limit_set: bool = False,
     cooldown: Any = None,
@@ -356,6 +370,13 @@ def update_project(
                 open_at if open_at_set else locked.open_at,
                 due_at if due_at_set else locked.due_at,
             )
+        eff_window_days = (
+            regrade_windows.validate_regrade_window_days(
+                regrade_request_window_days, field="regrade_request_window_days"
+            )
+            if regrade_request_window_days_set
+            else locked.regrade_request_window_days
+        )
         if attempt_limit_set and attempt_limit is not None and attempt_limit < 1:
             raise exceptions.ValidationError({"attempt_limit": "Must be at least 1."})
         if cooldown_set and cooldown is not None and cooldown <= timedelta(0):
@@ -372,6 +393,12 @@ def update_project(
         if due_at_set:
             locked.due_at = due_at
             fields.append("due_at")
+        if regrade_request_window_days_set:
+            locked.regrade_request_window_days = eff_window_days
+            fields.append("regrade_request_window_days")
+        if regrade_request_window_unlimited_set:
+            locked.regrade_request_window_unlimited = bool(regrade_request_window_unlimited)
+            fields.append("regrade_request_window_unlimited")
         if attempt_limit_set:
             locked.attempt_limit = attempt_limit
             fields.append("attempt_limit")

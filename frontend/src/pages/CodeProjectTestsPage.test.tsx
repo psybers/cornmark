@@ -37,6 +37,8 @@ function makeProject(overrides: Partial<CodeProject> = {}): CodeProject {
     description: "",
     group_submissions: false,
     group_max_size: null,
+    regrade_request_window_days: null,
+    regrade_request_window_unlimited: false,
     revision: 3,
     can_delete: true,
     delete_blocker: null,
