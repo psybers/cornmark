@@ -527,6 +527,86 @@ def test_exam_regrade_filed_and_resolved_notify(
     assert "Score stands." in learner_mail[0].body
 
 
+def test_pdf_grades_released_and_regrade_notify(
+    db: None,
+    django_capture_on_commit_callbacks: Any,
+    course: Course,
+    members: None,
+    enrollment: Enrollment,
+    learner: User,
+    instructor: User,
+    ta: User,
+) -> None:
+    """ADR 0115: PDF-assignment release/regrade fan-out mirrors exams."""
+    from apps.pdfassignments import grades as pdf_grade_services
+    from apps.pdfassignments import regrade as pdf_regrade_services
+    from apps.pdfassignments import services as pdf_services
+
+    # A PDF-mapped assignment owns its outline exclusively (mutually
+    # exclusive with exam mapping), so build the full chain inline.
+    pdf_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-pdf-n",
+        name="Problem Set",
+        points_possible=Decimal("10"),
+    )
+    pdf = pdf_services.create_pdf_assignment(course=course, assignment=pdf_assignment)
+    question = outline_services.create_question(
+        assignment=pdf_assignment, title="Problem 1", points=Decimal("10.00")
+    )
+    entry = outline_services.create_rubric_entry(
+        question=question, kind="item", title="Part", points=Decimal("4.00")
+    )
+    outline_services.publish_outline(assignment=pdf_assignment, actor=instructor)
+    submission = Submission.objects.create(
+        assignment=pdf_assignment, enrollment=enrollment, state=Submission.State.SUBMITTED
+    )
+    version = SubmissionVersion.objects.create(
+        submission=submission, attempt=1, provider_submission_id="sub-pdf"
+    )
+    grading_services.create_result(
+        version=version, question=question, actor=ta, selected_item_ids=[entry.pk]
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        pdf_grade_services.release_pdf_grades(pdf=pdf, actor=instructor)
+    # All staff except the actor, plus the submitting learner.
+    assert len(_emails_to("ta@example.com")) == 1
+    assert _emails_to("instructor@example.com") == []
+    assert len(_emails_to("learner@example.com")) == 1
+    # Idempotent second release sends nothing new.
+    with django_capture_on_commit_callbacks(execute=True):
+        pdf_grade_services.release_pdf_grades(pdf=pdf, actor=instructor)
+    assert len(_emails_to("learner@example.com")) == 1
+
+    membership = CourseMember.objects.get(course=course, user=instructor)
+    with django_capture_on_commit_callbacks(execute=True):
+        request = pdf_regrade_services.file_pdf_regrade_request(
+            pdf=pdf,
+            enrollment=enrollment,
+            user=learner,
+            question=question,
+            reason="I think this was scored wrong.",
+        )
+    # Instructors plus the TA who last graded the item.
+    assert len(_emails_to("instructor@example.com")) == 1
+    assert len(_emails_to("ta@example.com")) == 2  # release + filed
+    # The filer is not notified of their own request.
+    assert len(_emails_to("learner@example.com")) == 1
+
+    with django_capture_on_commit_callbacks(execute=True):
+        pdf_regrade_services.resolve_pdf_regrade_request(
+            request=request,
+            actor=instructor,
+            membership=membership,
+            outcome="upheld",
+            note="Score stands.",
+        )
+    learner_mail = _emails_to("learner@example.com")
+    assert len(learner_mail) == 2  # release + resolved
+    assert "upheld" in learner_mail[-1].subject
+    assert "Score stands." in learner_mail[-1].body
+
+
 # --- open-window sweep ---------------------------------------------------------
 
 

@@ -1,0 +1,824 @@
+"""PDF-assignment grade release + regrade-request tests (ADR 0115).
+
+Covers the learner grade document gating on the course-wide release,
+learner filing rules (released scope, leaf-question targets, one open
+request per item, re-dispute chaining), the staff queue/detail/resolve
+endpoints with score-changing ``adjusted`` resolutions through the
+transactional ``GradingResult`` path, group-submission sharing, and
+the shared assignment-scoped release endpoint dispatch.
+"""
+
+import json
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+from django.test import Client
+from rest_framework import exceptions
+
+from apps.accounts.models import User
+from apps.accounts.testutils import approved_learner_link
+from apps.assignments import services as outline_services
+from apps.assignments.models import Question
+from apps.courses.models import Course, CourseMember
+from apps.grading import services as grading_services
+from apps.grading.models import GradingResult
+from apps.lms.fixtures import EXAM_PDF_3PAGE
+from apps.lms.models import (
+    Assignment,
+    Enrollment,
+    LmsConnection,
+    Student,
+    Submission,
+)
+from apps.pdfassignments import groups, services as pdf_services, uploads
+from apps.pdfassignments import grades as grade_services
+from apps.pdfassignments import regrade as regrade_services
+from apps.pdfassignments.models import (
+    PdfAssignment,
+    PdfAssignmentGradeRelease,
+    PdfAssignmentRegradeRequest,
+    PdfAssignmentRegradeRequestEvent,
+)
+
+STAFF_BASE = "/api/v1/courses/{course}/pdf-assignments/{pdf}"
+QUEUE_URL = STAFF_BASE + "/regrade-requests/"
+DETAIL_URL = QUEUE_URL + "{request}/"
+RESOLVE_URL = DETAIL_URL + "resolve/"
+LEARNER_BASE = "/api/v1/learner/courses/{course}/pdf-assignments/{pdf}"
+GRADES_URL = LEARNER_BASE + "/grades/"
+FILE_URL = LEARNER_BASE + "/regrade-requests/"
+RELEASE_URL = "/api/v1/courses/{course}/assignments/{assignment}/grading/release/"
+
+
+@pytest.fixture
+def private_root(tmp_path: Path, settings: Any) -> Path:
+    root = tmp_path / "private"
+    settings.PRIVATE_FILE_ROOT = root
+    return root
+
+
+@pytest.fixture
+def instructor(db: None) -> User:
+    return User.objects.create_user(email="inst@example.com", password="pw")
+
+
+@pytest.fixture
+def ta(db: None) -> User:
+    return User.objects.create_user(email="ta@example.com", password="pw")
+
+
+@pytest.fixture
+def outsider(db: None) -> User:
+    return User.objects.create_user(email="out@example.com", password="pw")
+
+
+@pytest.fixture
+def course(db: None) -> Course:
+    return Course.objects.create(name="Bio 101")
+
+
+@pytest.fixture
+def members(course: Course, instructor: User, ta: User) -> None:
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+
+
+@pytest.fixture
+def assignment(course: Course) -> Assignment:
+    return Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-rr1",
+        name="Problem Set 1",
+        points_possible=Decimal("10"),
+    )
+
+
+@pytest.fixture
+def pdf(course: Course, assignment: Assignment) -> PdfAssignment:
+    return pdf_services.publish_pdf_assignment(
+        pdf=pdf_services.create_pdf_assignment(course=course, assignment=assignment)
+    )
+
+
+@pytest.fixture
+def leaf(pdf: PdfAssignment) -> Question:
+    return outline_services.create_question(
+        assignment=pdf.assignment, title="Problem 1", points=Decimal("10.00")
+    )
+
+
+@pytest.fixture
+def published(leaf: Question, instructor: User, pdf: PdfAssignment) -> Question:
+    outline_services.create_rubric_entry(
+        question=leaf, kind="item", title="Core", points=Decimal("10.00")
+    )
+    outline_services.publish_outline(assignment=pdf.assignment, actor=instructor)
+    return leaf
+
+
+@pytest.fixture
+def connection(db: None) -> LmsConnection:
+    return LmsConnection.objects.create(
+        owner=User.objects.create_user(email="conn@example.com", password="pw"),
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://regrade.fake.invalid",
+    )
+
+
+@pytest.fixture
+def enrollment(course: Course, connection: LmsConnection) -> Enrollment:
+    student = Student.objects.create(connection=connection, provider_user_id="s-1", name="Lee Student")
+    return Enrollment.objects.create(course=course, student=student)
+
+
+@pytest.fixture
+def learner(db: None, enrollment: Enrollment) -> User:
+    user = User.objects.create_user(email="lee@example.com", password="pw")
+    approved_learner_link(user=user, enrollment=enrollment, name="Lee Student")
+    return user
+
+
+@pytest.fixture
+def version(private_root: Path, pdf: PdfAssignment, enrollment: Enrollment):
+    v, _created = uploads.submit_pdf(
+        pdf=pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE, filename="ps.pdf"
+    )
+    return v
+
+
+@pytest.fixture
+def result(
+    version, leaf: Question, instructor: User, published: None
+) -> GradingResult:
+    entry = leaf.rubric_entries.get()
+    return grading_services.create_result(
+        version=version, question=leaf, actor=instructor, selected_item_ids=[entry.pk]
+    )
+
+
+@pytest.fixture
+def released(pdf: PdfAssignment, instructor: User) -> None:
+    grade_services.release_pdf_grades(pdf=pdf, actor=instructor)
+
+
+def _make_learner(course: Course, connection: LmsConnection, tag: str, name: str) -> tuple[User, Enrollment]:
+    student = Student.objects.create(connection=connection, provider_user_id=f"s-{tag}", name=name)
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    user = User.objects.create_user(email=f"{tag}@example.com", password="pw")
+    approved_learner_link(user=user, enrollment=enrollment, name=name)
+    return user, enrollment
+
+
+def _two_question_pdf(course: Course, instructor: User, tag: str) -> tuple[PdfAssignment, Question, Question]:
+    """Published+released PDF assignment with two graded-capable leaves
+    (points 10 + 5 = assignment total 15)."""
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id=f"ext-{tag}",
+        name=f"PS {tag}",
+        points_possible=Decimal("15"),
+    )
+    pdf = pdf_services.publish_pdf_assignment(
+        pdf=pdf_services.create_pdf_assignment(course=course, assignment=assignment)
+    )
+    q1 = outline_services.create_question(assignment=assignment, title="Q1", points=Decimal("10.00"))
+    q2 = outline_services.create_question(
+        assignment=assignment, title="Q2", points=Decimal("5.00"), position=1
+    )
+    outline_services.create_rubric_entry(question=q1, kind="item", title="Part", points=Decimal("4.00"))
+    outline_services.create_rubric_entry(question=q2, kind="item", title="Part", points=Decimal("2.00"))
+    outline_services.publish_outline(assignment=assignment, actor=instructor)
+    grade_services.release_pdf_grades(pdf=pdf, actor=instructor)
+    return pdf, q1, q2
+
+
+def _grouped_pdf(course: Course, instructor: User, tag: str) -> tuple[PdfAssignment, Question]:
+    """Published+released group-enabled PDF assignment with one leaf."""
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id=f"ext-{tag}",
+        name=f"Group PS {tag}",
+        points_possible=Decimal("10"),
+    )
+    pdf = pdf_services.publish_pdf_assignment(
+        pdf=pdf_services.create_pdf_assignment(
+            course=course, assignment=assignment, group_submissions=True, group_max_size=2
+        )
+    )
+    leaf_q = outline_services.create_question(
+        assignment=assignment, title="G1", points=Decimal("10.00")
+    )
+    outline_services.create_rubric_entry(
+        question=leaf_q, kind="item", title="Core", points=Decimal("10.00")
+    )
+    outline_services.publish_outline(assignment=assignment, actor=instructor)
+    grade_services.release_pdf_grades(pdf=pdf, actor=instructor)
+    return pdf, leaf_q
+
+
+def _queue_url(course: Course, pdf: PdfAssignment) -> str:
+    return QUEUE_URL.format(course=course.pk, pdf=pdf.pk)
+
+
+def _detail_url(course: Course, pdf: PdfAssignment, request_id: int) -> str:
+    return DETAIL_URL.format(course=course.pk, pdf=pdf.pk, request=request_id)
+
+
+def _resolve_url(course: Course, pdf: PdfAssignment, request_id: int) -> str:
+    return RESOLVE_URL.format(course=course.pk, pdf=pdf.pk, request=request_id)
+
+
+def _grades_url(course: Course, pdf: PdfAssignment) -> str:
+    return GRADES_URL.format(course=course.pk, pdf=pdf.pk)
+
+
+def _file_url(course: Course, pdf: PdfAssignment) -> str:
+    return FILE_URL.format(course=course.pk, pdf=pdf.pk)
+
+
+def _file(
+    client: Client, course: Course, pdf: PdfAssignment, question_id: int, reason: str = "Marked wrong"
+) -> Any:
+    return client.post(
+        _file_url(course, pdf),
+        data=json.dumps({"question_id": question_id, "reason": reason}),
+        content_type="application/json",
+    )
+
+
+def _resolve(
+    client: Client,
+    course: Course,
+    pdf: PdfAssignment,
+    request_id: int,
+    **payload: Any,
+) -> Any:
+    return client.post(
+        _resolve_url(course, pdf, request_id),
+        data=json.dumps(payload),
+        content_type="application/json",
+    )
+
+
+# --- Release endpoint dispatch -------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_release_endpoint_dispatches_pdf_assignment(
+    client: Client,
+    course: Course,
+    instructor: User,
+    members: None,
+    assignment: Assignment,
+    pdf: PdfAssignment,
+    result: GradingResult,
+    released: None,
+) -> None:
+    url = RELEASE_URL.format(course=course.pk, assignment=assignment.pk)
+    client.force_login(instructor)
+    doc = client.get(url).json()
+    assert doc["released"] is True
+    assert doc["supported"] is True
+    assert doc["pdf_id"] == pdf.pk
+    # Idempotent: a second POST returns the same row.
+    assert client.post(url).status_code == 200
+    assert PdfAssignmentGradeRelease.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_release_endpoint_rejects_unsupported_assignment(
+    client: Client, course: Course, instructor: User, members: None
+) -> None:
+    bare = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-bare",
+        name="Ungraded",
+        points_possible=Decimal("5"),
+    )
+    client.force_login(instructor)
+    url = RELEASE_URL.format(course=course.pk, assignment=bare.pk)
+    assert client.post(url).status_code == 400
+
+
+# --- Learner grade document ----------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_learner_grades_404_until_released_then_shows_result(
+    client: Client,
+    course: Course,
+    learner: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version,
+    result: GradingResult,
+    instructor: User,
+) -> None:
+    client.force_login(learner)
+    assert client.get(_grades_url(course, pdf)).status_code == 404
+    # Staff never reach the learner surface.
+    client.force_login(instructor)
+    assert client.get(_grades_url(course, pdf)).status_code == 404
+
+    grade_services.release_pdf_grades(pdf=pdf, actor=instructor)
+    client.force_login(learner)
+    response = client.get(_grades_url(course, pdf))
+    assert response.status_code == 200
+    doc = response.json()
+    assert doc["pdf_id"] == pdf.pk
+    assert doc["assignment_id"] == pdf.assignment_id
+    assert doc["version"]["attempt"] == 1
+    question_doc = next(q for q in doc["questions"] if q["id"] == leaf.pk)
+    assert question_doc["result"]["status"] == "graded"
+    assert question_doc["result"]["score"] == "10.00"
+    assert question_doc["result"]["items"][0]["title"] == "Core"
+    assert doc["total"] == "10.00"
+    assert doc["all_graded"] is True
+
+
+@pytest.mark.django_db
+def test_learner_grades_empty_without_submission(
+    client: Client,
+    course: Course,
+    learner: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    published: None,
+    released: None,
+) -> None:
+    client.force_login(learner)
+    doc = client.get(_grades_url(course, pdf)).json()
+    assert doc["version"] is None
+    assert doc["total"] is None
+    assert doc["all_graded"] is False
+    assert len(doc["questions"]) == 1
+
+
+@pytest.mark.django_db
+def test_group_member_sees_shared_attempt_grades(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    connection: LmsConnection,
+    instructor: User,
+    members: None,
+) -> None:
+    """Grouped learners share one submission subject: the second member's
+    grade view resolves the group's attempt (ADR 0115)."""
+    group_pdf, g_leaf = _grouped_pdf(course, instructor, "seen")
+    user_a, enroll_a = _make_learner(course, connection, "sa", "Seen A")
+    user_b, _enroll_b = _make_learner(course, connection, "sb", "Seen B")
+    groups.learner_add_member(
+        pdf=group_pdf, enrollment=enroll_a, actor=user_a, target_enrollment_id=_enroll_b.pk
+    )
+    uploads.submit_pdf(pdf=group_pdf, enrollment=enroll_a, data=EXAM_PDF_3PAGE, filename="g.pdf")
+    submission = Submission.objects.get(assignment=group_pdf.assignment)
+    assert submission.submission_group_id is not None
+    entry = g_leaf.rubric_entries.get()
+    grading_services.create_result(
+        version=submission.versions.get(),
+        question=g_leaf,
+        actor=instructor,
+        selected_item_ids=[entry.pk],
+    )
+
+    client.force_login(user_b)
+    doc = client.get(_grades_url(course, group_pdf)).json()
+    assert doc["version"]["attempt"] == 1
+    assert doc["total"] == "10.00"
+
+
+# --- Learner filing ------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_file_requires_release_and_learner_scope(
+    client: Client,
+    course: Course,
+    learner: User,
+    instructor: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version,
+    result: GradingResult,
+    outsider: User,
+) -> None:
+    client.force_login(learner)
+    assert _file(client, course, pdf, leaf.pk).status_code == 404
+    client.force_login(instructor)
+    assert _file(client, course, pdf, leaf.pk).status_code == 404
+    client.force_login(outsider)
+    assert _file(client, course, pdf, leaf.pk).status_code == 404
+
+    grade_services.release_pdf_grades(pdf=pdf, actor=instructor)
+    client.force_login(learner)
+    assert _file(client, course, pdf, leaf.pk).status_code == 201
+
+
+@pytest.mark.django_db
+def test_file_creates_pending_request_and_event(
+    client: Client,
+    course: Course,
+    learner: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version,
+    result: GradingResult,
+    released: None,
+) -> None:
+    client.force_login(learner)
+    response = _file(client, course, pdf, leaf.pk, reason="  I applied rubric item 1.  ")
+    assert response.status_code == 201
+    doc = response.json()
+    assert doc["status"] == "pending"
+    assert doc["reason"] == "I applied rubric item 1."
+
+    request = PdfAssignmentRegradeRequest.objects.get()
+    assert request.version_id == version.pk
+    assert request.question_id == leaf.pk
+    assert request.submission_id == version.submission_id
+    assert request.status == "pending"
+    assert request.previous_id is None
+    event = PdfAssignmentRegradeRequestEvent.objects.get(request=request)
+    assert event.kind == "filed"
+    assert event.payload["reason"] == "I applied rubric item 1."
+
+
+@pytest.mark.django_db
+def test_file_rejects_invalid_targets(
+    client: Client,
+    course: Course,
+    learner: User,
+    connection: LmsConnection,
+    instructor: User,
+    members: None,
+    private_root: Path,
+) -> None:
+    """Ungraded leaf → 400; blank reason → 400; unknown question → 404."""
+    pdf, q1, q2 = _two_question_pdf(course, instructor, "inv")
+    _user, enroll = _make_learner(course, connection, "inv", "Inv Learner")
+    client.force_login(_user)
+    version = uploads.submit_pdf(
+        pdf=pdf, enrollment=enroll, data=EXAM_PDF_3PAGE, filename="ps.pdf"
+    )[0]
+    # Grade only q1 — q2 has a rubric but no result yet.
+    entry = q1.rubric_entries.get()
+    grading_services.create_result(
+        version=version, question=q1, actor=instructor, selected_item_ids=[entry.pk]
+    )
+    assert _file(client, course, pdf, q2.pk).status_code == 400
+    assert _file(client, course, pdf, q1.pk, reason="   ").status_code == 400
+    assert _file(client, course, pdf, 999999).status_code == 404
+
+
+@pytest.mark.django_db
+def test_file_without_submission_fails(
+    client: Client,
+    course: Course,
+    learner: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    published: None,
+    released: None,
+) -> None:
+    client.force_login(learner)
+    assert _file(client, course, pdf, leaf.pk).status_code == 400
+
+
+@pytest.mark.django_db
+def test_service_rejects_foreign_question(
+    instructor: User,
+    learner: User,
+    enrollment: Enrollment,
+    pdf: PdfAssignment,
+    version,
+    result: GradingResult,
+    released: None,
+) -> None:
+    """A question from another assignment is not disputable here."""
+    other_assignment = Assignment.objects.create(
+        course=pdf.course,
+        external_assignment_id="ext-other",
+        name="Other",
+        points_possible=Decimal("5"),
+    )
+    foreign = outline_services.create_question(
+        assignment=other_assignment, title="Foreign", points=Decimal("5.00")
+    )
+    with pytest.raises(exceptions.ValidationError):
+        regrade_services.file_pdf_regrade_request(
+            pdf=pdf,
+            enrollment=enrollment,
+            user=learner,
+            question=foreign,
+            reason="dispute",
+        )
+
+
+@pytest.mark.django_db
+def test_one_open_request_per_item_and_redispute_chain(
+    client: Client,
+    course: Course,
+    instructor: User,
+    members: None,
+    connection: LmsConnection,
+    private_root: Path,
+) -> None:
+    pdf, q1, q2 = _two_question_pdf(course, instructor, "chain")
+    user, enroll = _make_learner(course, connection, "chain", "Chain Learner")
+    client.force_login(user)
+    version = uploads.submit_pdf(
+        pdf=pdf, enrollment=enroll, data=EXAM_PDF_3PAGE, filename="ps.pdf"
+    )[0]
+    for q in (q1, q2):
+        entry = q.rubric_entries.get()
+        grading_services.create_result(
+            version=version, question=q, actor=instructor, selected_item_ids=[entry.pk]
+        )
+
+    assert _file(client, course, pdf, q1.pk).status_code == 201
+    assert _file(client, course, pdf, q1.pk).status_code == 409
+    assert _file(client, course, pdf, q2.pk).status_code == 201
+    assert PdfAssignmentRegradeRequest.objects.filter(status="pending").count() == 2
+
+    request = PdfAssignmentRegradeRequest.objects.get(question=q1)
+    client.force_login(instructor)
+    denied = _resolve(client, course, pdf, request.pk, outcome="denied", note="Grade stands.")
+    assert denied.status_code == 200
+    client.force_login(user)
+    second = _file(client, course, pdf, q1.pk, reason="Still disagree.")
+    assert second.status_code == 201
+    redispute = PdfAssignmentRegradeRequest.objects.get(pk=second.json()["id"])
+    assert redispute.previous_id == request.pk
+    assert redispute.status == "pending"
+
+    # The learner grade view exposes the full chain, oldest first.
+    doc = client.get(_grades_url(course, pdf)).json()
+    question_doc = next(q for q in doc["questions"] if q["id"] == q1.pk)
+    history = question_doc["regrade_requests"]
+    assert [r["status"] for r in history] == ["denied", "pending"]
+    assert [r["reason"] for r in history] == ["Marked wrong", "Still disagree."]
+    assert history[0]["resolution_note"] == "Grade stands."
+
+
+# --- Staff queue + resolve ------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_queue_requires_membership_and_lists_requests(
+    client: Client,
+    course: Course,
+    instructor: User,
+    learner: User,
+    members: None,
+    outsider: User,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version,
+    result: GradingResult,
+    released: None,
+) -> None:
+    client.force_login(learner)
+    assert _file(client, course, pdf, leaf.pk).status_code == 201
+
+    client.force_login(outsider)
+    assert client.get(_queue_url(course, pdf)).status_code == 404
+
+    client.force_login(instructor)
+    rows = client.get(_queue_url(course, pdf)).json()
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["status"] == "pending"
+    assert row["student_label"] == "Lee Student"
+    assert row["question"]["id"] == leaf.pk
+    assert row["version"]["attempt"] == 1
+    assert "lee@example.com" not in json.dumps(rows)
+    assert client.get(_queue_url(course, pdf) + "?status=denied").json() == []
+    assert client.get(_queue_url(course, pdf) + "?status=bogus").status_code == 400
+
+
+@pytest.mark.django_db
+def test_detail_and_upheld_resolution(
+    client: Client,
+    course: Course,
+    instructor: User,
+    learner: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version,
+    result: GradingResult,
+    released: None,
+) -> None:
+    client.force_login(learner)
+    request_id = _file(client, course, pdf, leaf.pk).json()["id"]
+
+    client.force_login(instructor)
+    detail = client.get(_detail_url(course, pdf, request_id)).json()
+    assert detail["status"] == "pending"
+    assert detail["superseded"] is False
+    assert detail["target"]["result_id"] == result.pk
+    assert detail["target"]["score"] == "10.00"
+    assert [i["title"] for i in detail["target"]["rubric_items"]] == ["Core"]
+    assert detail["events"][0]["kind"] == "filed"
+
+    resolved = _resolve(client, course, pdf, request_id, outcome="upheld", note="Score stands.")
+    assert resolved.status_code == 200
+    doc = resolved.json()
+    assert doc["status"] == "upheld"
+    assert doc["resolution_note"] == "Score stands."
+    assert doc["events"][-1]["kind"] == "resolved"
+    assert doc["events"][-1]["payload"]["outcome"] == "upheld"
+    # Score untouched.
+    result.refresh_from_db()
+    assert str(result.score) == "10.00"
+    # Re-resolving is a 409.
+    assert (
+        _resolve(client, course, pdf, request_id, outcome="denied", note="again").status_code
+        == 409
+    )
+
+
+@pytest.mark.django_db
+def test_adjusted_resolution_updates_score_through_result_path(
+    client: Client,
+    course: Course,
+    instructor: User,
+    learner: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version,
+    result: GradingResult,
+    released: None,
+) -> None:
+    client.force_login(learner)
+    request_id = _file(client, course, pdf, leaf.pk).json()["id"]
+    result.refresh_from_db()
+
+    client.force_login(instructor)
+    response = _resolve(
+        client,
+        course,
+        pdf,
+        request_id,
+        outcome="adjusted",
+        note="Applied the correct rubric item.",
+        expected_revision=result.revision,
+        adjustment="-4.00",
+    )
+    assert response.status_code == 200, response.content
+    result.refresh_from_db()
+    assert str(result.score) == "6.00"
+    assert str(result.adjustment) == "-4.00"
+    assert result.revision == 2
+
+    # Learner sees the new score on next load.
+    client.force_login(learner)
+    doc = client.get(_grades_url(course, pdf)).json()
+    question_doc = next(q for q in doc["questions"] if q["id"] == leaf.pk)
+    assert question_doc["result"]["score"] == "6.00"
+    assert question_doc["result"]["adjustment"] == "-4.00"
+    assert question_doc["regrade_requests"][-1]["status"] == "adjusted"
+
+
+@pytest.mark.django_db
+def test_adjusted_requires_expected_revision_and_grading_input(
+    client: Client,
+    course: Course,
+    instructor: User,
+    learner: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version,
+    result: GradingResult,
+    released: None,
+) -> None:
+    client.force_login(learner)
+    request_id = _file(client, course, pdf, leaf.pk).json()["id"]
+    client.force_login(instructor)
+    # adjusted without expected_revision → 400.
+    assert (
+        _resolve(client, course, pdf, request_id, outcome="adjusted", note="n", adjustment="1.00")
+        .status_code
+        == 400
+    )
+    # adjusted with revision but no grading input → 400.
+    result.refresh_from_db()
+    assert (
+        _resolve(
+            client,
+            course,
+            pdf,
+            request_id,
+            outcome="adjusted",
+            note="n",
+            expected_revision=result.revision,
+        ).status_code
+        == 400
+    )
+    # grading inputs on a non-adjusted outcome → 400.
+    assert (
+        _resolve(
+            client,
+            course,
+            pdf,
+            request_id,
+            outcome="upheld",
+            note="n",
+            expected_revision=result.revision,
+            adjustment="1.00",
+        ).status_code
+        == 400
+    )
+
+
+@pytest.mark.django_db
+def test_ta_may_resolve_only_items_they_last_saved(
+    client: Client,
+    course: Course,
+    instructor: User,
+    members: None,
+    ta: User,
+    connection: LmsConnection,
+    private_root: Path,
+) -> None:
+    pdf, q1, q2 = _two_question_pdf(course, instructor, "tar")
+    user, enroll = _make_learner(course, connection, "tar", "TA Learner")
+    client.force_login(user)
+    version = uploads.submit_pdf(
+        pdf=pdf, enrollment=enroll, data=EXAM_PDF_3PAGE, filename="ps.pdf"
+    )[0]
+    # Instructor saves q1; TA saves q2.
+    grading_services.create_result(version=version, question=q1, actor=instructor)
+    grading_services.create_result(version=version, question=q2, actor=ta)
+
+    first_id = _file(client, course, pdf, q1.pk).json()["id"]
+    second_id = _file(client, course, pdf, q2.pk).json()["id"]
+
+    # TA cannot resolve the instructor-saved item.
+    client.force_login(ta)
+    assert (
+        _resolve(client, course, pdf, first_id, outcome="denied", note="no").status_code == 403
+    )
+    # TA can resolve the item they last saved.
+    assert (
+        _resolve(client, course, pdf, second_id, outcome="denied", note="ok").status_code == 200
+    )
+    # Instructor resolves anything.
+    client.force_login(instructor)
+    assert (
+        _resolve(client, course, pdf, first_id, outcome="denied", note="ok").status_code == 200
+    )
+
+
+# --- Group submissions -----------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_group_member_files_on_shared_attempt(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    connection: LmsConnection,
+    instructor: User,
+    members: None,
+) -> None:
+    """Any current group member may dispute the shared attempt's grade."""
+    group_pdf, g_leaf = _grouped_pdf(course, instructor, "file")
+    user_a, enroll_a = _make_learner(course, connection, "fa", "File A")
+    user_b, enroll_b = _make_learner(course, connection, "fb", "File B")
+    groups.learner_add_member(
+        pdf=group_pdf, enrollment=enroll_a, actor=user_a, target_enrollment_id=enroll_b.pk
+    )
+    uploads.submit_pdf(pdf=group_pdf, enrollment=enroll_a, data=EXAM_PDF_3PAGE, filename="g.pdf")
+    submission = Submission.objects.get(assignment=group_pdf.assignment)
+    entry = g_leaf.rubric_entries.get()
+    grading_services.create_result(
+        version=submission.versions.get(),
+        question=g_leaf,
+        actor=instructor,
+        selected_item_ids=[entry.pk],
+    )
+
+    # Member B files; the request pins the shared group submission.
+    client.force_login(user_b)
+    response = _file(client, course, group_pdf, g_leaf.pk, reason="Group disagrees.")
+    assert response.status_code == 201
+    request = PdfAssignmentRegradeRequest.objects.get()
+    assert request.submission_id == submission.pk
+    assert request.enrollment_id == enroll_b.pk
+
+    # The staff queue labels the subject as the group, not a person.
+    client.force_login(instructor)
+    rows = client.get(_queue_url(course, group_pdf)).json()
+    assert rows[0]["student_label"] == f"Group {submission.submission_group_id}"
+    assert rows[0]["filed_by_label"] == "File B"

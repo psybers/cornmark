@@ -35,6 +35,7 @@ import {
   type ReviewTotals,
 } from "../api/client";
 import { ExamRegradeRequestsPanel } from "../components/ExamRegradeRequestsPanel";
+import { PdfRegradeRequestsPanel } from "../components/PdfRegradeRequestsPanel";
 import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -731,11 +732,12 @@ export function ReviewPage() {
             )}
           </div>
 
-          {/* Learner grade release (ADR 0070): a separate, permanent
-              control — independent of LMS export — that exposes each
-              learner's own per-question results, rubric selections, and
-              feedback on the learner exam view. Hidden for assignment
-              kinds without a release surface (e.g. PDF assignments). */}
+          {/* Learner grade release (ADR 0070/0115): a separate,
+              permanent control — independent of LMS export — that
+              exposes each learner's own per-question results, rubric
+              selections, and feedback on the learner grade view. The
+              endpoint dispatches exam vs PDF assignment server-side;
+              hidden for kinds without a release surface. */}
           {release !== null && release.supported !== false && (
           <div className="border-t border-slate-100 pt-3">
             <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -800,7 +802,15 @@ export function ReviewPage() {
           </h2>
         </div>
         {courseId && aid ? (
-          <ExamRegradeRequestsPanel courseId={courseId} assignmentId={aid} />
+          release?.pdf_id != null ? (
+            <PdfRegradeRequestsPanel
+              courseId={courseId}
+              pdfId={release.pdf_id}
+              assignmentId={aid}
+            />
+          ) : (
+            <ExamRegradeRequestsPanel courseId={courseId} assignmentId={aid} />
+          )
         ) : null}
       </section>
 

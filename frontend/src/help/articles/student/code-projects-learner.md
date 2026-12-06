@@ -20,7 +20,7 @@ The coursework panel groups items into four sections:
 - **Currently open** — quizzes, projects, and PDF assignments you can work on now (see [Quizzes for students](quizzes-learner.md) and [PDF assignments for students](pdf-assignments-learner.md)).
 - **Upcoming** — published items whose open date is still in the future; they are listed but have no open button until then.
 - **Grades pending** — exams, and past-due items, whose grade has not been released yet.
-- **Grades released** — exams and past-due projects whose grade has been released to you.
+- **Grades released** — exams and past-due projects and PDF assignments whose grade has been released to you.
 
 Exams always appear under the grade sections — they have no due date, so they never show as open or upcoming. Once your instructor releases an exam's grades, its card gains a **View exam** link; unreleased exams show no exam action.
 

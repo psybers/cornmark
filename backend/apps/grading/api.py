@@ -1249,6 +1249,7 @@ class GradeReleaseSerializer(serializers.Serializer[Any]):
     released_at = serializers.CharField(read_only=True, allow_null=True)
     released_by_email = serializers.CharField(read_only=True, allow_null=True)
     supported = serializers.BooleanField(read_only=True)
+    pdf_id = serializers.IntegerField(read_only=True, allow_null=True)
 
 
 class GradeReleaseView(APIView):
@@ -1257,8 +1258,11 @@ class GradeReleaseView(APIView):
     Any course member (instructor or TA) may release — same staff scope
     as project release. Release is course-wide and permanent-open: it
     exposes each approved learner's own per-question results, rubric
-    selections, and feedback on the learner exam view, independent of
-    LMS export. There is no unrelease path; POST is idempotent.
+    selections, and feedback on the learner grade view, independent of
+    LMS export. Exam-mapped and PDF-assignment-mapped assignments both
+    support release (ADR 0115); the document's ``pdf_id`` identifies the
+    PDF profile when present. There is no unrelease path; POST is
+    idempotent.
     """
 
     serializer_class = GradeReleaseSerializer
@@ -1267,19 +1271,19 @@ class GradeReleaseView(APIView):
     def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
         _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
         return Response(
-            GradeReleaseSerializer(services.exam_grade_release_document(assignment=assignment)).data
+            GradeReleaseSerializer(services.grade_release_document(assignment=assignment)).data
         )
 
     @extend_schema(responses={200: GradeReleaseSerializer})
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
         _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
-        if not services.is_exam_mapped_assignment(assignment=assignment):
+        if not services.supports_grade_release(assignment=assignment):
             raise exceptions.ValidationError(
-                {"detail": "Grades can only be released for exam-mapped assignments."}
+                {"detail": "Grades can only be released for exam-mapped or PDF assignments."}
             )
-        services.release_exam_grades(assignment=assignment, actor=cast(User, request.user))
+        services.release_grades(assignment=assignment, actor=cast(User, request.user))
         return Response(
-            GradeReleaseSerializer(services.exam_grade_release_document(assignment=assignment)).data
+            GradeReleaseSerializer(services.grade_release_document(assignment=assignment)).data
         )
 
 

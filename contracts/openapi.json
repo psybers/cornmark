@@ -9639,7 +9639,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/release/": {
             "get": {
                 "operationId": "courses_assignments_grading_release_retrieve",
-                "description": "GET release state; POST permanently releases grades to learners.\n\nAny course member (instructor or TA) may release — same staff scope\nas project release. Release is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner exam view, independent of\nLMS export. There is no unrelease path; POST is idempotent.",
+                "description": "GET release state; POST permanently releases grades to learners.\n\nAny course member (instructor or TA) may release — same staff scope\nas project release. Release is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner grade view, independent of\nLMS export. Exam-mapped and PDF-assignment-mapped assignments both\nsupport release (ADR 0115); the document's ``pdf_id`` identifies the\nPDF profile when present. There is no unrelease path; POST is\nidempotent.",
                 "parameters": [
                     {
                         "in": "path",
@@ -9731,7 +9731,7 @@
             },
             "post": {
                 "operationId": "courses_assignments_grading_release_create",
-                "description": "GET release state; POST permanently releases grades to learners.\n\nAny course member (instructor or TA) may release — same staff scope\nas project release. Release is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner exam view, independent of\nLMS export. There is no unrelease path; POST is idempotent.",
+                "description": "GET release state; POST permanently releases grades to learners.\n\nAny course member (instructor or TA) may release — same staff scope\nas project release. Release is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner grade view, independent of\nLMS export. Exam-mapped and PDF-assignment-mapped assignments both\nsupport release (ADR 0115); the document's ``pdf_id`` identifies the\nPDF profile when present. There is no unrelease path; POST is\nidempotent.",
                 "parameters": [
                     {
                         "in": "path",
@@ -24809,6 +24809,365 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/pdf-assignments/{pdf_id}/regrade-requests/": {
+            "get": {
+                "operationId": "courses_pdf_assignments_regrade_requests_list",
+                "description": "GET the PDF assignment's regrade-request queue (course members).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "pdf_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Filter by request status."
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/PdfRegradeRequest"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/courses/{course_id}/pdf-assignments/{pdf_id}/regrade-requests/{request_id}/": {
+            "get": {
+                "operationId": "courses_pdf_assignments_regrade_requests_retrieve",
+                "description": "GET one request with its event history and current target (members).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "pdf_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "request_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PdfRegradeRequestDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/courses/{course_id}/pdf-assignments/{pdf_id}/regrade-requests/{request_id}/resolve/": {
+            "post": {
+                "operationId": "courses_pdf_assignments_regrade_requests_resolve_create",
+                "description": "POST the terminal resolution for one pending request.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "pdf_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "request_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PdfRegradeRequestResolve"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PdfRegradeRequestResolve"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PdfRegradeRequestResolve"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PdfRegradeRequestDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/pdf-assignments/{pdf_id}/submissions/": {
             "get": {
                 "operationId": "courses_pdf_assignments_submissions_list",
@@ -33520,6 +33879,100 @@
                 }
             }
         },
+        "/api/v1/learner/courses/{course_id}/pdf-assignments/{pdf_id}/grades/": {
+            "get": {
+                "operationId": "learner_courses_pdf_assignments_grades_retrieve",
+                "description": "GET the released grade document for the caller's own work.\n\nSame 404 scope as every learner surface — approved enrollment,\npublished assignment, course-wide grade release — so unreleased or\nout-of-scope targets never reveal existence (ADR 0038/0070/0115).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "pdf_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "learner"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LearnerPdfGrades"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/learner/courses/{course_id}/pdf-assignments/{pdf_id}/group/": {
             "get": {
                 "operationId": "learner_courses_pdf_assignments_group_retrieve",
@@ -33802,6 +34255,150 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/LearnerGroupDocument"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/learner/courses/{course_id}/pdf-assignments/{pdf_id}/regrade-requests/": {
+            "post": {
+                "operationId": "learner_courses_pdf_assignments_regrade_requests_create",
+                "description": "POST a regrade request on the caller's own released PDF item.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "pdf_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "learner"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LearnerPdfRegradeRequestCreate"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LearnerPdfRegradeRequestCreate"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LearnerPdfRegradeRequestCreate"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LearnerPdfRegradeRequest"
                                 }
                             }
                         },
@@ -40595,9 +41192,15 @@
                     "supported": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "pdf_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
+                    "pdf_id",
                     "released",
                     "released_at",
                     "released_by_email",
@@ -42518,6 +43121,10 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "grade_released": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "submission": {
                         "type": "object",
                         "additionalProperties": {},
@@ -42535,6 +43142,7 @@
                     "description",
                     "effective_due_at",
                     "effective_open_at",
+                    "grade_released",
                     "group_max_size",
                     "group_submissions",
                     "id",
@@ -42593,6 +43201,10 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "grade_released": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "submission": {
                         "type": "object",
                         "additionalProperties": {},
@@ -42616,6 +43228,7 @@
                     "description",
                     "effective_due_at",
                     "effective_open_at",
+                    "grade_released",
                     "group_max_size",
                     "group_submissions",
                     "id",
@@ -42624,6 +43237,296 @@
                     "submission",
                     "submission_detail",
                     "time_zone"
+                ]
+            },
+            "LearnerPdfGradeQuestion": {
+                "type": "object",
+                "description": "One leaf question on the learner's PDF assignment with its result.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "title": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "points": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "scoring_mode": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "regrade_requests": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LearnerPdfRegradeRequestSummary"
+                        },
+                        "readOnly": true
+                    },
+                    "result": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/LearnerPdfResult"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "points",
+                    "regrade_requests",
+                    "result",
+                    "scoring_mode",
+                    "title"
+                ]
+            },
+            "LearnerPdfGradeVersion": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "attempt": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "attempt",
+                    "id"
+                ]
+            },
+            "LearnerPdfGrades": {
+                "type": "object",
+                "description": "Released grade document for the caller's own PDF assignment.",
+                "properties": {
+                    "pdf_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "assignment_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "points_possible": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "released_at": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "version": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/LearnerPdfGradeVersion"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "questions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LearnerPdfGradeQuestion"
+                        },
+                        "readOnly": true
+                    },
+                    "total": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "all_graded": {
+                        "type": "boolean",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "all_graded",
+                    "assignment_id",
+                    "name",
+                    "pdf_id",
+                    "points_possible",
+                    "questions",
+                    "released_at",
+                    "total",
+                    "version"
+                ]
+            },
+            "LearnerPdfRegradeRequest": {
+                "type": "object",
+                "description": "Created request echo; status fields only — no staff internals.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "reason": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "resolution_note": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "resolved_at": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "id",
+                    "reason",
+                    "resolution_note",
+                    "resolved_at",
+                    "status"
+                ]
+            },
+            "LearnerPdfRegradeRequestCreate": {
+                "type": "object",
+                "description": "File a regrade request on one leaf question of the learner's PDF\nassignment. ``reason`` is required and student-visible to staff; the\nrequest pins the learner's active submission version (ADR 0115).",
+                "properties": {
+                    "question_id": {
+                        "type": "integer"
+                    },
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "question_id",
+                    "reason"
+                ]
+            },
+            "LearnerPdfRegradeRequestSummary": {
+                "type": "object",
+                "description": "One regrade request on a question (ADR 0115); the question's\n``regrade_requests`` list carries the full history.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "reason": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "resolution_note": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "resolved_at": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "id",
+                    "reason",
+                    "resolution_note",
+                    "resolved_at",
+                    "status"
+                ]
+            },
+            "LearnerPdfResult": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "score": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "adjustment": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "comment": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LearnerPdfResultItem"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "adjustment",
+                    "comment",
+                    "items",
+                    "score",
+                    "status"
+                ]
+            },
+            "LearnerPdfResultItem": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "title": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "description": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "points": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "group": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "description",
+                    "group",
+                    "id",
+                    "points",
+                    "title"
                 ]
             },
             "LearnerProject": {
@@ -45170,6 +46073,258 @@
                 "required": [
                     "enrollment_id",
                     "name"
+                ]
+            },
+            "PdfRegradeRequest": {
+                "type": "object",
+                "description": "Staff-facing request document; decimals/dates serialize as strings.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "reason": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "resolution_note": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "student_label": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "filed_by_label": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "question": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
+                    },
+                    "version": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
+                    },
+                    "previous_request_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "resolved_by_email": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "resolved_at": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "filed_by_label",
+                    "id",
+                    "previous_request_id",
+                    "question",
+                    "reason",
+                    "resolution_note",
+                    "resolved_at",
+                    "resolved_by_email",
+                    "status",
+                    "student_label",
+                    "updated_at",
+                    "version"
+                ]
+            },
+            "PdfRegradeRequestDetail": {
+                "type": "object",
+                "description": "Staff-facing request document; decimals/dates serialize as strings.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "reason": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "resolution_note": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "student_label": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "filed_by_label": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "question": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
+                    },
+                    "version": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
+                    },
+                    "previous_request_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "resolved_by_email": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "resolved_at": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "superseded": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "target": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
+                    },
+                    "events": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PdfRegradeRequestEvent"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "events",
+                    "filed_by_label",
+                    "id",
+                    "previous_request_id",
+                    "question",
+                    "reason",
+                    "resolution_note",
+                    "resolved_at",
+                    "resolved_by_email",
+                    "status",
+                    "student_label",
+                    "superseded",
+                    "target",
+                    "updated_at",
+                    "version"
+                ]
+            },
+            "PdfRegradeRequestEvent": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "kind": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "payload": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "id",
+                    "kind",
+                    "payload"
+                ]
+            },
+            "PdfRegradeRequestResolve": {
+                "type": "object",
+                "description": "Resolution payload; grading fields apply only to ``adjusted``.\n\n``expected_revision`` is the CAS token for the result on the\nsubmission's current active version: the current ``revision`` when a\nresult exists, ``0`` when staff must create it. ``score`` is never\naccepted — the save path recomputes it.",
+                "properties": {
+                    "outcome": {
+                        "enum": [
+                            "upheld",
+                            "adjusted",
+                            "denied"
+                        ],
+                        "type": "string",
+                        "description": "* `upheld` - upheld\n* `adjusted` - adjusted\n* `denied` - denied",
+                        "x-spec-enum-id": "65faf3d4ecb2f81f"
+                    },
+                    "note": {
+                        "type": "string"
+                    },
+                    "expected_revision": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "selected_item_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "manual_score": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "adjustment": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$"
+                    },
+                    "comment": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "note",
+                    "outcome"
                 ]
             },
             "ProjectCreate": {

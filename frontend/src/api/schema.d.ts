@@ -1350,8 +1350,11 @@ export interface paths {
          *     Any course member (instructor or TA) may release — same staff scope
          *     as project release. Release is course-wide and permanent-open: it
          *     exposes each approved learner's own per-question results, rubric
-         *     selections, and feedback on the learner exam view, independent of
-         *     LMS export. There is no unrelease path; POST is idempotent.
+         *     selections, and feedback on the learner grade view, independent of
+         *     LMS export. Exam-mapped and PDF-assignment-mapped assignments both
+         *     support release (ADR 0115); the document's ``pdf_id`` identifies the
+         *     PDF profile when present. There is no unrelease path; POST is
+         *     idempotent.
          */
         get: operations["courses_assignments_grading_release_retrieve"];
         put?: never;
@@ -1361,8 +1364,11 @@ export interface paths {
          *     Any course member (instructor or TA) may release — same staff scope
          *     as project release. Release is course-wide and permanent-open: it
          *     exposes each approved learner's own per-question results, rubric
-         *     selections, and feedback on the learner exam view, independent of
-         *     LMS export. There is no unrelease path; POST is idempotent.
+         *     selections, and feedback on the learner grade view, independent of
+         *     LMS export. Exam-mapped and PDF-assignment-mapped assignments both
+         *     support release (ADR 0115); the document's ``pdf_id`` identifies the
+         *     PDF profile when present. There is no unrelease path; POST is
+         *     idempotent.
          */
         post: operations["courses_assignments_grading_release_create"];
         delete?: never;
@@ -3049,6 +3055,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/pdf-assignments/{pdf_id}/regrade-requests/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET the PDF assignment's regrade-request queue (course members). */
+        get: operations["courses_pdf_assignments_regrade_requests_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/pdf-assignments/{pdf_id}/regrade-requests/{request_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET one request with its event history and current target (members). */
+        get: operations["courses_pdf_assignments_regrade_requests_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/pdf-assignments/{pdf_id}/regrade-requests/{request_id}/resolve/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description POST the terminal resolution for one pending request. */
+        post: operations["courses_pdf_assignments_regrade_requests_resolve_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/pdf-assignments/{pdf_id}/submissions/": {
         parameters: {
             query?: never;
@@ -4222,6 +4279,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/learner/courses/{course_id}/pdf-assignments/{pdf_id}/grades/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET the released grade document for the caller's own work.
+         *
+         *     Same 404 scope as every learner surface — approved enrollment,
+         *     published assignment, course-wide grade release — so unreleased or
+         *     out-of-scope targets never reveal existence (ADR 0038/0070/0115).
+         */
+        get: operations["learner_courses_pdf_assignments_grades_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/learner/courses/{course_id}/pdf-assignments/{pdf_id}/group/": {
         parameters: {
             query?: never;
@@ -4268,6 +4348,23 @@ export interface paths {
         post?: never;
         /** @description DELETE remove another member from the caller's group (no self-removal). */
         delete: operations["learner_courses_pdf_assignments_group_members_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learner/courses/{course_id}/pdf-assignments/{pdf_id}/regrade-requests/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description POST a regrade request on the caller's own released PDF item. */
+        post: operations["learner_courses_pdf_assignments_regrade_requests_create"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5679,6 +5776,7 @@ export interface components {
             readonly released_at: string | null;
             readonly released_by_email: string | null;
             readonly supported: boolean;
+            readonly pdf_id: number | null;
         };
         /** @description A finalized group with members and their current results. */
         GradingGroup: {
@@ -6206,6 +6304,7 @@ export interface components {
             readonly group_submissions: boolean;
             readonly group_max_size: number | null;
             readonly time_zone: string | null;
+            readonly grade_released: boolean;
             readonly submission: {
                 [key: string]: unknown;
             } | null;
@@ -6224,6 +6323,7 @@ export interface components {
             readonly group_submissions: boolean;
             readonly group_max_size: number | null;
             readonly time_zone: string | null;
+            readonly grade_released: boolean;
             readonly submission: {
                 [key: string]: unknown;
             } | null;
@@ -6231,6 +6331,75 @@ export interface components {
             readonly submission_detail: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** @description One leaf question on the learner's PDF assignment with its result. */
+        LearnerPdfGradeQuestion: {
+            readonly id: number;
+            readonly title: string;
+            readonly points: string | null;
+            readonly scoring_mode: string;
+            readonly regrade_requests: components["schemas"]["LearnerPdfRegradeRequestSummary"][];
+            readonly result: components["schemas"]["LearnerPdfResult"] | null;
+        };
+        LearnerPdfGradeVersion: {
+            readonly id: number;
+            readonly attempt: number;
+        };
+        /** @description Released grade document for the caller's own PDF assignment. */
+        LearnerPdfGrades: {
+            readonly pdf_id: number;
+            readonly assignment_id: number;
+            readonly name: string;
+            readonly points_possible: string;
+            readonly released_at: string | null;
+            readonly version: components["schemas"]["LearnerPdfGradeVersion"] | null;
+            readonly questions: components["schemas"]["LearnerPdfGradeQuestion"][];
+            readonly total: string | null;
+            readonly all_graded: boolean;
+        };
+        /** @description Created request echo; status fields only — no staff internals. */
+        LearnerPdfRegradeRequest: {
+            readonly id: number;
+            readonly status: string;
+            readonly reason: string;
+            readonly resolution_note: string;
+            readonly created_at: string;
+            readonly resolved_at: string | null;
+        };
+        /**
+         * @description File a regrade request on one leaf question of the learner's PDF
+         *     assignment. ``reason`` is required and student-visible to staff; the
+         *     request pins the learner's active submission version (ADR 0115).
+         */
+        LearnerPdfRegradeRequestCreate: {
+            question_id: number;
+            reason: string;
+        };
+        /**
+         * @description One regrade request on a question (ADR 0115); the question's
+         *     ``regrade_requests`` list carries the full history.
+         */
+        LearnerPdfRegradeRequestSummary: {
+            readonly id: number;
+            readonly reason: string;
+            readonly status: string;
+            readonly resolution_note: string;
+            readonly created_at: string;
+            readonly resolved_at: string | null;
+        };
+        LearnerPdfResult: {
+            readonly status: string;
+            readonly score: string;
+            readonly adjustment: string;
+            readonly comment: string;
+            readonly items: components["schemas"]["LearnerPdfResultItem"][];
+        };
+        LearnerPdfResultItem: {
+            readonly id: number;
+            readonly title: string;
+            readonly description: string;
+            readonly points: string | null;
+            readonly group: string | null;
         };
         /** @description Minimal published-project discovery for approved learners. */
         LearnerProject: {
@@ -7059,6 +7228,84 @@ export interface components {
         PdfExtensionTargetMember: {
             readonly enrollment_id: number;
             readonly name: string;
+        };
+        /** @description Staff-facing request document; decimals/dates serialize as strings. */
+        PdfRegradeRequest: {
+            readonly id: number;
+            readonly status: string;
+            readonly reason: string;
+            readonly resolution_note: string;
+            readonly student_label: string;
+            readonly filed_by_label: string | null;
+            readonly question: {
+                [key: string]: unknown;
+            };
+            readonly version: {
+                [key: string]: unknown;
+            };
+            readonly previous_request_id: number | null;
+            readonly resolved_by_email: string | null;
+            readonly resolved_at: string | null;
+            readonly created_at: string;
+            readonly updated_at: string;
+        };
+        /** @description Staff-facing request document; decimals/dates serialize as strings. */
+        PdfRegradeRequestDetail: {
+            readonly id: number;
+            readonly status: string;
+            readonly reason: string;
+            readonly resolution_note: string;
+            readonly student_label: string;
+            readonly filed_by_label: string | null;
+            readonly question: {
+                [key: string]: unknown;
+            };
+            readonly version: {
+                [key: string]: unknown;
+            };
+            readonly previous_request_id: number | null;
+            readonly resolved_by_email: string | null;
+            readonly resolved_at: string | null;
+            readonly created_at: string;
+            readonly updated_at: string;
+            readonly superseded: boolean;
+            readonly target: {
+                [key: string]: unknown;
+            };
+            readonly events: components["schemas"]["PdfRegradeRequestEvent"][];
+        };
+        PdfRegradeRequestEvent: {
+            readonly id: number;
+            readonly kind: string;
+            readonly payload: {
+                [key: string]: unknown;
+            };
+            readonly created_at: string;
+        };
+        /**
+         * @description Resolution payload; grading fields apply only to ``adjusted``.
+         *
+         *     ``expected_revision`` is the CAS token for the result on the
+         *     submission's current active version: the current ``revision`` when a
+         *     result exists, ``0`` when staff must create it. ``score`` is never
+         *     accepted — the save path recomputes it.
+         */
+        PdfRegradeRequestResolve: {
+            /**
+             * @description * `upheld` - upheld
+             *     * `adjusted` - adjusted
+             *     * `denied` - denied
+             * @enum {string}
+             */
+            outcome: "upheld" | "adjusted" | "denied";
+            note: string;
+            expected_revision?: number;
+            selected_item_ids?: number[];
+            /** Format: decimal */
+            manual_score?: string | null;
+            /** Format: decimal */
+            adjustment?: string;
+            comment?: string;
         };
         /** @description Shared project-config input fields. */
         ProjectCreate: {
@@ -26111,6 +26358,245 @@ export interface operations {
             };
         };
     };
+    courses_pdf_assignments_regrade_requests_list: {
+        parameters: {
+            query?: {
+                /** @description Filter by request status. */
+                status?: string;
+            };
+            header?: never;
+            path: {
+                course_id: string;
+                pdf_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PdfRegradeRequest"][];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_pdf_assignments_regrade_requests_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                pdf_id: number;
+                request_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PdfRegradeRequestDetail"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_pdf_assignments_regrade_requests_resolve_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                pdf_id: number;
+                request_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PdfRegradeRequestResolve"];
+                "application/x-www-form-urlencoded": components["schemas"]["PdfRegradeRequestResolve"];
+                "multipart/form-data": components["schemas"]["PdfRegradeRequestResolve"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PdfRegradeRequestDetail"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     courses_pdf_assignments_submissions_list: {
         parameters: {
             query?: never;
@@ -32261,6 +32747,73 @@ export interface operations {
             };
         };
     };
+    learner_courses_pdf_assignments_grades_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                pdf_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnerPdfGrades"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     learner_courses_pdf_assignments_group_retrieve: {
         parameters: {
             query?: never;
@@ -32447,6 +33000,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LearnerGroupDocument"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    learner_courses_pdf_assignments_regrade_requests_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                pdf_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LearnerPdfRegradeRequestCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["LearnerPdfRegradeRequestCreate"];
+                "multipart/form-data": components["schemas"]["LearnerPdfRegradeRequestCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnerPdfRegradeRequest"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */

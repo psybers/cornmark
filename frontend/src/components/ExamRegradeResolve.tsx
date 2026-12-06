@@ -231,6 +231,7 @@ export function ExamRegradeResolveControls({
   onResolved,
   onStale,
   showResolutionNote = true,
+  resolveRequest,
 }: {
   courseId: string;
   assignmentId: number;
@@ -239,6 +240,12 @@ export function ExamRegradeResolveControls({
   onStale?: () => void;
   /** Set false when the surrounding banner already shows the note. */
   showResolutionNote?: boolean;
+  /** Override the resolve call for domains with their own endpoint
+   * (PDF assignments, ADR 0115); defaults to the exam endpoint. */
+  resolveRequest?: (
+    requestId: number,
+    body: ExamRegradeRequestResolveBody,
+  ) => Promise<ExamRegradeRequestDetail>;
 }) {
   const [resolving, setResolving] = useState(false);
   const [resolveError, setResolveError] = useState<string | null>(null);
@@ -248,12 +255,9 @@ export function ExamRegradeResolveControls({
     setResolving(true);
     setResolveError(null);
     try {
-      const updated = await resolveExamRegradeRequest(
-        courseId,
-        assignmentId,
-        detail.id,
-        body,
-      );
+      const updated = resolveRequest
+        ? await resolveRequest(detail.id, body)
+        : await resolveExamRegradeRequest(courseId, assignmentId, detail.id, body);
       setShowResolve(false);
       onResolved(updated);
     } catch (e) {

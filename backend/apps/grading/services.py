@@ -16,7 +16,7 @@ import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 from django.db.models import Count, F
@@ -51,6 +51,9 @@ from apps.lms.models import (
     SubmissionVersion,
 )
 from config.exceptions import ConflictError
+
+if TYPE_CHECKING:
+    from apps.pdfassignments.models import PdfAssignment, PdfAssignmentGradeRelease
 
 ZERO = Decimal("0")
 
@@ -2832,10 +2835,62 @@ def exam_grade_release_document(*, assignment: Assignment) -> dict[str, Any]:
             release.released_by.email if release and release.released_by else None
         ),
         # Whether this assignment kind supports learner grade release at
-        # all (exam-mapped only) — lets the review UI hide the control
-        # for PDF assignments instead of offering a rejected POST.
+        # all (exam-mapped or PDF-assignment-mapped) — lets the review UI
+        # hide the control for kinds without a release surface.
         "supported": is_exam_mapped_assignment(assignment=assignment),
+        # ADR 0115: the PDF-assignment profile id when this assignment is
+        # PDF-mapped, else null — staff surfaces route to the PDF
+        # regrade queue with it.
+        "pdf_id": None,
     }
+
+
+def _pdf_profile_for_assignment(assignment: Assignment) -> "PdfAssignment | None":
+    """The assignment's ``PdfAssignment`` profile, if it is PDF-mapped."""
+    from apps.pdfassignments.models import PdfAssignment
+
+    return PdfAssignment.objects.filter(assignment=assignment).select_related("course").first()
+
+
+def supports_grade_release(*, assignment: Assignment) -> bool:
+    """Whether learner grade release exists for this assignment kind.
+
+    Exam-mapped assignments release through ``ExamGradeRelease``;
+    PDF-mapped assignments through ``PdfAssignmentGradeRelease``
+    (ADR 0115). Both share the assignment-scoped release endpoint.
+    """
+    return _pdf_profile_for_assignment(assignment) is not None or is_exam_mapped_assignment(
+        assignment=assignment
+    )
+
+
+def grade_release_document(*, assignment: Assignment) -> dict[str, Any]:
+    """Release state dispatching on assignment kind (exam vs PDF)."""
+    pdf = _pdf_profile_for_assignment(assignment)
+    if pdf is not None:
+        from apps.pdfassignments import grades as pdf_grade_services
+
+        return pdf_grade_services.pdf_grade_release_document(pdf=pdf)
+    return exam_grade_release_document(assignment=assignment)
+
+
+def release_grades(
+    *, assignment: Assignment, actor: User
+) -> "ExamGradeRelease | PdfAssignmentGradeRelease":
+    """Release grades dispatching on assignment kind (exam vs PDF).
+
+    Raises ``ValidationError`` for kinds without a release surface.
+    """
+    pdf = _pdf_profile_for_assignment(assignment)
+    if pdf is not None:
+        from apps.pdfassignments import grades as pdf_grade_services
+
+        return pdf_grade_services.release_pdf_grades(pdf=pdf, actor=actor)
+    if not is_exam_mapped_assignment(assignment=assignment):
+        raise exceptions.ValidationError(
+            {"detail": "Grades can only be released for exam-mapped or PDF assignments."}
+        )
+    return release_exam_grades(assignment=assignment, actor=actor)
 
 
 def _learner_result_item(entry: RubricEntry) -> dict[str, Any]:

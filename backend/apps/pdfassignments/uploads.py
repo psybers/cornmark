@@ -286,12 +286,15 @@ def learner_assignment_document(
     *,
     attempt_count: int = 0,
     extension: PdfAssignmentExtension | None = None,
+    grade_released: bool = False,
 ) -> dict[str, Any]:
     """Learner-safe assignment card: availability, window, own status.
 
-    No grade fields exist yet (learner grade visibility is deferred,
-    ADR 0073); ``can_upload`` mirrors the intake window/exclusion rules
-    so the UI can disable submit without guessing. ``extension`` is the
+    ``can_upload`` mirrors the intake window/exclusion rules so the UI
+    can disable submit without guessing. ``grade_released`` reports the
+    ADR 0115 course-wide release so coursework grouping can place
+    released work under "Grades released"; the grade document itself is
+    served by the dedicated ``grades/`` endpoint. ``extension`` is the
     caller's scope-resolved due-date grant (ADR 0114); it extends the
     effective due shown and enforced for this learner only.
     """
@@ -313,6 +316,7 @@ def learner_assignment_document(
         "group_submissions": pdf.group_submissions,
         "group_max_size": pdf.group_max_size,
         "time_zone": pdf.course.lms_time_zone,
+        "grade_released": grade_released,
         "submission": (
             submission_summary(submission, attempt_count=attempt_count)
             if submission is not None

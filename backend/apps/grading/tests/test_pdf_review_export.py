@@ -461,18 +461,25 @@ def test_membership_change_invalidates_review_approval(
         services.start_export(assignment=pdf.assignment, actor=instructor)
 
 
-def test_grade_release_reports_unsupported_for_pdf_assignments(
+def test_grade_release_supported_for_pdf_assignments(
     client: Client,
     members: None,
     instructor: User,
     course: Course,
     pdf: PdfAssignment,
 ) -> None:
-    """The review UI hides the release control when ``supported`` is false."""
+    """PDF-mapped assignments release through the shared endpoint (ADR 0115)."""
     client.force_login(instructor)
     resp = client.get(
         f"/api/v1/courses/{course.pk}/assignments/{pdf.assignment_id}/grading/release/"
     )
     assert resp.status_code == 200
-    assert resp.json()["supported"] is False
-    assert resp.json()["released"] is False
+    doc = resp.json()
+    assert doc["supported"] is True
+    assert doc["pdf_id"] == pdf.pk
+    assert doc["released"] is False
+    resp = client.post(
+        f"/api/v1/courses/{course.pk}/assignments/{pdf.assignment_id}/grading/release/"
+    )
+    assert resp.status_code == 200
+    assert resp.json()["released"] is True
