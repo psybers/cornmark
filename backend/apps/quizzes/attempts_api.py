@@ -95,6 +95,8 @@ class QuizLearnerDetailSerializer(serializers.Serializer[dict[str, Any]]):
     points_possible = serializers.CharField(read_only=True)
     opens_at = serializers.DateTimeField(read_only=True, allow_null=True)
     due_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    allow_late_submissions = serializers.BooleanField(read_only=True)
+    late_acceptance_deadline = serializers.DateTimeField(read_only=True, allow_null=True)
     time_limit_minutes = serializers.IntegerField(read_only=True, allow_null=True)
     paginate_by_group = serializers.BooleanField(read_only=True)
     questions = serializers.ListField(child=serializers.DictField(), read_only=True)
@@ -271,6 +273,8 @@ def _learner_detail_document(
         "points_possible": str(quiz.assignment.points_possible),
         "opens_at": open_at,
         "due_at": due_at,
+        "allow_late_submissions": quiz.allow_late_submissions,
+        "late_acceptance_deadline": attempts._acceptance_deadline(quiz, due_at),
         "time_limit_minutes": quiz.time_limit_minutes,
         "paginate_by_group": quiz.paginate_by_group,
         "questions": attempts.learner_questions_document(quiz, shuffle_seed=shuffle_seed),

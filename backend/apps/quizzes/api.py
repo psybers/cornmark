@@ -27,6 +27,7 @@ from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment, Enrollment
+from apps.penalties import services as penalties_services
 from apps.quizzes import export as quiz_export
 from apps.quizzes import services
 from apps.quizzes.models import Quiz, QuizAttempt
@@ -89,6 +90,10 @@ class QuizSerializer(serializers.Serializer[dict[str, Any]]):
     shuffle_questions = serializers.BooleanField(read_only=True)
     regrade_request_window_days = serializers.IntegerField(allow_null=True, read_only=True)
     regrade_request_window_unlimited = serializers.BooleanField(read_only=True)
+    allow_late_submissions = serializers.BooleanField(read_only=True)
+    late_cutoff_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    late_penalty = serializers.JSONField(read_only=True)
+    late_acceptance_deadline = serializers.DateTimeField(allow_null=True, read_only=True)
     state = serializers.ChoiceField(choices=Quiz.State.choices, read_only=True)
     revision = serializers.IntegerField(read_only=True)
     export = QuizExportStateSerializer(read_only=True)
@@ -123,6 +128,9 @@ class _QuizFieldsMixin(serializers.Serializer[dict[str, Any]]):
         min_value=0, allow_null=True, required=False
     )
     regrade_request_window_unlimited = serializers.BooleanField(required=False)
+    allow_late_submissions = serializers.BooleanField(required=False)
+    late_cutoff_at = serializers.DateTimeField(allow_null=True, required=False)
+    late_penalty = serializers.JSONField(allow_null=True, required=False)
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
 
@@ -166,6 +174,14 @@ def quiz_document(quiz: Quiz) -> dict[str, Any]:
         "shuffle_questions": quiz.shuffle_questions,
         "regrade_request_window_days": quiz.regrade_request_window_days,
         "regrade_request_window_unlimited": quiz.regrade_request_window_unlimited,
+        "allow_late_submissions": quiz.allow_late_submissions,
+        "late_cutoff_at": quiz.late_cutoff_at,
+        "late_penalty": quiz.late_penalty,
+        "late_acceptance_deadline": penalties_services.acceptance_deadline(
+            effective_due,
+            allow_late=quiz.allow_late_submissions,
+            cutoff=quiz.late_cutoff_at,
+        ),
         "state": quiz.state,
         "revision": quiz.revision,
         "export": quiz_export.export_state(quiz),
@@ -243,6 +259,9 @@ class QuizListCreateView(APIView):
             regrade_request_window_unlimited=bool(
                 data.get("regrade_request_window_unlimited") or False
             ),
+            allow_late_submissions=bool(data.get("allow_late_submissions") or False),
+            late_cutoff_at=data.get("late_cutoff_at"),
+            late_penalty=data.get("late_penalty"),
         )
         quiz = services.quiz_for(course, quiz.id)
         return Response(quiz_document(quiz), status=status.HTTP_201_CREATED)
@@ -283,6 +302,12 @@ class QuizDetailView(APIView):
             regrade_request_window_days_set="regrade_request_window_days" in data,
             regrade_request_window_unlimited=data.get("regrade_request_window_unlimited"),
             regrade_request_window_unlimited_set=("regrade_request_window_unlimited" in data),
+            allow_late_submissions=data.get("allow_late_submissions"),
+            allow_late_submissions_set=("allow_late_submissions" in data),
+            late_cutoff_at=data.get("late_cutoff_at"),
+            late_cutoff_at_set=("late_cutoff_at" in data),
+            late_penalty=data.get("late_penalty"),
+            late_penalty_set=("late_penalty" in data),
         )
         return Response(quiz_document(services.quiz_for(quiz.course, quiz.id)))
 

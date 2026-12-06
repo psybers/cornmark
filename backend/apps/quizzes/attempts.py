@@ -37,6 +37,7 @@ from rest_framework import exceptions
 
 from apps.accounts.models import User
 from apps.courses import regrade_windows
+from apps.penalties import services as penalties_services
 from apps.quizzes import extensions as quiz_extensions
 from apps.quizzes import grading
 from apps.quizzes import regrade as regrade_services
@@ -95,6 +96,16 @@ def _now() -> datetime:
     return timezone.now()
 
 
+def _acceptance_deadline(quiz: Quiz, due_at: datetime | None) -> datetime | None:
+    """Latest instant attempts/submissions are accepted (ADR 0117).
+
+    ``None`` means unbounded — late submissions enabled with no cutoff.
+    """
+    return penalties_services.acceptance_deadline(
+        due_at, allow_late=quiz.allow_late_submissions, cutoff=quiz.late_cutoff_at
+    )
+
+
 def _ensure_quiz_takeable(quiz: Quiz, *, require_open: bool) -> None:
     """Published + (optionally) past the effective open; callers 404 drafts."""
     if quiz.state != Quiz.State.PUBLISHED:
@@ -137,9 +148,12 @@ def attempt_deadline(quiz: Quiz, attempt: QuizAttempt) -> datetime | None:
     deadline = started + timedelta(minutes=quiz.time_limit_minutes)
     # The learner's scope extension (ADR 0114) extends the due clamp
     # for this attempt only; everyone else's deadline is unchanged.
+    # ADR 0117: the clamp is the *acceptance* deadline — the late
+    # cutoff when enabled, unbounded without one.
     due = quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
-    if due is not None and due < deadline:
-        deadline = due
+    accept = _acceptance_deadline(quiz, due)
+    if accept is not None and accept < deadline:
+        deadline = accept
     return deadline + extra
 
 
@@ -194,8 +208,10 @@ def _ensure_writable(quiz: Quiz, attempt: QuizAttempt) -> None:
         if _now() > deadline:
             raise ConflictError("The time limit has passed; answers are frozen.")
         return
-    due = quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
-    if due is not None and _now() > due:
+    accept = _acceptance_deadline(
+        quiz, quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
+    )
+    if accept is not None and _now() > accept:
         raise ConflictError("The deadline has passed; answers are frozen.")
 
 
@@ -211,8 +227,10 @@ def _ensure_submittable(quiz: Quiz, attempt: QuizAttempt) -> None:
     _mark_resumed(attempt)
     if attempt_deadline(quiz, attempt) is not None:
         return
-    due = quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
-    if due is not None and _now() > due:
+    accept = _acceptance_deadline(
+        quiz, quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
+    )
+    if accept is not None and _now() > accept:
         raise ConflictError("The deadline has passed; answers are frozen.")
 
 
@@ -231,8 +249,10 @@ def get_or_create_attempt(*, quiz: Quiz, enrollment_id: int) -> tuple[QuizAttemp
         with transaction.atomic():
             locked = quiz_services._lock(quiz)
             _ensure_quiz_takeable(locked, require_open=True)
-            due = quiz_extensions.effective_due_at(locked, enrollment_id)
-            if due is not None and _now() > due:
+            accept = _acceptance_deadline(
+                locked, quiz_extensions.effective_due_at(locked, enrollment_id)
+            )
+            if accept is not None and _now() > accept:
                 raise ConflictError("The due time has passed; this quiz cannot be started.")
             attempt = QuizAttempt.objects.create(
                 quiz=locked, enrollment_id=enrollment_id, started_at=_now()
@@ -770,12 +790,13 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
     due_at = quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
     now = _now()
     deadline = attempt_deadline(quiz, attempt)
-    # Mirrors _ensure_writable: a timed attempt's deadline (due clamp +
-    # granted extension) governs alone, so an extension may keep the
-    # attempt writable past the due date; untimed attempts keep the
-    # due-date freeze.
+    # Mirrors _ensure_writable: a timed attempt's deadline (acceptance
+    # clamp + granted extension) governs alone, so an extension may keep
+    # the attempt writable past the due date; untimed attempts freeze at
+    # the acceptance deadline (ADR 0117 extends it when late is allowed).
+    accept = _acceptance_deadline(quiz, due_at)
     writable = attempt.state == QuizAttempt.State.IN_PROGRESS and (
-        now <= deadline if deadline is not None else due_at is None or now <= due_at
+        now <= deadline if deadline is not None else accept is None or now <= accept
     )
     option_public_ids: dict[int, str] | None = None
     responses: dict[int, dict[str, Any]] = {}
@@ -828,6 +849,7 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
             "writable": writable,
             "opens_at": open_at,
             "due_at": due_at,
+            "acceptance_deadline": accept,
             "started_at": attempt.started_at,
             "auto_submit_at": deadline,
             "extra_time_minutes": attempt.extra_time_minutes,

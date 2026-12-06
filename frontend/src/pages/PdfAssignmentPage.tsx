@@ -19,6 +19,12 @@ import {
   windowModeFromAssessment,
   type RegradeWindowMode,
 } from "../components/RegradeWindowFields";
+import {
+  LateSubmissionSettings,
+  lateFormFromDocument,
+  latePayloadFromForm,
+  type LateSubmissionFormValue,
+} from "../components/LateSubmissionSettings";
 import { ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -309,6 +315,9 @@ function PdfAssignmentSettingsForm({
       ? ""
       : String(pdf.regrade_request_window_days),
   );
+  const [late, setLate] = useState<LateSubmissionFormValue>(() =>
+    lateFormFromDocument(pdf, timeZone),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedTick, setSavedTick] = useState(false);
@@ -345,6 +354,7 @@ function PdfAssignmentSettingsForm({
         group_max_size: groupSubmissions ? maxSize : null,
         description,
         ...windowPayload,
+        ...latePayloadFromForm(late, timeZone),
         expected_revision: pdf.revision,
       });
       onSaved(saved);
@@ -468,6 +478,18 @@ function PdfAssignmentSettingsForm({
             setSavedTick(false);
           }}
         />
+        {dueAt || pdf.effective_due_at ? (
+          <div className="sm:col-span-2">
+            <LateSubmissionSettings
+              idPrefix="pdf-late"
+              value={late}
+              onChange={(next) => {
+                setLate(next);
+                setSavedTick(false);
+              }}
+                          />
+          </div>
+        ) : null}
         <div className="sm:col-span-2">
           <button
             type="submit"

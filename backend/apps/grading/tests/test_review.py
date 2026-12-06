@@ -246,7 +246,15 @@ def test_review_csv_matches_dataset_and_escapes_formulas(
     text = services.review_csv(assignment=assignment, dataset=data)
     rows = list(csv.reader(io.StringIO(text)))
 
-    assert rows[0] == ["student_name", "state", "Part A", "Part B", "total"]
+    assert rows[0] == [
+        "student_name",
+        "state",
+        "Part A",
+        "Part B",
+        "total",
+        "earned_total",
+        "late_penalty",
+    ]
     by_name = {r[0].lstrip("'"): r for r in rows[1:]}
     # Formula-leading student name is escaped with a leading apostrophe.
     assert rows[1][0].startswith("'=")
@@ -315,6 +323,8 @@ def test_review_csv_escapes_formula_leading_question_titles(
         "'=cmd|'/c calc'!A0",
         "'@SUM(A1:A9)",
         "total",
+        "earned_total",
+        "late_penalty",
     ]
 
 

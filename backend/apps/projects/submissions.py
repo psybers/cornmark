@@ -51,6 +51,7 @@ from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import register_job_kind
 from apps.jobs.services import sanitize_text
 from apps.lms.models import Enrollment
+from apps.penalties import services as penalties_services
 from apps.projects import envbuild, extensions, languages
 from apps.projects.languages import ProjectLanguage
 from apps.projects.models import (
@@ -434,7 +435,12 @@ def check_eligibility(
         group = _submission_group(project, enrollment)
     extension = extensions.extension_for_scope(project, enrollment, group)
     due_at = extensions.effective_due_at(project, extension)
-    if due_at is not None and now > due_at:
+    acceptance = penalties_services.acceptance_deadline(
+        due_at,
+        allow_late=project.allow_late_submissions,
+        cutoff=project.late_cutoff_at,
+    )
+    if acceptance is not None and now > acceptance:
         raise ConflictError("The submission deadline for this project has passed.")
     attempts = _consuming_attempts_qs(_scope_attempts(project, enrollment, group))
     attempt_limit = extensions.effective_attempt_limit(project, extension)

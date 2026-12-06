@@ -566,6 +566,11 @@ export function CodeProjectSubmissionsPage() {
                   </td>
                   <td className="px-3 py-2">
                     {s.combined_total !== null ? s.combined_total : "—"}
+                    {s.late_penalty && Number(s.late_penalty) > 0 ? (
+                      <span className="ml-1 text-xs text-amber-700">
+                        (−{s.late_penalty} late → {s.adjusted_total ?? "—"})
+                      </span>
+                    ) : null}
                     {!s.complete ? (
                       <span className="ml-1 text-xs text-amber-700">(incomplete)</span>
                     ) : null}

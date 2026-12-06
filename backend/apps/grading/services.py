@@ -51,6 +51,7 @@ from apps.lms.models import (
     SubmissionFile,
     SubmissionVersion,
 )
+from apps.penalties import services as penalties_services
 from config.exceptions import ConflictError
 
 if TYPE_CHECKING:
@@ -1278,6 +1279,52 @@ TWO_PLACES = Decimal("0.01")
 HISTOGRAM_BUCKETS = 10
 
 
+def _late_penalty_context(assignment: Assignment) -> dict[str, Any] | None:
+    """Late-submission penalty context for PDF assignments (ADR 0117).
+
+    Returns ``None`` for assignments without a ``PdfAssignment`` profile
+    — uploaded exams have no learner-submission window, so their totals
+    are untouched. Otherwise carries the profile policy, the resolved
+    base due, per-scope extensions keyed like intake, and the points
+    total used as the percent-of-possible denominator.
+    """
+    from apps.pdfassignments.models import (
+        PdfAssignment,
+        PdfAssignmentExtension,
+    )
+
+    pdf = PdfAssignment.objects.filter(assignment=assignment).first()
+    if pdf is None:
+        return None
+    _open_at, base_due = pdf.effective_window()
+    scope_exts = {}
+    for ext in PdfAssignmentExtension.objects.filter(pdf_assignment=pdf):
+        key = ("g", ext.group_id) if ext.group_id is not None else ("e", ext.enrollment_id)
+        scope_exts[key] = ext
+    return {
+        "policy": pdf.late_penalty,
+        "base_due": base_due,
+        "extensions": scope_exts,
+        "possible": assignment.points_possible or ZERO,
+    }
+
+
+def _late_scope_due(ctx: dict[str, Any], submission: Submission) -> Any:
+    """Effective due for one submission's scope (extension can only extend)."""
+    base = ctx["base_due"]
+    if base is None:
+        return None
+    key = (
+        ("g", submission.submission_group_id)
+        if submission.submission_group_id is not None
+        else ("e", submission.enrollment_id)
+    )
+    ext = ctx["extensions"].get(key)
+    if ext is not None and ext.extended_due_at is not None:
+        return max(base, ext.extended_due_at)
+    return base
+
+
 def _q2(value: Decimal) -> str:
     return str(value.quantize(TWO_PLACES, rounding=ROUND_HALF_UP))
 
@@ -1389,6 +1436,11 @@ def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
         ).select_related("question"):
             results[(r.version_id, r.question_id)] = r
 
+    # ADR 0117: PDF assignments derive a late-submission penalty per
+    # complete row; ``total`` becomes the adjusted score export/approval
+    # carry while ``earned_total`` preserves the raw score. Exams (no
+    # PdfAssignment profile) get a ``None`` context and are untouched.
+    late_ctx = _late_penalty_context(assignment)
     students: list[dict[str, Any]] = []
     complete_totals: list[Decimal] = []
     applicable_cache: dict[int, set[int]] = {}
@@ -1413,13 +1465,30 @@ def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
                 per_q[qid] = _q2(res.score)
             else:
                 complete = False
+        earned_total: Decimal | None = None
+        adjusted_total: Decimal | None = None
+        late_penalty = "0.00"
+        late = False
+        late_detail: dict[str, Any] | None = None
         if complete:
-            total = sum((Decimal(per_q[qid]) for qid in applicable_ids), Decimal(0))
-            complete_totals.append(total)
+            earned_total = sum((Decimal(per_q[qid]) for qid in applicable_ids), Decimal(0))
+            adjusted_total = earned_total
+            if late_ctx is not None:
+                penalty = penalties_services.compute_penalty(
+                    policy=late_ctx["policy"],
+                    submitted_at=version.submitted_at,
+                    due_at=_late_scope_due(late_ctx, submission),
+                    earned=earned_total,
+                    possible=late_ctx["possible"],
+                )
+                adjusted_total = Decimal(penalty["adjusted"])
+                late_penalty = penalty["penalty"]
+                late = penalty["late"]
+                late_detail = penalty["detail"]
+            complete_totals.append(adjusted_total)
             state_label = "complete"
         else:
             counts["incomplete"] += 1
-            total = None
             state_label = "incomplete"
         # First scored leaf with no graded result — the same jump target
         # the grading matrix exposes per row (None when fully graded).
@@ -1430,7 +1499,11 @@ def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
                 "student_name": submission.display_name,
                 "state": state_label,
                 "scores": {str(qid): per_q.get(qid) for qid in leaf_ids},
-                "total": _q2(total) if total is not None else None,
+                "total": _q2(adjusted_total) if adjusted_total is not None else None,
+                "earned_total": (_q2(earned_total) if earned_total is not None else None),
+                "late": late,
+                "late_penalty": late_penalty,
+                "late_detail": late_detail,
                 "version_id": version.pk,
                 "first_ungraded_question_id": first_ungraded,
             }
@@ -1483,7 +1556,11 @@ def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
     leaves = _scored_leaves(assignment)
     buf = io.StringIO()
     writer = csv.writer(buf)
-    header = ["student_name", "state"] + [title for _qid, title, _p in leaves] + ["total"]
+    header = (
+        ["student_name", "state"]
+        + [title for _qid, title, _p in leaves]
+        + ["total", "earned_total", "late_penalty"]
+    )
     writer.writerow([_formula_escape(c) for c in header])
     by_submission = {s["submission_id"]: s for s in dataset["students"]}
     submissions = sorted(
@@ -1501,6 +1578,8 @@ def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
                 row["state"],
                 *[row["scores"].get(qid) or "" for qid in leaf_ids],
                 row["total"] or "",
+                row.get("earned_total") or row["total"] or "",
+                row.get("late_penalty") or "",
             ]
         else:
             _v, reason = _gradable_info(s)
@@ -1508,6 +1587,8 @@ def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
                 s.record_name,
                 reason or s.state,
                 *([""] * len(leaf_ids)),
+                "",
+                "",
                 "",
             ]
         writer.writerow([_formula_escape(str(c)) for c in cells])

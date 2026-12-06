@@ -25,6 +25,12 @@ import {
   windowModeFromAssessment,
   type RegradeWindowMode,
 } from "../components/RegradeWindowFields";
+import {
+  LateSubmissionSettings,
+  lateFormFromDocument,
+  latePayloadFromForm,
+  type LateSubmissionFormValue,
+} from "../components/LateSubmissionSettings";
 import { ErrorState, LoadingState } from "../components/states";
 import { getLanguageUi } from "../lib/languages";
 import { formatInTimeZone, parseInTimeZone } from "../lib/timezone";
@@ -448,6 +454,9 @@ interface ProjectSettingsFormProps {
     regrade_request_window_unlimited: boolean;
     language?: string;
     confirm_language_change?: boolean;
+    allow_late_submissions: boolean;
+    late_cutoff_at: string | null;
+    late_penalty: Record<string, unknown>;
     expected_revision: number;
   }) => Promise<boolean>;
 }
@@ -487,6 +496,9 @@ function ProjectSettingsForm({
     project.regrade_request_window_days === null
       ? ""
       : String(project.regrade_request_window_days),
+  );
+  const [late, setLate] = useState<LateSubmissionFormValue>(() =>
+    lateFormFromDocument(project, timeZone),
   );
   const [savedTick, setSavedTick] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -543,6 +555,7 @@ function ProjectSettingsForm({
       group_submissions: groupSubmissions,
       group_max_size: groupSubmissions ? maxSize : null,
       ...windowPayload,
+      ...latePayloadFromForm(late, timeZone),
       language: languageChanged ? language : undefined,
       confirm_language_change: languageChanged ? true : undefined,
       expected_revision: project.revision,
@@ -796,6 +809,18 @@ function ProjectSettingsForm({
             setSavedTick(false);
           }}
         />
+        {dueAt ? (
+          <div className="sm:col-span-2">
+            <LateSubmissionSettings
+              idPrefix="project-late"
+              value={late}
+              onChange={(next) => {
+                setLate(next);
+                setSavedTick(false);
+              }}
+                          />
+          </div>
+        ) : null}
         <div className="sm:col-span-2">
           <button
             type="submit"

@@ -33,7 +33,8 @@ from decimal import Decimal
 from typing import Any
 
 from apps.lms.models import Enrollment
-from apps.projects import regrade, results
+from apps.penalties import services as penalties_services
+from apps.projects import extensions, regrade, results
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
@@ -52,7 +53,29 @@ def _automated_total(runs: list[Any]) -> Decimal:
     return sum((r.score for r in runs), ZERO)
 
 
-def _select_for_scope(attempts: list[CodeAttempt], version: ProjectVersion) -> dict[str, Any]:
+def _version_points_possible(version: ProjectVersion) -> Decimal:
+    """Max combined points under the version snapshot (tests + criteria)."""
+    snapshot = version.snapshot if isinstance(version.snapshot, dict) else {}
+    tests = snapshot.get("tests") or []
+    criteria = snapshot.get("manual_criteria") or []
+    total = sum(
+        (Decimal(str(t.get("points") or "0")) for t in tests if isinstance(t, dict)),
+        ZERO,
+    )
+    total += sum(
+        (Decimal(str(c.get("max_points") or "0")) for c in criteria if isinstance(c, dict)),
+        ZERO,
+    )
+    return total
+
+
+def _select_for_scope(
+    attempts: list[CodeAttempt],
+    version: ProjectVersion,
+    *,
+    project: CodeProject,
+    due_at: Any,
+) -> dict[str, Any]:
     """Select the graded attempt for one submission scope's attempts."""
     pending = [a for a in attempts if regrade.needs_regrade(a, version)]
     if pending:
@@ -66,6 +89,10 @@ def _select_for_scope(attempts: list[CodeAttempt], version: ProjectVersion) -> d
             "combined_total": None,
             "complete": False,
             "attempts_considered": len(attempts),
+            "late": False,
+            "late_penalty": "0.00",
+            "adjusted_total": None,
+            "late_detail": None,
         }
     best: CodeAttempt | None = None
     best_runs: list[Any] = []
@@ -90,6 +117,14 @@ def _select_for_scope(attempts: list[CodeAttempt], version: ProjectVersion) -> d
     assert best is not None  # callers only pass non-empty lists
     scores = results._manual_scores_for(best)
     totals = results._totals(version, best_runs, scores)
+    earned = Decimal(str(totals["combined_total"]))
+    penalty = penalties_services.compute_penalty(
+        policy=project.late_penalty if project.allow_late_submissions else None,
+        submitted_at=best.submitted_at,
+        due_at=due_at,
+        earned=earned,
+        possible=_version_points_possible(version),
+    )
     return {
         "state": "complete" if totals["complete"] else "incomplete",
         "pending_regrade_attempts": 0,
@@ -98,6 +133,10 @@ def _select_for_scope(attempts: list[CodeAttempt], version: ProjectVersion) -> d
         "automated_total": totals["automated_total"],
         "manual_total": totals["manual_total"],
         "combined_total": totals["combined_total"],
+        "late": penalty["late"],
+        "late_penalty": penalty["penalty"],
+        "adjusted_total": penalty["adjusted"],
+        "late_detail": penalty["detail"],
         "complete": totals["complete"],
         "attempts_considered": len(attempts),
     }
@@ -161,13 +200,19 @@ def selection_students(project: CodeProject, version: ProjectVersion) -> list[di
 
     students: list[dict[str, Any]] = []
     for (kind, scope_id), scope_attempts in by_scope.items():
-        selection = _select_for_scope(scope_attempts, version)
         if kind == "group":
             group = groups[scope_id]
+            extension = extensions.extension_for_scope(project, scope_attempts[0].enrollment, group)
+        else:
+            group = None
+            extension = extensions.extension_for_scope(project, scope_attempts[0].enrollment, None)
+        scope_due = extensions.effective_due_at(project, extension)
+        selection = _select_for_scope(scope_attempts, version, project=project, due_at=scope_due)
+        if kind == "group":
             member_enrollments = _scope_members(
                 project, group, {a.enrollment_id for a in scope_attempts}
             )
-            group_id: int | None = group.pk
+            group_id: int | None = groups[scope_id].pk
         else:
             member_enrollments = [scope_attempts[0].enrollment]
             group_id = None
