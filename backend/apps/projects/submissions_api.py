@@ -36,6 +36,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses.models import Course
 from apps.jobs.models import Job
+from apps.penalties import services as penalties_services
 from apps.projects import extensions, languages, submissions
 from apps.projects.api import _project
 from apps.projects.models import (
@@ -125,6 +126,8 @@ class LearnerProjectSerializer(serializers.Serializer[dict[str, Any]]):
     language = serializers.CharField(read_only=True)
     open_at = serializers.DateTimeField(allow_null=True, read_only=True)
     due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    allow_late_submissions = serializers.BooleanField(read_only=True)
+    late_acceptance_deadline = serializers.DateTimeField(allow_null=True, read_only=True)
     attempt_limit = serializers.IntegerField(allow_null=True, read_only=True)
     cooldown = serializers.DurationField(allow_null=True, read_only=True)
     group_submissions = serializers.BooleanField(read_only=True)
@@ -403,13 +406,20 @@ def _learner_project_dict(
         project.state == CodeProject.State.PUBLISHED and project.active_version_id is not None
     )
     attempt_limit = extensions.effective_attempt_limit(project, extension)
+    due_at = extensions.effective_due_at(project, extension)
     return {
         "id": project.id,
         "assignment_name": project.assignment.name,
         "state": project.state,
         "language": project.language,
         "open_at": project.open_at,
-        "due_at": extensions.effective_due_at(project, extension),
+        "due_at": due_at,
+        "allow_late_submissions": project.allow_late_submissions,
+        "late_acceptance_deadline": penalties_services.acceptance_deadline(
+            due_at,
+            allow_late=project.allow_late_submissions,
+            cutoff=project.late_cutoff_at,
+        ),
         "attempt_limit": attempt_limit,
         "cooldown": project.cooldown,
         "group_submissions": project.group_submissions,

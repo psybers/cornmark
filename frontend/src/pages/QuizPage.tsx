@@ -17,6 +17,12 @@ import {
   windowModeFromAssessment,
   type RegradeWindowMode,
 } from "../components/RegradeWindowFields";
+import {
+  LateSubmissionSettings,
+  lateFormFromDocument,
+  latePayloadFromForm,
+  type LateSubmissionFormValue,
+} from "../components/LateSubmissionSettings";
 import { ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -215,6 +221,9 @@ function QuizSettingsForm({
       ? ""
       : String(quiz.regrade_request_window_days),
   );
+  const [late, setLate] = useState<LateSubmissionFormValue>(() =>
+    lateFormFromDocument(quiz, timeZone),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedTick, setSavedTick] = useState(false);
@@ -248,6 +257,7 @@ function QuizSettingsForm({
         paginate_by_group: paginateByGroup,
         shuffle_questions: shuffleQuestions,
         ...windowPayload,
+        ...latePayloadFromForm(late, timeZone),
         expected_revision: quiz.revision,
       });
       onSaved(updated);
@@ -381,6 +391,18 @@ function QuizSettingsForm({
             setSavedTick(false);
           }}
         />
+        {dueAt || quiz.effective_due_at ? (
+          <div className="sm:col-span-2">
+            <LateSubmissionSettings
+              idPrefix="quiz-late"
+              value={late}
+              onChange={(next) => {
+                setLate(next);
+                setSavedTick(false);
+              }}
+                          />
+          </div>
+        ) : null}
       </div>
       <button
         type="submit"

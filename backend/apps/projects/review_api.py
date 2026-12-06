@@ -45,6 +45,10 @@ class SelectionStudentSerializer(serializers.Serializer[dict[str, Any]]):
     automated_total = serializers.CharField(allow_null=True, read_only=True)
     manual_total = serializers.CharField(allow_null=True, read_only=True)
     combined_total = serializers.CharField(allow_null=True, read_only=True)
+    late = serializers.BooleanField(read_only=True)
+    late_penalty = serializers.CharField(read_only=True)
+    adjusted_total = serializers.CharField(allow_null=True, read_only=True)
+    late_detail = serializers.JSONField(read_only=True)
     complete = serializers.BooleanField(read_only=True)
     attempts_considered = serializers.IntegerField(read_only=True)
 

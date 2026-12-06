@@ -60,6 +60,32 @@ class CodeProject(models.Model):
         blank=True,
         help_text="Optional deadline; a submission accepted before it may finish after.",
     )
+    # Late submissions (ADR 0117): only meaningful with a due date.
+    allow_late_submissions = models.BooleanField(
+        default=False,
+        help_text=(
+            "Accept attempts past the effective due until "
+            "late_cutoff_at (or indefinitely when unset); the attempt's "
+            "receipt time drives late_penalty."
+        ),
+    )
+    late_cutoff_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Optional absolute last-acceptance instant for late work; "
+            "must be later than the effective due. Null = no cutoff."
+        ),
+    )
+    late_penalty = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text=(
+            "Validated late-submission penalty config (ADR 0117): "
+            "preset or custom kind/unit/amount/base/cap/grace. Empty "
+            "or {'preset': 'none'} = no penalty."
+        ),
+    )
     # Regrade-request window override: null days inherits the course
     # default live; ``unlimited`` removes the deadline and ``0`` days
     # disables new learner requests.
@@ -143,6 +169,12 @@ class CodeProject(models.Model):
                 | Q(due_at__isnull=True)
                 | Q(due_at__gt=models.F("open_at")),
                 name="codeproject_due_after_open",
+            ),
+            models.CheckConstraint(
+                condition=Q(late_cutoff_at__isnull=True)
+                | Q(due_at__isnull=True)
+                | Q(late_cutoff_at__gt=models.F("due_at")),
+                name="codeproject_late_cutoff_after_due",
             ),
             models.CheckConstraint(
                 condition=Q(group_submissions=False)

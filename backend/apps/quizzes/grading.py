@@ -41,6 +41,8 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
+from apps.penalties import services as penalties_services
+from apps.quizzes import extensions as quiz_extensions
 from apps.quizzes import services as quiz_services
 from apps.quizzes.models import (
     Quiz,
@@ -627,11 +629,26 @@ def grade_totals(attempt: QuizAttempt) -> dict[str, Any]:
         .exclude(id__in=graded_question_ids)
         .count()
     )
+    # ADR 0117: the late-submission penalty derives from the attempt's
+    # receipt time vs the learner's effective due (scope extension
+    # included) plus the policy grace period. ``earned`` stays the raw
+    # score; ``adjusted`` is what export/approval carry.
+    penalty = penalties_services.compute_penalty(
+        policy=attempt.quiz.late_penalty if attempt.quiz.allow_late_submissions else None,
+        submitted_at=attempt.submitted_at,
+        due_at=quiz_extensions.effective_due_at(attempt.quiz, attempt.enrollment_id),
+        earned=earned,
+        possible=possible,
+    )
     return {
         "earned": str(_q2(earned)),
         "possible": str(_q2(possible)),
         "ungraded": ungraded + missing,
         "complete": ungraded + missing == 0,
+        "late": penalty["late"],
+        "late_penalty": penalty["penalty"],
+        "adjusted": penalty["adjusted"],
+        "late_detail": penalty["detail"],
     }
 
 

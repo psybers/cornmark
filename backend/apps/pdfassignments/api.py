@@ -29,6 +29,7 @@ from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment, Enrollment, Submission
 from apps.pdfassignments import services
 from apps.pdfassignments.models import PdfAssignment, PdfAssignmentGroupMember
+from apps.penalties import services as penalties_services
 
 
 def _course_and_member(request: Request, course_id: str) -> tuple[Course, CourseMember]:
@@ -74,6 +75,10 @@ class PdfAssignmentSerializer(serializers.Serializer[dict[str, Any]]):
     group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
     regrade_request_window_days = serializers.IntegerField(allow_null=True, read_only=True)
     regrade_request_window_unlimited = serializers.BooleanField(read_only=True)
+    allow_late_submissions = serializers.BooleanField(read_only=True)
+    late_cutoff_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    late_penalty = serializers.JSONField(read_only=True)
+    late_acceptance_deadline = serializers.DateTimeField(allow_null=True, read_only=True)
     description = serializers.CharField(read_only=True)
     state = serializers.ChoiceField(choices=PdfAssignment.State.choices, read_only=True)
     revision = serializers.IntegerField(read_only=True)
@@ -110,6 +115,9 @@ class _PdfFieldsMixin(serializers.Serializer[dict[str, Any]]):
         min_value=0, allow_null=True, required=False
     )
     regrade_request_window_unlimited = serializers.BooleanField(required=False)
+    allow_late_submissions = serializers.BooleanField(required=False)
+    late_cutoff_at = serializers.DateTimeField(allow_null=True, required=False)
+    late_penalty = serializers.JSONField(allow_null=True, required=False)
     description = serializers.CharField(allow_blank=True, required=False)
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
@@ -152,6 +160,14 @@ def pdf_document(pdf: PdfAssignment) -> dict[str, Any]:
         "group_max_size": pdf.group_max_size,
         "regrade_request_window_days": pdf.regrade_request_window_days,
         "regrade_request_window_unlimited": pdf.regrade_request_window_unlimited,
+        "allow_late_submissions": pdf.allow_late_submissions,
+        "late_cutoff_at": pdf.late_cutoff_at,
+        "late_penalty": pdf.late_penalty,
+        "late_acceptance_deadline": penalties_services.acceptance_deadline(
+            effective_due,
+            allow_late=pdf.allow_late_submissions,
+            cutoff=pdf.late_cutoff_at,
+        ),
         "description": pdf.description,
         "state": pdf.state,
         "revision": pdf.revision,
@@ -272,6 +288,9 @@ class PdfAssignmentListCreateView(APIView):
             regrade_request_window_unlimited=bool(
                 data.get("regrade_request_window_unlimited") or False
             ),
+            allow_late_submissions=bool(data.get("allow_late_submissions") or False),
+            late_cutoff_at=data.get("late_cutoff_at"),
+            late_penalty=data.get("late_penalty"),
             description=data.get("description"),
         )
         pdf = services.pdf_for(course, pdf.id)
@@ -311,6 +330,12 @@ class PdfAssignmentDetailView(APIView):
             regrade_request_window_unlimited_set="regrade_request_window_unlimited" in data,
             description=data.get("description"),
             description_set="description" in data,
+            allow_late_submissions=data.get("allow_late_submissions"),
+            allow_late_submissions_set="allow_late_submissions" in data,
+            late_cutoff_at=data.get("late_cutoff_at"),
+            late_cutoff_at_set="late_cutoff_at" in data,
+            late_penalty=data.get("late_penalty"),
+            late_penalty_set="late_penalty" in data,
         )
         return Response(pdf_document(services.pdf_for(pdf.course, pdf.id)))
 

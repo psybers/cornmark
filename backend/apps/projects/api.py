@@ -29,6 +29,7 @@ from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment, Enrollment
+from apps.penalties import services as penalties_services
 from apps.projects import languages, services
 from apps.projects.models import (
     CodeAttempt,
@@ -190,6 +191,10 @@ class CodeProjectSerializer(serializers.Serializer[dict[str, Any]]):
     group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
     regrade_request_window_days = serializers.IntegerField(allow_null=True, read_only=True)
     regrade_request_window_unlimited = serializers.BooleanField(read_only=True)
+    allow_late_submissions = serializers.BooleanField(read_only=True)
+    late_cutoff_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    late_penalty = serializers.JSONField(read_only=True)
+    late_acceptance_deadline = serializers.DateTimeField(allow_null=True, read_only=True)
     revision = serializers.IntegerField(read_only=True)
     can_delete = serializers.BooleanField(read_only=True)
     delete_blocker = serializers.CharField(read_only=True, allow_null=True)
@@ -231,6 +236,9 @@ class _ProjectFieldsMixin(serializers.Serializer[dict[str, Any]]):
         min_value=0, allow_null=True, required=False
     )
     regrade_request_window_unlimited = serializers.BooleanField(required=False)
+    allow_late_submissions = serializers.BooleanField(required=False)
+    late_cutoff_at = serializers.DateTimeField(allow_null=True, required=False)
+    late_penalty = serializers.JSONField(allow_null=True, required=False)
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
 
@@ -385,6 +393,14 @@ def project_document(project: CodeProject) -> dict[str, Any]:
         "group_max_size": project.group_max_size,
         "regrade_request_window_days": project.regrade_request_window_days,
         "regrade_request_window_unlimited": project.regrade_request_window_unlimited,
+        "allow_late_submissions": project.allow_late_submissions,
+        "late_cutoff_at": project.late_cutoff_at,
+        "late_penalty": project.late_penalty,
+        "late_acceptance_deadline": penalties_services.acceptance_deadline(
+            project.due_at,
+            allow_late=project.allow_late_submissions,
+            cutoff=project.late_cutoff_at,
+        ),
         "revision": project.revision,
         "can_delete": not has_attempts,
         "delete_blocker": (
@@ -492,6 +508,9 @@ class ProjectListCreateView(APIView):
             regrade_request_window_unlimited=bool(
                 data.get("regrade_request_window_unlimited") or False
             ),
+            allow_late_submissions=bool(data.get("allow_late_submissions") or False),
+            late_cutoff_at=data.get("late_cutoff_at"),
+            late_penalty=data.get("late_penalty"),
         )
         project = services.project_for(course, project.id)
         return Response(project_document(project), status=status.HTTP_201_CREATED)
@@ -585,6 +604,12 @@ class ProjectDetailView(APIView):
             language=data.get("language"),
             language_set="language" in data,
             confirm_language_change=data.get("confirm_language_change", False),
+            allow_late_submissions=data.get("allow_late_submissions"),
+            allow_late_submissions_set="allow_late_submissions" in data,
+            late_cutoff_at=data.get("late_cutoff_at"),
+            late_cutoff_at_set="late_cutoff_at" in data,
+            late_penalty=data.get("late_penalty"),
+            late_penalty_set="late_penalty" in data,
         )
         return Response(project_document(services.project_for(project.course, project.id)))
 

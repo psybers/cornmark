@@ -46,8 +46,9 @@ function uploadClosedReason(pdf: LearnerPdfAssignmentDetail): string | null {
   if (pdf.effective_open_at && Date.parse(pdf.effective_open_at) > now) {
     return `Opens ${formatDateTimeInTimeZone(pdf.effective_open_at, timeZone)}.`;
   }
-  if (pdf.effective_due_at && Date.parse(pdf.effective_due_at) < now) {
-    return `The deadline passed ${formatDateTimeInTimeZone(pdf.effective_due_at, timeZone)}.`;
+  const acceptanceDeadline = pdf.late_acceptance_deadline ?? pdf.effective_due_at;
+  if (acceptanceDeadline && Date.parse(acceptanceDeadline) < now) {
+    return `The deadline passed ${formatDateTimeInTimeZone(acceptanceDeadline, timeZone)}.`;
   }
   const sub = asSubmissionDetail(pdf.submission_detail);
   if (sub?.state === "excluded") {
@@ -128,7 +129,8 @@ export function LearnerPdfAssignmentPage() {
             ? ` · opens ${formatDateTimeInTimeZone(pdf.effective_open_at, timeZone)}`
             : ""}
           {pdf.effective_due_at
-            ? ` · due ${formatDateTimeInTimeZone(pdf.effective_due_at, timeZone)}`
+            ? ` · due ${formatDateTimeInTimeZone(pdf.effective_due_at, timeZone)}` +
+              (pdf.allow_late_submissions ? " (late accepted)" : "")
             : ""}
         </p>
       </div>

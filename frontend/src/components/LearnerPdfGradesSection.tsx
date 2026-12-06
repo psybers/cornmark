@@ -227,6 +227,15 @@ export function LearnerPdfGradesSection({
             {grades.all_graded ? "Score" : "Partial score"}:{" "}
             <span className="font-semibold text-slate-900">{grades.total}</span> /{" "}
             {grades.points_possible} pts
+            {grades.late_penalty && Number(grades.late_penalty) > 0 ? (
+              <span className="text-amber-700">
+                {" "}
+                — late penalty −{grades.late_penalty} pts
+                {grades.adjusted_total != null
+                  ? `, adjusted ${grades.adjusted_total}`
+                  : ""}
+              </span>
+            ) : null}
           </p>
         ) : null}
         {grades?.regrade_requests_enabled && grades.regrade_request_deadline ? (

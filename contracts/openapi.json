@@ -40005,6 +40005,25 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "allow_late_submissions": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "late_cutoff_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "late_penalty": {
+                        "readOnly": true
+                    },
+                    "late_acceptance_deadline": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "revision": {
                         "type": "integer",
                         "readOnly": true
@@ -40061,6 +40080,7 @@
                 },
                 "required": [
                     "active_version",
+                    "allow_late_submissions",
                     "allow_student_dependencies",
                     "assignment_id",
                     "assignment_name",
@@ -40077,6 +40097,9 @@
                     "id",
                     "language",
                     "language_change_blocker",
+                    "late_acceptance_deadline",
+                    "late_cutoff_at",
+                    "late_penalty",
                     "manual_criteria",
                     "open_at",
                     "points_possible",
@@ -43415,6 +43438,16 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "allow_late_submissions": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "late_acceptance_deadline": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "group_submissions": {
                         "type": "boolean",
                         "readOnly": true
@@ -43445,6 +43478,7 @@
                     }
                 },
                 "required": [
+                    "allow_late_submissions",
                     "assignment_id",
                     "can_upload",
                     "description",
@@ -43454,6 +43488,7 @@
                     "group_max_size",
                     "group_submissions",
                     "id",
+                    "late_acceptance_deadline",
                     "name",
                     "points_possible",
                     "submission",
@@ -43495,6 +43530,16 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "allow_late_submissions": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "late_acceptance_deadline": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "group_submissions": {
                         "type": "boolean",
                         "readOnly": true
@@ -43531,6 +43576,7 @@
                     }
                 },
                 "required": [
+                    "allow_late_submissions",
                     "assignment_id",
                     "can_upload",
                     "description",
@@ -43540,6 +43586,7 @@
                     "group_max_size",
                     "group_submissions",
                     "id",
+                    "late_acceptance_deadline",
                     "name",
                     "points_possible",
                     "submission",
@@ -43671,14 +43718,34 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "late": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "late_penalty": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "adjusted_total": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "late_detail": {
+                        "readOnly": true
+                    },
                     "all_graded": {
                         "type": "boolean",
                         "readOnly": true
                     }
                 },
                 "required": [
+                    "adjusted_total",
                     "all_graded",
                     "assignment_id",
+                    "late",
+                    "late_detail",
+                    "late_penalty",
                     "name",
                     "pdf_id",
                     "points_possible",
@@ -43892,6 +43959,16 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "allow_late_submissions": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "late_acceptance_deadline": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "attempt_limit": {
                         "type": "integer",
                         "readOnly": true,
@@ -43953,6 +44030,7 @@
                     }
                 },
                 "required": [
+                    "allow_late_submissions",
                     "allow_student_dependencies",
                     "assignment_name",
                     "attempt_limit",
@@ -43967,6 +44045,7 @@
                     "has_extension",
                     "id",
                     "language",
+                    "late_acceptance_deadline",
                     "open_at",
                     "published",
                     "released",
@@ -45659,6 +45738,17 @@
                     "regrade_request_window_unlimited": {
                         "type": "boolean"
                     },
+                    "allow_late_submissions": {
+                        "type": "boolean"
+                    },
+                    "late_cutoff_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "late_penalty": {
+                        "nullable": true
+                    },
                     "description": {
                         "type": "string"
                     },
@@ -45728,6 +45818,17 @@
                     },
                     "regrade_request_window_unlimited": {
                         "type": "boolean"
+                    },
+                    "allow_late_submissions": {
+                        "type": "boolean"
+                    },
+                    "late_cutoff_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "late_penalty": {
+                        "nullable": true
                     },
                     "expected_revision": {
                         "type": "integer",
@@ -45894,6 +45995,17 @@
                     },
                     "regrade_request_window_unlimited": {
                         "type": "boolean"
+                    },
+                    "allow_late_submissions": {
+                        "type": "boolean"
+                    },
+                    "late_cutoff_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "late_penalty": {
+                        "nullable": true
                     },
                     "expected_revision": {
                         "type": "integer",
@@ -46116,6 +46228,25 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "allow_late_submissions": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "late_cutoff_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "late_penalty": {
+                        "readOnly": true
+                    },
+                    "late_acceptance_deadline": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "description": {
                         "type": "string",
                         "readOnly": true
@@ -46144,6 +46275,7 @@
                     }
                 },
                 "required": [
+                    "allow_late_submissions",
                     "assignment_id",
                     "assignment_name",
                     "can_delete",
@@ -46156,6 +46288,9 @@
                     "group_max_size",
                     "group_submissions",
                     "id",
+                    "late_acceptance_deadline",
+                    "late_cutoff_at",
+                    "late_penalty",
                     "lms_due_at",
                     "lms_open_at",
                     "open_at",
@@ -46195,6 +46330,17 @@
                     },
                     "regrade_request_window_unlimited": {
                         "type": "boolean"
+                    },
+                    "allow_late_submissions": {
+                        "type": "boolean"
+                    },
+                    "late_cutoff_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "late_penalty": {
+                        "nullable": true
                     },
                     "description": {
                         "type": "string"
@@ -46766,6 +46912,17 @@
                     },
                     "regrade_request_window_unlimited": {
                         "type": "boolean"
+                    },
+                    "allow_late_submissions": {
+                        "type": "boolean"
+                    },
+                    "late_cutoff_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "late_penalty": {
+                        "nullable": true
                     },
                     "expected_revision": {
                         "type": "integer",
@@ -47972,6 +48129,25 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "allow_late_submissions": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "late_cutoff_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "late_penalty": {
+                        "readOnly": true
+                    },
+                    "late_acceptance_deadline": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "state": {
                         "enum": [
                             "draft",
@@ -48000,6 +48176,7 @@
                     }
                 },
                 "required": [
+                    "allow_late_submissions",
                     "assignment_id",
                     "assignment_name",
                     "can_delete",
@@ -48010,6 +48187,9 @@
                     "export",
                     "external_assignment_id",
                     "id",
+                    "late_acceptance_deadline",
+                    "late_cutoff_at",
+                    "late_penalty",
                     "lms_due_at",
                     "lms_open_at",
                     "open_at",
@@ -48091,6 +48271,17 @@
                     },
                     "regrade_request_window_unlimited": {
                         "type": "boolean"
+                    },
+                    "allow_late_submissions": {
+                        "type": "boolean"
+                    },
+                    "late_cutoff_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "late_penalty": {
+                        "nullable": true
                     },
                     "expected_revision": {
                         "type": "integer",
@@ -49040,6 +49231,16 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "allow_late_submissions": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "late_acceptance_deadline": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "time_limit_minutes": {
                         "type": "integer",
                         "readOnly": true,
@@ -49059,9 +49260,11 @@
                     }
                 },
                 "required": [
+                    "allow_late_submissions",
                     "description",
                     "due_at",
                     "id",
+                    "late_acceptance_deadline",
                     "opens_at",
                     "paginate_by_group",
                     "points_possible",
@@ -51480,6 +51683,22 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "late": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "late_penalty": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "adjusted_total": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "late_detail": {
+                        "readOnly": true
+                    },
                     "complete": {
                         "type": "boolean",
                         "readOnly": true
@@ -51490,6 +51709,7 @@
                     }
                 },
                 "required": [
+                    "adjusted_total",
                     "attempt_number",
                     "attempts_considered",
                     "automated_total",
@@ -51498,6 +51718,9 @@
                     "enrollment_id",
                     "enrollment_state",
                     "group_id",
+                    "late",
+                    "late_detail",
+                    "late_penalty",
                     "manual_total",
                     "pending_regrade_attempts",
                     "provider_user_id",
@@ -52084,6 +52307,24 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "late": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "late_penalty": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "adjusted_total": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "late_detail": {
+                        "readOnly": true
+                    },
                     "complete": {
                         "type": "boolean",
                         "readOnly": true,
@@ -52107,6 +52348,7 @@
                     }
                 },
                 "required": [
+                    "adjusted_total",
                     "attempt_id",
                     "attempt_number",
                     "automated_total",
@@ -52114,6 +52356,9 @@
                     "complete",
                     "failure_kind",
                     "finished_at",
+                    "late",
+                    "late_detail",
+                    "late_penalty",
                     "manual",
                     "manual_total",
                     "regrade_request_deadline",

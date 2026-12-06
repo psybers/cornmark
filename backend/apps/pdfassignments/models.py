@@ -74,7 +74,34 @@ class PdfAssignment(models.Model):
         help_text=(
             "Optional deadline override; null inherits the LMS "
             "assignment's due_at. Uploads after the effective due are "
-            "rejected; grading/review/export are never blocked by it."
+            "rejected unless late submissions are enabled; grading/"
+            "review/export are never blocked by it."
+        ),
+    )
+    # Late submissions (ADR 0117): only meaningful with an effective due.
+    allow_late_submissions = models.BooleanField(
+        default=False,
+        help_text=(
+            "Accept uploads past the effective due until "
+            "late_cutoff_at (or indefinitely when unset); the active "
+            "version's receipt time drives late_penalty."
+        ),
+    )
+    late_cutoff_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Optional absolute last-acceptance instant for late work; "
+            "must be later than the effective due. Null = no cutoff."
+        ),
+    )
+    late_penalty = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text=(
+            "Validated late-submission penalty config (ADR 0117): "
+            "preset or custom kind/unit/amount/base/cap/grace. Empty "
+            "or {'preset': 'none'} = no penalty."
         ),
     )
     # Regrade-request window override: null days inherits the course
@@ -120,6 +147,12 @@ class PdfAssignment(models.Model):
                 | Q(due_at__isnull=True)
                 | Q(due_at__gt=models.F("open_at")),
                 name="pdfassignment_due_after_open",
+            ),
+            models.CheckConstraint(
+                condition=Q(late_cutoff_at__isnull=True)
+                | Q(due_at__isnull=True)
+                | Q(late_cutoff_at__gt=models.F("due_at")),
+                name="pdfassignment_late_cutoff_after_due",
             ),
             models.CheckConstraint(
                 condition=Q(group_submissions=False)
