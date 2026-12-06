@@ -178,6 +178,19 @@ def effective_due_at(quiz: Quiz, enrollment_id: int) -> Any:
     return effective_due_for_extension(quiz, extension_for(quiz, enrollment_id))
 
 
+def effective_dues_for_enrollments(quiz: Quiz, enrollment_ids: list[int]) -> dict[int, Any]:
+    """Bulk ``effective_due_at`` for one quiz's learners (two queries)."""
+    base = _base_due_at(quiz)
+    if base is None:
+        return {eid: None for eid in enrollment_ids}
+    extended = dict(
+        QuizExtension.objects.filter(quiz=quiz, enrollment_id__in=enrollment_ids).values_list(
+            "enrollment_id", "extended_due_at"
+        )
+    )
+    return {eid: max(base, extended[eid]) if eid in extended else base for eid in enrollment_ids}
+
+
 # --- Staff documents ---
 
 

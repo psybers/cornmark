@@ -3977,6 +3977,11 @@ export interface QuizGradeTotals {
   possible: string;
   ungraded: number;
   complete: boolean;
+  /** ADR 0117: derived late-submission penalty breakdown. */
+  late?: boolean;
+  late_penalty?: string;
+  adjusted?: string;
+  late_detail?: Record<string, unknown> | null;
 }
 
 export type QuizAnswerFeedbackStatus =

@@ -36,6 +36,7 @@ from apps.pdfassignments.models import (
     PdfAssignmentExtension,
     PdfAssignmentGroup,
 )
+from apps.penalties import services as penalties_services
 from apps.storage import default_store
 from config.exceptions import ConflictError
 
@@ -70,7 +71,12 @@ def _check_upload_window(
     now = timezone.now()
     if open_at is not None and now < open_at:
         raise exceptions.ValidationError({"detail": "This assignment is not open yet."})
-    if due_at is not None and now > due_at:
+    # ADR 0117: past the effective due, uploads continue while late
+    # submissions are enabled and the cutoff (if any) has not passed.
+    deadline = penalties_services.acceptance_deadline(
+        due_at, allow_late=pdf.allow_late_submissions, cutoff=pdf.late_cutoff_at
+    )
+    if deadline is not None and now > deadline:
         raise exceptions.ValidationError({"detail": "The submission deadline has passed."})
 
 
@@ -303,7 +309,10 @@ def learner_assignment_document(
     open_at, _base_due = pdf.effective_window()
     due_at = ext_services.effective_due_at(pdf, extension)
     now = timezone.now()
-    window_open = (open_at is None or now >= open_at) and (due_at is None or now <= due_at)
+    deadline = penalties_services.acceptance_deadline(
+        due_at, allow_late=pdf.allow_late_submissions, cutoff=pdf.late_cutoff_at
+    )
+    window_open = (open_at is None or now >= open_at) and (deadline is None or now <= deadline)
     excluded = submission is not None and submission.state == Submission.State.EXCLUDED
     return {
         "id": pdf.id,
@@ -313,6 +322,8 @@ def learner_assignment_document(
         "description": pdf.description,
         "effective_open_at": open_at,
         "effective_due_at": due_at,
+        "allow_late_submissions": pdf.allow_late_submissions,
+        "late_acceptance_deadline": deadline,
         "group_submissions": pdf.group_submissions,
         "group_max_size": pdf.group_max_size,
         "time_zone": pdf.course.lms_time_zone,

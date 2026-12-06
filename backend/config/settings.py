@@ -93,6 +93,7 @@ INSTALLED_APPS = [
     "apps.projects",
     "apps.pdfassignments",
     "apps.quizzes",
+    "apps.penalties",
     "apps.notifications",
     "apps.runner",
 ]

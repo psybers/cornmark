@@ -227,6 +227,10 @@ class LearnerPdfGradesSerializer(serializers.Serializer[dict[str, Any]]):
     version = LearnerPdfGradeVersionSerializer(read_only=True, allow_null=True)
     questions = LearnerPdfGradeQuestionSerializer(many=True, read_only=True)
     total = serializers.CharField(read_only=True, allow_null=True)
+    late = serializers.BooleanField(read_only=True)
+    late_penalty = serializers.CharField(read_only=True)
+    adjusted_total = serializers.CharField(read_only=True, allow_null=True)
+    late_detail = serializers.JSONField(read_only=True)
     all_graded = serializers.BooleanField(read_only=True)
 
 

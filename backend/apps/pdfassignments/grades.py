@@ -21,6 +21,7 @@ from apps.grading.services import ZERO
 from apps.lms.models import Enrollment, Submission
 from apps.pdfassignments import uploads
 from apps.pdfassignments.models import PdfAssignment, PdfAssignmentGradeRelease
+from apps.penalties import services as penalties_services
 
 
 def pdf_grade_release(*, pdf: PdfAssignment) -> PdfAssignmentGradeRelease | None:
@@ -146,7 +147,28 @@ def learner_pdf_grade_document(*, pdf: PdfAssignment, enrollment: Enrollment) ->
         for q in leaves
         if q.pk in results and results[q.pk].status == GradingResult.Status.GRADED
     ]
-    total = str(sum(graded_scores, ZERO).quantize(POINT_QUANTUM)) if graded_scores else None
+    total = sum(graded_scores, ZERO) if graded_scores else None
+    # ADR 0117: the active version's receipt time vs the learner's
+    # effective due (scope extension included) drives the derived late
+    # penalty; ``total`` stays the earned score, ``adjusted_total`` is
+    # what the penalty leaves.
+    from apps.pdfassignments import extensions as ext_services
+
+    earned = total if total is not None else ZERO
+    # Penalty timing follows the *submission's* scope — a group upload
+    # uses the group extension, matching intake (ADR 0117).
+    scope_group = submission.submission_group if submission is not None else None
+    scope_due = ext_services.effective_due_at(
+        pdf, ext_services.extension_for_scope(pdf, enrollment, scope_group)
+    )
+    penalty = penalties_services.compute_penalty(
+        policy=pdf.late_penalty,
+        submitted_at=version.submitted_at if version is not None else None,
+        due_at=scope_due,
+        earned=earned,
+        possible=pdf.assignment.points_possible or ZERO,
+    )
+    total_str = str(total.quantize(POINT_QUANTUM)) if total is not None else None
     all_graded = bool(leaves) and all(
         q.pk in results and results[q.pk].status == GradingResult.Status.GRADED for q in leaves
     )
@@ -170,6 +192,10 @@ def learner_pdf_grade_document(*, pdf: PdfAssignment, enrollment: Enrollment) ->
             {"id": version.pk, "attempt": version.attempt} if version is not None else None
         ),
         "questions": [_question_doc(q) for q in leaves],
-        "total": total,
+        "total": total_str,
+        "late": penalty["late"],
+        "late_penalty": penalty["penalty"],
+        "adjusted_total": penalty["adjusted"] if total is not None else None,
+        "late_detail": penalty["detail"],
         "all_graded": all_graded,
     }

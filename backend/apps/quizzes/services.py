@@ -28,6 +28,7 @@ from apps.assignments.services import POINT_QUANTUM as _POINT_QUANTUM
 from apps.courses import regrade_windows
 from apps.courses.models import Course
 from apps.lms.models import Assignment
+from apps.penalties import services as penalties_services
 from apps.quizzes.models import (
     Quiz,
     QuizAttempt,
@@ -61,6 +62,21 @@ def _bump(quiz: Quiz, fields: list[str] | None = None) -> None:
 def _validate_schedule(open_at: Any, due_at: Any) -> None:
     if open_at is not None and due_at is not None and due_at <= open_at:
         raise exceptions.ValidationError({"due_at": "Due date must be after the open date."})
+
+
+def _validate_late(
+    *,
+    allow_late: bool,
+    cutoff: Any,
+    penalty: Any,
+    due_override: Any,
+    assignment: Assignment,
+) -> tuple[bool, Any, dict[str, Any]]:
+    """Late-submission settings against the effective due (ADR 0117)."""
+    effective_due = due_override if due_override is not None else assignment.due_at
+    return penalties_services.validate_late_settings(
+        allow_late=allow_late, cutoff=cutoff, penalty=penalty, effective_due=effective_due
+    )
 
 
 def _validate_description(value: Any) -> str:
@@ -114,6 +130,9 @@ def create_quiz(
     assignment: Assignment,
     open_at: Any = None,
     due_at: Any = None,
+    allow_late_submissions: bool = False,
+    late_cutoff_at: Any = None,
+    late_penalty: Any = None,
     regrade_request_window_days: Any = None,
     regrade_request_window_unlimited: bool = False,
     description: Any = None,
@@ -123,6 +142,13 @@ def create_quiz(
 ) -> Quiz:
     """Create a quiz profile linked to an existing course assignment."""
     _validate_schedule(open_at, due_at)
+    allow_late, cutoff, penalty = _validate_late(
+        allow_late=allow_late_submissions,
+        cutoff=late_cutoff_at,
+        penalty=late_penalty,
+        due_override=due_at,
+        assignment=assignment,
+    )
     regrade_request_window_days = regrade_windows.validate_regrade_window_days(
         regrade_request_window_days, field="regrade_request_window_days"
     )
@@ -143,6 +169,9 @@ def create_quiz(
                 assignment=assignment,
                 open_at=open_at,
                 due_at=due_at,
+                allow_late_submissions=allow_late,
+                late_cutoff_at=cutoff,
+                late_penalty=penalty,
                 regrade_request_window_days=regrade_request_window_days,
                 regrade_request_window_unlimited=bool(regrade_request_window_unlimited),
                 description=description,
@@ -175,6 +204,12 @@ def update_quiz(
     paginate_by_group_set: bool = False,
     shuffle_questions: bool | None = None,
     shuffle_questions_set: bool = False,
+    allow_late_submissions: bool | None = None,
+    allow_late_submissions_set: bool = False,
+    late_cutoff_at: Any = None,
+    late_cutoff_at_set: bool = False,
+    late_penalty: Any = None,
+    late_penalty_set: bool = False,
 ) -> Quiz:
     """Apply a partial profile edit under the row lock."""
     with transaction.atomic():
@@ -184,6 +219,27 @@ def update_quiz(
             _validate_schedule(
                 open_at if open_at_set else locked.open_at,
                 due_at if due_at_set else locked.due_at,
+            )
+        if allow_late_submissions_set or late_cutoff_at_set or late_penalty_set or due_at_set:
+            # Late settings validate against the *merged* effective due —
+            # a due-date edit in the same request moves the baseline.
+            merged_due = due_at if due_at_set else locked.due_at
+            effective_due = merged_due if merged_due is not None else locked.assignment.due_at
+            allow_late, cutoff, penalty = penalties_services.validate_late_settings(
+                allow_late=(
+                    bool(allow_late_submissions)
+                    if allow_late_submissions_set
+                    else locked.allow_late_submissions
+                ),
+                cutoff=late_cutoff_at if late_cutoff_at_set else locked.late_cutoff_at,
+                penalty=late_penalty if late_penalty_set else locked.late_penalty,
+                effective_due=effective_due,
+            )
+        else:
+            allow_late, cutoff, penalty = (
+                locked.allow_late_submissions,
+                locked.late_cutoff_at,
+                locked.late_penalty,
             )
         eff_window_days = (
             regrade_windows.validate_regrade_window_days(
@@ -217,6 +273,19 @@ def update_quiz(
         if shuffle_questions_set:
             locked.shuffle_questions = bool(shuffle_questions)
             fields.append("shuffle_questions")
+        if allow_late_submissions_set:
+            locked.allow_late_submissions = allow_late
+            fields.append("allow_late_submissions")
+        if late_cutoff_at_set:
+            locked.late_cutoff_at = cutoff
+            fields.append("late_cutoff_at")
+        if late_penalty_set:
+            locked.late_penalty = penalty
+            fields.append("late_penalty")
+        elif allow_late_submissions_set or late_cutoff_at_set or due_at_set:
+            # Keep dormant fields consistent when the window baseline moved.
+            locked.late_penalty = penalty
+            fields.append("late_penalty")
         _bump(locked, fields)
     return locked
 
@@ -252,7 +321,12 @@ def quiz_window_open(quiz: Quiz, *, now: datetime | None = None) -> bool:
     moment = now if now is not None else timezone.now()
     if open_at is not None and moment < open_at:
         return False
-    return not (due_at is not None and moment > due_at)
+    # ADR 0117: the acceptance deadline extends past the due when late
+    # submissions are enabled (unbounded without a cutoff).
+    deadline = penalties_services.acceptance_deadline(
+        due_at, allow_late=quiz.allow_late_submissions, cutoff=quiz.late_cutoff_at
+    )
+    return deadline is None or moment <= deadline
 
 
 # --- Question tree (Phase 26, PLAN.md §3 "Quizzes") -------------------------

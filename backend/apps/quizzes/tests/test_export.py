@@ -736,11 +736,11 @@ def test_export_api_list_detail_and_csv(
     rows = list(csv.reader(io.StringIO(csv_resp.content.decode())))
     assert rows[0][0] == "student_name"
     assert any("Learner One" in row for row in rows[1:])
-    assert any(row[7] == "SA" for row in rows[1:])
+    assert any(row[9] == "SA" for row in rows[1:])
     # Points + response text land in the row.
-    sa_row = next(r for r in rows[1:] if r[7] == "SA")
-    assert sa_row[9] == "yes"
-    assert sa_row[10] == "10.00"
+    sa_row = next(r for r in rows[1:] if r[9] == "SA")
+    assert sa_row[11] == "yes"
+    assert sa_row[12] == "10.00"
 
 
 def test_csv_covers_in_progress_attempts(
@@ -768,10 +768,10 @@ def test_csv_covers_in_progress_attempts(
     resp = client.get(f"{BASE.format(course=course.pk)}/{quiz.pk}/responses.csv")
     assert resp.status_code == 200
     rows = list(csv.reader(io.StringIO(resp.content.decode())))
-    essay_row = next(r for r in rows[1:] if r[7] == "Essay")
+    essay_row = next(r for r in rows[1:] if r[9] == "Essay")
     assert essay_row[2] == "in_progress"
-    assert essay_row[9] == "partial"
-    assert essay_row[12] == "ungraded"
+    assert essay_row[11] == "partial"
+    assert essay_row[14] == "ungraded"
 
 
 def test_reconcile_retry_are_instructor_only(
@@ -858,5 +858,5 @@ def test_csv_escapes_formula_leading_cells(
     resp = client.get(f"{BASE.format(course=course.pk)}/{quiz.pk}/responses.csv")
     assert resp.status_code == 200
     rows = list(csv.reader(io.StringIO(resp.content.decode())))
-    essay_row = next(r for r in rows[1:] if r[7] == "Essay")
-    assert essay_row[9] == '\'=HYPERLINK("http://evil")'
+    essay_row = next(r for r in rows[1:] if r[9] == "Essay")
+    assert essay_row[11] == '\'=HYPERLINK("http://evil")'

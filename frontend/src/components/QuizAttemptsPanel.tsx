@@ -150,6 +150,13 @@ function AttemptReview({
           {attempt.grade_totals
             ? ` · ${attempt.grade_totals.earned}/${attempt.grade_totals.possible} pts`
             : ""}
+          {attempt.grade_totals?.late_penalty &&
+          Number(attempt.grade_totals.late_penalty) > 0
+            ? ` · late −${attempt.grade_totals.late_penalty}` +
+              (attempt.grade_totals.adjusted
+                ? ` → ${attempt.grade_totals.adjusted}`
+                : "")
+            : ""}
           {attempt.grade_totals && !attempt.grade_totals.complete
             ? " (incomplete)"
             : ""}
