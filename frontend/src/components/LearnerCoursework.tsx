@@ -236,8 +236,6 @@ export function LearnerCoursework({ courseId }: { courseId: string }) {
       const [projects, exams, pdfs, quizzes] = await Promise.all([
         listLearnerProjects(courseId),
         listLearnerExams(courseId),
-        // PDF assignments have no learner grade-release flow yet
-        // (ADR 0073 defers it), so they never count as released.
         listLearnerPdfAssignments(courseId),
         listLearnerQuizzes(courseId),
       ]);
@@ -250,7 +248,7 @@ export function LearnerCoursework({ courseId }: { courseId: string }) {
             dueAt: p.effective_due_at,
             opensAt: p.effective_open_at,
             timeZone: p.time_zone ?? null,
-            released: false,
+            released: p.grade_released === true,
             pdf: p,
           }),
         ),

@@ -23,6 +23,8 @@ After your upload, CornMark shows your PDF's pages as thumbnails so you can mark
 
 ## Grades
 
-Staff grade your newest attempt question by question against the published rubric. CornMark has **no in-app grade release for PDF assignments** — you won't see scores on the assignment page. Once grading is complete, the instructor approves the results and exports the totals to the linked LMS assignment, where your grade appears like any other LMS grade. A past-due assignment stays under **Grades pending** on your coursework list in the meantime.
+Staff grade your newest attempt question by question against the published rubric. Once an instructor or TA **releases grades**, the assignment page shows your score breakdown — each question's score, the rubric items applied, any adjustment, and instructor comments. If a grade looks wrong, use **Request a regrade** on that question with a short reason; the question's full request history — request text, status, and resolution note — appears in the same panel, and any resolved request can be disputed again while a pending one blocks duplicates. Group members share the same submission and grade, and any member can file a regrade request.
+
+Grades can also reach you through the LMS: once grading is complete the instructor approves the results and exports the totals to the linked LMS assignment, where your grade appears like any other LMS grade. A past-due assignment stays under **Grades pending** on your coursework list until grades are released or exported.
 
 See [Coursework for students](code-projects-learner.md) for how the coursework list and other assignment types work.

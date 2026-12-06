@@ -124,7 +124,64 @@ const SUBMISSION_DOC = {
   ],
 };
 
-function stubFetch(detail: unknown = SUBMISSION_DOC) {
+const RELEASE = {
+  released: false,
+  released_at: null,
+  released_by_email: null,
+  supported: true,
+  pdf_id: 7,
+};
+
+const REGRADE_REQUESTS = [
+  {
+    id: 11,
+    status: "pending",
+    reason: "I think this was marked wrong",
+    resolution_note: "",
+    student_label: "Alex Doe",
+    filed_by_label: "Alex Doe",
+    question: { id: 21, title: "Problem 1", scoring_mode: "rubric" },
+    version: { id: 41, attempt: 2 },
+    previous_request_id: null,
+    resolved_by_email: null,
+    resolved_at: null,
+    created_at: "2026-02-06T12:00:00Z",
+    updated_at: "2026-02-06T12:00:00Z",
+  },
+];
+
+const REGRADE_DETAIL = {
+  ...REGRADE_REQUESTS[0],
+  superseded: false,
+  target: {
+    version_id: 41,
+    version_attempt: 2,
+    result_id: 61,
+    score: "8.00",
+    revision: 1,
+    last_grader_email: "ta@example.com",
+    rubric_items: [
+      { id: 91, title: "Core method", points: "8.00", group: null, selected: true },
+    ],
+  },
+  events: [
+    {
+      id: 1,
+      kind: "filed",
+      payload: { reason: "I think this was marked wrong" },
+      created_at: "2026-02-06T12:00:00Z",
+    },
+  ],
+};
+
+function stubFetch(
+  detail: unknown = SUBMISSION_DOC,
+  {
+    release = null as unknown,
+    regradeRequests = [] as unknown[],
+    regradeDetail = null as unknown,
+  } = {},
+) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
@@ -144,6 +201,40 @@ function stubFetch(detail: unknown = SUBMISSION_DOC) {
     }
     if (url === "/api/v1/courses/1/pdf-assignments/7/submissions/") {
       return Promise.resolve(jsonResponse(SUBMISSIONS));
+    }
+    if (url === "/api/v1/courses/1/assignments/5/grading/release/") {
+      if (method === "POST") {
+        return Promise.resolve(
+          jsonResponse({ ...RELEASE, released: true, pdf_id: 7 }),
+        );
+      }
+      return Promise.resolve(
+        release === null
+          ? jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404)
+          : jsonResponse(release),
+      );
+    }
+    if (url === "/api/v1/courses/1/pdf-assignments/7/regrade-requests/") {
+      return Promise.resolve(jsonResponse(regradeRequests));
+    }
+    if (url === "/api/v1/courses/1/pdf-assignments/7/regrade-requests/11/") {
+      return Promise.resolve(jsonResponse(regradeDetail ?? REGRADE_DETAIL));
+    }
+    if (
+      url ===
+      "/api/v1/courses/1/pdf-assignments/7/regrade-requests/11/resolve/"
+    ) {
+      if (method === "POST") {
+        const body = requests[requests.length - 1]?.body as { outcome: string };
+        return Promise.resolve(
+          jsonResponse({
+            ...REGRADE_DETAIL,
+            status: body.outcome,
+            resolution_note: "Score stands.",
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse({ detail: "nf" }, 404));
     }
     if (url === "/api/v1/courses/1/pdf-assignments/7/submissions/31/") {
       return Promise.resolve(jsonResponse(detail));
@@ -198,6 +289,67 @@ describe("PdfAssignmentSubmissionsPage", () => {
     expect(screen.getAllByText("Individual").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Group").length).toBeGreaterThan(0);
     expect(screen.getByText("graded")).toBeInTheDocument();
+  });
+
+  it("shows the grade-release control and regrade queue", async () => {
+    const requests = stubFetch(SUBMISSION_DOC, {
+      release: RELEASE,
+      regradeRequests: REGRADE_REQUESTS,
+    });
+    render(
+      <MemoryRouter initialEntries={["/courses/1/pdf-assignments/7/submissions"]}>
+        <Routes>
+          <Route
+            path="/courses/:courseId/pdf-assignments/:pdfId/submissions"
+            element={<PdfAssignmentSubmissionsPage />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    // Release control posts to the assignment-scoped endpoint.
+    const releaseButton = await screen.findByRole("button", {
+      name: "Release grades to learners",
+    });
+    await userEvent.click(releaseButton);
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/assignments/5/grading/release/" &&
+            r.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("Released to learners")).toBeInTheDocument();
+
+    // The pending dispute lists with the group-aware filer label.
+    expect(screen.getByText("Problem 1 · attempt 2")).toBeInTheDocument();
+    expect(screen.getByText("filed by Alex Doe")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Problem 1/ }));
+    expect(await screen.findByText("Student dispute")).toBeInTheDocument();
+    expect(
+      screen.getByText("I think this was marked wrong"),
+    ).toBeInTheDocument();
+    // Resolving upheld posts to the pdf-scoped resolve endpoint.
+    await userEvent.click(screen.getByRole("button", { name: "Resolve" }));
+    await userEvent.type(
+      screen.getByLabelText(/Resolution note/),
+      "Score stands.",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Resolve request" }),
+    );
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url ===
+              "/api/v1/courses/1/pdf-assignments/7/regrade-requests/11/resolve/" &&
+            r.method === "POST" &&
+            (r.body as { outcome: string }).outcome === "upheld",
+        ),
+      ).toBe(true),
+    );
   });
 });
 

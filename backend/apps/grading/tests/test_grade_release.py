@@ -76,8 +76,9 @@ def test_release_state_starts_unreleased(
         "released": False,
         "released_at": None,
         "released_by_email": None,
-        # No exam signals on this fixture assignment → release unsupported.
+        # No exam or PDF-assignment signals on this fixture → unsupported.
         "supported": False,
+        "pdf_id": None,
     }
 
 

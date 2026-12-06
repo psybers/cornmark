@@ -353,3 +353,140 @@ class PageSelectionEntry(models.Model):
 
     def __str__(self) -> str:
         return f"selection entry v{self.version_id} q{self.question_id} by {self.actor_id}"
+
+
+class PdfAssignmentGradeRelease(models.Model):
+    """Course-wide grade release for one PDF assignment (ADR 0115).
+
+    Mirrors ``grading.ExamGradeRelease``/``projects.ProjectRelease``:
+    once a row exists, approved learners may read their own
+    per-question results, rubric selections, and feedback for this
+    assignment, and the release is permanent-open — later grading
+    changes become visible as produced. There is no unrelease path; a
+    second release request returns the existing row. Independent of LMS
+    export: releasing does not write grades to the LMS.
+    """
+
+    pdf_assignment = models.OneToOneField(
+        PdfAssignment, on_delete=models.CASCADE, related_name="grade_release"
+    )
+    released_at = models.DateTimeField()
+    released_by = models.ForeignKey(
+        "accounts.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+
+    def __str__(self) -> str:
+        return f"grade release for pdf assignment {self.pdf_assignment_id}"
+
+
+class PdfAssignmentRegradeRequest(models.Model):
+    """Learner dispute of one released PDF-assignment item (ADR 0115).
+
+    Mirrors ``grading.ExamRegradeRequest``: targets one leaf ``Question``
+    on the learner's submission; the ``version`` FK pins the active
+    attempt at filing. ``submission`` carries the graded subject — an
+    individual enrollment or a shared ``submission_group`` — while
+    ``enrollment`` records the *filing* learner (approved learners always
+    hold a roster enrollment; for group work any current member may
+    file). At most one ``pending`` request exists per (submission,
+    question); any resolved request may be re-disputed as a new request
+    linked through ``previous``.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        UPHELD = "upheld", "Upheld"
+        ADJUSTED = "adjusted", "Adjusted"
+        DENIED = "denied", "Denied"
+
+    pdf_assignment = models.ForeignKey(
+        PdfAssignment, on_delete=models.CASCADE, related_name="regrade_requests"
+    )
+    submission = models.ForeignKey(
+        "lms.Submission", on_delete=models.CASCADE, related_name="pdf_regrade_requests"
+    )
+    enrollment = models.ForeignKey(
+        "lms.Enrollment", on_delete=models.CASCADE, related_name="pdf_regrade_requests"
+    )
+    version = models.ForeignKey(
+        "lms.SubmissionVersion",
+        on_delete=models.CASCADE,
+        related_name="pdf_regrade_requests",
+    )
+    question = models.ForeignKey(
+        "assignments.Question",
+        on_delete=models.CASCADE,
+        related_name="pdf_regrade_requests",
+    )
+    previous = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="redisputes",
+    )
+    reason = models.TextField()
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    resolution_note = models.TextField(blank=True, default="")
+    resolved_by = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("submission", "question"),
+                condition=models.Q(status="pending"),
+                name="unique_open_pdf_regrade_request",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"pdf regrade request {self.pk} ({self.status})"
+
+
+class PdfAssignmentRegradeRequestEvent(models.Model):
+    """Append-only history entry for one PDF-assignment regrade request.
+
+    Same shape as ``grading.ExamRegradeRequestEvent``: ``filed`` records
+    the learner's dispute (reason snapshot); ``resolved`` records the
+    staff outcome, note, and — for ``adjusted`` resolutions — the score
+    before/after produced by the transactional save path. Rows are never
+    updated or deleted by application code.
+    """
+
+    class Kind(models.TextChoices):
+        FILED = "filed", "Filed"
+        RESOLVED = "resolved", "Resolved"
+
+    request = models.ForeignKey(
+        PdfAssignmentRegradeRequest, on_delete=models.CASCADE, related_name="events"
+    )
+    actor = models.ForeignKey(
+        "accounts.User", on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    payload = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+
+    def __str__(self) -> str:
+        return f"{self.kind} on pdf regrade request {self.request_id}"
