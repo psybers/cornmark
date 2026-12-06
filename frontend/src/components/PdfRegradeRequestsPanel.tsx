@@ -153,7 +153,7 @@ function RequestDetail({
           resolvePdfRegradeRequest(courseId, pdfId, requestId, body)
         }
         onResolved={(updated) => {
-          setDetail(updated as PdfRegradeRequestDetail);
+          setDetail(updated);
           onResolved();
         }}
         onStale={load}
