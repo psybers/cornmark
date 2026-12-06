@@ -1830,6 +1830,24 @@ export interface paths {
         patch: operations["courses_assignments_outline_questions_rubric_entries_partial_update"];
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/regrade-window/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET/PATCH the exam/assignment regrade-request window override. */
+        get: operations["courses_assignments_regrade_window_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description GET/PATCH the exam/assignment regrade-request window override. */
+        patch: operations["courses_assignments_regrade_window_partial_update"];
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/assignments/{assignment_id}/submissions/{submission_id}/acknowledge-attempt/": {
         parameters: {
             query?: never;
@@ -5229,6 +5247,15 @@ export interface components {
             readonly has_pdf_assignment: boolean;
             readonly has_quiz: boolean;
         };
+        /** @description Assignment-level regrade window override plus the live course default. */
+        AssignmentRegradeWindow: {
+            readonly regrade_request_window_days: number | null;
+            readonly regrade_request_window_unlimited: boolean;
+            readonly course_regrade_request_window_days: number;
+            readonly course_regrade_request_window_unlimited: boolean;
+            readonly effective_kind: string;
+            readonly effective_days: number | null;
+        };
         /** @description Runner sandbox debug record (staff-only; may contain code output). */
         AttemptDebug: {
             readonly request_id: string;
@@ -5327,6 +5354,8 @@ export interface components {
             readonly description: string;
             readonly group_submissions: boolean;
             readonly group_max_size: number | null;
+            readonly regrade_request_window_days: number | null;
+            readonly regrade_request_window_unlimited: boolean;
             readonly revision: number;
             readonly can_delete: boolean;
             readonly delete_blocker: string | null;
@@ -5530,6 +5559,8 @@ export interface components {
             rubric_default_scoring_mode: "additive" | "deductive" | "manual";
             rubric_default_allow_negative: boolean;
             rubric_default_allow_over_max: boolean;
+            readonly regrade_request_window_days: number;
+            readonly regrade_request_window_unlimited: boolean;
         };
         CriterionCreate: {
             name: string;
@@ -6195,6 +6226,8 @@ export interface components {
             readonly due_at: string | null;
             readonly time_zone: string | null;
             readonly released_at: string | null;
+            readonly regrade_requests_enabled: boolean;
+            readonly regrade_request_deadline: string | null;
             readonly version: components["schemas"]["LearnerExamVersion"] | null;
             readonly applicable_question_ids: number[] | null;
             readonly questions: components["schemas"]["LearnerExamQuestion"][];
@@ -6351,7 +6384,10 @@ export interface components {
             readonly assignment_id: number;
             readonly name: string;
             readonly points_possible: string;
+            readonly time_zone: string | null;
             readonly released_at: string | null;
+            readonly regrade_requests_enabled: boolean;
+            readonly regrade_request_deadline: string | null;
             readonly version: components["schemas"]["LearnerPdfGradeVersion"] | null;
             readonly questions: components["schemas"]["LearnerPdfGradeQuestion"][];
             readonly total: string | null;
@@ -6902,6 +6938,10 @@ export interface components {
             label?: string;
             finalized?: boolean;
         };
+        PatchedAssignmentRegradeWindowUpdate: {
+            regrade_request_window_days?: number | null;
+            regrade_request_window_unlimited?: boolean;
+        };
         PatchedConnectionUpdate: {
             base_url?: string;
             token?: string;
@@ -6943,6 +6983,8 @@ export interface components {
             rubric_default_scoring_mode?: "additive" | "deductive" | "manual";
             rubric_default_allow_negative?: boolean;
             rubric_default_allow_over_max?: boolean;
+            regrade_request_window_days?: number;
+            regrade_request_window_unlimited?: boolean;
         };
         PatchedCriterionUpdate: {
             name?: string;
@@ -6972,6 +7014,8 @@ export interface components {
             due_at?: string | null;
             group_submissions?: boolean;
             group_max_size?: number | null;
+            regrade_request_window_days?: number | null;
+            regrade_request_window_unlimited?: boolean;
             description?: string;
             expected_revision?: number;
         };
@@ -6992,6 +7036,8 @@ export interface components {
             description?: string;
             group_submissions?: boolean;
             group_max_size?: number | null;
+            regrade_request_window_days?: number | null;
+            regrade_request_window_unlimited?: boolean;
             expected_revision?: number;
             language?: string;
             confirm_language_change?: boolean;
@@ -7050,6 +7096,8 @@ export interface components {
             time_limit_minutes?: number | null;
             paginate_by_group?: boolean;
             shuffle_questions?: boolean;
+            regrade_request_window_days?: number | null;
+            regrade_request_window_unlimited?: boolean;
             expected_revision?: number;
         };
         PatchedRubricConfigUpdate: {
@@ -7135,6 +7183,8 @@ export interface components {
             readonly effective_due_at: string | null;
             readonly group_submissions: boolean;
             readonly group_max_size: number | null;
+            readonly regrade_request_window_days: number | null;
+            readonly regrade_request_window_unlimited: boolean;
             readonly description: string;
             /**
              * @description * `draft` - Draft
@@ -7154,6 +7204,8 @@ export interface components {
             due_at?: string | null;
             group_submissions?: boolean;
             group_max_size?: number | null;
+            regrade_request_window_days?: number | null;
+            regrade_request_window_unlimited?: boolean;
             description?: string;
             expected_revision?: number;
             assignment_id: number;
@@ -7320,6 +7372,8 @@ export interface components {
             description?: string;
             group_submissions?: boolean;
             group_max_size?: number | null;
+            regrade_request_window_days?: number | null;
+            regrade_request_window_unlimited?: boolean;
             expected_revision?: number;
             assignment_id: number;
             language?: string;
@@ -7629,6 +7683,8 @@ export interface components {
             readonly time_limit_minutes: number | null;
             readonly paginate_by_group: boolean;
             readonly shuffle_questions: boolean;
+            readonly regrade_request_window_days: number | null;
+            readonly regrade_request_window_unlimited: boolean;
             /**
              * @description * `draft` - Draft
              *     * `published` - Published
@@ -7657,6 +7713,8 @@ export interface components {
             time_limit_minutes?: number | null;
             paginate_by_group?: boolean;
             shuffle_questions?: boolean;
+            regrade_request_window_days?: number | null;
+            regrade_request_window_unlimited?: boolean;
             expected_revision?: number;
             assignment_id: number;
         };
@@ -7882,6 +7940,9 @@ export interface components {
             readonly regrade_requests: {
                 [key: string]: unknown;
             };
+            readonly regrade_requests_enabled: boolean;
+            readonly regrade_request_deadline: string | null;
+            readonly time_zone: string | null;
         };
         QuizLearnerAttemptEnvelope: {
             readonly attempt: components["schemas"]["QuizLearnerAttempt"] | null;
@@ -8750,6 +8811,9 @@ export interface components {
             readonly failure_kind: "invalid_source" | "dependency_resolution" | "compile_error" | "student_runtime" | "infrastructure" | null;
             readonly version: number;
             readonly released: boolean;
+            readonly time_zone: string | null;
+            readonly regrade_requests_enabled: boolean;
+            readonly regrade_request_deadline: string | null;
             readonly tests: components["schemas"]["StudentTestResult"][];
             readonly manual: components["schemas"]["StudentManualEntry"][];
             readonly automated_total: string;
@@ -18101,6 +18165,173 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rubric"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_regrade_window_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentRegradeWindow"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_regrade_window_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedAssignmentRegradeWindowUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedAssignmentRegradeWindowUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedAssignmentRegradeWindowUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentRegradeWindow"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */

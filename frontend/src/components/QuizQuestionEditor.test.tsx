@@ -28,6 +28,8 @@ const QUIZ: Quiz = {
   time_limit_minutes: null,
   paginate_by_group: false,
   shuffle_questions: false,
+  regrade_request_window_days: null,
+  regrade_request_window_unlimited: false,
   state: "draft",
   revision: 3,
   export: { released: false, results_revision: 0, destination: null },

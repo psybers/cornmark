@@ -87,6 +87,8 @@ class QuizSerializer(serializers.Serializer[dict[str, Any]]):
     time_limit_minutes = serializers.IntegerField(read_only=True, allow_null=True)
     paginate_by_group = serializers.BooleanField(read_only=True)
     shuffle_questions = serializers.BooleanField(read_only=True)
+    regrade_request_window_days = serializers.IntegerField(allow_null=True, read_only=True)
+    regrade_request_window_unlimited = serializers.BooleanField(read_only=True)
     state = serializers.ChoiceField(choices=Quiz.State.choices, read_only=True)
     revision = serializers.IntegerField(read_only=True)
     export = QuizExportStateSerializer(read_only=True)
@@ -117,6 +119,10 @@ class _QuizFieldsMixin(serializers.Serializer[dict[str, Any]]):
     time_limit_minutes = serializers.IntegerField(min_value=1, allow_null=True, required=False)
     paginate_by_group = serializers.BooleanField(required=False)
     shuffle_questions = serializers.BooleanField(required=False)
+    regrade_request_window_days = serializers.IntegerField(
+        min_value=0, allow_null=True, required=False
+    )
+    regrade_request_window_unlimited = serializers.BooleanField(required=False)
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
 
@@ -158,6 +164,8 @@ def quiz_document(quiz: Quiz) -> dict[str, Any]:
         "time_limit_minutes": quiz.time_limit_minutes,
         "paginate_by_group": quiz.paginate_by_group,
         "shuffle_questions": quiz.shuffle_questions,
+        "regrade_request_window_days": quiz.regrade_request_window_days,
+        "regrade_request_window_unlimited": quiz.regrade_request_window_unlimited,
         "state": quiz.state,
         "revision": quiz.revision,
         "export": quiz_export.export_state(quiz),
@@ -231,6 +239,10 @@ class QuizListCreateView(APIView):
             time_limit_minutes=data.get("time_limit_minutes"),
             paginate_by_group=bool(data.get("paginate_by_group")),
             shuffle_questions=bool(data.get("shuffle_questions")),
+            regrade_request_window_days=data.get("regrade_request_window_days"),
+            regrade_request_window_unlimited=bool(
+                data.get("regrade_request_window_unlimited") or False
+            ),
         )
         quiz = services.quiz_for(course, quiz.id)
         return Response(quiz_document(quiz), status=status.HTTP_201_CREATED)
@@ -267,6 +279,10 @@ class QuizDetailView(APIView):
             paginate_by_group_set="paginate_by_group" in data,
             shuffle_questions=data.get("shuffle_questions"),
             shuffle_questions_set="shuffle_questions" in data,
+            regrade_request_window_days=data.get("regrade_request_window_days"),
+            regrade_request_window_days_set="regrade_request_window_days" in data,
+            regrade_request_window_unlimited=data.get("regrade_request_window_unlimited"),
+            regrade_request_window_unlimited_set=("regrade_request_window_unlimited" in data),
         )
         return Response(quiz_document(services.quiz_for(quiz.course, quiz.id)))
 

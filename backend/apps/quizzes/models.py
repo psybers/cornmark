@@ -70,6 +70,11 @@ class Quiz(models.Model):
             "are rejected; grading/release/export are never blocked."
         ),
     )
+    # Regrade-request window override: null days inherits the course
+    # default live; ``unlimited`` removes the deadline and ``0`` days
+    # disables new learner requests.
+    regrade_request_window_days = models.PositiveIntegerField(null=True, blank=True)
+    regrade_request_window_unlimited = models.BooleanField(default=False)
     description = models.TextField(
         blank=True,
         default="",

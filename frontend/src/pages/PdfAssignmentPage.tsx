@@ -13,6 +13,12 @@ import {
 } from "../api/client";
 import { MarkdownField } from "../components/MarkdownField";
 import { PdfAssignmentGroupsPanel } from "../components/PdfAssignmentGroupsPanel";
+import {
+  assessmentWindowPayload,
+  RegradeWindowFields,
+  windowModeFromAssessment,
+  type RegradeWindowMode,
+} from "../components/RegradeWindowFields";
 import { ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -292,6 +298,17 @@ function PdfAssignmentSettingsForm({
     pdf.group_max_size === null ? "" : String(pdf.group_max_size),
   );
   const [description, setDescription] = useState(pdf.description);
+  const [windowMode, setWindowMode] = useState<RegradeWindowMode>(() =>
+    windowModeFromAssessment(
+      pdf.regrade_request_window_days,
+      pdf.regrade_request_window_unlimited,
+    ),
+  );
+  const [windowDays, setWindowDays] = useState(
+    pdf.regrade_request_window_days === null
+      ? ""
+      : String(pdf.regrade_request_window_days),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedTick, setSavedTick] = useState(false);
@@ -312,6 +329,11 @@ function PdfAssignmentSettingsForm({
       setError("Group max size (at least 2) is required when group submissions are enabled.");
       return;
     }
+    const windowPayload = assessmentWindowPayload(windowMode, windowDays);
+    if (windowPayload === null) {
+      setError("Regrade window must be a whole number of days (0 or more).");
+      return;
+    }
     setBusy(true);
     setError(null);
     setSavedTick(false);
@@ -322,6 +344,7 @@ function PdfAssignmentSettingsForm({
         group_submissions: groupSubmissions,
         group_max_size: groupSubmissions ? maxSize : null,
         description,
+        ...windowPayload,
         expected_revision: pdf.revision,
       });
       onSaved(saved);
@@ -432,6 +455,19 @@ function PdfAssignmentSettingsForm({
             </div>
           ) : null}
         </div>
+        <RegradeWindowFields
+          idPrefix="pdf-regrade-window"
+          mode={windowMode}
+          days={windowDays}
+          onModeChange={(mode) => {
+            setWindowMode(mode);
+            setSavedTick(false);
+          }}
+          onDaysChange={(value) => {
+            setWindowDays(value);
+            setSavedTick(false);
+          }}
+        />
         <div className="sm:col-span-2">
           <button
             type="submit"

@@ -78,6 +78,9 @@ class QuizLearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     answer_feedback = serializers.DictField(read_only=True)
     grade_totals = serializers.DictField(read_only=True, allow_null=True)
     regrade_requests = serializers.DictField(read_only=True)
+    regrade_requests_enabled = serializers.BooleanField(read_only=True)
+    regrade_request_deadline = serializers.CharField(read_only=True, allow_null=True)
+    time_zone = serializers.CharField(read_only=True, allow_null=True)
 
 
 class QuizLearnerAttemptEnvelopeSerializer(serializers.Serializer[dict[str, Any]]):

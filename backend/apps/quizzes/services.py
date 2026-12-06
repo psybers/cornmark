@@ -25,6 +25,7 @@ from rest_framework import exceptions
 
 from apps.assignments.services import MAX_POINTS as _MAX_POINTS
 from apps.assignments.services import POINT_QUANTUM as _POINT_QUANTUM
+from apps.courses import regrade_windows
 from apps.courses.models import Course
 from apps.lms.models import Assignment
 from apps.quizzes.models import (
@@ -113,6 +114,8 @@ def create_quiz(
     assignment: Assignment,
     open_at: Any = None,
     due_at: Any = None,
+    regrade_request_window_days: Any = None,
+    regrade_request_window_unlimited: bool = False,
     description: Any = None,
     time_limit_minutes: Any = None,
     paginate_by_group: bool = False,
@@ -120,6 +123,9 @@ def create_quiz(
 ) -> Quiz:
     """Create a quiz profile linked to an existing course assignment."""
     _validate_schedule(open_at, due_at)
+    regrade_request_window_days = regrade_windows.validate_regrade_window_days(
+        regrade_request_window_days, field="regrade_request_window_days"
+    )
     description = _validate_description(description)
     time_limit_minutes = _validate_time_limit(time_limit_minutes)
     if assignment.course_id != course.id:
@@ -137,6 +143,8 @@ def create_quiz(
                 assignment=assignment,
                 open_at=open_at,
                 due_at=due_at,
+                regrade_request_window_days=regrade_request_window_days,
+                regrade_request_window_unlimited=bool(regrade_request_window_unlimited),
                 description=description,
                 time_limit_minutes=time_limit_minutes,
                 paginate_by_group=paginate_by_group,
@@ -155,6 +163,10 @@ def update_quiz(
     open_at_set: bool = False,
     due_at: Any = None,
     due_at_set: bool = False,
+    regrade_request_window_days: Any = None,
+    regrade_request_window_days_set: bool = False,
+    regrade_request_window_unlimited: bool | None = None,
+    regrade_request_window_unlimited_set: bool = False,
     description: Any = None,
     description_set: bool = False,
     time_limit_minutes: Any = None,
@@ -173,6 +185,13 @@ def update_quiz(
                 open_at if open_at_set else locked.open_at,
                 due_at if due_at_set else locked.due_at,
             )
+        eff_window_days = (
+            regrade_windows.validate_regrade_window_days(
+                regrade_request_window_days, field="regrade_request_window_days"
+            )
+            if regrade_request_window_days_set
+            else locked.regrade_request_window_days
+        )
         fields: list[str] = []
         if open_at_set:
             locked.open_at = open_at
@@ -180,6 +199,12 @@ def update_quiz(
         if due_at_set:
             locked.due_at = due_at
             fields.append("due_at")
+        if regrade_request_window_days_set:
+            locked.regrade_request_window_days = eff_window_days
+            fields.append("regrade_request_window_days")
+        if regrade_request_window_unlimited_set:
+            locked.regrade_request_window_unlimited = bool(regrade_request_window_unlimited)
+            fields.append("regrade_request_window_unlimited")
         if description_set:
             locked.description = _validate_description(description)
             fields.append("description")

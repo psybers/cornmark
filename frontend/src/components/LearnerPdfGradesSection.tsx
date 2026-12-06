@@ -23,6 +23,7 @@ import {
   RegradeRequestStatus,
 } from "./RegradeRequestStatus";
 import { EmptyState, ErrorState, LoadingState } from "./states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -33,11 +34,13 @@ function PdfGradeQuestionResult({
   question,
   courseId,
   pdfId,
+  requestsEnabled,
   onRequestFiled,
 }: {
   question: LearnerPdfGradeQuestion;
   courseId: string;
   pdfId: number;
+  requestsEnabled: boolean;
   onRequestFiled: (
     questionId: number,
     summary: LearnerPdfRegradeRequestSummary,
@@ -45,9 +48,10 @@ function PdfGradeQuestionResult({
 }) {
   const result = question.result;
   const summaries = question.regrade_requests ?? [];
-  // A dispute needs a persisted grade to contest; the status component
-  // offers re-dispute whenever the latest request is resolved.
-  const canDispute = result !== null;
+  // A dispute needs a persisted grade to contest and an open request
+  // window; the status component offers re-dispute whenever the latest
+  // request is resolved.
+  const canDispute = result !== null && requestsEnabled;
   const [disputing, setDisputing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [disputeError, setDisputeError] = useState<string | null>(null);
@@ -225,6 +229,17 @@ export function LearnerPdfGradesSection({
             {grades.points_possible} pts
           </p>
         ) : null}
+        {grades?.regrade_requests_enabled && grades.regrade_request_deadline ? (
+          <p className="w-full text-xs text-slate-500">
+            Regrade requests close{" "}
+            {formatDateTimeInTimeZone(grades.regrade_request_deadline, grades.time_zone)}
+          </p>
+        ) : null}
+        {grades?.released_at && !grades.regrade_requests_enabled ? (
+          <p className="w-full text-xs text-slate-500">
+            Regrade requests are closed for this assignment.
+          </p>
+        ) : null}
       </div>
       {error ? (
         <ErrorState detail={error} onRetry={load} />
@@ -252,6 +267,7 @@ export function LearnerPdfGradesSection({
                 question={q}
                 courseId={courseId}
                 pdfId={pdfId}
+                requestsEnabled={grades.regrade_requests_enabled}
                 onRequestFiled={onRequestFiled}
               />
             </li>

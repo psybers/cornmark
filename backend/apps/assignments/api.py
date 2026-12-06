@@ -23,6 +23,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.assignments import services
 from apps.assignments.models import Question, RubricEntry
+from apps.courses import regrade_windows
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment
@@ -256,6 +257,77 @@ class OutlinePublishView(APIView):
         assignment = self._assignment(request, course_id, assignment_id)
         services.unpublish_outline(assignment=assignment)
         return Response(_outline_response(assignment))
+
+
+# --- Assignment regrade-request window ---
+
+
+class AssignmentRegradeWindowSerializer(serializers.Serializer[dict[str, Any]]):
+    """Assignment-level regrade window override plus the live course default."""
+
+    regrade_request_window_days = serializers.IntegerField(allow_null=True, read_only=True)
+    regrade_request_window_unlimited = serializers.BooleanField(read_only=True)
+    course_regrade_request_window_days = serializers.IntegerField(read_only=True)
+    course_regrade_request_window_unlimited = serializers.BooleanField(read_only=True)
+    effective_kind = serializers.CharField(read_only=True)
+    effective_days = serializers.IntegerField(allow_null=True, read_only=True)
+
+
+class AssignmentRegradeWindowUpdateSerializer(serializers.Serializer[dict[str, Any]]):
+    regrade_request_window_days = serializers.IntegerField(
+        min_value=0, allow_null=True, required=False
+    )
+    regrade_request_window_unlimited = serializers.BooleanField(required=False)
+
+
+def _regrade_window_document(course: Course, assignment: Assignment) -> dict[str, Any]:
+    policy = regrade_windows.effective_policy(
+        course=course,
+        override_unlimited=assignment.regrade_request_window_unlimited,
+        override_days=assignment.regrade_request_window_days,
+    )
+    return {
+        "regrade_request_window_days": assignment.regrade_request_window_days,
+        "regrade_request_window_unlimited": assignment.regrade_request_window_unlimited,
+        "course_regrade_request_window_days": course.regrade_request_window_days,
+        "course_regrade_request_window_unlimited": course.regrade_request_window_unlimited,
+        "effective_kind": policy.kind,
+        "effective_days": policy.days,
+    }
+
+
+class AssignmentRegradeWindowView(APIView):
+    """GET/PATCH the exam/assignment regrade-request window override."""
+
+    serializer_class = AssignmentRegradeWindowSerializer
+
+    @extend_schema(responses={200: AssignmentRegradeWindowSerializer})
+    def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        return Response(_regrade_window_document(course, assignment))
+
+    @extend_schema(
+        request=AssignmentRegradeWindowUpdateSerializer,
+        responses={200: AssignmentRegradeWindowSerializer},
+    )
+    def patch(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        if membership.role != CourseMember.Role.INSTRUCTOR:
+            raise exceptions.PermissionDenied(
+                "Only course instructors can edit assignment settings."
+            )
+        serializer = AssignmentRegradeWindowUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.update_assignment_regrade_window(
+            assignment=assignment,
+            regrade_request_window_days=data.get("regrade_request_window_days"),
+            regrade_request_window_days_set="regrade_request_window_days" in data,
+            regrade_request_window_unlimited=data.get("regrade_request_window_unlimited"),
+            regrade_request_window_unlimited_set=("regrade_request_window_unlimited" in data),
+        )
+        assignment.refresh_from_db()
+        return Response(_regrade_window_document(course, assignment))
 
 
 # --- Rubric configuration API (P05-01) ---

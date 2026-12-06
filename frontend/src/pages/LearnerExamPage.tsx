@@ -33,6 +33,7 @@ import {
   rotateRegionRect,
 } from "../components/PdfPane";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorMessage(e: unknown, fallback: string): string {
@@ -47,19 +48,22 @@ function QuestionResult({
   courseId,
   assignmentId,
   applicable,
+  requestsEnabled,
   onRequestFiled,
 }: {
   question: LearnerExamQuestion;
   courseId: string;
   assignmentId: number;
   applicable: boolean;
+  requestsEnabled: boolean;
   onRequestFiled: (questionId: number, summary: LearnerExamRegradeRequestSummary) => void;
 }) {
   const result = question.result;
   const summaries = question.regrade_requests ?? [];
-  // A dispute needs a persisted grade to contest; the status component
-  // offers re-dispute whenever the latest request is resolved (ADR 0071).
-  const canDispute = applicable && result !== null;
+  // A dispute needs a persisted grade to contest and an open request
+  // window; the status component offers re-dispute whenever the latest
+  // request is resolved (ADR 0071).
+  const canDispute = applicable && result !== null && requestsEnabled;
   const [disputing, setDisputing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [disputeError, setDisputeError] = useState<string | null>(null);
@@ -468,6 +472,12 @@ export function LearnerExamPage() {
             {exam.released_at
               ? ` · Grades released ${new Date(exam.released_at).toLocaleDateString()}`
               : ""}
+            {exam.regrade_requests_enabled && exam.regrade_request_deadline
+              ? ` · Regrade requests close ${formatDateTimeInTimeZone(exam.regrade_request_deadline, exam.time_zone)}`
+              : ""}
+            {exam.released_at && !exam.regrade_requests_enabled
+              ? " · Regrade requests are closed"
+              : ""}
           </p>
         </div>
       </header>
@@ -692,6 +702,7 @@ export function LearnerExamPage() {
                     courseId={courseId ?? ""}
                     assignmentId={aid}
                     applicable={isApplicable(selectedQuestion.id)}
+                    requestsEnabled={exam.regrade_requests_enabled}
                     onRequestFiled={onRequestFiled}
                   />
                 ) : (

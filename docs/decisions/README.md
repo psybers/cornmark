@@ -133,6 +133,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0113](0113-quiz-attempt-extra-time.md) | Per-attempt extra time on timed quizzes | Accepted |
 | [0114](0114-assignment-due-date-extensions.md) | Due-date extensions for PDF assignments and quizzes | Accepted |
 | [0115](0115-pdf-assignment-grade-release-and-regrade.md) | PDF-assignment grade release and learner regrade requests | Accepted |
+| [0116](0116-regrade-request-windows.md) | Regrade-request time windows — course default with per-assessment override | Accepted |
 
 ## Pending decisions
 

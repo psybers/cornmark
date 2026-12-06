@@ -28,6 +28,7 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
+from apps.courses import regrade_windows
 from apps.courses.models import CourseMember
 from apps.lms.models import Enrollment
 from apps.projects import export as project_export
@@ -115,6 +116,15 @@ def file_project_regrade_request(
     if not isinstance(target_ref, str) or not target_ref.strip():
         raise exceptions.ValidationError({"target_ref": "This field is required."})
     target_ref = target_ref.strip()
+
+    release = project_results.release_for(project)
+    if release is not None:
+        regrade_windows.assert_request_window_open(
+            released_at=release.released_at,
+            course=project.course,
+            override_unlimited=project.regrade_request_window_unlimited,
+            override_days=project.regrade_request_window_days,
+        )
 
     if attempt.project_id != project.pk or attempt.state != CodeAttempt.State.COMPLETED:
         raise exceptions.ValidationError(
