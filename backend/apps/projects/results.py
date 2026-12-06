@@ -42,6 +42,7 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
+from apps.courses import regrade_windows
 from apps.projects import services
 from apps.projects.models import (
     CodeAttempt,
@@ -526,6 +527,13 @@ def student_results_document(attempt: CodeAttempt, *, released: bool) -> dict[st
         is not None
     ]
     totals = _totals(version, runs, scores)
+    release = release_for(project) if released else None
+    window = regrade_windows.window_document(
+        released_at=release.released_at if release is not None else None,
+        course=project.course,
+        override_unlimited=project.regrade_request_window_unlimited,
+        override_days=project.regrade_request_window_days,
+    )
     doc: dict[str, Any] = {
         "attempt_id": attempt.id,
         "attempt_number": attempt.attempt_number,
@@ -533,6 +541,9 @@ def student_results_document(attempt: CodeAttempt, *, released: bool) -> dict[st
         "failure_kind": attempt.failure_kind,
         "version": version.version,
         "released": released,
+        "time_zone": project.course.lms_time_zone,
+        "regrade_requests_enabled": window["regrade_requests_enabled"],
+        "regrade_request_deadline": window["regrade_request_deadline"],
         "tests": tests,
         "manual": [],
         "automated_total": totals["automated_total"],

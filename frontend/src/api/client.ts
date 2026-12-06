@@ -304,6 +304,34 @@ export async function listAllAssignments(
   return all;
 }
 
+export type AssignmentRegradeWindow = components["schemas"]["AssignmentRegradeWindow"];
+export type AssignmentRegradeWindowUpdate =
+  components["schemas"]["PatchedAssignmentRegradeWindowUpdate"];
+
+function assignmentRegradeWindowBase(courseId: string, assignmentId: number): string {
+  return `/api/v1/courses/${courseId}/assignments/${assignmentId}/regrade-window/`;
+}
+
+export function getAssignmentRegradeWindow(
+  courseId: string,
+  assignmentId: number,
+): Promise<AssignmentRegradeWindow> {
+  return apiFetch<AssignmentRegradeWindow>(
+    assignmentRegradeWindowBase(courseId, assignmentId),
+  );
+}
+
+export function updateAssignmentRegradeWindow(
+  courseId: string,
+  assignmentId: number,
+  body: AssignmentRegradeWindowUpdate,
+): Promise<AssignmentRegradeWindow> {
+  return apiFetch<AssignmentRegradeWindow>(
+    assignmentRegradeWindowBase(courseId, assignmentId),
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+}
+
 /** Create a CornMark-native assignment with no LMS counterpart yet
  * (LTI-linked courses and disconnected courses; ADRs 0101/0109). */
 export function createLocalAssignment(

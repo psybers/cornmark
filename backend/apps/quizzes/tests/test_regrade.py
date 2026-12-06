@@ -1,11 +1,13 @@
 """ADR 0085 quiz regrade-request tests: learner disputes + staff resolve."""
 
 import json
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
 import pytest
 from django.test import Client
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.accounts.testutils import approved_learner_link
@@ -237,6 +239,27 @@ def test_file_requires_release(
     user, _enrollment = learner
     question = quiz.questions.get(question_type="short_answer")
     assert _file(_client(user), course, quiz, question.pk).status_code == 404
+
+
+def test_file_enforces_regrade_window(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+    learner: tuple[User, Enrollment],
+) -> None:
+    _attempt, question = _released(course, quiz, instructor, learner)
+    release = grading.release_for(quiz)
+    assert release is not None
+    release.released_at = timezone.now() - timedelta(days=4)
+    release.save(update_fields=["released_at"])
+    course.regrade_request_window_days = 3
+    course.save(update_fields=["regrade_request_window_days"])
+
+    user, _enrollment = learner
+    response = _file(_client(user), course, quiz, question.pk)
+    assert response.status_code == 400
+    assert "window" in response.json()["detail"].lower()
 
 
 def test_file_requires_submitted_attempt(

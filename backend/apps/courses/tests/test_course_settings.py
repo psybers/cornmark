@@ -109,6 +109,8 @@ def test_settings_read_shows_lms_defaults_for_members(
         "lms_term": "fall",
         "lms_year": 2025,
         "anonymous_grading": False,
+        "regrade_request_window_days": 14,
+        "regrade_request_window_unlimited": False,
         "rubric_default_scoring_mode": "additive",
         "rubric_default_allow_negative": False,
         "rubric_default_allow_over_max": False,
@@ -185,6 +187,45 @@ def test_instructor_updates_rubric_defaults(csrf_client: Client, course: Course)
     assert course.rubric_default_scoring_mode == "deductive"
     assert course.rubric_default_allow_negative is True
     assert course.rubric_default_allow_over_max is True
+
+
+@pytest.mark.django_db
+def test_instructor_updates_regrade_request_window(csrf_client: Client, course: Course) -> None:
+    _login(csrf_client, "instructor@example.com")
+    response = _send(
+        csrf_client,
+        "PATCH",
+        _settings_url(course),
+        {"regrade_request_window_days": 21},
+    )
+    assert response.status_code == 200
+    body = _json(response)
+    assert body["regrade_request_window_days"] == 21
+    assert body["regrade_request_window_unlimited"] is False
+    course.refresh_from_db()
+    assert course.regrade_request_window_days == 21
+
+    response = _send(
+        csrf_client,
+        "PATCH",
+        _settings_url(course),
+        {"regrade_request_window_unlimited": True},
+    )
+    assert response.status_code == 200
+    assert _json(response)["regrade_request_window_unlimited"] is True
+
+
+@pytest.mark.django_db
+def test_regrade_request_window_rejects_invalid_days(csrf_client: Client, course: Course) -> None:
+    _login(csrf_client, "instructor@example.com")
+    for bad in (-1, 1.5, None):
+        response = _send(
+            csrf_client,
+            "PATCH",
+            _settings_url(course),
+            {"regrade_request_window_days": bad},
+        )
+        assert response.status_code == 400, bad
 
 
 @pytest.mark.django_db

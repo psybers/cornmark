@@ -1,6 +1,6 @@
 # ADR 0071: Student regrade requests
 
-- Status: Accepted (product decisions confirmed in design discussion; implementation not started). Amended 2026-12-02: any resolved request may be re-disputed, not only `denied` ones. Amended 2026-12-03: learner grade views show the full per-item request history, not only the latest request; amended again 2026-12-03: history entries include the learner's own request reason.
+- Status: Accepted (product decisions confirmed in design discussion; implementation not started). Amended 2026-12-02: any resolved request may be re-disputed, not only `denied` ones. Amended 2026-12-03: learner grade views show the full per-item request history, not only the latest request; amended again 2026-12-03: history entries include the learner's own request reason. Amended: the open-ended request window is superseded by the configurable window in ADR 0116.
 - Source: User-directed product scope — learners may dispute released grades per item on both PDF exams and code projects, at any time after release including after Canvas export. PLAN.md Phase 19.
 - Affected phases: Phase 19 (new); depends on the learner exam-grade-release surface (ADR 0070) and Phase 17 code-project release.
 - Supersedes: None.

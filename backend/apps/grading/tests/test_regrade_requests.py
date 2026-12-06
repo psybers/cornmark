@@ -9,11 +9,13 @@ safety.
 """
 
 import json
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
 import pytest
 from django.test import Client
+from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
@@ -327,6 +329,34 @@ def test_file_without_submission_fails(
     client.force_login(learner)
     # The learner is enrolled but has no submission on this exam.
     assert _file(client, course, assignment, leaf.pk).status_code == 400
+
+
+@pytest.mark.django_db
+def test_file_enforces_regrade_window_and_unlimited_override(
+    client: Client,
+    course: Course,
+    learner: User,
+    members: None,
+    assignment: Assignment,
+    leaf: Question,
+    result: GradingResult,
+    released: None,
+) -> None:
+    release = grading_services.exam_grade_release(assignment=assignment)
+    assert release is not None
+    release.released_at = timezone.now() - timedelta(days=2)
+    release.save(update_fields=["released_at"])
+    course.regrade_request_window_days = 1
+    course.save(update_fields=["regrade_request_window_days"])
+
+    client.force_login(learner)
+    expired = _file(client, course, assignment, leaf.pk)
+    assert expired.status_code == 400
+    assert "window" in expired.json()["detail"].lower()
+
+    assignment.regrade_request_window_unlimited = True
+    assignment.save(update_fields=["regrade_request_window_unlimited"])
+    assert _file(client, course, assignment, leaf.pk).status_code == 201
 
 
 @pytest.mark.django_db

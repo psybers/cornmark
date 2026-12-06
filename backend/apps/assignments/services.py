@@ -25,6 +25,7 @@ from apps.assignments.models import (
     Question,
     RubricEntry,
 )
+from apps.courses import regrade_windows
 from apps.courses.models import Course
 from apps.lms.models import Assignment
 from config.exceptions import ConflictError
@@ -65,6 +66,37 @@ def _validate_points(points: Any) -> Decimal | None:
 
 def _lock_assignment(assignment: Assignment) -> None:
     Assignment.objects.select_for_update().get(pk=assignment.pk)
+
+
+def update_assignment_regrade_window(
+    *,
+    assignment: Assignment,
+    regrade_request_window_days: Any = None,
+    regrade_request_window_days_set: bool = False,
+    regrade_request_window_unlimited: bool | None = None,
+    regrade_request_window_unlimited_set: bool = False,
+) -> Assignment:
+    """Apply the exam/assignment regrade-request window override.
+
+    ``days=None`` with the set flag clears the override so the assessment
+    inherits the course default live; ``0`` disables requests and a
+    positive value sets a whole-day window. ``unlimited`` is independent
+    and wins over the day count while set.
+    """
+    with transaction.atomic():
+        locked = Assignment.objects.select_for_update().get(pk=assignment.pk)
+        fields: list[str] = []
+        if regrade_request_window_days_set:
+            locked.regrade_request_window_days = regrade_windows.validate_regrade_window_days(
+                regrade_request_window_days, field="regrade_request_window_days"
+            )
+            fields.append("regrade_request_window_days")
+        if regrade_request_window_unlimited_set:
+            locked.regrade_request_window_unlimited = bool(regrade_request_window_unlimited)
+            fields.append("regrade_request_window_unlimited")
+        if fields:
+            locked.save(update_fields=fields)
+        return locked
 
 
 def _ensure_unpublished(assignment: Assignment) -> None:

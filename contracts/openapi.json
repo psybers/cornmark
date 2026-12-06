@@ -13308,6 +13308,241 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/assignments/{assignment_id}/regrade-window/": {
+            "get": {
+                "operationId": "courses_assignments_regrade_window_retrieve",
+                "description": "GET/PATCH the exam/assignment regrade-request window override.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AssignmentRegradeWindow"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "courses_assignments_regrade_window_partial_update",
+                "description": "GET/PATCH the exam/assignment regrade-request window override.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedAssignmentRegradeWindowUpdate"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedAssignmentRegradeWindowUpdate"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedAssignmentRegradeWindowUpdate"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AssignmentRegradeWindow"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/submissions/{submission_id}/acknowledge-attempt/": {
             "post": {
                 "operationId": "courses_assignments_submissions_acknowledge_attempt_create",
@@ -39364,6 +39599,46 @@
                     "unlock_at"
                 ]
             },
+            "AssignmentRegradeWindow": {
+                "type": "object",
+                "description": "Assignment-level regrade window override plus the live course default.",
+                "properties": {
+                    "regrade_request_window_days": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "regrade_request_window_unlimited": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "course_regrade_request_window_days": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "course_regrade_request_window_unlimited": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "effective_kind": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "effective_days": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "course_regrade_request_window_days",
+                    "course_regrade_request_window_unlimited",
+                    "effective_days",
+                    "effective_kind",
+                    "regrade_request_window_days",
+                    "regrade_request_window_unlimited"
+                ]
+            },
             "AttemptDebug": {
                 "type": "object",
                 "description": "Runner sandbox debug record (staff-only; may contain code output).",
@@ -39721,6 +39996,15 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "regrade_request_window_days": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "regrade_request_window_unlimited": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "revision": {
                         "type": "integer",
                         "readOnly": true
@@ -39796,6 +40080,8 @@
                     "manual_criteria",
                     "open_at",
                     "points_possible",
+                    "regrade_request_window_days",
+                    "regrade_request_window_unlimited",
                     "required_packages",
                     "revision",
                     "state",
@@ -40251,6 +40537,15 @@
                     },
                     "rubric_default_allow_over_max": {
                         "type": "boolean"
+                    },
+                    "regrade_request_window_days": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "readOnly": true
+                    },
+                    "regrade_request_window_unlimited": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -40261,6 +40556,8 @@
                     "lms_term",
                     "lms_year",
                     "name",
+                    "regrade_request_window_days",
+                    "regrade_request_window_unlimited",
                     "rubric_default_allow_negative",
                     "rubric_default_allow_over_max",
                     "rubric_default_scoring_mode",
@@ -42643,6 +42940,15 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "regrade_requests_enabled": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "regrade_request_deadline": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "version": {
                         "allOf": [
                             {
@@ -42716,6 +43022,8 @@
                     "points_possible",
                     "question_regions",
                     "questions",
+                    "regrade_request_deadline",
+                    "regrade_requests_enabled",
                     "released_at",
                     "time_zone",
                     "total",
@@ -43323,7 +43631,21 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "time_zone": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "released_at": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "regrade_requests_enabled": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "regrade_request_deadline": {
                         "type": "string",
                         "readOnly": true,
                         "nullable": true
@@ -43361,7 +43683,10 @@
                     "pdf_id",
                     "points_possible",
                     "questions",
+                    "regrade_request_deadline",
+                    "regrade_requests_enabled",
                     "released_at",
+                    "time_zone",
                     "total",
                     "version"
                 ]
@@ -45144,6 +45469,19 @@
                     }
                 }
             },
+            "PatchedAssignmentRegradeWindowUpdate": {
+                "type": "object",
+                "properties": {
+                    "regrade_request_window_days": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "regrade_request_window_unlimited": {
+                        "type": "boolean"
+                    }
+                }
+            },
             "PatchedConnectionUpdate": {
                 "type": "object",
                 "properties": {
@@ -45222,6 +45560,13 @@
                         "type": "boolean"
                     },
                     "rubric_default_allow_over_max": {
+                        "type": "boolean"
+                    },
+                    "regrade_request_window_days": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "regrade_request_window_unlimited": {
                         "type": "boolean"
                     }
                 }
@@ -45306,6 +45651,14 @@
                         "minimum": 2,
                         "nullable": true
                     },
+                    "regrade_request_window_days": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "regrade_request_window_unlimited": {
+                        "type": "boolean"
+                    },
                     "description": {
                         "type": "string"
                     },
@@ -45367,6 +45720,14 @@
                         "type": "integer",
                         "minimum": 2,
                         "nullable": true
+                    },
+                    "regrade_request_window_days": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "regrade_request_window_unlimited": {
+                        "type": "boolean"
                     },
                     "expected_revision": {
                         "type": "integer",
@@ -45524,6 +45885,14 @@
                         "type": "boolean"
                     },
                     "shuffle_questions": {
+                        "type": "boolean"
+                    },
+                    "regrade_request_window_days": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "regrade_request_window_unlimited": {
                         "type": "boolean"
                     },
                     "expected_revision": {
@@ -45738,6 +46107,15 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "regrade_request_window_days": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "regrade_request_window_unlimited": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "description": {
                         "type": "string",
                         "readOnly": true
@@ -45782,6 +46160,8 @@
                     "lms_open_at",
                     "open_at",
                     "points_possible",
+                    "regrade_request_window_days",
+                    "regrade_request_window_unlimited",
                     "revision",
                     "state"
                 ]
@@ -45807,6 +46187,14 @@
                         "type": "integer",
                         "minimum": 2,
                         "nullable": true
+                    },
+                    "regrade_request_window_days": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "regrade_request_window_unlimited": {
+                        "type": "boolean"
                     },
                     "description": {
                         "type": "string"
@@ -46370,6 +46758,14 @@
                         "type": "integer",
                         "minimum": 2,
                         "nullable": true
+                    },
+                    "regrade_request_window_days": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "regrade_request_window_unlimited": {
+                        "type": "boolean"
                     },
                     "expected_revision": {
                         "type": "integer",
@@ -47567,6 +47963,15 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "regrade_request_window_days": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "regrade_request_window_unlimited": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "state": {
                         "enum": [
                             "draft",
@@ -47610,6 +48015,8 @@
                     "open_at",
                     "paginate_by_group",
                     "points_possible",
+                    "regrade_request_window_days",
+                    "regrade_request_window_unlimited",
                     "revision",
                     "shuffle_questions",
                     "state",
@@ -47675,6 +48082,14 @@
                         "type": "boolean"
                     },
                     "shuffle_questions": {
+                        "type": "boolean"
+                    },
+                    "regrade_request_window_days": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "regrade_request_window_unlimited": {
                         "type": "boolean"
                     },
                     "expected_revision": {
@@ -48534,6 +48949,20 @@
                         "type": "object",
                         "additionalProperties": {},
                         "readOnly": true
+                    },
+                    "regrade_requests_enabled": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "regrade_request_deadline": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "time_zone": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -48547,12 +48976,15 @@
                     "grades",
                     "id",
                     "opens_at",
+                    "regrade_request_deadline",
                     "regrade_requests",
+                    "regrade_requests_enabled",
                     "released",
                     "responses",
                     "started_at",
                     "state",
                     "submitted_at",
+                    "time_zone",
                     "writable"
                 ]
             },
@@ -51610,6 +52042,20 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "time_zone": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "regrade_requests_enabled": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "regrade_request_deadline": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "tests": {
                         "type": "array",
                         "items": {
@@ -51670,11 +52116,14 @@
                     "finished_at",
                     "manual",
                     "manual_total",
+                    "regrade_request_deadline",
+                    "regrade_requests_enabled",
                     "released",
                     "selected_attempt_id",
                     "state",
                     "submitted_at",
                     "tests",
+                    "time_zone",
                     "version"
                 ]
             },

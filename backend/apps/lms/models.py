@@ -277,6 +277,12 @@ class Assignment(models.Model):
     # does not set them.
     unlock_at = models.DateTimeField(null=True, blank=True)
     due_at = models.DateTimeField(null=True, blank=True)
+    # Exam/assignment regrade-request window override: null days inherits
+    # the course default live; ``unlimited`` removes the deadline and
+    # ``0`` days disables new requests. PDF/quiz/project profiles carry
+    # their own overrides for their regrade surfaces.
+    regrade_request_window_days = models.PositiveIntegerField(null=True, blank=True)
+    regrade_request_window_unlimited = models.BooleanField(default=False)
     ingestion_mode = models.CharField(
         max_length=32,
         choices=(

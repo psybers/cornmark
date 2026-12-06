@@ -21,6 +21,7 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
+from apps.courses import regrade_windows
 from apps.courses.models import CourseMember
 from apps.quizzes import grading
 from apps.quizzes.models import (
@@ -81,6 +82,15 @@ def file_quiz_regrade_request(
     request blocks filing.
     """
     reason = _clean_text(reason, "reason", max_length=_MAX_REASON)
+
+    release = grading.release_for(quiz)
+    if release is not None:
+        regrade_windows.assert_request_window_open(
+            released_at=release.released_at,
+            course=quiz.course,
+            override_unlimited=quiz.regrade_request_window_unlimited,
+            override_days=quiz.regrade_request_window_days,
+        )
 
     if attempt.quiz_id != quiz.pk or attempt.state != QuizAttempt.State.SUBMITTED:
         raise exceptions.ValidationError(

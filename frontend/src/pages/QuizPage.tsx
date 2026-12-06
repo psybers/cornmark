@@ -11,6 +11,12 @@ import {
 } from "../api/client";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { MarkdownField } from "../components/MarkdownField";
+import {
+  assessmentWindowPayload,
+  RegradeWindowFields,
+  windowModeFromAssessment,
+  type RegradeWindowMode,
+} from "../components/RegradeWindowFields";
 import { ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -198,6 +204,17 @@ function QuizSettingsForm({
   );
   const [paginateByGroup, setPaginateByGroup] = useState(quiz.paginate_by_group);
   const [shuffleQuestions, setShuffleQuestions] = useState(quiz.shuffle_questions);
+  const [windowMode, setWindowMode] = useState<RegradeWindowMode>(() =>
+    windowModeFromAssessment(
+      quiz.regrade_request_window_days,
+      quiz.regrade_request_window_unlimited,
+    ),
+  );
+  const [windowDays, setWindowDays] = useState(
+    quiz.regrade_request_window_days === null
+      ? ""
+      : String(quiz.regrade_request_window_days),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedTick, setSavedTick] = useState(false);
@@ -216,6 +233,12 @@ function QuizSettingsForm({
       setBusy(false);
       return;
     }
+    const windowPayload = assessmentWindowPayload(windowMode, windowDays);
+    if (windowPayload === null) {
+      setError("Regrade window must be a whole number of days (0 or more).");
+      setBusy(false);
+      return;
+    }
     try {
       const updated = await updateQuiz(courseId, quiz.id, {
         open_at: parseInTimeZone(openAt, timeZone),
@@ -224,6 +247,7 @@ function QuizSettingsForm({
         time_limit_minutes: parsedLimit,
         paginate_by_group: paginateByGroup,
         shuffle_questions: shuffleQuestions,
+        ...windowPayload,
         expected_revision: quiz.revision,
       });
       onSaved(updated);
@@ -344,6 +368,19 @@ function QuizSettingsForm({
             </span>
           </label>
         </div>
+        <RegradeWindowFields
+          idPrefix="quiz-regrade-window"
+          mode={windowMode}
+          days={windowDays}
+          onModeChange={(mode) => {
+            setWindowMode(mode);
+            setSavedTick(false);
+          }}
+          onDaysChange={(value) => {
+            setWindowDays(value);
+            setSavedTick(false);
+          }}
+        />
       </div>
       <button
         type="submit"

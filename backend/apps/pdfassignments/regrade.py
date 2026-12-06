@@ -19,10 +19,12 @@ from rest_framework import exceptions
 
 from apps.accounts.models import User
 from apps.assignments.models import Question, RubricEntry
+from apps.courses import regrade_windows
 from apps.courses.models import CourseMember
 from apps.grading import services as grading_services
 from apps.grading.models import GradingResult
 from apps.lms.models import Enrollment, Submission, SubmissionVersion
+from apps.pdfassignments import grades as grade_services
 from apps.pdfassignments import uploads
 from apps.pdfassignments.models import (
     PdfAssignment,
@@ -75,6 +77,15 @@ def file_pdf_regrade_request(
     the sequence; only an open (``pending``) request blocks filing.
     """
     reason = _clean_text(reason, "reason", max_length=_MAX_REASON)
+
+    release = grade_services.pdf_grade_release(pdf=pdf)
+    if release is not None:
+        regrade_windows.assert_request_window_open(
+            released_at=release.released_at,
+            course=pdf.course,
+            override_unlimited=pdf.regrade_request_window_unlimited,
+            override_days=pdf.regrade_request_window_days,
+        )
 
     submission = uploads.learner_submission_for(pdf, enrollment)
     if submission is None or submission.state != Submission.State.SUBMITTED:

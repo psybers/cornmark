@@ -13,6 +13,7 @@ from rest_framework import exceptions
 
 from apps.accounts.managers import normalize_email_address
 from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
+from apps.courses import regrade_windows
 from apps.courses.models import Course, CourseMember, CourseMemberRemoval
 from apps.lms.models import Enrollment
 from config.exceptions import ConflictError
@@ -187,6 +188,17 @@ def update_course_settings(*, course: Course, data: dict[str, Any]) -> Course:
             locked.rubric_default_allow_negative = bool(data["rubric_default_allow_negative"])
         if "rubric_default_allow_over_max" in data:
             locked.rubric_default_allow_over_max = bool(data["rubric_default_allow_over_max"])
+        if "regrade_request_window_days" in data:
+            days = regrade_windows.validate_regrade_window_days(
+                data["regrade_request_window_days"], field="regrade_request_window_days"
+            )
+            if days is None:
+                raise exceptions.ValidationError(
+                    {"regrade_request_window_days": "This field may not be null."}
+                )
+            locked.regrade_request_window_days = days
+        if "regrade_request_window_unlimited" in data:
+            locked.regrade_request_window_unlimited = bool(data["regrade_request_window_unlimited"])
         locked.save()
         return locked
 

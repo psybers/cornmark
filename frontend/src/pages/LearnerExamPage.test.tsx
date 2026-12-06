@@ -65,6 +65,8 @@ const EXAM_DETAIL = {
   due_at: "2026-01-01T00:00:00Z",
   time_zone: "America/Chicago",
   released_at: "2026-02-01T00:00:00Z",
+  regrade_requests_enabled: true,
+  regrade_request_deadline: "2099-02-15T05:59:59Z",
   version: { id: 5, attempt: 1, source_type: "uploaded_exam" },
   applicable_question_ids: null,
   questions: [
