@@ -88,6 +88,7 @@ class LearnerPdfAssignmentSerializer(serializers.Serializer[dict[str, Any]]):
     group_submissions = serializers.BooleanField(read_only=True)
     group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
     time_zone = serializers.CharField(allow_null=True, read_only=True)
+    grade_released = serializers.BooleanField(read_only=True)
     submission = serializers.DictField(allow_null=True, read_only=True)
     can_upload = serializers.BooleanField(read_only=True)
 
@@ -186,6 +187,10 @@ def _learner_pdf_documents(course: Course, enrollment: Enrollment) -> list[dict[
     }
     # ADR 0114: one batch query resolves each learner's scope extension.
     ext_by_pdf = extensions.scope_extensions_by_pdf(pdfs, enrollment, memberships=membership)
+    # ADR 0115: one batch query resolves which assignments released grades.
+    from apps.pdfassignments import grades as grade_services
+
+    released_ids = grade_services.grade_released_for_pdf_ids([p.pk for p in pdfs])
     docs: list[dict[str, Any]] = []
     for pdf in pdfs:
         group_id = membership.get(pdf.pk)
@@ -202,6 +207,7 @@ def _learner_pdf_documents(course: Course, enrollment: Enrollment) -> list[dict[
                     else 0
                 ),
                 extension=ext_by_pdf.get(pdf.pk),
+                grade_released=pdf.pk in released_ids,
             )
         )
     return docs
@@ -228,12 +234,15 @@ class LearnerPdfAssignmentDetailView(APIView):
         _course, pdf, enrollment = _learner_scope(request, course_id, pdf_id)
         submission = uploads.learner_submission_for(pdf, enrollment)
         attempt_count = submission.versions.count() if submission is not None else 0
+        from apps.pdfassignments import grades as grade_services
+
         return Response(
             uploads.learner_assignment_document(
                 pdf,
                 submission,
                 attempt_count=attempt_count,
                 extension=extensions.extension_for_learner(pdf, enrollment),
+                grade_released=grade_services.pdf_grade_release(pdf=pdf) is not None,
             )
             | {
                 "submission_detail": (

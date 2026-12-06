@@ -1,0 +1,501 @@
+"""PDF-assignment regrade requests (ADR 0115).
+
+Learner disputes of one released PDF-assignment item — a leaf question
+on the learner's submission (individual or shared group attempt).
+Requests pin their target at filing, carry append-only event history,
+allow at most one open request per (submission, question), and resolve
+through the existing transactional ``GradingResult`` save path so
+revision checks, audit entries, and review/export invalidation behave
+exactly like any other score change. Requests never gate review
+approval or export. Mirrors ``apps.grading.regrade`` (ADR 0071).
+"""
+
+from typing import Any
+
+from django.db import IntegrityError, transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import exceptions
+
+from apps.accounts.models import User
+from apps.assignments.models import Question, RubricEntry
+from apps.courses.models import CourseMember
+from apps.grading import services as grading_services
+from apps.grading.models import GradingResult
+from apps.lms.models import Enrollment, Submission, SubmissionVersion
+from apps.pdfassignments import uploads
+from apps.pdfassignments.models import (
+    PdfAssignment,
+    PdfAssignmentRegradeRequest,
+    PdfAssignmentRegradeRequestEvent,
+)
+from config.exceptions import ConflictError
+
+_MAX_REASON = 4000
+_MAX_NOTE = 4000
+
+
+def _clean_text(value: Any, field: str, *, max_length: int) -> str:
+    if not isinstance(value, str):
+        raise exceptions.ValidationError({field: "Must be text."})
+    cleaned = value.strip()
+    if not cleaned:
+        raise exceptions.ValidationError({field: "This field is required."})
+    if len(cleaned) > max_length:
+        raise exceptions.ValidationError({field: "Value is too long."})
+    return cleaned
+
+
+def _latest_request(
+    *, submission: Submission, question: Question
+) -> PdfAssignmentRegradeRequest | None:
+    return (
+        PdfAssignmentRegradeRequest.objects.filter(submission=submission, question=question)
+        .order_by("-id")
+        .first()
+    )
+
+
+def file_pdf_regrade_request(
+    *,
+    pdf: PdfAssignment,
+    enrollment: Enrollment,
+    user: User,
+    question: Question,
+    reason: str,
+) -> PdfAssignmentRegradeRequest:
+    """File a learner dispute on their own released PDF-assignment item.
+
+    The caller has already verified course membership scope, the
+    published assignment, and the course-wide grade release. The target
+    must be a leaf question of this assignment with a persisted grading
+    result on the learner's *current* active attempt — the shared group
+    attempt when the learner is grouped (ADR 0115). Any resolved request
+    may be re-disputed as a new request linked to the prior request in
+    the sequence; only an open (``pending``) request blocks filing.
+    """
+    reason = _clean_text(reason, "reason", max_length=_MAX_REASON)
+
+    submission = uploads.learner_submission_for(pdf, enrollment)
+    if submission is None or submission.state != Submission.State.SUBMITTED:
+        raise exceptions.ValidationError(
+            {"detail": "There is no submitted work to dispute on this assignment."}
+        )
+    version = grading_services.active_version(submission)
+    if version is None:
+        raise exceptions.ValidationError(
+            {"detail": "There is no active attempt to dispute on this assignment."}
+        )
+    if question.assignment_id != pdf.assignment_id or question.children.exists():
+        raise exceptions.ValidationError(
+            {"question": "Only a leaf question on this assignment can be disputed."}
+        )
+    if version.excused:
+        raise exceptions.ValidationError({"detail": "Excused work cannot be disputed."})
+    if not GradingResult.objects.filter(version=version, question=question).exists():
+        raise exceptions.ValidationError({"question": "This question has no grade to dispute."})
+
+    try:
+        with transaction.atomic():
+            # Re-read inside the transaction so ``previous`` reflects the
+            # newest committed request; the one-open constraint below is
+            # still the race guard for concurrent filings.
+            previous = _latest_request(submission=submission, question=question)
+            if (
+                previous is not None
+                and previous.status == PdfAssignmentRegradeRequest.Status.PENDING
+            ):
+                raise ConflictError("An open regrade request already exists for this item.")
+            request = PdfAssignmentRegradeRequest.objects.create(
+                pdf_assignment=pdf,
+                submission=submission,
+                enrollment=enrollment,
+                version=version,
+                question=question,
+                previous=previous,
+                reason=reason,
+            )
+            PdfAssignmentRegradeRequestEvent.objects.create(
+                request=request,
+                actor=user,
+                kind=PdfAssignmentRegradeRequestEvent.Kind.FILED,
+                payload={
+                    "reason": reason,
+                    "question_id": question.pk,
+                    "version_id": version.pk,
+                    "attempt": version.attempt,
+                    "previous_request_id": previous.pk if previous else None,
+                },
+            )
+    except IntegrityError as exc:
+        # Lost the one-open-request race: only the partial unique
+        # constraint on (submission, question) WHERE status='pending'
+        # maps to a conflict; anything else is a real integrity failure.
+        cause = exc.__cause__
+        constraint = getattr(getattr(cause, "diag", None), "constraint_name", None)
+        if constraint != "unique_open_pdf_regrade_request":
+            raise
+        raise ConflictError("An open regrade request already exists for this item.") from None
+    from apps.notifications import services as notification_services
+
+    notification_services.pdf_regrade_filed(request)
+    return request
+
+
+def _resolution_target(
+    request: PdfAssignmentRegradeRequest,
+) -> tuple[SubmissionVersion | None, GradingResult | None]:
+    """Current-state (version, result) a resolution applies to.
+
+    Requests pin the filing-time version, but staff resolve against
+    current state: the submission's active version and the result for
+    the disputed question on it. ``(None, None)`` means there is nothing
+    gradable left to adjust — staff should deny as moot.
+    """
+    submission = request.submission
+    if submission.state != Submission.State.SUBMITTED:
+        return None, None
+    version = grading_services.active_version(submission)
+    if version is None:
+        return None, None
+    result = GradingResult.objects.filter(version=version, question=request.question).first()
+    return version, result
+
+
+def _ta_may_resolve(request: PdfAssignmentRegradeRequest, actor: User) -> bool:
+    """TA rule (ADR 0071/0115): only the latest saver of the target result.
+
+    ``GradingResultEntry.actor`` is nullable (``SET_NULL``) — a null or
+    missing actor means instructor-only. Eligibility is evaluated
+    against the submission's *current* active version ("resolve against
+    current state"): when that version has no result yet, no TA has
+    saved the item there, so instructors only.
+    """
+    _version, result = _resolution_target(request)
+    if result is None:
+        return False
+    latest = result.entries.order_by("-id").first()
+    return latest is not None and latest.actor_id == actor.pk
+
+
+def last_grader_user(request: PdfAssignmentRegradeRequest) -> User | None:
+    """The staff user who last saved the disputed item's grade, if any."""
+    _version, result = _resolution_target(request)
+    if result is None:
+        return None
+    latest = result.entries.order_by("-id").first()
+    return latest.actor if latest is not None else None
+
+
+def resolve_pdf_regrade_request(
+    *,
+    request: PdfAssignmentRegradeRequest,
+    actor: User,
+    membership: CourseMember,
+    outcome: str,
+    note: str,
+    expected_revision: int | None = None,
+    selected_item_ids: Any = grading_services._UNSET,
+    manual_score: Any = grading_services._UNSET,
+    adjustment: Any = grading_services._UNSET,
+    comment: Any = grading_services._UNSET,
+) -> PdfAssignmentRegradeRequest:
+    """Resolve a pending request as upheld/adjusted/denied.
+
+    ``adjusted`` re-saves the ``GradingResult`` for the disputed question
+    on the submission's *current* active version through the existing
+    transactional path (``update_result``/``create_result``), so
+    expected-revision CAS, audit entries, and the
+    ``grading_revision`` bump — which invalidates review approval and
+    export eligibility — apply unchanged. ``upheld``/``denied`` record
+    the outcome without touching scores. A non-empty resolution note is
+    required for every outcome and is student-visible.
+    """
+    with transaction.atomic():
+        locked = PdfAssignmentRegradeRequest.objects.select_for_update().get(pk=request.pk)
+        # Resolved-state conflicts take precedence over input validation
+        # so a retried resolve always reports 409, never a stale 400.
+        if locked.status != PdfAssignmentRegradeRequest.Status.PENDING:
+            raise ConflictError("This regrade request has already been resolved.")
+
+        note = _clean_text(note, "note", max_length=_MAX_NOTE)
+        grading_fields = {
+            "selected_item_ids": selected_item_ids,
+            "manual_score": manual_score,
+            "adjustment": adjustment,
+            "comment": comment,
+        }
+        has_grading_input = any(
+            value is not grading_services._UNSET for value in grading_fields.values()
+        )
+        if outcome != PdfAssignmentRegradeRequest.Status.ADJUSTED:
+            if has_grading_input or expected_revision is not None:
+                raise exceptions.ValidationError(
+                    {"detail": "Grading inputs are only accepted for an adjusted resolution."}
+                )
+        elif expected_revision is None:
+            raise exceptions.ValidationError(
+                {"expected_revision": "An adjusted resolution requires expected_revision."}
+            )
+
+        if outcome == PdfAssignmentRegradeRequest.Status.ADJUSTED and not has_grading_input:
+            raise exceptions.ValidationError(
+                {"detail": "An adjusted resolution requires at least one grading input."}
+            )
+
+        if membership.role != CourseMember.Role.INSTRUCTOR and not _ta_may_resolve(locked, actor):
+            raise exceptions.PermissionDenied(
+                "Only the staff member who last saved this item may resolve it."
+            )
+
+        score_before: str | None = None
+        score_after: str | None = None
+        result_id: int | None = None
+        result_revision: int | None = None
+
+        if outcome == PdfAssignmentRegradeRequest.Status.ADJUSTED:
+            version, result = _resolution_target(locked)
+            if version is None:
+                raise ConflictError(
+                    "There is no active attempt to adjust; deny the request as moot instead."
+                )
+            assert expected_revision is not None
+            if result is None:
+                if expected_revision != 0:
+                    raise exceptions.ValidationError(
+                        {"expected_revision": "No result exists yet; expected_revision must be 0."}
+                    )
+                saved = grading_services.create_result(
+                    version=version,
+                    question=locked.question,
+                    actor=actor,
+                    expected_revision=0,
+                    selected_item_ids=(
+                        [] if selected_item_ids is grading_services._UNSET else selected_item_ids
+                    ),
+                    manual_score=(
+                        None if manual_score is grading_services._UNSET else manual_score
+                    ),
+                    adjustment=(None if adjustment is grading_services._UNSET else adjustment),
+                    comment="" if comment is grading_services._UNSET else comment,
+                )
+            else:
+                score_before = str(result.score)
+                saved = grading_services.update_result(
+                    result=result,
+                    actor=actor,
+                    expected_revision=expected_revision,
+                    selected_item_ids=selected_item_ids,
+                    manual_score=manual_score,
+                    adjustment=adjustment,
+                    comment=comment,
+                )
+            score_after = str(saved.score)
+            result_id = saved.pk
+            result_revision = saved.revision
+        elif outcome not in (
+            PdfAssignmentRegradeRequest.Status.UPHELD,
+            PdfAssignmentRegradeRequest.Status.DENIED,
+        ):
+            raise exceptions.ValidationError({"outcome": "Unsupported resolution outcome."})
+
+        locked.status = outcome
+        locked.resolution_note = note
+        locked.resolved_by = actor
+        locked.resolved_at = timezone.now()
+        locked.save(
+            update_fields=["status", "resolution_note", "resolved_by", "resolved_at", "updated_at"]
+        )
+        PdfAssignmentRegradeRequestEvent.objects.create(
+            request=locked,
+            actor=actor,
+            kind=PdfAssignmentRegradeRequestEvent.Kind.RESOLVED,
+            payload={
+                "outcome": outcome,
+                "note": note,
+                "result_id": result_id,
+                "result_revision": result_revision,
+                "score_before": score_before,
+                "score_after": score_after,
+            },
+        )
+        if outcome == PdfAssignmentRegradeRequest.Status.ADJUSTED and score_after != score_before:
+            # ADR 0072: if this subject's total was already exported to
+            # the LMS, flag the accepted export item for targeted
+            # re-export. Net-same totals mark nothing.
+            grading_services.mark_reexport_if_changed(
+                assignment=locked.submission.assignment, submission=locked.submission
+            )
+    from apps.notifications import services as notification_services
+
+    notification_services.pdf_regrade_resolved(locked)
+    return locked
+
+
+def _request_dict(request: PdfAssignmentRegradeRequest) -> dict[str, Any]:
+    """Staff-facing request summary; subject identity uses the
+    submission's staff label so anonymous grading (ADR 0065/0066) keeps
+    working — never the learner's login email."""
+    return {
+        "id": request.pk,
+        "status": request.status,
+        "reason": request.reason,
+        "resolution_note": request.resolution_note,
+        "student_label": request.submission.display_name,
+        "filed_by_label": (
+            request.enrollment.display_name if request.enrollment_id is not None else None
+        ),
+        "question": {
+            "id": request.question_id,
+            "title": request.question.title,
+            "scoring_mode": request.question.scoring_mode,
+        },
+        "version": {
+            "id": request.version_id,
+            "attempt": request.version.attempt,
+        },
+        "previous_request_id": request.previous_id,
+        "resolved_by_email": (request.resolved_by.email if request.resolved_by else None),
+        "resolved_at": request.resolved_at.isoformat() if request.resolved_at else None,
+        "created_at": request.created_at.isoformat(),
+        "updated_at": request.updated_at.isoformat(),
+    }
+
+
+def _event_dict(event: PdfAssignmentRegradeRequestEvent) -> dict[str, Any]:
+    return {
+        "id": event.pk,
+        "kind": event.kind,
+        "payload": event.payload,
+        "created_at": event.created_at.isoformat(),
+    }
+
+
+def _rubric_items_doc(question: Question, result: GradingResult | None) -> list[dict[str, Any]]:
+    """Selectable rubric items for the staff resolution form.
+
+    Same shape as ``grading.regrade._rubric_items_doc``: only
+    ``item``-kind entries score, listed flat with parent group context
+    and the currently-selected flag. Manual-mode leaves carry no rubric
+    entries at all.
+    """
+    if question.scoring_mode == "manual":
+        return []
+    selected = (
+        set(result.selected_items.values_list("pk", flat=True)) if result is not None else set()
+    )
+    return [
+        {
+            "id": entry.pk,
+            "title": entry.title,
+            "points": str(entry.points) if entry.points is not None else None,
+            "group": entry.parent.title if entry.parent is not None else None,
+            "selected": entry.pk in selected,
+        }
+        for entry in question.rubric_entries.filter(kind=RubricEntry.Kind.ITEM)
+        .select_related("parent")
+        .order_by("position", "id")
+    ]
+
+
+def regrade_request_document(
+    request: PdfAssignmentRegradeRequest, *, include_events: bool = False
+) -> dict[str, Any]:
+    """Full staff document: request plus current resolution context."""
+    doc = _request_dict(request)
+    version, result = _resolution_target(request)
+    doc["superseded"] = version is None or version.pk != request.version_id
+    doc["target"] = {
+        "version_id": version.pk if version else None,
+        "version_attempt": version.attempt if version else None,
+        "result_id": result.pk if result else None,
+        "score": str(result.score) if result else None,
+        "revision": result.revision if result else None,
+        "last_grader_email": (
+            result.last_grader.email if result is not None and result.last_grader else None
+        ),
+        "rubric_items": _rubric_items_doc(request.question, result),
+    }
+    if include_events:
+        doc["events"] = [_event_dict(e) for e in request.events.order_by("id")]
+    return doc
+
+
+def regrade_request_list(
+    *, pdf: PdfAssignment, status_filter: str | None = None
+) -> list[dict[str, Any]]:
+    """Staff queue for one PDF assignment; pending first, then newest."""
+    qs = PdfAssignmentRegradeRequest.objects.filter(pdf_assignment=pdf).select_related(
+        "submission__enrollment__student",
+        "submission__submission_group",
+        "enrollment__student",
+        "question",
+        "version",
+        "resolved_by",
+    )
+    if status_filter:
+        qs = qs.filter(status=status_filter)
+    # Pending requests lead the queue, then newest first. ``status`` is
+    # alphabetical in the DB, so ordering happens here on the small
+    # per-assignment result set rather than via a CASE annotation.
+    rows = sorted(
+        qs,
+        key=lambda r: (
+            0 if r.status == PdfAssignmentRegradeRequest.Status.PENDING else 1,
+            -r.created_at.timestamp(),
+            -r.pk,
+        ),
+    )
+    return [_request_dict(r) for r in rows]
+
+
+def regrade_request_or_404(*, pdf: PdfAssignment, request_id: int) -> PdfAssignmentRegradeRequest:
+    return get_object_or_404(
+        PdfAssignmentRegradeRequest.objects.select_related(
+            "submission__enrollment__student",
+            "submission__submission_group",
+            "enrollment__student",
+            "question",
+            "version",
+            "resolved_by",
+        ),
+        pk=request_id,
+        pdf_assignment=pdf,
+    )
+
+
+def learner_request_summaries(*, submission: Submission) -> dict[int, list[dict[str, Any]]]:
+    """Full request history per question for the learner's own grade view.
+
+    Returns ``{question_id: [summary, ...]}`` with every request in each
+    dispute chain ordered oldest-first, so the grade view can show the
+    complete history — the learner's own request reason, status, and
+    student-visible resolution note per request — on next load
+    (ADR 0115).
+    """
+    summaries: dict[int, list[dict[str, Any]]] = {}
+    rows = (
+        PdfAssignmentRegradeRequest.objects.filter(submission=submission)
+        .order_by("id")
+        .only(
+            "id",
+            "question_id",
+            "reason",
+            "status",
+            "resolution_note",
+            "created_at",
+            "resolved_at",
+        )
+    )
+    for row in rows:
+        summaries.setdefault(row.question_id, []).append(
+            {
+                "id": row.pk,
+                "reason": row.reason,
+                "status": row.status,
+                "resolution_note": row.resolution_note,
+                "created_at": row.created_at.isoformat(),
+                "resolved_at": row.resolved_at.isoformat() if row.resolved_at else None,
+            }
+        )
+    return summaries

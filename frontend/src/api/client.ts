@@ -3620,6 +3620,120 @@ export function putPdfVersionSelection(
   );
 }
 
+// --- PDF-assignment grade release + regrade requests (ADR 0115) -----------------
+//
+// Mirrors the exam regrade-request surface (ADR 0071) but scoped to the
+// PDF-assignment profile: staff queue/detail/resolve live under
+// ``pdf-assignments/<id>/regrade-requests/`` and learner grade/dispute
+// endpoints 404 until staff release grades.
+
+export type PdfRegradeRequestStatus = ExamRegradeRequestStatus;
+export type PdfRegradeResolutionOutcome = ExamRegradeResolutionOutcome;
+export type PdfRegradeRequestResolveBody = ExamRegradeRequestResolveBody;
+
+export interface PdfRegradeRequestSummary {
+  id: number;
+  status: PdfRegradeRequestStatus;
+  reason: string;
+  resolution_note: string;
+  student_label: string;
+  filed_by_label: string | null;
+  question: { id: number; title: string; scoring_mode?: string };
+  version: { id: number; attempt: number };
+  previous_request_id: number | null;
+  resolved_by_email: string | null;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PdfRegradeRequestEvent {
+  id: number;
+  kind: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface PdfRegradeRequestTarget {
+  version_id: number | null;
+  version_attempt: number | null;
+  result_id: number | null;
+  score: string | null;
+  revision: number | null;
+  last_grader_email: string | null;
+  rubric_items?: ExamRegradeRubricItem[];
+}
+
+export interface PdfRegradeRequestDetail extends PdfRegradeRequestSummary {
+  superseded: boolean;
+  target: PdfRegradeRequestTarget;
+  events: PdfRegradeRequestEvent[];
+}
+
+export function listPdfRegradeRequests(
+  courseId: string,
+  pdfId: number,
+  status?: string,
+): Promise<PdfRegradeRequestSummary[]> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  return apiFetch<PdfRegradeRequestSummary[]>(
+    `${pdfAssignmentsBase(courseId)}/${pdfId}/regrade-requests/${qs}`,
+  );
+}
+
+export function getPdfRegradeRequest(
+  courseId: string,
+  pdfId: number,
+  requestId: number,
+): Promise<PdfRegradeRequestDetail> {
+  return apiFetch<PdfRegradeRequestDetail>(
+    `${pdfAssignmentsBase(courseId)}/${pdfId}/regrade-requests/${requestId}/`,
+  );
+}
+
+export function resolvePdfRegradeRequest(
+  courseId: string,
+  pdfId: number,
+  requestId: number,
+  body: PdfRegradeRequestResolveBody,
+): Promise<PdfRegradeRequestDetail> {
+  return apiFetch<PdfRegradeRequestDetail>(
+    `${pdfAssignmentsBase(courseId)}/${pdfId}/regrade-requests/${requestId}/resolve/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export type LearnerPdfGrades = components["schemas"]["LearnerPdfGrades"];
+export type LearnerPdfGradeQuestion =
+  components["schemas"]["LearnerPdfGradeQuestion"];
+export type LearnerPdfResult = components["schemas"]["LearnerPdfResult"];
+export type LearnerPdfRegradeRequestSummary =
+  components["schemas"]["LearnerPdfRegradeRequestSummary"];
+export type LearnerPdfRegradeRequest =
+  components["schemas"]["LearnerPdfRegradeRequest"];
+
+/** Learner: released per-question grade document (404 until release). */
+export function getLearnerPdfGrades(
+  courseId: string,
+  pdfId: number,
+): Promise<LearnerPdfGrades> {
+  return apiFetch<LearnerPdfGrades>(
+    `${learnerPdfAssignmentsBase(courseId)}/${pdfId}/grades/`,
+  );
+}
+
+/** Learner: file a regrade request on one graded leaf question. */
+export function createLearnerPdfRegradeRequest(
+  courseId: string,
+  pdfId: number,
+  body: { question_id: number; reason: string },
+): Promise<LearnerPdfRegradeRequest> {
+  return apiFetch<LearnerPdfRegradeRequest>(
+    `${learnerPdfAssignmentsBase(courseId)}/${pdfId}/regrade-requests/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
 // --- Quizzes (M8, ADR 0076) ----------------------------------------------------
 
 export type Quiz = components["schemas"]["Quiz"];

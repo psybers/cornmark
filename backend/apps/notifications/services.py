@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from apps.courses.models import Course
     from apps.grading.models import ExamRegradeRequest
     from apps.lms.models import Assignment, Enrollment
+    from apps.pdfassignments.models import PdfAssignment, PdfAssignmentRegradeRequest
     from apps.projects.models import CodeProject, ProjectRegradeRequest
     from apps.quizzes.models import Quiz, QuizRegradeRequest
 
@@ -404,6 +405,40 @@ def project_grades_released(*, project: CodeProject, actor: User) -> None:
     )
 
 
+def pdf_grades_released(*, pdf: PdfAssignment, actor: User) -> None:
+    """Fan out a PDF-assignment grade release (ADR 0115).
+
+    Learners are the submitters of record: individual submissions cover
+    their enrollment, group submissions cover every current group
+    member — the same fan-out rule as ``project_grades_released``.
+    """
+    from apps.lms.models import Submission
+    from apps.pdfassignments.models import PdfAssignmentGroupMember
+
+    course = pdf.course
+    label = f"PDF assignment '{pdf.assignment.name}'"
+    submissions = Submission.objects.filter(
+        assignment=pdf.assignment, state=Submission.State.SUBMITTED
+    )
+    enrollment_ids = set(submissions.values_list("enrollment_id", flat=True))
+    group_ids = submissions.exclude(submission_group__isnull=True).values_list(
+        "submission_group_id", flat=True
+    )
+    enrollment_ids.update(
+        PdfAssignmentGroupMember.objects.filter(group_id__in=group_ids).values_list(
+            "enrollment_id", flat=True
+        )
+    )
+    enrollment_ids.discard(None)
+    _grade_release(
+        course=course,
+        item_label=label,
+        actor=actor,
+        learner_users=users_for_enrollments(enrollment_ids),
+        release_key=f"pdf:{pdf.pk}",
+    )
+
+
 def _regrade_filed(
     *,
     course: Course,
@@ -475,6 +510,18 @@ def project_regrade_filed(request: ProjectRegradeRequest) -> None:
         domain="project",
         item_label=f"project '{request.project.assignment.name}'",
         extra_users=extra,
+    )
+
+
+def pdf_regrade_filed(request: PdfAssignmentRegradeRequest) -> None:
+    from apps.pdfassignments import regrade as pdf_regrade
+
+    _regrade_filed(
+        course=request.pdf_assignment.course,
+        request_id=request.pk,
+        domain="pdf",
+        item_label=f"PDF assignment '{request.pdf_assignment.assignment.name}'",
+        extra_users=[u] if (u := pdf_regrade.last_grader_user(request)) else [],
     )
 
 
@@ -552,6 +599,36 @@ def project_regrade_resolved(request: ProjectRegradeRequest) -> None:
         status=request.status,
         note=request.resolution_note,
         learner_users=learners,
+    )
+
+
+def pdf_regrade_resolved(request: PdfAssignmentRegradeRequest) -> None:
+    """Notify the dispute's learner audience (ADR 0115).
+
+    Group submissions share one attempt, so resolution reaches every
+    current group member plus the filing learner (who may have left the
+    group since filing) — project-regrade parity.
+    """
+    from apps.pdfassignments.models import PdfAssignmentGroupMember
+
+    course = request.pdf_assignment.course
+    enrollment_ids = {request.enrollment_id}
+    if request.submission.enrollment_id is not None:
+        enrollment_ids.add(request.submission.enrollment_id)
+    if request.submission.submission_group_id is not None:
+        enrollment_ids.update(
+            PdfAssignmentGroupMember.objects.filter(
+                group_id=request.submission.submission_group_id
+            ).values_list("enrollment_id", flat=True)
+        )
+    _regrade_resolved(
+        course=course,
+        request_id=request.pk,
+        domain="pdf",
+        item_label=f"PDF assignment '{request.pdf_assignment.assignment.name}'",
+        status=request.status,
+        note=request.resolution_note,
+        learner_users=users_for_enrollments(enrollment_ids),
     )
 
 

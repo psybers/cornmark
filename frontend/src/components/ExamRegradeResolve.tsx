@@ -224,21 +224,30 @@ function ResolveForm({
  * request snapshot (a stale ``expected_revision`` 409 means the grade
  * moved).
  */
-export function ExamRegradeResolveControls({
+export function ExamRegradeResolveControls<
+  TDetail extends ExamRegradeRequestDetail = ExamRegradeRequestDetail,
+>({
   courseId,
   assignmentId,
   detail,
   onResolved,
   onStale,
   showResolutionNote = true,
+  resolveRequest,
 }: {
   courseId: string;
   assignmentId: number;
-  detail: ExamRegradeRequestDetail;
-  onResolved: (updated: ExamRegradeRequestDetail) => void;
+  detail: TDetail;
+  onResolved: (updated: TDetail) => void;
   onStale?: () => void;
   /** Set false when the surrounding banner already shows the note. */
   showResolutionNote?: boolean;
+  /** Override the resolve call for domains with their own endpoint
+   * (PDF assignments, ADR 0115); defaults to the exam endpoint. */
+  resolveRequest?: (
+    requestId: number,
+    body: ExamRegradeRequestResolveBody,
+  ) => Promise<TDetail>;
 }) {
   const [resolving, setResolving] = useState(false);
   const [resolveError, setResolveError] = useState<string | null>(null);
@@ -248,12 +257,16 @@ export function ExamRegradeResolveControls({
     setResolving(true);
     setResolveError(null);
     try {
-      const updated = await resolveExamRegradeRequest(
-        courseId,
-        assignmentId,
-        detail.id,
-        body,
-      );
+      const updated = resolveRequest
+        ? await resolveRequest(detail.id, body)
+        : // The default exam path only runs when TDetail is the exam
+          // detail type (callers without resolveRequest).
+          ((await resolveExamRegradeRequest(
+            courseId,
+            assignmentId,
+            detail.id,
+            body,
+          )) as TDetail);
       setShowResolve(false);
       onResolved(updated);
     } catch (e) {

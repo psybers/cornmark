@@ -20,6 +20,13 @@ from apps.pdfassignments.groups_api import (
     StaffPdfGroupListCreateView,
     StaffPdfGroupMembersView,
 )
+from apps.pdfassignments.regrade_api import (
+    LearnerPdfGradesView,
+    LearnerPdfRegradeRequestCreateView,
+    PdfRegradeRequestDetailView,
+    PdfRegradeRequestListView,
+    PdfRegradeRequestResolveView,
+)
 from apps.pdfassignments.selections_api import (
     LearnerPdfSelectionsView,
     StaffPdfVersionSelectionsView,
@@ -108,6 +115,35 @@ urlpatterns = [
         "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/selections/",
         LearnerPdfSelectionsView.as_view(),
         name="learner-pdf-selections",
+    ),
+    # ADR 0115: staff regrade-request queue (instructor + TA reads,
+    # instructor/last-grader resolves inside the service).
+    path(
+        "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/regrade-requests/",
+        PdfRegradeRequestListView.as_view(),
+        name="pdf-assignment-regrade-request-list",
+    ),
+    path(
+        "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/regrade-requests/<int:request_id>/",
+        PdfRegradeRequestDetailView.as_view(),
+        name="pdf-assignment-regrade-request-detail",
+    ),
+    path(
+        "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/regrade-requests/<int:request_id>/resolve/",
+        PdfRegradeRequestResolveView.as_view(),
+        name="pdf-assignment-regrade-request-resolve",
+    ),
+    # ADR 0115: learner released-grade document + dispute filing; both
+    # 404 until staff release grades course-wide.
+    path(
+        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/grades/",
+        LearnerPdfGradesView.as_view(),
+        name="learner-pdf-grades",
+    ),
+    path(
+        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/regrade-requests/",
+        LearnerPdfRegradeRequestCreateView.as_view(),
+        name="learner-pdf-regrade-request-create",
     ),
     # P20-04: staff submission list/detail (files stream via submission-files).
     path(
