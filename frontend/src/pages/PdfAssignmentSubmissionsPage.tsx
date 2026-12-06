@@ -4,11 +4,15 @@ import { Link, useParams } from "react-router";
 import {
   ApiError,
   getCourse,
+  getGradeRelease,
   getPdfAssignment,
   listPdfAssignmentSubmissions,
+  releaseExamGrades,
+  type GradeRelease,
   type PdfAssignment,
   type StaffSubmissionListItem,
 } from "../api/client";
+import { PdfRegradeRequestsPanel } from "../components/PdfRegradeRequestsPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -41,6 +45,10 @@ export function PdfAssignmentSubmissionsPage() {
   const [pdf, setPdf] = useState<PdfAssignment | null>(null);
   const [submissions, setSubmissions] = useState<StaffSubmissionListItem[] | null>(null);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
+  const [isStaff, setIsStaff] = useState(false);
+  const [release, setRelease] = useState<GradeRelease | null>(null);
+  const [releaseBusy, setReleaseBusy] = useState(false);
+  const [releaseError, setReleaseError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -54,6 +62,13 @@ export function PdfAssignmentSubmissionsPage() {
       setPdf(p);
       setSubmissions(s);
       setLmsTimeZone(c.lms_time_zone ?? null);
+      setIsStaff(c.role === "instructor" || c.role === "ta");
+      // The release endpoint is assignment-scoped and dispatches on
+      // kind server-side (ADR 0115); pdf_id identifies this profile.
+      // Auxiliary fetch — a failure hides the control, not the page.
+      getGradeRelease(courseId, p.assignment_id)
+        .then(setRelease)
+        .catch(() => setRelease(null));
       setError(null);
     } catch (e) {
       setError(errorDetail(e, "Failed to load submissions."));
@@ -63,6 +78,19 @@ export function PdfAssignmentSubmissionsPage() {
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+
+  async function handleReleaseGrades() {
+    if (!pdf || releaseBusy) return;
+    setReleaseBusy(true);
+    setReleaseError(null);
+    try {
+      setRelease(await releaseExamGrades(courseId, pdf.assignment_id));
+    } catch (e) {
+      setReleaseError(errorDetail(e, "Release failed."));
+    } finally {
+      setReleaseBusy(false);
+    }
+  }
 
   if (error && (!pdf || !submissions)) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -88,6 +116,84 @@ export function PdfAssignmentSubmissionsPage() {
           {error}
         </p>
       ) : null}
+
+      {/* Learner grade release (ADR 0115): a separate, permanent
+          control — independent of LMS export — that exposes each
+          learner's own per-question results, rubric selections, and
+          feedback on the learner assignment page. */}
+      {release !== null && release.supported !== false && (
+        <section
+          aria-labelledby="pdf-release-heading"
+          className="rounded-lg border border-slate-200 bg-white p-4"
+        >
+          <h2
+            id="pdf-release-heading"
+            className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500"
+          >
+            Learner grade release
+          </h2>
+          {release.released ? (
+            <p className="text-sm text-slate-700">
+              <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800">
+                Released to learners
+              </span>{" "}
+              {release.released_at
+                ? `on ${new Date(release.released_at).toLocaleString()}`
+                : ""}
+              {release.released_by_email
+                ? ` by ${release.released_by_email}`
+                : ""}
+              . Grades cannot be un-released.
+            </p>
+          ) : (
+            <>
+              <p className="text-sm text-slate-700">
+                Releasing makes each learner's own per-question scores,
+                applied rubric items, and comments visible on their
+                assignment page, and opens regrade requests. This does not
+                send anything to the LMS and cannot be undone.
+              </p>
+              {isStaff && (
+                <button
+                  type="button"
+                  onClick={() => void handleReleaseGrades()}
+                  disabled={releaseBusy}
+                  className="mt-2 rounded border border-sky-600 bg-sky-600 px-3 py-1 text-sm text-white hover:bg-sky-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                >
+                  {releaseBusy ? "Releasing…" : "Release grades to learners"}
+                </button>
+              )}
+            </>
+          )}
+          {releaseError && (
+            <p role="alert" className="mt-2 text-sm text-red-700">
+              {releaseError}
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* Learner regrade requests (ADR 0115): course members work the
+          dispute queue here — resolution re-saves through the same
+          grading path as the workspace. */}
+      <section
+        aria-labelledby="pdf-regrade-requests-heading"
+        className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+      >
+        <div className="flex items-center gap-2">
+          <h2
+            id="pdf-regrade-requests-heading"
+            className="text-sm font-semibold text-slate-800"
+          >
+            Regrade requests
+          </h2>
+        </div>
+        <PdfRegradeRequestsPanel
+          courseId={courseId}
+          pdfId={pid}
+          assignmentId={pdf.assignment_id}
+        />
+      </section>
 
       {submissions.length === 0 ? (
         <EmptyState

@@ -102,16 +102,76 @@ const SELECTIONS_DOC = {
   ],
 };
 
+const GRADES_DOC = {
+  pdf_id: 7,
+  assignment_id: 5,
+  name: "Lab report",
+  points_possible: "25.00",
+  released_at: "2099-02-01T00:00:00Z",
+  version: { id: 61, attempt: 1 },
+  total: "18.00",
+  all_graded: true,
+  questions: [
+    {
+      id: 21,
+      title: "Problem 1",
+      points: "10.00",
+      scoring_mode: "rubric",
+      regrade_requests: [],
+      result: {
+        status: "graded",
+        score: "8.00",
+        adjustment: "0.00",
+        comment: "Good work.",
+        items: [
+          {
+            id: 91,
+            title: "Core method",
+            description: "Used the right approach",
+            points: "8.00",
+            group: null,
+          },
+        ],
+      },
+    },
+    {
+      id: 22,
+      title: "Problem 2",
+      points: "15.00",
+      scoring_mode: "rubric",
+      regrade_requests: [
+        {
+          id: 31,
+          reason: "I think this was marked wrong",
+          status: "pending",
+          resolution_note: "",
+          created_at: "2099-02-02T00:00:00Z",
+          resolved_at: null,
+        },
+      ],
+      result: {
+        status: "graded",
+        score: "10.00",
+        adjustment: "0.00",
+        comment: "",
+        items: [],
+      },
+    },
+  ],
+};
+
 function stubFetch({
   detail = DETAIL,
   group = GROUP_DOC,
   selections = SELECTIONS_DOC,
+  grades = null as unknown,
   uploadStatus = 201,
   groupStatus = 200,
 }: {
   detail?: unknown;
   group?: unknown;
   selections?: unknown;
+  grades?: unknown;
   uploadStatus?: number;
   groupStatus?: number;
 } = {}) {
@@ -171,6 +231,32 @@ function stubFetch({
           ? jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404)
           : jsonResponse(selections),
       );
+    }
+    if (url === "/api/v1/learner/courses/1/pdf-assignments/7/grades/") {
+      return Promise.resolve(
+        grades === null
+          ? jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404)
+          : jsonResponse(grades),
+      );
+    }
+    if (url === "/api/v1/learner/courses/1/pdf-assignments/7/regrade-requests/") {
+      if (method === "POST") {
+        const body = requests[requests.length - 1]?.body as {
+          question_id: number;
+          reason: string;
+        };
+        return Promise.resolve(
+          jsonResponse({
+            id: 41,
+            status: "pending",
+            reason: body.reason,
+            resolution_note: "",
+            created_at: "2099-02-03T00:00:00Z",
+            resolved_at: null,
+          }, 201),
+        );
+      }
+      return Promise.resolve(jsonResponse({ detail: "nf" }, 404));
     }
     if (url === "/api/v1/learner/courses/1/pdf-assignments/7/group/") {
       return Promise.resolve(
@@ -415,6 +501,65 @@ describe("LearnerPdfAssignmentPage", () => {
     await waitFor(() =>
       expect(
         screen.queryByRole("heading", { name: "Page selections" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("shows released grades with per-question results and dispute flow", async () => {
+    const requests = stubFetch({
+      detail: { ...DETAIL, grade_released: true },
+      grades: GRADES_DOC,
+    });
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { name: "Your grades" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("18.00")).toBeInTheDocument();
+    expect(screen.getAllByText("Problem 1").length).toBeGreaterThan(0);
+    expect(screen.getByText("Core method")).toBeInTheDocument();
+    expect(screen.getByText("Good work.")).toBeInTheDocument();
+    // Problem 2 already has a pending request — no dispute button there.
+    expect(
+      screen.getByText("Regrade requested — under review"),
+    ).toBeInTheDocument();
+    // Problem 1 can be disputed.
+    const disputeButtons = screen.getAllByRole("button", {
+      name: "Request a regrade",
+    });
+    expect(disputeButtons).toHaveLength(1);
+    await userEvent.click(disputeButtons[0]);
+    await userEvent.type(
+      screen.getByLabelText(/Why should this grade be reviewed/),
+      "Rubric item should apply",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Submit request" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url ===
+              "/api/v1/learner/courses/1/pdf-assignments/7/regrade-requests/" &&
+            r.method === "POST" &&
+            (r.body as { question_id: number }).question_id === 21,
+        ),
+      ).toBe(true),
+    );
+    // The new pending request appears in the history (Problem 1 joins
+    // Problem 2's existing pending request).
+    await waitFor(() =>
+      expect(
+        screen.getAllByText("Regrade requested — under review"),
+      ).toHaveLength(2),
+    );
+  });
+
+  it("hides the grades section until staff release", async () => {
+    stubFetch({ detail: { ...DETAIL, grade_released: false } });
+    renderPage();
+    await screen.findByRole("heading", { name: "Lab report" });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", { name: "Your grades" }),
       ).not.toBeInTheDocument(),
     );
   });

@@ -13,6 +13,7 @@ import {
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { FilePicker } from "../components/FilePicker";
 import { HelpLink } from "../components/HelpLink";
+import { LearnerPdfGradesSection } from "../components/LearnerPdfGradesSection";
 import { LearnerPdfGroupSection } from "../components/LearnerPdfGroupSection";
 import { LearnerPdfSelectionsSection } from "../components/LearnerPdfSelectionsSection";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -258,6 +259,10 @@ export function LearnerPdfAssignmentPage() {
           </ol>
         )}
       </section>
+
+      {pdf.grade_released ? (
+        <LearnerPdfGradesSection courseId={courseId} pdfId={pid} />
+      ) : null}
     </div>
   );
 }
