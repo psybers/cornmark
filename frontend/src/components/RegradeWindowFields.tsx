@@ -95,7 +95,12 @@ export function courseWindowPayload(
   days: string,
 ): { regrade_request_window_days: number; regrade_request_window_unlimited: boolean } | null {
   if (mode === "unlimited") {
-    return { regrade_request_window_days: 0, regrade_request_window_unlimited: true };
+    const parsed = parseWindowDays(days);
+    return {
+      regrade_request_window_days:
+        parsed === "invalid" || parsed === null ? 0 : parsed,
+      regrade_request_window_unlimited: true,
+    };
   }
   const parsed = parseWindowDays(days);
   if (parsed === "invalid" || parsed === null) return null;
