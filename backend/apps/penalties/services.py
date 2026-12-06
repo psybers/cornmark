@@ -132,13 +132,11 @@ def _clean_unit(value: Any, field: str = "unit") -> str:
 
 def _clean_percent_base(value: Any) -> str:
     if value not in (BASE_EARNED, BASE_POSSIBLE):
-        raise exceptions.ValidationError(
-            {"percent_base": "Must be 'earned' or 'possible'."}
-        )
+        raise exceptions.ValidationError({"percent_base": "Must be 'earned' or 'possible'."})
     return str(value)
 
 
-def _clean_thresholds(value: Any) -> list[dict[str, str]]:
+def _clean_thresholds(value: Any, unit: str) -> list[dict[str, str]]:
     if not isinstance(value, list) or not value or len(value) > MAX_THRESHOLDS:
         raise exceptions.ValidationError(
             {"thresholds": f"Must be a list of 1 to {MAX_THRESHOLDS} thresholds."}
@@ -152,11 +150,9 @@ def _clean_thresholds(value: Any) -> list[dict[str, str]]:
             raise exceptions.ValidationError(
                 {f"thresholds[{i}].after_hours": f"Must be between 0 and {MAX_INTERVAL_HOURS}."}
             )
-        amount = _decimal(row.get("amount"), f"thresholds[{i}].amount")
-        if amount < 0 or amount > MAX_AMOUNT:
-            raise exceptions.ValidationError(
-                {f"thresholds[{i}].amount": f"Must be between 0 and {MAX_AMOUNT}."}
-            )
+        # Threshold amounts obey the same unit rules as the top-level
+        # amount (percent ≤ 100) — validate through ``_amount``.
+        amount = Decimal(_amount(row.get("amount"), f"thresholds[{i}].amount", unit))
         out.append((after, amount))
     out.sort(key=lambda pair: pair[0])
     if len({a for a, _m in out}) != len(out):
@@ -207,15 +203,11 @@ def clean_penalty_config(raw: Any) -> dict[str, Any]:
         interval = _decimal(raw.get("interval_hours"), "late_penalty.interval_hours")
         if interval <= 0 or interval > MAX_INTERVAL_HOURS:
             raise exceptions.ValidationError(
-                {
-                    "late_penalty.interval_hours": (
-                        f"Must be between 0 and {MAX_INTERVAL_HOURS}."
-                    )
-                }
+                {"late_penalty.interval_hours": (f"Must be between 0 and {MAX_INTERVAL_HOURS}.")}
             )
         config["interval_hours"] = str(interval.quantize(POINT_QUANTUM))
     elif kind == KIND_THRESHOLDS:
-        config["thresholds"] = _clean_thresholds(raw.get("thresholds"))
+        config["thresholds"] = _clean_thresholds(raw.get("thresholds"), unit)
     else:
         config["thresholds"] = None
         config["interval_hours"] = None
@@ -223,9 +215,7 @@ def clean_penalty_config(raw: Any) -> dict[str, Any]:
     max_penalty = raw.get("max_penalty")
     if max_penalty not in (None, ""):
         max_unit = _clean_unit(raw.get("max_penalty_unit", unit), "late_penalty.max_penalty_unit")
-        config["max_penalty"] = _amount(
-            max_penalty, "late_penalty.max_penalty", max_unit
-        )
+        config["max_penalty"] = _amount(max_penalty, "late_penalty.max_penalty", max_unit)
         config["max_penalty_unit"] = max_unit
 
     grace = raw.get("grace_minutes", 0)

@@ -634,7 +634,7 @@ def grade_totals(attempt: QuizAttempt) -> dict[str, Any]:
     # included) plus the policy grace period. ``earned`` stays the raw
     # score; ``adjusted`` is what export/approval carry.
     penalty = penalties_services.compute_penalty(
-        policy=attempt.quiz.late_penalty,
+        policy=attempt.quiz.late_penalty if attempt.quiz.allow_late_submissions else None,
         submitted_at=attempt.submitted_at,
         due_at=quiz_extensions.effective_due_at(attempt.quiz, attempt.enrollment_id),
         earned=earned,

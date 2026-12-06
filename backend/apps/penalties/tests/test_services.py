@@ -5,28 +5,28 @@ Pure-function coverage of ``clean_penalty_config``,
 ``compute_penalty`` — no database required.
 """
 
-from datetime import datetime, timedelta, timezone as dt_timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from rest_framework import exceptions
 
 from apps.penalties import services
 
-UTC = dt_timezone.utc
 DUE = datetime(2025, 1, 10, 12, 0, tzinfo=UTC)
 
 
-def _preset(name: str) -> dict:
+def _preset(name: str) -> dict[str, Any]:
     return services.clean_penalty_config({"preset": name})
 
 
 class TestCleanPenaltyConfig:
-    def test_none_and_empty(self):
+    def test_none_and_empty(self) -> None:
         assert services.clean_penalty_config(None)["kind"] == "none"
         assert services.clean_penalty_config({"preset": "none"})["kind"] == "none"
 
-    def test_named_presets_are_canonical(self):
+    def test_named_presets_are_canonical(self) -> None:
         # Client-supplied fields are ignored for presets.
         cfg = services.clean_penalty_config(
             {"preset": "lenient", "amount": "99", "kind": "thresholds"}
@@ -35,15 +35,15 @@ class TestCleanPenaltyConfig:
         assert cfg["amount"] == "5.00"
         assert cfg["max_penalty"] == "25.00"
 
-    def test_unknown_preset_rejected(self):
+    def test_unknown_preset_rejected(self) -> None:
         with pytest.raises(exceptions.ValidationError):
             services.clean_penalty_config({"preset": "bogus"})
 
-    def test_custom_requires_valid_kind(self):
+    def test_custom_requires_valid_kind(self) -> None:
         with pytest.raises(exceptions.ValidationError):
             services.clean_penalty_config({"preset": "custom", "kind": "bogus"})
 
-    def test_custom_increasing(self):
+    def test_custom_increasing(self) -> None:
         cfg = services.clean_penalty_config(
             {
                 "preset": "custom",
@@ -63,7 +63,7 @@ class TestCleanPenaltyConfig:
         assert cfg["max_penalty"] == "40.00"
         assert cfg["grace_minutes"] == 30
 
-    def test_custom_thresholds_sorted_and_validated(self):
+    def test_custom_thresholds_sorted_and_validated(self) -> None:
         cfg = services.clean_penalty_config(
             {
                 "preset": "custom",
@@ -78,7 +78,7 @@ class TestCleanPenaltyConfig:
         )
         assert [t["after_hours"] for t in cfg["thresholds"]] == ["24", "48"]
 
-    def test_thresholds_duplicate_hours_rejected(self):
+    def test_thresholds_duplicate_hours_rejected(self) -> None:
         with pytest.raises(exceptions.ValidationError):
             services.clean_penalty_config(
                 {
@@ -93,7 +93,7 @@ class TestCleanPenaltyConfig:
                 }
             )
 
-    def test_percent_amount_capped_at_100(self):
+    def test_percent_amount_capped_at_100(self) -> None:
         with pytest.raises(exceptions.ValidationError):
             services.clean_penalty_config(
                 {
@@ -104,7 +104,7 @@ class TestCleanPenaltyConfig:
                 }
             )
 
-    def test_grace_minutes_bounds(self):
+    def test_grace_minutes_bounds(self) -> None:
         with pytest.raises(exceptions.ValidationError):
             services.clean_penalty_config(
                 {
@@ -118,7 +118,7 @@ class TestCleanPenaltyConfig:
 
 
 class TestValidateLateSettings:
-    def test_disabled_preserves_and_clears_nothing(self):
+    def test_disabled_preserves_and_clears_nothing(self) -> None:
         allow, cutoff, penalty = services.validate_late_settings(
             allow_late=False,
             cutoff=DUE + timedelta(hours=1),
@@ -129,13 +129,13 @@ class TestValidateLateSettings:
         assert cutoff == DUE + timedelta(hours=1)
         assert penalty["preset"] == "flat"
 
-    def test_enabled_requires_due(self):
+    def test_enabled_requires_due(self) -> None:
         with pytest.raises(exceptions.ValidationError):
             services.validate_late_settings(
                 allow_late=True, cutoff=None, penalty=None, effective_due=None
             )
 
-    def test_cutoff_must_be_after_due(self):
+    def test_cutoff_must_be_after_due(self) -> None:
         with pytest.raises(exceptions.ValidationError):
             services.validate_late_settings(
                 allow_late=True,
@@ -144,7 +144,7 @@ class TestValidateLateSettings:
                 effective_due=DUE,
             )
 
-    def test_cutoff_must_be_future(self):
+    def test_cutoff_must_be_future(self) -> None:
         with pytest.raises(exceptions.ValidationError):
             services.validate_late_settings(
                 allow_late=True,
@@ -153,7 +153,7 @@ class TestValidateLateSettings:
                 effective_due=datetime(2019, 1, 1, tzinfo=UTC),
             )
 
-    def test_no_cutoff_is_open_ended(self):
+    def test_no_cutoff_is_open_ended(self) -> None:
         allow, cutoff, _ = services.validate_late_settings(
             allow_late=True, cutoff=None, penalty=None, effective_due=DUE
         )
@@ -161,34 +161,29 @@ class TestValidateLateSettings:
 
 
 class TestAcceptanceDeadline:
-    def test_disabled_is_due(self):
-        assert services.acceptance_deadline(
-            DUE, allow_late=False, cutoff=DUE + timedelta(days=1)
-        ) == DUE
-
-    def test_enabled_no_cutoff_unbounded(self):
+    def test_disabled_is_due(self) -> None:
         assert (
-            services.acceptance_deadline(DUE, allow_late=True, cutoff=None) is None
+            services.acceptance_deadline(DUE, allow_late=False, cutoff=DUE + timedelta(days=1))
+            == DUE
         )
 
-    def test_enabled_with_cutoff(self):
-        cutoff = DUE + timedelta(days=2)
-        assert services.acceptance_deadline(
-            DUE, allow_late=True, cutoff=cutoff
-        ) == cutoff
+    def test_enabled_no_cutoff_unbounded(self) -> None:
+        assert services.acceptance_deadline(DUE, allow_late=True, cutoff=None) is None
 
-    def test_extension_due_later_wins(self):
+    def test_enabled_with_cutoff(self) -> None:
+        cutoff = DUE + timedelta(days=2)
+        assert services.acceptance_deadline(DUE, allow_late=True, cutoff=cutoff) == cutoff
+
+    def test_extension_due_later_wins(self) -> None:
         # An extension-resolved due beyond the cutoff still bounds on-time
         # work — callers pass the scope-resolved due in.
         later = DUE + timedelta(days=5)
         cutoff = DUE + timedelta(days=2)
-        assert services.acceptance_deadline(
-            later, allow_late=True, cutoff=cutoff
-        ) == later
+        assert services.acceptance_deadline(later, allow_late=True, cutoff=cutoff) == later
 
 
 class TestComputePenalty:
-    def _late_at(self, **kwargs) -> dict:
+    def _late_at(self, **kwargs: Any) -> dict[str, Any]:
         submitted = kwargs.pop("submitted_at", DUE + timedelta(hours=30))
         return services.compute_penalty(
             policy=kwargs.pop("policy", _preset("standard")),
@@ -199,12 +194,12 @@ class TestComputePenalty:
             **kwargs,
         )
 
-    def test_on_time_no_penalty(self):
+    def test_on_time_no_penalty(self) -> None:
         r = self._late_at(submitted_at=DUE - timedelta(minutes=1))
         assert r["late"] is False and r["penalty"] == "0.00"
         assert r["adjusted"] == "80.00"
 
-    def test_no_due_never_late(self):
+    def test_no_due_never_late(self) -> None:
         r = services.compute_penalty(
             policy=_preset("strict"),
             submitted_at=DUE + timedelta(days=3),
@@ -214,7 +209,7 @@ class TestComputePenalty:
         )
         assert r["late"] is False and r["penalty"] == "0.00"
 
-    def test_late_without_policy_no_penalty(self):
+    def test_late_without_policy_no_penalty(self) -> None:
         r = services.compute_penalty(
             policy=None,
             submitted_at=DUE + timedelta(days=2),
@@ -225,27 +220,25 @@ class TestComputePenalty:
         assert r["late"] is True and r["penalty"] == "0.00"
         assert r["adjusted"] == "80.00"
 
-    def test_standard_preset_10pct_per_day_capped_50(self):
+    def test_standard_preset_10pct_per_day_capped_50(self) -> None:
         # 30h late → 2 begun 24h intervals → 20% of earned 80 = 16.00.
         r = self._late_at(submitted_at=DUE + timedelta(hours=30))
         assert r["penalty"] == "16.00"
         assert r["adjusted"] == "64.00"
         assert r["detail"]["intervals"] == "2"
 
-    def test_preset_cap(self):
+    def test_preset_cap(self) -> None:
         # 10 days late → raw 100% but capped at 50% of earned.
         r = self._late_at(submitted_at=DUE + timedelta(days=10))
         assert r["penalty"] == "40.00"
         assert r["adjusted"] == "40.00"
 
-    def test_flat_preset_one_time(self):
-        r = self._late_at(
-            policy=_preset("flat"), submitted_at=DUE + timedelta(hours=1)
-        )
+    def test_flat_preset_one_time(self) -> None:
+        r = self._late_at(policy=_preset("flat"), submitted_at=DUE + timedelta(hours=1))
         assert r["penalty"] == "8.00"  # 10% of earned 80
         assert r["adjusted"] == "72.00"
 
-    def test_grace_period_delays_penalty(self):
+    def test_grace_period_delays_penalty(self) -> None:
         cfg = services.clean_penalty_config(
             {
                 "preset": "custom",
@@ -274,7 +267,7 @@ class TestComputePenalty:
         )
         assert r["penalty"] == "10.00"
 
-    def test_points_unit_and_possible_base(self):
+    def test_points_unit_and_possible_base(self) -> None:
         cfg = services.clean_penalty_config(
             {
                 "preset": "custom",
@@ -295,7 +288,7 @@ class TestComputePenalty:
         assert r["penalty"] == "10.00"
         assert r["adjusted"] == "20.00"
 
-    def test_penalty_never_exceeds_earned(self):
+    def test_penalty_never_exceeds_earned(self) -> None:
         cfg = services.clean_penalty_config(
             {
                 "preset": "custom",
@@ -314,7 +307,7 @@ class TestComputePenalty:
         assert r["penalty"] == "50.00"
         assert r["adjusted"] == "0.00"
 
-    def test_thresholds_latest_passed_wins(self):
+    def test_thresholds_latest_passed_wins(self) -> None:
         cfg = services.clean_penalty_config(
             {
                 "preset": "custom",
@@ -346,7 +339,7 @@ class TestComputePenalty:
         )
         assert r["penalty"] == "25.00"
 
-    def test_max_penalty_cap(self):
+    def test_max_penalty_cap(self) -> None:
         cfg = services.clean_penalty_config(
             {
                 "preset": "custom",
@@ -365,5 +358,5 @@ class TestComputePenalty:
             earned=Decimal("100"),
             possible=Decimal("100"),
         )
-        # 5 intervals × 30 = 150 raw, capped at 25.
+        # 5 intervals x 30 = 150 raw, capped at 25.
         assert r["penalty"] == "25.00"

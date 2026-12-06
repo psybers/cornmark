@@ -391,7 +391,7 @@ function QuizSettingsForm({
             setSavedTick(false);
           }}
         />
-        {dueAt ? (
+        {dueAt || quiz.effective_due_at ? (
           <div className="sm:col-span-2">
             <LateSubmissionSettings
               idPrefix="quiz-late"
