@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 from django.test import Client
+from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
@@ -31,10 +32,12 @@ from apps.lms.models import (
     LmsConnection,
     Student,
     Submission,
+    SubmissionVersion,
 )
-from apps.pdfassignments import groups, services as pdf_services, uploads
 from apps.pdfassignments import grades as grade_services
+from apps.pdfassignments import groups, uploads
 from apps.pdfassignments import regrade as regrade_services
+from apps.pdfassignments import services as pdf_services
 from apps.pdfassignments.models import (
     PdfAssignment,
     PdfAssignmentGradeRelease,
@@ -129,7 +132,9 @@ def connection(db: None) -> LmsConnection:
 
 @pytest.fixture
 def enrollment(course: Course, connection: LmsConnection) -> Enrollment:
-    student = Student.objects.create(connection=connection, provider_user_id="s-1", name="Lee Student")
+    student = Student.objects.create(
+        connection=connection, provider_user_id="s-1", name="Lee Student"
+    )
     return Enrollment.objects.create(course=course, student=student)
 
 
@@ -141,7 +146,7 @@ def learner(db: None, enrollment: Enrollment) -> User:
 
 
 @pytest.fixture
-def version(private_root: Path, pdf: PdfAssignment, enrollment: Enrollment):
+def version(private_root: Path, pdf: PdfAssignment, enrollment: Enrollment) -> SubmissionVersion:
     v, _created = uploads.submit_pdf(
         pdf=pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE, filename="ps.pdf"
     )
@@ -150,7 +155,10 @@ def version(private_root: Path, pdf: PdfAssignment, enrollment: Enrollment):
 
 @pytest.fixture
 def result(
-    version, leaf: Question, instructor: User, published: None
+    version: SubmissionVersion,
+    leaf: Question,
+    instructor: User,
+    published: None,
 ) -> GradingResult:
     entry = leaf.rubric_entries.get()
     return grading_services.create_result(
@@ -163,7 +171,9 @@ def released(pdf: PdfAssignment, instructor: User) -> None:
     grade_services.release_pdf_grades(pdf=pdf, actor=instructor)
 
 
-def _make_learner(course: Course, connection: LmsConnection, tag: str, name: str) -> tuple[User, Enrollment]:
+def _make_learner(
+    course: Course, connection: LmsConnection, tag: str, name: str
+) -> tuple[User, Enrollment]:
     student = Student.objects.create(connection=connection, provider_user_id=f"s-{tag}", name=name)
     enrollment = Enrollment.objects.create(course=course, student=student)
     user = User.objects.create_user(email=f"{tag}@example.com", password="pw")
@@ -171,7 +181,9 @@ def _make_learner(course: Course, connection: LmsConnection, tag: str, name: str
     return user, enrollment
 
 
-def _two_question_pdf(course: Course, instructor: User, tag: str) -> tuple[PdfAssignment, Question, Question]:
+def _two_question_pdf(
+    course: Course, instructor: User, tag: str
+) -> tuple[PdfAssignment, Question, Question]:
     """Published+released PDF assignment with two graded-capable leaves
     (points 10 + 5 = assignment total 15)."""
     assignment = Assignment.objects.create(
@@ -183,12 +195,18 @@ def _two_question_pdf(course: Course, instructor: User, tag: str) -> tuple[PdfAs
     pdf = pdf_services.publish_pdf_assignment(
         pdf=pdf_services.create_pdf_assignment(course=course, assignment=assignment)
     )
-    q1 = outline_services.create_question(assignment=assignment, title="Q1", points=Decimal("10.00"))
+    q1 = outline_services.create_question(
+        assignment=assignment, title="Q1", points=Decimal("10.00")
+    )
     q2 = outline_services.create_question(
         assignment=assignment, title="Q2", points=Decimal("5.00"), position=1
     )
-    outline_services.create_rubric_entry(question=q1, kind="item", title="Part", points=Decimal("4.00"))
-    outline_services.create_rubric_entry(question=q2, kind="item", title="Part", points=Decimal("2.00"))
+    outline_services.create_rubric_entry(
+        question=q1, kind="item", title="Part", points=Decimal("4.00")
+    )
+    outline_services.create_rubric_entry(
+        question=q2, kind="item", title="Part", points=Decimal("2.00")
+    )
     outline_services.publish_outline(assignment=assignment, actor=instructor)
     grade_services.release_pdf_grades(pdf=pdf, actor=instructor)
     return pdf, q1, q2
@@ -239,7 +257,11 @@ def _file_url(course: Course, pdf: PdfAssignment) -> str:
 
 
 def _file(
-    client: Client, course: Course, pdf: PdfAssignment, question_id: int, reason: str = "Marked wrong"
+    client: Client,
+    course: Course,
+    pdf: PdfAssignment,
+    question_id: int,
+    reason: str = "Marked wrong",
 ) -> Any:
     return client.post(
         _file_url(course, pdf),
@@ -313,7 +335,7 @@ def test_learner_grades_404_until_released_then_shows_result(
     members: None,
     pdf: PdfAssignment,
     leaf: Question,
-    version,
+    version: SubmissionVersion,
     result: GradingResult,
     instructor: User,
 ) -> None:
@@ -404,7 +426,7 @@ def test_file_requires_release_and_learner_scope(
     members: None,
     pdf: PdfAssignment,
     leaf: Question,
-    version,
+    version: SubmissionVersion,
     result: GradingResult,
     outsider: User,
 ) -> None:
@@ -428,7 +450,7 @@ def test_file_creates_pending_request_and_event(
     members: None,
     pdf: PdfAssignment,
     leaf: Question,
-    version,
+    version: SubmissionVersion,
     result: GradingResult,
     released: None,
 ) -> None:
@@ -498,7 +520,7 @@ def test_service_rejects_foreign_question(
     learner: User,
     enrollment: Enrollment,
     pdf: PdfAssignment,
-    version,
+    version: SubmissionVersion,
     result: GradingResult,
     released: None,
 ) -> None:
@@ -581,7 +603,7 @@ def test_queue_requires_membership_and_lists_requests(
     outsider: User,
     pdf: PdfAssignment,
     leaf: Question,
-    version,
+    version: SubmissionVersion,
     result: GradingResult,
     released: None,
 ) -> None:
@@ -613,7 +635,7 @@ def test_detail_and_upheld_resolution(
     members: None,
     pdf: PdfAssignment,
     leaf: Question,
-    version,
+    version: SubmissionVersion,
     result: GradingResult,
     released: None,
 ) -> None:
@@ -641,8 +663,7 @@ def test_detail_and_upheld_resolution(
     assert str(result.score) == "10.00"
     # Re-resolving is a 409.
     assert (
-        _resolve(client, course, pdf, request_id, outcome="denied", note="again").status_code
-        == 409
+        _resolve(client, course, pdf, request_id, outcome="denied", note="again").status_code == 409
     )
 
 
@@ -655,7 +676,7 @@ def test_adjusted_resolution_updates_score_through_result_path(
     members: None,
     pdf: PdfAssignment,
     leaf: Question,
-    version,
+    version: SubmissionVersion,
     result: GradingResult,
     released: None,
 ) -> None:
@@ -698,7 +719,7 @@ def test_adjusted_requires_expected_revision_and_grading_input(
     members: None,
     pdf: PdfAssignment,
     leaf: Question,
-    version,
+    version: SubmissionVersion,
     result: GradingResult,
     released: None,
 ) -> None:
@@ -707,8 +728,9 @@ def test_adjusted_requires_expected_revision_and_grading_input(
     client.force_login(instructor)
     # adjusted without expected_revision → 400.
     assert (
-        _resolve(client, course, pdf, request_id, outcome="adjusted", note="n", adjustment="1.00")
-        .status_code
+        _resolve(
+            client, course, pdf, request_id, outcome="adjusted", note="n", adjustment="1.00"
+        ).status_code
         == 400
     )
     # adjusted with revision but no grading input → 400.
@@ -766,18 +788,291 @@ def test_ta_may_resolve_only_items_they_last_saved(
 
     # TA cannot resolve the instructor-saved item.
     client.force_login(ta)
-    assert (
-        _resolve(client, course, pdf, first_id, outcome="denied", note="no").status_code == 403
-    )
+    assert _resolve(client, course, pdf, first_id, outcome="denied", note="no").status_code == 403
     # TA can resolve the item they last saved.
-    assert (
-        _resolve(client, course, pdf, second_id, outcome="denied", note="ok").status_code == 200
-    )
+    assert _resolve(client, course, pdf, second_id, outcome="denied", note="ok").status_code == 200
     # Instructor resolves anything.
     client.force_login(instructor)
-    assert (
-        _resolve(client, course, pdf, first_id, outcome="denied", note="ok").status_code == 200
+    assert _resolve(client, course, pdf, first_id, outcome="denied", note="ok").status_code == 200
+
+
+@pytest.mark.django_db
+def test_ta_denied_when_result_has_no_entries(
+    client: Client,
+    course: Course,
+    ta: User,
+    learner: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version: SubmissionVersion,
+    published: None,
+    released: None,
+) -> None:
+    """A result written outside the save path has no audit actor —
+    only instructors may resolve it (ADR 0071 null-actor rule)."""
+    GradingResult.objects.create(
+        version=version, question=leaf, score=Decimal("4.00"), status="graded"
     )
+    client.force_login(learner)
+    request_id = _file(client, course, pdf, leaf.pk).json()["id"]
+    client.force_login(ta)
+    assert _resolve(client, course, pdf, request_id, outcome="upheld", note="no").status_code == 403
+
+
+@pytest.mark.django_db
+def test_ta_denied_when_current_version_has_no_result(
+    client: Client,
+    course: Course,
+    instructor: User,
+    ta: User,
+    learner: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version: SubmissionVersion,
+    result: GradingResult,
+    released: None,
+) -> None:
+    """TA eligibility is judged on the current active version: after a
+    newer attempt appears with no result yet, the item is
+    instructor-only even though a TA last saved the pinned version."""
+    client.force_login(learner)
+    request_id = _file(client, course, pdf, leaf.pk).json()["id"]
+    SubmissionVersion.objects.create(
+        submission=version.submission,
+        attempt=2,
+        source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD,
+        provider_submission_id="cm-upload-v2",
+        submitted_at=timezone.now(),
+    )
+
+    client.force_login(ta)
+    assert _resolve(client, course, pdf, request_id, outcome="upheld", note="no").status_code == 403
+    client.force_login(instructor)
+    assert (
+        _resolve(client, course, pdf, request_id, outcome="denied", note="moot").status_code == 200
+    )
+
+
+@pytest.mark.django_db
+def test_superseded_target_resolves_against_current_version(
+    client: Client,
+    course: Course,
+    instructor: User,
+    learner: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version: SubmissionVersion,
+    result: GradingResult,
+    released: None,
+) -> None:
+    """A newer attempt supersedes the pinned version; staff resolve
+    against current state and ``adjusted`` creates the result there."""
+    client.force_login(learner)
+    request_id = _file(client, course, pdf, leaf.pk).json()["id"]
+
+    version2 = SubmissionVersion.objects.create(
+        submission=version.submission,
+        attempt=2,
+        source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD,
+        provider_submission_id="cm-upload-v2",
+        submitted_at=timezone.now(),
+    )
+    client.force_login(instructor)
+    detail = client.get(_detail_url(course, pdf, request_id)).json()
+    assert detail["superseded"] is True
+    assert detail["target"]["version_id"] == version2.pk
+    assert detail["target"]["result_id"] is None
+
+    response = _resolve(
+        client,
+        course,
+        pdf,
+        request_id,
+        outcome="adjusted",
+        note="Applied to current attempt.",
+        expected_revision=0,
+        adjustment="3.00",
+    )
+    assert response.status_code == 200, response.content
+    new_result = GradingResult.objects.get(version=version2, question=leaf)
+    assert new_result.score == Decimal("3.00")
+    # The pinned version's result is untouched.
+    result.refresh_from_db()
+    assert str(result.score) == "10.00"
+
+
+@pytest.mark.django_db
+def test_pending_request_does_not_block_review_approval(
+    client: Client,
+    course: Course,
+    learner: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version: SubmissionVersion,
+    result: GradingResult,
+    released: None,
+) -> None:
+    """Filing never mutates grading state: no results-revision bump, so
+    review approval eligibility is untouched (ADR 0071/0115)."""
+    pdf.assignment.refresh_from_db()
+    before = pdf.assignment.grading_revision
+    client.force_login(learner)
+    assert _file(client, course, pdf, leaf.pk).status_code == 201
+    pdf.assignment.refresh_from_db()
+    assert pdf.assignment.grading_revision == before
+
+
+@pytest.mark.django_db
+def test_adjusted_resolution_conflicts_when_submission_excluded(
+    client: Client,
+    course: Course,
+    instructor: User,
+    learner: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version: SubmissionVersion,
+    result: GradingResult,
+    released: None,
+) -> None:
+    """Excluding the submission after filing leaves nothing to adjust —
+    ``adjusted`` conflicts and staff must deny as moot."""
+    client.force_login(learner)
+    request_id = _file(client, course, pdf, leaf.pk).json()["id"]
+
+    submission = version.submission
+    submission.state = Submission.State.EXCLUDED
+    submission.save(update_fields=["state"])
+    client.force_login(instructor)
+    response = _resolve(
+        client,
+        course,
+        pdf,
+        request_id,
+        outcome="adjusted",
+        note="trying anyway",
+        expected_revision=result.revision,
+        adjustment="1.00",
+    )
+    assert response.status_code == 409
+    assert PdfAssignmentRegradeRequest.objects.get(pk=request_id).status == "pending"
+
+
+@pytest.mark.django_db
+def test_file_rejects_excused_version(
+    client: Client,
+    course: Course,
+    learner: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version: SubmissionVersion,
+    result: GradingResult,
+    released: None,
+) -> None:
+    """Excused work is not graded, so there is nothing to dispute."""
+    version.excused = True
+    version.save(update_fields=["excused"])
+    client.force_login(learner)
+    assert _file(client, course, pdf, leaf.pk).status_code == 400
+
+
+@pytest.mark.django_db
+def test_double_resolve_reports_conflict_before_input_validation(
+    client: Client,
+    course: Course,
+    instructor: User,
+    learner: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version: SubmissionVersion,
+    result: GradingResult,
+    released: None,
+) -> None:
+    """A retried resolve on an already-resolved request returns 409 even
+    when the new payload would otherwise fail validation."""
+    client.force_login(learner)
+    request_id = _file(client, course, pdf, leaf.pk).json()["id"]
+
+    client.force_login(instructor)
+    assert _resolve(client, course, pdf, request_id, outcome="upheld", note="ok").status_code == 200
+    # Malformed retry (adjusted without expected_revision) still 409s.
+    assert (
+        _resolve(client, course, pdf, request_id, outcome="adjusted", note="x").status_code == 409
+    )
+
+
+@pytest.mark.django_db
+def test_queue_uses_anon_label_under_anonymous_grading(
+    client: Client,
+    course: Course,
+    instructor: User,
+    learner: User,
+    enrollment: Enrollment,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version: SubmissionVersion,
+    result: GradingResult,
+    released: None,
+) -> None:
+    """Anonymous grading (ADR 0065/0066) keeps the queue label opaque."""
+    course.anonymous_grading = True
+    course.save(update_fields=["anonymous_grading"])
+    client.force_login(learner)
+    assert _file(client, course, pdf, leaf.pk).status_code == 201
+
+    client.force_login(instructor)
+    rows = client.get(_queue_url(course, pdf)).json()
+    assert rows[0]["student_label"] == enrollment.anon_id
+    assert "Lee Student" not in json.dumps(rows)
+
+
+@pytest.mark.django_db
+def test_adjusted_resolution_without_comment_preserves_stored_comment(
+    client: Client,
+    course: Course,
+    instructor: User,
+    learner: User,
+    members: None,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version: SubmissionVersion,
+    result: GradingResult,
+    released: None,
+) -> None:
+    """An adjusted resolve that omits ``comment`` must not wipe the
+    student-visible comment on the result."""
+    result = grading_services.update_result(
+        result=result,
+        actor=instructor,
+        expected_revision=result.revision,
+        comment="See the rubric note.",
+    )
+
+    client.force_login(learner)
+    request_id = _file(client, course, pdf, leaf.pk).json()["id"]
+
+    client.force_login(instructor)
+    response = _resolve(
+        client,
+        course,
+        pdf,
+        request_id,
+        outcome="adjusted",
+        note="Adjustment applied.",
+        expected_revision=result.revision,
+        adjustment="1.00",
+    )
+    assert response.status_code == 200, response.content
+
+    result.refresh_from_db()
+    assert result.comment == "See the rubric note."
 
 
 # --- Group submissions -----------------------------------------------------------

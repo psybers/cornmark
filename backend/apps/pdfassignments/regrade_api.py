@@ -29,7 +29,6 @@ from apps.pdfassignments.api import _pdf
 from apps.pdfassignments.groups_api import _learner_scope
 from apps.pdfassignments.models import PdfAssignment, PdfAssignmentRegradeRequest
 
-
 # --- Serializers (staff queue) ----------------------------------------------
 
 

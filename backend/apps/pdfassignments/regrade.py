@@ -21,6 +21,7 @@ from apps.accounts.models import User
 from apps.assignments.models import Question, RubricEntry
 from apps.courses.models import CourseMember
 from apps.grading import services as grading_services
+from apps.grading.models import GradingResult
 from apps.lms.models import Enrollment, Submission, SubmissionVersion
 from apps.pdfassignments import uploads
 from apps.pdfassignments.models import (
@@ -28,7 +29,6 @@ from apps.pdfassignments.models import (
     PdfAssignmentRegradeRequest,
     PdfAssignmentRegradeRequestEvent,
 )
-from apps.grading.models import GradingResult
 from config.exceptions import ConflictError
 
 _MAX_REASON = 4000

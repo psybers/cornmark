@@ -224,7 +224,9 @@ function ResolveForm({
  * request snapshot (a stale ``expected_revision`` 409 means the grade
  * moved).
  */
-export function ExamRegradeResolveControls({
+export function ExamRegradeResolveControls<
+  TDetail extends ExamRegradeRequestDetail = ExamRegradeRequestDetail,
+>({
   courseId,
   assignmentId,
   detail,
@@ -235,8 +237,8 @@ export function ExamRegradeResolveControls({
 }: {
   courseId: string;
   assignmentId: number;
-  detail: ExamRegradeRequestDetail;
-  onResolved: (updated: ExamRegradeRequestDetail) => void;
+  detail: TDetail;
+  onResolved: (updated: TDetail) => void;
   onStale?: () => void;
   /** Set false when the surrounding banner already shows the note. */
   showResolutionNote?: boolean;
@@ -245,7 +247,7 @@ export function ExamRegradeResolveControls({
   resolveRequest?: (
     requestId: number,
     body: ExamRegradeRequestResolveBody,
-  ) => Promise<ExamRegradeRequestDetail>;
+  ) => Promise<TDetail>;
 }) {
   const [resolving, setResolving] = useState(false);
   const [resolveError, setResolveError] = useState<string | null>(null);
@@ -257,7 +259,14 @@ export function ExamRegradeResolveControls({
     try {
       const updated = resolveRequest
         ? await resolveRequest(detail.id, body)
-        : await resolveExamRegradeRequest(courseId, assignmentId, detail.id, body);
+        : // The default exam path only runs when TDetail is the exam
+          // detail type (callers without resolveRequest).
+          ((await resolveExamRegradeRequest(
+            courseId,
+            assignmentId,
+            detail.id,
+            body,
+          )) as TDetail);
       setShowResolve(false);
       onResolved(updated);
     } catch (e) {
