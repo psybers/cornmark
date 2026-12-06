@@ -86,6 +86,18 @@ def test_patch_sets_and_clears_override(
     assert body["regrade_request_window_unlimited"] is True
     assert body["effective_kind"] == "unlimited"
 
+    # The frontend's unlimited payload clears days while keeping the flag.
+    response = _patch(
+        client,
+        _url(course, assignment),
+        {"regrade_request_window_days": None, "regrade_request_window_unlimited": True},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["regrade_request_window_days"] is None
+    assert body["regrade_request_window_unlimited"] is True
+    assert body["effective_kind"] == "unlimited"
+
     response = _patch(
         client,
         _url(course, assignment),
