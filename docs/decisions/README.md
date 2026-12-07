@@ -135,6 +135,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0115](0115-pdf-assignment-grade-release-and-regrade.md) | PDF-assignment grade release and learner regrade requests | Accepted |
 | [0116](0116-regrade-request-windows.md) | Regrade-request time windows — course default with per-assessment override | Accepted |
 | [0117](0117-late-submissions-and-penalties.md) | Late submissions and late-submission penalties | Accepted |
+| [0118](0118-staff-submissions-on-behalf.md) | Staff submissions on behalf of learners | Accepted |
 
 ## Pending decisions
 

@@ -20703,6 +20703,162 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/code-projects/{project_id}/submissions/on-behalf/": {
+            "post": {
+                "operationId": "courses_code_projects_submissions_on_behalf_create",
+                "description": "POST submit a project on behalf of a roster learner (ADR 0118).\n\nMultipart ``file`` plus ``enrollment_id`` and ``apply_late_penalty``\n(\"true\"/\"false\", default true); optional ``requirements`` mirrors\nthe learner form. Behaves exactly like the learner submission —\nsame scope resolution, attempt numbering/limits/cooldown, durable\nexecution job — except the acceptance deadline is bypassed and the\nattempt records the acting staff member plus the optional penalty\nwaiver.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "project_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "file": {
+                                        "type": "string",
+                                        "format": "binary"
+                                    },
+                                    "enrollment_id": {
+                                        "type": "integer"
+                                    },
+                                    "apply_late_penalty": {
+                                        "type": "string",
+                                        "enum": [
+                                            "true",
+                                            "false"
+                                        ]
+                                    },
+                                    "requirements": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "file",
+                                    "enrollment_id"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LearnerAttempt"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/code-projects/{project_id}/tests/": {
             "post": {
                 "operationId": "courses_code_projects_tests_create",
@@ -25782,6 +25938,159 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/PageSelectionsDocument"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/courses/{course_id}/pdf-assignments/{pdf_id}/submissions/on-behalf/": {
+            "post": {
+                "operationId": "courses_pdf_assignments_submissions_on_behalf_create",
+                "description": "POST upload a PDF on behalf of a roster learner (ADR 0118).\n\nMultipart ``file`` plus ``enrollment_id`` and ``apply_late_penalty``\n(\"true\"/\"false\", default true). Behaves exactly like the learner\nupload — same scope resolution, newest-attempt-wins, and grading —\nexcept the acceptance deadline is bypassed and the version records\nthe acting staff member plus the optional penalty waiver.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "pdf_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "file": {
+                                        "type": "string",
+                                        "format": "binary"
+                                    },
+                                    "enrollment_id": {
+                                        "type": "integer"
+                                    },
+                                    "apply_late_penalty": {
+                                        "type": "string",
+                                        "enum": [
+                                            "true",
+                                            "false"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "file",
+                                    "enrollment_id"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SubmissionDocument"
                                 }
                             }
                         },
@@ -42752,6 +43061,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "submitted_on_behalf": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "submitted_at": {
                         "type": "string",
                         "format": "date-time",
@@ -42773,7 +43086,8 @@
                     "id",
                     "state",
                     "submitted_at",
-                    "submitted_by_name"
+                    "submitted_by_name",
+                    "submitted_on_behalf"
                 ]
             },
             "LearnerCourseLink": {
@@ -51818,6 +52132,14 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "submitted_on_behalf": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "late_penalty_exempt": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "group": {
                         "allOf": [
                             {
@@ -51887,6 +52209,7 @@
                     "id",
                     "job_id",
                     "job_status",
+                    "late_penalty_exempt",
                     "project_version",
                     "requirements_text",
                     "resolved_requirements",
@@ -51894,7 +52217,8 @@
                     "state",
                     "student_name",
                     "submitted_at",
-                    "submitted_by_email"
+                    "submitted_by_email",
+                    "submitted_on_behalf"
                 ]
             },
             "StaffAttemptResults": {
@@ -52622,6 +52946,19 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "submitted_on_behalf": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "late_penalty_exempt": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "submitted_by_email": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "page_count": {
                         "type": "integer",
                         "readOnly": true,
@@ -52646,9 +52983,12 @@
                     "attempt",
                     "files",
                     "id",
+                    "late_penalty_exempt",
                     "page_count",
                     "selections",
-                    "submitted_at"
+                    "submitted_at",
+                    "submitted_by_email",
+                    "submitted_on_behalf"
                 ]
             },
             "SubmissionVersionFile": {

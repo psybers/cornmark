@@ -15,6 +15,7 @@ import {
   retryProjectExport,
   startProjectExport,
   startProjectReexport,
+  submitProjectOnBehalf,
   triggerProjectRegrade,
   getProjectExport,
   type CodeProject,
@@ -26,6 +27,7 @@ import {
   type StaffAttempt,
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
+import { OnBehalfSubmitDialog } from "../components/OnBehalfSubmitDialog";
 import { ProjectGroupsPanel } from "../components/ProjectGroupsPanel";
 import { ProjectRegradeRequestsPanel } from "../components/ProjectRegradeRequestsPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -263,6 +265,9 @@ export function CodeProjectSubmissionsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [reexportBusy, setReexportBusy] = useState(false);
+  const [behalfOpen, setBehalfOpen] = useState(false);
+  const [behalfBusy, setBehalfBusy] = useState(false);
+  const [behalfError, setBehalfError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid)) return;
@@ -367,6 +372,39 @@ export function CodeProjectSubmissionsPage() {
   const isStaff = role === "instructor" || role === "ta";
   const regrade = review.regrade;
 
+  const penaltyConfigured =
+    !!project?.allow_late_submissions &&
+    !!project.late_penalty &&
+    typeof project.late_penalty === "object" &&
+    (project.late_penalty as Record<string, unknown>).preset !== "none" &&
+    (project.late_penalty as Record<string, unknown>).preset !== undefined;
+
+  async function handleOnBehalf(values: {
+    file: File;
+    enrollmentId: number;
+    applyLatePenalty: boolean;
+    requirements?: string;
+  }) {
+    setBehalfBusy(true);
+    setBehalfError(null);
+    try {
+      await submitProjectOnBehalf(
+        courseId!,
+        pid,
+        values.file,
+        values.enrollmentId,
+        values.applyLatePenalty,
+        values.requirements,
+      );
+      setBehalfOpen(false);
+      await load();
+    } catch (e) {
+      setBehalfError(errorDetail(e, "Submission failed."));
+    } finally {
+      setBehalfBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-8">
       <div>
@@ -400,6 +438,18 @@ export function CodeProjectSubmissionsPage() {
           export. Results revision {review.results_revision}
           {review.version ? ` · grading version ${review.version.version}` : ""}
         </p>
+        {isStaff ? (
+          <button
+            type="button"
+            onClick={() => {
+              setBehalfError(null);
+              setBehalfOpen(true);
+            }}
+            className="mt-2 rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Submit on behalf of a student
+          </button>
+        ) : null}
         {review.destination === null ? (
           <p className="mt-1 text-sm text-amber-700">
             This assignment is not linked to an LMS gradebook item — link it
@@ -732,6 +782,20 @@ export function CodeProjectSubmissionsPage() {
           </div>
         )}
       </section>
+
+      <OnBehalfSubmitDialog
+        courseId={courseId!}
+        open={behalfOpen}
+        title="Submit on behalf of a student"
+        helpText="Upload source as this student's submission. It runs the normal test pipeline and is marked as staff-submitted."
+        accept=".zip,.py"
+        showPenaltyOption={penaltyConfigured}
+        showRequirements={project?.allow_student_dependencies !== false}
+        busy={behalfBusy}
+        error={behalfError}
+        onSubmit={(v) => void handleOnBehalf(v)}
+        onClose={() => setBehalfOpen(false)}
+      />
     </div>
   );
 }

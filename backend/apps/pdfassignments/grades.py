@@ -162,7 +162,14 @@ def learner_pdf_grade_document(*, pdf: PdfAssignment, enrollment: Enrollment) ->
         pdf, ext_services.extension_for_scope(pdf, enrollment, scope_group)
     )
     penalty = penalties_services.compute_penalty(
-        policy=pdf.late_penalty if pdf.allow_late_submissions else None,
+        # ADR 0118: a staff on-behalf upload may waive the penalty;
+        # ``late`` still reports truthfully.
+        policy=(
+            pdf.late_penalty
+            if pdf.allow_late_submissions
+            and not (version is not None and version.late_penalty_exempt)
+            else None
+        ),
         submitted_at=version.submitted_at if version is not None else None,
         due_at=scope_due,
         earned=earned,
