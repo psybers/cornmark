@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { ApiError, listAllRoster, type RosterEnrollment } from "../api/client";
+import { FilePicker } from "./FilePicker";
 
 export interface OnBehalfSubmitValues {
   file: File;
@@ -131,16 +132,17 @@ export function OnBehalfSubmitDialog({
           </select>
         </label>
 
-        <label className="block text-sm font-medium text-slate-700">
+        <div className="block text-sm font-medium text-slate-700">
           File
-          <input
-            type="file"
-            accept={accept}
-            className="mt-1 block w-full text-sm text-slate-600"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            required
-          />
-        </label>
+          <div className="mt-1">
+            <FilePicker
+              accept={accept}
+              label="Choose file"
+              fileName={file?.name ?? null}
+              onChange={(files) => setFile(files[0] ?? null)}
+            />
+          </div>
+        </div>
 
         {showRequirements ? (
           <label className="block text-sm font-medium text-slate-700">
