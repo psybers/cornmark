@@ -103,7 +103,13 @@ def _select_for_scope(
     totals = results._totals(version, best_runs, scores)
     earned = Decimal(str(totals["combined_total"]))
     penalty = penalties_services.compute_penalty(
-        policy=project.late_penalty if project.allow_late_submissions else None,
+        # ADR 0118: a staff on-behalf attempt may waive the penalty;
+        # ``late`` still reports truthfully.
+        policy=(
+            project.late_penalty
+            if project.allow_late_submissions and not best.late_penalty_exempt
+            else None
+        ),
         submitted_at=best.submitted_at,
         due_at=due_at,
         earned=earned,

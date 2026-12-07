@@ -2677,6 +2677,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/code-projects/{project_id}/submissions/on-behalf/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST submit a project on behalf of a roster learner (ADR 0118).
+         *
+         *     Multipart ``file`` plus ``enrollment_id`` and ``apply_late_penalty``
+         *     ("true"/"false", default true); optional ``requirements`` mirrors
+         *     the learner form. Behaves exactly like the learner submission —
+         *     same scope resolution, attempt numbering/limits/cooldown, durable
+         *     execution job — except the acceptance deadline is bypassed and the
+         *     attempt records the acting staff member plus the optional penalty
+         *     waiver.
+         */
+        post: operations["courses_code_projects_submissions_on_behalf_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/code-projects/{project_id}/tests/": {
         parameters: {
             query?: never;
@@ -3170,6 +3197,31 @@ export interface paths {
         /** @description GET/PUT selections for one attempt of one submission subject. */
         put: operations["courses_pdf_assignments_submissions_versions_selections_update"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/pdf-assignments/{pdf_id}/submissions/on-behalf/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST upload a PDF on behalf of a roster learner (ADR 0118).
+         *
+         *     Multipart ``file`` plus ``enrollment_id`` and ``apply_late_penalty``
+         *     ("true"/"false", default true). Behaves exactly like the learner
+         *     upload — same scope resolution, newest-attempt-wins, and grading —
+         *     except the acceptance deadline is bypassed and the version records
+         *     the acting staff member plus the optional penalty waiver.
+         */
+        post: operations["courses_pdf_assignments_submissions_on_behalf_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6165,6 +6217,7 @@ export interface components {
             readonly failure_detail: string;
             readonly group: components["schemas"]["AttemptGroup"] | null;
             readonly submitted_by_name: string;
+            readonly submitted_on_behalf: boolean;
             /** Format: date-time */
             readonly submitted_at: string;
             /** Format: date-time */
@@ -8749,6 +8802,8 @@ export interface components {
             readonly failure_detail: string;
             readonly student_name: string;
             readonly submitted_by_email: string | null;
+            readonly submitted_on_behalf: boolean;
+            readonly late_penalty_exempt: boolean;
             readonly group: components["schemas"]["AttemptGroup"] | null;
             readonly project_version: number;
             readonly archive_checksum: string;
@@ -8957,6 +9012,9 @@ export interface components {
             readonly attempt: number;
             /** Format: date-time */
             readonly submitted_at: string | null;
+            readonly submitted_on_behalf: boolean;
+            readonly late_penalty_exempt: boolean;
+            readonly submitted_by_email: string | null;
             readonly page_count: number | null;
             readonly files: components["schemas"]["SubmissionVersionFile"][];
             readonly selections: components["schemas"]["SelectionItem"][];
@@ -23476,6 +23534,111 @@ export interface operations {
             };
         };
     };
+    courses_code_projects_submissions_on_behalf_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    enrollment_id: number;
+                    /** @enum {string} */
+                    apply_late_penalty?: "true" | "false";
+                    requirements?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnerAttempt"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     courses_code_projects_tests_create: {
         parameters: {
             query?: never;
@@ -27124,6 +27287,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageSelectionsDocument"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_pdf_assignments_submissions_on_behalf_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                pdf_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    enrollment_id: number;
+                    /** @enum {string} */
+                    apply_late_penalty?: "true" | "false";
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionDocument"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */

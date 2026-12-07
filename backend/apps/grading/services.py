@@ -1475,7 +1475,9 @@ def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
             adjusted_total = earned_total
             if late_ctx is not None:
                 penalty = penalties_services.compute_penalty(
-                    policy=late_ctx["policy"],
+                    # ADR 0118: staff on-behalf uploads may waive the
+                    # penalty; ``late`` still reports truthfully.
+                    policy=(None if version.late_penalty_exempt else late_ctx["policy"]),
                     submitted_at=version.submitted_at,
                     due_at=_late_scope_due(late_ctx, submission),
                     earned=earned_total,

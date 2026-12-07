@@ -2681,3 +2681,161 @@ def test_staff_attempt_debug_api_authz(
     )
     other_project = _published_project(course, other_assignment, owner)
     assert client.get(_debug_url(course, other_project, attempt)).status_code == 404
+
+
+# --- ADR 0118: staff on-behalf submissions ---
+
+
+def _on_behalf_url(course: Course, project: CodeProject) -> str:
+    return f"{BASE.format(course=course.pk)}/{project.pk}/submissions/on-behalf/"
+
+
+def test_submit_attempt_staff_on_behalf_bypasses_deadline(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    instructor: User,
+    members: None,
+    learner: Any,
+) -> None:
+    """Past due with late submissions disabled: the learner path 409s,
+    the staff on-behalf path accepts and records provenance (ADR 0118)."""
+    user, enrollment = learner
+    project = _published_project(
+        course, assignment, owner, due_at=timezone.now() - timedelta(hours=1)
+    )
+    prepared = _prepare(project)
+    with pytest.raises(ConflictError):
+        submissions.submit_attempt(user=user, project=project, prepared=_prepare(project))
+
+    attempt, created = submissions.submit_attempt(
+        user=instructor,
+        project=project,
+        prepared=prepared,
+        enrollment=enrollment,
+        staff_override=True,
+        late_penalty_exempt=True,
+    )
+    assert created
+    assert attempt.state == CodeAttempt.State.PENDING
+    assert attempt.submitted_by_id == instructor.pk
+    assert attempt.submitted_on_behalf is True
+    assert attempt.late_penalty_exempt is True
+    # Scope resolution is identical to a learner submission.
+    assert attempt.enrollment_id == enrollment.pk
+    assert attempt.attempt_number == 1
+
+
+def test_submit_attempt_staff_override_keeps_open_date(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    instructor: User,
+    members: None,
+    learner: Any,
+) -> None:
+    """The staff override skips only the acceptance deadline — a project
+    that has not opened yet still rejects on-behalf submissions."""
+    _user, enrollment = learner
+    project = _published_project(
+        course,
+        assignment,
+        owner,
+        open_at=timezone.now() + timedelta(days=1),
+    )
+    with pytest.raises(ConflictError):
+        submissions.submit_attempt(
+            user=instructor,
+            project=project,
+            prepared=_prepare(project),
+            enrollment=enrollment,
+            staff_override=True,
+        )
+    assert not CodeAttempt.objects.filter(project=project).exists()
+
+
+def test_staff_on_behalf_submission_api(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    instructor: User,
+    members: None,
+    learner: Any,
+) -> None:
+    user, enrollment = learner
+    project = _published_project(
+        course, assignment, owner, due_at=timezone.now() - timedelta(hours=1)
+    )
+    client.force_login(instructor)
+    resp = client.post(
+        _on_behalf_url(course, project),
+        data={
+            "file": SimpleUploadedFile("solution.py", b"print(1)\n", content_type="text/x-python"),
+            "enrollment_id": str(enrollment.pk),
+            "apply_late_penalty": "false",
+        },
+    )
+    assert resp.status_code == 201, resp.content
+    body = resp.json()
+    assert body["submitted_on_behalf"] is True
+    assert body["late_penalty_exempt"] is True
+    assert body["submitted_by_email"] == instructor.email
+
+    attempt = CodeAttempt.objects.get(pk=body["id"])
+    assert attempt.submitted_by_id == instructor.pk
+    assert attempt.enrollment_id == enrollment.pk
+
+    # The learner sees the attempt as their own with the staff flag.
+    client.force_login(user)
+    listing = client.get(_submit_url(course, project))
+    assert listing.status_code == 200
+    row = listing.json()[0]
+    assert row["submitted_on_behalf"] is True
+    assert "late_penalty_exempt" not in row
+
+    # Staff attempt list exposes provenance + waiver.
+    client.force_login(instructor)
+    staff_listing = client.get(_staff_attempts_url(course, project))
+    staff_row = staff_listing.json()[0]
+    assert staff_row["submitted_on_behalf"] is True
+    assert staff_row["late_penalty_exempt"] is True
+    assert staff_row["submitted_by_email"] == instructor.email
+
+
+def test_staff_on_behalf_submission_api_validation(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    instructor: User,
+    members: None,
+    learner: Any,
+) -> None:
+    _user, enrollment = learner
+    project = _published_project(course, assignment, owner)
+    client.force_login(instructor)
+    upload = {
+        "file": SimpleUploadedFile("solution.py", b"print(1)\n", content_type="text/x-python")
+    }
+    resp = client.post(_on_behalf_url(course, project), data=upload)
+    assert resp.status_code == 400
+    resp = client.post(
+        _on_behalf_url(course, project),
+        data={**upload, "enrollment_id": str(enrollment.pk + 9999)},
+    )
+    assert resp.status_code == 404
+    assert not CodeAttempt.objects.filter(project=project).exists()
+
+    # Non-members cannot use the endpoint at all.
+    outsider = User.objects.create_user(email="outsider3@example.com", password="pw")
+    client.force_login(outsider)
+    resp = client.post(
+        _on_behalf_url(course, project),
+        data={**upload, "enrollment_id": str(enrollment.pk)},
+    )
+    assert resp.status_code == 404

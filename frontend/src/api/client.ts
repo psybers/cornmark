@@ -2308,6 +2308,26 @@ export function listProjectAttempts(
   return apiFetch<StaffAttempt[]>(`${projectsBase(courseId)}/${projectId}/attempts/`);
 }
 
+/** Staff: submit a project on behalf of a roster learner (ADR 0118). */
+export function submitProjectOnBehalf(
+  courseId: string,
+  projectId: number,
+  file: File,
+  enrollmentId: number,
+  applyLatePenalty: boolean,
+  requirements?: string,
+): Promise<StaffAttempt> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("enrollment_id", String(enrollmentId));
+  form.append("apply_late_penalty", applyLatePenalty ? "true" : "false");
+  if (requirements) form.append("requirements", requirements);
+  return apiFetch<StaffAttempt>(
+    `${projectsBase(courseId)}/${projectId}/submissions/on-behalf/`,
+    { method: "POST", body: form },
+  );
+}
+
 export function getProjectAttempt(
   courseId: string,
   projectId: number,
@@ -3508,6 +3528,24 @@ export function getPdfAssignmentSubmission(
 ): Promise<SubmissionDocument> {
   return apiFetch<SubmissionDocument>(
     `${pdfAssignmentsBase(courseId)}/${pdfId}/submissions/${submissionId}/`,
+  );
+}
+
+/** Staff: upload a PDF on behalf of a roster learner (ADR 0118). */
+export function submitPdfAssignmentOnBehalf(
+  courseId: string,
+  pdfId: number,
+  file: File,
+  enrollmentId: number,
+  applyLatePenalty: boolean,
+): Promise<SubmissionDocument> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("enrollment_id", String(enrollmentId));
+  form.append("apply_late_penalty", applyLatePenalty ? "true" : "false");
+  return apiFetch<SubmissionDocument>(
+    `${pdfAssignmentsBase(courseId)}/${pdfId}/submissions/on-behalf/`,
+    { method: "POST", body: form },
   );
 }
 
