@@ -253,7 +253,10 @@ def _version_document(
         "submitted_on_behalf": version.submitted_on_behalf,
         "late_penalty_exempt": version.late_penalty_exempt,
         "submitted_by_email": (
-            version.submitted_by.email if version.submitted_by is not None else None
+            version.submitted_by.email
+            if version.submitted_by is not None
+            and not version.submission.assignment.course.anonymous_grading
+            else None
         ),
         "page_count": files[0]["page_count"] if files else None,
         "files": files,
