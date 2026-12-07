@@ -486,3 +486,155 @@ def test_concurrent_uploads_serialize_on_pdf_lock(
     assert sorted(outcomes) == ["v1", "v2"]
     assert [v.attempt for v in versions] == [1, 2]
     assert versions[1].submission.versions.count() == 2
+
+
+# --- ADR 0118: staff on-behalf submissions ---
+
+
+def _on_behalf_url(course: Course, pdf: PdfAssignment) -> str:
+    return f"{BASE.format(course=course.pk)}/{pdf.pk}/submissions/on-behalf/"
+
+
+def test_staff_on_behalf_upload_records_provenance(
+    client: Client,
+    private_root: Path,
+    owner: User,
+    course: Course,
+    pdf: PdfAssignment,
+    connection: LmsConnection,
+) -> None:
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    _staff(course, owner)
+    user, enrollment = _learner(course, connection, "m", "Mia")
+    client.force_login(owner)
+    resp = client.post(
+        _on_behalf_url(course, pdf),
+        {
+            "file": SimpleUploadedFile("ps1.pdf", EXAM_PDF_3PAGE, content_type="application/pdf"),
+            "enrollment_id": str(enrollment.pk),
+            "apply_late_penalty": "false",
+        },
+    )
+    assert resp.status_code == 201, resp.content
+    body = resp.json()
+    assert body["attempt_count"] == 1
+    version = body["versions"][0]
+    assert version["submitted_on_behalf"] is True
+    assert version["late_penalty_exempt"] is True
+    assert version["submitted_by_email"] == owner.email
+
+    row = SubmissionVersion.objects.get(pk=version["id"])
+    assert row.submitted_by_id == owner.pk
+    assert row.submitted_on_behalf is True
+    assert row.late_penalty_exempt is True
+
+    # The learner sees their own submission with the staff note but
+    # never the acting staff account.
+    client.force_login(user)
+    resp = client.get(_learner_submission_url(course, pdf))
+    assert resp.status_code == 200
+    learner_version = resp.json()["versions"][0]
+    assert learner_version["submitted_on_behalf"] is True
+    assert "submitted_by_email" not in learner_version
+
+
+def test_staff_on_behalf_defaults_to_applying_penalty(
+    client: Client,
+    private_root: Path,
+    owner: User,
+    course: Course,
+    pdf: PdfAssignment,
+    connection: LmsConnection,
+) -> None:
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    _staff(course, owner)
+    _user, enrollment = _learner(course, connection, "n", "Nia")
+    client.force_login(owner)
+    resp = client.post(
+        _on_behalf_url(course, pdf),
+        {
+            "file": SimpleUploadedFile("ps1.pdf", EXAM_PDF_3PAGE, content_type="application/pdf"),
+            "enrollment_id": str(enrollment.pk),
+        },
+    )
+    assert resp.status_code == 201, resp.content
+    version = SubmissionVersion.objects.get(pk=resp.json()["versions"][0]["id"])
+    assert version.submitted_on_behalf is True
+    assert version.late_penalty_exempt is False
+
+
+def test_staff_on_behalf_bypasses_acceptance_deadline(
+    client: Client,
+    private_root: Path,
+    owner: User,
+    course: Course,
+    connection: LmsConnection,
+) -> None:
+    """Late submissions disabled + past due: learner upload 400s, the
+    staff on-behalf path still accepts (ADR 0118)."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    _staff(course, owner)
+    user, enrollment = _learner(course, connection, "o", "Omar")
+    other = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-up-behalf",
+        name="Late PS",
+        points_possible=Decimal("10"),
+    )
+    late_pdf = services.publish_pdf_assignment(
+        pdf=services.create_pdf_assignment(
+            course=course,
+            assignment=other,
+            due_at=timezone.now() - timedelta(hours=1),
+        )
+    )
+    client.force_login(user)
+    resp = client.post(
+        _learner_submission_url(course, late_pdf),
+        {"file": SimpleUploadedFile("x.pdf", EXAM_PDF_3PAGE, content_type="application/pdf")},
+    )
+    assert resp.status_code == 400
+
+    client.force_login(owner)
+    resp = client.post(
+        _on_behalf_url(course, late_pdf),
+        {
+            "file": SimpleUploadedFile("x.pdf", EXAM_PDF_3PAGE, content_type="application/pdf"),
+            "enrollment_id": str(enrollment.pk),
+            "apply_late_penalty": "false",
+        },
+    )
+    assert resp.status_code == 201, resp.content
+
+
+def test_staff_on_behalf_rejects_invalid_scope(
+    client: Client,
+    private_root: Path,
+    owner: User,
+    course: Course,
+    pdf: PdfAssignment,
+    connection: LmsConnection,
+) -> None:
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    _staff(course, owner)
+    _user, _enrollment = _learner(course, connection, "p", "Pam")
+    client.force_login(owner)
+    upload = {"file": SimpleUploadedFile("x.pdf", EXAM_PDF_3PAGE, content_type="application/pdf")}
+    # Missing/invalid enrollment id.
+    resp = client.post(_on_behalf_url(course, pdf), upload)
+    assert resp.status_code == 400
+    resp = client.post(_on_behalf_url(course, pdf), {**upload, "enrollment_id": "999999"})
+    assert resp.status_code == 404
+    # An enrollment from another course 404s too.
+    other_course = Course.objects.create(name="Other")
+    other_student = Student.objects.create(
+        connection=connection, provider_user_id="s-other", name="Other"
+    )
+    foreign = Enrollment.objects.create(course=other_course, student=other_student)
+    resp = client.post(_on_behalf_url(course, pdf), {**upload, "enrollment_id": str(foreign.pk)})
+    assert resp.status_code == 404
+    assert not Submission.objects.filter(assignment=pdf.assignment).exists()

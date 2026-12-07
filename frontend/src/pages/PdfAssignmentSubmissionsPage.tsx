@@ -8,10 +8,12 @@ import {
   getPdfAssignment,
   listPdfAssignmentSubmissions,
   releaseExamGrades,
+  submitPdfAssignmentOnBehalf,
   type GradeRelease,
   type PdfAssignment,
   type StaffSubmissionListItem,
 } from "../api/client";
+import { OnBehalfSubmitDialog } from "../components/OnBehalfSubmitDialog";
 import { PdfRegradeRequestsPanel } from "../components/PdfRegradeRequestsPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
@@ -50,6 +52,9 @@ export function PdfAssignmentSubmissionsPage() {
   const [releaseBusy, setReleaseBusy] = useState(false);
   const [releaseError, setReleaseError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [behalfOpen, setBehalfOpen] = useState(false);
+  const [behalfBusy, setBehalfBusy] = useState(false);
+  const [behalfError, setBehalfError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(pid)) return;
@@ -92,12 +97,43 @@ export function PdfAssignmentSubmissionsPage() {
     }
   }
 
+  async function handleOnBehalf(values: {
+    file: File;
+    enrollmentId: number;
+    applyLatePenalty: boolean;
+  }) {
+    setBehalfBusy(true);
+    setBehalfError(null);
+    try {
+      await submitPdfAssignmentOnBehalf(
+        courseId,
+        pid,
+        values.file,
+        values.enrollmentId,
+        values.applyLatePenalty,
+      );
+      setBehalfOpen(false);
+      await load();
+    } catch (e) {
+      setBehalfError(errorDetail(e, "Submission failed."));
+    } finally {
+      setBehalfBusy(false);
+    }
+  }
+
   if (error && (!pdf || !submissions)) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
   if (!pdf || !submissions) {
     return <LoadingState label="Loading submissions…" />;
   }
+
+  const penaltyConfigured =
+    pdf.allow_late_submissions &&
+    !!pdf.late_penalty &&
+    typeof pdf.late_penalty === "object" &&
+    (pdf.late_penalty as Record<string, unknown>).preset !== "none" &&
+    (pdf.late_penalty as Record<string, unknown>).preset !== undefined;
 
   return (
     <div className="space-y-6">
@@ -109,6 +145,18 @@ export function PdfAssignmentSubmissionsPage() {
           Every submission subject: individual learners and shared groups. The
           newest attempt is the one that gets graded.
         </p>
+        {isStaff && (
+          <button
+            type="button"
+            onClick={() => {
+              setBehalfError(null);
+              setBehalfOpen(true);
+            }}
+            className="mt-3 rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Submit on behalf of a student
+          </button>
+        )}
       </div>
 
       {error ? (
@@ -247,6 +295,19 @@ export function PdfAssignmentSubmissionsPage() {
           </table>
         </div>
       )}
+
+      <OnBehalfSubmitDialog
+        courseId={courseId}
+        open={behalfOpen}
+        title="Submit on behalf of a student"
+        helpText="Upload a PDF as this student's submission. It is graded exactly like a student upload and is marked as staff-submitted."
+        accept="application/pdf,.pdf"
+        showPenaltyOption={penaltyConfigured}
+        busy={behalfBusy}
+        error={behalfError}
+        onSubmit={(v) => void handleOnBehalf(v)}
+        onClose={() => setBehalfOpen(false)}
+      />
     </div>
   );
 }

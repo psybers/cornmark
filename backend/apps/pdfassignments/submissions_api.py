@@ -13,7 +13,7 @@
   existing ``submission-files`` route — no new file endpoint.
 """
 
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 from django.conf import settings
 from django.db.models import Count, Q
@@ -117,6 +117,9 @@ class SubmissionVersionSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.IntegerField(read_only=True)
     attempt = serializers.IntegerField(read_only=True)
     submitted_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    submitted_on_behalf = serializers.BooleanField(read_only=True)
+    late_penalty_exempt = serializers.BooleanField(read_only=True)
+    submitted_by_email = serializers.CharField(read_only=True, allow_null=True)
     page_count = serializers.IntegerField(allow_null=True, read_only=True)
     files = SubmissionVersionFileSerializer(many=True, read_only=True)
     selections = SelectionItemSerializer(many=True, read_only=True)
@@ -290,13 +293,19 @@ class LearnerPdfSubmissionView(APIView):
 
 def _learner_submission_doc(submission: Submission) -> dict[str, Any]:
     doc = uploads.submission_document(submission)
+    # ADR 0118: learners see that staff submitted on their behalf but
+    # never which staff account did it.
+    versions = [
+        {k: v for k, v in version.items() if k != "submitted_by_email"}
+        for version in doc["versions"]
+    ]
     return {
         "id": doc["id"],
         "state": doc["state"],
         "attempt_count": doc["attempt_count"],
         "last_attempt_at": doc["versions"][0]["submitted_at"] if doc["versions"] else None,
         "subject": doc["subject"],
-        "versions": doc["versions"],
+        "versions": versions,
     }
 
 
@@ -400,3 +409,64 @@ class StaffPdfSubmissionDetailView(APIView):
         submission = get_object_or_404(_staff_submissions_qs(pdf), pk=submission_id)
         doc = uploads.submission_document(submission)
         return Response({**doc, "display_name": submission.display_name})
+
+
+class StaffPdfOnBehalfSubmissionView(APIView):
+    """POST upload a PDF on behalf of a roster learner (ADR 0118).
+
+    Multipart ``file`` plus ``enrollment_id`` and ``apply_late_penalty``
+    ("true"/"false", default true). Behaves exactly like the learner
+    upload — same scope resolution, newest-attempt-wins, and grading —
+    except the acceptance deadline is bypassed and the version records
+    the acting staff member plus the optional penalty waiver.
+    """
+
+    serializer_class = SubmissionDocumentSerializer
+
+    _REQUEST: ClassVar[dict[str, Any]] = {
+        "multipart/form-data": {
+            "type": "object",
+            "properties": {
+                "file": {"type": "string", "format": "binary"},
+                "enrollment_id": {"type": "integer"},
+                "apply_late_penalty": {"type": "string", "enum": ["true", "false"]},
+            },
+            "required": ["file", "enrollment_id"],
+        }
+    }
+
+    @extend_schema(request=_REQUEST, responses={201: SubmissionDocumentSerializer})
+    def post(self, request: Request, course_id: str, pdf_id: int) -> Response:
+        _reject_oversized_upload_request(request)
+        course, pdf, _membership = _pdf(request, course_id, pdf_id)
+        form = cast(dict[str, Any], request.data)
+        try:
+            enrollment_id = int(str(form.get("enrollment_id") or ""))
+        except (TypeError, ValueError):
+            raise exceptions.ValidationError(
+                {"enrollment_id": "A roster enrollment is required."}
+            ) from None
+        enrollment = get_object_or_404(
+            Enrollment.objects.filter(course=course, state=Enrollment.State.ACTIVE),
+            pk=enrollment_id,
+        )
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise exceptions.ValidationError({"file": "A PDF file is required."})
+        data = _read_pdf_upload_bounded(upload)
+        apply_penalty = str(form.get("apply_late_penalty", "true")).lower() != "false"
+        version, created = uploads.submit_pdf(
+            pdf=pdf,
+            enrollment=enrollment,
+            data=data,
+            filename=getattr(upload, "name", "") or "submission.pdf",
+            actor=cast(User, request.user),
+            staff_override=True,
+            late_penalty_exempt=not apply_penalty,
+        )
+        submission = Submission.objects.prefetch_related("versions__files").get(
+            pk=version.submission_id
+        )
+        doc = uploads.submission_document(submission)
+        http_status = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+        return Response({**doc, "display_name": submission.display_name}, status=http_status)

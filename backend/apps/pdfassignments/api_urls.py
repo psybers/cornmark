@@ -36,6 +36,7 @@ from apps.pdfassignments.submissions_api import (
     LearnerPdfAssignmentListView,
     LearnerPdfSubmissionFileView,
     LearnerPdfSubmissionView,
+    StaffPdfOnBehalfSubmissionView,
     StaffPdfSubmissionDetailView,
     StaffPdfSubmissionListView,
 )
@@ -150,6 +151,12 @@ urlpatterns = [
         "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/submissions/",
         StaffPdfSubmissionListView.as_view(),
         name="pdf-assignment-submission-list",
+    ),
+    # ADR 0118: staff upload on behalf of a roster learner.
+    path(
+        "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/submissions/on-behalf/",
+        StaffPdfOnBehalfSubmissionView.as_view(),
+        name="pdf-assignment-submission-on-behalf",
     ),
     path(
         "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/submissions/<int:submission_id>/",

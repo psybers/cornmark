@@ -23,6 +23,7 @@ from django.db.models import Max
 from django.utils import timezone
 from rest_framework import exceptions
 
+from apps.accounts.models import User
 from apps.lms.models import (
     Enrollment,
     Submission,
@@ -53,6 +54,7 @@ def _check_upload_window(
     *,
     enrollment: Enrollment | None = None,
     group: PdfAssignmentGroup | None = None,
+    staff_override: bool = False,
 ) -> None:
     """Effective-window enforcement: override else LMS cache.
 
@@ -60,6 +62,9 @@ def _check_upload_window(
     work, and opens/closes are never inferred client-side. When the
     learner's ``enrollment`` (and resolved ``group``) is given, their
     scope extension (ADR 0114) extends the due side of the window.
+    ``staff_override`` (ADR 0118) skips only the acceptance deadline —
+    staff on-behalf uploads may land after the due/cutoff while the
+    open date still applies.
     """
     from apps.pdfassignments import extensions as ext_services
 
@@ -71,6 +76,8 @@ def _check_upload_window(
     now = timezone.now()
     if open_at is not None and now < open_at:
         raise exceptions.ValidationError({"detail": "This assignment is not open yet."})
+    if staff_override:
+        return
     # ADR 0117: past the effective due, uploads continue while late
     # submissions are enabled and the cutoff (if any) has not passed.
     deadline = penalties_services.acceptance_deadline(
@@ -135,13 +142,19 @@ def submit_pdf(
     enrollment: Enrollment,
     data: bytes,
     filename: str,
+    actor: User | None = None,
+    staff_override: bool = False,
+    late_penalty_exempt: bool = False,
 ) -> tuple[SubmissionVersion, bool]:
     """Accept one learner PDF upload; return ``(version, created)``.
 
     ``created=False`` marks an idempotent replay: re-uploading bytes
     identical to the newest attempt's file returns that version instead
     of stacking a duplicate (double-submit/race safe — all intake
-    serializes on the pdf row lock).
+    serializes on the pdf row lock). ``actor`` + ``staff_override`` +
+    ``late_penalty_exempt`` implement the ADR 0118 staff on-behalf
+    path: the acting user is recorded, the acceptance deadline is
+    bypassed, and the version's penalty is waived when requested.
     """
     # Cheap unlocked pre-check so out-of-window/malformed ordering gives
     # the deadline error without paying sandboxed parse cost; the locked
@@ -149,7 +162,7 @@ def submit_pdf(
     # current group is resolved here too so group-scoped extensions
     # (ADR 0114) apply on both checks.
     group = groups.group_for(pdf, enrollment)
-    _check_upload_window(pdf, enrollment=enrollment, group=group)
+    _check_upload_window(pdf, enrollment=enrollment, group=group, staff_override=staff_override)
     try:
         page_count = validate_pdf_bytes(data)
     except PdfValidationError as exc:
@@ -165,7 +178,9 @@ def submit_pdf(
         # Resolve the submission scope once: the window check (extension
         # due date, ADR 0114) and subject creation share the same group.
         group = groups.group_for(locked, enrollment)
-        _check_upload_window(locked, enrollment=enrollment, group=group)
+        _check_upload_window(
+            locked, enrollment=enrollment, group=group, staff_override=staff_override
+        )
         submission, _group = _submission_subject(locked, enrollment, group)
         if submission.state == Submission.State.EXCLUDED:
             raise exceptions.ValidationError(
@@ -186,6 +201,9 @@ def submit_pdf(
             source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD,
             provider_submission_id=f"cm-upload-{upload_id}",
             submitted_at=timezone.now(),
+            submitted_by=actor if staff_override else None,
+            submitted_on_behalf=staff_override,
+            late_penalty_exempt=staff_override and late_penalty_exempt,
         )
         object_key = (
             f"uploads/{locked.course_id}/{locked.assignment_id}/{submission.pk}/{upload_id}.pdf"
@@ -230,6 +248,16 @@ def _version_document(
         "id": version.pk,
         "attempt": version.attempt,
         "submitted_at": version.submitted_at,
+        # ADR 0118: provenance flags; ``submitted_by_email`` is stripped
+        # from learner documents by ``_learner_submission_doc``.
+        "submitted_on_behalf": version.submitted_on_behalf,
+        "late_penalty_exempt": version.late_penalty_exempt,
+        "submitted_by_email": (
+            version.submitted_by.email
+            if version.submitted_by is not None
+            and not version.submission.assignment.course.anonymous_grading
+            else None
+        ),
         "page_count": files[0]["page_count"] if files else None,
         "files": files,
         # ADR 0074: per-leaf-question page picks for this attempt
