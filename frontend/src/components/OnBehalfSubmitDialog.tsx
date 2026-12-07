@@ -62,6 +62,15 @@ export function OnBehalfSubmitDialog({
     };
   }, [open, courseId]);
 
+  useEffect(() => {
+    if (!open || busy) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, busy, onClose]);
+
   if (!open) return null;
 
   const students = (roster ?? []).filter((r) => r.state === "active");
@@ -83,6 +92,9 @@ export function OnBehalfSubmitDialog({
       role="dialog"
       aria-modal="true"
       aria-label={title}
+      onMouseDown={(e) => {
+        if (!busy && e.target === e.currentTarget) onClose();
+      }}
     >
       <form
         onSubmit={handleSubmit}
