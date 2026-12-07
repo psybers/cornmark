@@ -1449,9 +1449,7 @@ def test_extra_time_reopened_attempt_stays_open_until_resumed(
     assert row.submitted_at == original_submitted_at
 
 
-def test_late_submission_accepted_until_cutoff(
-    course: Course, members: None, quiz: Quiz
-) -> None:
+def test_late_submission_accepted_until_cutoff(course: Course, members: None, quiz: Quiz) -> None:
     """An in-progress untimed attempt may submit past due while the
     late window is open (ADR 0117)."""
     _publish(quiz)
@@ -1466,9 +1464,7 @@ def test_late_submission_accepted_until_cutoff(
     assert resp.status_code == 200
 
 
-def test_late_submission_rejected_after_cutoff(
-    course: Course, members: None, quiz: Quiz
-) -> None:
+def test_late_submission_rejected_after_cutoff(course: Course, members: None, quiz: Quiz) -> None:
     _publish(quiz)
     user, _enrollment = _learner(course)
     client = _client(user)

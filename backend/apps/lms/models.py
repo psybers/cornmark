@@ -477,6 +477,18 @@ class SubmissionVersion(models.Model):
     # Nullable so student_upload versions never fabricate provider ids.
     provider_submission_id = models.CharField(max_length=255, null=True, blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
+    # ADR 0118: staff on-behalf uploads record the acting user and mark
+    # the version; ``late_penalty_exempt`` waives the ADR 0117 penalty
+    # for this version while keeping the receipt timestamp truthful.
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    submitted_on_behalf = models.BooleanField(default=False)
+    late_penalty_exempt = models.BooleanField(default=False)
     score = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     excused = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)

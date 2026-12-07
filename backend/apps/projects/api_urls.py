@@ -69,6 +69,7 @@ from apps.projects.submissions_api import (
     StaffAttemptListView,
     StaffAttemptRetryView,
     StaffAttemptSourceView,
+    StaffOnBehalfSubmissionView,
 )
 from apps.projects.sync_prompts_api import (
     SyncPromptListView,
@@ -234,6 +235,12 @@ urlpatterns = [
         "courses/<str:course_id>/code-projects/<int:project_id>/attempts/<int:attempt_id>/source/",
         StaffAttemptSourceView.as_view(),
         name="code-project-attempt-source",
+    ),
+    # ADR 0118: staff submission on behalf of a roster learner.
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/submissions/on-behalf/",
+        StaffOnBehalfSubmissionView.as_view(),
+        name="code-project-submission-on-behalf",
     ),
     path(
         "courses/<str:course_id>/code-projects/<int:project_id>/attempts/<int:attempt_id>/files/",

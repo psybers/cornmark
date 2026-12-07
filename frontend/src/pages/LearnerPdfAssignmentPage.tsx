@@ -231,6 +231,11 @@ export function LearnerPdfAssignmentPage() {
                         latest — graded
                       </span>
                     ) : null}
+                    {v.submitted_on_behalf ? (
+                      <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800">
+                        submitted by course staff
+                      </span>
+                    ) : null}
                   </span>
                   <span className="text-xs text-slate-500">
                     {v.submitted_at

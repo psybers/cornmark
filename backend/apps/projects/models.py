@@ -671,6 +671,11 @@ class CodeAttempt(models.Model):
     )
     submitted_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    # ADR 0118: staff on-behalf submissions are flagged for learner/staff
+    # display; ``late_penalty_exempt`` waives the ADR 0117 penalty for
+    # this attempt while the receipt timestamp stays truthful.
+    submitted_on_behalf = models.BooleanField(default=False)
+    late_penalty_exempt = models.BooleanField(default=False)
 
     class Meta:
         ordering = ("-submitted_at", "-id")

@@ -414,7 +414,11 @@ def attempt_usage_by_project(
 
 
 def check_eligibility(
-    project: CodeProject, enrollment: Enrollment, group: ProjectGroup | None = None
+    project: CodeProject,
+    enrollment: Enrollment,
+    group: ProjectGroup | None = None,
+    *,
+    staff_override: bool = False,
 ) -> None:
     """Enforce publish/open/due state, attempt limit, and cooldown.
 
@@ -423,6 +427,9 @@ def check_eligibility(
     submission scope — the learner's group when grouped, otherwise their
     individual attempts (ADR 0064). Raises ``ConflictError`` (409) — the
     submission is well-formed but not currently permitted.
+    ``staff_override`` (ADR 0118) skips only the acceptance deadline —
+    staff on-behalf submissions may land after the due/cutoff while the
+    open date, attempt limit, and cooldown still apply.
     """
     now = timezone.now()
     if project.state != CodeProject.State.PUBLISHED or project.active_version_id is None:
@@ -434,14 +441,15 @@ def check_eligibility(
     if group is None:
         group = _submission_group(project, enrollment)
     extension = extensions.extension_for_scope(project, enrollment, group)
-    due_at = extensions.effective_due_at(project, extension)
-    acceptance = penalties_services.acceptance_deadline(
-        due_at,
-        allow_late=project.allow_late_submissions,
-        cutoff=project.late_cutoff_at,
-    )
-    if acceptance is not None and now > acceptance:
-        raise ConflictError("The submission deadline for this project has passed.")
+    if not staff_override:
+        due_at = extensions.effective_due_at(project, extension)
+        acceptance = penalties_services.acceptance_deadline(
+            due_at,
+            allow_late=project.allow_late_submissions,
+            cutoff=project.late_cutoff_at,
+        )
+        if acceptance is not None and now > acceptance:
+            raise ConflictError("The submission deadline for this project has passed.")
     attempts = _consuming_attempts_qs(_scope_attempts(project, enrollment, group))
     attempt_limit = extensions.effective_attempt_limit(project, extension)
     if attempt_limit is not None and attempts.count() >= attempt_limit:
@@ -515,6 +523,9 @@ def submit_attempt(
     project: CodeProject,
     prepared: PreparedSubmission,
     submission_key: str = "",
+    enrollment: Enrollment | None = None,
+    staff_override: bool = False,
+    late_penalty_exempt: bool = False,
 ) -> tuple[CodeAttempt, bool]:
     """Accept a validated submission and dispatch durable execution.
 
@@ -522,8 +533,15 @@ def submit_attempt(
     replay of an existing attempt. Eligibility is enforced under the
     project row lock; the Job/JobItem and dispatch intent commit
     atomically with the attempt and publish only after commit.
+
+    ``enrollment`` + ``staff_override`` + ``late_penalty_exempt``
+    implement the ADR 0118 staff on-behalf path: the caller passes the
+    target learner's enrollment explicitly (instead of resolving the
+    submitter's own), the acceptance deadline is bypassed, and the
+    attempt records the acting user plus the optional penalty waiver.
     """
-    enrollment = _learner_enrollment_or_404(user, project.course)
+    if enrollment is None:
+        enrollment = _learner_enrollment_or_404(user, project.course)
     key = (submission_key or "").strip()[:128]
     with transaction.atomic():
         locked = CodeProject.objects.select_for_update().get(pk=project.pk)
@@ -559,7 +577,7 @@ def submit_attempt(
                 }
             )
 
-        check_eligibility(locked, enrollment, group)
+        check_eligibility(locked, enrollment, group, staff_override=staff_override)
         assert locked.active_version_id is not None  # check_eligibility guarantees
         version = ProjectVersion.objects.get(pk=locked.active_version_id)
 
@@ -579,6 +597,8 @@ def submit_attempt(
                     archive_size=len(prepared.archive_bytes),
                     requirements_text=prepared.requirements_text,
                     state=CodeAttempt.State.PENDING,
+                    submitted_on_behalf=staff_override,
+                    late_penalty_exempt=staff_override and late_penalty_exempt,
                 )
         except IntegrityError:
             # Lost a race on the idempotency key or the pending-checksum

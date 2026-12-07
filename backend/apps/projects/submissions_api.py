@@ -36,6 +36,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses.models import Course
 from apps.jobs.models import Job
+from apps.lms.models import Enrollment
 from apps.penalties import services as penalties_services
 from apps.projects import extensions, languages, submissions
 from apps.projects.api import _project
@@ -178,6 +179,7 @@ class LearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     failure_detail = serializers.CharField(read_only=True, allow_blank=True)
     group = AttemptGroupSerializer(allow_null=True, read_only=True)
     submitted_by_name = serializers.CharField(read_only=True)
+    submitted_on_behalf = serializers.BooleanField(read_only=True)
     submitted_at = serializers.DateTimeField(read_only=True)
     finished_at = serializers.DateTimeField(allow_null=True, read_only=True)
 
@@ -205,6 +207,8 @@ class StaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     failure_detail = serializers.CharField(read_only=True)
     student_name = serializers.CharField(read_only=True)
     submitted_by_email = serializers.CharField(allow_null=True, read_only=True)
+    submitted_on_behalf = serializers.BooleanField(read_only=True)
+    late_penalty_exempt = serializers.BooleanField(read_only=True)
     group = AttemptGroupSerializer(allow_null=True, read_only=True)
     project_version = serializers.IntegerField(read_only=True)
     archive_checksum = serializers.CharField(read_only=True)
@@ -335,6 +339,8 @@ def _learner_attempt_dict(attempt: CodeAttempt, enrollment: Any) -> dict[str, An
         ),
         "group": _attempt_group_summary(attempt, viewer_enrollment=enrollment),
         "submitted_by_name": attempt.enrollment.student.name,
+        # ADR 0118: learners see that staff submitted on their behalf.
+        "submitted_on_behalf": attempt.submitted_on_behalf,
         "submitted_at": attempt.submitted_at,
         "finished_at": attempt.finished_at,
     }
@@ -373,6 +379,10 @@ def _staff_attempt_dict(attempt: CodeAttempt, *, include_runs: bool) -> dict[str
             if attempt.submitted_by and not attempt.enrollment.course.anonymous_grading
             else None
         ),
+        # ADR 0118: provenance + penalty waiver for staff on-behalf
+        # submissions (submitted_by_email above names the actor).
+        "submitted_on_behalf": attempt.submitted_on_behalf,
+        "late_penalty_exempt": attempt.late_penalty_exempt,
         "group": _attempt_group_summary(attempt),
         "project_version": attempt.project_version.version,
         "archive_checksum": attempt.archive_checksum,
@@ -765,3 +775,76 @@ class StaffAttemptSourceView(APIView):
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
         return response
+
+
+class StaffOnBehalfSubmissionView(APIView):
+    """POST submit a project on behalf of a roster learner (ADR 0118).
+
+    Multipart ``file`` plus ``enrollment_id`` and ``apply_late_penalty``
+    ("true"/"false", default true); optional ``requirements`` mirrors
+    the learner form. Behaves exactly like the learner submission —
+    same scope resolution, attempt numbering/limits/cooldown, durable
+    execution job — except the acceptance deadline is bypassed and the
+    attempt records the acting staff member plus the optional penalty
+    waiver.
+    """
+
+    serializer_class = LearnerAttemptSerializer
+
+    _MULTIPART_SCHEMA: ClassVar[dict[str, Any]] = {
+        "multipart/form-data": {
+            "type": "object",
+            "properties": {
+                "file": {"type": "string", "format": "binary"},
+                "enrollment_id": {"type": "integer"},
+                "apply_late_penalty": {"type": "string", "enum": ["true", "false"]},
+                "requirements": {"type": "string"},
+            },
+            "required": ["file", "enrollment_id"],
+        }
+    }
+
+    @extend_schema(request=_MULTIPART_SCHEMA, responses={201: LearnerAttemptSerializer})
+    def post(self, request: Request, course_id: str, project_id: int) -> Response:
+        _reject_oversized_upload_request(request)
+        course, project, _membership = _project(request, course_id, project_id)
+        form = cast(dict[str, Any], request.data)
+        try:
+            enrollment_id = int(str(form.get("enrollment_id") or ""))
+        except (TypeError, ValueError):
+            raise exceptions.ValidationError(
+                {"enrollment_id": "A roster enrollment is required."}
+            ) from None
+        enrollment = get_object_or_404(
+            Enrollment.objects.filter(course=course, state=Enrollment.State.ACTIVE),
+            pk=enrollment_id,
+        )
+        upload = request.FILES.get("file")
+        if upload is None:
+            lang = languages.get_language(project.language)
+            raise exceptions.ValidationError(
+                {"file": f"A {lang.source_label} file or ZIP is required."}
+            )
+        data = _read_upload_bounded(upload, "file")
+        lang = languages.get_language(project.language)
+        requirements_text = _requirements_input(
+            request, manifest_name=lang.requirements_member_name()
+        )
+        filename = getattr(upload, "name", "") or "submission"
+        prepared = submissions.prepare_submission(
+            project=project,
+            filename=filename,
+            data=data,
+            requirements_text=requirements_text,
+        )
+        apply_penalty = str(form.get("apply_late_penalty", "true")).lower() != "false"
+        attempt, created = submissions.submit_attempt(
+            user=cast(User, request.user),
+            project=project,
+            prepared=prepared,
+            enrollment=enrollment,
+            staff_override=True,
+            late_penalty_exempt=not apply_penalty,
+        )
+        http_status = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+        return Response(_staff_attempt_dict(attempt, include_runs=False), status=http_status)

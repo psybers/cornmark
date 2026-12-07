@@ -925,6 +925,11 @@ export function LearnerCodeProjectPage() {
                         group submission by {a.submitted_by_name}
                       </span>
                     ) : null}
+                    {a.submitted_on_behalf ? (
+                      <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800">
+                        submitted by course staff
+                      </span>
+                    ) : null}
                     <span className="ml-2 text-xs font-normal text-slate-500">
                       submitted {formatDateTimeInTimeZone(a.submitted_at, tz)}
                     </span>
