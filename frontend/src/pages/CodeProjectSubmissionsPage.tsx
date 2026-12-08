@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import {
   ApiError,
@@ -254,6 +254,7 @@ export function CodeProjectSubmissionsPage() {
   usePageTitle("Submissions & review");
   const { courseId, projectId } = useParams<{ courseId: string; projectId: string }>();
   const pid = projectId ? Number(projectId) : NaN;
+  const navigate = useNavigate();
 
   const [role, setRole] = useState<string | null>(null);
   const [project, setProject] = useState<CodeProject | null>(null);
@@ -388,7 +389,7 @@ export function CodeProjectSubmissionsPage() {
     setBehalfBusy(true);
     setBehalfError(null);
     try {
-      await submitProjectOnBehalf(
+      const attempt = await submitProjectOnBehalf(
         courseId!,
         pid,
         values.file,
@@ -396,8 +397,9 @@ export function CodeProjectSubmissionsPage() {
         values.applyLatePenalty,
         values.requirements,
       );
-      setBehalfOpen(false);
-      await load();
+      navigate(
+        `/courses/${courseId}/code-projects/${pid}/submissions/${attempt.id}`,
+      );
     } catch (e) {
       setBehalfError(errorDetail(e, "Submission failed."));
     } finally {
