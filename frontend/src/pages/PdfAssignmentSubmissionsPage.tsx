@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import {
   ApiError,
@@ -43,6 +43,7 @@ export function PdfAssignmentSubmissionsPage() {
   }>();
   const courseId = courseIdParam ?? "";
   const pid = Number(pdfId ?? "");
+  const navigate = useNavigate();
 
   const [pdf, setPdf] = useState<PdfAssignment | null>(null);
   const [submissions, setSubmissions] = useState<StaffSubmissionListItem[] | null>(null);
@@ -105,15 +106,16 @@ export function PdfAssignmentSubmissionsPage() {
     setBehalfBusy(true);
     setBehalfError(null);
     try {
-      await submitPdfAssignmentOnBehalf(
+      const doc = await submitPdfAssignmentOnBehalf(
         courseId,
         pid,
         values.file,
         values.enrollmentId,
         values.applyLatePenalty,
       );
-      setBehalfOpen(false);
-      await load();
+      navigate(
+        `/courses/${courseId}/pdf-assignments/${pid}/submissions/${doc.id}`,
+      );
     } catch (e) {
       setBehalfError(errorDetail(e, "Submission failed."));
     } finally {
