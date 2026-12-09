@@ -94,6 +94,10 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-cornmark}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-cornmark}
+    ports:
+      # Host access for local tooling (DATABASE_URL dev runs, MCP
+      # servers); bound to localhost only like the RabbitMQ UI.
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
