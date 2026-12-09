@@ -284,12 +284,14 @@ export function GradingMatrixPage() {
                       >
                         {q.title}
                       </button>
-                      <Link
-                        to={`/courses/${courseId}/assignments/${aid}/answer-groups?question=${q.id}`}
-                        className="block text-xs font-normal text-slate-500 hover:underline"
-                      >
-                        Answer groups
-                      </Link>
+                      {matrix.supports_answer_groups ? (
+                        <Link
+                          to={`/courses/${courseId}/assignments/${aid}/answer-groups?question=${q.id}`}
+                          className="block text-xs font-normal text-slate-500 hover:underline"
+                        >
+                          Answer groups
+                        </Link>
+                      ) : null}
                       <span className="mt-1 flex items-center gap-1">
                         <span
                           role="progressbar"

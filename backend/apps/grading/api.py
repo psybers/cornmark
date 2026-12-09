@@ -454,6 +454,7 @@ class GradingMatrixSerializer(serializers.Serializer[dict[str, Any]]):
     count = serializers.IntegerField(read_only=True)
     page = serializers.IntegerField(read_only=True)
     page_size = serializers.IntegerField(read_only=True)
+    supports_answer_groups = serializers.BooleanField(read_only=True)
     questions = MatrixQuestionSerializer(many=True, read_only=True)
     summary = MatrixSummarySerializer(read_only=True)
     results = MatrixRowSerializer(many=True, read_only=True)

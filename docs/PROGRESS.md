@@ -4526,3 +4526,12 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `apps/pdfassignments/tests/test_uploads.py` (+4: on-behalf submit, default penalty, deadline bypass, scope 400/404s); `apps/projects/tests/test_submissions.py` (+3: API, validation, unit path).
 - **Verification** — `pytest apps/{pdfassignments,projects,grading,quizzes}` → 1003 passed, 1 unrelated pre-existing env failure (`test_envbuild` python-version, same as ADR 0116 note); `ruff check`/`format`, strict `mypy`, `manage.py check`, `makemigrations --check` clean; `tsc --noEmit`, `eslint`, full `vitest` → 822 passed (89 files).
 - **Not done / next** — land per worktree workflow (PR + review + CI + merge + redeploy).
+
+### Hide answer-groups links on non-exam grading matrices (branch `fix/pdf-matrix-answer-groups`)
+
+- **Change** — user request: answer grouping is uploaded-scan exams only, but the shared grading matrix rendered an "Answer groups" link per question column for every assignment type, including PDF assignments (`ingestion_mode="student_uploads"`) where the endpoint rejects runs.
+- **Backend** — `grading_matrix` service payload gains `supports_answer_groups` (`assignment.ingestion_mode == "uploaded_scans"`); `GradingMatrixSerializer` exposes it. Contract regenerated (`contracts/openapi.json`, `schema.d.ts`).
+- **Frontend** — `GradingMatrixPage` renders the per-question "Answer groups" links only when `matrix.supports_answer_groups` is true.
+- **Tests** — `test_matrix.py` +1 (`supports_answer_groups` false for `lms_submissions`/`student_uploads`, true for `uploaded_scans`); `GradingMatrixPage.test.tsx` fixture updated +2 (links hidden when unsupported, shown when supported).
+- **Verification** — `pytest apps/grading/tests` → 208 passed; `vitest run GradingMatrixPage.test.tsx` → 13 passed; ruff check/format, mypy (apps/grading), `manage.py check`, `tsc --noEmit`, `eslint` clean; API artifacts regenerated (drift check passes once committed).
+- **Not done / next** — the grading workspace header (`GradingPage.tsx`) still renders an "Answer groups" link for any assignment with a `question` param; gating it there is a possible follow-up. Land per worktree workflow, then redeploy.

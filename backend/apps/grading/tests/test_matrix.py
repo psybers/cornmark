@@ -171,6 +171,29 @@ def test_matrix_rows_cells_and_order(
     assert body["summary"]["leaf_question_count"] == 2
 
 
+def test_matrix_supports_answer_groups_flag(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    """Answer grouping is uploaded-scan exams only (PLAN.md §3); the
+    matrix advertises support so the UI can hide the entry point."""
+    client.force_login(instructor)
+    for mode in ("lms_submissions", "student_uploads"):
+        Assignment.objects.filter(pk=assignment.pk).update(ingestion_mode=mode)
+        resp = client.get(_url(course, assignment))
+        assert resp.status_code == 200
+        assert resp.json()["supports_answer_groups"] is False
+    Assignment.objects.filter(pk=assignment.pk).update(ingestion_mode="uploaded_scans")
+    resp = client.get(_url(course, assignment))
+    assert resp.json()["supports_answer_groups"] is True
+
+
 def test_matrix_question_columns_follow_outline_tree_order(
     client: Client,
     course: Course,

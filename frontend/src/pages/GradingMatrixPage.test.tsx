@@ -31,6 +31,7 @@ const MATRIX = {
   count: 3,
   page: 1,
   page_size: 50,
+  supports_answer_groups: true,
   questions: [
     { id: 11, title: "Part A", points: "10.00" },
     { id: 12, title: "Part B", points: "10.00" },
@@ -251,6 +252,24 @@ describe("GradingMatrixPage", () => {
           h.querySelector("button")?.textContent ?? h.textContent ?? "",
       );
     expect(headers.slice(0, 3)).toEqual(["Student", "Part B", "Part A"]);
+  });
+
+  it("hides the answer-groups links when the assignment does not support them", async () => {
+    stubApi({ matrix: { ...MATRIX, supports_answer_groups: false } });
+    renderApp();
+    await screen.findByText("Amy First");
+    expect(
+      screen.queryByRole("link", { name: "Answer groups" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the answer-groups links for uploaded-scan assignments", async () => {
+    stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+    expect(
+      screen.getAllByRole("link", { name: "Answer groups" }).length,
+    ).toBe(2);
   });
 
   it("shows a per-question graded-progress bar in each column header", async () => {

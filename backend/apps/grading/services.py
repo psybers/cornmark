@@ -1169,6 +1169,7 @@ def grading_matrix(
         "count": total,
         "page": page,
         "page_size": page_size,
+        "supports_answer_groups": assignment.ingestion_mode == "uploaded_scans",
         "questions": [
             {
                 "id": pk,
