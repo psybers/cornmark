@@ -218,6 +218,7 @@ const PROGRESS = {
 };
 
 const OUTLINE = {
+  supports_answer_groups: true,
   questions: [
     { id: 1, parent_id: null, title: "Section A", points: null, position: 0, depth: 0 },
     { id: 2, parent_id: 1, title: "Question 1", points: "5.00", position: 0, depth: 1 },
@@ -243,6 +244,7 @@ function stubApi(
     progress?: unknown;
     progressFails?: boolean;
     queue?: unknown;
+    outline?: unknown;
     questionRegions?: Record<string, { page: number; rect: number[] }[]>;
     packet?: boolean;
     pageSelections?: unknown;
@@ -394,7 +396,7 @@ function stubApi(
       return Promise.resolve(jsonResponse([]));
     }
     if (url === `${base}/outline/`) {
-      return Promise.resolve(jsonResponse(OUTLINE));
+      return Promise.resolve(jsonResponse(opts.outline ?? OUTLINE));
     }
     if (url.startsWith(`${base}/outline/questions/`) && url.endsWith("/rubric/")) {
       return Promise.resolve(
@@ -476,6 +478,28 @@ describe("GradingPage", () => {
     const select = screen.getByLabelText("Question");
     await waitFor(() => expect(select).toHaveValue("2"));
     expect(await screen.findByTestId("pdf-page")).toHaveAttribute("data-page", "1");
+  });
+
+  it("shows the answer-groups link only when the assignment supports it", async () => {
+    stubApi({
+      outline: { ...OUTLINE, supports_answer_groups: false },
+    });
+    renderApp("/courses/c1/assignments/7/grading/11?question=2");
+    expect(await screen.findByText(/Stu Dent/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Answer groups" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the answer-groups link for uploaded-scan assignments", async () => {
+    renderApp("/courses/c1/assignments/7/grading/11?question=2");
+    expect(await screen.findByText(/Stu Dent/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Answer groups" }),
+    ).toHaveAttribute(
+      "href",
+      "/courses/c1/assignments/7/answer-groups?question=2",
+    );
   });
 
   it("shows the linked regrade request for the selected question", async () => {

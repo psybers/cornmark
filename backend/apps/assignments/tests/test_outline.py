@@ -718,6 +718,21 @@ def test_outline_doc_reports_readiness_and_blockers(
     assert body["revision"] == 1
 
 
+def test_outline_doc_reports_answer_group_support(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    """Answer grouping is uploaded-scan exams only; the outline doc
+    advertises support so grading surfaces can hide the entry point."""
+    client.force_login(instructor)
+    for mode in ("lms_submissions", "student_uploads"):
+        Assignment.objects.filter(pk=assignment.pk).update(ingestion_mode=mode)
+        body = client.get(_url(course, assignment)).json()
+        assert body["supports_answer_groups"] is False
+    Assignment.objects.filter(pk=assignment.pk).update(ingestion_mode="uploaded_scans")
+    body = client.get(_url(course, assignment)).json()
+    assert body["supports_answer_groups"] is True
+
+
 def test_grading_started_locks_publish_and_unpublish(
     client: Client, course: Course, assignment: Assignment, instructor: User, members: None
 ) -> None:

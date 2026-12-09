@@ -174,6 +174,7 @@ export function GradingPage() {
   const [leafQuestions, setLeafQuestions] = useState<
     { id: number; title: string; points: string | null }[]
   >([]);
+  const [supportsAnswerGroups, setSupportsAnswerGroups] = useState(false);
   // Selected question derives from the URL (falling back to the first
   // leaf), so a navigation blocked by the unsaved-changes guard never
   // diverges local state from the address bar.
@@ -309,6 +310,7 @@ export function GradingPage() {
             .filter((q) => !all.some((c) => c.parent_id === q.id))
             .map((q) => ({ id: q.id, title: q.title, points: q.points }));
           setLeafQuestions(leaves);
+          setSupportsAnswerGroups(outline.supports_answer_groups);
         })
         .catch((e) => {
           if (!cancelled)
@@ -1104,7 +1106,7 @@ export function GradingPage() {
           ?
         </button>
         <span className="ml-auto flex gap-4">
-          {questionId !== null ? (
+          {questionId !== null && supportsAnswerGroups ? (
             <Link
               to={`/courses/${courseId}/assignments/${aid}/answer-groups?question=${questionId}`}
               className="text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"

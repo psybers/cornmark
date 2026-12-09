@@ -60,6 +60,7 @@ def _outline_response(assignment: Assignment) -> dict[str, Any]:
             else None
         ),
         "grading_started": assignment.grading_started_at is not None,
+        "supports_answer_groups": assignment.ingestion_mode == "uploaded_scans",
     }
 
 
@@ -93,6 +94,7 @@ class OutlineSerializer(serializers.Serializer[dict[str, Any]]):
     published_by_email = serializers.CharField(allow_null=True, read_only=True)
     revision = serializers.IntegerField(allow_null=True, read_only=True)
     grading_started = serializers.BooleanField(read_only=True)
+    supports_answer_groups = serializers.BooleanField(read_only=True)
 
 
 class QuestionCreateSerializer(serializers.Serializer[dict[str, Any]]):
