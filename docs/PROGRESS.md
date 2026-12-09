@@ -4535,3 +4535,12 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `test_matrix.py` +1 (`supports_answer_groups` false for `lms_submissions`/`student_uploads`, true for `uploaded_scans`); `GradingMatrixPage.test.tsx` fixture updated +2 (links hidden when unsupported, shown when supported).
 - **Verification** — `pytest apps/grading/tests` → 208 passed; `vitest run GradingMatrixPage.test.tsx` → 13 passed; ruff check/format, mypy (apps/grading), `manage.py check`, `tsc --noEmit`, `eslint` clean; API artifacts regenerated (drift check passes once committed).
 - **Not done / next** — the grading workspace header (`GradingPage.tsx`) still renders an "Answer groups" link for any assignment with a `question` param; gating it there is a possible follow-up. Land per worktree workflow, then redeploy.
+
+### Gate workspace answer-groups link on assignment support (branch `fix/grading-page-answer-groups`)
+
+- **Change** — follow-up to the matrix fix: the grading workspace header (`GradingPage`) rendered an "Answer groups" link whenever a `?question=` param was present, including PDF assignments where answer grouping is unsupported.
+- **Backend** — outline document (`_outline_response` + `OutlineSerializer`) gains `supports_answer_groups` (`ingestion_mode == "uploaded_scans"`), matching the matrix flag. Contract regenerated.
+- **Frontend** — `GradingPage` stores the flag from `getOutline` and renders the header link only when set.
+- **Tests** — `test_outline.py` +1 (flag false for `lms_submissions`/`student_uploads`, true for `uploaded_scans`); `GradingPage.test.tsx` stub gains an `outline` override +2 (link hidden when unsupported, correct href when supported).
+- **Verification** — `pytest apps/assignments/tests` → 86 passed; `vitest run GradingPage.test.tsx` → 54 passed; ruff check/format, mypy (apps/assignments), `manage.py check`, `tsc --noEmit`, `eslint` clean; API artifacts regenerated.
+- **Not done / next** — land per worktree workflow, then redeploy.

@@ -45291,6 +45291,10 @@
                     "grading_started": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "supports_answer_groups": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -45299,7 +45303,8 @@
                     "published_by_email",
                     "questions",
                     "revision",
-                    "summary"
+                    "summary",
+                    "supports_answer_groups"
                 ]
             },
             "OutlineQuestion": {
