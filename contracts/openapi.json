@@ -41986,6 +41986,10 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "supports_answer_groups": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "questions": {
                         "type": "array",
                         "items": {
@@ -42015,7 +42019,8 @@
                     "page_size",
                     "questions",
                     "results",
-                    "summary"
+                    "summary",
+                    "supports_answer_groups"
                 ]
             },
             "GradingProgress": {

@@ -5900,6 +5900,7 @@ export interface components {
             readonly count: number;
             readonly page: number;
             readonly page_size: number;
+            readonly supports_answer_groups: boolean;
             readonly questions: components["schemas"]["MatrixQuestion"][];
             readonly summary: components["schemas"]["MatrixSummary"];
             readonly results: components["schemas"]["MatrixRow"][];
