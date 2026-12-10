@@ -357,6 +357,95 @@ describe("LearnerCodeProjectPage", () => {
     expect(screen.queryByText("target_function")).not.toBeInTheDocument();
   });
 
+  it("formats function case details as readable call expressions", async () => {
+    stubFetch({
+      results: {
+        ...RESULTS,
+        tests: [
+          {
+            id: "fn-test",
+            name: "addition",
+            kind: "function",
+            score: "1.00",
+            passed: false,
+            points: "2.00",
+            status: "failed",
+            target_function: "foo",
+            cases: [
+              {
+                index: 0,
+                status: "failed",
+                arguments: ["2", "3"],
+                expected: { literal: "5" },
+                actual: "4",
+              },
+              {
+                index: 1,
+                status: "failed",
+                arguments: ["[1, 2]", "'x'"],
+                expected: { matcher: "len($result) > 0" },
+                actual: "[]",
+              },
+            ],
+          },
+        ],
+        manual: [],
+      },
+    });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: /addition - calling function foo/ }),
+    );
+
+    expect(screen.getByText("foo(2, 3)").tagName).toBe("PRE");
+    expect(screen.getByText("5").tagName).toBe("PRE");
+    expect(screen.getByText("foo([1, 2], 'x')").tagName).toBe("PRE");
+    expect(screen.getByText("Matcher: len($result) > 0").tagName).toBe("PRE");
+    expect(screen.queryByText(/"literal"/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/"matcher"/)).not.toBeInTheDocument();
+  });
+
+  it("omits the Prolog arity annotation in case call labels", async () => {
+    stubFetch({
+      project: { ...PROJECT, language: "prolog" },
+      results: {
+        ...RESULTS,
+        tests: [
+          {
+            id: "fn-test",
+            name: "predicate",
+            kind: "function",
+            score: "1.00",
+            passed: true,
+            points: "1.00",
+            status: "passed",
+            target_function: "foo/2",
+            cases: [
+              {
+                index: 0,
+                status: "passed",
+                arguments: ["2", "3"],
+                expected: { literal: "5" },
+              },
+            ],
+          },
+        ],
+        manual: [],
+      },
+    });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: /predicate - calling function foo\/2/ }),
+    );
+
+    expect(screen.getByText("foo(2, 3)")).toBeInTheDocument();
+    expect(screen.queryByText("foo/2(2, 3)")).not.toBeInTheDocument();
+  });
+
   it("shows expansion affordances on attempts and tests", async () => {
     stubFetch();
     renderPage();

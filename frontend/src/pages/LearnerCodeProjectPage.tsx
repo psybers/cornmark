@@ -102,6 +102,55 @@ function renderValue(value: unknown): string {
   return JSON.stringify(value, null, 2) ?? String(value);
 }
 
+function serializedCaseText(value: unknown, key: "literal" | "matcher"): string | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record);
+  const text = record[key];
+  return keys.length === 1 && keys[0] === key && typeof text === "string"
+    ? text
+    : null;
+}
+
+function renderInlineValue(value: unknown): string {
+  const literal = serializedCaseText(value, "literal");
+  if (literal !== null) return literal;
+  if (typeof value === "string") return value;
+  return JSON.stringify(value) ?? String(value);
+}
+
+function displayTargetFunction(target: string, language: string): string {
+  if (language === "prolog") {
+    const match = /^(.*)\/\d+$/.exec(target);
+    if (match?.[1]) return match[1];
+  }
+  return target;
+}
+
+function formatCaseDetailValue(
+  key: string,
+  value: unknown,
+  targetFunction: unknown,
+  language: string,
+): unknown {
+  if (key === "expected") {
+    const literal = serializedCaseText(value, "literal");
+    if (literal !== null) return literal;
+    const matcher = serializedCaseText(value, "matcher");
+    if (matcher !== null) return `Matcher: ${matcher}`;
+    return value;
+  }
+  if (key === "arguments" && Array.isArray(value)) {
+    const args = value.map((arg) => renderInlineValue(arg)).join(", ");
+    return typeof targetFunction === "string" && targetFunction
+      ? `${displayTargetFunction(targetFunction, language)}(${args})`
+      : args;
+  }
+  return value;
+}
+
 function FieldBlock({ label, value }: { label: string; value: unknown }) {
   return (
     <div>
@@ -158,12 +207,14 @@ function AttemptResults({
   courseId,
   projectId,
   attemptId,
+  language,
   isGroupAttempt,
   onRequestFiled,
 }: {
   results: StudentAttemptResults;
   courseId: string;
   projectId: number;
+  language: string;
   attemptId: number;
   isGroupAttempt: boolean;
   onRequestFiled: (
@@ -382,7 +433,20 @@ function AttemptResults({
                               ) : null}
                               <div className="space-y-2">
                                 {fields.map(([key, value]) => (
-                                  <FieldBlock key={key} label={key} value={value} />
+                                  <FieldBlock
+                                    key={key}
+                                    label={key}
+                                    value={
+                                      t.kind === "function"
+                                        ? formatCaseDetailValue(
+                                            key,
+                                            value,
+                                            t.target_function,
+                                            language,
+                                          )
+                                        : value
+                                    }
+                                  />
                                 ))}
                               </div>
                             </li>
@@ -1052,6 +1116,7 @@ export function LearnerCodeProjectPage() {
                           courseId={courseId!}
                           projectId={pid}
                           attemptId={a.id}
+                          language={project?.language ?? ""}
                           isGroupAttempt={a.group != null}
                           onRequestFiled={onRequestFiled}
                         />
