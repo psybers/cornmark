@@ -6331,7 +6331,8 @@ export interface components {
          *     ``failure_detail`` is populated only for ``dependency_resolution``
          *     and ``compile_error`` failures (see ``_learner_attempt_dict``); it
          *     is empty otherwise. ``group``/``submitted_by_name`` identify shared
-         *     group submissions (ADR 0064).
+         *     group submissions (ADR 0064). ``selected_for_grade`` is false until
+         *     release, then marks the scope's best-attempt selection.
          */
         LearnerAttempt: {
             readonly id: number;
@@ -6357,6 +6358,7 @@ export interface components {
             readonly group: components["schemas"]["AttemptGroup"] | null;
             readonly submitted_by_name: string;
             readonly submitted_on_behalf: boolean;
+            readonly selected_for_grade: boolean;
             /** Format: date-time */
             readonly submitted_at: string;
             /** Format: date-time */

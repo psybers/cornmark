@@ -43895,7 +43895,7 @@
             },
             "LearnerAttempt": {
                 "type": "object",
-                "description": "Student-visible attempt status — never test outcomes pre-release.\n\n``failure_detail`` is populated only for ``dependency_resolution``\nand ``compile_error`` failures (see ``_learner_attempt_dict``); it\nis empty otherwise. ``group``/``submitted_by_name`` identify shared\ngroup submissions (ADR 0064).",
+                "description": "Student-visible attempt status — never test outcomes pre-release.\n\n``failure_detail`` is populated only for ``dependency_resolution``\nand ``compile_error`` failures (see ``_learner_attempt_dict``); it\nis empty otherwise. ``group``/``submitted_by_name`` identify shared\ngroup submissions (ADR 0064). ``selected_for_grade`` is false until\nrelease, then marks the scope's best-attempt selection.",
                 "properties": {
                     "id": {
                         "type": "integer",
@@ -43953,6 +43953,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "selected_for_grade": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "submitted_at": {
                         "type": "string",
                         "format": "date-time",
@@ -43972,6 +43976,7 @@
                     "finished_at",
                     "group",
                     "id",
+                    "selected_for_grade",
                     "state",
                     "submitted_at",
                     "submitted_by_name",

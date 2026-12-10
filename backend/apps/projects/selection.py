@@ -262,6 +262,35 @@ def selection_counts(students: list[dict[str, Any]]) -> dict[str, int]:
     return counts
 
 
+def _selected_from_scope_attempts(
+    scope_attempts: list[CodeAttempt], version: ProjectVersion
+) -> int | None:
+    """Selected attempt id within already-loaded scope attempts."""
+    if any(regrade.needs_regrade(a, version) for a in scope_attempts):
+        return None
+    best: CodeAttempt | None = None
+    best_total = ZERO
+    for a in scope_attempts:
+        total = _automated_total(_attempt_runs(a, version))
+        if (
+            best is None
+            or total > best_total
+            or (total == best_total and (a.attempt_number, a.id) < (best.attempt_number, best.id))
+        ):
+            best = a
+            best_total = total
+    return best.id if best is not None else None
+
+
+def _scope_attempts(project: CodeProject, attempt: CodeAttempt) -> list[CodeAttempt]:
+    return list(
+        _scope_attempts_qs(project, attempt)
+        .select_related("enrollment")
+        .prefetch_related("runs")
+        .order_by("attempt_number", "id")
+    )
+
+
 def selected_attempt_id_for(attempt: CodeAttempt) -> int | None:
     """The scope's currently selected attempt id, or None.
 
@@ -274,23 +303,32 @@ def selected_attempt_id_for(attempt: CodeAttempt) -> int | None:
     version = project.active_version
     if version is None or attempt.state != CodeAttempt.State.COMPLETED:
         return None
-    group = list(
-        _scope_attempts_qs(project, attempt)
-        .select_related("enrollment")
-        .prefetch_related("runs")
-        .order_by("attempt_number", "id")
-    )
-    if any(regrade.needs_regrade(a, version) for a in group):
-        return None
-    best: CodeAttempt | None = None
-    best_total = ZERO
-    for a in group:
-        total = _automated_total(_attempt_runs(a, version))
-        if (
-            best is None
-            or total > best_total
-            or (total == best_total and (a.attempt_number, a.id) < (best.attempt_number, best.id))
-        ):
-            best = a
-            best_total = total
-    return best.id if best is not None else None
+    return _selected_from_scope_attempts(_scope_attempts(project, attempt), version)
+
+
+def selected_attempt_ids_for(project: CodeProject, attempts: list[CodeAttempt]) -> set[int]:
+    """Selected attempt ids for every submission scope represented.
+
+    The learner attempt list can span multiple scopes (for example solo
+    work plus current/past group work). Selection still uses the complete
+    scope rather than only the attempts visible to the viewer, matching
+    ``selected_attempt_id_for``.
+    """
+    version = project.active_version
+    if version is None:
+        return set()
+    representatives: dict[tuple[str, int], CodeAttempt] = {}
+    for attempt in attempts:
+        if attempt.group_id is not None:
+            key = ("group", attempt.group_id)
+        else:
+            key = ("enrollment", attempt.enrollment_id)
+        representatives.setdefault(key, attempt)
+    selected: set[int] = set()
+    for representative in representatives.values():
+        selected_id = _selected_from_scope_attempts(
+            _scope_attempts(project, representative), version
+        )
+        if selected_id is not None:
+            selected.add(selected_id)
+    return selected

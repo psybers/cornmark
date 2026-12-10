@@ -352,6 +352,30 @@ describe("LearnerCodeProjectPage", () => {
     expect(screen.queryByText("truncated")).not.toBeInTheDocument();
   });
 
+  it("marks the selected attempt without expanding it", async () => {
+    stubFetch({
+      attempts: [
+        { ...ATTEMPT, id: 42, attempt_number: 1, selected_for_grade: false },
+        {
+          ...ATTEMPT,
+          id: 43,
+          attempt_number: 2,
+          submitted_at: "2026-11-21T10:00:00Z",
+          finished_at: "2026-11-21T10:05:00Z",
+          selected_for_grade: true,
+        },
+      ],
+    });
+    renderPage();
+
+    const selectedButton = await screen.findByRole("button", { name: /Attempt 2/ });
+    expect(selectedButton).toHaveAttribute("aria-expanded", "false");
+    expect(selectedButton).toHaveTextContent("Selected for grade");
+    expect(
+      screen.getByRole("button", { name: /Attempt 1/ }),
+    ).not.toHaveTextContent("Selected for grade");
+  });
+
   it("renders the project description as Markdown at the top", async () => {
     stubFetch({
       project: {

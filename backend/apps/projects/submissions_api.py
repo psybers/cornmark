@@ -38,7 +38,7 @@ from apps.courses.models import Course
 from apps.jobs.models import Job
 from apps.lms.models import Enrollment
 from apps.penalties import services as penalties_services
-from apps.projects import extensions, languages, submissions
+from apps.projects import extensions, languages, results, selection, submissions
 from apps.projects.api import _project
 from apps.projects.models import (
     CodeAttempt,
@@ -170,7 +170,8 @@ class LearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     ``failure_detail`` is populated only for ``dependency_resolution``
     and ``compile_error`` failures (see ``_learner_attempt_dict``); it
     is empty otherwise. ``group``/``submitted_by_name`` identify shared
-    group submissions (ADR 0064).
+    group submissions (ADR 0064). ``selected_for_grade`` is false until
+    release, then marks the scope's best-attempt selection.
     """
 
     id = serializers.IntegerField(read_only=True)
@@ -183,6 +184,7 @@ class LearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     group = AttemptGroupSerializer(allow_null=True, read_only=True)
     submitted_by_name = serializers.CharField(read_only=True)
     submitted_on_behalf = serializers.BooleanField(read_only=True)
+    selected_for_grade = serializers.BooleanField(read_only=True)
     submitted_at = serializers.DateTimeField(read_only=True)
     finished_at = serializers.DateTimeField(allow_null=True, read_only=True)
 
@@ -325,7 +327,14 @@ def _attempt_group_summary(
     return {"id": group.pk, "members": rows}
 
 
-def _learner_attempt_dict(attempt: CodeAttempt, enrollment: Any) -> dict[str, Any]:
+def _learner_attempt_dict(
+    attempt: CodeAttempt, enrollment: Any, *, selected_for_grade: bool | None = None
+) -> dict[str, Any]:
+    if selected_for_grade is None:
+        selected_for_grade = (
+            results.is_released(attempt.project)
+            and selection.selected_attempt_id_for(attempt) == attempt.id
+        )
     return {
         "id": attempt.id,
         "attempt_number": attempt.attempt_number,
@@ -344,6 +353,7 @@ def _learner_attempt_dict(attempt: CodeAttempt, enrollment: Any) -> dict[str, An
         "submitted_by_name": attempt.enrollment.student.name,
         # ADR 0118: learners see that staff submitted on their behalf.
         "submitted_on_behalf": attempt.submitted_on_behalf,
+        "selected_for_grade": selected_for_grade,
         "submitted_at": attempt.submitted_at,
         "finished_at": attempt.finished_at,
     }
@@ -574,8 +584,18 @@ class LearnerSubmissionListCreateView(APIView):
     def get(self, request: Request, course_id: str, project_id: int) -> Response:
         course, project = _learner_project(request, course_id, project_id)
         enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
-        attempts = _learner_attempts_qs(project, enrollment).order_by("-submitted_at", "-id")
-        return Response([_learner_attempt_dict(a, enrollment) for a in attempts])
+        attempts = list(_learner_attempts_qs(project, enrollment).order_by("-submitted_at", "-id"))
+        selected_ids = (
+            selection.selected_attempt_ids_for(project, attempts)
+            if results.is_released(project)
+            else set()
+        )
+        return Response(
+            [
+                _learner_attempt_dict(a, enrollment, selected_for_grade=a.id in selected_ids)
+                for a in attempts
+            ]
+        )
 
     @extend_schema(request=_MULTIPART_SCHEMA, responses={201: LearnerAttemptSerializer})
     def post(self, request: Request, course_id: str, project_id: int) -> Response:
