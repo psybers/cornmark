@@ -170,6 +170,7 @@ export function JoinCoursePage() {
               name="invite-code"
               type="text"
               required
+              autoFocus
               value={code}
               onChange={(e) => setCode(e.target.value)}
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-mono text-sm"
