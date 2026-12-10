@@ -4702,3 +4702,9 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `LearnerCoursework.test.tsx` now covers an undated exam and asserts that no due-date label appears while the exam's points remain visible.
 - **Verification** — focused `pnpm exec vitest run src/components/LearnerCoursework.test.tsx` → 11 passed; `pnpm typecheck` clean; `pnpm lint` clean; full `pnpm test` → 853 passed across 94 files; `pnpm build` clean (existing large-chunk warning only); `git diff --check` clean. Backend/API-contract/e2e checks not run: frontend-only display fallback with no API, backend, or multi-page workflow change.
 - **Not done / next** — land directly on `main`, redeploy, and clean up the worktree.
+
+### Learner coursework screenshot regeneration (branch `regenerate-coursework-screenshot`)
+
+- **Change** — user request: regenerated `frontend/src/help/images/learner-coursework.png` against the running demo-backed stack so the help article and landing-page showcase show the renamed **View** coursework actions instead of the former type-specific labels.
+- **Verification** — `CORNMARK_API_ORIGIN=http://localhost:8000 pnpm screenshots -- --filter learner-coursework` captured 1/1 screenshot; the PNG was visually inspected and shows **View** on the released exam and project cards. `pnpm typecheck` clean; `pnpm lint` clean; full `pnpm test` → 94 files / 853 tests passed; `pnpm build` clean and emitted the regenerated image as a hashed asset (existing large-chunk warning only); `git diff --check` clean. After rebasing onto the concurrent learner-exam due-label commit, the capture was repeated byte-stable and the same frontend checks passed again. Backend/API-contract checks not run: image-only frontend asset change with no API or backend behavior change.
+- **Not done / next** — land directly on `main`, redeploy, and clean up the worktree.
