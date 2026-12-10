@@ -87,11 +87,13 @@ function makeProject(overrides: Partial<CodeProject> = {}): CodeProject {
 
 interface StubOptions {
   project?: CodeProject;
+  versions?: unknown[];
   onRequest?: (url: string, init?: RequestInit) => Response | undefined;
 }
 
 function stubFetch(options: StubOptions = {}) {
   const project = options.project ?? makeProject();
+  const versions = options.versions ?? [];
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
@@ -107,6 +109,9 @@ function stubFetch(options: StubOptions = {}) {
     }
     if (url === "/api/v1/courses/1/code-projects/2/" && method === "GET") {
       return Promise.resolve(jsonResponse(project));
+    }
+    if (url === "/api/v1/courses/1/code-projects/2/versions/" && method === "GET") {
+      return Promise.resolve(jsonResponse(versions));
     }
     // Unhandled project mutations echo the current document.
     if (url.startsWith("/api/v1/courses/1/code-projects/2")) {
@@ -143,6 +148,62 @@ describe("CodeProjectTestsPage", () => {
     expect(screen.getByText("Style")).toBeInTheDocument();
     expect(screen.getByText("Combined total matches the LMS maximum.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Tests", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Publish version 1" })).toBeEnabled();
+  });
+
+  it("publishes the next version from the tests tab with the current CAS revision", async () => {
+    const { requests } = stubFetch({
+      versions: [
+        {
+          id: 9,
+          version: 1,
+          published_at: "2025-01-01T00:00:00Z",
+          published_by_email: "staff@example.com",
+          checksum: "abc",
+        },
+      ],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Publish version 2" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm publish" }));
+    await waitFor(() => {
+      const publish = requests.find(
+        (r) => r.url.endsWith("/publish/") && r.method === "POST",
+      );
+      expect(publish?.body).toEqual({ expected_revision: 3 });
+    });
+  });
+
+  it("unpublishes from the tests tab with the current CAS revision", async () => {
+    const { requests } = stubFetch({
+      project: makeProject({
+        state: "published",
+        active_version: {
+          id: 9,
+          version: 1,
+          published_at: "2025-01-01T00:00:00Z",
+          published_by_email: "staff@example.com",
+        },
+      }),
+      versions: [
+        {
+          id: 9,
+          version: 1,
+          published_at: "2025-01-01T00:00:00Z",
+          published_by_email: "staff@example.com",
+          checksum: "abc",
+        },
+      ],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Unpublish" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
+    await waitFor(() => {
+      const unpublish = requests.find(
+        (r) => r.url.endsWith("/publish/") && r.method === "DELETE",
+      );
+      expect(unpublish?.body).toEqual({ expected_revision: 3 });
+    });
   });
 
   it("lists publish blockers when totals mismatch", async () => {
@@ -161,6 +222,7 @@ describe("CodeProjectTestsPage", () => {
     renderPage();
     expect(await screen.findByText(/does not match the LMS maximum/)).toBeInTheDocument();
     expect(screen.getByText(/combined points 9.00/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Publish version 1" })).toBeDisabled();
   });
 
   it("adds a manual criterion and preserves input on server error", async () => {
