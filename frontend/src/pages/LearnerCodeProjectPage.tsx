@@ -129,12 +129,30 @@ function displayTargetFunction(target: string, language: string): string {
   return target;
 }
 
+function renderCliArgument(value: unknown): string {
+  const text = typeof value === "string" ? value : renderInlineValue(value);
+  if (text === "") return "''";
+  if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(text)) return text;
+  return `'${text.replaceAll("'", "'\\''")}'`;
+}
+
+function formatCliArguments(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  if (value.length === 0) return "(no arguments)";
+  return value.map((arg) => renderCliArgument(arg)).join(" ");
+}
+
 function formatCaseDetailValue(
   key: string,
   value: unknown,
+  kind: unknown,
   targetFunction: unknown,
   language: string,
 ): unknown {
+  if (kind === "cli" && key === "arguments") {
+    return formatCliArguments(value);
+  }
+  if (kind !== "function") return value;
   if (key === "expected") {
     const literal = serializedCaseText(value, "literal");
     if (literal !== null) return literal;
@@ -436,16 +454,13 @@ function AttemptResults({
                                   <FieldBlock
                                     key={key}
                                     label={key}
-                                    value={
-                                      t.kind === "function"
-                                        ? formatCaseDetailValue(
-                                            key,
-                                            value,
-                                            t.target_function,
-                                            language,
-                                          )
-                                        : value
-                                    }
+                                    value={formatCaseDetailValue(
+                                      key,
+                                      value,
+                                      t.kind,
+                                      t.target_function,
+                                      language,
+                                    )}
                                   />
                                 ))}
                               </div>
