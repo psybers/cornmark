@@ -909,9 +909,20 @@ describe("LearnerCodeProjectPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("hides dispute actions before results are released", async () => {
+  it("hides dispute actions and their empty container before results are released", async () => {
     stubFetch({
-      results: { ...RESULTS, released: false, manual: [] },
+      results: {
+        ...RESULTS,
+        released: false,
+        tests: [
+          {
+            ...RESULTS.tests[0],
+            id: "t-ref-1",
+            regrade_requests: [],
+          },
+        ],
+        manual: [],
+      },
     });
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
@@ -919,5 +930,11 @@ describe("LearnerCodeProjectPage", () => {
     expect(
       screen.queryByRole("button", { name: "Request a regrade" }),
     ).not.toBeInTheDocument();
+
+    const testButton = await screen.findByRole("button", { name: /unit suite/ });
+    expect(testButton.parentElement?.children).toHaveLength(1);
+
+    await userEvent.click(testButton);
+    expect(testButton.parentElement?.children).toHaveLength(2);
   });
 });

@@ -3,7 +3,21 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { RegradeDisputeForm } from "./RegradeRequestStatus";
+import { RegradeDisputeForm, RegradeRequestStatus } from "./RegradeRequestStatus";
+
+describe("RegradeRequestStatus", () => {
+  it("renders nothing when there is no history or dispute action", () => {
+    const { container } = render(
+      <RegradeRequestStatus
+        summaries={[]}
+        canDispute={false}
+        onDispute={vi.fn()}
+      />,
+    );
+
+    expect(container).toBeEmptyDOMElement();
+  });
+});
 
 describe("RegradeDisputeForm", () => {
   it("focuses the reason editor when the request box opens", async () => {

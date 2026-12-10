@@ -22,6 +22,7 @@ import {
 import {
   RegradeDisputeForm,
   RegradeRequestStatus,
+  hasRegradeRequestContent,
 } from "../components/RegradeRequestStatus";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { LearnerAttemptReview } from "../components/LearnerAttemptReview";
@@ -301,6 +302,11 @@ function AttemptResults({
                   (t.kind === "unit_test" && hasTestLevelDetail(value))),
             );
             const cases = (t.cases ?? []) as Record<string, unknown>[];
+            const testRef = typeof t.id === "string" && t.id ? t.id : null;
+            const showDisputeControls =
+              testRef !== null &&
+              (disputing === `test:${testRef}` ||
+                hasRegradeRequestContent(requestSummaries, canDispute()));
             return (
               <li key={i} className="rounded border border-slate-200">
                 <button
@@ -327,11 +333,11 @@ function AttemptResults({
                     {t.points ? ` / ${t.points}` : ""}
                   </span>
                 </button>
-                <div className="px-3 pb-2">
-                  {typeof t.id === "string" && t.id
-                    ? disputeControls("test", t.id, t.name, requestSummaries)
-                    : null}
-                </div>
+                {showDisputeControls && testRef !== null ? (
+                  <div className="px-3 pb-2">
+                    {disputeControls("test", testRef, t.name, requestSummaries)}
+                  </div>
+                ) : null}
                 {openRun === i ? (
                   <div className="space-y-2 border-t border-slate-100 px-3 py-2 text-xs">
                     {topLevelFields.map(([key, value]) => (
