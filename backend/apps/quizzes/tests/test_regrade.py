@@ -270,11 +270,11 @@ def test_file_requires_submitted_attempt(
     learner: tuple[User, Enrollment],
 ) -> None:
     _published(quiz)
-    grading.release_quiz(quiz=quiz, actor=instructor)
     user, _enrollment = learner
     client = _client(user)
-    # In-progress attempt (never submitted).
+    # In-progress attempt (never submitted) when release closes the quiz.
     client.post(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/")
+    grading.release_quiz(quiz=quiz, actor=instructor)
     question = quiz.questions.get(question_type="short_answer")
     assert _file(client, course, quiz, question.pk).status_code == 400
 

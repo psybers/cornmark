@@ -209,6 +209,8 @@ def _ensure_writable(quiz: Quiz, attempt: QuizAttempt) -> None:
     """
     if attempt.state == QuizAttempt.State.SUBMITTED:
         raise ConflictError("This attempt has already been submitted.")
+    if grading.release_for(quiz) is not None:
+        raise ConflictError("Grades have been released; answers are frozen.")
     _mark_resumed(attempt)
     deadline = attempt_deadline(quiz, attempt)
     if deadline is not None:
@@ -231,6 +233,8 @@ def _ensure_submittable(quiz: Quiz, attempt: QuizAttempt) -> None:
     """
     if attempt.state == QuizAttempt.State.SUBMITTED:
         raise ConflictError("This attempt has already been submitted.")
+    if grading.release_for(quiz) is not None:
+        raise ConflictError("Grades have been released; this quiz can no longer be submitted.")
     _mark_resumed(attempt)
     if attempt_deadline(quiz, attempt) is not None:
         # Reopened attempts clamp their deadline to the acceptance
@@ -262,10 +266,16 @@ def get_or_create_attempt(*, quiz: Quiz, enrollment_id: int) -> tuple[QuizAttemp
     existing = attempt_for(quiz, enrollment_id)
     if existing is not None:
         return existing, False
+    if grading.release_for(quiz) is not None:
+        raise ConflictError("Grades have been released; this quiz can no longer be started.")
     try:
         with transaction.atomic():
             locked = quiz_services._lock(quiz)
             _ensure_quiz_takeable(locked, require_open=True)
+            if grading.release_for(locked) is not None:
+                raise ConflictError(
+                    "Grades have been released; this quiz can no longer be started."
+                )
             accept = _acceptance_deadline(
                 locked, quiz_extensions.effective_due_at(locked, enrollment_id)
             )
@@ -807,13 +817,16 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
     due_at = quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
     now = _now()
     deadline = attempt_deadline(quiz, attempt)
+    release = grading.release_for(quiz)
     # Mirrors _ensure_writable: a timed attempt's deadline (acceptance
     # clamp + granted extension) governs alone, so an extension may keep
     # the attempt writable past the due date; untimed attempts freeze at
     # the acceptance deadline (ADR 0117 extends it when late is allowed).
     accept = _acceptance_deadline(quiz, due_at)
-    writable = attempt.state == QuizAttempt.State.IN_PROGRESS and (
-        now <= deadline if deadline is not None else accept is None or now <= accept
+    writable = (
+        attempt.state == QuizAttempt.State.IN_PROGRESS
+        and release is None
+        and (now <= deadline if deadline is not None else accept is None or now <= accept)
     )
     option_public_ids: dict[int, str] | None = None
     responses: dict[int, dict[str, Any]] = {}
@@ -843,7 +856,6 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
     # Grades are learner-visible only for submitted attempts: an
     # in-progress attempt would otherwise get a live correctness oracle
     # (autosave -> see auto-score -> edit -> repeat) after release.
-    release = grading.release_for(quiz)
     released = release is not None and attempt.state == QuizAttempt.State.SUBMITTED
     grades = _learner_grades(attempt, released=released)
     # Full regrade-request history per question (ADR 0085) — post-release

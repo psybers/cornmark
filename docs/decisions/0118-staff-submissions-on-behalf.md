@@ -4,7 +4,7 @@
 - Source: User feature request (2026-12-06); extends ADR 0117 (late submissions and penalties) and the M5/M7 learner-submission surfaces.
 - Affected phases: Post-Phase 29 enhancement across PDF assignments and code projects; touches review/export totals via the ADR 0117 penalty path.
 - Supersedes: None.
-- Superseded by: None.
+- Superseded by: None; post-release scope clarified by [0122](0122-grade-release-closes-learner-submissions.md).
 
 ## Context and problem
 
@@ -50,10 +50,12 @@ to waive the ADR 0117 late-submission penalty for that one submission.
   learner-visible profile.
 - Submission scope resolves exactly as a learner upload would — a
   grouped student's submission lands on the group subject, attempt
-  numbering/limits/cooldowns follow the same scope rules. The only
-  eligibility relaxation is the acceptance deadline: staff may submit
-  after the effective due/cutoff (the open date, attempt limit, and
-  cooldown still apply). `apply_late_penalty=false` sets
+  numbering/limits/cooldowns follow the same scope rules. The staff
+  eligibility relaxations are the acceptance deadline and, as clarified
+  by ADR 0122, the learner-facing post-release closure: staff may submit
+  after the effective due/cutoff or release as an audited correction
+  (the open date, attempt limit, and cooldown still apply).
+  `apply_late_penalty=false` sets
   `late_penalty_exempt`, which zeroes the ADR 0117 penalty for that
   submission while leaving it marked late.
 - Learner-facing documents expose `submitted_on_behalf` so the UI can

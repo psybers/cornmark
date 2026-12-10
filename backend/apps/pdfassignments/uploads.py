@@ -38,6 +38,7 @@ from apps.pdfassignments import templates as template_services
 from apps.pdfassignments.models import (
     PdfAssignment,
     PdfAssignmentExtension,
+    PdfAssignmentGradeRelease,
     PdfAssignmentGroup,
     PdfTemplateRevision,
     SubmissionFormat,
@@ -81,6 +82,8 @@ def _check_upload_window(
     now = timezone.now()
     if open_at is not None and now < open_at:
         raise exceptions.ValidationError({"detail": "This assignment is not open yet."})
+    if not staff_override and PdfAssignmentGradeRelease.objects.filter(pdf_assignment=pdf).exists():
+        raise ConflictError("Grades have been released; submissions are closed.")
     if staff_override:
         return
     # ADR 0117: past the effective due, uploads continue while late
@@ -358,8 +361,8 @@ def learner_assignment_document(
 ) -> dict[str, Any]:
     """Learner-safe assignment card: availability, window, own status.
 
-    ``can_upload`` mirrors the intake window/exclusion rules so the UI
-    can disable submit without guessing. ``grade_released`` reports the
+    ``can_upload`` mirrors the intake window/exclusion/release rules so
+    the UI can disable submit without guessing. ``grade_released`` reports the
     ADR 0115 course-wide release so coursework grouping can place
     released work under "Grades released"; the grade document itself is
     served by the dedicated ``grades/`` endpoint. ``extension`` is the
@@ -399,5 +402,5 @@ def learner_assignment_document(
             if submission is not None
             else None
         ),
-        "can_upload": window_open and not excluded,
+        "can_upload": window_open and not excluded and not grade_released,
     }

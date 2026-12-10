@@ -119,8 +119,8 @@ export function LearnerPdfSelectionsSection({
       </div>
       {!doc.editable ? (
         <p className="mt-3 text-xs text-slate-500">
-          Selections are frozen — the deadline has passed or this attempt was
-          superseded.
+          Selections are frozen — grades were released, the deadline passed,
+          or this attempt was superseded.
         </p>
       ) : null}
     </section>

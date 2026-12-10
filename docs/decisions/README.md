@@ -139,6 +139,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0119](0119-fixed-length-pdf-assignment-templates.md) | Fixed-length PDF assignment templates | Accepted |
 | [0120](0120-answer-grouping-for-fixed-length-pdf-assignments.md) | Answer grouping for fixed-length PDF assignments | Accepted |
 | [0121](0121-learner-answer-crops-for-fixed-length-pdfs.md) | Learner answer crops for fixed-length PDF assignments | Accepted |
+| [0122](0122-grade-release-closes-learner-submissions.md) | Grade release closes learner submission intake | Accepted |
 
 ## Pending decisions
 
