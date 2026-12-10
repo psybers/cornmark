@@ -9278,6 +9278,7 @@ export interface components {
             readonly stderr: string;
             readonly truncated: boolean;
             readonly source: string;
+            readonly target_function: string;
             readonly cases: unknown[];
             readonly regrade_requests: unknown;
         };

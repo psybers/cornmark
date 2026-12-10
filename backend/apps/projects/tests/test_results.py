@@ -414,6 +414,7 @@ def test_student_results_visibility_rules(
     assert hidden["status"] is None
     assert hidden["cases"] == []
     assert hidden["stdout"] == ""
+    assert hidden["target_function"] == ""
     assert "hidden func" not in json.dumps(doc)
 
     # Visible unit test: "output" reveal exposes bounded stdout, and
@@ -432,6 +433,7 @@ def test_student_results_visibility_rules(
     # Visible function test: revealed_fields=["arguments","actual"] —
     # expected and everything else suppressed.
     func = tests["visible func"]
+    assert func["target_function"] == "main"
     case = func["cases"][0]
     assert case["arguments"] == ["supplied-arg"]
     assert case["actual"] == {"literal": "7"}

@@ -54418,6 +54418,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "target_function": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "cases": {
                         "type": "array",
                         "items": {},
@@ -54441,6 +54445,7 @@
                     "status",
                     "stderr",
                     "stdout",
+                    "target_function",
                     "truncated"
                 ]
             },
