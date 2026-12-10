@@ -136,6 +136,8 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0116](0116-regrade-request-windows.md) | Regrade-request time windows — course default with per-assessment override | Accepted |
 | [0117](0117-late-submissions-and-penalties.md) | Late submissions and late-submission penalties | Accepted |
 | [0118](0118-staff-submissions-on-behalf.md) | Staff submissions on behalf of learners | Accepted |
+| [0119](0119-fixed-length-pdf-assignment-templates.md) | Fixed-length PDF assignment templates | Accepted |
+| [0120](0120-answer-grouping-for-fixed-length-pdf-assignments.md) | Answer grouping for fixed-length PDF assignments | Accepted |
 
 ## Pending decisions
 
