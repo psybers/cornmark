@@ -59,6 +59,7 @@ class FakeDocker:
         self.compile_timeout = compile_timeout
         self.compile_log = compile_log
         self.created: list[dict[str, Any]] = []
+        self.wait_timeouts: dict[str, float] = {}
         self.killed: list[str] = []
         self.removed: list[str] = []
         self.commits: list[tuple[str, str, str]] = []
@@ -98,6 +99,7 @@ class FakeDocker:
         pass
 
     def wait_container(self, cid: str, *, timeout: float) -> int:
+        self.wait_timeouts[cid] = timeout
         # First container created is the package stage (if any), second exec.
         idx = int(cid[3:]) - 1
         created = self.created[idx]["config"]["Cmd"]
@@ -1073,6 +1075,8 @@ def test_haskell_env_image_unit_run_installs_hunit_pin() -> None:
     assert "HUnit-1.6.2.0" in cmd
     assert "aeson-2.2.5.1" not in cmd
     assert pkg_cfg["config"]["Image"] == env_image
+    assert pkg_cfg["config"]["HostConfig"]["Memory"] == 2 * 1024**3
+    assert docker.wait_timeouts[pkg_cfg["id"]] == 1800
 
 
 def test_haskell_env_image_function_run_installs_aeson_pin() -> None:

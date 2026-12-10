@@ -1,5 +1,6 @@
 """Unit tests for the Go language runtime and module dependency policy."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -204,3 +205,28 @@ def test_goenv_copy_sources_preserves_existing_dst(tmp_path: Path) -> None:
     assert (dst / "sub" / "x.go").is_file()
     assert not (dst / "go.mod").exists()
     assert not (dst / "stale.txt").exists()
+
+
+def test_goenv_copy_sources_does_not_preserve_metadata(tmp_path: Path) -> None:
+    """The copy must not copystat the pre-created build directory.
+
+    In the sandbox ``/work/build`` is a writable bind mount owned by the
+    runner host user, not by sandbox user 65534. Preserving directory
+    metadata there raises EPERM even though file writes are permitted.
+    """
+    from cornmark_runner import goenv
+
+    src = tmp_path / "src"
+    dst = tmp_path / "build"
+    src.mkdir()
+    dst.mkdir()
+    source_file = src / "calc.go"
+    source_file.write_text("package main\n")
+    old_time = 946684800
+    os.utime(src, (old_time, old_time))
+    os.utime(source_file, (old_time, old_time))
+
+    goenv._copy_sources(src, dst)
+
+    assert int(dst.stat().st_mtime) != old_time
+    assert int((dst / "calc.go").stat().st_mtime) != old_time

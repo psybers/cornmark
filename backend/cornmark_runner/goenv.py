@@ -34,12 +34,6 @@ _SKIP_DIRS = {".git", ".hg", ".svn", "vendor"}
 def _copy_sources(src: Path, dst: Path) -> None:
     """Copy ``src`` into ``dst`` without any ``go.mod``/``go.sum`` files."""
 
-    def ignore(_directory: str, names: list[str]) -> set[str]:
-        # Student _test.go files are never part of grading (author tests
-        # are injected separately); excluding them also keeps test-only
-        # directories from breaking `go build ./...`.
-        return {n for n in names if n in _SKIP_NAMES or n in _SKIP_DIRS or n.endswith("_test.go")}
-
     # ``dst`` may itself be a bind mount (the compile stage mounts
     # ``/work/build`` read-write under a read-only ``/work``), so it must
     # never be removed — only its contents.
@@ -49,7 +43,31 @@ def _copy_sources(src: Path, dst: Path) -> None:
             shutil.rmtree(child)
         else:
             child.unlink()
-    shutil.copytree(src, dst, ignore=ignore, symlinks=False, dirs_exist_ok=True)
+
+    # Copy contents without copying metadata. shutil.copytree() applies
+    # copystat() to every output directory, including ``dst`` itself;
+    # the compile stage pre-creates/chmods that bind-mounted directory,
+    # so the unprivileged sandbox user does not own it and metadata
+    # preservation fails with EPERM even though writes are allowed.
+    def copy_contents(source_dir: Path, target_dir: Path) -> None:
+        for child in source_dir.iterdir():
+            # Student _test.go files are never part of grading (author tests
+            # are injected separately); excluding them also keeps test-only
+            # directories from breaking `go build ./...`.
+            if (
+                child.name in _SKIP_NAMES
+                or child.name in _SKIP_DIRS
+                or child.name.endswith("_test.go")
+            ):
+                continue
+            target = target_dir / child.name
+            if child.is_dir():
+                target.mkdir(exist_ok=True)
+                copy_contents(child, target)
+            elif child.is_file():
+                shutil.copyfile(child, target)
+
+    copy_contents(src, dst)
 
 
 def _require_lines(dep_files: list[Path]) -> list[str]:

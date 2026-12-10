@@ -153,6 +153,10 @@ def test_racket_compile_argv_uses_raco_make() -> None:
     assert argv is not None
     script = argv[-1]
     assert "raco make" in script and "/work/src" in script and "/work/build" in script
+    # The build directory is a pre-created writable bind mount not owned
+    # by the sandbox user; copying must not preserve directory metadata.
+    assert "cp -R /work/src/. /work/build/" in script
+    assert "cp -a /work/src/. /work/build/" not in script
 
 
 def test_racket_exec_argv_and_env() -> None:

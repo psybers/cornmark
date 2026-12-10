@@ -870,11 +870,13 @@ nothing; there is no fallback runtime.
    image exists) compiles dozens of GHC packages — observed to exceed
    the default `RUNNER_MEMORY=512m` (parallel `$ncpus` jobs are capped
    at `-j2`, but even serial GHC builds of e.g. `vector`/`primitive`
-   need >512 MB) and `RUNNER_PACKAGE_TIMEOUT_SECONDS=600`. Deployments
-   serving Haskell should raise `RUNNER_MEMORY` (≥2g recommended) and
-   `RUNNER_PACKAGE_TIMEOUT_SECONDS`, and prefer the publish-time env
-   image so attempts reuse the seeded Cabal store instead of
-   recompiling.
+   need >512 MB) and the global `RUNNER_PACKAGE_TIMEOUT_SECONDS=600`.
+   The runner therefore gives Haskell separate bounded defaults:
+   `RUNNER_HASKELL_MEMORY=2g` and
+   `RUNNER_HASKELL_PACKAGE_TIMEOUT_SECONDS=1800`. Operators may tune
+   those variables without loosening the global limits for other
+   languages, and should prefer the publish-time env image so attempts
+   reuse the seeded Cabal store instead of recompiling.
 
    **Prolog:** `backend/sandbox.prolog.Dockerfile` (Debian trixie
    `swi-prolog` + python3 for the trusted harness control plane) builds
@@ -1037,7 +1039,9 @@ App side (`web`/`worker`/`runner-worker`): `CORNMARK_CODE_RUNNER_URL`
 shared bearer; set `RUNNER_AUTH_TOKEN` on the runner to the same value —
 required for any remotely reachable runner),
 `CORNMARK_CODE_RUNNER_TIMEOUT_SECONDS` (must exceed
-`RUNNER_MAX_RUN_SECONDS` + `RUNNER_PACKAGE_TIMEOUT_SECONDS`).
+`RUNNER_MAX_RUN_SECONDS` plus the applicable package-stage bound —
+normally `RUNNER_PACKAGE_TIMEOUT_SECONDS`, or
+`RUNNER_HASKELL_PACKAGE_TIMEOUT_SECONDS` for Haskell).
 
 Runner side (`RUNNER_*`, see `.env.example`): `RUNNER_WORK_DIR`
 (host-visible workspace root, see prerequisite 4), concurrency
@@ -1169,14 +1173,14 @@ three levels:
   `/work/jt` tmpfs is likewise `exec` because compiled-language
   harnesses (C/C++/Haskell) link and run test binaries from it —
   `/tmp` there stays `noexec`; wall clocks are
-  `RUNNER_PACKAGE_TIMEOUT_SECONDS` (install stage) and
+  `RUNNER_PACKAGE_TIMEOUT_SECONDS` (install stage; Haskell uses
+  `RUNNER_HASKELL_PACKAGE_TIMEOUT_SECONDS`) and
   `RUNNER_MAX_RUN_SECONDS` (whole execution), with
   `RUNNER_MAX_TEST_TIMEOUT_SECONDS` capping each test and
   `RUNNER_MAX_OUTPUT_BYTES`/`RUNNER_MAX_ARCHIVE_BYTES` bounding
-  payloads. Keep
-  `CORNMARK_CODE_RUNNER_TIMEOUT_SECONDS` > `RUNNER_MAX_RUN_SECONDS` +
-  `RUNNER_PACKAGE_TIMEOUT_SECONDS` or the app gives up before the
-  runner's own limits fire.
+  payloads. Keep `CORNMARK_CODE_RUNNER_TIMEOUT_SECONDS` greater than
+  `RUNNER_MAX_RUN_SECONDS` plus the applicable package-stage bound or
+  the app gives up before the runner's own limits fire.
 
 ### Artifact retention and cleanup
 
@@ -1192,8 +1196,9 @@ three levels:
   sweep leftovers: `docker ps -a --filter name=cornmark-` and remove
   stale `cornmark-pkg-*`/`cornmark-exec-*` containers, and delete
   `cornmark-run-*` directories under `RUNNER_WORK_DIR` older than the
-  longest possible run (`RUNNER_MAX_RUN_SECONDS` +
-  `RUNNER_PACKAGE_TIMEOUT_SECONDS`). There is no automatic sweeper.
+  longest possible run (`RUNNER_MAX_RUN_SECONDS` plus the longest
+  configured per-language package-stage bound). There is no automatic
+  sweeper.
   The sibling `debug/` tree holds bounded staff-debug records (above);
   it self-prunes by age/count on write, but a crashed-then-abandoned
   runner still leaves whatever the last write retained — delete
