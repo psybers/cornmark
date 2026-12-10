@@ -17,9 +17,16 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.courses.models import CourseMember
-from apps.projects import export, regrade, selection
+from apps.lms.models import Enrollment
+from apps.projects import export, regrade, selection, statistics
 from apps.projects.api import _project
-from apps.projects.models import CodeProject, ProjectExportItem, ProjectReviewApproval
+from apps.projects.models import (
+    CodeAttempt,
+    CodeProject,
+    ProjectExportItem,
+    ProjectRegradeRequest,
+    ProjectReviewApproval,
+)
 
 
 def _instructor_only(membership: CourseMember) -> None:
@@ -71,6 +78,43 @@ class ApprovalSerializer(serializers.Serializer[dict[str, Any]]):
     created_at = serializers.DateTimeField(read_only=True)
 
 
+class RosterCountsSerializer(serializers.Serializer[dict[str, Any]]):
+    active = serializers.IntegerField(read_only=True)
+    missing = serializers.IntegerField(read_only=True)
+    inactive_submitted = serializers.IntegerField(read_only=True)
+
+
+class ProjectReviewDistributionSerializer(serializers.Serializer[dict[str, Any]]):
+    count = serializers.IntegerField(read_only=True)
+    mean = serializers.CharField(allow_null=True, read_only=True)
+    median = serializers.CharField(allow_null=True, read_only=True)
+    stddev = serializers.CharField(allow_null=True, read_only=True)
+    min = serializers.CharField(allow_null=True, read_only=True)
+    max = serializers.CharField(allow_null=True, read_only=True)
+
+
+class ProjectReviewItemStatisticsSerializer(ProjectReviewDistributionSerializer):
+    key = serializers.CharField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    max_points = serializers.CharField(read_only=True)
+
+
+class ProjectReviewHistogramBucketSerializer(serializers.Serializer[dict[str, Any]]):
+    lower = serializers.CharField(read_only=True)
+    upper = serializers.CharField(read_only=True)
+    count = serializers.IntegerField(read_only=True)
+
+
+class ProjectReviewStatisticsSerializer(serializers.Serializer[dict[str, Any]]):
+    complete_count = serializers.IntegerField(read_only=True)
+    totals = ProjectReviewDistributionSerializer(read_only=True)
+    automated_totals = ProjectReviewDistributionSerializer(read_only=True)
+    manual_totals = ProjectReviewDistributionSerializer(read_only=True)
+    per_test = ProjectReviewItemStatisticsSerializer(many=True, read_only=True)
+    per_criterion = ProjectReviewItemStatisticsSerializer(many=True, read_only=True)
+    histogram = ProjectReviewHistogramBucketSerializer(many=True, read_only=True)
+
+
 class ReviewDocumentSerializer(serializers.Serializer[dict[str, Any]]):
     project_id = serializers.IntegerField(read_only=True)
     results_revision = serializers.IntegerField(read_only=True)
@@ -80,6 +124,8 @@ class ReviewDocumentSerializer(serializers.Serializer[dict[str, Any]]):
     regrade = RegradeStatusSerializer(read_only=True)
     students = SelectionStudentSerializer(many=True, read_only=True)
     counts = serializers.DictField(read_only=True)
+    roster = RosterCountsSerializer(read_only=True)
+    statistics = ProjectReviewStatisticsSerializer(read_only=True)
     approval = ApprovalSerializer(allow_null=True, read_only=True)
     approval_current = serializers.BooleanField(read_only=True)
     needs_reexport = serializers.IntegerField(read_only=True)
@@ -152,7 +198,21 @@ def review_document(project: CodeProject) -> dict[str, Any]:
         "destination": destination,
         "regrade": regrade.regrade_status(project),
         "students": students,
-        "counts": selection.selection_counts(students),
+        "counts": {
+            **selection.selection_counts(students),
+            # Operational review denominator/context beyond selected rows:
+            # intake still executing and unresolved learner disputes.
+            "processing": CodeAttempt.objects.filter(
+                project=project, state=CodeAttempt.State.PENDING
+            ).count(),
+            "regrade_requests": ProjectRegradeRequest.objects.filter(
+                project=project, status=ProjectRegradeRequest.Status.PENDING
+            ).count(),
+        },
+        "roster": _roster_counts(project, students),
+        "statistics": statistics.review_statistics(
+            project=project, version=version, students=students
+        ),
         "approval": _approval_dict(state["approval"]),
         "approval_current": state["approval_current"],
         # ADR 0072: accepted LMS writes made stale by post-export
@@ -165,6 +225,30 @@ def review_document(project: CodeProject) -> dict[str, Any]:
                     batch__project=project, needs_reexport=True
                 ).values("provider_user_id")
             }
+        ),
+    }
+
+
+def _roster_counts(project: CodeProject, students: list[dict[str, Any]]) -> dict[str, int]:
+    """Active-roster missing/inactive counts for the review denominator.
+
+    Rows only exist for learners represented by a completed submission
+    scope. Active roster learners with no row are missing for review
+    purposes; they are explicit in the denominator and never zeroed.
+    """
+    roster_active = Enrollment.objects.filter(
+        course=project.course, state=Enrollment.State.ACTIVE
+    ).count()
+    represented_active = {
+        int(s["enrollment_id"])
+        for s in students
+        if s.get("enrollment_state") == Enrollment.State.ACTIVE
+    }
+    return {
+        "active": roster_active,
+        "missing": max(roster_active - len(represented_active), 0),
+        "inactive_submitted": sum(
+            1 for s in students if s.get("enrollment_state") == Enrollment.State.INACTIVE
         ),
     }
 

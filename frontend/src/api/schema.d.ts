@@ -2481,6 +2481,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/code-projects/{project_id}/grading-matrix/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET the roster-by-grading-item matrix (course staff only). */
+        get: operations["courses_code_projects_grading_matrix_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/code-projects/{project_id}/groups/": {
         parameters: {
             query?: never;
@@ -7680,6 +7697,19 @@ export interface components {
             readonly error: string | null;
             readonly needs_reexport: boolean;
         };
+        ProjectGradingMatrix: {
+            readonly project_id: number;
+            readonly results_revision: number;
+            readonly version: {
+                [key: string]: unknown;
+            } | null;
+            readonly tests: components["schemas"]["ProjectMatrixTest"][];
+            readonly criteria: components["schemas"]["ProjectMatrixCriterion"][];
+            readonly rows: components["schemas"]["ProjectMatrixRow"][];
+            readonly summary: {
+                [key: string]: unknown;
+            };
+        };
         /** @description Compact list-row shape returned by the collection endpoint. */
         ProjectListItem: {
             readonly id: number;
@@ -7707,6 +7737,54 @@ export interface components {
             readonly points_match: boolean;
             readonly submitted_count: number;
             readonly enrolled_count: number;
+        };
+        ProjectMatrixCriterion: {
+            readonly criterion_key: string;
+            readonly name: string;
+            readonly max_points: string;
+            readonly position: number | null;
+        };
+        ProjectMatrixManualCell: {
+            readonly criterion_key: string;
+            readonly state: string;
+            readonly score: string | null;
+            readonly revision: number;
+            readonly needs_regrade: boolean;
+        };
+        ProjectMatrixRow: {
+            readonly enrollment_id: number;
+            readonly student_name: string;
+            readonly provider_user_id: string;
+            readonly enrollment_state: string;
+            readonly group_id: number | null;
+            readonly state: string;
+            readonly selected_attempt_id: number | null;
+            readonly attempt_number: number | null;
+            readonly automated_total: string | null;
+            readonly manual_total: string | null;
+            readonly combined_total: string | null;
+            readonly adjusted_total: string | null;
+            readonly late: boolean;
+            readonly late_penalty: string;
+            readonly complete: boolean;
+            readonly attempts_considered: number;
+            readonly pending_regrade_attempts: number;
+            readonly test_cells: components["schemas"]["ProjectMatrixTestCell"][];
+            readonly manual_cells: components["schemas"]["ProjectMatrixManualCell"][];
+        };
+        ProjectMatrixTest: {
+            readonly test_ref: string;
+            readonly name: string;
+            readonly kind: string;
+            readonly points: string;
+            readonly position: number | null;
+        };
+        ProjectMatrixTestCell: {
+            readonly test_ref: string;
+            readonly state: string;
+            readonly status: string | null;
+            readonly score: string | null;
+            readonly run_id: number | null;
         };
         ProjectRegradeAttempt: {
             readonly id: number;
@@ -7826,6 +7904,39 @@ export interface components {
         ProjectRegradeVersion: {
             readonly id: number;
             readonly version: number;
+        };
+        ProjectReviewDistribution: {
+            readonly count: number;
+            readonly mean: string | null;
+            readonly median: string | null;
+            readonly stddev: string | null;
+            readonly min: string | null;
+            readonly max: string | null;
+        };
+        ProjectReviewHistogramBucket: {
+            readonly lower: string;
+            readonly upper: string;
+            readonly count: number;
+        };
+        ProjectReviewItemStatistics: {
+            readonly count: number;
+            readonly mean: string | null;
+            readonly median: string | null;
+            readonly stddev: string | null;
+            readonly min: string | null;
+            readonly max: string | null;
+            readonly key: string;
+            readonly name: string;
+            readonly max_points: string;
+        };
+        ProjectReviewStatistics: {
+            readonly complete_count: number;
+            readonly totals: components["schemas"]["ProjectReviewDistribution"];
+            readonly automated_totals: components["schemas"]["ProjectReviewDistribution"];
+            readonly manual_totals: components["schemas"]["ProjectReviewDistribution"];
+            readonly per_test: components["schemas"]["ProjectReviewItemStatistics"][];
+            readonly per_criterion: components["schemas"]["ProjectReviewItemStatistics"][];
+            readonly histogram: components["schemas"]["ProjectReviewHistogramBucket"][];
         };
         ProjectTest: {
             readonly id: number;
@@ -8660,6 +8771,8 @@ export interface components {
             readonly counts: {
                 [key: string]: unknown;
             };
+            readonly roster: components["schemas"]["RosterCounts"];
+            readonly statistics: components["schemas"]["ProjectReviewStatistics"];
             readonly approval: components["schemas"]["Approval"] | null;
             readonly approval_current: boolean;
             readonly needs_reexport: number;
@@ -8725,6 +8838,11 @@ export interface components {
             settings?: {
                 [key: string]: unknown;
             };
+        };
+        RosterCounts: {
+            readonly active: number;
+            readonly missing: number;
+            readonly inactive_submitted: number;
         };
         /**
          * @description Cached roster row for the course roster page (P02-04).
@@ -22421,6 +22539,73 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_code_projects_grading_matrix_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectGradingMatrix"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

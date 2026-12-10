@@ -718,7 +718,14 @@ def test_review_approval_binds_revision_and_detects_staleness(
 ) -> None:
     attempt, doc = _approved_complete_project(private_root, project, learner, instructor)
     assert doc["approval_current"] is True
-    assert doc["counts"] == {"complete": 1, "incomplete": 0, "regrade_pending": 0, "total": 1}
+    assert doc["counts"] == {
+        "complete": 1,
+        "incomplete": 0,
+        "regrade_pending": 0,
+        "total": 1,
+        "processing": 0,
+        "regrade_requests": 0,
+    }
     student = doc["students"][0]
     assert student["selected_attempt_id"] == attempt.pk
     assert student["combined_total"] == "20.00"
@@ -1429,3 +1436,114 @@ def test_reconciled_reexport_preserves_newer_divergence_mark(
     assert new_item.status == ProjectExportItem.Status.ACCEPTED
     assert new_item.needs_reexport is True
     assert review_api.review_document(project)["needs_reexport"] == 1
+
+
+def test_grading_matrix_includes_roster_cells_and_missing_rows(
+    private_root: Path,
+    client: Client,
+    project: CodeProject,
+    learner: Any,
+    learner2: Any,
+    instructor: User,
+    ta: User,
+    members: None,
+) -> None:
+    """Matrix rows cover the active roster; missing work is explicit and
+    selected-attempt cells expose automated outcomes plus manual-entry state."""
+    user, _enrollment = learner
+    attempt = _graded_attempt(project, user, instructor, "all")
+
+    url = f"{BASE.format(course=project.course_id)}/{project.pk}/grading-matrix/"
+    client.force_login(user)
+    assert client.get(url).status_code == 404
+    client.force_login(ta)
+    assert client.get(url).status_code == 200
+
+    client.force_login(instructor)
+    resp = client.get(url)
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    assert len(body["tests"]) == 3
+    assert len(body["criteria"]) == 2
+    rows = {r["student_name"]: r for r in body["rows"]}
+    assert set(rows) == {"Learner", "Learner Two"}
+
+    graded = rows["Learner"]
+    assert graded["state"] == "complete"
+    assert graded["selected_attempt_id"] == attempt.pk
+    assert all(c["state"] == "graded" for c in graded["test_cells"])
+    assert all(c["state"] == "graded" for c in graded["manual_cells"])
+    assert all(c["revision"] == 1 for c in graded["manual_cells"])
+    assert {c["score"] for c in graded["manual_cells"]} == {"5.00", "3.00"}
+
+    missing = rows["Learner Two"]
+    assert missing["state"] == "missing"
+    assert missing["selected_attempt_id"] is None
+    assert all(c["state"] == "missing" for c in missing["manual_cells"])
+    assert body["summary"]["missing"] == 1
+    assert body["summary"]["complete"] == 1
+
+
+def test_review_statistics_zero_adjusted_total_is_not_replaced_by_earned_total() -> None:
+    """A zero penalty-adjusted export total is a real score, never missing
+    or silently replaced by the pre-penalty combined total."""
+    from apps.projects import statistics
+
+    stats = statistics.review_statistics(
+        project=CodeProject(),
+        version=None,
+        students=[
+            {
+                "state": "complete",
+                "adjusted_total": Decimal("0.00"),
+                "combined_total": Decimal("10.00"),
+                "automated_total": Decimal("6.00"),
+                "manual_total": Decimal("4.00"),
+            }
+        ],
+    )
+    assert stats["totals"]["mean"] == "0.00"
+    assert stats["totals"]["min"] == "0.00"
+    assert stats["histogram"] == [{"lower": "0.00", "upper": "0.00", "count": 1}]
+
+
+def test_review_statistics_and_roster_counts_use_complete_rows_only(
+    private_root: Path,
+    project: CodeProject,
+    learner: Any,
+    learner2: Any,
+    instructor: User,
+) -> None:
+    """Project review statistics mirror the exam/PDF review contract:
+    only fully graded selected rows contribute; missing roster work is a
+    labeled denominator, never a zero."""
+    user, _enrollment = learner
+    _graded_attempt(project, user, instructor, "all")
+    # A second learner with no completed attempt is the missing row.
+    assert learner2 is not None
+    project.refresh_from_db()
+
+    from apps.projects import review_api
+
+    doc = review_api.review_document(project)
+    assert doc["roster"] == {"active": 2, "missing": 1, "inactive_submitted": 0}
+    assert doc["counts"]["processing"] == 0
+    assert doc["counts"]["regrade_requests"] == 0
+    stats = doc["statistics"]
+    assert stats["complete_count"] == 1
+    assert stats["totals"] == {
+        "count": 1,
+        "mean": "20.00",
+        "median": "20.00",
+        "stddev": "0.00",
+        "min": "20.00",
+        "max": "20.00",
+    }
+    assert stats["automated_totals"]["mean"] == "12.00"
+    assert stats["manual_totals"]["mean"] == "8.00"
+    criteria = {c["name"]: c for c in stats["per_criterion"]}
+    assert criteria["style"]["mean"] == "5.00"
+    assert criteria["docs"]["mean"] == "3.00"
+    tests = {t["name"]: t for t in stats["per_test"]}
+    assert tests["unit"]["mean"] == "5.00"
+    assert stats["histogram"] == [{"lower": "20.00", "upper": "20.00", "count": 1}]

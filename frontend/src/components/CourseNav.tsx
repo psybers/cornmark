@@ -215,7 +215,21 @@ function sectionTabs(
         {
           label: "Submissions",
           to: `${base}/submissions`,
-          active: pathMatches(pathname, `${base}/submissions`),
+          active:
+            pathMatches(pathname, `${base}/submissions`) &&
+            // Grading/review tabs own the grading and review workspaces.
+            !pathMatches(pathname, `${base}/grading`) &&
+            !pathMatches(pathname, `${base}/review`),
+        },
+        {
+          label: "Grading",
+          to: `${base}/grading`,
+          active: pathMatches(pathname, `${base}/grading`),
+        },
+        {
+          label: "Review & export",
+          to: `${base}/review`,
+          active: pathMatches(pathname, `${base}/review`),
         },
       ];
       return { label: "Code project sections", tabs };

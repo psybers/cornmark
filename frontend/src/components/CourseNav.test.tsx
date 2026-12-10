@@ -201,6 +201,33 @@ describe("CourseNav", () => {
     expect(
       within(sectionNav).getByRole("link", { name: "Settings" }),
     ).toHaveAttribute("href", "/courses/1/code-projects/4");
+    expect(
+      within(sectionNav).getByRole("link", { name: "Grading" }),
+    ).toHaveAttribute("href", "/courses/1/code-projects/4/grading");
+    expect(
+      within(sectionNav).getByRole("link", { name: "Review & export" }),
+    ).toHaveAttribute("href", "/courses/1/code-projects/4/review");
+  });
+
+  it("marks project Grading active on matrix and focused manual-entry pages", async () => {
+    stubApi();
+    const { unmount } = renderNav("/courses/1/code-projects/4/grading");
+    let sectionNav = await screen.findByRole("navigation", {
+      name: "Code project sections",
+    });
+    expect(
+      within(sectionNav).getByRole("link", { name: "Grading" }),
+    ).toHaveAttribute("aria-current", "page");
+    unmount();
+
+    stubApi();
+    renderNav("/courses/1/code-projects/4/grading/criteria/style/attempts/9");
+    sectionNav = await screen.findByRole("navigation", {
+      name: "Code project sections",
+    });
+    expect(
+      within(sectionNav).getByRole("link", { name: "Grading" }),
+    ).toHaveAttribute("aria-current", "page");
   });
 
   it("shows exam sections on an exam-workflow page", async () => {

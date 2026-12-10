@@ -21,6 +21,7 @@ from apps.projects.extensions_api import (
     CourseExtensionDetailView,
     CourseExtensionListCreateView,
 )
+from apps.projects.grading_api import ProjectGradingMatrixView
 from apps.projects.groups_api import (
     LearnerGroupMemberAddView,
     LearnerGroupMemberRemoveView,
@@ -123,6 +124,11 @@ urlpatterns = [
         "courses/<str:course_id>/code-projects/<int:project_id>/publish/",
         ProjectPublishView.as_view(),
         name="code-project-publish",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/grading-matrix/",
+        ProjectGradingMatrixView.as_view(),
+        name="code-project-grading-matrix",
     ),
     path(
         "courses/<str:course_id>/code-projects/<int:project_id>/versions/",

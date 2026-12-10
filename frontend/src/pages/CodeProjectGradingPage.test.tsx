@@ -1,0 +1,304 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { CodeProjectGradingPage } from "./CodeProjectGradingPage";
+import { ProjectManualGradePage } from "./ProjectManualGradePage";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const MATRIX = {
+  project_id: 2,
+  results_revision: 4,
+  version: { id: 12, version: 3 },
+  tests: [
+    { test_ref: "tests.py::test_parse", name: "test_parse", kind: "unit_test", points: "10.00", position: 1 },
+  ],
+  criteria: [
+    { criterion_key: "style", name: "Style", max_points: "5.00", position: 1 },
+  ],
+  summary: { complete: 1, incomplete: 1, missing: 0, regrade_pending: 0 },
+  rows: [
+    {
+      enrollment_id: 1,
+      student_name: "Ada Learner",
+      provider_user_id: "s1",
+      enrollment_state: "active",
+      group_id: null,
+      state: "complete",
+      selected_attempt_id: 7,
+      attempt_number: 1,
+      automated_total: "10.00",
+      manual_total: "4.00",
+      combined_total: "14.00",
+      adjusted_total: "14.00",
+      late: false,
+      late_penalty: "0.00",
+      complete: true,
+      attempts_considered: 1,
+      pending_regrade_attempts: 0,
+      test_cells: [
+        { test_ref: "tests.py::test_parse", state: "graded", status: "passed", score: "10.00", run_id: 70 },
+      ],
+      manual_cells: [
+        { criterion_key: "style", state: "graded", score: "4.00", revision: 2, needs_regrade: false },
+      ],
+    },
+    {
+      enrollment_id: 2,
+      student_name: "Grace Learner",
+      provider_user_id: "s2",
+      enrollment_state: "active",
+      group_id: null,
+      state: "incomplete",
+      selected_attempt_id: 8,
+      attempt_number: 1,
+      automated_total: "8.00",
+      manual_total: "0.00",
+      combined_total: "8.00",
+      adjusted_total: "8.00",
+      late: false,
+      late_penalty: "0.00",
+      complete: false,
+      attempts_considered: 1,
+      pending_regrade_attempts: 0,
+      test_cells: [
+        { test_ref: "tests.py::test_parse", state: "graded", status: "failed", score: "8.00", run_id: 80 },
+      ],
+      manual_cells: [
+        { criterion_key: "style", state: "ungraded", score: null, revision: 0, needs_regrade: false },
+      ],
+    },
+  ],
+};
+
+const RESULTS = {
+  attempt_id: 8,
+  version: { id: 12, version: 3 },
+  state: "completed",
+  tests: [],
+  manual_criteria: [
+    {
+      stable_key: "style",
+      name: "Style",
+      max_points: "5.00",
+      position: 1,
+      score: null,
+      comment: "",
+      score_revision: 0,
+      graded_by_name: null,
+      graded_by_email: null,
+      graded_at: null,
+      needs_regrade: false,
+    },
+  ],
+  totals: {
+    automated_total: "8.00",
+    manual_total: "0.00",
+    combined_total: "8.00",
+    manual_complete: false,
+    automated_complete: true,
+    complete: false,
+  },
+};
+
+function stubFetch() {
+  const requests: { url: string; method: string; body?: string }[] = [];
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "test-csrf" }));
+    }
+    const method = init?.method ?? "GET";
+    requests.push({ url, method, body: typeof init?.body === "string" ? init.body : undefined });
+    if (url === "/api/v1/courses/1/code-projects/2/grading-matrix/") {
+      return Promise.resolve(jsonResponse(MATRIX));
+    }
+    if (url === "/api/v1/courses/1/code-projects/2/attempts/8/results/") {
+      return Promise.resolve(jsonResponse(RESULTS));
+    }
+    if (url === "/api/v1/courses/1/code-projects/2/attempts/8/scores/style/" && method === "PUT") {
+      return Promise.resolve(jsonResponse({ criterion_key: "style", score: "4.50", comment: "clear", revision: 1 }));
+    }
+    return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return requests;
+}
+
+function renderMatrix() {
+  return render(
+    <MemoryRouter initialEntries={["/courses/1/code-projects/2/grading"]}>
+      <Routes>
+        <Route
+          path="/courses/:courseId/code-projects/:projectId/grading"
+          element={<CodeProjectGradingPage />}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+function ManualNavigationHarness() {
+  const navigate = useNavigate();
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() =>
+          navigate("/courses/1/code-projects/2/grading/criteria/style/attempts/7")
+        }
+      >
+        Jump to attempt 7
+      </button>
+      <Routes>
+        <Route
+          path="/courses/:courseId/code-projects/:projectId/grading/criteria/:criterionKey/attempts/:attemptId"
+          element={<ProjectManualGradePage />}
+        />
+      </Routes>
+    </>
+  );
+}
+
+function renderManual() {
+  return render(
+    <MemoryRouter
+      initialEntries={["/courses/1/code-projects/2/grading/criteria/style/attempts/8"]}
+    >
+      <Routes>
+        <Route
+          path="/courses/:courseId/code-projects/:projectId/grading/criteria/:criterionKey/attempts/:attemptId"
+          element={<ProjectManualGradePage />}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("CodeProjectGradingPage", () => {
+  it("renders automated and manual matrix cells with focused grading links", async () => {
+    stubFetch();
+    renderMatrix();
+    expect(await screen.findByRole("heading", { name: "Grading" })).toBeInTheDocument();
+    expect(screen.getByText("test_parse")).toBeInTheDocument();
+    expect(screen.getByText("Style")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Style graded progress" })).toBeInTheDocument();
+
+    const student = screen.getByRole("link", { name: "Ada Learner" });
+    expect(student).toHaveAttribute("href", "/courses/1/code-projects/2/submissions/7");
+    const focused = screen.getByRole("link", { name: "Ungraded" });
+    expect(focused).toHaveAttribute(
+      "href",
+      "/courses/1/code-projects/2/grading/criteria/style/attempts/8",
+    );
+  });
+
+  it("filters to rows that need manual grading", async () => {
+    stubFetch();
+    renderMatrix();
+    await screen.findByRole("heading", { name: "Grading" });
+    await userEvent.selectOptions(screen.getByLabelText("Rows"), "needs_manual");
+    expect(screen.queryByRole("link", { name: "Ada Learner" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Grace Learner" })).toBeInTheDocument();
+  });
+});
+
+describe("ProjectManualGradePage", () => {
+  it("saves a manual score with the CAS revision and navigable student context", async () => {
+    const requests = stubFetch();
+    renderManual();
+    expect(await screen.findByRole("heading", { name: "Style" })).toBeInTheDocument();
+    expect(screen.getByText(/Grace Learner/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View entire project" })).toHaveAttribute(
+      "href",
+      "/courses/1/code-projects/2/submissions/8",
+    );
+
+    await userEvent.type(screen.getByLabelText("Score for Style"), "4.50");
+    await userEvent.type(screen.getByLabelText("Comment for Style"), "clear");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      const put = requests.find(
+        (r) => r.method === "PUT" && r.url.endsWith("/attempts/8/scores/style/"),
+      );
+      expect(put).toBeDefined();
+      expect(JSON.parse(put!.body!)).toEqual({
+        score: "4.50",
+        comment: "clear",
+        expected_revision: 0,
+      });
+    });
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+  });
+
+  it("ignores stale attempt responses during fast manual-entry navigation", async () => {
+    const pending = new Map<number, (response: Response) => void>();
+    const requested: string[] = [];
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url === "/api/v1/auth/csrf/") {
+        return Promise.resolve(jsonResponse({ csrf_token: "test-csrf" }));
+      }
+      requested.push(url);
+      if (url === "/api/v1/courses/1/code-projects/2/grading-matrix/") {
+        return Promise.resolve(jsonResponse(MATRIX));
+      }
+      for (const id of [7, 8]) {
+        if (url === `/api/v1/courses/1/code-projects/2/attempts/${id}/results/`) {
+          return new Promise<Response>((resolve) => pending.set(id, resolve));
+        }
+      }
+      return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <MemoryRouter
+        initialEntries={["/courses/1/code-projects/2/grading/criteria/style/attempts/8"]}
+      >
+        <ManualNavigationHarness />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(requested).toContain("/api/v1/courses/1/code-projects/2/attempts/8/results/"),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Jump to attempt 7" }));
+    expect(await screen.findByText("Loading manual entry…")).toBeInTheDocument();
+
+    const results7 = {
+      ...RESULTS,
+      attempt_id: 7,
+      manual_criteria: [
+        {
+          ...RESULTS.manual_criteria[0],
+          score: "1.00",
+          comment: "attempt seven",
+          score_revision: 3,
+        },
+      ],
+    };
+    pending.get(7)!(jsonResponse(results7));
+    expect(await screen.findByText(/Ada Learner/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Score for Style")).toHaveValue("1.00");
+
+    pending.get(8)!(jsonResponse(RESULTS));
+    await waitFor(() => {
+      expect(screen.getByText(/Ada Learner/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "View entire project" })).toHaveAttribute(
+        "href",
+        "/courses/1/code-projects/2/submissions/7",
+      );
+      expect(screen.getByLabelText("Score for Style")).toHaveValue("1.00");
+      expect(screen.getByLabelText("Comment for Style")).toHaveValue("attempt seven");
+    });
+  });
+});

@@ -302,7 +302,7 @@
   {
    "id": "code-project-submissions",
    "article": "code-projects-staff",
-   "description": "Submissions & review: per-student attempt status, automated test runs, manual scores, and release state. Embedded in code-projects-staff.md and used by the landing-page showcase.",
+   "description": "Project submissions: per-student attempt processing state, submission history, and group management. Embedded in code-projects-staff.md and used by the landing-page showcase.",
    "login": "instructor",
    "resolve": {
     "course": {
@@ -321,7 +321,7 @@
    },
    "url": "/courses/{course.id}/code-projects/{project.id}/submissions",
    "waitFor": {
-    "text": "Submissions & review"
+    "text": "Attempts"
    },
    "file": "code-project-submissions.png"
   },
