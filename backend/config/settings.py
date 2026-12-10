@@ -502,8 +502,9 @@ CODE_PROJECT_MAX_SUBMISSION_BYTES = _env_int(
 CODE_RUNNER_URL = _env_str("CORNMARK_CODE_RUNNER_URL", "http://runner:8080")
 CODE_RUNNER_TOKEN = _env_str("CORNMARK_CODE_RUNNER_TOKEN", "")
 # HTTP timeout must exceed the runner's own worst-case wall clock
-# (RUNNER_MAX_RUN_SECONDS + RUNNER_PACKAGE_TIMEOUT_SECONDS) plus slack.
-CODE_RUNNER_TIMEOUT_SECONDS = _env_int("CORNMARK_CODE_RUNNER_TIMEOUT_SECONDS", 2500)
+# (RUNNER_MAX_RUN_SECONDS plus the longest language-specific package
+# bound — Haskell's 1800-second cold-build default) plus slack.
+CODE_RUNNER_TIMEOUT_SECONDS = _env_int("CORNMARK_CODE_RUNNER_TIMEOUT_SECONDS", 3700)
 # HTTP timeout for env-image builds (ADR 0044); must exceed the
 # runner's RUNNER_ENV_BUILD_TIMEOUT_SECONDS plus slack.
 CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS = _env_int(

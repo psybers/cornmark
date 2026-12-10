@@ -876,7 +876,12 @@ nothing; there is no fallback runtime.
    `RUNNER_HASKELL_PACKAGE_TIMEOUT_SECONDS=1800`. Operators may tune
    those variables without loosening the global limits for other
    languages, and should prefer the publish-time env image so attempts
-   reuse the seeded Cabal store instead of recompiling.
+   reuse the seeded Cabal store instead of recompiling. The package
+   timeout is per-attempt only; first-publish env builds remain governed
+   by `RUNNER_ENV_BUILD_TIMEOUT_SECONDS`. **Migration note:** Haskell
+   now ignores the global `RUNNER_MEMORY`/`RUNNER_PACKAGE_TIMEOUT_SECONDS`
+   knobs, so deployments that previously raised those globals for
+   Haskell must move the values to the Haskell-specific variables.
 
    **Prolog:** `backend/sandbox.prolog.Dockerfile` (Debian trixie
    `swi-prolog` + python3 for the trusted harness control plane) builds
@@ -1163,6 +1168,8 @@ three levels:
   infrastructure failure (below). Raise it only with the host's
   CPU/memory headroom for `RUNNER_MAX_CONCURRENT × (RUNNER_CPU,
   RUNNER_MEMORY)` plus package-stage venv disk under `RUNNER_WORK_DIR`.
+  Rust/Haskell per-language memory overrides can exceed `RUNNER_MEMORY`,
+  so size headroom from the largest enabled language bound.
 - **Per-container bounds:** each sandbox gets `RUNNER_CPU`,
   `RUNNER_MEMORY`, `RUNNER_PIDS`, `RUNNER_TMPFS_SIZE` (+
   `RUNNER_JT_TMPFS_SIZE` for pytest scratch); the package-install
