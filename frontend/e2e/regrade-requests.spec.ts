@@ -66,7 +66,7 @@ test.describe("exam regrade request workflow", () => {
     const examCard = page
       .locator("li")
       .filter({ hasText: "Exam 2 - Written" });
-    await examCard.getByRole("link", { name: "View exam" }).click();
+    await examCard.getByRole("link", { name: "View" }).click();
     await expect(page).toHaveURL(/\/learner\/courses\/\d+\/exams\/\d+/);
     await expect(
       page.getByRole("heading", { name: "Exam 2 - Written" }),

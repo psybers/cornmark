@@ -138,7 +138,7 @@ function CourseworkCard({
         to={`/learner/courses/${courseId}/code-projects/${item.project.id}`}
         className={actionClass}
       >
-        Open project
+        View
       </Link>
     );
   } else if (item.kind === "pdf" && item.pdf) {
@@ -147,7 +147,7 @@ function CourseworkCard({
         to={`/learner/courses/${courseId}/pdf-assignments/${item.pdf.id}`}
         className={actionClass}
       >
-        Open assignment
+        View
       </Link>
     );
   } else if (item.kind === "quiz" && item.quiz) {
@@ -156,9 +156,7 @@ function CourseworkCard({
         to={`/learner/courses/${courseId}/quizzes/${item.quiz.id}`}
         className={actionClass}
       >
-        {item.quiz.attempt_state === "in_progress"
-          ? "Continue quiz"
-          : "Open quiz"}
+        View
       </Link>
     );
   } else if (item.exam && item.exam.grade_released) {
@@ -167,7 +165,7 @@ function CourseworkCard({
         to={`/learner/courses/${courseId}/exams/${item.exam.id}`}
         className={actionClass}
       >
-        View exam
+        View
       </Link>
     );
   }

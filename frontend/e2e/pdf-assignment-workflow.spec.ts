@@ -210,7 +210,7 @@ test.describe("PDF assignment workflow", () => {
     await expect(page).toHaveURL(/\?course=\d+$/);
     const card = page.locator("li", { hasText: "Problem Set 1 - PDF" }).first();
     await expect(card.getByText(/25\.00 pts/)).toBeVisible();
-    await card.getByRole("link", { name: "Open assignment" }).click();
+    await card.getByRole("link", { name: "View" }).click();
 
     await expect(
       page.getByRole("heading", { name: "Problem Set 1 - PDF" }),
