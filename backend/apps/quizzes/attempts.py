@@ -489,6 +489,38 @@ def close_reopened_attempts(*, quiz: Quiz, actor: User | None = None) -> int:
     return closed
 
 
+def close_expired_attempts(*, quiz: Quiz, actor: User | None = None) -> int:
+    """System-close every already-expired timed in-progress attempt.
+
+    Grade release uses this sweep so work whose deadline elapsed before
+    release is finalized as part of the release boundary instead of
+    depending on a later periodic sweep. Attempt rows are locked before
+    the quiz row to preserve the attempt→quiz ordering used by every
+    other writer. Unexpired attempts are left in progress; since release
+    freezes learner writes, their later deadline close can only finalize
+    the pre-release snapshot rather than accept new learner work.
+    Returns the number closed.
+    """
+    closed = 0
+    with transaction.atomic():
+        candidates = list(
+            QuizAttempt.objects.select_for_update()
+            .filter(quiz=quiz, state=QuizAttempt.State.IN_PROGRESS)
+            .order_by("id")
+        )
+        if not candidates:
+            return 0
+        locked_quiz = quiz_services._lock(quiz)
+        now = _now()
+        for attempt in candidates:
+            deadline = attempt_deadline(locked_quiz, attempt)
+            if deadline is None or now <= deadline:
+                continue
+            _close_attempt(locked_quiz, attempt, actor=actor)
+            closed += 1
+    return closed
+
+
 def expire_attempt_if_due(*, quiz: Quiz, attempt: QuizAttempt) -> QuizAttempt:
     """Auto-submit an in-progress attempt whose time-limit deadline passed."""
     if attempt.state != QuizAttempt.State.IN_PROGRESS:

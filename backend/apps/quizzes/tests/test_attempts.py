@@ -1198,6 +1198,57 @@ def test_sweep_submits_only_expired_timed_attempts(course: Course, members: None
     assert submit_expired_attempts() == {"submitted": 0}
 
 
+def test_release_sweeps_already_expired_timed_attempt(
+    course: Course, members: None, instructor: User
+) -> None:
+    """Release finalizes work whose deadline had already elapsed instead
+    of leaving it for a later periodic sweep."""
+    quiz = _timed_quiz(course, minutes=30)
+    user, enrollment = _learner(course)
+    _client(user).post(_quiz_url(course, quiz, "attempt/"))
+    _age_attempt(quiz, enrollment.id, minutes_ago=31)
+
+    grading.release_quiz(quiz=quiz, actor=instructor)
+
+    attempt = QuizAttempt.objects.get(quiz=quiz, enrollment=enrollment)
+    assert attempt.state == QuizAttempt.State.SUBMITTED
+    from apps.quizzes.tasks import submit_expired_attempts
+
+    assert submit_expired_attempts() == {"submitted": 0}
+
+
+def test_post_release_deadline_sweep_finalizes_frozen_timed_attempt(
+    course: Course, members: None, instructor: User
+) -> None:
+    """An unexpired attempt stays frozen at release; its later system
+    deadline close finalizes the pre-release snapshot without accepting
+    new learner writes."""
+    quiz = _timed_quiz(course, minutes=30)
+    user, enrollment = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+
+    grading.release_quiz(quiz=quiz, actor=instructor)
+    attempt = QuizAttempt.objects.get(quiz=quiz, enrollment=enrollment)
+    assert attempt.state == QuizAttempt.State.IN_PROGRESS
+
+    question = QuizQuestion.objects.get(quiz=quiz, question_type=QuizQuestion.Type.SHORT_ANSWER)
+    resp = client.put(
+        _resp_url(course, quiz, question.pk),
+        {"payload": {"text": "post-release edit"}},
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+
+    _age_attempt(quiz, enrollment.id, minutes_ago=31)
+    from apps.quizzes.tasks import submit_expired_attempts
+
+    assert submit_expired_attempts() == {"submitted": 1}
+    attempt.refresh_from_db()
+    assert attempt.state == QuizAttempt.State.SUBMITTED
+    assert not QuizResponse.objects.filter(attempt=attempt, question=question).exists()
+
+
 def test_learner_detail_exposes_time_limit(course: Course, members: None) -> None:
     quiz = _timed_quiz(course, minutes=20)
     user, _e = _learner(course)

@@ -362,8 +362,8 @@ def learner_assignment_document(
     """Learner-safe assignment card: availability, window, own status.
 
     ``can_upload`` mirrors the intake window/exclusion/release rules so
-    the UI can disable submit without guessing. ``grade_released`` reports the
-    ADR 0115 course-wide release so coursework grouping can place
+    the UI can disable submit without guessing. ``grade_released`` reports
+    the ADR 0115 course-wide release so coursework grouping can place
     released work under "Grades released"; the grade document itself is
     served by the dedicated ``grades/`` endpoint. ``extension`` is the
     caller's scope-resolved due-date grant (ADR 0114); it extends the

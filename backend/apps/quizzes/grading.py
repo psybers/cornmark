@@ -857,6 +857,12 @@ def release_quiz(*, quiz: Quiz, actor: User) -> QuizRelease:
         from apps.quizzes import attempts as attempt_services  # local: avoids cycle
 
         attempt_services.close_reopened_attempts(quiz=quiz, actor=actor)
+        # Sweep already-expired timed attempts into the release as well;
+        # otherwise a later periodic sweep could surface work that was
+        # effectively complete before release. Attempts whose deadline
+        # is still future remain frozen and are finalized by the normal
+        # system sweep without accepting further learner writes.
+        attempt_services.close_expired_attempts(quiz=quiz, actor=actor)
         locked = quiz_services._lock(quiz)
         release = QuizRelease.objects.filter(quiz=locked).first()
         if release is None:

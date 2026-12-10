@@ -376,7 +376,7 @@ export function LearnerCoursework({ courseId }: { courseId: string }) {
           />
           <CourseworkSection
             title="Grades released"
-            description="Exams, quizzes, PDF assignments, and projects whose grades have been released."
+            description="Exams, quizzes, PDF assignments, and projects closed by course-wide grade release."
             items={graded}
             courseId={courseId}
             now={now}
