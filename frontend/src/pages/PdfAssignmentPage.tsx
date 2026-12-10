@@ -59,6 +59,7 @@ export function PdfAssignmentPage() {
 
   const [pdf, setPdf] = useState<PdfAssignment | null>(null);
   const [isStaff, setIsStaff] = useState(false);
+  const [isInstructor, setIsInstructor] = useState(false);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,6 +73,7 @@ export function PdfAssignmentPage() {
       const [p, c] = await Promise.all([getPdfAssignment(courseId, pid), getCourse(courseId)]);
       setPdf(p);
       setIsStaff(c.role === "instructor" || c.role === "ta");
+      setIsInstructor(c.role === "instructor");
       setLmsTimeZone(c.lms_time_zone ?? null);
       setError(null);
     } catch (e) {
@@ -232,7 +234,7 @@ export function PdfAssignmentPage() {
         <p className="text-sm text-slate-600">{pdf.description}</p>
       )}
 
-      {isStaff && pdf.submission_format === "fixed" ? (
+      {isInstructor && pdf.submission_format === "fixed" ? (
         <FixedTemplateSection courseId={courseId} pdfId={pdf.id} />
       ) : null}
 

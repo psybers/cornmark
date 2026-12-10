@@ -1,7 +1,8 @@
 """Fixed-length PDF template API (P30-01, ADR 0119).
 
-Staff endpoints (course members — instructors and TAs per the M7
-broadening) for the ``submission_format="fixed"`` template chain:
+Staff endpoints (instructor-only, matching exam template
+management per PLAN.md and the M9 decision) for the
+``submission_format="fixed"`` template chain:
 upload the template PDF, read the current template + revisions,
 create the next immutable revision with edited regions/settings or a
 replacement PDF, render template pages for the region-marking UI, and
@@ -19,6 +20,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.courses.models import CourseMember
 from apps.exams.render import RenderError, render_page_png
 from apps.pdfassignments import templates as template_services
 from apps.pdfassignments.api import _pdf
@@ -95,12 +97,22 @@ def _revision_for(template: PdfTemplate, revision_id: int) -> PdfTemplateRevisio
     return revision
 
 
+def _pdf_instructor(request: Request, course_id: str, pdf_id: int) -> tuple[Any, Any, Any]:
+    """Template management is instructor-only (matching exam
+    templates): TAs grade fixed-length submissions but do not configure
+    the template chain."""
+    course, pdf, membership = _pdf(request, course_id, pdf_id)
+    if membership.role != CourseMember.Role.INSTRUCTOR:
+        raise exceptions.PermissionDenied("Only course instructors can manage PDF templates.")
+    return course, pdf, membership
+
+
 class PdfTemplateDetailView(APIView):
     """GET the fixed-length template; POST upload the template PDF."""
 
     @extend_schema(responses={200: PdfTemplateSerializer})
     def get(self, request: Request, course_id: str, pdf_id: int) -> Response:
-        _course, pdf, _membership = _pdf(request, course_id, pdf_id)
+        _course, pdf, _membership = _pdf_instructor(request, course_id, pdf_id)
         template = template_services.template_for(pdf)
         if template is None:
             return Response({"detail": "No PDF template configured."}, status=404)
@@ -118,7 +130,7 @@ class PdfTemplateDetailView(APIView):
     )
     def post(self, request: Request, course_id: str, pdf_id: int) -> Response:
         _reject_oversized_upload_request(request)
-        _course, pdf, _membership = _pdf(request, course_id, pdf_id)
+        _course, pdf, _membership = _pdf_instructor(request, course_id, pdf_id)
         upload = request.FILES.get("file")
         if upload is None:
             raise exceptions.ValidationError({"file": "A PDF file is required."})
@@ -143,7 +155,7 @@ class PdfTemplateRevisionView(APIView):
         pdf_id: int,
         revision_id: int,
     ) -> Response:
-        _course, pdf, _membership = _pdf(request, course_id, pdf_id)
+        _course, pdf, _membership = _pdf_instructor(request, course_id, pdf_id)
         template = template_services.template_for(pdf)
         if template is None:
             raise Http404
@@ -192,7 +204,7 @@ class PdfTemplatePageRenderView(APIView):
     def get(
         self, request: Request, course_id: str, pdf_id: int, revision_id: int, page: int
     ) -> HttpResponse:
-        _course, pdf, _membership = _pdf(request, course_id, pdf_id)
+        _course, pdf, _membership = _pdf_instructor(request, course_id, pdf_id)
         template = template_services.template_for(pdf)
         if template is None:
             raise Http404
@@ -215,7 +227,7 @@ class PdfTemplateFileView(APIView):
 
     @extend_schema(responses={200: OpenApiTypes.BINARY})
     def get(self, request: Request, course_id: str, pdf_id: int) -> HttpResponse:
-        _course, pdf, _membership = _pdf(request, course_id, pdf_id)
+        _course, pdf, _membership = _pdf_instructor(request, course_id, pdf_id)
         template = template_services.template_for(pdf)
         if template is None or template.current_revision is None:
             raise Http404
@@ -227,6 +239,7 @@ class PdfTemplateFileView(APIView):
         response = HttpResponse(data, content_type="application/pdf")
         response["Content-Disposition"] = 'attachment; filename="template.pdf"'
         response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
         return response
 
 

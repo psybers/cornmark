@@ -7,8 +7,8 @@ region/settings change creates a new immutable revision. There are no
 name/ID regions, no version markers, and no template versions — and
 no OCR/identity matching anywhere in this workflow.
 
-Authorization (course staff — instructors and TAs per the M7
-broadening) is enforced at the API layer.
+Authorization (instructor-only, matching exam template management —
+ADR 0119) is enforced at the API layer.
 """
 
 import hashlib
@@ -266,10 +266,13 @@ def create_revision(
         object_key = current.object_key
         digest = current.sha256
 
-    new_regions = (
-        _validate_regions(regions, page_count, template.pdf.assignment)
-        if regions is not None
-        else current.regions
+    # Validate the final region set even when regions carry forward:
+    # a replacement PDF with fewer pages must not produce an immutable
+    # revision whose regions reference out-of-range pages.
+    new_regions = _validate_regions(
+        regions if regions is not None else current.regions,
+        page_count,
+        template.pdf.assignment,
     )
     new_settings = _validate_settings(settings) if settings is not None else dict(current.settings)
     rev = PdfTemplateRevision.objects.create(

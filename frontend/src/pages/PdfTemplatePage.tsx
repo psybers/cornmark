@@ -47,6 +47,7 @@ export function PdfTemplatePage() {
   const [template, setTemplate] = useState<PdfTemplate | null>(null);
   const [missing, setMissing] = useState(false);
   const [notFixed, setNotFixed] = useState(false);
+  const [forbidden, setForbidden] = useState(false);
   const [assignmentTitle, setAssignmentTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -57,7 +58,7 @@ export function PdfTemplatePage() {
         getCourse(courseId),
         getPdfAssignment(courseId, pid),
       ]);
-      setCanEdit(course.role === "instructor" || course.role === "ta");
+      setCanEdit(course.role === "instructor");
       setAssignmentTitle(pdf.assignment_name);
       if (pdf.submission_format !== "fixed") {
         setNotFixed(true);
@@ -71,6 +72,9 @@ export function PdfTemplatePage() {
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) {
           setMissing(true);
+          setTemplate(null);
+        } else if (e instanceof ApiError && e.status === 403) {
+          setForbidden(true);
           setTemplate(null);
         } else {
           throw e;
@@ -89,7 +93,7 @@ export function PdfTemplatePage() {
   if (error && !template && !missing) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
-  if (!error && !template && !missing && !notFixed) {
+  if (!error && !template && !missing && !notFixed && !forbidden) {
     return <LoadingState label="Loading PDF template…" />;
   }
 
@@ -121,6 +125,11 @@ export function PdfTemplatePage() {
         <EmptyState
           title="Not a fixed-length assignment"
           description="Templates only apply to fixed-length PDF assignments. The submission length is chosen at creation time and cannot be changed."
+        />
+      ) : forbidden ? (
+        <EmptyState
+          title="Instructors only"
+          description="Only course instructors can manage PDF templates, matching exam template management."
         />
       ) : missing ? (
         <UploadPanel

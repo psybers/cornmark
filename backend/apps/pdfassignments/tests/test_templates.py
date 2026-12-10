@@ -216,6 +216,54 @@ def test_create_revision_rejects_bad_regions(
         )
 
 
+def test_replacement_pdf_revalidates_carried_regions(
+    pdf: PdfAssignment, instructor: User, leaf_question: Question
+) -> None:
+    """A replacement PDF with fewer pages must not produce an immutable
+    revision whose carried-forward regions reference out-of-range pages."""
+    template = template_services.create_template(pdf=pdf, actor=instructor, pdf_bytes=TEMPLATE_PDF)
+    template_services.create_revision(
+        template=template,
+        actor=instructor,
+        expected_revision_id=template.current_revision_id,
+        regions=[
+            {
+                "kind": "question",
+                "page": 1,
+                "rect": [0.1, 0.1, 0.5, 0.2],
+                "question_id": leaf_question.pk,
+            }
+        ],
+    )
+    one_page = build_pdf([PdfPage("Template")])
+    template.refresh_from_db()
+    # Omitting ``regions`` carries the page-1 region forward onto a
+    # 1-page template — rejected instead of written immutably.
+    with pytest.raises(TemplateError):
+        template_services.create_revision(
+            template=template,
+            actor=instructor,
+            expected_revision_id=template.current_revision_id,
+            pdf_bytes=one_page,
+        )
+    # Explicitly passing fitting regions with the replacement succeeds.
+    rev = template_services.create_revision(
+        template=template,
+        actor=instructor,
+        expected_revision_id=template.current_revision_id,
+        pdf_bytes=one_page,
+        regions=[
+            {
+                "kind": "question",
+                "page": 0,
+                "rect": [0.1, 0.1, 0.5, 0.2],
+                "question_id": leaf_question.pk,
+            }
+        ],
+    )
+    assert rev.page_count == 1
+
+
 def test_create_revision_cas_conflict(pdf: PdfAssignment, instructor: User) -> None:
     template = template_services.create_template(pdf=pdf, actor=instructor, pdf_bytes=TEMPLATE_PDF)
     stale_id = template.current_revision_id
@@ -265,8 +313,6 @@ def test_template_api_flow_as_staff(
     assert body["current_revision"]["page_count"] == 2
     rev1_id = body["current_revision"]["id"]
 
-    # TA can read and extend the chain.
-    client.force_login(ta)
     regions = [
         {
             "kind": "question",
@@ -295,6 +341,35 @@ def test_template_api_flow_as_staff(
         content_type="application/json",
     )
     assert resp.status_code == 400
+
+
+def test_template_api_is_instructor_only(
+    client: Client,
+    course: Course,
+    pdf: PdfAssignment,
+    instructor: User,
+    ta: User,
+    members: None,
+) -> None:
+    """Template management matches exam templates: instructor-only.
+    TAs get 403 on every staff template endpoint, reads included."""
+    template = template_services.create_template(pdf=pdf, actor=instructor, pdf_bytes=TEMPLATE_PDF)
+    rev_id = template.current_revision_id
+    assert rev_id is not None
+    url = _template_url(course, pdf)
+    client.force_login(ta)
+    assert client.get(url).status_code == 403
+    assert client.post(url, {"file": _upload()}).status_code == 403
+    assert client.get(f"{url}file/").status_code == 403
+    assert (
+        client.put(
+            _revision_url(course, pdf, rev_id),
+            {"regions": []},
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert client.get(f"{url}revisions/{rev_id}/pages/0/render/").status_code == 403
 
 
 def test_template_api_rejects_non_pdf(

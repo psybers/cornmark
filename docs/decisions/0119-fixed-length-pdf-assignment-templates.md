@@ -70,6 +70,11 @@ pipeline.
   course PDFs.
 - `QuestionPageSelection` does not apply to `fixed` assignments;
   selection endpoints/UI are variable-only.
+- Template management — upload, revision edits, replacement PDFs, and
+  even staff reads of the template chain — is **instructor-only**,
+  matching exam template management (PLAN.md: template/ingestion
+  setup does not follow the M7 TA broadening). TAs grade fixed-length
+  submissions like any other but cannot configure the template chain.
 - All other M7 behavior — group submissions, staff on-behalf uploads
   (same match rule), late submissions, grading/review/regrade/release/
   export — is unchanged.

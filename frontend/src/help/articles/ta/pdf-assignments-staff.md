@@ -18,7 +18,6 @@ The M5 broadening gives TAs the same configuration rights as instructors on this
 - **Grade** through the same matrix and workspace as exams — see [Grading and review](grading-review-export.md). Results autosave; graded zero, missing, and excluded are distinct.
 - **View review totals** and per-question statistics.
 - **View and override question page selections** students made on their uploads (staff overrides are audited). Page selections apply only to variable-length assignments.
-- **Upload and mark up the fixed-length template** — for fixed-length assignments, upload the blank template PDF and drag question regions on the template page, exactly like instructors. Fixed-length uploads must match the template's page count and page sizes exactly, and support answer grouping in the grading matrix.
 - **Release grades to learners** — the same permanent, course-wide release as exams; learners then see their scores and can file regrade requests.
 - **Resolve regrade requests**, but only on items you last graded — instructors resolve any request.
 
@@ -27,6 +26,7 @@ The M5 broadening gives TAs the same configuration rights as instructors on this
 ## What you can't do
 
 - **Edit the outline or rubric** — question structure and rubric configuration are instructor-only (TAs can read the published outline for grading).
+- **Manage fixed-length templates** — uploading or replacing the template PDF and marking question regions is instructor-only, matching exam template management.
 - **Approve review totals or export to the LMS** — both are instructor-only.
 - **Exclude or reinstate submissions** — eligibility changes require an instructor.
 

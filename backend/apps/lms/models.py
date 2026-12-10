@@ -367,7 +367,7 @@ class Submission(models.Model):
     excluded_reason = models.CharField(max_length=500, blank=True)
     excluded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="submission_exclusions",
@@ -378,7 +378,7 @@ class Submission(models.Model):
     # record the decision for review/export audit.
     attempt_acknowledged_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="attempt_acknowledgments",
@@ -463,7 +463,7 @@ class SubmissionVersion(models.Model):
     # version was created from (null for LMS imports).
     exam_packet = models.ForeignKey(
         "exams.ExamPacket",
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="submission_versions",
@@ -472,7 +472,7 @@ class SubmissionVersion(models.Model):
     # revision whose page geometry the submission matched at intake.
     template_revision = models.ForeignKey(
         "pdfassignments.PdfTemplateRevision",
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="submission_versions",
@@ -491,7 +491,7 @@ class SubmissionVersion(models.Model):
     # for this version while keeping the receipt timestamp truthful.
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="+",
@@ -599,7 +599,7 @@ class LtiDeployment(models.Model):
     )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="lti_deployments",
@@ -644,7 +644,7 @@ class LtiCourseLink(models.Model):
     ags_lineitems_url = models.URLField(max_length=2048, blank=True, default="")
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="lti_course_links",
