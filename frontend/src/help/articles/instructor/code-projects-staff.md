@@ -35,7 +35,7 @@ The course **Extensions** tab lets instructors grant accommodations on one assig
 
 ## Submissions, grading, and review
 
-- The **Submissions** tab tracks upload processing, attempt state, groups, and staff submissions on behalf of students. Submissions run through a sandboxed harness; per-test automated results honor visibility rules. Some infrastructure or dependency failures do not count against attempt limits.
+- The **Submissions** tab tracks upload processing, attempt state, groups, and staff submissions on behalf of students. Upload intake stores a canonical archive: wrapper folders are normalized and language-specific disposable noise (OS metadata, caches, virtual environments, dependency directories, and build artifacts) is omitted. Submissions run through a sandboxed harness; per-test automated results honor visibility rules. Some infrastructure or dependency failures do not count against attempt limits.
 - The **Grading** tab shows a roster matrix: rows are students, automated-test columns show current-version outcomes, and manual-criterion columns show grading progress. Select a student or automated-test cell to inspect and grade the student's whole project; select a manual-entry cell for a focused one-student-at-a-time grading form with previous/next navigation. Manual scores use revision checks, and missing work is never converted to zero.
 - Instructors and TAs can also annotate source ranges in the whole-project read-only viewer.
 - Publishing a new test/rubric version can trigger regrading of existing attempts with progress tracking.
