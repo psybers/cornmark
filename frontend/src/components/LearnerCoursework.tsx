@@ -63,7 +63,7 @@ function itemDetails(item: CourseworkItem, now: number): ReactNode[] {
   const parts: ReactNode[] = [];
   if (item.dueAt) {
     parts.push(`Due ${formatDateTimeInTimeZone(item.dueAt, item.timeZone)}`);
-  } else {
+  } else if (item.kind !== "exam") {
     parts.push("No due date");
   }
   if (item.project) {
