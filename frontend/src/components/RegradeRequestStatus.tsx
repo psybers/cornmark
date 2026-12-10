@@ -38,6 +38,18 @@ export function regradeStatusLabel(status: string): string {
   return STATUS_LABEL[status] ?? `Regrade request ${status}`;
 }
 
+export function hasRegradeRequestContent(
+  summaries: RegradeRequestSummaryLike[] | null | undefined,
+  canDispute: boolean,
+): boolean {
+  const history = summaries ?? [];
+  const latest = history.length > 0 ? history[history.length - 1] : null;
+  return (
+    history.length > 0 ||
+    (canDispute && (latest === null || latest.status !== "pending"))
+  );
+}
+
 function RegradeRequestEntry({ summary }: { summary: RegradeRequestSummaryLike }) {
   return (
     <div className="space-y-1">
@@ -80,6 +92,7 @@ export function RegradeRequestStatus({
   const history = summaries ?? [];
   const latest = history.length > 0 ? history[history.length - 1] : null;
   const mayDispute = canDispute && (latest === null || latest.status !== "pending");
+  if (!hasRegradeRequestContent(history, canDispute)) return null;
   return (
     <div className="mt-2 space-y-1.5">
       {history.length > 0 ? (
