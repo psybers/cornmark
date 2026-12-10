@@ -67,7 +67,7 @@ export function ProjectManualGradePage() {
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
-  const initializedFor = useRef("");
+  const [initializedFor, setInitializedFor] = useState("");
   const loadVersion = useRef(0);
 
   const load = useCallback(async () => {
@@ -98,20 +98,14 @@ export function ProjectManualGradePage() {
     [currentResults, key],
   );
 
-  useEffect(() => {
-    initializedFor.current = "";
-  }, [aid, key]);
-
-  useEffect(() => {
-    if (!criterion) return;
-    const formKey = `${aid}:${key}`;
-    if (initializedFor.current === formKey) return;
-    initializedFor.current = formKey;
+  const formKey = `${aid}:${key}`;
+  if (criterion && initializedFor !== formKey) {
+    setInitializedFor(formKey);
     setScore(criterion.score ?? "");
     setComment(criterion.comment ?? "");
     setSaved(false);
     setSaveError(null);
-  }, [criterion, aid, key]);
+  }
 
   const targets = useMemo(() => (matrix ? uniqueAttemptRows(matrix) : []), [matrix]);
   const currentIndex = targets.findIndex((r) => r.selected_attempt_id === aid);
