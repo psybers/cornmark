@@ -17,9 +17,13 @@ Open the assignment from your coursework list. Before the deadline you can uploa
 
 If the assignment enables **group submissions**, use the **Your group** section to start or manage a group up to the configured size. The whole group shares one submitted PDF, attempt history, and the exported grade; staff can also place you in a group.
 
+## Fixed-length assignments
+
+Some assignments are **fixed-length**: your instructor provides a blank template PDF with the questions laid out in marked areas. Download the template from the assignment page, fill in your answers — print and scan, or annotate digitally — and upload the completed PDF. Your upload must match the template **exactly**: the same number of pages and the same page sizes, or it is rejected at upload with an explanation. There is no page-selection step, because the template already says where every answer lives.
+
 ## Question page selections
 
-After your upload, CornMark shows your PDF's pages as thumbnails so you can mark **which pages answer each question**. Pick the pages for every leaf question — an empty selection means the whole document is considered. You can change selections until the due time on your latest attempt; earlier attempts keep the selections they had. This only helps staff navigate your work — it doesn't affect your grade.
+For **variable-length** assignments — where you upload any PDF you produced yourself — CornMark shows your PDF's pages as thumbnails after upload so you can mark **which pages answer each question**. Pick the pages for every leaf question — an empty selection means the whole document is considered. You can change selections until the due time on your latest attempt; earlier attempts keep the selections they had. This only helps staff navigate your work — it doesn't affect your grade.
 
 ## Grades
 

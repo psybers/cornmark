@@ -33,7 +33,12 @@ from apps.lms.models import Enrollment, Submission, SubmissionFile
 from apps.pdfassignments import extensions, uploads
 from apps.pdfassignments.api import _pdf
 from apps.pdfassignments.groups_api import _learner_scope
-from apps.pdfassignments.models import PdfAssignment, PdfAssignmentGroupMember
+from apps.pdfassignments.models import (
+    PdfAssignment,
+    PdfAssignmentGroupMember,
+    PdfTemplate,
+    SubmissionFormat,
+)
 from apps.storage import UnsafeObjectKeyError, default_store
 
 _UPLOAD_FRAMING_ALLOWANCE = 64 * 1024
@@ -91,6 +96,8 @@ class LearnerPdfAssignmentSerializer(serializers.Serializer[dict[str, Any]]):
     group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
     time_zone = serializers.CharField(allow_null=True, read_only=True)
     grade_released = serializers.BooleanField(read_only=True)
+    submission_format = serializers.CharField(read_only=True)
+    template_available = serializers.BooleanField(read_only=True)
     submission = serializers.DictField(allow_null=True, read_only=True)
     can_upload = serializers.BooleanField(read_only=True)
 
@@ -196,6 +203,15 @@ def _learner_pdf_documents(course: Course, enrollment: Enrollment) -> list[dict[
     from apps.pdfassignments import grades as grade_services
 
     released_ids = grade_services.grade_released_for_pdf_ids([p.pk for p in pdfs])
+    # ADR 0119: one batch query for fixed-length templates with a
+    # current revision (the learner template download link).
+    template_pdf_ids = set(
+        PdfTemplate.objects.filter(
+            pdf__in=pdfs,
+            pdf__submission_format=SubmissionFormat.FIXED,
+            current_revision__isnull=False,
+        ).values_list("pdf_id", flat=True)
+    )
     docs: list[dict[str, Any]] = []
     for pdf in pdfs:
         group_id = membership.get(pdf.pk)
@@ -213,6 +229,7 @@ def _learner_pdf_documents(course: Course, enrollment: Enrollment) -> list[dict[
                 ),
                 extension=ext_by_pdf.get(pdf.pk),
                 grade_released=pdf.pk in released_ids,
+                template_available=pdf.pk in template_pdf_ids,
             )
         )
     return docs
@@ -240,6 +257,7 @@ class LearnerPdfAssignmentDetailView(APIView):
         submission = uploads.learner_submission_for(pdf, enrollment)
         attempt_count = submission.versions.count() if submission is not None else 0
         from apps.pdfassignments import grades as grade_services
+        from apps.pdfassignments import templates as template_services
 
         return Response(
             uploads.learner_assignment_document(
@@ -248,6 +266,10 @@ class LearnerPdfAssignmentDetailView(APIView):
                 attempt_count=attempt_count,
                 extension=extensions.extension_for_learner(pdf, enrollment),
                 grade_released=grade_services.pdf_grade_release(pdf=pdf) is not None,
+                template_available=(
+                    pdf.submission_format == SubmissionFormat.FIXED
+                    and template_services.current_revision_for(pdf) is not None
+                ),
             )
             | {
                 "submission_detail": (

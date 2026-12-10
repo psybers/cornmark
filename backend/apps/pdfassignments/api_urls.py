@@ -40,6 +40,13 @@ from apps.pdfassignments.submissions_api import (
     StaffPdfSubmissionDetailView,
     StaffPdfSubmissionListView,
 )
+from apps.pdfassignments.templates_api import (
+    LearnerPdfTemplateFileView,
+    PdfTemplateDetailView,
+    PdfTemplateFileView,
+    PdfTemplatePageRenderView,
+    PdfTemplateRevisionView,
+)
 
 urlpatterns = [
     path(
@@ -167,6 +174,32 @@ urlpatterns = [
         "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/submissions/<int:submission_id>/versions/<int:version_id>/selections/",
         StaffPdfVersionSelectionsView.as_view(),
         name="pdf-assignment-version-selections",
+    ),
+    # ADR 0119: fixed-length template chain (staff).
+    path(
+        "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/template/",
+        PdfTemplateDetailView.as_view(),
+        name="pdf-assignment-template",
+    ),
+    path(
+        "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/template/file/",
+        PdfTemplateFileView.as_view(),
+        name="pdf-assignment-template-file",
+    ),
+    path(
+        "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/template/revisions/<int:revision_id>/",
+        PdfTemplateRevisionView.as_view(),
+        name="pdf-assignment-template-revision",
+    ),
+    path(
+        "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/template/revisions/<int:revision_id>/pages/<int:page>/render/",
+        PdfTemplatePageRenderView.as_view(),
+        name="pdf-assignment-template-page-render",
+    ),
+    path(
+        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/template/file/",
+        LearnerPdfTemplateFileView.as_view(),
+        name="learner-pdf-assignment-template-file",
     ),
     # ADR 0064 parity: learner group state + membership management.
     path(

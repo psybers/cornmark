@@ -286,6 +286,7 @@ function CreatePdfAssignmentForm({
   const [groupSubmissions, setGroupSubmissions] = useState(false);
   const [groupMaxSize, setGroupMaxSize] = useState("");
   const [description, setDescription] = useState("");
+  const [submissionFormat, setSubmissionFormat] = useState<"variable" | "fixed">("variable");
   const [newName, setNewName] = useState("");
   const [newPoints, setNewPoints] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -325,6 +326,7 @@ function CreatePdfAssignmentForm({
         group_submissions: groupSubmissions,
         group_max_size: groupSubmissions ? maxSize : null,
         description,
+        submission_format: submissionFormat,
       });
       onCreated(pdf);
     } catch (e) {
@@ -437,6 +439,45 @@ function CreatePdfAssignmentForm({
             onChange={(e) => setDueAt(e.target.value)}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
+        </div>
+        <div className="rounded border border-slate-200 p-3 sm:col-span-2">
+          <fieldset>
+            <legend className="text-sm font-medium">Submission length</legend>
+            <div className="mt-2 flex flex-col gap-2 text-sm">
+              <label className="flex items-start gap-2">
+                <input
+                  type="radio"
+                  name="pdf-submission-format"
+                  value="variable"
+                  checked={submissionFormat === "variable"}
+                  onChange={() => setSubmissionFormat("variable")}
+                  className="mt-1"
+                />
+                <span>
+                  <span className="font-medium">Variable length</span> — students upload any PDF
+                  and pick the pages for each question.
+                </span>
+              </label>
+              <label className="flex items-start gap-2">
+                <input
+                  type="radio"
+                  name="pdf-submission-format"
+                  value="fixed"
+                  checked={submissionFormat === "fixed"}
+                  onChange={() => setSubmissionFormat("fixed")}
+                  className="mt-1"
+                />
+                <span>
+                  <span className="font-medium">Fixed length</span> — you provide a template
+                  PDF; students download it, fill it in, and upload it without picking
+                  pages. Uploads must match the template exactly.
+                </span>
+              </label>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              This choice cannot be changed after creation.
+            </p>
+          </fieldset>
         </div>
         <div className="rounded border border-slate-200 p-3 sm:col-span-2">
           <label className="flex items-center gap-2 text-sm font-medium">

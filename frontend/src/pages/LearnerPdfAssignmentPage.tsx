@@ -5,6 +5,7 @@ import {
   ApiError,
   getLearnerPdfAssignment,
   learnerPdfSubmissionFileUrl,
+  learnerPdfTemplateFileUrl,
   uploadLearnerPdfSubmission,
   type LearnerPdfAssignmentDetail,
   type LearnerPdfSubmission,
@@ -141,6 +142,36 @@ export function LearnerPdfAssignmentPage() {
         </div>
       ) : null}
 
+      {pdf.submission_format === "fixed" ? (
+        <section
+          aria-labelledby="pdf-template-heading"
+          className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm"
+        >
+          <h2 id="pdf-template-heading" className="font-semibold">
+            Fixed-length assignment
+          </h2>
+          {pdf.template_available ? (
+            <p className="mt-1 text-slate-600">
+              Download the{" "}
+              <a
+                href={learnerPdfTemplateFileUrl(courseId, pid)}
+                className="font-medium text-sky-700 hover:underline"
+              >
+                blank template PDF
+              </a>
+              , fill in your answers in the marked areas, and upload the
+              completed PDF. Your upload must have the same number of
+              pages and page sizes as the template.
+            </p>
+          ) : (
+            <p className="mt-1 text-amber-700">
+              Your instructor has not uploaded the template yet — uploads
+              will be rejected until it is configured.
+            </p>
+          )}
+        </section>
+      ) : null}
+
       <LearnerPdfGroupSection
         courseId={courseId}
         pdfId={pid}
@@ -148,7 +179,7 @@ export function LearnerPdfAssignmentPage() {
         onChanged={() => void load()}
       />
 
-      {versions.length > 0 ? (
+      {versions.length > 0 && pdf.submission_format !== "fixed" ? (
         <LearnerPdfSelectionsSection
           key={versions[0]?.id ?? "none"}
           courseId={courseId}
@@ -168,7 +199,11 @@ export function LearnerPdfAssignmentPage() {
         {pdf.can_upload ? (
           <>
             <p className="mt-1 text-sm text-slate-600">
-              Upload a single PDF. You can resubmit as often as you like until the
+              Upload a single PDF.
+              {pdf.submission_format === "fixed"
+                ? " It must match the template exactly — same page count and page sizes. "
+                : " "}
+              You can resubmit as often as you like until the
               deadline — the newest upload is the one that gets graded, and every
               attempt is kept in your history.
             </p>

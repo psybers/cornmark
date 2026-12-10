@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import {
   ApiError,
@@ -8,8 +8,11 @@ import {
   getPdfAssignment,
   publishPdfAssignment,
   unpublishPdfAssignment,
+  getPdfTemplate,
+  pdfTemplateFileUrl,
   updatePdfAssignment,
   type PdfAssignment,
+  type PdfTemplate,
 } from "../api/client";
 import { MarkdownField } from "../components/MarkdownField";
 import { PdfAssignmentGroupsPanel } from "../components/PdfAssignmentGroupsPanel";
@@ -56,6 +59,7 @@ export function PdfAssignmentPage() {
 
   const [pdf, setPdf] = useState<PdfAssignment | null>(null);
   const [isStaff, setIsStaff] = useState(false);
+  const [isInstructor, setIsInstructor] = useState(false);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -69,6 +73,7 @@ export function PdfAssignmentPage() {
       const [p, c] = await Promise.all([getPdfAssignment(courseId, pid), getCourse(courseId)]);
       setPdf(p);
       setIsStaff(c.role === "instructor" || c.role === "ta");
+      setIsInstructor(c.role === "instructor");
       setLmsTimeZone(c.lms_time_zone ?? null);
       setError(null);
     } catch (e) {
@@ -229,6 +234,10 @@ export function PdfAssignmentPage() {
         <p className="text-sm text-slate-600">{pdf.description}</p>
       )}
 
+      {isInstructor && pdf.submission_format === "fixed" ? (
+        <FixedTemplateSection courseId={courseId} pdfId={pdf.id} />
+      ) : null}
+
       {isStaff && pdf.group_submissions ? (
         <section aria-labelledby="pdf-groups-heading">
           <h2 id="pdf-groups-heading" className="text-lg font-semibold">
@@ -279,6 +288,83 @@ export function PdfAssignmentPage() {
         </section>
       ) : null}
     </div>
+  );
+}
+
+/** Fixed-length template status card (M9, ADR 0119): whether the blank
+ * template is configured, a link to the region-marking page, and the
+ * template PDF download. */
+function FixedTemplateSection({
+  courseId,
+  pdfId,
+}: {
+  courseId: string;
+  pdfId: number;
+}) {
+  const [template, setTemplate] = useState<PdfTemplate | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getPdfTemplate(courseId, pdfId)
+      .then((tpl) => {
+        if (!cancelled) setTemplate(tpl);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        if (e instanceof ApiError && e.status === 404) setMissing(true);
+        else setError("Failed to load template status.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, pdfId]);
+
+  const rev = template?.current_revision ?? null;
+  return (
+    <section
+      aria-labelledby="pdf-template-heading"
+      className="space-y-2 rounded-lg border border-slate-200 bg-white p-4"
+    >
+      <h2 id="pdf-template-heading" className="font-semibold">
+        Fixed-length template
+      </h2>
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : rev ? (
+        <p className="text-sm text-slate-600">
+          Template configured — revision {rev.revision}, {rev.page_count}{" "}
+          pages. Student uploads must match this page count and page
+          sizes exactly.
+        </p>
+      ) : missing ? (
+        <p className="text-sm text-amber-700">
+          No template uploaded yet — students cannot submit until one is
+          configured.
+        </p>
+      ) : (
+        <p className="text-sm text-slate-500">Loading template status…</p>
+      )}
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <Link
+          to={`/courses/${courseId}/pdf-assignments/${pdfId}/template`}
+          className="rounded bg-sky-700 px-3 py-1.5 font-medium text-white hover:bg-sky-800"
+        >
+          {rev ? "Edit template regions" : "Upload template"}
+        </Link>
+        {rev ? (
+          <a
+            href={pdfTemplateFileUrl(courseId, pdfId)}
+            className="text-sky-700 hover:underline"
+          >
+            Download template PDF
+          </a>
+        ) : null}
+      </div>
+    </section>
   );
 }
 

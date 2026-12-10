@@ -19,10 +19,11 @@ def _escape_pdf_text(text: str) -> str:
     return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
-def build_pdf(pages: list[PdfPage]) -> bytes:
+def build_pdf(pages: list[PdfPage], *, media_box: tuple[float, float] = (612.0, 792.0)) -> bytes:
     """Build a deterministic multi-page PDF.
 
     Each page renders its heading and lines in a standard Helvetica font.
+    ``media_box`` is the (width, height) in points applied to every page.
     """
     objects: list[bytes] = []
 
@@ -62,7 +63,9 @@ def build_pdf(pages: list[PdfPage]) -> bytes:
         objects[page_ids[i] - 1] = (
             b"<< /Type /Page /Parent "
             + str(pages_id).encode()
-            + b" 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 "
+            + b" 0 R /MediaBox [0 0 "
+            + f"{media_box[0]:g} {media_box[1]:g}".encode()
+            + b"] /Resources << /Font << /F1 "
             + str(font_id).encode()
             + b" 0 R >> >> /Contents "
             + str(content_ids[i]).encode()

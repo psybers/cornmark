@@ -147,7 +147,7 @@ export function PdfAssignmentSubmissionPage() {
                   </li>
                 ))}
               </ul>
-              {v.files.length > 0 ? (
+              {v.files.length > 0 && pdf.submission_format !== "fixed" ? (
                 <div className="mt-3">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Question page selections

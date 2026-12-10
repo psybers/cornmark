@@ -21,6 +21,17 @@ The assignment page shows the effective window. A section nav under the course t
 
 ![PDF assignments list](images/pdf-assignments.png)
 
+## Fixed-length assignments
+
+When creating the assignment you choose a **submission length**, which cannot change later:
+
+- **Variable length** (the default) — students upload any PDF and pick the pages for each question themselves.
+- **Fixed length** — you supply a blank **template PDF** and students submit copies of exactly that layout.
+
+For a fixed-length assignment, open the template page from the settings page's **Fixed-length template** section and upload the blank template PDF, then drag to mark **where each leaf question's answer appears** — the same region-marking interaction as [exam templates](exam-template-outline.md), but without name/ID regions or exam versions. Every save creates a new immutable revision; you can also upload a replacement PDF (which starts a fresh revision chain). Students see a download link for the blank template and their uploads are **rejected unless the page count and every page size match the template exactly** — page selections do not apply, since the template already fixes each answer's location. Until a template is configured, student uploads are rejected.
+
+Because every answer has a known region, fixed-length assignments support **answer grouping** in the grading matrix, exactly like scanned exams — see [Grading, review, and export](grading-review-export.md). Variable-length assignments do not.
+
 ## Outline and rubric
 
 PDF assignments reuse the exam outline and rubric machinery: build a nested question tree down to **leaf questions**, each with points and a rubric (additive, deductive, or manual scoring). Only leaf questions score. Publishing requires the leaf total to match the LMS assignment maximum, and setup locks once grading begins — the same rules as [exam outlines](exam-template-outline.md). Outline and rubric editing is instructor-only; TAs can read the published structure for grading.

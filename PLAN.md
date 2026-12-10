@@ -25,8 +25,9 @@ The primary workflow is **connect → sync course roster → import LMS PDFs or 
 | M6: Regrade requests | 19 | Learners dispute released grades per item; instructors and eligible TAs resolve with audited history, and post-export changes trigger targeted Canvas re-export. |
 | M7: Direct-upload PDF assignments | 20–24 | Approved learners upload PDF submissions directly in CornMark (individual or group); instructors/TAs grade them with the exam outline/rubric pipeline, and instructors export reviewed totals to Canvas. |
 | M8: Quizzes | 25–29 | Approved learners take instructor-authored online quizzes (typed questions, auto-grading where configured, staff review, publish, Canvas export) linked to ordinary Canvas assignments. |
+| M9: Fixed-length PDF assignments | 30–33 | Instructors supply a fixed template PDF with marked question regions; learners upload same-layout PDFs that are validated against the template, graded with the existing pipeline, and eligible for answer grouping. |
 
-M2 is a usable internal grading pilot. M3 is required before production use. M4, M5, M6, M7, and M8 are post-release enhancements on parallel tracks; none gates the M3 release candidate. Security and accessibility are requirements throughout, not tasks deferred until release.
+M2 is a usable internal grading pilot. M3 is required before production use. M4, M5, M6, M7, M8, and M9 are post-release enhancements on parallel tracks; none gates the M3 release candidate. Security and accessibility are requirements throughout, not tasks deferred until release.
 
 ### Included in the first release
 
@@ -256,6 +257,16 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 - After each upload, the submitting learner selects which pages of their PDF are relevant to each leaf question. The selection is per-attempt metadata — not grading input and never score-affecting. An empty selection means the whole document. Instructors and TAs may override any selection at any time; every change is audited with actor, time, and previous value. Selection frames the grader's default view only; all pages of the PDF always remain reachable.
 - Outline, rubric, publication locking, transactional grading saves with revision checks, review statistics, and instructor-triggered Canvas export reuse the existing assignment-scoped machinery. Eligibility rules carry over: only the active acknowledged attempt is gradable, exclusions require recorded reasons, and review approval/export bind to the current results revision exactly as for exams.
 - Learner grade visibility follows the exam model (ADR 0115, amending the earlier deferral): staff release grades course-wide through the shared assignment release control, after which approved learners see their own active attempt's per-leaf-question scores, selected rubric items, adjustments, and comments plus the full regrade-request history, and may dispute any graded leaf question. Requests target one leaf question on the learner's submission — the shared group attempt for grouped work, where any current member may file — pin the active attempt at filing, allow re-dispute of resolved items, resolve upheld/adjusted/denied through the same transactional grading-save path as exams, and never gate review approval or export. File download/ink variants and exam-style answer-region framing remain exam-only.
+
+### Fixed-length PDF assignments
+
+**Confirmed scope (M9 / Phases 30–33):** a variant of the M7 direct-upload PDF-assignment workflow in which every submission follows one instructor-supplied fixed template — same page count and page geometry — instead of an arbitrary learner-produced document. The instructor uploads a template PDF and marks a region per leaf question, very similar to exam template markup but without name/ID regions, version markers, or multiple template versions, and without any name/OCR matching: students upload their own PDFs directly. Decisions: ADR 0119 (template domain, match rule, revision pinning), ADR 0120 (answer-grouping eligibility). Template management (upload, region markup, replacement) is instructor-only, matching exam template management — the M7 TA broadening does not extend to the template chain.
+
+- A `PdfAssignment` carries a submission-format choice: `variable` (the existing M7 behavior, the default) or `fixed`. All other profile settings — Canvas assignment link, open/due overrides, late submissions, group submissions, description, draft/published lifecycle — are shared unchanged.
+- Fixed-length assignments own a single template chain: the instructor uploads a blank/template PDF and marks normalized question regions per leaf question on it (the same `{kind, page, rect}` region contract as exam templates, restricted to the question kind — no name/ID/marker regions exist). Every template or region/setting change creates a new immutable revision; there are no coexisting versions. Learners can download the current template PDF from the assignment page.
+- Upload intake additionally validates the submission PDF against the current template revision: page count must equal the template's and each page's MediaBox dimensions must equal the template's recorded page dimensions. Mismatched uploads are rejected with an explicit error before any version is created; the general PDF validation (signature, byte/page limits, encryption/corruption) is unchanged. Each accepted fixed-length version records the template revision it matched.
+- There is no per-attempt page selection for fixed-length assignments (pages are fixed by the template); the selection endpoints and UI apply only to `variable` assignments. Grading, review, statistics, regrade requests, grade release, and Canvas export reuse the existing PDF-assignment machinery unchanged, including group submissions and staff on-behalf uploads (which obey the same template match).
+- Answer grouping (Phases 11–13 machinery) extends to fixed-length assignments: eligibility covers their active `student_upload` versions with no packet/confirmation requirement, and the marked question region on the pinned template revision defines the answer region on the corresponding page of the student's own PDF. Variable-length assignments, LMS-submission assignments, and uploaded-scan exams keep their existing eligibility rules. Grouping remains a review/grade-propagation aid only — never automatic scoring.
 
 ### Quizzes
 
@@ -752,6 +763,46 @@ Define the product contract and choose the recognizer before building the pipeli
 
 **Gate:** CI passes all lint, typecheck, pytest (PostgreSQL concurrency + real RabbitMQ/Celery where applicable), Vitest, OpenAPI/type drift, Playwright, and build. Live Canvas export verification remains an instructor-action-only release blocker exactly as for exams.
 
+### Phase 30 — Fixed-length template domain and staff API
+
+**Depends on:** Phase 24 (PDF-assignment domain). Parallel track; does not gate M3–M8.
+
+- `PdfAssignment.submission_format` (`variable` default / `fixed`) plus `PdfTemplate`/`PdfTemplateRevision` models: immutable revisions carrying the template PDF object key/checksum, page count, per-page MediaBox dimensions, question-only normalized regions, processing settings/version — no name/ID/marker regions, no `TemplateVersion` rows.
+- Staff API: set submission format, upload/replace the template PDF (validated like other private PDFs), create a new revision with edited regions/settings, read current template + revisions, stream the template PDF for preview/download; region `question_id` validation against leaf questions mirrors the exam template rules.
+- Versioned OpenAPI + generated TypeScript types; authorization tests (instructor/TA setup permissions, course scoping) and revision-immutability tests on real PostgreSQL.
+
+**Gate:** Template upload/region/revision API tests prove immutable revision chains, question-region validation, CAS conflict handling, and staff-only authorization; contract drift clean.
+
+### Phase 31 — Fixed-length intake, learner surfaces, and template access
+
+**Depends on:** Phase 30.
+
+- PDF sandbox geometry: parsing returns per-page MediaBox dimensions alongside the page count (existing callers unchanged); fixed-length upload intake rejects page-count or page-dimension mismatches against the current template revision with explicit errors, and records the matched revision on each accepted `SubmissionVersion`.
+- Template download for approved learners (authenticated private-file streaming of the current template PDF) and its link on the learner assignment page; staff template preview/download.
+- Page-selection suppression: selection read/write paths return empty/unsupported for `fixed` assignments and the learner/staff selection UI hides for them; outline, grading workspace, review, regrade, release, and export paths verified unchanged for both formats.
+- Versioned OpenAPI + generated types; mismatch rejection, idempotent resubmission, on-behalf upload, and group-submission tests on real PostgreSQL.
+
+**Gate:** Intake tests prove exact page-count/dimension matching, rejection before version creation, revision pinning per attempt, and identical grading/review/export behavior to `variable` assignments; learner template download authorization tests pass; selection endpoints reject `fixed` cleanly.
+
+### Phase 32 — Answer grouping for fixed-length assignments
+
+**Depends on:** Phases 12–13 (grouping machinery) and Phase 31.
+
+- Grouping eligibility extended per ADR 0120: fixed-length `student_upload` versions join the answer universe with no packet/confirmation requirement; runs pin the template revision and resolve each answer's region/crop from the pinned revision and the submission's own PDF page.
+- `supports_answer_groups` and the grading-matrix/workspace links reflect the extended eligibility; run staleness triggers on new template revisions and config/outline changes as for exams.
+- Versioned OpenAPI + generated types; grouping tests cover eligibility, per-version revision resolution, unsupported states (missing region, page out of range), stale marking, and unchanged exam/variable behavior.
+
+**Gate:** Grouping run/recognition/member tests on real PostgreSQL prove fixed-length answers are accounted exactly once across all six states, regions resolve from the pinned revision, stale runs preserve prior results, and no exam or variable-length regression; real RabbitMQ/Celery coverage for the run job path.
+
+### Phase 33 — Fixed-length verification and operational gate
+
+**Depends on:** Phase 32.
+
+- End-to-end workflows through the real stack: staff template upload/markup → learner template download → upload (accept + mismatch rejection) → resubmit → grade → group answers → review → export, including group submissions and staff on-behalf uploads.
+- Full authorization/adversarial pass on every new endpoint; private template/submission PDF access checks; concurrency tests for simultaneous uploads and template revision changes on real PostgreSQL; docs updates (DEVELOPMENT.md/TESTING.md/PROGRESS.md, demo seed coverage).
+
+**Gate:** CI passes all lint, typecheck, pytest (PostgreSQL concurrency + real RabbitMQ/Celery), Vitest, OpenAPI/type drift, Playwright, and build. Live Canvas export verification remains an instructor-action-only release blocker exactly as for exams; record remaining risks and evidence in `docs/PROGRESS.md`.
+
 ## 7. Verification and agent execution protocol
 
 ### Required working procedure
@@ -783,6 +834,7 @@ Define the product contract and choose the recognizer before building the pipeli
 | M5 | Genuine sandbox-isolation evidence (adversarial submissions, resource limits, evaluator separation), hidden-data leakage tests, release-policy enforcement across all student surfaces, package-reproducibility record, concurrency/recovery tests, approval/export reconciliation evidence |
 | M7 | Group/individual submission-scope integrity tests, upload validation/deadline/resubmission evidence, page-selection audit tests, grading/review/export parity with exams incl. group fan-out, full authorization pass on learner and staff surfaces |
 | M8 | Question-tree/points/publish validation tests, per-type auto-grading edge cases with independently computed scores, deadline-frozen autosave tests, release-state leak audit on every student path, export reconciliation evidence, full authorization pass on learner and staff surfaces |
+| M9 | Template revision immutability and region-validation tests, page-count/dimension match rejection evidence, per-attempt revision pinning, selection-suppression tests, grouping eligibility/accounting tests on fixed-length submissions, full authorization pass on template/submission surfaces |
 
 **M5 evidence status (recorded at P18-02, Phase 18):** verified — genuine gVisor-boundary tests (runsc registration, sandbox image, end-to-end evaluate, network denial, wall-clock kill; CI run 45486577047 via `.github/workflows/runner-live.yml`, not runnable on macOS), adversarial submission/archive/requirements rejection, hidden-data leakage and release-policy tests, package-reproducibility assertions in the e2e suite, real RabbitMQ/PostgreSQL concurrency/recovery tests incl. the dedicated `runner` queue, approval/export reconciliation tests, full-pipeline e2e (P18-01). Explicitly unmet/deferred — live Canvas export verification remains instructor-action-only and unexecuted (release blocker per `docs/live-lms-verification.md`); `RUNNER_LIVE` evidence is CI-verified on a Linux runsc runner, not reproduced on a local macOS host; backup restoration and interrupted-job recovery for code-project data are covered by the shared `pgdata`/`private-files` procedures in `docs/operations.md` §6 but a code-project restore drill is still a §10 checklist item. Per-issue commands/results: `docs/PROGRESS.md` P14-GATE through P18-02.
 
@@ -826,3 +878,7 @@ The defaults below permit implementation to begin. Record any user overrides and
 | Quiz Canvas linkage | Confirmed: quiz links to an ordinary existing Canvas assignment; assignment metadata (name/dates/points) syncs only — never Canvas quiz/question content | Phase 25 |
 | Quiz student access | Confirmed: approved M5 self-registered student accounts linked to a course roster enrollment | Phase 25 |
 | Quiz grading/release | Confirmed: auto-grade where expected answers are configured; staff manual grading for essay/file upload and overrides; instructor/TA finalize and publish grades course-wide; instructor-only Canvas totals export | Phase 28 |
+| Fixed-length PDF template | Confirmed: instructor-supplied template PDF with question-only regions, immutable revisions, no versions/identity regions/name matching; learners download the template and upload same-layout PDFs | Phase 30 |
+| Fixed-length match rule | Confirmed: page count and per-page MediaBox dimensions must equal the template's; mismatches rejected before a version is created | Phase 31 |
+| Fixed-length page selection | Confirmed: not applicable — pages are fixed by the template; selection remains variable-length only | Phase 31 |
+| Fixed-length answer grouping | Confirmed: grouping extends to fixed-length submissions using the pinned template revision's question regions; never automatic scoring | Phase 32 |

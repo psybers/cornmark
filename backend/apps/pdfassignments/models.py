@@ -19,6 +19,20 @@ from django.db import models
 from django.db.models import Q
 
 
+class SubmissionFormat(models.TextChoices):
+    """How learner PDFs relate to a fixed form (ADR 0119, M9).
+
+    ``variable`` is the original M7 behavior: arbitrary learner PDFs
+    with per-attempt page selection. ``fixed`` requires every upload to
+    match an instructor-supplied template's page count and per-page
+    dimensions; question regions are marked once on the template.
+    Chosen at creation and immutable thereafter.
+    """
+
+    VARIABLE = "variable", "Variable length"
+    FIXED = "fixed", "Fixed length"
+
+
 class PdfAssignment(models.Model):
     """One PDF assignment per linked LMS assignment, scoped to a course.
 
@@ -109,6 +123,16 @@ class PdfAssignment(models.Model):
     # disables new learner requests.
     regrade_request_window_days = models.PositiveIntegerField(null=True, blank=True)
     regrade_request_window_unlimited = models.BooleanField(default=False)
+    submission_format = models.CharField(
+        max_length=10,
+        choices=SubmissionFormat.choices,
+        default=SubmissionFormat.VARIABLE,
+        help_text=(
+            "variable: arbitrary learner PDFs with page selection; "
+            "fixed: uploads must match the template's page geometry "
+            "(ADR 0119). Set at creation; immutable."
+        ),
+    )
     group_submissions = models.BooleanField(
         default=False,
         help_text=(
@@ -170,6 +194,67 @@ class PdfAssignment(models.Model):
             self.open_at if self.open_at is not None else self.assignment.unlock_at,
             self.due_at if self.due_at is not None else self.assignment.due_at,
         )
+
+
+class PdfTemplateRevision(models.Model):
+    """One immutable snapshot of a fixed-length template's setup.
+
+    Same region contract as exam ``TemplateRevision`` — ``regions`` is a
+    JSON list of ``{kind, page, rect[, question_id]}`` entries with
+    ``rect`` normalized (0-1, origin top-left) — restricted to
+    ``kind="question"`` regions; there are no name/ID/marker regions
+    (ADR 0119). ``page_dimensions`` records each page's MediaBox size
+    in points so normalized regions map to pixels deterministically and
+    uploads can be validated for geometry.
+    """
+
+    template = models.ForeignKey(
+        "pdfassignments.PdfTemplate", on_delete=models.CASCADE, related_name="revisions"
+    )
+    revision = models.PositiveIntegerField()
+    object_key = models.CharField(max_length=512)
+    sha256 = models.CharField(max_length=64)
+    page_count = models.PositiveIntegerField()
+    page_dimensions = models.JSONField(default=list)
+    regions = models.JSONField(default=list)
+    settings = models.JSONField(default=dict)
+    processing_version = models.CharField(max_length=64, default="m9-p30")
+    created_by = models.ForeignKey(
+        "accounts.User", on_delete=models.SET_NULL, null=True, blank=True
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-revision",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("template", "revision"), name="unique_pdf_template_rev"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"PDF template revision {self.revision}"
+
+
+class PdfTemplate(models.Model):
+    """Fixed-length template configuration for one PDF assignment."""
+
+    pdf = models.OneToOneField(PdfAssignment, on_delete=models.CASCADE, related_name="template")
+    current_revision = models.ForeignKey(
+        PdfTemplateRevision,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+    )
+    created_by = models.ForeignKey(
+        "accounts.User", on_delete=models.SET_NULL, null=True, blank=True
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"PDF template for {self.pdf_id}"
 
 
 class PdfAssignmentGroup(models.Model):

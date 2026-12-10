@@ -566,4 +566,42 @@ describe("LearnerPdfAssignmentPage", () => {
       ).not.toBeInTheDocument(),
     );
   });
+
+  it("shows the template download and hides page selections for fixed assignments", async () => {
+    stubFetch({
+      detail: { ...DETAIL, submission_format: "fixed", template_available: true },
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Lab report" });
+    // Template download link points at the learner template file endpoint.
+    expect(
+      screen.getByRole("link", { name: "blank template PDF" }),
+    ).toHaveAttribute(
+      "href",
+      "/api/v1/learner/courses/1/pdf-assignments/7/template/file/",
+    );
+    // Fixed-length uploads need no per-question page selection.
+    expect(
+      screen.queryByText(/match the template exactly/),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", { name: "Page selections" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("warns when the fixed template is not configured yet", async () => {
+    stubFetch({
+      detail: { ...DETAIL, submission_format: "fixed", template_available: false },
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Lab report" });
+    expect(
+      screen.getByText(/has not uploaded the template yet/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "blank template PDF" }),
+    ).not.toBeInTheDocument();
+  });
 });
