@@ -4680,3 +4680,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — new `RegradeRequestStatus.test.tsx` regression coverage opens the form through a conditional-render harness and asserts the reason editor has focus.
 - **Verification** — focused `pnpm vitest run src/components/RegradeRequestStatus.test.tsx` → 1 passed; `pnpm typecheck` clean; `pnpm lint` clean; full `pnpm test` → 851 passed across 94 files; `pnpm build` clean (existing large-chunk warning only); `git diff --check` clean. One initial full Vitest run hit the unrelated intermittent `GradingPage` wheel-scroll assertion; the focused test passed immediately and the full suite passed on rerun with no code changes. Backend/API-contract/e2e checks not run: frontend-only focus behavior with no API, backend, or multi-page workflow change.
 - **Not done / next** — land directly on `main`, redeploy, and clean up the worktree.
+
+### Regrade-request close controls (branch `regrade-close-controls`)
+
+- **Change** — user request: the learner regrade-request box no longer shows a bottom **Cancel** button. It now has a top-right close control and pressing Escape while interacting inside the box cancels the request edit.
+- **Frontend** — shared `RegradeDisputeForm` uses a compact accessible `×` close button in the form corner and handles Escape at the form boundary. Cancellation remains disabled while a submission is in flight, matching the previous Cancel-button behavior; request validation and submission behavior are unchanged.
+- **Tests** — `RegradeRequestStatus.test.tsx` now covers the absent bottom Cancel action, the top-right close control, Escape cancellation, and the existing autofocus behavior.
+- **Verification** — focused `pnpm vitest run src/components/RegradeRequestStatus.test.tsx` → 3 passed; `pnpm typecheck` clean; `pnpm lint` clean; full `pnpm test` → 853 passed across 94 files; `pnpm build` clean (existing large-chunk warning only); `git diff --check` clean. Backend/API-contract/e2e checks not run: frontend-only presentation/keyboard behavior with no API, backend, or multi-page workflow change.
+- **Not done / next** — land directly on `main`, redeploy, and clean up the worktree.

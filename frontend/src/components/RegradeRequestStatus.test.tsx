@@ -29,4 +29,42 @@ describe("RegradeDisputeForm", () => {
 
     expect(screen.getByRole("textbox")).toHaveFocus();
   });
+
+  it("cancels from the top-right close button", async () => {
+    const onCancel = vi.fn();
+    render(
+      <RegradeDisputeForm
+        itemLabel="Question 1"
+        busy={false}
+        error={null}
+        onSubmit={vi.fn()}
+        onCancel={onCancel}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Cancel regrade request" }),
+    );
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels on Escape", async () => {
+    const onCancel = vi.fn();
+    render(
+      <RegradeDisputeForm
+        itemLabel="Question 1"
+        busy={false}
+        error={null}
+        onSubmit={vi.fn()}
+        onCancel={onCancel}
+      />,
+    );
+
+    expect(screen.getByRole("textbox")).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
 });
