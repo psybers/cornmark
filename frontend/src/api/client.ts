@@ -3511,6 +3511,78 @@ export function deletePdfAssignmentGroup(
   });
 }
 
+// --- Fixed-length PDF templates (M9, ADR 0119) ------------------------------
+
+export type PdfTemplate = components["schemas"]["PdfTemplate"];
+export type PdfTemplateRevision = components["schemas"]["PdfTemplateRevision"];
+
+export type PdfTemplateRegion = {
+  kind: "question";
+  page: number;
+  rect: [number, number, number, number];
+  question_id: number;
+};
+
+function pdfTemplateBase(courseId: string, pdfId: number): string {
+  return `${pdfAssignmentsBase(courseId)}/${pdfId}/template`;
+}
+
+/** Staff: the fixed-length template (404 when none configured). */
+export function getPdfTemplate(courseId: string, pdfId: number): Promise<PdfTemplate> {
+  return apiFetch<PdfTemplate>(`${pdfTemplateBase(courseId, pdfId)}/`);
+}
+
+export function uploadPdfTemplate(
+  courseId: string,
+  pdfId: number,
+  file: File,
+): Promise<PdfTemplate> {
+  const form = new FormData();
+  form.append("file", file);
+  return apiFetch<PdfTemplate>(`${pdfTemplateBase(courseId, pdfId)}/`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+/** PUT a new immutable revision, optionally replacing the template PDF. */
+export function updatePdfTemplateRevision(
+  courseId: string,
+  pdfId: number,
+  revisionId: number,
+  body: { regions?: PdfTemplateRegion[]; settings?: { rotation_degrees?: number } },
+  file?: File | null,
+): Promise<PdfTemplateRevision> {
+  const form = new FormData();
+  if (body.regions) form.append("regions", JSON.stringify(body.regions));
+  if (body.settings) form.append("settings", JSON.stringify(body.settings));
+  if (file) form.append("file", file);
+  return apiFetch<PdfTemplateRevision>(
+    `${pdfTemplateBase(courseId, pdfId)}/revisions/${revisionId}/`,
+    { method: "PUT", body: form },
+  );
+}
+
+/** Same-origin URL for a rendered template page (session cookie auth). */
+export function pdfTemplatePageImageUrl(
+  courseId: string,
+  pdfId: number,
+  revisionId: number,
+  page: number,
+): string {
+  return `${pdfTemplateBase(courseId, pdfId)}/revisions/${revisionId}/pages/${page}/render/`;
+}
+
+/** Staff download URL for the current template PDF. */
+export function pdfTemplateFileUrl(courseId: string, pdfId: number): string {
+  return `${pdfTemplateBase(courseId, pdfId)}/file/`;
+}
+
+/** Learner download URL for the current template PDF. */
+export function learnerPdfTemplateFileUrl(courseId: string, pdfId: number): string {
+  return `/api/v1/learner/courses/${courseId}/pdf-assignments/${pdfId}/template/file/`;
+}
+
 /** Staff: every submission subject (individual + group) on the assignment. */
 export function listPdfAssignmentSubmissions(
   courseId: string,

@@ -33,6 +33,7 @@ from apps.lms.models import (
     SubmissionFile,
     SubmissionVersion,
 )
+from apps.lms.pdf_fixtures import PdfPage, build_pdf
 from apps.pdfassignments import services as pdf_services
 from apps.pdfassignments import templates as template_services
 from apps.pdfassignments.models import (
@@ -40,7 +41,6 @@ from apps.pdfassignments.models import (
     PdfTemplateRevision,
     SubmissionFormat,
 )
-from apps.lms.pdf_fixtures import PdfPage, build_pdf
 
 
 @pytest.fixture
@@ -182,9 +182,7 @@ def test_eligible_versions_include_fixed_student_uploads(
     connection: LmsConnection,
 ) -> None:
     good = _student_upload(assignment, course, connection, "ok", revision=revision)
-    _student_upload(
-        assignment, course, connection, "exc", revision=revision, excused=True
-    )
+    _student_upload(assignment, course, connection, "exc", revision=revision, excused=True)
     _student_upload(
         assignment, course, connection, "miss", revision=revision, state=Submission.State.MISSING
     )
@@ -193,9 +191,7 @@ def test_eligible_versions_include_fixed_student_uploads(
 
 
 @pytest.mark.django_db
-def test_eligible_versions_exclude_variable_pdf(
-    course: Course, connection: LmsConnection
-) -> None:
+def test_eligible_versions_exclude_variable_pdf(course: Course, connection: LmsConnection) -> None:
     variable_assignment = Assignment.objects.create(
         course=course,
         external_assignment_id="ext-var",
