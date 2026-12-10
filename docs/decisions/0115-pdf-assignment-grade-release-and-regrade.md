@@ -9,7 +9,7 @@
   regrade-request parity, learner grade visibility.
 - Supersedes: None (amends the PLAN.md §M7 "learner grade visibility is
   deferred" rule recorded under ADR 0073).
-- Superseded by: None.
+- Superseded by: None. Region framing is narrowed by [ADR 0121](0121-learner-answer-crops-for-fixed-length-pdfs.md) for fixed-length assignments.
 
 ## Context and problem
 
@@ -108,8 +108,9 @@ which request queue renders.
 - PLAN.md's M7 learner-visibility deferral is narrowed: grades, rubric
   selections, comments, and regrade requests are now in scope for PDF
   assignments. File download/ink variants and exam-style PDF region
-  framing remain exam-only — the learner grade view links to the
-  submission's own file endpoints instead.
+  framing initially remained exam-only; [ADR 0121](0121-learner-answer-crops-for-fixed-length-pdfs.md)
+  later adds fixed-length answer-region crops while variable-length work
+  continues to use the submission's own file endpoints instead.
 - The grading-workspace `regrade_request` deep-link banner remains
   exam-only; PDF requests resolve from the Review-page queue (the
   workspace link still opens the correct attempt/question).

@@ -120,6 +120,7 @@ const GRADES_DOC = {
       title: "Problem 1",
       points: "10.00",
       scoring_mode: "rubric",
+      answer_crop_available: false,
       regrade_requests: [],
       result: {
         status: "graded",
@@ -142,6 +143,7 @@ const GRADES_DOC = {
       title: "Problem 2",
       points: "15.00",
       scoring_mode: "rubric",
+      answer_crop_available: false,
       regrade_requests: [
         {
           id: 31,
@@ -554,6 +556,40 @@ describe("LearnerPdfAssignmentPage", () => {
         screen.getAllByText("Regrade requested — under review"),
       ).toHaveLength(2),
     );
+  });
+
+  it("shows fixed-template answer crops beside scores and rubric items", async () => {
+    const fixedGrades = {
+      ...GRADES_DOC,
+      questions: GRADES_DOC.questions.map((q, index) => ({
+        ...q,
+        answer_crop_available: index === 0,
+      })),
+    };
+    stubFetch({
+      detail: {
+        ...DETAIL,
+        grade_released: true,
+        submission_format: "fixed",
+        template_available: true,
+      },
+      grades: fixedGrades,
+    });
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { name: "Your grades" }),
+    ).toBeInTheDocument();
+    const crop = await screen.findByRole("img", { name: "Your answer for Problem 1" });
+    expect(crop).toHaveAttribute(
+      "src",
+      "/api/v1/learner/courses/1/pdf-assignments/7/grades/questions/21/answer-crop/",
+    );
+    expect(
+      screen.queryByRole("img", { name: "Your answer for Problem 2" }),
+    ).not.toBeInTheDocument();
+    // The crop is additive context: the existing score/rubric display remains.
+    expect(screen.getByText("8.00")).toBeInTheDocument();
+    expect(screen.getByText("Core method")).toBeInTheDocument();
   });
 
   it("hides the grades section until staff release", async () => {

@@ -3870,6 +3870,15 @@ export type LearnerPdfRegradeRequestSummary =
 export type LearnerPdfRegradeRequest =
   components["schemas"]["LearnerPdfRegradeRequest"];
 
+/** Learner: same-origin URL for the caller's own fixed-template answer crop. */
+export function learnerPdfAnswerCropUrl(
+  courseId: string,
+  pdfId: number,
+  questionId: number,
+): string {
+  return `${learnerPdfAssignmentsBase(courseId)}/${pdfId}/grades/questions/${questionId}/answer-crop/`;
+}
+
 /** Learner: released per-question grade document (404 until release). */
 export function getLearnerPdfGrades(
   courseId: string,

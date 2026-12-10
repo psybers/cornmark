@@ -4462,6 +4462,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/learner/courses/{course_id}/pdf-assignments/{pdf_id}/grades/questions/{question_id}/answer-crop/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET the caller's own active-attempt answer crop for one leaf question.
+         *
+         *     The endpoint is fixed-format-only and gated by the same approved
+         *     learner scope plus course-wide grade release as the grade document.
+         *     Everything outside that scope — including unreleased grades, variable
+         *     assignments, missing submissions, absent regions, and other learners'
+         *     work — is a uniform 404.
+         */
+        get: operations["learner_courses_pdf_assignments_grades_questions_answer_crop_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/learner/courses/{course_id}/pdf-assignments/{pdf_id}/group/": {
         parameters: {
             query?: never;
@@ -6554,6 +6579,7 @@ export interface components {
             readonly title: string;
             readonly points: string | null;
             readonly scoring_mode: string;
+            readonly answer_crop_available: boolean;
             readonly regrade_requests: components["schemas"]["LearnerPdfRegradeRequestSummary"][];
             readonly result: components["schemas"]["LearnerPdfResult"] | null;
         };
@@ -34063,6 +34089,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LearnerPdfGrades"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    learner_courses_pdf_assignments_grades_questions_answer_crop_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                pdf_id: number;
+                question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */

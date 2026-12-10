@@ -204,6 +204,7 @@ class LearnerPdfGradeQuestionSerializer(serializers.Serializer[dict[str, Any]]):
     title = serializers.CharField(read_only=True)
     points = serializers.CharField(read_only=True, allow_null=True)
     scoring_mode = serializers.CharField(read_only=True)
+    answer_crop_available = serializers.BooleanField(read_only=True)
     regrade_requests = LearnerPdfRegradeRequestSummarySerializer(many=True, read_only=True)
     result = LearnerPdfResultSerializer(read_only=True, allow_null=True)
 
