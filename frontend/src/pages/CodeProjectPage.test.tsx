@@ -170,6 +170,7 @@ describe("CodeProjectPage", () => {
     expect(publish).toBeEnabled();
     // Draft state shown; version list rendered.
     expect(screen.getByText(/Draft — not accepting submissions/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Submissions/ })).not.toBeInTheDocument();
     expect(screen.getByText("v1")).toBeInTheDocument();
   });
 

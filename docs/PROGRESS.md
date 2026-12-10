@@ -4637,3 +4637,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — no test changes were needed; the existing fast-navigation regression test covers the behavior and now observes a deterministic first committed render.
 - **Verification** — `pnpm exec vitest run src/pages/CodeProjectGradingPage.test.tsx` → 4 passed; 30 consecutive focused iterations passed; `pnpm typecheck` clean; `pnpm lint` clean; full `pnpm test` → 843 passed across 93 files; `pnpm build` clean (existing chunk-size warning only); `git diff --check` clean. Backend/API-contract/e2e checks not run locally: frontend-only controlled-form initialization fix with no API, backend, or browser-workflow change.
 - **Not done / next** — land per worktree workflow, then redeploy.
+
+### Remove obsolete project settings submissions link (branch `project-settings-review-link`)
+
+- **Change** — user request: removed the legacy "Submissions & review" button from the code-project Settings header. The section tabs already provide direct Submissions, Grading, and Review & export navigation, so the old combined-workflow label was obsolete.
+- **Tests** — `CodeProjectPage.test.tsx` now asserts that no Submissions link is rendered in the settings header.
+- **Verification** — focused `pnpm exec vitest run src/pages/CodeProjectPage.test.tsx` → 11 passed; `pnpm exec tsc --noEmit` clean; focused ESLint clean. Backend/API checks not run: frontend-only link removal with no contract or backend behavior change.
+- **Not done / next** — land per worktree workflow, then redeploy.
