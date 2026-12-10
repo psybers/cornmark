@@ -418,6 +418,21 @@ describe("LearnerCodeProjectPage", () => {
     expect(screen.getByText("The submission deadline has passed.")).toBeInTheDocument();
   });
 
+  it("shows release closure instead of the submit form", async () => {
+    stubFetch({
+      project: { ...PROJECT, grade_released: true },
+      attempts: [],
+    });
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { name: "Submit your work" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText("Grades have been released; submissions are closed.").length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByLabelText("Source files or zip archive")).not.toBeInTheDocument();
+  });
+
   it("keeps submitted attempts visible after the deadline passes", async () => {
     stubFetch({
       project: {

@@ -58,6 +58,7 @@ from apps.projects.models import (
     CodeAttempt,
     CodeProject,
     ProjectGroup,
+    ProjectRelease,
     ProjectVersion,
     TestRun,
 )
@@ -427,15 +428,17 @@ def check_eligibility(
     submission scope — the learner's group when grouped, otherwise their
     individual attempts (ADR 0064). Raises ``ConflictError`` (409) — the
     submission is well-formed but not currently permitted.
-    ``staff_override`` (ADR 0118) skips only the acceptance deadline —
-    staff on-behalf submissions may land after the due/cutoff while the
-    open date, attempt limit, and cooldown still apply.
+    ``staff_override`` (ADR 0118) skips the acceptance deadline and the
+    learner-facing post-release closure — staff on-behalf submissions are
+    audited corrections. The open date, attempt limit, and cooldown still apply.
     """
     now = timezone.now()
     if project.state != CodeProject.State.PUBLISHED or project.active_version_id is None:
         raise ConflictError("This project is not currently accepting submissions.")
     if project.open_at is not None and now < project.open_at:
         raise ConflictError("Submissions for this project have not opened yet.")
+    if not staff_override and ProjectRelease.objects.filter(project=project).exists():
+        raise ConflictError("Grades have been released; submissions are closed.")
     # Resolve the submission scope the same way intake does so the
     # extension lookup and the attempt count always agree (ADR 0069).
     if group is None:

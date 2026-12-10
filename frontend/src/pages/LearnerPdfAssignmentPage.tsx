@@ -44,6 +44,9 @@ function asSubmissionDetail(raw: unknown): LearnerPdfSubmission | null {
 function uploadClosedReason(pdf: LearnerPdfAssignmentDetail): string | null {
   const now = Date.now();
   const timeZone = pdf.time_zone ?? null;
+  if (pdf.grade_released) {
+    return "Grades have been released; submissions are closed.";
+  }
   if (pdf.effective_open_at && Date.parse(pdf.effective_open_at) > now) {
     return `Opens ${formatDateTimeInTimeZone(pdf.effective_open_at, timeZone)}.`;
   }

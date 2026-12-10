@@ -687,7 +687,7 @@ def test_release_gates_learner_scores(
     assert body["grade_totals"]["complete"] is True
 
 
-def test_released_grades_hidden_until_submit(
+def test_release_locks_in_progress_attempt_without_grade_oracle(
     course: Course, quiz: Quiz, instructor: User, members: None, learner: tuple[User, Enrollment]
 ) -> None:
     _published_quiz_with(
@@ -706,21 +706,23 @@ def test_released_grades_hidden_until_submit(
     _save(client, course, quiz, q.id, {"text": "wrong"})
     staff = _client(instructor)
     staff.post(_release_url(course, quiz))
-    # In-progress + released: no score oracle.
+    # In-progress + released: read-only, unsubmittable, and no score oracle.
     resp = client.get(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/")
     body = resp.json()["attempt"]
+    assert body["writable"] is False
     assert body["released"] is False
     assert body["grades"] == {}
     assert body["correct_answers"] == {}
     assert body["answer_feedback"] == {}
     assert body["grade_totals"] is None
-    # After submit the released grades and answer key appear.
-    client.post(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/submit/")
+    resp = client.post(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/submit/")
+    assert resp.status_code == 409
     resp = client.get(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/")
     body = resp.json()["attempt"]
-    assert body["released"] is True
-    assert body["grades"][str(q.id)]["points"] == "0.00"
-    assert body["correct_answers"][str(q.id)]["accepted"] == ["water"]
+    assert body["state"] == "in_progress"
+    assert body["released"] is False
+    assert body["grades"] == {}
+    assert body["correct_answers"] == {}
 
 
 def test_release_gates_correct_answers(

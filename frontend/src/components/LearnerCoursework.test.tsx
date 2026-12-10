@@ -32,6 +32,7 @@ const PROJECT = {
   group_max_size: null,
   description: "",
   released: false,
+  grade_released: false,
   time_zone: "America/Chicago",
 };
 
@@ -41,6 +42,7 @@ const RELEASED_PROJECT = {
   assignment_name: "Released project",
   due_at: "2020-01-01T00:00:00Z",
   released: true,
+  grade_released: true,
 };
 
 const UNPUBLISHED_PROJECT = {
@@ -299,6 +301,7 @@ describe("LearnerCoursework", () => {
             due_at: "2020-06-01T00:00:00Z",
             attempt_state: "submitted",
             released: true,
+            grade_released: true,
           },
           {
             id: 42,
@@ -310,6 +313,7 @@ describe("LearnerCoursework", () => {
             due_at: "2020-06-02T00:00:00Z",
             attempt_state: "submitted",
             released: false,
+            grade_released: false,
           },
           {
             id: 43,
@@ -321,6 +325,7 @@ describe("LearnerCoursework", () => {
             due_at: "2099-06-02T00:00:00Z",
             attempt_state: null,
             released: false,
+            grade_released: false,
           },
         ],
       },
@@ -347,6 +352,41 @@ describe("LearnerCoursework", () => {
     expect(
       within(open).getByRole("heading", { name: "Unsubmitted quiz" }),
     ).toBeInTheDocument();
+  });
+
+  it("moves open quizzes and projects out of Currently open after grade release", async () => {
+    stubFetch({
+      projects: [{ ...PROJECT, grade_released: true }],
+      exams: [],
+      quizzes: {
+        quizzes: [
+          {
+            id: 51,
+            title: "Released open quiz",
+            description: "",
+            state: "published",
+            points_possible: "10.00",
+            opens_at: null,
+            due_at: "2099-06-02T00:00:00Z",
+            attempt_state: "in_progress",
+            released: false,
+            grade_released: true,
+          },
+        ],
+      },
+    });
+    renderCoursework();
+
+    const released = (await screen.findByRole("heading", { name: "Grades released" })).closest(
+      "section",
+    ) as HTMLElement;
+    expect(
+      within(released).getByRole("heading", { name: "Build a parser" }),
+    ).toBeInTheDocument();
+    expect(
+      within(released).getByRole("heading", { name: "Released open quiz" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Currently open" })).not.toBeInTheDocument();
   });
 
   it("lists not-yet-open items under Upcoming without an open action", async () => {

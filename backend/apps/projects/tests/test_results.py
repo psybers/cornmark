@@ -601,7 +601,7 @@ def test_student_results_include_manual_scores_after_release(
     assert manual["comment"] == "nice style"
 
 
-def test_later_attempt_visible_after_release(
+def test_staff_correction_visible_after_release(
     private_root: Path,
     client: Client,
     course: Course,
@@ -610,10 +610,19 @@ def test_later_attempt_visible_after_release(
     instructor: User,
     members: None,
 ) -> None:
-    """Release is permanent-open: attempts submitted afterwards expose results."""
-    user, _e = learner
+    """Learner intake closes at release, but an audited staff correction
+    submitted afterwards is visible to the learner like any other attempt."""
+    user, enrollment = learner
     results.release_project(project=project, actor=instructor)
-    attempt = _submit(project, user)
+    prepared = submissions.prepare_submission(project=project, filename="solution.py", data=SOURCE)
+    attempt, created = submissions.submit_attempt(
+        user=instructor,
+        project=project,
+        prepared=prepared,
+        enrollment=enrollment,
+        staff_override=True,
+    )
+    assert created
     _make_runs(attempt, project)
     _staff(client, user)
     resp = client.get(_learner_urls(course, project)["results"].format(attempt=attempt.pk))
