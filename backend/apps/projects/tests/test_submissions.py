@@ -371,6 +371,62 @@ def test_prepare_zip_flat_archive_bytes_unchanged(
     assert prepared.archive_bytes == data
 
 
+def test_prepare_zip_filters_language_noise_before_wrapper_normalization(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    project = _published_project(course, assignment, owner)
+    data = _zip_bytes(
+        {
+            "proj/main.py": b"print(1)\n",
+            "proj/requirements.txt": b"requests>=2.0\n",
+            "proj/.DS_Store": b"mac metadata",
+            "proj/__MACOSX/._main.py": b"resource fork",
+            "proj/__pycache__/main.cpython-313.pyc": b"bytecode",
+            "proj/.venv/lib/python3.13/site-packages/pkg.py": b"environment",
+            "proj/build/generated.py": b"generated",
+        }
+    )
+    prepared = _prepare(project, "proj.zip", data)
+    assert prepared.archive_bytes != data
+    assert _zip_names(prepared.archive_bytes) == ["main.py", "requirements.txt"]
+    assert "requests>=2.0" in prepared.requirements_text
+
+    repeated = _prepare(project, "proj.zip", data)
+    assert repeated.archive_bytes == prepared.archive_bytes
+    assert repeated.checksum == prepared.checksum
+
+
+def test_prepare_zip_ignored_source_does_not_satisfy_source_requirement(
+    private_root: Path, course: Course, assignment: Assignment, owner: User
+) -> None:
+    project = _published_project(course, assignment, owner)
+    data = _zip_bytes(
+        {
+            "README.md": b"hello\n",
+            ".venv/lib/python3.13/site-packages/only.py": b"x=1\n",
+        }
+    )
+    with pytest.raises(exceptions.ValidationError, match="at least one Python"):
+        _prepare(project, "proj.zip", data)
+
+
+def test_prepare_javascript_zip_filters_node_modules(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    project = _published_project(course, assignment, owner, language="javascript")
+    data = _zip_bytes(
+        {
+            "proj/index.js": b"import { add } from './src/calc.js';\n",
+            "proj/src/calc.js": b"export function add(a, b) { return a + b; }\n",
+            "proj/node_modules/lodash/index.js": b"dependency artifact",
+            "proj/coverage/index.html": b"coverage artifact",
+            "proj/.DS_Store": b"mac metadata",
+        }
+    )
+    prepared = _prepare(project, "proj.zip", data)
+    assert _zip_names(prepared.archive_bytes) == ["index.js", "src/calc.js"]
+
+
 def test_prepare_racket_project_single_rkt_and_dependencies(
     private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
 ) -> None:
