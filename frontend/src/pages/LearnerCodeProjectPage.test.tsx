@@ -446,6 +446,54 @@ describe("LearnerCodeProjectPage", () => {
     expect(screen.queryByText("foo/2(2, 3)")).not.toBeInTheDocument();
   });
 
+  it("formats CLI arguments as command-line text", async () => {
+    stubFetch({
+      results: {
+        ...RESULTS,
+        tests: [
+          {
+            id: "cli-test",
+            name: "program behavior",
+            kind: "cli",
+            score: "0.00",
+            passed: false,
+            points: "2.00",
+            status: "failed",
+            cases: [
+              {
+                index: 0,
+                status: "failed",
+                arguments: ["--name", "Alex Doe", "", "it's"],
+                stdout: "actual",
+                expected_stdout: "expected",
+              },
+              {
+                index: 1,
+                status: "passed",
+                arguments: [],
+                stdout: "ok",
+                expected_stdout: "ok",
+              },
+            ],
+          },
+        ],
+        manual: [],
+      },
+    });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: /program behavior/ }),
+    );
+
+    expect(
+      screen.getByText(`--name 'Alex Doe' '' 'it'\\''s'`).tagName,
+    ).toBe("PRE");
+    expect(screen.getByText("(no arguments)").tagName).toBe("PRE");
+    expect(screen.queryByText(/\[\s*"--name"/)).not.toBeInTheDocument();
+  });
+
   it("shows expansion affordances on attempts and tests", async () => {
     stubFetch();
     renderPage();
