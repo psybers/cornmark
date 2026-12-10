@@ -9,7 +9,7 @@ PDF assignments are take-home work where you upload a **PDF file** — for examp
 
 ## Submitting
 
-Open the assignment from your coursework list. Before the deadline you can upload a single PDF and **resubmit as often as you like** — the newest upload is the one that gets graded, and every attempt stays in your **Your attempts** history. The file must be a valid PDF; uploads close at the effective due time.
+Open the assignment from your coursework list. Before the deadline — and before grades are released — you can upload a single PDF and **resubmit as often as you like** — the newest upload is the one that gets graded, and every attempt stays in your **Your attempts** history. The file must be a valid PDF; uploads close at the effective due time.
 
 ![PDF assignment upload page](images/learner-pdf-assignment.png)
 
@@ -23,11 +23,11 @@ Some assignments are **fixed-length**: your instructor provides a blank template
 
 ## Question page selections
 
-For **variable-length** assignments — where you upload any PDF you produced yourself — CornMark shows your PDF's pages as thumbnails after upload so you can mark **which pages answer each question**. Pick the pages for every leaf question — an empty selection means the whole document is considered. You can change selections until the due time on your latest attempt; earlier attempts keep the selections they had. This only helps staff navigate your work — it doesn't affect your grade.
+For **variable-length** assignments — where you upload any PDF you produced yourself — CornMark shows your PDF's pages as thumbnails after upload so you can mark **which pages answer each question**. Pick the pages for every leaf question — an empty selection means the whole document is considered. You can change selections until the due time on your latest attempt, unless grades have been released; earlier attempts keep the selections they had. This only helps staff navigate your work — it doesn't affect your grade.
 
 ## Grades
 
-Staff grade your newest attempt question by question against the published rubric. Once an instructor or TA **releases grades**, the assignment page shows your score breakdown — each question's score, the rubric items applied, any adjustment, and instructor comments. On a **fixed-length** assignment, each question also shows a cropped image of that answer area from your newest submitted PDF when the template marks its region. If a grade looks wrong, use **Request a regrade** on that question with a short reason; the question's full request history — request text, status, and resolution note — appears in the same panel, and any resolved request can be disputed again while a pending one blocks duplicates. Group members share the same submission and grade, and any member can file a regrade request. Requests are only accepted during the regrade window your instructor set after grade release — typically a number of days, or unlimited.
+Staff grade your newest attempt question by question against the published rubric. Once an instructor or TA **releases grades**, uploads and page-selection edits close, and the assignment page shows your score breakdown — each question's score, the rubric items applied, any adjustment, and instructor comments. On a **fixed-length** assignment, each question also shows a cropped image of that answer area from your newest submitted PDF when the template marks its region. If a grade looks wrong, use **Request a regrade** on that question with a short reason; the question's full request history — request text, status, and resolution note — appears in the same panel, and any resolved request can be disputed again while a pending one blocks duplicates. Group members share the same submission and grade, and any member can file a regrade request. Requests are only accepted during the regrade window your instructor set after grade release — typically a number of days, or unlimited.
 
 Grades can also reach you through the LMS: once grading is complete the instructor approves the results and exports the totals to the linked LMS assignment, where your grade appears like any other LMS grade. A past-due assignment stays under **Grades pending** on your coursework list until grades are released or exported.
 

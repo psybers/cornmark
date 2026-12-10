@@ -185,7 +185,7 @@ def _make_learner(
 def _two_question_pdf(
     course: Course, instructor: User, tag: str
 ) -> tuple[PdfAssignment, Question, Question]:
-    """Published+released PDF assignment with two graded-capable leaves
+    """Published PDF assignment with two graded-capable leaves
     (points 10 + 5 = assignment total 15)."""
     assignment = Assignment.objects.create(
         course=course,
@@ -209,12 +209,11 @@ def _two_question_pdf(
         question=q2, kind="item", title="Part", points=Decimal("2.00")
     )
     outline_services.publish_outline(assignment=assignment, actor=instructor)
-    grade_services.release_pdf_grades(pdf=pdf, actor=instructor)
     return pdf, q1, q2
 
 
 def _grouped_pdf(course: Course, instructor: User, tag: str) -> tuple[PdfAssignment, Question]:
-    """Published+released group-enabled PDF assignment with one leaf."""
+    """Published group-enabled PDF assignment with one leaf."""
     assignment = Assignment.objects.create(
         course=course,
         external_assignment_id=f"ext-{tag}",
@@ -233,7 +232,6 @@ def _grouped_pdf(course: Course, instructor: User, tag: str) -> tuple[PdfAssignm
         question=leaf_q, kind="item", title="Core", points=Decimal("10.00")
     )
     outline_services.publish_outline(assignment=assignment, actor=instructor)
-    grade_services.release_pdf_grades(pdf=pdf, actor=instructor)
     return pdf, leaf_q
 
 
@@ -408,6 +406,7 @@ def test_group_member_sees_shared_attempt_grades(
         actor=instructor,
         selected_item_ids=[entry.pk],
     )
+    grade_services.release_pdf_grades(pdf=group_pdf, actor=instructor)
 
     client.force_login(user_b)
     doc = client.get(_grades_url(course, group_pdf)).json()
@@ -495,6 +494,7 @@ def test_file_rejects_invalid_targets(
     grading_services.create_result(
         version=version, question=q1, actor=instructor, selected_item_ids=[entry.pk]
     )
+    grade_services.release_pdf_grades(pdf=pdf, actor=instructor)
     assert _file(client, course, pdf, q2.pk).status_code == 400
     assert _file(client, course, pdf, q1.pk, reason="   ").status_code == 400
     assert _file(client, course, pdf, 999999).status_code == 404
@@ -590,6 +590,7 @@ def test_one_open_request_per_item_and_redispute_chain(
         grading_services.create_result(
             version=version, question=q, actor=instructor, selected_item_ids=[entry.pk]
         )
+    grade_services.release_pdf_grades(pdf=pdf, actor=instructor)
 
     assert _file(client, course, pdf, q1.pk).status_code == 201
     assert _file(client, course, pdf, q1.pk).status_code == 409
@@ -808,6 +809,7 @@ def test_ta_may_resolve_only_items_they_last_saved(
     # Instructor saves q1; TA saves q2.
     grading_services.create_result(version=version, question=q1, actor=instructor)
     grading_services.create_result(version=version, question=q2, actor=ta)
+    grade_services.release_pdf_grades(pdf=pdf, actor=instructor)
 
     first_id = _file(client, course, pdf, q1.pk).json()["id"]
     second_id = _file(client, course, pdf, q2.pk).json()["id"]
@@ -1129,6 +1131,7 @@ def test_group_member_files_on_shared_attempt(
         actor=instructor,
         selected_item_ids=[entry.pk],
     )
+    grade_services.release_pdf_grades(pdf=group_pdf, actor=instructor)
 
     # Member B files; the request pins the shared group submission.
     client.force_login(user_b)

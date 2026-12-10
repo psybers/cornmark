@@ -144,6 +144,9 @@ class LearnerProjectSerializer(serializers.Serializer[dict[str, Any]]):
     # results they can see — the "grade released to them" signal for the
     # learner coursework list.
     released = serializers.BooleanField(read_only=True)
+    # Course-wide release existence, independent of whether this learner
+    # has a visible attempt; learner submission intake closes when true.
+    grade_released = serializers.BooleanField(read_only=True)
     # Course (LMS) timezone for displaying open/due instants, matching
     # the zone LMS uses for the linked assignment.
     time_zone = serializers.CharField(allow_null=True, read_only=True)
@@ -405,6 +408,7 @@ def _learner_project_dict(
     extension: ProjectExtension | None = None,
     *,
     released: bool = False,
+    grade_released: bool = False,
 ) -> dict[str, Any]:
     used, last_submitted_at = usage or (0, None)
     cooldown_until = (
@@ -444,6 +448,7 @@ def _learner_project_dict(
         "cooldown_until": cooldown_until,
         "published": published,
         "released": released,
+        "grade_released": grade_released,
         "time_zone": project.course.lms_time_zone,
     }
 
@@ -521,6 +526,7 @@ class LearnerProjectListView(APIView):
                     usage.get(p.id),
                     scope_extensions.get(p.id),
                     released=p.id in released_project_ids and p.id in attempted_project_ids,
+                    grade_released=p.id in released_project_ids,
                 )
                 for p in projects
             ]

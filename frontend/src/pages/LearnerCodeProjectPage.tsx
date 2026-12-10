@@ -654,7 +654,10 @@ export function LearnerCodeProjectPage() {
     acceptanceDeadline !== null &&
     new Date(acceptanceDeadline).getTime() < currentTime;
   const canSubmit =
-    project.published && project.state === "published" && !deadlinePassed;
+    project.published &&
+    project.state === "published" &&
+    !deadlinePassed &&
+    !project.grade_released;
   const cooldownUntil = project.cooldown_until
     ? new Date(project.cooldown_until)
     : null;
@@ -831,7 +834,19 @@ export function LearnerCodeProjectPage() {
         </section>
       ) : null}
 
-      {canSubmit ? (
+      {project.grade_released ? (
+        <section
+          aria-labelledby="submit-heading"
+          className="rounded-lg border border-slate-200 bg-white p-6"
+        >
+          <h2 id="submit-heading" className="text-lg font-semibold">
+            Submit your work
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Grades have been released; submissions are closed.
+          </p>
+        </section>
+      ) : canSubmit ? (
         <section
           aria-labelledby="submit-heading"
           className="rounded-lg border border-slate-200 bg-white p-6"
@@ -901,9 +916,11 @@ export function LearnerCodeProjectPage() {
           <EmptyState
             title="No submissions yet"
             description={
-              deadlinePassed
-                ? "The submission deadline has passed."
-                : "Submit your source files above to get started."
+              project.grade_released
+                ? "Grades have been released; submissions are closed."
+                : deadlinePassed
+                  ? "The submission deadline has passed."
+                  : "Submit your source files above to get started."
             }
           />
         ) : (

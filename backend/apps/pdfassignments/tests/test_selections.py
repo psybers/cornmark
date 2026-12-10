@@ -29,12 +29,13 @@ from apps.lms.models import (
     Submission,
     SubmissionVersion,
 )
-from apps.pdfassignments import selections, services, uploads
+from apps.pdfassignments import grades, selections, services, uploads
 from apps.pdfassignments.models import (
     PageSelectionEntry,
     PdfAssignment,
     QuestionPageSelection,
 )
+from config.exceptions import ConflictError
 
 BASE = "/api/v1/courses/{course}/pdf-assignments"
 LEARNER_BASE = "/api/v1/learner/courses/{course}/pdf-assignments"
@@ -288,6 +289,54 @@ def test_student_source_rejects_superseded_and_closed_window(
         source=PageSelectionEntry.Source.STAFF,
     )
     assert QuestionPageSelection.objects.get(version=v2, question=leaf).pages == [2]
+
+
+def test_grade_release_freezes_learner_page_selections(
+    client: Client,
+    private_root: Path,
+    owner: User,
+    course: Course,
+    pdf: PdfAssignment,
+    leaf: Question,
+    connection: LmsConnection,
+) -> None:
+    """Student selection edits close with grade release; staff overrides
+    remain available because they do not alter the submitted PDF."""
+    user, enrollment = _learner(course, connection, "rel", "Rae")
+    version = _upload(pdf, enrollment)
+    grades.release_pdf_grades(pdf=pdf, actor=owner)
+
+    with pytest.raises(ConflictError, match="Grades have been released"):
+        selections.set_pages(
+            pdf=pdf,
+            version=version,
+            question_id=leaf.pk,
+            pages=[1],
+            actor=user,
+            source=PageSelectionEntry.Source.STUDENT,
+            enrollment=enrollment,
+        )
+
+    client.force_login(user)
+    resp = client.get(_learner_url(course, pdf))
+    assert resp.status_code == 200
+    assert resp.json()["editable"] is False
+    resp = client.put(
+        _learner_url(course, pdf),
+        {"question_id": leaf.pk, "pages": [1]},
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+
+    selections.set_pages(
+        pdf=pdf,
+        version=version,
+        question_id=leaf.pk,
+        pages=[1],
+        actor=owner,
+        source=PageSelectionEntry.Source.STAFF,
+    )
+    assert QuestionPageSelection.objects.get(version=version, question=leaf).pages == [1]
 
 
 def test_selections_do_not_touch_submission_state(
