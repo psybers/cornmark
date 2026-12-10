@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CodeProjectGradingPage } from "./CodeProjectGradingPage";
@@ -144,6 +144,28 @@ function renderMatrix() {
   );
 }
 
+function ManualNavigationHarness() {
+  const navigate = useNavigate();
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() =>
+          navigate("/courses/1/code-projects/2/grading/criteria/style/attempts/7")
+        }
+      >
+        Jump to attempt 7
+      </button>
+      <Routes>
+        <Route
+          path="/courses/:courseId/code-projects/:projectId/grading/criteria/:criterionKey/attempts/:attemptId"
+          element={<ProjectManualGradePage />}
+        />
+      </Routes>
+    </>
+  );
+}
+
 function renderManual() {
   return render(
     <MemoryRouter
@@ -216,5 +238,67 @@ describe("ProjectManualGradePage", () => {
       });
     });
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
+  });
+
+  it("ignores stale attempt responses during fast manual-entry navigation", async () => {
+    const pending = new Map<number, (response: Response) => void>();
+    const requested: string[] = [];
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url === "/api/v1/auth/csrf/") {
+        return Promise.resolve(jsonResponse({ csrf_token: "test-csrf" }));
+      }
+      requested.push(url);
+      if (url === "/api/v1/courses/1/code-projects/2/grading-matrix/") {
+        return Promise.resolve(jsonResponse(MATRIX));
+      }
+      for (const id of [7, 8]) {
+        if (url === `/api/v1/courses/1/code-projects/2/attempts/${id}/results/`) {
+          return new Promise<Response>((resolve) => pending.set(id, resolve));
+        }
+      }
+      return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <MemoryRouter
+        initialEntries={["/courses/1/code-projects/2/grading/criteria/style/attempts/8"]}
+      >
+        <ManualNavigationHarness />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(requested).toContain("/api/v1/courses/1/code-projects/2/attempts/8/results/"),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Jump to attempt 7" }));
+    expect(await screen.findByText("Loading manual entry…")).toBeInTheDocument();
+
+    const results7 = {
+      ...RESULTS,
+      attempt_id: 7,
+      manual_criteria: [
+        {
+          ...RESULTS.manual_criteria[0],
+          score: "1.00",
+          comment: "attempt seven",
+          score_revision: 3,
+        },
+      ],
+    };
+    pending.get(7)!(jsonResponse(results7));
+    expect(await screen.findByText(/Ada Learner/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Score for Style")).toHaveValue("1.00");
+
+    pending.get(8)!(jsonResponse(RESULTS));
+    await waitFor(() => {
+      expect(screen.getByText(/Ada Learner/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "View entire project" })).toHaveAttribute(
+        "href",
+        "/courses/1/code-projects/2/submissions/7",
+      );
+      expect(screen.getByLabelText("Score for Style")).toHaveValue("1.00");
+      expect(screen.getByLabelText("Comment for Style")).toHaveValue("attempt seven");
+    });
   });
 });

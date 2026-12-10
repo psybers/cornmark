@@ -287,7 +287,9 @@ export function CodeProjectReviewPage() {
               <div key={`${bucket.lower}-${bucket.upper}`} className="flex min-w-8 flex-1 flex-col items-center gap-1">
                 <div
                   className="w-full rounded-t bg-sky-500"
-                  style={{ height: `${Math.max(4, (bucket.count / maxHistogram) * 110)}px` }}
+                  style={{
+                    height: `${bucket.count === 0 ? 0 : Math.max(4, (bucket.count / maxHistogram) * 110)}px`,
+                  }}
                   title={`${bucket.lower}–${bucket.upper}: ${bucket.count}`}
                 />
                 <div className="text-[10px] tabular-nums text-slate-500">{bucket.count}</div>

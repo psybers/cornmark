@@ -68,18 +68,22 @@ export function ProjectManualGradePage() {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const initializedFor = useRef("");
+  const loadVersion = useRef(0);
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(pid) || Number.isNaN(aid)) return;
+    const version = ++loadVersion.current;
     try {
       const [m, r] = await Promise.all([
         getProjectGradingMatrix(courseId, pid),
         getAttemptResults(courseId, pid, aid),
       ]);
+      if (version !== loadVersion.current || r.attempt_id !== aid) return;
       setMatrix(m);
       setResults(r);
       setError(null);
     } catch (e) {
+      if (version !== loadVersion.current) return;
       setError(errorDetail(e, "Failed to load the manual grading entry."));
     }
   }, [courseId, pid, aid]);
@@ -88,10 +92,15 @@ export function ProjectManualGradePage() {
     void Promise.resolve().then(load);
   }, [load]);
 
+  const currentResults = results?.attempt_id === aid ? results : null;
   const criterion = useMemo(
-    () => results?.manual_criteria.find((c) => c.stable_key === key) ?? null,
-    [results, key],
+    () => currentResults?.manual_criteria.find((c) => c.stable_key === key) ?? null,
+    [currentResults, key],
   );
+
+  useEffect(() => {
+    initializedFor.current = "";
+  }, [aid, key]);
 
   useEffect(() => {
     if (!criterion) return;
@@ -153,8 +162,8 @@ export function ProjectManualGradePage() {
     }
   }
 
-  if (error && !results) return <ErrorState detail={error} onRetry={() => void load()} />;
-  if (!matrix || !results) return <LoadingState label="Loading manual entry…" />;
+  if (error && !currentResults) return <ErrorState detail={error} onRetry={() => void load()} />;
+  if (!matrix || !currentResults) return <LoadingState label="Loading manual entry…" />;
 
   if (!matrixCriterion || !criterion || !row) {
     return (
