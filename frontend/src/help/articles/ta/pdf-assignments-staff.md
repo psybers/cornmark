@@ -18,7 +18,7 @@ The M5 broadening gives TAs the same configuration rights as instructors on this
 - **Grade** through the same matrix and workspace as exams — see [Grading and review](grading-review-export.md). Results autosave; graded zero, missing, and excluded are distinct.
 - **View review totals** and per-question statistics.
 - **View and override question page selections** students made on their uploads (staff overrides are audited). Page selections apply only to variable-length assignments.
-- **Release grades to learners** — the same permanent, course-wide release as exams; learners then see their scores and can file regrade requests.
+- **Release grades to learners** — the same permanent, course-wide release as exams; learners then see their scores and can file regrade requests. Fixed-length assignments also show learners their own cropped answer image beside each question's feedback.
 - **Resolve regrade requests**, but only on items you last graded — instructors resolve any request.
 
 ![PDF assignment submissions](images/pdf-submissions.png)

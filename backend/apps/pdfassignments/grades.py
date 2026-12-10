@@ -19,7 +19,7 @@ from apps.grading import services as grading_services
 from apps.grading.models import GradingResult
 from apps.grading.services import ZERO
 from apps.lms.models import Enrollment, Submission
-from apps.pdfassignments import uploads
+from apps.pdfassignments import answer_crops, uploads
 from apps.pdfassignments.models import PdfAssignment, PdfAssignmentGradeRelease
 from apps.penalties import services as penalties_services
 
@@ -116,6 +116,7 @@ def learner_pdf_grade_document(*, pdf: PdfAssignment, enrollment: Enrollment) ->
         if submission is not None
         else {}
     )
+    crop_file = answer_crops.active_submission_file(version) if version is not None else None
 
     def _question_doc(question: Any) -> dict[str, Any]:
         result = results.get(question.pk)
@@ -128,6 +129,12 @@ def learner_pdf_grade_document(*, pdf: PdfAssignment, enrollment: Enrollment) ->
                 else None
             ),
             "scoring_mode": question.scoring_mode,
+            "answer_crop_available": answer_crops.answer_crop_available(
+                pdf=pdf,
+                version=version,
+                question_id=question.pk,
+                submission_file=crop_file,
+            ),
             "regrade_requests": request_summaries.get(question.pk, []),
             "result": (
                 None
