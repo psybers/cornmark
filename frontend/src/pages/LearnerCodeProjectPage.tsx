@@ -984,6 +984,11 @@ export function LearnerCodeProjectPage() {
                           submitted by course staff
                         </span>
                       ) : null}
+                      {a.selected_for_grade ? (
+                        <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-medium text-emerald-800">
+                          Selected for grade
+                        </span>
+                      ) : null}
                       <span className="ml-2 text-xs font-normal text-slate-500">
                         submitted {formatDateTimeInTimeZone(a.submitted_at, tz)}
                       </span>

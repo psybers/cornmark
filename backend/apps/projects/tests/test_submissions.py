@@ -1445,6 +1445,63 @@ def test_learner_submit_and_status_api(
     assert projects.json()[0]["id"] == project.id
 
 
+def test_learner_attempt_list_marks_selected_attempt_after_release(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+) -> None:
+    """The collapsed learner attempt list exposes the same post-release
+    best-attempt selection shown inside the expanded results."""
+    user, enrollment = learner
+    project = _published_project(course, assignment, owner)
+    version = project.active_version
+    assert version is not None
+    test = project.tests.get(name="unit")
+    attempts = []
+    for number in (1, 2):
+        attempt = CodeAttempt.objects.create(
+            project=project,
+            project_version=version,
+            enrollment=enrollment,
+            attempt_number=number,
+            state=CodeAttempt.State.COMPLETED,
+            finished_at=timezone.now(),
+        )
+        attempts.append(attempt)
+    for attempt, score in ((attempts[0], Decimal("2.00")), (attempts[1], Decimal("7.00"))):
+        TestRun.objects.create(
+            attempt=attempt,
+            project_version=version,
+            test_ref=str(test.id),
+            name=test.name,
+            kind=test.kind,
+            points=Decimal("7.00"),
+            status=TestRun.Status.PASSED if score > 0 else TestRun.Status.FAILED,
+            score=score,
+            details={"exit_code": 0},
+        )
+
+    client.force_login(user)
+    url = _submit_url(course, project)
+    before = client.get(url)
+    assert before.status_code == 200
+    assert all(row["selected_for_grade"] is False for row in before.json())
+
+    ProjectRelease.objects.create(project=project, released_at=timezone.now(), released_by=owner)
+    listing = client.get(url)
+    assert listing.status_code == 200
+    rows = {row["id"]: row for row in listing.json()}
+    assert rows[attempts[0].id]["selected_for_grade"] is False
+    assert rows[attempts[1].id]["selected_for_grade"] is True
+
+    detail = client.get(f"{url}{attempts[1].id}/")
+    assert detail.status_code == 200
+    assert detail.json()["selected_for_grade"] is True
+
+
 def test_learner_project_list_marks_released_only_with_attempt(
     client: Client,
     private_root: Path,
