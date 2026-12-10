@@ -29,20 +29,22 @@ Manual rubric criteria are configured separately for instructor-graded aspects. 
 
 ## Groups and extensions
 
-When **Group submissions** is enabled, students can form groups up to the configured size. Group members share submissions, attempt limits, cooldowns, and the exported grade; staff can also create or edit groups from the project's **Submissions & review** page — including a **Not in a group** list that adds a missing student to an existing group in one step. Membership changes invalidate review approval and exports.
+When **Group submissions** is enabled, students can form groups up to the configured size. Group members share submissions, attempt limits, cooldowns, and the exported grade; staff can also create or edit groups from the project's **Submissions** tab — including a **Not in a group** list that adds a missing student to an existing group in one step. Membership changes invalidate review approval and exports.
 
 The course **Extensions** tab lets instructors grant accommodations on one assignment: extra attempts and/or a later absolute due date on a code project, and a later due date on a PDF assignment or quiz. Extra attempts add to the project limit, and due overrides can only move the deadline later. PDF and quiz extensions target a single student (or a PDF submission group, which applies to the whole group); quiz extensions are enrollment-only. If that student is in a project group, the extension applies to the whole group; otherwise it applies to that student's individual scope. TAs can view extensions but cannot create, edit, or delete them.
 
-## Attempts and grading
+## Submissions, grading, and review
 
-- Submissions run through a sandboxed harness; per-test automated results honor visibility rules. Some infrastructure or dependency failures do not count against attempt limits.
-- Instructors and TAs grade attempts with manual criterion scores and comments, and annotate source ranges in a read-only viewer.
+- The **Submissions** tab tracks upload processing, attempt state, groups, and staff submissions on behalf of students. Submissions run through a sandboxed harness; per-test automated results honor visibility rules. Some infrastructure or dependency failures do not count against attempt limits.
+- The **Grading** tab shows a roster matrix: rows are students, automated-test columns show current-version outcomes, and manual-criterion columns show grading progress. Select a student or automated-test cell to inspect and grade the student's whole project; select a manual-entry cell for a focused one-student-at-a-time grading form with previous/next navigation. Manual scores use revision checks, and missing work is never converted to zero.
+- Instructors and TAs can also annotate source ranges in the whole-project read-only viewer.
 - Publishing a new test/rubric version can trigger regrading of existing attempts with progress tracking.
-- **Release results to students** publishes results course-wide so students see outcomes, automated totals, and released feedback. Release is permanent and idempotent.
-- **Regrade requests** on the submissions page lists learner disputes. Criterion disputes are upheld or denied directly, or adjusted by re-saving the manual score with a revision check; test disputes can be denied directly or trigger a forced whole-attempt re-execution under the current version, resolving automatically once the new run lands. New requests are accepted only within the regrade-request window set in the project's settings (inheriting the course default unless overridden).
+- The **Review & export** tab shows completion counts, total/automated/manual distributions, per-test and per-criterion statistics, and a total-score histogram. It is also where staff release results, resolve regrade requests, run pending regrades, approve the current grading revision, and export or re-export approved totals.
+- **Release results** publishes results course-wide so students see outcomes, automated totals, and released feedback. Release is permanent and idempotent.
+- **Regrade requests** on the review page lists learner disputes. Criterion disputes are upheld or denied directly, or adjusted by re-saving the manual score with a revision check; test disputes can be denied directly or trigger a forced whole-attempt re-execution under the current version, resolving automatically once the new run lands. New requests are accepted only within the regrade-request window set in the project's settings (inheriting the course default unless overridden).
 - If approved totals change after an export, the review offers a targeted **Re-export** that writes only the students whose totals differ from the LMS.
 - Review approval, LMS export, and extension management remain instructor-only. TAs can grade and release results; for regrade requests, instructors can resolve any item, while TAs resolve criterion items they last graded and automated-test disputes by re-running or denying them as ineligible.
 
-![Submissions and review](images/code-project-submissions.png)
+![Project submissions](images/code-project-submissions.png)
 
 See [Code projects for students](code-projects-learner.md) for the student side.

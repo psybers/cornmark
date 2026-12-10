@@ -1,0 +1,312 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+
+import {
+  ApiError,
+  getAttemptResults,
+  getProjectGradingMatrix,
+  upsertManualScore,
+  type ProjectGradingMatrix,
+  type ProjectMatrixRow,
+  type StaffAttemptResults,
+} from "../api/client";
+import { ErrorState, LoadingState } from "../components/states";
+import { usePageTitle } from "../lib/usePageTitle";
+
+function errorDetail(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) {
+    const fieldErrors = e.fieldErrors
+      ? Object.entries(e.fieldErrors)
+          .map(([field, msgs]) => `${field}: ${msgs.join(" ")}`)
+          .join("; ")
+      : "";
+    return fieldErrors ? `${e.message} (${fieldErrors})` : e.message;
+  }
+  return e instanceof Error ? e.message : fallback;
+}
+
+function gradeHref(
+  courseId: string,
+  projectId: number,
+  criterionKey: string,
+  attemptId: number,
+): string {
+  return `/courses/${courseId}/code-projects/${projectId}/grading/criteria/${criterionKey}/attempts/${attemptId}`;
+}
+
+function uniqueAttemptRows(matrix: ProjectGradingMatrix): ProjectMatrixRow[] {
+  const seen = new Set<number>();
+  const rows: ProjectMatrixRow[] = [];
+  for (const row of matrix.rows) {
+    if (!row.selected_attempt_id || seen.has(row.selected_attempt_id)) continue;
+    seen.add(row.selected_attempt_id);
+    rows.push(row);
+  }
+  return rows;
+}
+
+export function ProjectManualGradePage() {
+  usePageTitle("Manual project grading");
+  const { courseId: courseIdParam, projectId, criterionKey, attemptId } = useParams<{
+    courseId: string;
+    projectId: string;
+    criterionKey: string;
+    attemptId: string;
+  }>();
+  const courseId = courseIdParam ?? "";
+  const pid = Number(projectId ?? "");
+  const aid = Number(attemptId ?? "");
+  const key = criterionKey ?? "";
+  const navigate = useNavigate();
+
+  const [matrix, setMatrix] = useState<ProjectGradingMatrix | null>(null);
+  const [results, setResults] = useState<StaffAttemptResults | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [score, setScore] = useState("");
+  const [comment, setComment] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const initializedFor = useRef("");
+
+  const load = useCallback(async () => {
+    if (!courseId || Number.isNaN(pid) || Number.isNaN(aid)) return;
+    try {
+      const [m, r] = await Promise.all([
+        getProjectGradingMatrix(courseId, pid),
+        getAttemptResults(courseId, pid, aid),
+      ]);
+      setMatrix(m);
+      setResults(r);
+      setError(null);
+    } catch (e) {
+      setError(errorDetail(e, "Failed to load the manual grading entry."));
+    }
+  }, [courseId, pid, aid]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  const criterion = useMemo(
+    () => results?.manual_criteria.find((c) => c.stable_key === key) ?? null,
+    [results, key],
+  );
+
+  useEffect(() => {
+    if (!criterion) return;
+    const formKey = `${aid}:${key}`;
+    if (initializedFor.current === formKey) return;
+    initializedFor.current = formKey;
+    setScore(criterion.score ?? "");
+    setComment(criterion.comment ?? "");
+    setSaved(false);
+    setSaveError(null);
+  }, [criterion, aid, key]);
+
+  const targets = useMemo(() => (matrix ? uniqueAttemptRows(matrix) : []), [matrix]);
+  const currentIndex = targets.findIndex((r) => r.selected_attempt_id === aid);
+  const row = currentIndex >= 0 ? targets[currentIndex] : null;
+  const matrixCriterion = matrix?.criteria.find((c) => c.criterion_key === key) ?? null;
+
+  function targetHref(target: ProjectMatrixRow): string | null {
+    return target.selected_attempt_id
+      ? gradeHref(courseId, pid, key, target.selected_attempt_id)
+      : null;
+  }
+
+  function nextUngradedTarget(): ProjectMatrixRow | null {
+    if (targets.length === 0 || currentIndex < 0) return null;
+    for (let offset = 1; offset <= targets.length; offset += 1) {
+      const target = targets[(currentIndex + offset) % targets.length];
+      if (target.selected_attempt_id === aid) continue;
+      const cell = target.manual_cells.find((c) => c.criterion_key === key);
+      if (cell && (cell.state === "ungraded" || cell.state === "needs_regrade")) {
+        return target;
+      }
+    }
+    return null;
+  }
+
+  async function save(advance: boolean) {
+    if (!criterion) return;
+    setBusy(true);
+    setSaveError(null);
+    setSaved(false);
+    try {
+      await upsertManualScore(courseId, pid, aid, key, {
+        score: score === "" ? null : score,
+        comment,
+        expected_revision: criterion.score_revision,
+      });
+      const next = advance ? nextUngradedTarget() : null;
+      const href = next ? targetHref(next) : null;
+      await load();
+      setSaved(true);
+      if (href) navigate(href);
+    } catch (e) {
+      // Local input is deliberately preserved so a revision conflict or
+      // validation failure never silently overwrites the grader's work.
+      setSaveError(errorDetail(e, "Failed to save the manual score."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (error && !results) return <ErrorState detail={error} onRetry={() => void load()} />;
+  if (!matrix || !results) return <LoadingState label="Loading manual entry…" />;
+
+  if (!matrixCriterion || !criterion || !row) {
+    return (
+      <ErrorState
+        detail="This manual entry is not part of the project's current grading version, or the attempt is no longer selected."
+        onRetry={() => void load()}
+      />
+    );
+  }
+
+  const previous = currentIndex > 0 ? targets[currentIndex - 1] : null;
+  const next = currentIndex >= 0 && currentIndex < targets.length - 1 ? targets[currentIndex + 1] : null;
+  const nextUngraded = nextUngradedTarget();
+  const wholeProject = `/courses/${courseId}/code-projects/${pid}/submissions/${aid}`;
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900">
+            {matrixCriterion.name}
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            {row.student_name}
+            {row.group_id !== null ? ` · group #${row.group_id}` : ""} · attempt{" "}
+            {row.attempt_number ?? aid} · max {matrixCriterion.max_points} points
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Manual entry {currentIndex + 1} of {targets.length}. Automated total{" "}
+            {row.automated_total ?? "—"}; project total{" "}
+            {row.adjusted_total ?? row.combined_total ?? "—"}.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to={`/courses/${courseId}/code-projects/${pid}/grading`}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Back to matrix
+          </Link>
+          <Link
+            to={wholeProject}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            View entire project
+          </Link>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {previous ? (
+          <Link
+            to={targetHref(previous) ?? "#"}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+          >
+            ← Previous student
+          </Link>
+        ) : null}
+        {next ? (
+          <Link
+            to={targetHref(next) ?? "#"}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+          >
+            Next student →
+          </Link>
+        ) : null}
+        {nextUngraded ? (
+          <Link
+            to={targetHref(nextUngraded) ?? "#"}
+            className="rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100"
+          >
+            Next ungraded: {nextUngraded.student_name}
+          </Link>
+        ) : (
+          <span className="text-sm text-emerald-700">No further ungraded entries</span>
+        )}
+      </div>
+
+      <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
+        <div className="text-sm text-slate-600">
+          {criterion.needs_regrade ? (
+            <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+              The criterion changed after this score was saved. Review and save it
+              again before the project total can be complete.
+            </p>
+          ) : null}
+          {criterion.graded_by_name || criterion.graded_by_email ? (
+            <p className="mt-2">
+              Last graded by {criterion.graded_by_name ?? criterion.graded_by_email}
+              {criterion.graded_at
+                ? ` · ${new Date(criterion.graded_at).toLocaleString()}`
+                : ""}
+            </p>
+          ) : null}
+        </div>
+
+        <label className="block text-sm font-medium text-slate-700">
+          Score
+          <input
+            type="text"
+            inputMode="decimal"
+            value={score}
+            onChange={(e) => {
+              setScore(e.target.value);
+              setSaved(false);
+            }}
+            aria-label={`Score for ${matrixCriterion.name}`}
+            placeholder={`0.00–${matrixCriterion.max_points}`}
+            className="mt-1 w-36 rounded border border-slate-300 px-2 py-1.5 text-sm"
+          />
+        </label>
+
+        <label className="block text-sm font-medium text-slate-700">
+          Comment
+          <textarea
+            value={comment}
+            onChange={(e) => {
+              setComment(e.target.value);
+              setSaved(false);
+            }}
+            aria-label={`Comment for ${matrixCriterion.name}`}
+            rows={5}
+            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+          />
+        </label>
+
+        {saveError ? (
+          <p role="alert" className="text-sm text-red-700">
+            {saveError}
+          </p>
+        ) : null}
+        {saved ? <p className="text-sm text-emerald-700">Saved.</p> : null}
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void save(false)}
+            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+          >
+            Save
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void save(true)}
+            className="rounded bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900 disabled:opacity-50"
+          >
+            Save &amp; next ungraded
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
