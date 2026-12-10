@@ -40,8 +40,8 @@ Once course staff release project results, submissions close even if the deadlin
 
 ## Results and feedback
 
-- **Before release:** you see per-test outcomes and your automated total. Hidden tests appear as "Hidden N" — their names, source, and expected output stay private.
-- **After your instructor releases results:** you also see manual criterion scores and comments, plus source annotations on your own attempts. The attempt list marks the attempt selected for your grade with a **Selected for grade** badge, so you do not need to expand each attempt to find it.
+- **Before release:** you see per-test outcomes and your automated total in the attempt row. Hidden tests appear as "Hidden N" — their names, source, and expected output stay private.
+- **After your instructor releases results:** the attempt row also shows available manual and combined totals, and the expanded attempt adds manual criterion scores and comments plus source annotations on your own attempts. The attempt list marks the attempt selected for your grade with a **Selected for grade** badge, so you do not need to expand each attempt to find it.
 - **Released exams:** **View** opens your own scanned exam beside a per-question breakdown — each question's score, the rubric items applied, any adjustment, and instructor comments. If a grade looks wrong, use **Request a regrade** on that question to dispute it; the question's full request history — each request's text, status, and resolution note — appears in the same panel.
 - **Released project results:** each automated test and manual criterion offers a regrade action once results are released. Automated-test disputes can trigger a forced re-run; manual-criterion disputes let the instructor re-score. Each item's full request history — request text, status, and resolution note — appears in the same panel; any resolved request can be disputed again, and a pending one blocks duplicates.
 - Regrade requests on released exams and project results are only accepted during the regrade window your instructor set after release — a number of days, or unlimited.

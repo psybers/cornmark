@@ -1,5 +1,5 @@
 import { unzipSync } from "fflate";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -40,6 +40,10 @@ const ATTEMPT = {
   state: "completed",
   failure_kind: null,
   failure_detail: "",
+  selected_for_grade: false,
+  automated_total: "12.00",
+  manual_total: "8.00",
+  combined_total: "20.00",
   submitted_at: "2026-11-20T10:00:00Z",
   finished_at: "2026-11-20T10:05:00Z",
 };
@@ -250,12 +254,17 @@ describe("LearnerCodeProjectPage", () => {
     const attemptButton = await screen.findByRole("button", { name: /Attempt 1/ });
     expect(attemptButton).toHaveAttribute("aria-expanded", "false");
 
+    expect(attemptButton).toHaveTextContent("Automated: 12.00");
+    expect(attemptButton).toHaveTextContent("Manual: 8.00");
+    expect(attemptButton).toHaveTextContent("Combined: 20.00");
+
     await userEvent.click(attemptButton);
     expect(attemptButton).toHaveAttribute("aria-expanded", "true");
-    // Results summary + manual table + annotation + source file all load.
-    expect(await screen.findByText(/Automated:/)).toBeInTheDocument();
+    expect(await screen.findByText("Clean")).toBeInTheDocument();
     expect(screen.getAllByText("20.00").length).toBeGreaterThan(0);
-    expect(screen.getByText("Best attempt — selected for your grade")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Best attempt — selected for your grade"),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("Nice start.")).toBeInTheDocument();
     expect((await screen.findAllByText("solution.py")).length).toBeGreaterThan(0);
     // Per-case pytest outcomes render inside the expanded test row.
@@ -264,6 +273,43 @@ describe("LearnerCodeProjectPage", () => {
     );
     expect(await screen.findByText(/Case 1 · test_ok · passed/)).toBeInTheDocument();
     expect(screen.getByText(/Case 2 · test_bad · failed/)).toBeInTheDocument();
+  });
+
+  it("shows available totals in the collapsed attempt row", async () => {
+    stubFetch();
+    renderPage();
+
+    const attemptButton = await screen.findByRole("button", { name: /Attempt 1/ });
+    expect(attemptButton).toHaveAttribute("aria-expanded", "false");
+    expect(within(attemptButton).getByText(/Automated:/)).toHaveTextContent(
+      "Automated: 12.00",
+    );
+    expect(within(attemptButton).getByText(/Manual:/)).toHaveTextContent(
+      "Manual: 8.00",
+    );
+    expect(within(attemptButton).getByText(/Combined:/)).toHaveTextContent(
+      "Combined: 20.00",
+    );
+  });
+
+  it("omits release-gated totals when the attempt payload leaves them null", async () => {
+    stubFetch({
+      attempts: [
+        {
+          ...ATTEMPT,
+          manual_total: null,
+          combined_total: null,
+        },
+      ],
+    });
+    renderPage();
+
+    const attemptButton = await screen.findByRole("button", { name: /Attempt 1/ });
+    expect(within(attemptButton).getByText(/Automated:/)).toHaveTextContent(
+      "Automated: 12.00",
+    );
+    expect(within(attemptButton).queryByText(/Manual:/)).not.toBeInTheDocument();
+    expect(within(attemptButton).queryByText(/Combined:/)).not.toBeInTheDocument();
   });
 
   it("shows expansion affordances on attempts and tests", async () => {
@@ -907,6 +953,41 @@ describe("LearnerCodeProjectPage", () => {
     expect(
       screen.getByRole("button", { name: "Request another regrade" }),
     ).toBeInTheDocument();
+  });
+
+  it("places the regrade-window note below the per-item regrade areas", async () => {
+    stubFetch({
+      results: {
+        ...RESULTS,
+        regrade_requests_enabled: false,
+        regrade_request_deadline: null,
+        tests: [
+          {
+            ...RESULTS.tests[0],
+            id: "t-ref-1",
+            regrade_requests: [],
+          },
+        ],
+        manual: [
+          {
+            ...RESULTS.manual[0],
+            regrade_requests: [],
+          },
+        ],
+      },
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
+
+    const note = await screen.findByText("Regrade requests are closed");
+    const testButton = screen.getByRole("button", { name: /unit suite/ });
+    const manualTable = screen.getByRole("table");
+    expect(
+      testButton.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      manualTable.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("hides dispute actions and their empty container before results are released", async () => {
