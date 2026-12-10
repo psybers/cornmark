@@ -850,13 +850,17 @@ def release_quiz(*, quiz: Quiz, actor: User) -> QuizRelease:
     """Finalize grade release course-wide (idempotent, permanent-open)."""
     with transaction.atomic():
         # Re-opened extra-time attempts have no deadline until the
-        # learner resumes; release is their backstop close. This runs
-        # before the quiz lock so the transaction keeps the
+        # learner resumes; release is their backstop close. Already
+        # expired timed attempts are swept into the release as well.
+        # This runs before the quiz lock so the transaction keeps the
         # attempt→quiz lock order every other writer uses, and on every
         # call so stragglers are swept even when a release exists.
+        # Attempts whose deadline is still future remain frozen and are
+        # finalized by the normal system sweep without accepting further
+        # learner writes.
         from apps.quizzes import attempts as attempt_services  # local: avoids cycle
 
-        attempt_services.close_reopened_attempts(quiz=quiz, actor=actor)
+        attempt_services.close_attempts_for_release(quiz=quiz, actor=actor)
         locked = quiz_services._lock(quiz)
         release = QuizRelease.objects.filter(quiz=locked).first()
         if release is None:

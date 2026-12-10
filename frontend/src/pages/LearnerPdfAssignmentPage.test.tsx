@@ -363,6 +363,19 @@ describe("LearnerPdfAssignmentPage", () => {
     expect(screen.queryByRole("heading", { name: "Your group" })).not.toBeInTheDocument();
   });
 
+  it("explains that grade release closed uploads", async () => {
+    stubFetch({
+      detail: { ...DETAIL, can_upload: false, grade_released: true },
+      grades: GRADES_DOC,
+      group: { enabled: false, group_max_size: null, enrollment_id: 51, group: null, candidates: [] },
+    });
+    renderPage();
+    expect(
+      await screen.findByText("Grades have been released; submissions are closed."),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Choose PDF file")).not.toBeInTheDocument();
+  });
+
   it("adds a classmate to start/extend the group", async () => {
     const requests = stubFetch();
     renderPage();

@@ -21,7 +21,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.lms.models import Enrollment, Submission, SubmissionVersion
-from apps.pdfassignments import selections, uploads
+from apps.pdfassignments import grades, selections, uploads
 from apps.pdfassignments import services as pdf_services
 from apps.pdfassignments.api import _pdf
 from apps.pdfassignments.groups_api import _learner_scope
@@ -142,6 +142,7 @@ class LearnerPdfSelectionsView(APIView):
             pdf_services.submission_window_open(pdf, enrollment=enrollment)
             and submission is not None
             and submission.state != Submission.State.EXCLUDED
+            and grades.pdf_grade_release(pdf=pdf) is None
         )
         return Response(_document(version, editable=editable))
 

@@ -38,7 +38,7 @@ PDF assignments reuse the exam outline and rubric machinery: build a nested ques
 
 ## Submissions
 
-Students upload a single PDF per attempt and can **resubmit as often as they like** until the deadline — the newest attempt is the one that gets graded, and every attempt is kept in the history. The **Submissions** page lists every subject (individual learners and shared groups) with its state, attempt count, and last attempt; open one to see each attempt's files and page selections.
+Students upload a single PDF per attempt and can **resubmit as often as they like** until the deadline or grade release, whichever comes first — the newest attempt is the one that gets graded, and every attempt is kept in the history. The **Submissions** page lists every subject (individual learners and shared groups) with its state, attempt count, and last attempt; open one to see each attempt's files and page selections.
 
 - The newest attempt becomes active automatically — there is no acknowledgment step.
 - Grading is allowed after the due date; unsubmitted subjects appear as **missing** and excluded work is distinct from graded zero.
@@ -49,7 +49,7 @@ Students upload a single PDF per attempt and can **resubmit as often as they lik
 
 ## Question page selections
 
-After uploading, students pick which PDF pages belong to each leaf question — a per-attempt, per-question page selection shown as thumbnails. Selections are editable until the effective due time on the active attempt and freeze on superseded attempts. Staff can view and override any selection (changes are audited); an empty selection means the whole document. Selections are navigation metadata only — they never affect scoring, review totals, or export.
+After uploading, students pick which PDF pages belong to each leaf question — a per-attempt, per-question page selection shown as thumbnails. Selections are editable until the effective due time or grade release on the active attempt and freeze on superseded attempts. Staff can view and override any selection (changes are audited); an empty selection means the whole document. Selections are navigation metadata only — they never affect scoring, review totals, or export.
 
 ## Grading, review, and export
 
@@ -58,7 +58,7 @@ Grading works through the same pipeline as exams — see [Grading, review, and e
 - **Grading** opens the submission matrix and workspace: PDF on the left, question picker/rubric/comments on the right, autosaving results.
 - **Review & export** shows review totals and statistics and records instructor **review approval** bound to the current results revision.
 - **Export approved totals** is an explicit instructor action that writes approved totals — including group fan-out, so one graded group result exports to every member — to the selected LMS assignment, with the same partial/uncertain-outcome recording as exams.
-- **Release grades to learners** (any course member, instructor or TA) permanently opens the assignment's grades course-wide: learners see their own per-question scores, selected rubric items, adjustments, and comments on the assignment page. Release is idempotent and cannot be undone, and is independent of LMS export — a released-but-unexported assignment still shows under the learner's released section.
+- **Release grades to learners** (any course member, instructor or TA) permanently opens the assignment's grades course-wide and closes learner uploads/page-selection edits: learners see their own per-question scores, selected rubric items, adjustments, and comments on the assignment page. Release is idempotent and cannot be undone, and is independent of LMS export — a released-but-unexported assignment still shows under the learner's released section.
 - **Regrade requests** appear on the **Submissions** page once grades are released. Any current group member may file a dispute on a leaf question; requests pin the attempt at filing and can be re-disputed after resolution. Resolve each as **upheld**, **adjusted** (re-save the result), or **denied** with a student-visible note — resolutions flow through the same transactional grading save as exams and never block review approval or export. A TA may resolve only items they last graded; instructors resolve anything. New requests are accepted only within the regrade-request window set in the assignment's settings (inheriting the course default unless overridden).
 - Identity is the roster enrollment (or group) behind the upload — there is no packet matching step.
 

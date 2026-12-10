@@ -45250,6 +45250,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "grade_released": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "time_zone": {
                         "type": "string",
                         "readOnly": true,
@@ -45267,6 +45271,7 @@
                     "cooldown_until",
                     "description",
                     "due_at",
+                    "grade_released",
                     "group_max_size",
                     "group_submissions",
                     "has_extension",
@@ -45434,12 +45439,17 @@
                     "released": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "grade_released": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "attempt_state",
                     "description",
                     "due_at",
+                    "grade_released",
                     "id",
                     "opens_at",
                     "points_possible",
@@ -51089,6 +51099,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "grade_released": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "questions": {
                         "type": "array",
                         "items": {
@@ -51102,6 +51116,7 @@
                     "allow_late_submissions",
                     "description",
                     "due_at",
+                    "grade_released",
                     "id",
                     "late_acceptance_deadline",
                     "opens_at",

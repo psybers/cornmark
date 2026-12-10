@@ -209,6 +209,8 @@ def _ensure_writable(quiz: Quiz, attempt: QuizAttempt) -> None:
     """
     if attempt.state == QuizAttempt.State.SUBMITTED:
         raise ConflictError("This attempt has already been submitted.")
+    if grading.release_for(quiz) is not None:
+        raise ConflictError("Grades have been released; answers are frozen.")
     _mark_resumed(attempt)
     deadline = attempt_deadline(quiz, attempt)
     if deadline is not None:
@@ -231,6 +233,8 @@ def _ensure_submittable(quiz: Quiz, attempt: QuizAttempt) -> None:
     """
     if attempt.state == QuizAttempt.State.SUBMITTED:
         raise ConflictError("This attempt has already been submitted.")
+    if grading.release_for(quiz) is not None:
+        raise ConflictError("Grades have been released; this quiz can no longer be submitted.")
     _mark_resumed(attempt)
     if attempt_deadline(quiz, attempt) is not None:
         # Reopened attempts clamp their deadline to the acceptance
@@ -262,10 +266,16 @@ def get_or_create_attempt(*, quiz: Quiz, enrollment_id: int) -> tuple[QuizAttemp
     existing = attempt_for(quiz, enrollment_id)
     if existing is not None:
         return existing, False
+    if grading.release_for(quiz) is not None:
+        raise ConflictError("Grades have been released; this quiz can no longer be started.")
     try:
         with transaction.atomic():
             locked = quiz_services._lock(quiz)
             _ensure_quiz_takeable(locked, require_open=True)
+            if grading.release_for(locked) is not None:
+                raise ConflictError(
+                    "Grades have been released; this quiz can no longer be started."
+                )
             accept = _acceptance_deadline(
                 locked, quiz_extensions.effective_due_at(locked, enrollment_id)
             )
@@ -443,38 +453,44 @@ def adjust_extra_time(
     return locked_attempt
 
 
-def close_reopened_attempts(*, quiz: Quiz, actor: User | None = None) -> int:
-    """System-close every re-opened in-progress attempt (grade release).
+def close_attempts_for_release(*, quiz: Quiz, actor: User | None = None) -> int:
+    """System-close in-progress attempts that release must finalize.
 
-    A re-opened attempt the learner never resumed has no deadline and
-    would otherwise stay ``in_progress`` forever; grade release is the
-    backstop that finalizes it (and any resumed window still running)
-    with its preserved responses. Attempt rows are locked before the
-    quiz row to match the attempt→quiz ordering used by every other
-    writer. Never-resumed attempts keep their original ``submitted_at``
-    — no new submission occurred. Returns the number closed.
+    Re-opened attempts are closed unconditionally because they have no
+    deadline until resumed; ordinary timed attempts are closed only when
+    their deadline has already elapsed. All candidate attempt rows are
+    locked before the quiz row, preserving the attempt→quiz ordering
+    used by other writers. Never-resumed re-opened attempts keep their
+    original ``submitted_at`` — no new submission occurred. Unexpired
+    attempts stay in progress but frozen; their later system deadline
+    close finalizes only the pre-release snapshot. Returns the number
+    closed.
     """
     closed = 0
     with transaction.atomic():
         candidates = list(
             QuizAttempt.objects.select_for_update()
-            .filter(
-                quiz=quiz,
-                state=QuizAttempt.State.IN_PROGRESS,
-                reopened_at__isnull=False,
-            )
+            .filter(quiz=quiz, state=QuizAttempt.State.IN_PROGRESS)
             .order_by("id")
         )
         if not candidates:
             return 0
         locked_quiz = quiz_services._lock(quiz)
+        now = _now()
         for attempt in candidates:
-            _close_attempt(
-                locked_quiz,
-                attempt,
-                preserve_submitted_at=attempt.resumed_at is None,
-                actor=actor,
-            )
+            if attempt.reopened_at is not None:
+                _close_attempt(
+                    locked_quiz,
+                    attempt,
+                    preserve_submitted_at=attempt.resumed_at is None,
+                    actor=actor,
+                )
+                closed += 1
+                continue
+            deadline = attempt_deadline(locked_quiz, attempt)
+            if deadline is None or now <= deadline:
+                continue
+            _close_attempt(locked_quiz, attempt, actor=actor)
             closed += 1
     return closed
 
@@ -807,13 +823,16 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
     due_at = quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
     now = _now()
     deadline = attempt_deadline(quiz, attempt)
+    release = grading.release_for(quiz)
     # Mirrors _ensure_writable: a timed attempt's deadline (acceptance
     # clamp + granted extension) governs alone, so an extension may keep
     # the attempt writable past the due date; untimed attempts freeze at
     # the acceptance deadline (ADR 0117 extends it when late is allowed).
     accept = _acceptance_deadline(quiz, due_at)
-    writable = attempt.state == QuizAttempt.State.IN_PROGRESS and (
-        now <= deadline if deadline is not None else accept is None or now <= accept
+    writable = (
+        attempt.state == QuizAttempt.State.IN_PROGRESS
+        and release is None
+        and (now <= deadline if deadline is not None else accept is None or now <= accept)
     )
     option_public_ids: dict[int, str] | None = None
     responses: dict[int, dict[str, Any]] = {}
@@ -843,7 +862,6 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
     # Grades are learner-visible only for submitted attempts: an
     # in-progress attempt would otherwise get a live correctness oracle
     # (autosave -> see auto-score -> edit -> repeat) after release.
-    release = grading.release_for(quiz)
     released = release is not None and attempt.state == QuizAttempt.State.SUBMITTED
     grades = _learner_grades(attempt, released=released)
     # Full regrade-request history per question (ADR 0085) — post-release

@@ -27,6 +27,7 @@ from apps.pdfassignments import services as pdf_services
 from apps.pdfassignments.models import (
     PageSelectionEntry,
     PdfAssignment,
+    PdfAssignmentGradeRelease,
     QuestionPageSelection,
     SubmissionFormat,
 )
@@ -137,6 +138,8 @@ def set_pages(
                 raise exceptions.ValidationError(
                     {"detail": "This submission was excluded by the course staff."}
                 )
+            if PdfAssignmentGradeRelease.objects.filter(pdf_assignment=locked_pdf).exists():
+                raise ConflictError("Grades have been released; page selections are closed.")
             if not pdf_services.submission_window_open(locked_pdf, enrollment=enrollment):
                 raise exceptions.ValidationError(
                     {"detail": "The page-selection deadline has passed."}

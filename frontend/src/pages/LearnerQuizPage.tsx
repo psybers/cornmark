@@ -685,7 +685,9 @@ export function LearnerQuizPage() {
               ? `Submitted ${attempt.submitted_at ? fmtDateTime(attempt.submitted_at) : ""}`
               : writable
                 ? "In progress — answers save automatically."
-                : "In progress — the deadline has passed; answers are locked."}
+                : detail.grade_released
+                  ? "In progress — grades have been released; answers are locked."
+                  : "In progress — the deadline has passed; answers are locked."}
             {attempt.extra_time_minutes
               ? ` · ${attempt.extra_time_minutes} min extra time granted`
               : ""}
@@ -737,9 +739,15 @@ export function LearnerQuizPage() {
       ) : null}
 
       {attempt === null ? (
-        (detail.late_acceptance_deadline ?? detail.due_at) &&
-        Date.parse(detail.late_acceptance_deadline ?? detail.due_at ?? "") <=
-          Date.now() ? (
+        detail.grade_released ? (
+          <div className="rounded-lg border border-slate-200 bg-white p-5">
+            <p className="text-sm text-slate-600">
+              Grades have been released; this quiz can no longer be started.
+            </p>
+          </div>
+        ) : (detail.late_acceptance_deadline ?? detail.due_at) &&
+          Date.parse(detail.late_acceptance_deadline ?? detail.due_at ?? "") <=
+            Date.now() ? (
           <div className="rounded-lg border border-slate-200 bg-white p-5">
             <p className="text-sm text-slate-600">
               The due time for this quiz has passed; it can no longer be started.

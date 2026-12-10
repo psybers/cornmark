@@ -30,7 +30,7 @@ from apps.lms.models import (
     SubmissionFile,
     SubmissionVersion,
 )
-from apps.pdfassignments import groups, services, uploads
+from apps.pdfassignments import grades, groups, services, uploads
 from apps.pdfassignments.models import PdfAssignment
 from apps.storage import default_store
 from config.exceptions import ConflictError
@@ -245,6 +245,40 @@ def test_excluded_submission_rejects_upload(
         uploads.submit_pdf(
             pdf=pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE + b"2", filename="b.pdf"
         )
+
+
+def test_grade_release_closes_learner_uploads(
+    client: Client,
+    private_root: Path,
+    owner: User,
+    course: Course,
+    pdf: PdfAssignment,
+    connection: LmsConnection,
+) -> None:
+    """Once grades are released, learner resubmission is a 409 and the
+    learner document honestly reports the closed intake."""
+    user, enrollment = _learner(course, connection, "rel", "Rae")
+    uploads.submit_pdf(pdf=pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE, filename="a.pdf")
+    grades.release_pdf_grades(pdf=pdf, actor=owner)
+
+    with pytest.raises(ConflictError, match="Grades have been released"):
+        uploads.submit_pdf(
+            pdf=pdf,
+            enrollment=enrollment,
+            data=EXAM_PDF_3PAGE + b"%rev",
+            filename="b.pdf",
+        )
+    submission = Submission.objects.get(assignment=pdf.assignment, enrollment=enrollment)
+    assert submission.versions.count() == 1
+
+    client.force_login(user)
+    detail = client.get(_learner_detail_url(course, pdf))
+    assert detail.status_code == 200
+    assert detail.json()["grade_released"] is True
+    assert detail.json()["can_upload"] is False
+    row = client.get(_learner_list_url(course)).json()[0]
+    assert row["grade_released"] is True
+    assert row["can_upload"] is False
 
 
 def test_group_members_share_one_submission(
@@ -537,6 +571,30 @@ def test_staff_on_behalf_upload_records_provenance(
     learner_version = resp.json()["versions"][0]
     assert learner_version["submitted_on_behalf"] is True
     assert "submitted_by_email" not in learner_version
+
+
+def test_staff_on_behalf_upload_remains_available_after_grade_release(
+    private_root: Path,
+    owner: User,
+    course: Course,
+    pdf: PdfAssignment,
+    connection: LmsConnection,
+) -> None:
+    """The closure is learner-facing. The audited staff correction path
+    remains available for work that could not be uploaded before release."""
+    _user, enrollment = _learner(course, connection, "staffrel", "Reese")
+    grades.release_pdf_grades(pdf=pdf, actor=owner)
+    version, created = uploads.submit_pdf(
+        pdf=pdf,
+        enrollment=enrollment,
+        data=EXAM_PDF_3PAGE,
+        filename="staff.pdf",
+        actor=owner,
+        staff_override=True,
+        late_penalty_exempt=True,
+    )
+    assert created is True
+    assert version.submitted_on_behalf is True
 
 
 def test_staff_on_behalf_defaults_to_applying_penalty(

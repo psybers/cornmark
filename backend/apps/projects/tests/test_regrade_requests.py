@@ -327,10 +327,11 @@ def test_file_rejects_invalid_targets(
     project: CodeProject,
     attempt: CodeAttempt,
     learner: tuple[User, Enrollment],
+    instructor: User,
     released: None,
     members: None,
 ) -> None:
-    user, _ = learner
+    user, enrollment = learner
     client.force_login(user)
     # Unknown kind / missing ref / empty reason.
     assert _file(client, course, project, attempt.pk, "bogus", "1").status_code == 400
@@ -352,8 +353,18 @@ def test_file_rejects_invalid_targets(
     )
     # A test in the snapshot but with no run on this attempt/version.
     # (All three fixture tests have runs; a bogus-but-valid snapshot id
-    # is covered above — here verify a *pending* attempt cannot be disputed.)
-    pending = _submit(project, user)
+    # is covered above — here verify a *pending* attempt cannot be disputed.
+    # Learner intake is closed post-release, so the pending attempt uses
+    # the audited staff-correction path.)
+    prepared = submissions.prepare_submission(project=project, filename="pending.py", data=SOURCE)
+    pending, created = submissions.submit_attempt(
+        user=instructor,
+        project=project,
+        prepared=prepared,
+        enrollment=enrollment,
+        staff_override=True,
+    )
+    assert created
     assert _file(client, course, project, pending.pk, "test", _test_ref(project)).status_code == 400
 
 

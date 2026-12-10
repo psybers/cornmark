@@ -6681,6 +6681,7 @@ export interface components {
             readonly cooldown_until: string | null;
             readonly published: boolean;
             readonly released: boolean;
+            readonly grade_released: boolean;
             readonly time_zone: string | null;
         };
         /** @description Learner-visible request summary embedded per disputed item. */
@@ -6728,6 +6729,7 @@ export interface components {
             readonly due_at: string | null;
             readonly attempt_state: string | null;
             readonly released: boolean;
+            readonly grade_released: boolean;
         };
         /**
          * @description The caller's own registration record for status display (ADR 0038).
@@ -8351,6 +8353,7 @@ export interface components {
             readonly late_acceptance_deadline: string | null;
             readonly time_limit_minutes: number | null;
             readonly paginate_by_group: boolean;
+            readonly grade_released: boolean;
             readonly questions: {
                 [key: string]: unknown;
             }[];

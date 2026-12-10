@@ -49,6 +49,7 @@ class LearnerQuizSummarySerializer(serializers.Serializer[dict[str, Any]]):
     due_at = serializers.DateTimeField(read_only=True, allow_null=True)
     attempt_state = serializers.CharField(read_only=True, allow_null=True)
     released = serializers.BooleanField(read_only=True)
+    grade_released = serializers.BooleanField(read_only=True)
 
 
 class LearnerQuizListSerializer(serializers.Serializer[dict[str, Any]]):
@@ -99,6 +100,7 @@ class QuizLearnerDetailSerializer(serializers.Serializer[dict[str, Any]]):
     late_acceptance_deadline = serializers.DateTimeField(read_only=True, allow_null=True)
     time_limit_minutes = serializers.IntegerField(read_only=True, allow_null=True)
     paginate_by_group = serializers.BooleanField(read_only=True)
+    grade_released = serializers.BooleanField(read_only=True)
     questions = serializers.ListField(child=serializers.DictField(), read_only=True)
 
 
@@ -249,6 +251,7 @@ class LearnerQuizListView(APIView):
                         and attempt is not None
                         and attempt.state == QuizAttempt.State.SUBMITTED
                     ),
+                    "grade_released": quiz.id in released_ids,
                 }
             )
         return Response({"quizzes": rows})
@@ -277,6 +280,7 @@ def _learner_detail_document(
         "late_acceptance_deadline": attempts._acceptance_deadline(quiz, due_at),
         "time_limit_minutes": quiz.time_limit_minutes,
         "paginate_by_group": quiz.paginate_by_group,
+        "grade_released": grading.release_for(quiz) is not None,
         "questions": attempts.learner_questions_document(quiz, shuffle_seed=shuffle_seed),
     }
 

@@ -10,6 +10,7 @@ members see the shared attempt's grades.
 
 from typing import Any
 
+from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -36,14 +37,21 @@ def release_pdf_grades(*, pdf: PdfAssignment, actor: User) -> PdfAssignmentGrade
     call returns the existing row unchanged. Release never writes to the
     LMS and never un-releases.
     """
-    release, created = PdfAssignmentGradeRelease.objects.get_or_create(
-        pdf_assignment=pdf,
-        defaults={"released_at": timezone.now(), "released_by": actor},
-    )
-    if created:
-        from apps.notifications import services as notification_services
+    with transaction.atomic():
+        # Intake and learner page-selection writes serialize on the pdf
+        # row lock. Taking the same lock here makes release linearizable
+        # with an in-flight upload/selection edit: whichever transaction
+        # acquires the row first commits its side of the boundary before
+        # the other evaluates the release row.
+        locked = PdfAssignment.objects.select_for_update().get(pk=pdf.pk)
+        release, created = PdfAssignmentGradeRelease.objects.get_or_create(
+            pdf_assignment=locked,
+            defaults={"released_at": timezone.now(), "released_by": actor},
+        )
+        if created:
+            from apps.notifications import services as notification_services
 
-        notification_services.pdf_grades_released(pdf=pdf, actor=actor)
+            notification_services.pdf_grades_released(pdf=locked, actor=actor)
     return release
 
 

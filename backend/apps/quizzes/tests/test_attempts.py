@@ -116,31 +116,81 @@ def test_learner_quiz_list_only_published(course: Course, members: None, quiz: Q
 
 
 def test_learner_quiz_list_reports_release(course: Course, members: None, quiz: Quiz) -> None:
-    """``released`` is true only for a submitted attempt after grade release."""
+    """``released`` is true only for a submitted attempt after grade release;
+    ``grade_released`` reports the course-wide closure independently."""
     user, _e = _learner(course)
     client = _client(user)
     _publish(quiz)
     url = f"/api/v1/learner/courses/{course.pk}/quizzes/"
 
-    assert client.get(url).json()["quizzes"][0]["released"] is False
-
-    # In-progress attempt + released grades -> still not released for them.
-    client.post(_quiz_url(course, quiz, "attempt/"))
-    QuizRelease.objects.create(quiz=quiz, released_at=timezone.now())
     row = client.get(url).json()["quizzes"][0]
-    assert row["attempt_state"] == "in_progress"
     assert row["released"] is False
+    assert row["grade_released"] is False
 
-    # Submitting the attempt flips released on.
+    # A submitted attempt before release sees its grades after release.
+    client.post(_quiz_url(course, quiz, "attempt/"))
     client.post(_quiz_url(course, quiz, "attempt/submit/"))
+
+    # A second learner's in-progress attempt stays non-released for them.
+    in_progress_user, _e_ip = _learner(course, email="inprogress@example.com")
+    in_progress_client = _client(in_progress_user)
+    in_progress_client.post(_quiz_url(course, quiz, "attempt/"))
+
+    QuizRelease.objects.create(quiz=quiz, released_at=timezone.now())
     row = client.get(url).json()["quizzes"][0]
     assert row["attempt_state"] == "submitted"
     assert row["released"] is True
+    assert row["grade_released"] is True
 
-    # A learner with no attempt never sees released grades.
+    row = in_progress_client.get(url).json()["quizzes"][0]
+    assert row["attempt_state"] == "in_progress"
+    assert row["released"] is False
+    assert row["grade_released"] is True
+
+    # A learner with no attempt never sees released grades but does see
+    # the course-wide closure signal.
     other, _e2 = _learner(course, email="learner2@example.com")
     row = _client(other).get(url).json()["quizzes"][0]
     assert row["released"] is False
+    assert row["grade_released"] is True
+
+
+def test_grade_release_closes_quiz_start_writes_and_submit(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    """An existing in-progress attempt becomes read-only at release, and
+    learners who never started cannot create an attempt afterwards."""
+    _publish(quiz)
+    user, enrollment = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    other, other_enrollment = _learner(course, email="late-starter@example.com")
+    other_client = _client(other)
+    QuizRelease.objects.create(quiz=quiz, released_at=timezone.now())
+
+    resp = other_client.post(_quiz_url(course, quiz, "attempt/"))
+    assert resp.status_code == 409
+    assert not QuizAttempt.objects.filter(quiz=quiz, enrollment=other_enrollment).exists()
+
+    attempt_doc = client.get(_quiz_url(course, quiz, "attempt/")).json()["attempt"]
+    assert attempt_doc["state"] == "in_progress"
+    assert attempt_doc["writable"] is False
+
+    question = QuizQuestion.objects.get(quiz=quiz, question_type=QuizQuestion.Type.SHORT_ANSWER)
+    resp = client.put(
+        _resp_url(course, quiz, question.pk),
+        {"payload": {"text": "water"}},
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+    resp = client.post(_quiz_url(course, quiz, "attempt/submit/"))
+    assert resp.status_code == 409
+    attempt = QuizAttempt.objects.get(quiz=quiz, enrollment=enrollment)
+    assert attempt.state == QuizAttempt.State.IN_PROGRESS
+
+    detail = client.get(_quiz_url(course, quiz))
+    assert detail.status_code == 200
+    assert detail.json()["grade_released"] is True
 
 
 def test_learner_detail_hides_answers_and_points(course: Course, members: None, quiz: Quiz) -> None:
@@ -1146,6 +1196,57 @@ def test_sweep_submits_only_expired_timed_attempts(course: Course, members: None
     assert untimed_attempt.state == QuizAttempt.State.IN_PROGRESS
     # Idempotent: a second sweep submits nothing.
     assert submit_expired_attempts() == {"submitted": 0}
+
+
+def test_release_sweeps_already_expired_timed_attempt(
+    course: Course, members: None, instructor: User
+) -> None:
+    """Release finalizes work whose deadline had already elapsed instead
+    of leaving it for a later periodic sweep."""
+    quiz = _timed_quiz(course, minutes=30)
+    user, enrollment = _learner(course)
+    _client(user).post(_quiz_url(course, quiz, "attempt/"))
+    _age_attempt(quiz, enrollment.id, minutes_ago=31)
+
+    grading.release_quiz(quiz=quiz, actor=instructor)
+
+    attempt = QuizAttempt.objects.get(quiz=quiz, enrollment=enrollment)
+    assert attempt.state == QuizAttempt.State.SUBMITTED
+    from apps.quizzes.tasks import submit_expired_attempts
+
+    assert submit_expired_attempts() == {"submitted": 0}
+
+
+def test_post_release_deadline_sweep_finalizes_frozen_timed_attempt(
+    course: Course, members: None, instructor: User
+) -> None:
+    """An unexpired attempt stays frozen at release; its later system
+    deadline close finalizes the pre-release snapshot without accepting
+    new learner writes."""
+    quiz = _timed_quiz(course, minutes=30)
+    user, enrollment = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+
+    grading.release_quiz(quiz=quiz, actor=instructor)
+    attempt = QuizAttempt.objects.get(quiz=quiz, enrollment=enrollment)
+    assert attempt.state == QuizAttempt.State.IN_PROGRESS
+
+    question = QuizQuestion.objects.get(quiz=quiz, question_type=QuizQuestion.Type.SHORT_ANSWER)
+    resp = client.put(
+        _resp_url(course, quiz, question.pk),
+        {"payload": {"text": "post-release edit"}},
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+
+    _age_attempt(quiz, enrollment.id, minutes_ago=31)
+    from apps.quizzes.tasks import submit_expired_attempts
+
+    assert submit_expired_attempts() == {"submitted": 1}
+    attempt.refresh_from_db()
+    assert attempt.state == QuizAttempt.State.SUBMITTED
+    assert not QuizResponse.objects.filter(attempt=attempt, question=question).exists()
 
 
 def test_learner_detail_exposes_time_limit(course: Course, members: None) -> None:

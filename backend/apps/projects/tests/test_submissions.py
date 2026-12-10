@@ -1454,23 +1454,20 @@ def test_learner_project_list_marks_released_only_with_attempt(
     learner: Any,
 ) -> None:
     """``released`` means results are visible to *this* learner: the
-    course-wide ProjectRelease exists AND they have an attempt to see."""
-    user, _e = learner
+    course-wide ProjectRelease exists AND they have an attempt to see.
+    ``grade_released`` is the course-wide closure signal either way."""
+    user, enrollment = learner
     project = _published_project(course, assignment, owner)
     client.force_login(user)
     url = f"{LEARNER_BASE.format(course=course.pk)}/"
 
-    def released_flag() -> bool:
+    def project_row() -> dict[str, Any]:
         resp = client.get(url)
         assert resp.status_code == 200
-        return bool(next(p for p in resp.json() if p["id"] == project.id)["released"])
+        return next(p for p in resp.json() if p["id"] == project.id)
 
-    assert released_flag() is False
-
-    # Course-wide release alone is not "released to the learner" — with no
-    # attempt there is no grade for them to see.
-    ProjectRelease.objects.create(project=project, released_at=timezone.now(), released_by=owner)
-    assert released_flag() is False
+    assert project_row()["released"] is False
+    assert project_row()["grade_released"] is False
 
     resp = client.post(
         _submit_url(course, project),
@@ -1479,7 +1476,36 @@ def test_learner_project_list_marks_released_only_with_attempt(
         },
     )
     assert resp.status_code == 201, resp.content
-    assert released_flag() is True
+
+    ProjectRelease.objects.create(project=project, released_at=timezone.now(), released_by=owner)
+    row = project_row()
+    assert row["released"] is True
+    assert row["grade_released"] is True
+
+    # A learner with no attempt sees the course-wide closure but does not
+    # have released results of their own.
+    student2 = Student.objects.create(
+        connection=enrollment.student.connection, provider_user_id="s2", name="Learner Two"
+    )
+    enrollment2 = Enrollment.objects.create(course=course, student=student2)
+    user2 = User.objects.create_user(email="learner2@example.com", password="pw")
+    approved_learner_link(user=user2, enrollment=enrollment2, name="Learner Two")
+    client.force_login(user2)
+    row = project_row()
+    assert row["released"] is False
+    assert row["grade_released"] is True
+
+    # Release closes further learner submissions even though the project
+    # window itself is still open.
+    client.force_login(user)
+    resp = client.post(
+        _submit_url(course, project),
+        data={
+            "file": SimpleUploadedFile("solution.py", b"print(2)\n", content_type="text/x-python")
+        },
+    )
+    assert resp.status_code == 409
+    assert CodeAttempt.objects.filter(project=project).count() == 1
 
 
 def test_learner_attempt_exposes_dependency_failure_detail(
@@ -2725,6 +2751,44 @@ def test_submit_attempt_staff_on_behalf_bypasses_deadline(
     # Scope resolution is identical to a learner submission.
     assert attempt.enrollment_id == enrollment.pk
     assert attempt.attempt_number == 1
+
+
+def test_submit_attempt_rejects_learner_submission_after_release_but_not_staff_correction(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    instructor: User,
+    members: None,
+    learner: Any,
+) -> None:
+    """Release closes learner intake even inside the deadline window;
+    the audited staff-on-behalf correction path remains available."""
+    user, enrollment = learner
+    project = _published_project(course, assignment, owner)
+    first, created = submissions.submit_attempt(
+        user=user, project=project, prepared=_prepare(project, data=b"print(1)\n")
+    )
+    assert created
+    ProjectRelease.objects.create(project=project, released_at=timezone.now(), released_by=owner)
+
+    with pytest.raises(ConflictError, match="Grades have been released"):
+        submissions.submit_attempt(
+            user=user, project=project, prepared=_prepare(project, data=b"print(2)\n")
+        )
+    assert CodeAttempt.objects.filter(project=project, enrollment=enrollment).count() == 1
+
+    correction, created = submissions.submit_attempt(
+        user=instructor,
+        project=project,
+        prepared=_prepare(project, data=b"print(3)\n"),
+        enrollment=enrollment,
+        staff_override=True,
+        late_penalty_exempt=True,
+    )
+    assert created
+    assert correction.pk != first.pk
+    assert correction.submitted_on_behalf is True
 
 
 def test_submit_attempt_staff_override_keeps_open_date(

@@ -302,6 +302,27 @@ describe("LearnerQuizPage", () => {
     expect(await screen.findByText("Saved")).toBeInTheDocument();
   });
 
+  it("explains that a released quiz cannot be started", async () => {
+    stubFetch({ quiz: { ...QUIZ, grade_released: true }, attempt: null });
+    renderPage();
+    expect(
+      await screen.findByText("Grades have been released; this quiz can no longer be started."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start quiz" })).not.toBeInTheDocument();
+  });
+
+  it("explains release closure on a locked in-progress attempt", async () => {
+    stubFetch({
+      quiz: { ...QUIZ, grade_released: true },
+      attempt: attemptDoc({ writable: false }),
+    });
+    renderPage();
+    expect(
+      await screen.findByText("In progress — grades have been released; answers are locked."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Submit quiz" })).not.toBeInTheDocument();
+  });
+
   it("preserves input when autosave fails", async () => {
     stubFetch({ attempt: attemptDoc(), putStatus: 500 });
     renderPage();
