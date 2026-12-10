@@ -82,6 +82,20 @@ const FIELD_LABELS: Record<string, string> = {
 /** Keys that are case metadata, not instructor-revealed detail fields. */
 const CASE_META_KEYS = new Set(["index", "name", "status", "error_code"]);
 
+/** Suite-level execution/detail keys. Only unit tests produce these at
+ * test level; cli/function execution details belong to individual cases. */
+const TEST_LEVEL_DETAIL_KEYS = new Set([
+  "exit_code",
+  "stdout",
+  "stderr",
+  "truncated",
+  "source",
+]);
+
+function hasTestLevelDetail(value: unknown): boolean {
+  return value !== null && value !== undefined && value !== "" && value !== false;
+}
+
 function renderValue(value: unknown): string {
   if (typeof value === "string") return value;
   return JSON.stringify(value, null, 2) ?? String(value);
@@ -252,7 +266,7 @@ function AttemptResults({
             const requestSummaries = (t.regrade_requests ??
               []) as LearnerProjectRegradeRequestSummary[];
             const topLevelFields = Object.entries(testRecord).filter(
-              ([key]) =>
+              ([key, value]) =>
                 ![
                   "id",
                   "name",
@@ -263,7 +277,9 @@ function AttemptResults({
                   "passed",
                   "cases",
                   "regrade_requests",
-                ].includes(key),
+                ].includes(key) &&
+                (!TEST_LEVEL_DETAIL_KEYS.has(key) ||
+                  (t.kind === "unit_test" && hasTestLevelDetail(value))),
             );
             const cases = (t.cases ?? []) as Record<string, unknown>[];
             return (
@@ -296,9 +312,6 @@ function AttemptResults({
                 </div>
                 {openRun === i ? (
                   <div className="space-y-2 border-t border-slate-100 px-3 py-2 text-xs">
-                    {t.status ? (
-                      <p className="text-slate-600">Status: {t.status}</p>
-                    ) : null}
                     {topLevelFields.map(([key, value]) => (
                       <FieldBlock key={key} label={key} value={value} />
                     ))}

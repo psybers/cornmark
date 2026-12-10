@@ -266,6 +266,73 @@ describe("LearnerCodeProjectPage", () => {
     expect(screen.getByText(/Case 2 · test_bad · failed/)).toBeInTheDocument();
   });
 
+  it("omits placeholder test-level run details for case-based tests", async () => {
+    stubFetch({
+      results: {
+        ...RESULTS,
+        tests: [
+          {
+            name: "cli suite",
+            score: "0.00",
+            passed: false,
+            kind: "cli",
+            points: "12.00",
+            status: "failed",
+            exit_code: null,
+            stdout: "",
+            stderr: "",
+            truncated: false,
+            source: "",
+            cases: [
+              {
+                index: 0,
+                status: "failed",
+                arguments: ["1", "2"],
+                stdin: "input",
+                stdout: "actual output",
+                stderr: "actual error",
+                exit_code: 1,
+                expected_stdout: "expected output",
+              },
+            ],
+          },
+        ],
+      },
+    });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: /cli suite/ }),
+    );
+
+    expect(await screen.findByText(/Case 1 · failed/)).toBeInTheDocument();
+    expect(screen.getByText("actual output")).toBeInTheDocument();
+    expect(screen.getByText("actual error")).toBeInTheDocument();
+    expect(screen.queryByText(/^Status:/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Test source")).not.toBeInTheDocument();
+    expect(screen.queryByText("truncated")).not.toBeInTheDocument();
+    // The only stdout/stderr/exit-code blocks are the real per-case run.
+    expect(screen.getAllByText("stdout")).toHaveLength(1);
+    expect(screen.getAllByText("stderr")).toHaveLength(1);
+    expect(screen.getAllByText("Exit code")).toHaveLength(1);
+  });
+
+  it("keeps meaningful suite output for unit tests while omitting placeholders", async () => {
+    stubFetch();
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: /unit suite/ }),
+    );
+
+    expect(await screen.findByText("3 passed")).toBeInTheDocument();
+    expect(screen.queryByText(/^Status:/)).not.toBeInTheDocument();
+    expect(screen.queryByText("stderr")).not.toBeInTheDocument();
+    expect(screen.queryByText("truncated")).not.toBeInTheDocument();
+  });
+
   it("renders the project description as Markdown at the top", async () => {
     stubFetch({
       project: {
