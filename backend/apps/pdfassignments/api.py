@@ -28,7 +28,11 @@ from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment, Enrollment, Submission
 from apps.pdfassignments import services
-from apps.pdfassignments.models import PdfAssignment, PdfAssignmentGroupMember
+from apps.pdfassignments.models import (
+    PdfAssignment,
+    PdfAssignmentGroupMember,
+    SubmissionFormat,
+)
 from apps.penalties import services as penalties_services
 
 
@@ -80,6 +84,7 @@ class PdfAssignmentSerializer(serializers.Serializer[dict[str, Any]]):
     late_penalty = serializers.JSONField(read_only=True)
     late_acceptance_deadline = serializers.DateTimeField(allow_null=True, read_only=True)
     description = serializers.CharField(read_only=True)
+    submission_format = serializers.ChoiceField(choices=SubmissionFormat.choices, read_only=True)
     state = serializers.ChoiceField(choices=PdfAssignment.State.choices, read_only=True)
     revision = serializers.IntegerField(read_only=True)
     can_delete = serializers.BooleanField(read_only=True)
@@ -124,6 +129,10 @@ class _PdfFieldsMixin(serializers.Serializer[dict[str, Any]]):
 
 class PdfAssignmentCreateSerializer(_PdfFieldsMixin):
     assignment_id = serializers.IntegerField()
+    # Immutable after creation (ADR 0119); not accepted on PATCH.
+    submission_format = serializers.ChoiceField(
+        choices=SubmissionFormat.choices, required=False, default=SubmissionFormat.VARIABLE
+    )
 
 
 class PdfAssignmentUpdateSerializer(_PdfFieldsMixin):
@@ -169,6 +178,7 @@ def pdf_document(pdf: PdfAssignment) -> dict[str, Any]:
             cutoff=pdf.late_cutoff_at,
         ),
         "description": pdf.description,
+        "submission_format": pdf.submission_format,
         "state": pdf.state,
         "revision": pdf.revision,
         "can_delete": not services.assignment_has_submission_work(pdf.assignment),
@@ -292,6 +302,7 @@ class PdfAssignmentListCreateView(APIView):
             late_cutoff_at=data.get("late_cutoff_at"),
             late_penalty=data.get("late_penalty"),
             description=data.get("description"),
+            submission_format=str(data.get("submission_format") or SubmissionFormat.VARIABLE),
         )
         pdf = services.pdf_for(course, pdf.id)
         return Response(pdf_document(pdf), status=status.HTTP_201_CREATED)

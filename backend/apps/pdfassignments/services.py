@@ -25,7 +25,7 @@ from rest_framework import exceptions
 from apps.courses import regrade_windows
 from apps.courses.models import Course
 from apps.lms.models import Assignment, Enrollment, Submission
-from apps.pdfassignments.models import PdfAssignment
+from apps.pdfassignments.models import PdfAssignment, SubmissionFormat
 from apps.penalties import services as penalties_services
 from config.exceptions import ConflictError
 
@@ -147,9 +147,12 @@ def create_pdf_assignment(
     group_submissions: bool = False,
     group_max_size: int | None = None,
     description: Any = None,
+    submission_format: str = SubmissionFormat.VARIABLE,
 ) -> PdfAssignment:
     """Create a PDF-assignment profile linked to an existing course assignment."""
     _validate_schedule(open_at, due_at)
+    if submission_format not in SubmissionFormat.values:
+        raise exceptions.ValidationError({"submission_format": "Unknown submission format."})
     allow_late, cutoff, penalty = _validate_late(
         allow_late=allow_late_submissions,
         cutoff=late_cutoff_at,
@@ -184,6 +187,7 @@ def create_pdf_assignment(
                 group_submissions=group_submissions,
                 group_max_size=group_max_size,
                 description=description,
+                submission_format=submission_format,
             )
             # The ingestion mode marks the assignment as student-upload
             # work; it is reverted if the profile is deleted before any
