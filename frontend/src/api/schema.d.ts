@@ -6359,6 +6359,9 @@ export interface components {
             readonly submitted_by_name: string;
             readonly submitted_on_behalf: boolean;
             readonly selected_for_grade: boolean;
+            readonly automated_total: string | null;
+            readonly manual_total: string | null;
+            readonly combined_total: string | null;
             /** Format: date-time */
             readonly submitted_at: string;
             /** Format: date-time */

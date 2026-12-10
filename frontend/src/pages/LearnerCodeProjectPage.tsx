@@ -132,6 +132,27 @@ function ExpansionChevron({ open }: { open: boolean }) {
   );
 }
 
+function AttemptHeaderTotals({ attempt }: { attempt: LearnerAttempt }) {
+  const totals: Array<[string, string | null]> = [
+    ["Automated", attempt.automated_total],
+    ["Manual", attempt.manual_total],
+    ["Combined", attempt.combined_total],
+  ];
+  const visibleTotals = totals.filter(
+    (entry): entry is [string, string] => entry[1] !== null,
+  );
+  if (visibleTotals.length === 0) return null;
+  return (
+    <span className="ml-2 inline-flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-normal text-slate-600">
+      {visibleTotals.map(([label, value]) => (
+        <span key={label} className="whitespace-nowrap">
+          {label}: <span className="font-medium text-slate-900">{value}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function AttemptResults({
   results,
   courseId,
@@ -231,54 +252,41 @@ function AttemptResults({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-4 rounded border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
-        <span>
-          Automated: <strong>{results.automated_total}</strong>
-        </span>
-        {results.released ? (
-          <>
-            <span>
-              Manual: <strong>{results.manual_total}</strong>
+      {!results.released ||
+      (results.late_penalty != null && Number(results.late_penalty) > 0) ||
+      !results.complete ||
+      (results.selected_attempt_id !== results.attempt_id &&
+        results.selected_attempt_id !== null) ? (
+        <div className="flex flex-wrap gap-4 rounded border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+          {!results.released ? (
+            <span className="text-slate-500">
+              Final scores and instructor feedback are released after grading.
             </span>
-            <span>
-              Combined: <strong>{results.combined_total}</strong>
+          ) : null}
+          {results.released &&
+          results.late_penalty != null &&
+          Number(results.late_penalty) > 0 ? (
+            <span className="text-amber-700">
+              Late penalty −{results.late_penalty}
+              {results.adjusted_total != null
+                ? ` · adjusted ${results.adjusted_total}`
+                : ""}
             </span>
-            {results.late_penalty && Number(results.late_penalty) > 0 ? (
-              <span className="text-amber-700">
-                Late penalty −{results.late_penalty}
-                {results.adjusted_total != null
-                  ? ` · adjusted ${results.adjusted_total}`
-                  : ""}
-              </span>
-            ) : null}
-            {!results.complete ? (
-              <span className="text-amber-700">
-                Some criteria are still ungraded.
-              </span>
-            ) : null}
-          </>
-        ) : (
-          <span className="text-slate-500">
-            Final scores and instructor feedback are released after grading.
-          </span>
-        )}
-        {results.released ? (
-          <span className="text-xs text-slate-500">
-            {results.regrade_requests_enabled && results.regrade_request_deadline
-              ? `Regrade requests close ${formatDateTimeInTimeZone(results.regrade_request_deadline, results.time_zone)}`
-              : "Regrade requests are closed"}
-          </span>
-        ) : null}
-        {results.released && results.selected_attempt_id === results.attempt_id ? (
-          <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
-            Best attempt — selected for your grade
-          </span>
-        ) : results.released && results.selected_attempt_id !== null ? (
-          <span className="text-xs text-slate-500">
-            Another attempt scored higher and is selected.
-          </span>
-        ) : null}
-      </div>
+          ) : null}
+          {results.released && !results.complete ? (
+            <span className="text-amber-700">
+              Some criteria are still ungraded.
+            </span>
+          ) : null}
+          {results.released &&
+          results.selected_attempt_id !== results.attempt_id &&
+          results.selected_attempt_id !== null ? (
+            <span className="text-xs text-slate-500">
+              Another attempt scored higher and is selected.
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {results.tests.length > 0 ? (
         <ul className="space-y-2">
           {results.tests.map((t, i) => {
@@ -420,6 +428,13 @@ function AttemptResults({
             </tbody>
           </table>
         </div>
+      ) : null}
+      {results.released ? (
+        <p className="text-xs text-slate-500">
+          {results.regrade_requests_enabled && results.regrade_request_deadline
+            ? `Regrade requests close ${formatDateTimeInTimeZone(results.regrade_request_deadline, results.time_zone)}`
+            : "Regrade requests are closed"}
+        </p>
       ) : null}
     </div>
   );
@@ -998,6 +1013,7 @@ export function LearnerCodeProjectPage() {
                       <span className="ml-2 text-xs font-normal text-slate-500">
                         submitted {formatDateTimeInTimeZone(a.submitted_at, tz)}
                       </span>
+                      <AttemptHeaderTotals attempt={a} />
                     </span>
                   </span>
                   <span

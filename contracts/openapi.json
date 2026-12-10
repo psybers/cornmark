@@ -43957,6 +43957,21 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "automated_total": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "manual_total": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "combined_total": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "submitted_at": {
                         "type": "string",
                         "format": "date-time",
@@ -43971,11 +43986,14 @@
                 },
                 "required": [
                     "attempt_number",
+                    "automated_total",
+                    "combined_total",
                     "failure_detail",
                     "failure_kind",
                     "finished_at",
                     "group",
                     "id",
+                    "manual_total",
                     "selected_for_grade",
                     "state",
                     "submitted_at",

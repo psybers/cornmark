@@ -37,6 +37,7 @@ from apps.projects import services, submissions
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
+    ManualScore,
     ProjectRelease,
     ProjectTest,
     ProjectVersion,
@@ -1483,12 +1484,34 @@ def test_learner_attempt_list_marks_selected_attempt_after_release(
             score=score,
             details={"exit_code": 0},
         )
+    criterion = project.manual_criteria.get()
+    for attempt, score in ((attempts[0], Decimal("1.00")), (attempts[1], Decimal("2.00"))):
+        ManualScore.objects.create(
+            attempt=attempt,
+            criterion_key=criterion.stable_key,
+            criterion_name=criterion.name,
+            max_points=criterion.max_points,
+            score=score,
+        )
+    pending = CodeAttempt.objects.create(
+        project=project,
+        project_version=version,
+        enrollment=enrollment,
+        attempt_number=3,
+        state=CodeAttempt.State.PENDING,
+    )
 
     client.force_login(user)
     url = _submit_url(course, project)
     before = client.get(url)
     assert before.status_code == 200
-    assert all(row["selected_for_grade"] is False for row in before.json())
+    rows = {row["id"]: row for row in before.json()}
+    assert all(row["selected_for_grade"] is False for row in rows.values())
+    assert rows[attempts[0].id]["automated_total"] == "2.00"
+    assert rows[attempts[1].id]["automated_total"] == "7.00"
+    assert all(row["manual_total"] is None for row in rows.values())
+    assert all(row["combined_total"] is None for row in rows.values())
+    assert rows[pending.id]["automated_total"] is None
 
     ProjectRelease.objects.create(project=project, released_at=timezone.now(), released_by=owner)
     listing = client.get(url)
@@ -1496,10 +1519,20 @@ def test_learner_attempt_list_marks_selected_attempt_after_release(
     rows = {row["id"]: row for row in listing.json()}
     assert rows[attempts[0].id]["selected_for_grade"] is False
     assert rows[attempts[1].id]["selected_for_grade"] is True
+    assert rows[attempts[0].id]["manual_total"] == "1.00"
+    assert rows[attempts[0].id]["combined_total"] == "3.00"
+    assert rows[attempts[1].id]["manual_total"] == "2.00"
+    assert rows[attempts[1].id]["combined_total"] == "9.00"
+    assert rows[pending.id]["automated_total"] is None
+    assert rows[pending.id]["manual_total"] is None
+    assert rows[pending.id]["combined_total"] is None
 
     detail = client.get(f"{url}{attempts[1].id}/")
     assert detail.status_code == 200
     assert detail.json()["selected_for_grade"] is True
+    assert detail.json()["automated_total"] == "7.00"
+    assert detail.json()["manual_total"] == "2.00"
+    assert detail.json()["combined_total"] == "9.00"
 
 
 def test_learner_project_list_marks_released_only_with_attempt(

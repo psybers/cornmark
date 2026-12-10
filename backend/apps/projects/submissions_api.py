@@ -4,9 +4,9 @@ Two scopes share this module:
 
 - **Learner** (``/api/v1/learner/...``): approved students (ADR 0038)
   submit attempts and see their own attempt *status*. Pre-release the
-  attempt list shows only the state/failure taxonomy needed to know
-  whether a submission was accepted; visibility-filtered per-test
-  outcomes live on the results endpoint (ADR 0046). The one
+  attempt list shows the state/failure taxonomy and automated total
+  already visible on the results endpoint; manual and combined totals
+  remain release-gated (ADR 0046). The one
   exceptions are ``failure_detail`` on ``dependency_resolution`` and
   ``compile_error`` failures: they carry the sanitized package-install
   or compiler output for the student's own submission so they can fix
@@ -43,6 +43,7 @@ from apps.projects.api import _project
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
+    ManualScore,
     ProjectExtension,
     ProjectGroupMember,
     ProjectRelease,
@@ -185,6 +186,9 @@ class LearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     submitted_by_name = serializers.CharField(read_only=True)
     submitted_on_behalf = serializers.BooleanField(read_only=True)
     selected_for_grade = serializers.BooleanField(read_only=True)
+    automated_total = serializers.CharField(allow_null=True, read_only=True)
+    manual_total = serializers.CharField(allow_null=True, read_only=True)
+    combined_total = serializers.CharField(allow_null=True, read_only=True)
     submitted_at = serializers.DateTimeField(read_only=True)
     finished_at = serializers.DateTimeField(allow_null=True, read_only=True)
 
@@ -327,14 +331,38 @@ def _attempt_group_summary(
     return {"id": group.pk, "members": rows}
 
 
+def _learner_attempt_totals(attempt: CodeAttempt, *, released: bool) -> dict[str, Any]:
+    """Release-safe totals for one learner-visible completed attempt.
+
+    Automated outcomes are available pre-release through the results
+    endpoint, so the collapsed row can show the same total. Manual and
+    combined totals stay null until course-wide release; non-completed
+    attempts have no gradable score and expose all three as null.
+    """
+    empty = {"automated_total": None, "manual_total": None, "combined_total": None}
+    if attempt.state != CodeAttempt.State.COMPLETED:
+        return empty
+    version = results.results_version(attempt.project, attempt)
+    runs = [r for r in attempt.runs.all() if r.project_version_id == version.id]
+    totals = results._totals(version, runs, results._manual_scores_for(attempt))
+    return {
+        "automated_total": totals["automated_total"],
+        "manual_total": totals["manual_total"] if released else None,
+        "combined_total": totals["combined_total"] if released else None,
+    }
+
+
 def _learner_attempt_dict(
-    attempt: CodeAttempt, enrollment: Any, *, selected_for_grade: bool | None = None
+    attempt: CodeAttempt,
+    enrollment: Any,
+    *,
+    selected_for_grade: bool | None = None,
+    released: bool | None = None,
 ) -> dict[str, Any]:
+    if released is None:
+        released = results.is_released(attempt.project)
     if selected_for_grade is None:
-        selected_for_grade = (
-            results.is_released(attempt.project)
-            and selection.selected_attempt_id_for(attempt) == attempt.id
-        )
+        selected_for_grade = released and selection.selected_attempt_id_for(attempt) == attempt.id
     return {
         "id": attempt.id,
         "attempt_number": attempt.attempt_number,
@@ -354,6 +382,7 @@ def _learner_attempt_dict(
         # ADR 0118: learners see that staff submitted on their behalf.
         "submitted_on_behalf": attempt.submitted_on_behalf,
         "selected_for_grade": selected_for_grade,
+        **_learner_attempt_totals(attempt, released=released),
         "submitted_at": attempt.submitted_at,
         "finished_at": attempt.finished_at,
     }
@@ -558,8 +587,24 @@ def _learner_attempts_qs(project: CodeProject, enrollment: Any) -> Any:
     return (
         CodeAttempt.objects.filter(project=project)
         .filter(Q(enrollment=enrollment) | Q(group_id__in=member_group_ids))
-        .select_related("project_version", "enrollment__student", "group")
-        .prefetch_related("group__members__enrollment__student")
+        .select_related(
+            "project__active_version", "project_version", "enrollment__student", "group"
+        )
+        .prefetch_related(
+            "group__members__enrollment__student",
+            Prefetch(
+                "runs",
+                queryset=TestRun.objects.only(
+                    "id", "attempt_id", "project_version_id", "test_ref", "score"
+                ),
+            ),
+            Prefetch(
+                "manual_scores",
+                queryset=ManualScore.objects.only(
+                    "id", "attempt_id", "criterion_key", "criterion_name", "max_points", "score"
+                ),
+            ),
+        )
     )
 
 
@@ -585,14 +630,16 @@ class LearnerSubmissionListCreateView(APIView):
         course, project = _learner_project(request, course_id, project_id)
         enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
         attempts = list(_learner_attempts_qs(project, enrollment).order_by("-submitted_at", "-id"))
-        selected_ids = (
-            selection.selected_attempt_ids_for(project, attempts)
-            if results.is_released(project)
-            else set()
-        )
+        released = results.is_released(project)
+        selected_ids = selection.selected_attempt_ids_for(project, attempts) if released else set()
         return Response(
             [
-                _learner_attempt_dict(a, enrollment, selected_for_grade=a.id in selected_ids)
+                _learner_attempt_dict(
+                    a,
+                    enrollment,
+                    selected_for_grade=a.id in selected_ids,
+                    released=released,
+                )
                 for a in attempts
             ]
         )
