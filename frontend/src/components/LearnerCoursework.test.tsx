@@ -62,6 +62,13 @@ const EXAM = {
   grade_released: false,
 };
 
+const NO_DUE_EXAM = {
+  ...EXAM,
+  id: 14,
+  name: "Undated exam",
+  due_at: null,
+};
+
 const RELEASED_EXAM = {
   ...EXAM,
   id: 12,
@@ -149,7 +156,7 @@ afterEach(() => {
 
 describe("LearnerCoursework", () => {
   it("lists open projects and groups exams by release state", async () => {
-    stubFetch();
+    stubFetch({ exams: [NO_DUE_EXAM] });
     renderCoursework();
     const openSection = (
       await screen.findByRole("heading", { name: "Currently open" })
@@ -164,8 +171,10 @@ describe("LearnerCoursework", () => {
     const pending = screen.getByRole("heading", { name: "Grades pending" });
     const pendingSection = pending.closest("section") as HTMLElement;
     const examCard = within(pendingSection)
-      .getByRole("heading", { name: "Fall midterm" })
+      .getByRole("heading", { name: "Undated exam" })
       .closest("li") as HTMLElement;
+    expect(within(examCard).queryByText(/due date/i)).not.toBeInTheDocument();
+    expect(within(examCard).getByText(/100\.00 pts/)).toBeInTheDocument();
     expect(
       within(examCard).queryByRole("link"),
     ).not.toBeInTheDocument();
