@@ -51,6 +51,7 @@ from apps.lms.models import (
     SubmissionFile,
     SubmissionVersion,
 )
+from apps.pdfassignments import services as pdf_services
 from apps.penalties import services as penalties_services
 from config.exceptions import ConflictError
 
@@ -1169,7 +1170,7 @@ def grading_matrix(
         "count": total,
         "page": page,
         "page_size": page_size,
-        "supports_answer_groups": assignment.ingestion_mode == "uploaded_scans",
+        "supports_answer_groups": pdf_services.supports_answer_groups(assignment),
         "questions": [
             {
                 "id": pk,

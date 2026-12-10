@@ -120,6 +120,27 @@ function stubFetch(
         jsonResponse({ ...(pdf as object), state: "draft", revision: 3 }),
       );
     }
+    if (url === "/api/v1/courses/1/pdf-assignments/7/template/" && method === "GET") {
+      return Promise.resolve(
+        jsonResponse({
+          id: 3,
+          pdf_id: 7,
+          assignment_id: 5,
+          current_revision: {
+            id: 30,
+            revision: 2,
+            page_count: 2,
+            page_dimensions: [[612, 792], [612, 792]],
+            regions: [],
+            settings: {},
+            processing_version: "test",
+            created_at: "2026-01-01T00:00:00Z",
+          },
+          created_at: "2026-01-01T00:00:00Z",
+          updated_at: "2026-01-01T00:00:00Z",
+        }),
+      );
+    }
     if (url === "/api/v1/courses/1/pdf-assignments/7/groups/" && method === "GET") {
       return Promise.resolve(jsonResponse(groups));
     }
@@ -254,6 +275,33 @@ describe("PdfAssignmentPage", () => {
     expect(screen.queryByRole("button", { name: "Unpublish" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Publish assignment" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the fixed-length template section only for fixed assignments", async () => {
+    stubFetch({ ...PDF, submission_format: "fixed" });
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { name: "Fixed-length template" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/revision 2, 2 pages/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Edit template regions" }),
+    ).toHaveAttribute("href", "/courses/1/pdf-assignments/7/template");
+    expect(
+      screen.getByRole("link", { name: "Download template PDF" }),
+    ).toHaveAttribute(
+      "href",
+      "/api/v1/courses/1/pdf-assignments/7/template/file/",
+    );
+  });
+
+  it("hides the template section for variable-length assignments", async () => {
+    stubFetch({ ...PDF, submission_format: "variable" });
+    renderPage();
+    await screen.findByRole("heading", { name: "Settings" });
+    expect(
+      screen.queryByRole("heading", { name: "Fixed-length template" }),
     ).not.toBeInTheDocument();
   });
 

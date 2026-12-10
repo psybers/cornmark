@@ -27,6 +27,7 @@ from apps.courses import regrade_windows
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment
+from apps.pdfassignments import services as pdf_services
 
 
 def _course_assignment(
@@ -60,7 +61,7 @@ def _outline_response(assignment: Assignment) -> dict[str, Any]:
             else None
         ),
         "grading_started": assignment.grading_started_at is not None,
-        "supports_answer_groups": assignment.ingestion_mode == "uploaded_scans",
+        "supports_answer_groups": pdf_services.supports_answer_groups(assignment),
     }
 
 

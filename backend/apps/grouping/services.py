@@ -60,7 +60,18 @@ from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import register_job_kind
 from apps.jobs.services import create_job, request_cancel
 from apps.jobs.tasks import JobAborted
-from apps.lms.models import Assignment, Submission, SubmissionVersion
+from apps.lms.models import (
+    Assignment,
+    Submission,
+    SubmissionFile,
+    SubmissionVersion,
+)
+from apps.pdfassignments.models import (
+    PdfAssignment,
+    PdfTemplate,
+    PdfTemplateRevision,
+    SubmissionFormat,
+)
 from apps.storage import default_store
 from config.exceptions import ConflictError
 
@@ -140,7 +151,8 @@ def eligible_versions(*, assignment: Assignment) -> list[SubmissionVersion]:
     excluded submissions are not answers and are accounted by the
     existing submission states, not by grouping statuses.
     """
-    if assignment.ingestion_mode != "uploaded_scans":
+    fixed_pdf = _fixed_pdf_profile(assignment)
+    if assignment.ingestion_mode != "uploaded_scans" and fixed_pdf is None:
         return []
     submissions = Submission.objects.filter(assignment=assignment).exclude(
         state__in=(Submission.State.MISSING, Submission.State.EXCLUDED)
@@ -150,9 +162,25 @@ def eligible_versions(*, assignment: Assignment) -> list[SubmissionVersion]:
         version = active_version(submission)
         # Excused attempts carry no gradable answer (same exclusion as
         # ``grading.services._version_ineligibility``).
-        if version is not None and not version.excused:
-            versions.append(version)
+        if version is None or version.excused:
+            continue
+        # ADR 0120: fixed-length PDF answers are the student-upload
+        # versions themselves; every other kind keeps its packet rule.
+        if fixed_pdf is not None and (
+            version.source_type != SubmissionVersion.SourceType.STUDENT_UPLOAD
+        ):
+            continue
+        versions.append(version)
     return versions
+
+
+def _fixed_pdf_profile(assignment: Assignment) -> PdfAssignment | None:
+    """The fixed-length PDF profile making ``assignment`` groupable."""
+    if assignment.ingestion_mode != "student_uploads":
+        return None
+    return PdfAssignment.objects.filter(
+        assignment=assignment, submission_format=SubmissionFormat.FIXED
+    ).first()
 
 
 def _question_applicable_to_version(version: SubmissionVersion, question_id: int) -> bool:
@@ -200,6 +228,29 @@ def _version_region_pins(template: Any, question_id: int) -> dict[str, Any]:
     return pins
 
 
+def _pdf_version_region_pins(versions: list[SubmissionVersion], question_id: int) -> dict[str, Any]:
+    """Per-version region pins for fixed-length PDF answers (ADR 0120).
+
+    Same shape as ``_version_region_pins`` but keyed by the template
+    revision id pinned on each ``SubmissionVersion`` at intake — the
+    student's PDF *is* the answer document, so there is no exam-version
+    indirection. Versions without a pin (pre-pin data) fall back to the
+    run's single-revision keys at evaluation time.
+    """
+    pins: dict[str, Any] = {}
+    revision_ids = {v.template_revision_id for v in versions if v.template_revision_id is not None}
+    revisions = {r.pk: r for r in PdfTemplateRevision.objects.filter(pk__in=revision_ids)}
+    for revision_id, revision in revisions.items():
+        region, region_error = _region_for_question(revision, question_id)
+        pins[str(revision_id)] = {
+            "revision_id": revision.pk,
+            "region": region,
+            "region_error": region_error,
+            "processing_version": revision.processing_version,
+        }
+    return pins
+
+
 def leaf_question(assignment: Assignment, question: Question) -> Question:
     leaf = (
         Question.objects.filter(assignment=assignment, pk=question.pk)
@@ -212,7 +263,7 @@ def leaf_question(assignment: Assignment, question: Question) -> Question:
 
 
 def _region_for_question(
-    revision: TemplateRevision | None, question_id: int
+    revision: TemplateRevision | PdfTemplateRevision | None, question_id: int
 ) -> tuple[dict[str, Any] | None, str]:
     """The single marked question region, or the unsupported reason.
 
@@ -258,14 +309,24 @@ def _config_snapshot(config: AnswerQuestionConfig | None) -> dict[str, Any]:
     }
 
 
-def _version_checksum(version: SubmissionVersion, packet: ExamPacket | None) -> str:
-    """Pin identifying the exact submission version + packet bytes read."""
+def _version_checksum(
+    version: SubmissionVersion,
+    packet: ExamPacket | None,
+    *,
+    file_sha256: str | None = None,
+) -> str:
+    """Pin identifying the exact submission version + content read.
+
+    Exam answers pin the packet's sha256; fixed-length PDF answers
+    (ADR 0120) have no packet, so the submission file's sha256 stands
+    in as the content pin.
+    """
     material = "|".join(
         [
             str(version.pk),
             str(version.attempt),
             "1" if version.superseded else "0",
-            packet.sha256 if packet is not None else "-",
+            packet.sha256 if packet is not None else (file_sha256 or "-"),
         ]
     )
     return hashlib.sha256(material.encode()).hexdigest()
@@ -278,23 +339,42 @@ def _version_checksum(version: SubmissionVersion, packet: ExamPacket | None) -> 
 def create_run(*, assignment: Assignment, question: Question, actor: Any) -> AnswerGroupRun:
     """Create a pinned analysis run for (assignment, leaf question).
 
-    Uploaded-scan ingestion is required — LMS-imported assignments
-    have no answer universe and are rejected rather than approximated.
+    Uploaded-scan ingestion and fixed-length PDF assignments are
+    supported (ADR 0120) — every other kind has no answer universe and
+    is rejected rather than approximated.
     """
-    if assignment.ingestion_mode != "uploaded_scans":
+    fixed_pdf = _fixed_pdf_profile(assignment)
+    if assignment.ingestion_mode != "uploaded_scans" and fixed_pdf is None:
         raise exceptions.ValidationError(
-            {"detail": "Answer grouping supports uploaded-scan exams only."}
+            {
+                "detail": (
+                    "Answer grouping supports uploaded-scan exams and fixed-length PDF assignments."
+                )
+            }
         )
     leaf = leaf_question(assignment, question)
     config = AnswerQuestionConfig.objects.filter(assignment=assignment, question=leaf).first()
     snapshot = _config_snapshot(config)
-    template = exam_services.template_for_assignment(assignment)
-    default_revision = exam_services.default_current_revision(template)
-    region, region_error = _region_for_question(default_revision, leaf.pk)
-    # Per-version region pins (ADR 0058): each packet resolves the
-    # question region against its own exam version's current revision.
-    version_pins = _version_region_pins(template, leaf.pk)
     versions = _run_versions(assignment=assignment, question_id=leaf.pk)
+    default_revision: TemplateRevision | PdfTemplateRevision | None
+    if fixed_pdf is not None:
+        # ADR 0120: the answer universe is the students' own PDFs; the
+        # template revision supplies the marked question regions and
+        # each version's intake pin selects its revision.
+        pdf_template = (
+            PdfTemplate.objects.filter(pdf=fixed_pdf).select_related("current_revision").first()
+        )
+        default_revision = pdf_template.current_revision if pdf_template is not None else None
+        version_pins = _pdf_version_region_pins(versions, leaf.pk)
+        template_source = "pdf_template"
+    else:
+        template = exam_services.template_for_assignment(assignment)
+        default_revision = exam_services.default_current_revision(template)
+        # Per-version region pins (ADR 0058): each packet resolves the
+        # question region against its own exam version's current revision.
+        version_pins = _version_region_pins(template, leaf.pk)
+        template_source = "exam"
+    region, region_error = _region_for_question(default_revision, leaf.pk)
     pins = {
         "answer_kind": snapshot["answer_kind"],
         "options": snapshot["options"],
@@ -310,6 +390,9 @@ def create_run(*, assignment: Assignment, question: Question, actor: Any) -> Ans
         "region": region,
         "region_error": region_error,
         "version_regions": version_pins,
+        # ``"exam"`` (default for pre-ADR-0120 runs) or ``"pdf_template"``
+        # selects which resolution path ``_evaluate_answer`` takes.
+        "template_source": template_source,
         "processing_version": GROUPING_PIPELINE_VERSION,
         "template_processing_version": (
             default_revision.processing_version if default_revision is not None else ""
@@ -490,7 +573,7 @@ def answer_ink_crop_key(crop_object_key: str) -> str:
     return f"{crop_object_key}.ink"
 
 
-def _noise_key(revision: TemplateRevision, region: dict[str, Any]) -> str:
+def _noise_key(revision: TemplateRevision | PdfTemplateRevision, region: dict[str, Any]) -> str:
     material = "|".join(
         [
             _ANSWER_NOISE_PROBE_VERSION,
@@ -518,7 +601,9 @@ def _probe_region(rect: list[float]) -> list[float]:
 _TEMPLATE_REGION_VERSION = "answer-region-v1"
 
 
-def _template_region_key(revision: TemplateRevision, region: dict[str, Any], dpi: float) -> str:
+def _template_region_key(
+    revision: TemplateRevision | PdfTemplateRevision, region: dict[str, Any], dpi: float
+) -> str:
     material = "|".join(
         [
             _TEMPLATE_REGION_VERSION,
@@ -532,7 +617,10 @@ def _template_region_key(revision: TemplateRevision, region: dict[str, Any], dpi
 
 
 def template_region_png(
-    revision: TemplateRevision, region: dict[str, Any], *, dpi: float = DEFAULT_DPI
+    revision: TemplateRevision | PdfTemplateRevision,
+    region: dict[str, Any],
+    *,
+    dpi: float = DEFAULT_DPI,
 ) -> bytes:
     """Render the marked question region from the blank template PDF.
 
@@ -565,15 +653,25 @@ def template_region_png(
 
 def question_region_context(
     *, assignment: Assignment, question: Question
-) -> tuple[TemplateRevision, dict[str, Any]]:
+) -> tuple[TemplateRevision | PdfTemplateRevision, dict[str, Any]]:
     """Resolve the current template revision and the question's single region.
 
+    Fixed-length PDF assignments resolve against the PDF template's
+    current revision (ADR 0120); exams use the exam template as before.
     Raises ``ValidationError`` when no template, no current revision, or
     the single-region rule fails — the same conditions that make MC
     mark analysis impossible.
     """
-    template = exam_services.template_for_assignment(assignment)
-    revision = exam_services.default_current_revision(template)
+    revision: TemplateRevision | PdfTemplateRevision | None
+    fixed_pdf = _fixed_pdf_profile(assignment)
+    if fixed_pdf is not None:
+        pdf_template = (
+            PdfTemplate.objects.filter(pdf=fixed_pdf).select_related("current_revision").first()
+        )
+        revision = pdf_template.current_revision if pdf_template is not None else None
+    else:
+        template = exam_services.template_for_assignment(assignment)
+        revision = exam_services.default_current_revision(template)
     region, region_error = _region_for_question(revision, question.pk)
     if revision is None or region is None:
         raise exceptions.ValidationError({"detail": region_error or "no_marked_region"})
@@ -585,7 +683,7 @@ def question_region_png(
     assignment: Assignment,
     question: Question,
     dpi: float = DEFAULT_DPI,
-) -> tuple[TemplateRevision, dict[str, Any], bytes]:
+) -> tuple[TemplateRevision | PdfTemplateRevision, dict[str, Any], bytes]:
     """The question's template region render for the editor/preview."""
     revision, region = question_region_context(assignment=assignment, question=question)
     return revision, region, template_region_png(revision, region, dpi=dpi)
@@ -645,7 +743,9 @@ def detect_option_suggestions(*, assignment: Assignment, question: Question) -> 
     }
 
 
-def _answer_noise_tokens(*, revision: TemplateRevision, region: dict[str, Any]) -> frozenset[str]:
+def _answer_noise_tokens(
+    *, revision: TemplateRevision | PdfTemplateRevision, region: dict[str, Any]
+) -> frozenset[str]:
     """Printed words inside/near the answer region on the blank template.
 
     Same technique as identity print-noise subtraction: OCR the template
@@ -718,6 +818,15 @@ def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[st
     """
     packet = version.exam_packet
     pins = run.pins or {}
+    # ADR 0120: fixed-length PDF answers read the student's own upload
+    # instead of a confirmed packet; runs pin ``template_source`` at
+    # creation, with pre-ADR runs defaulting to the exam path.
+    pdf_mode = str(pins.get("template_source") or "exam") == "pdf_template"
+    submission_file: SubmissionFile | None = None
+    if pdf_mode:
+        submission_file = (
+            version.files.filter(status=SubmissionFile.Status.IMPORTED).order_by("-pk").first()
+        )
 
     def base(status: str, detail: str = "", **fields: Any) -> dict[str, Any]:
         return {
@@ -725,35 +834,56 @@ def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[st
             "detail": detail[:200],
             "packet": packet,
             "packet_sha256": packet.sha256 if packet is not None else "",
-            "version_checksum": _version_checksum(version, packet),
+            "version_checksum": _version_checksum(
+                version,
+                packet,
+                file_sha256=(submission_file.sha256 if submission_file is not None else None),
+            ),
             **fields,
         }
 
     # --- eligibility guards (universe membership, single-region rule) ---
     if not _version_still_eligible(version):
         return base(AnswerStatus.UNSUPPORTED, "no_longer_eligible")
-    if version.source_type != SubmissionVersion.SourceType.UPLOADED_EXAM or packet is None:
-        return base(AnswerStatus.UNSUPPORTED, "no_exam_packet")
-    if packet.status != PacketStatus.CONFIRMED:
-        return base(AnswerStatus.UNSUPPORTED, "packet_not_confirmed")
-    # Per-version resolution (ADR 0058): the packet's exam version pins
-    # its own revision + marked region. Runs created before versioning
-    # carry only the legacy single-revision keys.
-    template_version = exam_services.packet_version(packet)
+    if pdf_mode:
+        if version.source_type != SubmissionVersion.SourceType.STUDENT_UPLOAD:
+            return base(AnswerStatus.UNSUPPORTED, "not_student_upload")
+        if submission_file is None or not submission_file.object_key:
+            return base(AnswerStatus.UNSUPPORTED, "no_submission_file")
+    else:
+        if version.source_type != SubmissionVersion.SourceType.UPLOADED_EXAM or packet is None:
+            return base(AnswerStatus.UNSUPPORTED, "no_exam_packet")
+        if packet.status != PacketStatus.CONFIRMED:
+            return base(AnswerStatus.UNSUPPORTED, "packet_not_confirmed")
+    # Per-version resolution: exam packets pin their exam version's
+    # revision (ADR 0058); fixed-length PDF versions pin the template
+    # revision recorded at intake (ADR 0120). Runs created before
+    # versioning carry only the legacy single-revision keys, and
+    # unpinned PDF versions fall back to them too.
     version_pins = pins.get("version_regions") or {}
-    vp = version_pins.get(str(template_version.pk)) if template_version is not None else None
-    if version_pins and vp is None:
-        return base(AnswerStatus.UNSUPPORTED, "version_not_pinned")
+    if pdf_mode:
+        pinned_revision_id = version.template_revision_id
+        vp = version_pins.get(str(pinned_revision_id)) if pinned_revision_id is not None else None
+        if pinned_revision_id is not None and version_pins and vp is None:
+            return base(AnswerStatus.UNSUPPORTED, "version_not_pinned")
+        revision_model: Any = PdfTemplateRevision
+    else:
+        assert packet is not None  # guaranteed by the exam guards above
+        template_version = exam_services.packet_version(packet)
+        vp = version_pins.get(str(template_version.pk)) if template_version is not None else None
+        if version_pins and vp is None:
+            return base(AnswerStatus.UNSUPPORTED, "version_not_pinned")
+        revision_model = TemplateRevision
     if not _question_applicable_to_version(version, run.question_id):
         return base(AnswerStatus.UNSUPPORTED, "question_not_applicable")
     if vp is not None:
         region = vp.get("region")
         region_error = vp.get("region_error") or ""
-        revision = TemplateRevision.objects.filter(pk=int(vp.get("revision_id") or -1)).first()
+        revision = revision_model.objects.filter(pk=int(vp.get("revision_id") or -1)).first()
     else:
         region = pins.get("region")
         region_error = pins.get("region_error") or ""
-        revision = TemplateRevision.objects.filter(
+        revision = revision_model.objects.filter(
             pk=int(pins.get("template_revision_id") or -1)
         ).first()
     if region_error or not isinstance(region, dict):
@@ -764,7 +894,15 @@ def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[st
         page = int(region.get("page", -1))
     except (TypeError, ValueError):
         page = -1
-    if page < 0 or page >= len(packet.page_map or []):
+    # Page bounds: packet pages come from the split map; a fixed-length
+    # upload's pages are the document's own pages.
+    if pdf_mode:
+        assert submission_file is not None
+        page_total = submission_file.page_count or 0
+    else:
+        assert packet is not None
+        page_total = len(packet.page_map or [])
+    if page < 0 or page >= page_total:
         return base(AnswerStatus.UNSUPPORTED, "region_page_out_of_range")
 
     # Masked recognition-only input is only computed for pipeline
@@ -777,7 +915,14 @@ def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[st
     )
 
     # --- answer-crop extraction (question region only; never identity) ---
-    pdf_bytes = default_store.open(packet.object_key).read()
+    if pdf_mode:
+        assert submission_file is not None and submission_file.object_key
+        pdf_bytes = default_store.open(submission_file.object_key).read()
+        answer_assignment = version.submission.assignment
+    else:
+        assert packet is not None
+        pdf_bytes = default_store.open(packet.object_key).read()
+        answer_assignment = packet.assignment
     template_pdf = default_store.open(revision.object_key).read()
     rotation = float((revision.settings or {}).get("rotation_degrees", 0.0))
     pairs = extract_crops(
@@ -797,8 +942,8 @@ def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[st
     ink_png = crop.get("ink_png")
     digest = hashlib.sha256(png).hexdigest()
     crop_key = _answer_crop_key(
-        packet.assignment.course_id,
-        packet.assignment_id,
+        answer_assignment.course_id,
+        answer_assignment.pk,
         version.pk,
         digest,
     )
@@ -934,7 +1079,7 @@ def _evaluate_mc_marks(
     *,
     base: Callable[..., dict[str, Any]],
     pins: dict[str, Any],
-    revision: TemplateRevision,
+    revision: TemplateRevision | PdfTemplateRevision,
     region: dict[str, Any],
     page: int,
     png: bytes,
@@ -1321,37 +1466,64 @@ def compute_stale_reasons(run: AnswerGroupRun) -> list[str]:
     # a revision actually appears — absence on both sides is not drift.
     # Versioned runs (``version_regions``) compare every pinned version;
     # legacy runs compare the default version's revision as before.
-    template = exam_services.template_for_assignment(assignment)
-    version_pins = pins.get("version_regions") or {}
-    if version_pins:
-        current_revisions = (
-            {tv.pk: tv.current_revision for tv in template.versions.all()}
-            if template is not None
-            else {}
+    if str(pins.get("template_source") or "") == "pdf_template":
+        # ADR 0120: fixed-length runs compare the PDF template's current
+        # revision. Per-version pins reference immutable revisions, so
+        # their regions cannot drift — only a missing revision can.
+        pdf_template = (
+            PdfTemplate.objects.filter(
+                pdf__assignment=assignment,
+                pdf__submission_format=SubmissionFormat.FIXED,
+            )
+            .select_related("current_revision")
+            .first()
         )
-        for vid, vp in version_pins.items():
-            revision = current_revisions.get(int(vid))
-            pinned_revision_id = vp.get("revision_id")
-            if revision is None and pinned_revision_id is None:
-                continue
-            if revision is None or revision.pk != pinned_revision_id:
-                reasons.add("template_revision")
-                break
-            region, region_error = _region_for_question(revision, question.pk)
-            if region_error != (vp.get("region_error") or "") or region != vp.get("region"):
-                reasons.add("question_region")
-                break
-    else:
-        revision = exam_services.default_current_revision(template)
-        pinned_revision_id = pins.get("template_revision_id")
-        if revision is None and pinned_revision_id is None:
+        pdf_revision = pdf_template.current_revision if pdf_template is not None else None
+        pdf_pinned_id = pins.get("template_revision_id")
+        if pdf_revision is None and pdf_pinned_id is None:
             pass
-        elif revision is None or revision.pk != pinned_revision_id:
+        elif pdf_revision is None or pdf_revision.pk != pdf_pinned_id:
             reasons.add("template_revision")
         else:
-            region, region_error = _region_for_question(revision, question.pk)
+            region, region_error = _region_for_question(pdf_revision, question.pk)
             if region_error or region != pins.get("region"):
                 reasons.add("question_region")
+        for vp in (pins.get("version_regions") or {}).values():
+            if not PdfTemplateRevision.objects.filter(pk=int(vp.get("revision_id") or -1)).exists():
+                reasons.add("template_revision")
+                break
+    else:
+        template = exam_services.template_for_assignment(assignment)
+        version_pins = pins.get("version_regions") or {}
+        if version_pins:
+            current_revisions = (
+                {tv.pk: tv.current_revision for tv in template.versions.all()}
+                if template is not None
+                else {}
+            )
+            for vid, vp in version_pins.items():
+                revision = current_revisions.get(int(vid))
+                pinned_revision_id = vp.get("revision_id")
+                if revision is None and pinned_revision_id is None:
+                    continue
+                if revision is None or revision.pk != pinned_revision_id:
+                    reasons.add("template_revision")
+                    break
+                region, region_error = _region_for_question(revision, question.pk)
+                if region_error != (vp.get("region_error") or "") or region != vp.get("region"):
+                    reasons.add("question_region")
+                    break
+        else:
+            revision = exam_services.default_current_revision(template)
+            pinned_revision_id = pins.get("template_revision_id")
+            if revision is None and pinned_revision_id is None:
+                pass
+            elif revision is None or revision.pk != pinned_revision_id:
+                reasons.add("template_revision")
+            else:
+                region, region_error = _region_for_question(revision, question.pk)
+                if region_error or region != pins.get("region"):
+                    reasons.add("question_region")
 
     # Per-answer provenance drift: packet bytes or active version.
     recognitions = list(

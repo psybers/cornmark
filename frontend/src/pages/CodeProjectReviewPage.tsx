@@ -5,7 +5,6 @@ import {
   ApiError,
   approveProjectReview,
   getCourse,
-  getCodeProject,
   getProjectReview,
   listProjectExports,
   getProjectRelease,
@@ -136,13 +135,11 @@ export function CodeProjectReviewPage() {
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(pid)) return;
     try {
-      const [course, , r, ex] = await Promise.all([
+      const [course, r, ex] = await Promise.all([
         getCourse(courseId),
-        getCodeProject(courseId, pid),
         getProjectReview(courseId, pid),
         listProjectExports(courseId, pid),
       ]);
-      void course;
       setReview(r);
       setExports(ex);
       setIsInstructor(course.role === "instructor");
@@ -193,7 +190,7 @@ export function CodeProjectReviewPage() {
   const processing = counts.processing ?? 0;
   const canApprove =
     isInstructor &&
-    Number(counts.complete_count ?? counts.complete ?? 0) === review.students.length &&
+    Number(counts.complete ?? 0) === review.students.length &&
     !regradeActive;
   const canExport = isInstructor && approvalCurrent && !exportActive && !regradeActive;
   const maxHistogram = Math.max(1, ...review.statistics.histogram.map((b) => b.count));
@@ -252,7 +249,7 @@ export function CodeProjectReviewPage() {
         <div className="rounded-lg border border-slate-200 bg-white p-4">
           <div className="text-xs font-medium uppercase text-slate-500">Complete</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums">
-            {counts.complete_count ?? counts.complete ?? 0}/{(counts.total ?? review.students.length) + review.roster.missing}
+            {counts.complete ?? 0}/{(counts.total ?? review.students.length) + review.roster.missing}
           </div>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-4">

@@ -468,6 +468,15 @@ class SubmissionVersion(models.Model):
         blank=True,
         related_name="submission_versions",
     )
+    # ADR 0119: for fixed-length PDF-assignment uploads, the template
+    # revision whose page geometry the submission matched at intake.
+    template_revision = models.ForeignKey(
+        "pdfassignments.PdfTemplateRevision",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="submission_versions",
+    )
     # Set when an instructor override moves the packet to a different
     # enrollment; the version row is preserved as history but no longer
     # counts as the submission's active work.
