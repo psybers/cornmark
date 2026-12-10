@@ -4552,3 +4552,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `CourseSettingsPage.test.tsx`: the anonymous-grading toggle saves via "Save grading settings"; TA read-only "Only course instructors…" note count updated 2 → 3.
 - **Verification** — `pnpm typecheck`, `pnpm lint`, `pnpm test` (826 passed, 89 files), `pnpm build` — all clean.
 - **Not done / next** — land per worktree workflow, then redeploy.
+
+### Confirm before LMS-defaults reset on course settings (branch `fix/reset-lms-defaults-confirm`)
+
+- **Change** — user request: "Reset to LMS defaults" on the course settings page now asks for confirmation first, matching the inline two-step Confirm/Keep pattern used elsewhere (e.g. `CodeProjectTestsPage`).
+- **Frontend** — `CourseSettingsPage` gains a `confirmingReset` state; the reset button swaps to a "Reset all overrides?" Confirm/Keep prompt and no PATCH is sent until Confirm. State clears on successful reset and when navigating between courses.
+- **Tests** — `CourseSettingsPage.test.tsx` reset test now asserts no PATCH before confirm, exercises Keep (values unchanged), then Confirm → PATCH.
+- **Verification** — `pnpm typecheck`, `pnpm lint`, `pnpm test` (826 passed, 89 files), `pnpm build` — all clean.
+- **Not done / next** — land per worktree workflow, then redeploy.

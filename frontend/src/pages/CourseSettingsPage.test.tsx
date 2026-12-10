@@ -194,7 +194,7 @@ describe("CourseSettingsPage", () => {
     });
   });
 
-  it("reset returns every field to the LMS defaults", async () => {
+  it("requires confirmation before resetting to LMS defaults", async () => {
     const fetchMock = stubApi({
       "/api/v1/courses/c1/settings/": {
         ...SETTINGS,
@@ -206,6 +206,20 @@ describe("CourseSettingsPage", () => {
     renderApp("/courses/c1/settings");
     await screen.findByLabelText("Course name");
     fireEvent.click(screen.getByRole("button", { name: "Reset to LMS defaults" }));
+
+    // No request is sent until the instructor confirms.
+    expect(
+      (fetchMock.mock.calls as unknown as [string, RequestInit][]).filter(
+        ([, init]) => init?.method === "PATCH",
+      ),
+    ).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+    expect(screen.getByLabelText("Course name")).toHaveValue("Custom Name");
+    expect(screen.getByRole("button", { name: "Reset to LMS defaults" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset to LMS defaults" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
 
     await waitFor(() => {
       expect(screen.getByLabelText("Course name")).toHaveValue("Bio 101");

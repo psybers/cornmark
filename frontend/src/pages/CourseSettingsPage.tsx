@@ -85,6 +85,7 @@ export function CourseSettingsPage() {
   const [saved, setSaved] = useState(false);
   const [gradingSaved, setGradingSaved] = useState(false);
   const [rubricSaved, setRubricSaved] = useState(false);
+  const [confirmingReset, setConfirmingReset] = useState(false);
 
   const load = useCallback(async () => {
     if (!courseId) return;
@@ -142,6 +143,7 @@ export function CourseSettingsPage() {
     setSaving(false);
     setSavingGrading(false);
     setSavingRubricDefaults(false);
+    setConfirmingReset(false);
   }
 
   if (error && !settings) {
@@ -285,6 +287,7 @@ export function CourseSettingsPage() {
       setRegradeWindowDays(String(updated.regrade_request_window_days));
       notifyCourseRenamed(courseId, updated.name);
       setSaved(true);
+      setConfirmingReset(false);
     } catch (e) {
       setFormError(errorDetail(e));
     } finally {
@@ -424,14 +427,35 @@ export function CourseSettingsPage() {
               >
                 {saving ? "Saving…" : "Save settings"}
               </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleResetToLmsDefaults()}
-                className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-              >
-                Reset to LMS defaults
-              </button>
+              {confirmingReset ? (
+                <span className="flex items-center gap-2 text-sm">
+                  <span className="text-amber-700">Reset all overrides?</span>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleResetToLmsDefaults()}
+                    className="font-medium text-red-700 hover:underline disabled:opacity-50"
+                  >
+                    Confirm
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingReset(false)}
+                    className="text-slate-600 hover:underline"
+                  >
+                    Keep
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setConfirmingReset(true)}
+                  className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                >
+                  Reset to LMS defaults
+                </button>
+              )}
               {saved ? (
                 <p role="status" className="text-sm font-medium text-emerald-700">
                   Settings saved.
