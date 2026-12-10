@@ -25,6 +25,7 @@ import { PdfAssignmentOutlinePage } from "./pages/PdfAssignmentOutlinePage";
 import { PdfAssignmentPage } from "./pages/PdfAssignmentPage";
 import { PdfAssignmentSubmissionPage } from "./pages/PdfAssignmentSubmissionPage";
 import { PdfAssignmentSubmissionsPage } from "./pages/PdfAssignmentSubmissionsPage";
+import { PdfTemplatePage } from "./pages/PdfTemplatePage";
 import { PdfAssignmentsPage } from "./pages/PdfAssignmentsPage";
 import { QuizPage } from "./pages/QuizPage";
 import { QuizPreviewPage } from "./pages/QuizPreviewPage";
@@ -85,6 +86,10 @@ export const appRoutes = (
     <Route
       path="courses/:courseId/pdf-assignments/:pdfId"
       element={<PdfAssignmentPage />}
+    />
+    <Route
+      path="courses/:courseId/pdf-assignments/:pdfId/template"
+      element={<PdfTemplatePage />}
     />
     <Route
       path="courses/:courseId/pdf-assignments/:pdfId/outline"

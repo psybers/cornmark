@@ -221,8 +221,31 @@ describe("PdfAssignmentsPage", () => {
       assignment_id: 6,
       group_submissions: true,
       group_max_size: 4,
+      submission_format: "variable",
     });
     expect(await screen.findByText("PDF assignment detail")).toBeInTheDocument();
+  });
+
+  it("creates a fixed-length PDF assignment when that format is chosen", async () => {
+    const requests = stubFetch((body) => jsonResponse({ id: 9, ...(body as object) }, 201), []);
+    renderPage();
+    await screen.findByText("No PDF assignments yet");
+    fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
+    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
+      target: { value: "6" },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: /Fixed length/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Create assignment" }));
+    await waitFor(() =>
+      expect(
+        requests.some((r) => r.url.endsWith("/pdf-assignments/") && r.method === "POST"),
+      ).toBe(true),
+    );
+    const post = requests.find((r) => r.method === "POST");
+    expect(post?.body).toMatchObject({
+      assignment_id: 6,
+      submission_format: "fixed",
+    });
   });
 
   it("creates a PDF assignment with a new CornMark assignment on a disconnected course", async () => {

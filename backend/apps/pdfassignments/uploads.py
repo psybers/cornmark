@@ -24,6 +24,8 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
+from apps.exams.render import PageSize, RenderError
+from apps.exams.render import page_sizes as render_page_sizes
 from apps.lms.models import (
     Enrollment,
     Submission,
@@ -32,10 +34,13 @@ from apps.lms.models import (
 )
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.pdfassignments import groups, selections
+from apps.pdfassignments import templates as template_services
 from apps.pdfassignments.models import (
     PdfAssignment,
     PdfAssignmentExtension,
     PdfAssignmentGroup,
+    PdfTemplateRevision,
+    SubmissionFormat,
 )
 from apps.penalties import services as penalties_services
 from apps.storage import default_store
@@ -167,6 +172,15 @@ def submit_pdf(
         page_count = validate_pdf_bytes(data)
     except PdfValidationError as exc:
         raise exceptions.ValidationError({"file": str(exc)}) from exc
+    # Fixed-length assignments additionally measure page geometry for
+    # the template match (ADR 0119); the authoritative comparison runs
+    # under the pdf lock against the then-current revision below.
+    sizes: list[PageSize] | None = None
+    if pdf.submission_format == SubmissionFormat.FIXED:
+        try:
+            sizes = render_page_sizes(data)
+        except RenderError as exc:
+            raise exceptions.ValidationError({"file": str(exc)}) from exc
 
     sha256 = hashlib.sha256(data).hexdigest()
     with transaction.atomic():
@@ -190,6 +204,24 @@ def submit_pdf(
         if latest is not None and _sha256_of_latest(submission) == sha256:
             return latest, False
 
+        # ADR 0119: fixed-length uploads must match the current template
+        # revision's page count and per-page dimensions; the accepted
+        # version records the revision it matched.
+        template_revision: PdfTemplateRevision | None = None
+        if locked.submission_format == SubmissionFormat.FIXED:
+            revision = template_services.current_revision_for(locked)
+            if revision is None:
+                raise exceptions.ValidationError(
+                    {"file": "This assignment's template is not configured yet."}
+                )
+            assert sizes is not None  # computed for fixed format above
+            match_error = template_services.template_match_error(
+                page_count=page_count, sizes=sizes, revision=revision
+            )
+            if match_error is not None:
+                raise exceptions.ValidationError({"file": match_error})
+            template_revision = revision
+
         upload_id = uuid.uuid4().hex
         attempt = (submission.versions.aggregate(Max("attempt"))["attempt__max"] or 0) + 1
         # ``pending_replacement`` is deliberately never set: the newest
@@ -204,6 +236,7 @@ def submit_pdf(
             submitted_by=actor if staff_override else None,
             submitted_on_behalf=staff_override,
             late_penalty_exempt=staff_override and late_penalty_exempt,
+            template_revision=template_revision,
         )
         object_key = (
             f"uploads/{locked.course_id}/{locked.assignment_id}/{submission.pk}/{upload_id}.pdf"
@@ -321,6 +354,7 @@ def learner_assignment_document(
     attempt_count: int = 0,
     extension: PdfAssignmentExtension | None = None,
     grade_released: bool = False,
+    template_available: bool = False,
 ) -> dict[str, Any]:
     """Learner-safe assignment card: availability, window, own status.
 
@@ -356,6 +390,10 @@ def learner_assignment_document(
         "group_max_size": pdf.group_max_size,
         "time_zone": pdf.course.lms_time_zone,
         "grade_released": grade_released,
+        # ADR 0119: fixed-length learners download the template PDF and
+        # skip page selection; ``template_available`` gates the link.
+        "submission_format": pdf.submission_format,
+        "template_available": template_available,
         "submission": (
             submission_summary(submission, attempt_count=attempt_count)
             if submission is not None

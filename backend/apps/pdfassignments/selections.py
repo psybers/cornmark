@@ -28,6 +28,7 @@ from apps.pdfassignments.models import (
     PageSelectionEntry,
     PdfAssignment,
     QuestionPageSelection,
+    SubmissionFormat,
 )
 from config.exceptions import ConflictError
 
@@ -108,6 +109,13 @@ def set_pages(
         # all serialize here.
         locked_pdf = PdfAssignment.objects.select_for_update().get(pk=pdf.pk)
         locked_version = SubmissionVersion.objects.select_for_update().get(pk=version.pk)
+
+        # ADR 0119: fixed-length pages are defined by the template —
+        # per-question page selection does not apply.
+        if locked_pdf.submission_format == SubmissionFormat.FIXED:
+            raise exceptions.ValidationError(
+                {"detail": "Page selection does not apply to fixed-length assignments."}
+            )
 
         if source == PageSelectionEntry.Source.STUDENT:
             if locked_pdf.state != PdfAssignment.State.PUBLISHED:
@@ -191,7 +199,16 @@ def selection_states_for_versions(
     versions = list(versions)
     if not versions:
         return {}
-    questions = leaf_questions_in_outline_order(versions[0].submission.assignment_id)
+    # Fixed-length assignments have no page selection (ADR 0119).
+    assignment_id = versions[0].submission.assignment_id
+    if (
+        PdfAssignment.objects.filter(assignment_id=assignment_id)
+        .values_list("submission_format", flat=True)
+        .first()
+        == SubmissionFormat.FIXED
+    ):
+        return {v.pk: [] for v in versions}
+    questions = leaf_questions_in_outline_order(assignment_id)
     rows = QuestionPageSelection.objects.filter(version__in=versions).only(
         "version_id", "question_id", "pages"
     )
