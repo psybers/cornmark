@@ -8,6 +8,7 @@ from apps.pdfassignments.api import (
     PdfAssignmentPublishView,
     PdfAssignmentUnpublishView,
 )
+from apps.pdfassignments.crops_api import LearnerPdfAnswerCropView
 from apps.pdfassignments.extensions_api import (
     CoursePdfExtensionDetailView,
     CoursePdfExtensionListCreateView,
@@ -147,6 +148,11 @@ urlpatterns = [
         "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/grades/",
         LearnerPdfGradesView.as_view(),
         name="learner-pdf-grades",
+    ),
+    path(
+        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/grades/questions/<int:question_id>/answer-crop/",
+        LearnerPdfAnswerCropView.as_view(),
+        name="learner-pdf-answer-crop",
     ),
     path(
         "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/regrade-requests/",

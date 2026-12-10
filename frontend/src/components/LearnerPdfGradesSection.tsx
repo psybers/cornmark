@@ -14,6 +14,7 @@ import {
   ApiError,
   createLearnerPdfRegradeRequest,
   getLearnerPdfGrades,
+  learnerPdfAnswerCropUrl,
   type LearnerPdfGradeQuestion,
   type LearnerPdfGrades,
   type LearnerPdfRegradeRequestSummary,
@@ -55,6 +56,7 @@ function PdfGradeQuestionResult({
   const [disputing, setDisputing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [disputeError, setDisputeError] = useState<string | null>(null);
+  const [cropFailed, setCropFailed] = useState(false);
 
   async function submitDispute(reason: string) {
     setBusy(true);
@@ -97,6 +99,27 @@ function PdfGradeQuestionResult({
           ) : null}
         </span>
       </div>
+      {question.answer_crop_available ? (
+        <div className="rounded border border-slate-200 bg-white px-3 py-2">
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            Your answer
+          </p>
+          {cropFailed ? (
+            <p className="mt-2 text-sm text-slate-500">
+              The answer image is unavailable.
+            </p>
+          ) : (
+            <img
+              src={learnerPdfAnswerCropUrl(courseId, pdfId, question.id)}
+              alt={`Your answer for ${question.title}`}
+              className="mt-2 max-w-full rounded border border-slate-100"
+              loading="lazy"
+              decoding="async"
+              onError={() => setCropFailed(true)}
+            />
+          )}
+        </div>
+      ) : null}
       {result === null ? (
         <p className="text-sm text-slate-500">Not graded.</p>
       ) : (

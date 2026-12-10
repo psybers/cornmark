@@ -35108,6 +35108,109 @@
                 }
             }
         },
+        "/api/v1/learner/courses/{course_id}/pdf-assignments/{pdf_id}/grades/questions/{question_id}/answer-crop/": {
+            "get": {
+                "operationId": "learner_courses_pdf_assignments_grades_questions_answer_crop_retrieve",
+                "description": "GET the caller's own active-attempt answer crop for one leaf question.\n\nThe endpoint is fixed-format-only and gated by the same approved\nlearner scope plus course-wide grade release as the grade document.\nEverything outside that scope — including unreleased grades, variable\nassignments, missing submissions, absent regions, and other learners'\nwork — is a uniform 404.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "pdf_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "question_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "learner"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "image/png": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/learner/courses/{course_id}/pdf-assignments/{pdf_id}/group/": {
             "get": {
                 "operationId": "learner_courses_pdf_assignments_group_retrieve",
@@ -44640,6 +44743,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "answer_crop_available": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "regrade_requests": {
                         "type": "array",
                         "items": {
@@ -44658,6 +44765,7 @@
                     }
                 },
                 "required": [
+                    "answer_crop_available",
                     "id",
                     "points",
                     "regrade_requests",
