@@ -118,6 +118,31 @@ def _assignment_in_use(assignment: Assignment) -> bool:
     )
 
 
+def fixed_pdf_for_assignment(assignment: Assignment) -> PdfAssignment | None:
+    """The fixed-length PDF profile on a student-upload assignment (ADR 0120).
+
+    ``None`` for every other ingestion mode/kind — variable-length PDF
+    assignments have no marked answer regions, so they stay ineligible
+    for answer grouping.
+    """
+    if assignment.ingestion_mode != "student_uploads":
+        return None
+    return PdfAssignment.objects.filter(
+        assignment=assignment, submission_format=SubmissionFormat.FIXED
+    ).first()
+
+
+def supports_answer_groups(assignment: Assignment) -> bool:
+    """Whether the assignment kind supports answer grouping.
+
+    Uploaded-scan exams always do; ``student_uploads`` assignments do
+    only when the PDF profile is fixed-length (ADR 0120).
+    """
+    if assignment.ingestion_mode == "uploaded_scans":
+        return True
+    return fixed_pdf_for_assignment(assignment) is not None
+
+
 def assignment_has_submission_work(assignment: Assignment) -> bool:
     """Whether the assignment carries real submission history.
 
