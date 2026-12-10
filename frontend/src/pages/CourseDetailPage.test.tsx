@@ -40,7 +40,14 @@ const ASSIGNMENT_BASE = {
 
 const ASSIGNMENTS = {
   results: [
-    { ...ASSIGNMENT_BASE, id: "5", name: "Midterm", has_template: true, has_outline: true },
+    {
+      ...ASSIGNMENT_BASE,
+      id: "5",
+      name: "Midterm",
+      has_template: true,
+      has_outline: true,
+      has_batches: true,
+    },
     { ...ASSIGNMENT_BASE, id: "6", name: "Quiz 1" },
     { ...ASSIGNMENT_BASE, id: "7", name: "Lab report", has_code_project: true },
   ],
@@ -149,6 +156,16 @@ describe("CourseDetailPage exams", () => {
     expect(screen.queryByText("Lab report")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Duplicate" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New exam" })).toBeInTheDocument();
+  });
+
+  it("links the exam name to the furthest enabled phase", async () => {
+    stubFetch();
+    renderPage();
+    const link = await screen.findByRole("link", { name: "Midterm" });
+    expect(link).toHaveAttribute(
+      "href",
+      "/courses/1/assignments/5/verify-matches",
+    );
   });
 
   it("hides Duplicate and New exam for non-instructors", async () => {

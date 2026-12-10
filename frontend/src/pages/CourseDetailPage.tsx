@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import {
   createLocalAssignment,
@@ -29,6 +29,20 @@ function isExamMapped(assignment: Assignment): boolean {
     assignment.has_outline ||
     assignment.has_grades
   );
+}
+
+function currentExamPath(
+  courseId: string,
+  assignment: Assignment,
+  isInstructor: boolean,
+): string {
+  const base = `/courses/${courseId}/assignments/${assignment.id}`;
+  if (assignment.has_grades) return `${base}/review`;
+  if (assignment.has_confirmed_matches) return `${base}/grading-matrix`;
+  if (isInstructor && assignment.has_batches) return `${base}/verify-matches`;
+  if (isInstructor && assignment.has_template) return `${base}/scan-batches`;
+  if (isInstructor) return `${base}/exam-template`;
+  return `${base}/outline`;
 }
 
 export function CourseDetailPage() {
@@ -179,7 +193,12 @@ export function CourseDetailPage() {
                 return (
                 <tr key={a.id} className="border-b border-slate-100 last:border-0">
                   <td className="px-4 py-3">
-                    {a.name}{" "}
+                    <Link
+                      to={currentExamPath(courseId ?? "", a, isInstructor)}
+                      className="text-sky-700 hover:underline"
+                    >
+                      {a.name}
+                    </Link>{" "}
                     <StatusBadge
                       state={ds === "draft" ? "unpublished" : ds}
                       className="ml-2"
