@@ -18950,6 +18950,100 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/code-projects/{project_id}/grading-matrix/": {
+            "get": {
+                "operationId": "courses_code_projects_grading_matrix_retrieve",
+                "description": "GET the roster-by-grading-item matrix (course staff only).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "project_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProjectGradingMatrix"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/code-projects/{project_id}/groups/": {
             "get": {
                 "operationId": "courses_code_projects_groups_retrieve",
@@ -48315,6 +48409,60 @@
                     "student_name"
                 ]
             },
+            "ProjectGradingMatrix": {
+                "type": "object",
+                "properties": {
+                    "project_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "results_revision": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "version": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "tests": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectMatrixTest"
+                        },
+                        "readOnly": true
+                    },
+                    "criteria": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectMatrixCriterion"
+                        },
+                        "readOnly": true
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectMatrixRow"
+                        },
+                        "readOnly": true
+                    },
+                    "summary": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "criteria",
+                    "project_id",
+                    "results_revision",
+                    "rows",
+                    "summary",
+                    "tests",
+                    "version"
+                ]
+            },
             "ProjectListItem": {
                 "type": "object",
                 "description": "Compact list-row shape returned by the collection endpoint.",
@@ -48428,6 +48576,250 @@
                     "revision",
                     "state",
                     "submitted_count"
+                ]
+            },
+            "ProjectMatrixCriterion": {
+                "type": "object",
+                "properties": {
+                    "criterion_key": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "max_points": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "position": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "criterion_key",
+                    "max_points",
+                    "name",
+                    "position"
+                ]
+            },
+            "ProjectMatrixManualCell": {
+                "type": "object",
+                "properties": {
+                    "criterion_key": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "state": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "score": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "revision": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "needs_regrade": {
+                        "type": "boolean",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "criterion_key",
+                    "needs_regrade",
+                    "revision",
+                    "score",
+                    "state"
+                ]
+            },
+            "ProjectMatrixRow": {
+                "type": "object",
+                "properties": {
+                    "enrollment_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "student_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "provider_user_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "enrollment_state": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "group_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "state": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "selected_attempt_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "attempt_number": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "automated_total": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "manual_total": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "combined_total": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "adjusted_total": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "late": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "late_penalty": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "complete": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "attempts_considered": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "pending_regrade_attempts": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "test_cells": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectMatrixTestCell"
+                        },
+                        "readOnly": true
+                    },
+                    "manual_cells": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectMatrixManualCell"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "adjusted_total",
+                    "attempt_number",
+                    "attempts_considered",
+                    "automated_total",
+                    "combined_total",
+                    "complete",
+                    "enrollment_id",
+                    "enrollment_state",
+                    "group_id",
+                    "late",
+                    "late_penalty",
+                    "manual_cells",
+                    "manual_total",
+                    "pending_regrade_attempts",
+                    "provider_user_id",
+                    "selected_attempt_id",
+                    "state",
+                    "student_name",
+                    "test_cells"
+                ]
+            },
+            "ProjectMatrixTest": {
+                "type": "object",
+                "properties": {
+                    "test_ref": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "kind": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "points": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "position": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "kind",
+                    "name",
+                    "points",
+                    "position",
+                    "test_ref"
+                ]
+            },
+            "ProjectMatrixTestCell": {
+                "type": "object",
+                "properties": {
+                    "test_ref": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "state": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "score": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "run_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "run_id",
+                    "score",
+                    "state",
+                    "status",
+                    "test_ref"
                 ]
             },
             "ProjectRegradeAttempt": {
@@ -48889,6 +49281,190 @@
                 "required": [
                     "id",
                     "version"
+                ]
+            },
+            "ProjectReviewDistribution": {
+                "type": "object",
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "mean": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "median": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "stddev": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "min": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "max": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "count",
+                    "max",
+                    "mean",
+                    "median",
+                    "min",
+                    "stddev"
+                ]
+            },
+            "ProjectReviewHistogramBucket": {
+                "type": "object",
+                "properties": {
+                    "lower": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "upper": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "count": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "count",
+                    "lower",
+                    "upper"
+                ]
+            },
+            "ProjectReviewItemStatistics": {
+                "type": "object",
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "mean": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "median": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "stddev": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "min": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "max": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "key": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "max_points": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "count",
+                    "key",
+                    "max",
+                    "max_points",
+                    "mean",
+                    "median",
+                    "min",
+                    "name",
+                    "stddev"
+                ]
+            },
+            "ProjectReviewStatistics": {
+                "type": "object",
+                "properties": {
+                    "complete_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "totals": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectReviewDistribution"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "automated_totals": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectReviewDistribution"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "manual_totals": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectReviewDistribution"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "per_test": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectReviewItemStatistics"
+                        },
+                        "readOnly": true
+                    },
+                    "per_criterion": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectReviewItemStatistics"
+                        },
+                        "readOnly": true
+                    },
+                    "histogram": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectReviewHistogramBucket"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "automated_totals",
+                    "complete_count",
+                    "histogram",
+                    "manual_totals",
+                    "per_criterion",
+                    "per_test",
+                    "totals"
                 ]
             },
             "ProjectTest": {
@@ -51918,6 +52494,22 @@
                         "additionalProperties": {},
                         "readOnly": true
                     },
+                    "roster": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/RosterCounts"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "statistics": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectReviewStatistics"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "approval": {
                         "allOf": [
                             {
@@ -51946,6 +52538,8 @@
                     "regrade",
                     "released",
                     "results_revision",
+                    "roster",
+                    "statistics",
                     "students",
                     "version"
                 ]
@@ -52216,6 +52810,28 @@
                         "additionalProperties": {}
                     }
                 }
+            },
+            "RosterCounts": {
+                "type": "object",
+                "properties": {
+                    "active": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "missing": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "inactive_submitted": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "active",
+                    "inactive_submitted",
+                    "missing"
+                ]
             },
             "RosterEnrollment": {
                 "type": "object",

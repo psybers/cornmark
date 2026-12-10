@@ -2264,6 +2264,15 @@ export type PatchedAnnotationUpdateBody = components["schemas"]["PatchedAnnotati
 export type AnnotationEntry = components["schemas"]["AnnotationEntry"];
 export type SourceFilesDocument = components["schemas"]["SourceFilesDocument"];
 export type ReviewDocument = components["schemas"]["ReviewDocument"];
+export type ProjectReviewStatistics = components["schemas"]["ProjectReviewStatistics"];
+export type ProjectReviewDistribution = components["schemas"]["ProjectReviewDistribution"];
+export type ProjectReviewItemStatistics = components["schemas"]["ProjectReviewItemStatistics"];
+export type ProjectGradingMatrix = components["schemas"]["ProjectGradingMatrix"];
+export type ProjectMatrixRow = components["schemas"]["ProjectMatrixRow"];
+export type ProjectMatrixCriterion = components["schemas"]["ProjectMatrixCriterion"];
+export type ProjectMatrixTest = components["schemas"]["ProjectMatrixTest"];
+export type ProjectMatrixManualCell = components["schemas"]["ProjectMatrixManualCell"];
+export type ProjectMatrixTestCell = components["schemas"]["ProjectMatrixTestCell"];
 export type SelectionStudent = components["schemas"]["SelectionStudent"];
 export type RegradeStatus = components["schemas"]["RegradeStatus"];
 export type Approval = components["schemas"]["Approval"];
@@ -2486,6 +2495,17 @@ export function getAnnotationHistory(
 ): Promise<AnnotationEntry[]> {
   return apiFetch<AnnotationEntry[]>(
     `${attemptBase(courseId, projectId, attemptId)}/annotations/${annotationId}/history/`,
+  );
+}
+
+// --- Grading matrix ---
+
+export function getProjectGradingMatrix(
+  courseId: string,
+  projectId: number,
+): Promise<ProjectGradingMatrix> {
+  return apiFetch<ProjectGradingMatrix>(
+    `${projectsBase(courseId)}/${projectId}/grading-matrix/`,
   );
 }
 
