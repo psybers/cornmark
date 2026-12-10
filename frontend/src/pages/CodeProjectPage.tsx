@@ -9,8 +9,6 @@ import {
   getProjectVersion,
   listCodeLanguages,
   listProjectVersions,
-  publishCodeProject,
-  unpublishCodeProject,
   updateCodeProject,
   type CodeLanguage,
   type CodeProject,
@@ -19,6 +17,7 @@ import {
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
 import { MarkdownField } from "../components/MarkdownField";
+import { ProjectPublishControls } from "../components/ProjectPublishControls";
 import {
   assessmentWindowPayload,
   RegradeWindowFields,
@@ -101,9 +100,7 @@ export function CodeProjectPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
-  const [publishError, setPublishError] = useState<string | null>(null);
-  const [confirmingPublish, setConfirmingPublish] = useState(false);
-  const [confirmingUnpublish, setConfirmingUnpublish] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [confirmingDeleteProject, setConfirmingDeleteProject] = useState(false);
   const [expandedVersion, setExpandedVersion] = useState<number | null>(null);
   const [versionDetail, setVersionDetail] = useState<ProjectVersionDetail | null>(null);
@@ -161,16 +158,6 @@ export function CodeProjectPage() {
 
   const revision = project.revision;
 
-  async function handlePublish() {
-    setConfirmingPublish(false);
-    await run(() => publishCodeProject(courseId, pid, revision), setPublishError);
-  }
-
-  async function handleUnpublish() {
-    setConfirmingUnpublish(false);
-    await run(() => unpublishCodeProject(courseId, pid, revision), setPublishError);
-  }
-
   async function handleDeleteProject() {
     setConfirmingDeleteProject(false);
     setBusy(true);
@@ -178,7 +165,7 @@ export function CodeProjectPage() {
       await deleteCodeProject(courseId, pid, revision);
       window.location.assign(`/courses/${courseId}/code-projects`);
     } catch (e) {
-      setPublishError(errorDetail(e, "Failed to delete project."));
+      setActionError(errorDetail(e, "Failed to delete project."));
       setBusy(false);
       // A submission may have landed since load — refetch so
       // ``can_delete`` disables the button with its reason instead of
@@ -202,7 +189,6 @@ export function CodeProjectPage() {
     }
   }
 
-  const totals = project.totals;
   const nextVersion = (versions[0]?.version ?? 0) + 1;
 
   return (
@@ -229,82 +215,22 @@ export function CodeProjectPage() {
               {getLanguageUi(project.language).label} project
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            {project.state === "published" ? (
-              confirmingUnpublish ? (
-                <span className="flex items-center gap-2 text-sm">
-                  <span className="text-amber-700">
-                    Unpublish? Retained attempts keep their last published version.
-                  </span>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleUnpublish()}
-                    className="font-medium text-amber-700 hover:underline"
-                  >
-                    Confirm
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmingUnpublish(false)}
-                    className="text-slate-600 hover:underline"
-                  >
-                    Cancel
-                  </button>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setConfirmingUnpublish(true)}
-                  className="rounded border border-amber-600 px-3 py-1.5 text-sm font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-50"
-                >
-                  Unpublish
-                </button>
-              )
-            ) : confirmingPublish ? (
-              <span className="flex items-center gap-2 text-sm">
-                <span className="text-slate-700">
-                  Publish version {nextVersion}? A new immutable snapshot is created and
-                  every retained attempt is automatically regraded; manual scores carry
-                  forward for unchanged criteria.
-                </span>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handlePublish()}
-                  className="font-medium text-sky-700 hover:underline"
-                >
-                  Confirm publish
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmingPublish(false)}
-                  className="text-slate-600 hover:underline"
-                >
-                  Cancel
-                </button>
-              </span>
-            ) : (
-              <button
-                type="button"
-                disabled={busy || totals.publish_blockers.length > 0}
-                onClick={() => setConfirmingPublish(true)}
-                title={
-                  totals.publish_blockers.length > 0
-                    ? totals.publish_blockers.join("; ")
-                    : undefined
-                }
-                className="rounded bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
-              >
-                Publish version {nextVersion}
-              </button>
-            )}
-          </div>
+          <ProjectPublishControls
+            courseId={courseId}
+            projectId={pid}
+            project={project}
+            nextVersion={nextVersion}
+            busy={busy}
+            onBusyChange={setBusy}
+            onProjectChange={async (doc) => {
+              setProject(doc);
+              setVersions(await listProjectVersions(courseId, pid));
+            }}
+          />
         </div>
-        {publishError ? (
+        {actionError ? (
           <p role="alert" className="mt-2 text-sm text-red-700">
-            {publishError}
+            {actionError}
           </p>
         ) : null}
       </div>

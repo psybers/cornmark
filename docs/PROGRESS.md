@@ -4645,6 +4645,15 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — focused `pnpm exec vitest run src/pages/CodeProjectPage.test.tsx` → 11 passed; `pnpm exec tsc --noEmit` clean; focused ESLint clean. Backend/API checks not run: frontend-only link removal with no contract or backend behavior change.
 - **Not done / next** — land per worktree workflow, then redeploy.
 
+### Publish controls on the code-project Tests tab (branch `project-tests-publish`)
+
+- **Change** — user request: the existing project publish/unpublish controls now appear on both **Settings** and **Tests**. Publication semantics are unchanged: draft publishing still creates the next immutable version only when totals are unblocked, published projects still require confirmation before unpublishing, retained attempts keep their last published version, and both actions keep the existing CAS `expected_revision` behavior. Instructors and TAs retain the existing staff configuration permission; learners still receive 404.
+- **Frontend** — extracted the existing Settings header controls into `ProjectPublishControls` and reused them on `CodeProjectPage` and `CodeProjectTestsPage`. The Tests tab now loads project versions to derive the same next-version label as Settings and refreshes versions after publish/unpublish. Settings still refreshes its version history after the shared control succeeds; no obsolete "Submissions & review" action was reintroduced.
+- **Tests** — `CodeProjectTestsPage.test.tsx` now covers draft publish visibility and next-version labeling, disabled publish when blockers exist, publish and unpublish confirmation calls with the current CAS revision, and the published-state unpublish control. Existing `CodeProjectPage` tests continue covering Settings behavior, including the correct next version and removal of the obsolete submissions link.
+- **Docs/help** — instructor and TA `code-projects-staff` articles now state that publish/unpublish is available from either Settings or Tests.
+- **Verification** — focused `pnpm exec vitest run src/pages/CodeProjectTestsPage.test.tsx src/pages/CodeProjectPage.test.tsx` → 19 passed; `pnpm lint` clean; `pnpm exec tsc --noEmit` clean; full `pnpm test` → 845 passed across 93 files; `pnpm build` clean (existing large-chunk warning only); `git diff --check` clean. Backend/API-contract/e2e checks not run: frontend-only presentation reuse with no API, backend, or browser-workflow change.
+- **Not done / next** — land directly on `main`, redeploy, and clean up the worktree.
+
 ### Grade release closes learner submissions (branch `fix/close-submissions-on-release`, ADR 0122)
 
 - **Change** — user request: once course staff release grades for a quiz, PDF assignment, or code project, learner self-service submission intake closes even when the ordinary due/late/extension window would otherwise remain open.
