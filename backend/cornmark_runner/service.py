@@ -158,6 +158,10 @@ class RunnerConfig:
     # for this bound on its sandbox stages instead of RUNNER_MEMORY
     # (ADR 0108). Docker size string.
     rust_memory: str = "4g"
+    # Cold Hackage resolution compiles dozens of GHC packages. Keep that
+    # language-specific cost out of the global memory/package bounds so
+    # smaller languages retain tighter limits (ADR 0092).
+    haskell_memory: str = "2g"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
     # the runner itself runs containerized this must be a path mounted
@@ -197,6 +201,7 @@ class RunnerConfig:
     # stacks) routinely exceed the execution-stage bound.
     package_tmpfs_size: str = "1g"
     package_timeout_seconds: int = 600
+    haskell_package_timeout_seconds: int = 1800
     # Prebuilt per-version environment images (ADR 0044): derived images
     # are tagged ``<env_image_prefix>:py<ver>-<reqhash>``; builds reuse
     # the isolated package stage then ``docker commit`` the layer.
@@ -321,6 +326,7 @@ class RunnerConfig:
                 "cornmark-runner-sandbox:rust{version}",
             ),
             rust_memory=s("RUNNER_RUST_MEMORY", "4g"),
+            haskell_memory=s("RUNNER_HASKELL_MEMORY", "2g"),
             work_dir=s("RUNNER_WORK_DIR", ""),
             package_network=s("RUNNER_PACKAGE_NETWORK", "cornmark-runner-pkg"),
             package_index_url=s("RUNNER_PACKAGE_INDEX_URL", "https://pypi.org/simple"),
@@ -335,6 +341,7 @@ class RunnerConfig:
             jt_tmpfs_size=s("RUNNER_JT_TMPFS_SIZE", "64m"),
             package_tmpfs_size=s("RUNNER_PACKAGE_TMPFS_SIZE", "1g"),
             package_timeout_seconds=i("RUNNER_PACKAGE_TIMEOUT_SECONDS", 600),
+            haskell_package_timeout_seconds=i("RUNNER_HASKELL_PACKAGE_TIMEOUT_SECONDS", 1800),
             env_image_prefix=s("RUNNER_ENV_IMAGE_PREFIX", "cornmark-runner-env"),
             env_build_timeout_seconds=i("RUNNER_ENV_BUILD_TIMEOUT_SECONDS", 1800),
             env_max_concurrent=i("RUNNER_ENV_MAX_CONCURRENT", 1),
@@ -1158,7 +1165,7 @@ class RunnerService:
                 # default noexec tmpfs.
                 tmpfs={"/tmp": f"rw,exec,size={cfg.package_tmpfs_size}"},
                 network=cfg.package_network,
-                timeout=cfg.package_timeout_seconds,
+                timeout=lang.package_timeout_seconds(cfg),
                 containers=containers,
                 runtime=runtime,
                 debug_stage="package",

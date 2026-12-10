@@ -261,6 +261,8 @@ services:
       RUNNER_SWIFT_IMAGE_TEMPLATE: ${RUNNER_SWIFT_IMAGE_TEMPLATE:-cornmark-runner-sandbox:swift{version}${SANDBOX_TAG_SUFFIX:-}}
       RUNNER_RUST_IMAGE_TEMPLATE: ${RUNNER_RUST_IMAGE_TEMPLATE:-cornmark-runner-sandbox:rust{version}${SANDBOX_TAG_SUFFIX:-}}
       RUNNER_RUST_MEMORY: ${RUNNER_RUST_MEMORY:-4g}
+      RUNNER_HASKELL_MEMORY: ${RUNNER_HASKELL_MEMORY:-2g}
+      RUNNER_HASKELL_PACKAGE_TIMEOUT_SECONDS: ${RUNNER_HASKELL_PACKAGE_TIMEOUT_SECONDS:-1800}
       # Host path mounted into this container at the identical path so
       # per-request workspaces are visible to the Docker daemon when it
       # resolves bind-mount sources (see RUNNER_WORK_DIR in

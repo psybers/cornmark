@@ -154,6 +154,16 @@ class LanguageRuntime(ABC):
         del config
         return None
 
+    def package_timeout_seconds(self, config: RunnerConfig) -> int:
+        """Per-language package-stage wall-clock bound.
+
+        Most languages share ``RUNNER_PACKAGE_TIMEOUT_SECONDS``; toolchains
+        that compile large framework dependency closures in the sandbox
+        (Haskell/GHC) may need a longer bounded stage even when ordinary
+        execution remains tightly capped.
+        """
+        return config.package_timeout_seconds
+
     @abstractmethod
     def package_install_script(
         self,

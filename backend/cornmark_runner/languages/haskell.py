@@ -242,6 +242,12 @@ class HaskellRuntime(LanguageRuntime):
             f"|| cat {_RUN_ENV_FILE} > /work/freeze.txt"
         )
 
+    def sandbox_memory(self, config: RunnerConfig) -> str | None:
+        return config.haskell_memory
+
+    def package_timeout_seconds(self, config: RunnerConfig) -> int:
+        return config.haskell_package_timeout_seconds
+
     # -- compilation stage ------------------------------------------------
 
     def compile_argv(self, *, src_dir: str, build_dir: str) -> list[str] | None:
