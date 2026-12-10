@@ -4599,3 +4599,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `CourseDetailPage.test.tsx` covers the matches destination for an exam with a template and batches but no confirmed matches or grades.
 - **Verification** — focused `pnpm vitest run src/pages/CourseDetailPage.test.tsx` → 8 passed; `pnpm typecheck` clean; `pnpm lint` clean; full `pnpm test` → 827 passed (89 files); `pnpm build` clean (existing chunk-size warning only). Backend/API checks not run: frontend-only change, no contract or backend behavior affected.
 - **Not done / next** — land per worktree workflow, then redeploy.
+
+### Focus invite-code field on /join (branch `devin/join-invite-autofocus`)
+
+- **Change** — user request: visiting `/join` now puts keyboard focus directly in the "Invite code or link" field so students can paste a code or full invite link immediately.
+- **Frontend** — `JoinCoursePage` sets `autoFocus` on the invite input in the public `/join` entry form only; `/join/:token` behavior is unchanged.
+- **Tests** — new `JoinCoursePage.test.tsx` regression test asserts the labeled field has focus on render.
+- **Verification** — focused `pnpm vitest run src/pages/JoinCoursePage.test.tsx` → 1 passed; `pnpm typecheck` clean; `pnpm lint` clean; full `pnpm test` → 836 passed (91 files). Backend/API checks not run: frontend-only change, no contract or backend behavior affected.
+- **Not done / next** — land per worktree workflow, then redeploy.
