@@ -305,6 +305,7 @@ function AttemptResults({
                   "passed",
                   "cases",
                   "regrade_requests",
+                  "target_function",
                 ].includes(key) &&
                 (!TEST_LEVEL_DETAIL_KEYS.has(key) ||
                   (t.kind === "unit_test" && hasTestLevelDetail(value))),
@@ -325,7 +326,11 @@ function AttemptResults({
                 >
                   <span className="flex min-w-0 items-center gap-2 font-medium">
                     <ExpansionChevron open={openRun === i} />
-                    <span>{t.name}</span>
+                    <span>
+                      {t.kind === "function" && t.target_function
+                        ? `${t.name} - calling function ${t.target_function}`
+                        : t.name}
+                    </span>
                   </span>
                   <span className="text-xs text-slate-600">
                     <span

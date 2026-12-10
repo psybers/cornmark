@@ -312,6 +312,51 @@ describe("LearnerCodeProjectPage", () => {
     expect(within(attemptButton).queryByText(/Combined:/)).not.toBeInTheDocument();
   });
 
+  it("labels function tests with their target function", async () => {
+    stubFetch({
+      results: {
+        ...RESULTS,
+        tests: [
+          {
+            id: "fn-test",
+            name: "test",
+            kind: "function",
+            score: "2.00",
+            passed: true,
+            points: "2.00",
+            status: "passed",
+            target_function: "f",
+            cases: [{ index: 0, status: "passed" }],
+          },
+          {
+            id: "cli-test",
+            name: "program behavior",
+            kind: "cli",
+            score: "1.00",
+            passed: true,
+            points: "1.00",
+            status: "passed",
+            target_function: "",
+            cases: [],
+          },
+        ],
+        manual: [],
+      },
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
+    const functionButton = await screen.findByRole("button", {
+      name: /test - calling function f/,
+    });
+    expect(functionButton).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /program behavior/ }),
+    ).not.toHaveTextContent("calling function");
+
+    await userEvent.click(functionButton);
+    expect(screen.queryByText("target_function")).not.toBeInTheDocument();
+  });
+
   it("shows expansion affordances on attempts and tests", async () => {
     stubFetch();
     renderPage();

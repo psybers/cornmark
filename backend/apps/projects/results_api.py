@@ -140,6 +140,7 @@ class StudentTestResultSerializer(serializers.Serializer[dict[str, Any]]):
     # ``source`` collides with Field.source at the type level; at runtime
     # the field reads instance["source"] and is skipped when absent.
     source = serializers.CharField(read_only=True)  # type: ignore[assignment]
+    target_function = serializers.CharField(read_only=True)
     cases = serializers.ListField(child=serializers.JSONField(), read_only=True)
     # P19-02: full dispute history for this item (oldest-first).
     regrade_requests = serializers.JSONField(read_only=True, required=False)

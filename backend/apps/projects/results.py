@@ -331,6 +331,7 @@ _STUDENT_DETAIL_DEFAULTS: dict[str, Any] = {
     "truncated": False,
     "source": "",
     "cases": [],
+    "target_function": "",
 }
 
 
@@ -367,6 +368,8 @@ def _student_test_dict(
     plus flagged fields only. Visible tests also always carry structural
     metadata (``kind``/``status``; per-case ``error_code``) — these are
     outcome plumbing, not case detail, and are not gated by the flags.
+    Visible function tests also carry their target function name because
+    that is part of the student-facing exercise interface.
     """
     spec = spec or {}
     base = {
@@ -417,6 +420,9 @@ def _student_test_dict(
         **_STUDENT_DETAIL_DEFAULTS,
         "kind": run.kind,
         "status": run.status,
+        "target_function": (
+            str(spec.get("target_function") or "") if run.kind == "function" else ""
+        ),
         **base,
     }
     details = run.details if isinstance(run.details, dict) else {}
