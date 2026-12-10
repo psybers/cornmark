@@ -453,53 +453,18 @@ def adjust_extra_time(
     return locked_attempt
 
 
-def close_reopened_attempts(*, quiz: Quiz, actor: User | None = None) -> int:
-    """System-close every re-opened in-progress attempt (grade release).
+def close_attempts_for_release(*, quiz: Quiz, actor: User | None = None) -> int:
+    """System-close in-progress attempts that release must finalize.
 
-    A re-opened attempt the learner never resumed has no deadline and
-    would otherwise stay ``in_progress`` forever; grade release is the
-    backstop that finalizes it (and any resumed window still running)
-    with its preserved responses. Attempt rows are locked before the
-    quiz row to match the attempt→quiz ordering used by every other
-    writer. Never-resumed attempts keep their original ``submitted_at``
-    — no new submission occurred. Returns the number closed.
-    """
-    closed = 0
-    with transaction.atomic():
-        candidates = list(
-            QuizAttempt.objects.select_for_update()
-            .filter(
-                quiz=quiz,
-                state=QuizAttempt.State.IN_PROGRESS,
-                reopened_at__isnull=False,
-            )
-            .order_by("id")
-        )
-        if not candidates:
-            return 0
-        locked_quiz = quiz_services._lock(quiz)
-        for attempt in candidates:
-            _close_attempt(
-                locked_quiz,
-                attempt,
-                preserve_submitted_at=attempt.resumed_at is None,
-                actor=actor,
-            )
-            closed += 1
-    return closed
-
-
-def close_expired_attempts(*, quiz: Quiz, actor: User | None = None) -> int:
-    """System-close every already-expired timed in-progress attempt.
-
-    Grade release uses this sweep so work whose deadline elapsed before
-    release is finalized as part of the release boundary instead of
-    depending on a later periodic sweep. Attempt rows are locked before
-    the quiz row to preserve the attempt→quiz ordering used by every
-    other writer. Unexpired attempts are left in progress; since release
-    freezes learner writes, their later deadline close can only finalize
-    the pre-release snapshot rather than accept new learner work.
-    Returns the number closed.
+    Re-opened attempts are closed unconditionally because they have no
+    deadline until resumed; ordinary timed attempts are closed only when
+    their deadline has already elapsed. All candidate attempt rows are
+    locked before the quiz row, preserving the attempt→quiz ordering
+    used by other writers. Never-resumed re-opened attempts keep their
+    original ``submitted_at`` — no new submission occurred. Unexpired
+    attempts stay in progress but frozen; their later system deadline
+    close finalizes only the pre-release snapshot. Returns the number
+    closed.
     """
     closed = 0
     with transaction.atomic():
@@ -513,6 +478,15 @@ def close_expired_attempts(*, quiz: Quiz, actor: User | None = None) -> int:
         locked_quiz = quiz_services._lock(quiz)
         now = _now()
         for attempt in candidates:
+            if attempt.reopened_at is not None:
+                _close_attempt(
+                    locked_quiz,
+                    attempt,
+                    preserve_submitted_at=attempt.resumed_at is None,
+                    actor=actor,
+                )
+                closed += 1
+                continue
             deadline = attempt_deadline(locked_quiz, attempt)
             if deadline is None or now <= deadline:
                 continue
