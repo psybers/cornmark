@@ -4560,3 +4560,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `CourseSettingsPage.test.tsx` reset test now asserts no PATCH before confirm, exercises Keep (values unchanged), then Confirm → PATCH.
 - **Verification** — `pnpm typecheck`, `pnpm lint`, `pnpm test` (826 passed, 89 files), `pnpm build` — all clean.
 - **Not done / next** — land per worktree workflow, then redeploy.
+
+### Exam names link to current workflow tab (branch `exam-name-current-tab`)
+
+- **Change** — user request: on the Exams page, each exam name in the first table column is now a link to the furthest enabled workflow destination for that exam: Review when grades exist, Grading when matches are confirmed, Verify matches when batches exist, Scan batches when a template exists, Exam template otherwise for instructors, and Outline for non-instructors before grading is available. For example, when Outline/Template/Batches/Matches are enabled but Grading/Review are not, the name opens Verify matches.
+- **Frontend** — `CourseDetailPage` derives the destination with the same visibility/enabled-state inputs as the row's phase links and renders the exam name as a React Router link.
+- **Tests** — `CourseDetailPage.test.tsx` covers the matches destination for an exam with a template and batches but no confirmed matches or grades.
+- **Verification** — focused `pnpm vitest run src/pages/CourseDetailPage.test.tsx` → 8 passed; `pnpm typecheck` clean; `pnpm lint` clean; full `pnpm test` → 827 passed (89 files); `pnpm build` clean (existing chunk-size warning only). Backend/API checks not run: frontend-only change, no contract or backend behavior affected.
+- **Not done / next** — land per worktree workflow, then redeploy.
