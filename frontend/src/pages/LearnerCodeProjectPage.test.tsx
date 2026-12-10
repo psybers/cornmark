@@ -266,6 +266,25 @@ describe("LearnerCodeProjectPage", () => {
     expect(screen.getByText(/Case 2 · test_bad · failed/)).toBeInTheDocument();
   });
 
+  it("shows expansion affordances on attempts and tests", async () => {
+    stubFetch();
+    renderPage();
+
+    const attemptButton = await screen.findByRole("button", { name: /Attempt 1/ });
+    expect(attemptButton).toHaveClass("cursor-pointer");
+    expect(attemptButton.querySelector("svg")).not.toHaveClass("rotate-90");
+
+    await userEvent.click(attemptButton);
+    expect(attemptButton.querySelector("svg")).toHaveClass("rotate-90");
+
+    const testButton = await screen.findByRole("button", { name: /unit suite/ });
+    expect(testButton).toHaveClass("cursor-pointer");
+    expect(testButton.querySelector("svg")).not.toHaveClass("rotate-90");
+
+    await userEvent.click(testButton);
+    expect(testButton.querySelector("svg")).toHaveClass("rotate-90");
+  });
+
   it("omits placeholder test-level run details for case-based tests", async () => {
     stubFetch({
       results: {

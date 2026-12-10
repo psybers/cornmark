@@ -112,6 +112,25 @@ function FieldBlock({ label, value }: { label: string; value: unknown }) {
   );
 }
 
+function ExpansionChevron({ open }: { open: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+        open ? "rotate-90" : ""
+      }`}
+    >
+      <path d="M9 6l6 6-6 6" />
+    </svg>
+  );
+}
+
 function AttemptResults({
   results,
   courseId,
@@ -287,10 +306,13 @@ function AttemptResults({
                 <button
                   type="button"
                   onClick={() => setOpenRun(openRun === i ? null : i)}
-                  className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-sm"
+                  className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 rounded-t px-3 py-2 text-left text-sm hover:bg-slate-50"
                   aria-expanded={openRun === i}
                 >
-                  <span className="font-medium">{t.name}</span>
+                  <span className="flex min-w-0 items-center gap-2 font-medium">
+                    <ExpansionChevron open={openRun === i} />
+                    <span>{t.name}</span>
+                  </span>
                   <span className="text-xs text-slate-600">
                     <span
                       className={`mr-2 rounded px-1.5 py-0.5 font-medium ${
@@ -945,23 +967,26 @@ export function LearnerCodeProjectPage() {
                   onClick={() =>
                     selectAttempt(selectedAttempt === a.id ? null : a.id)
                   }
-                  className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left"
+                  className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 rounded-t-lg px-4 py-3 text-left hover:bg-slate-50"
                   aria-expanded={selectedAttempt === a.id}
                 >
-                  <span className="font-medium">
-                    Attempt {a.attempt_number}
-                    {a.group ? (
+                  <span className="flex min-w-0 items-center gap-2 font-medium">
+                    <ExpansionChevron open={selectedAttempt === a.id} />
+                    <span>
+                      Attempt {a.attempt_number}
+                      {a.group ? (
+                        <span className="ml-2 text-xs font-normal text-slate-500">
+                          group submission by {a.submitted_by_name}
+                        </span>
+                      ) : null}
+                      {a.submitted_on_behalf ? (
+                        <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800">
+                          submitted by course staff
+                        </span>
+                      ) : null}
                       <span className="ml-2 text-xs font-normal text-slate-500">
-                        group submission by {a.submitted_by_name}
+                        submitted {formatDateTimeInTimeZone(a.submitted_at, tz)}
                       </span>
-                    ) : null}
-                    {a.submitted_on_behalf ? (
-                      <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800">
-                        submitted by course staff
-                      </span>
-                    ) : null}
-                    <span className="ml-2 text-xs font-normal text-slate-500">
-                      submitted {formatDateTimeInTimeZone(a.submitted_at, tz)}
                     </span>
                   </span>
                   <span

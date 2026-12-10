@@ -4715,3 +4715,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `LearnerCodeProjectPage.test.tsx` now covers placeholder suppression and per-case detail preservation for a CLI test, plus retention of meaningful unit-suite output without placeholder noise.
 - **Verification** — full `pnpm test` → 94 files / 855 tests passed; `pnpm typecheck` clean; `pnpm lint` clean; `pnpm build` clean (existing large-chunk warning only); `git diff --check` clean. Backend/API-contract/e2e checks not run: frontend-only rendering change with no API or backend behavior change.
 - **Not done / next** — land directly on `main`, redeploy, and clean up the worktree.
+
+### Learner code-attempt expansion affordances (branch `devin/expand-affordance`)
+
+- **Change** — user request: learner code-project attempt rows and nested test rows now communicate that they are expandable. Both controls use a pointer cursor and hover background, and each displays a chevron at the leading edge that rotates from right-pointing to down-pointing while expanded. Existing `aria-expanded` state and expansion behavior are unchanged.
+- **Tests** — `LearnerCodeProjectPage.test.tsx` now covers cursor affordance and chevron rotation on both attempt and test rows.
+- **Verification** — focused `pnpm exec vitest run src/pages/LearnerCodeProjectPage.test.tsx` → 29 passed; `pnpm typecheck` clean; `pnpm lint` clean; full `pnpm test` → 94 files / 856 tests passed; `pnpm build` clean (existing large-chunk warning only); `git diff --check` clean. Backend/API-contract/e2e checks not run: frontend-only presentation change with no API, backend, or multi-page workflow change.
+- **Not done / next** — land directly on `main`, redeploy, and clean up the worktree.
