@@ -139,6 +139,7 @@ export function RegradeDisputeForm({
         Why should this grade be reviewed? (required — visible to staff)
       </label>
       <textarea
+        autoFocus
         id="regrade-reason"
         value={reason}
         onChange={(e) => setReason(e.target.value)}
