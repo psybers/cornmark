@@ -167,20 +167,15 @@ describe("LearnerCoursework", () => {
       .getByRole("heading", { name: "Fall midterm" })
       .closest("li") as HTMLElement;
     expect(
-      within(examCard).queryByRole("link", { name: "View exam" }),
+      within(examCard).queryByRole("link"),
     ).not.toBeInTheDocument();
 
     const projectLink = within(projectCard).getByRole("link", {
-      name: "Open project",
+      name: "View",
     });
     expect(projectLink).toHaveAttribute("href", "/learner/courses/1/code-projects/7");
     // Unreleased exams show no exam action at all (ADR 0070).
-    expect(
-      screen.queryByRole("link", { name: "View exam" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "View exam" }),
-    ).not.toBeInTheDocument();
+    expect(within(examCard).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("does not list unpublished code projects", async () => {
@@ -188,7 +183,7 @@ describe("LearnerCoursework", () => {
     renderCoursework();
     expect(await screen.findByRole("heading", { name: "Build a parser" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Draft project" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Open project" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "View" })).toBeInTheDocument();
   });
 
   it("groups past-due items into released and pending sections", async () => {
@@ -207,7 +202,7 @@ describe("LearnerCoursework", () => {
       .getByRole("heading", { name: "Released exam" })
       .closest("li") as HTMLElement;
     const viewExam = within(releasedExamCard).getByRole("link", {
-      name: "View exam",
+      name: "View",
     });
     expect(viewExam).toHaveAttribute(
       "href",
@@ -223,11 +218,11 @@ describe("LearnerCoursework", () => {
       .getByRole("heading", { name: "Pending exam" })
       .closest("li") as HTMLElement;
     expect(
-      within(pendingCard).queryByRole("link", { name: "View exam" }),
+      within(pendingCard).queryByRole("link"),
     ).not.toBeInTheDocument();
   });
 
-  it("lists PDF assignments with attempt status and an Open assignment link", async () => {
+  it("lists PDF assignments with attempt status and a View link", async () => {
     stubFetch({ pdfs: [PDF_ASSIGNMENT] });
     renderCoursework();
     const card = (await screen.findByRole("heading", { name: "Lab report" })).closest(
@@ -236,7 +231,7 @@ describe("LearnerCoursework", () => {
     expect(within(card).getByText(/25\.00 pts/)).toBeInTheDocument();
     expect(within(card).getByText(/2 attempt\(s\) submitted/)).toBeInTheDocument();
     expect(
-      within(card).getByRole("link", { name: "Open assignment" }),
+      within(card).getByRole("link", { name: "View" }),
     ).toHaveAttribute("href", "/learner/courses/1/pdf-assignments/21");
   });
 
@@ -275,13 +270,13 @@ describe("LearnerCoursework", () => {
     const status = within(card).getByText("In progress");
     expect(status).toHaveClass("font-semibold", "text-emerald-700");
     expect(
-      within(card).getByRole("link", { name: "Continue quiz" }),
+      within(card).getByRole("link", { name: "View" }),
     ).toHaveAttribute("href", "/learner/courses/1/quizzes/31");
     const untouched = screen
       .getByRole("heading", { name: "Untouched quiz" })
       .closest("li") as HTMLElement;
     expect(
-      within(untouched).getByRole("link", { name: "Open quiz" }),
+      within(untouched).getByRole("link", { name: "View" }),
     ).toHaveAttribute("href", "/learner/courses/1/quizzes/32");
   });
 
@@ -418,7 +413,7 @@ describe("LearnerCoursework", () => {
         .getByRole("heading", { name: title })
         .closest("li") as HTMLElement;
       expect(
-        within(card).queryByRole("link", { name: /^Open / }),
+        within(card).queryByRole("link"),
       ).not.toBeInTheDocument();
       expect(within(card).getByText(/Opens /)).toBeInTheDocument();
     }
@@ -448,17 +443,13 @@ describe("LearnerCoursework", () => {
     const openSection = (
       await screen.findByRole("heading", { name: "Currently open" })
     ).closest("section") as HTMLElement;
-    for (const [title, action] of [
-      ["Build a parser", "Open project"],
-      ["Lab report", "Open assignment"],
-      ["Cell biology quiz", "Continue quiz"],
-    ] as const) {
+    for (const title of ["Build a parser", "Lab report", "Cell biology quiz"]) {
       const card = within(openSection)
         .getByRole("heading", { name: title })
         .closest("li") as HTMLElement;
       expect(within(card).getByText(/Opened /)).toBeInTheDocument();
       expect(
-        within(card).getByRole("link", { name: action }),
+        within(card).getByRole("link", { name: "View" }),
       ).toBeInTheDocument();
     }
   });
