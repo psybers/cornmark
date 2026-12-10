@@ -77,10 +77,13 @@ export function CourseSettingsPage() {
   const [rubricAllowNegative, setRubricAllowNegative] = useState(false);
   const [rubricAllowOverMax, setRubricAllowOverMax] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingGrading, setSavingGrading] = useState(false);
   const [savingRubricDefaults, setSavingRubricDefaults] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [gradingFormError, setGradingFormError] = useState<string | null>(null);
   const [rubricFormError, setRubricFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [gradingSaved, setGradingSaved] = useState(false);
   const [rubricSaved, setRubricSaved] = useState(false);
 
   const load = useCallback(async () => {
@@ -131,10 +134,13 @@ export function CourseSettingsPage() {
     setRubricAllowNegative(false);
     setRubricAllowOverMax(false);
     setFormError(null);
+    setGradingFormError(null);
     setRubricFormError(null);
     setSaved(false);
+    setGradingSaved(false);
     setRubricSaved(false);
     setSaving(false);
+    setSavingGrading(false);
     setSavingRubricDefaults(false);
   }
 
@@ -166,21 +172,11 @@ export function CourseSettingsPage() {
         return;
       }
     }
-    const regradeWindow = courseWindowPayload(
-      regradeWindowMode === "unlimited" ? "unlimited" : "days",
-      regradeWindowDays,
-    );
-    if (regradeWindow === null) {
-      setFormError("Regrade request window must be a whole number of days (0 or more).");
-      return;
-    }
     const payload: CourseSettingsUpdate = {
       name: trimmedName,
       description,
       term: term === "" ? null : term,
       year: parsedYear,
-      anonymous_grading: anonymousGrading,
-      ...regradeWindow,
     };
     setSaving(true);
     try {
@@ -202,6 +198,40 @@ export function CourseSettingsPage() {
       setFormError(errorDetail(e));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleSaveGrading(event: FormEvent) {
+    event.preventDefault();
+    if (!courseId || !isInstructor || savingGrading) return;
+    setGradingFormError(null);
+    setGradingSaved(false);
+    const regradeWindow = courseWindowPayload(
+      regradeWindowMode === "unlimited" ? "unlimited" : "days",
+      regradeWindowDays,
+    );
+    if (regradeWindow === null) {
+      setGradingFormError(
+        "Regrade request window must be a whole number of days (0 or more).",
+      );
+      return;
+    }
+    const payload: CourseSettingsUpdate = {
+      anonymous_grading: anonymousGrading,
+      ...regradeWindow,
+    };
+    setSavingGrading(true);
+    try {
+      const updated = await updateCourseSettings(courseId, payload);
+      setSettings(updated);
+      setAnonymousGrading(updated.anonymous_grading);
+      setRegradeWindowMode(windowModeFromCourse(updated.regrade_request_window_unlimited));
+      setRegradeWindowDays(String(updated.regrade_request_window_days));
+      setGradingSaved(true);
+    } catch (e) {
+      setGradingFormError(errorDetail(e));
+    } finally {
+      setSavingGrading(false);
     }
   }
 
@@ -386,42 +416,6 @@ export function CourseSettingsPage() {
               </div>
             </div>
 
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={anonymousGrading}
-                onChange={(e) => {
-                  setAnonymousGrading(e.target.checked);
-                  setSaved(false);
-                }}
-                className="mt-0.5"
-              />
-              <span>
-                <span className="font-medium">Anonymous grading</span>
-                <span className="mt-0.5 block text-xs text-slate-500">
-                  Staff see each student's random identifier instead of
-                  their name. Students always see real names. This is a
-                  CornMark setting — it is not affected by LMS defaults.
-                </span>
-              </span>
-            </label>
-
-            <RegradeWindowFields
-              idPrefix="course-regrade-window"
-              mode={regradeWindowMode}
-              days={regradeWindowDays}
-              allowInherit={false}
-              inheritDescription="Counts whole days after grades are published."
-              onModeChange={(mode) => {
-                setRegradeWindowMode(mode === "inherit" ? "days" : mode);
-                setSaved(false);
-              }}
-              onDaysChange={(value) => {
-                setRegradeWindowDays(value);
-                setSaved(false);
-              }}
-            />
-
             <div className="flex items-center gap-3">
               <button
                 type="submit"
@@ -477,6 +471,87 @@ export function CourseSettingsPage() {
                 <dd className="font-medium">{settings.year ?? "—"}</dd>
               </div>
             </div>
+            <p className="text-xs text-slate-500">
+              Only course instructors can change these settings.
+            </p>
+          </dl>
+        )}
+      </section>
+
+      <section aria-labelledby="grading-settings-heading" className="space-y-4">
+        <div>
+          <h2 id="grading-settings-heading" className="text-lg font-semibold">
+            Grading settings
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            These CornMark settings control how grading appears to staff and
+            how long learners can request regrades. They are not affected by
+            LMS defaults.
+          </p>
+        </div>
+
+        {isInstructor ? (
+          <form
+            className="max-w-2xl space-y-4 rounded-lg border border-slate-200 bg-white p-4"
+            onSubmit={(event) => void handleSaveGrading(event)}
+          >
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={anonymousGrading}
+                onChange={(e) => {
+                  setAnonymousGrading(e.target.checked);
+                  setGradingSaved(false);
+                }}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="font-medium">Anonymous grading</span>
+                <span className="mt-0.5 block text-xs text-slate-500">
+                  Staff see each student's random identifier instead of
+                  their name. Students always see real names.
+                </span>
+              </span>
+            </label>
+
+            <RegradeWindowFields
+              idPrefix="course-regrade-window"
+              mode={regradeWindowMode}
+              days={regradeWindowDays}
+              allowInherit={false}
+              inheritDescription="Counts whole days after grades are published."
+              onModeChange={(mode) => {
+                setRegradeWindowMode(mode === "inherit" ? "days" : mode);
+                setGradingSaved(false);
+              }}
+              onDaysChange={(value) => {
+                setRegradeWindowDays(value);
+                setGradingSaved(false);
+              }}
+            />
+
+            <div className="flex items-center gap-3">
+              <button
+                type="submit"
+                disabled={savingGrading}
+                className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+              >
+                {savingGrading ? "Saving…" : "Save grading settings"}
+              </button>
+              {gradingSaved ? (
+                <p role="status" className="text-sm font-medium text-emerald-700">
+                  Grading settings saved.
+                </p>
+              ) : null}
+            </div>
+            {gradingFormError ? (
+              <p role="alert" className="text-sm font-medium text-red-700">
+                {gradingFormError}
+              </p>
+            ) : null}
+          </form>
+        ) : (
+          <dl className="max-w-2xl space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">
             <div>
               <dt className="text-slate-600">Anonymous grading</dt>
               <dd className="font-medium">

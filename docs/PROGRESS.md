@@ -4544,3 +4544,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `test_outline.py` +1 (flag false for `lms_submissions`/`student_uploads`, true for `uploaded_scans`); `GradingPage.test.tsx` stub gains an `outline` override +2 (link hidden when unsupported, correct href when supported).
 - **Verification** — `pytest apps/assignments/tests` → 86 passed; `vitest run GradingPage.test.tsx` → 54 passed; ruff check/format, mypy (apps/assignments), `manage.py check`, `tsc --noEmit`, `eslint` clean; API artifacts regenerated.
 - **Not done / next** — land per worktree workflow, then redeploy.
+
+### Grading settings section on course settings (branch `feat/course-settings-grading-section`)
+
+- **Change** — user request: move "Anonymous grading" and the course regrade-request window out of "Course details" into their own "Grading settings" section, placed before "Rubric defaults".
+- **Frontend** — `CourseSettingsPage` now has three sections. "Course details" keeps name/description/term/year with Reset to LMS defaults; the new "Grading settings" section has its own instructor form ("Save grading settings") that PATCHes only `anonymous_grading` and `regrade_request_window_*`, plus a TA read-only list; "Rubric defaults" is unchanged. The course-details save no longer sends grading fields.
+- **Tests** — `CourseSettingsPage.test.tsx`: the anonymous-grading toggle saves via "Save grading settings"; TA read-only "Only course instructors…" note count updated 2 → 3.
+- **Verification** — `pnpm typecheck`, `pnpm lint`, `pnpm test` (826 passed, 89 files), `pnpm build` — all clean.
+- **Not done / next** — land per worktree workflow, then redeploy.

@@ -160,9 +160,11 @@ describe("CourseSettingsPage", () => {
     });
     expect(checkbox).not.toBeChecked();
     fireEvent.click(checkbox);
-    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save grading settings" }),
+    );
 
-    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+    expect(await screen.findByText("Grading settings saved.")).toBeInTheDocument();
     const patch = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(
       ([, init]) => init?.method === "PATCH",
     );
@@ -228,7 +230,7 @@ describe("CourseSettingsPage", () => {
     expect(screen.queryByLabelText("Scoring method")).not.toBeInTheDocument();
     expect(
       screen.getAllByText("Only course instructors can change these settings."),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
   });
 
   it("shows an error state when settings cannot load", async () => {
