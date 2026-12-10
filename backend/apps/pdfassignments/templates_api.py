@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 from apps.exams.render import RenderError, render_page_png
 from apps.pdfassignments import templates as template_services
 from apps.pdfassignments.api import _pdf
+from apps.pdfassignments.groups_api import _learner_scope
 from apps.pdfassignments.models import PdfTemplate, PdfTemplateRevision
 from apps.pdfassignments.submissions_api import (
     _read_pdf_upload_bounded,
@@ -212,6 +213,7 @@ class PdfTemplatePageRenderView(APIView):
 class PdfTemplateFileView(APIView):
     """Stream the current template PDF (staff preview/download)."""
 
+    @extend_schema(responses={200: OpenApiTypes.BINARY})
     def get(self, request: Request, course_id: str, pdf_id: int) -> HttpResponse:
         _course, pdf, _membership = _pdf(request, course_id, pdf_id)
         template = template_services.template_for(pdf)
@@ -225,4 +227,30 @@ class PdfTemplateFileView(APIView):
         response = HttpResponse(data, content_type="application/pdf")
         response["Content-Disposition"] = 'attachment; filename="template.pdf"'
         response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class LearnerPdfTemplateFileView(APIView):
+    """GET the current template PDF for an approved learner (ADR 0119).
+
+    Fixed-length learners download the blank template to fill in and
+    re-upload; the file is scoped through ``_learner_scope`` so drafts
+    and non-members 404 exactly like the rest of the learner surface.
+    """
+
+    @extend_schema(responses={200: OpenApiTypes.BINARY})
+    def get(self, request: Request, course_id: str, pdf_id: int) -> HttpResponse:
+        _course, pdf, _enrollment = _learner_scope(request, course_id, pdf_id)
+        template = template_services.template_for(pdf)
+        if template is None or template.current_revision is None:
+            raise Http404
+        rev = template.current_revision
+        try:
+            data = default_store.open(rev.object_key).read()
+        except Exception:
+            raise Http404 from None
+        response = HttpResponse(data, content_type="application/pdf")
+        response["Content-Disposition"] = 'attachment; filename="template.pdf"'
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
         return response

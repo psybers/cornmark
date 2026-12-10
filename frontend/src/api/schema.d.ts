@@ -4574,6 +4574,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/learner/courses/{course_id}/pdf-assignments/{pdf_id}/template/file/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET the current template PDF for an approved learner (ADR 0119).
+         *
+         *     Fixed-length learners download the blank template to fill in and
+         *     re-upload; the file is scoped through ``_learner_scope`` so drafts
+         *     and non-members 404 exactly like the rest of the learner surface.
+         */
+        get: operations["learner_courses_pdf_assignments_template_file_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/learner/courses/{course_id}/quizzes/": {
         parameters: {
             query?: never;
@@ -6474,6 +6497,8 @@ export interface components {
             readonly group_max_size: number | null;
             readonly time_zone: string | null;
             readonly grade_released: boolean;
+            readonly submission_format: string;
+            readonly template_available: boolean;
             readonly submission: {
                 [key: string]: unknown;
             } | null;
@@ -6496,6 +6521,8 @@ export interface components {
             readonly group_max_size: number | null;
             readonly time_zone: string | null;
             readonly grade_released: boolean;
+            readonly submission_format: string;
+            readonly template_available: boolean;
             readonly submission: {
                 [key: string]: unknown;
             } | null;
@@ -27764,12 +27791,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": string;
+                };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
@@ -34603,6 +34631,73 @@ export interface operations {
             path: {
                 course_id: string;
                 file_id: number;
+                pdf_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    learner_courses_pdf_assignments_template_file_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
                 pdf_id: number;
             };
             cookie?: never;

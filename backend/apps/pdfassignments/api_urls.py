@@ -41,6 +41,7 @@ from apps.pdfassignments.submissions_api import (
     StaffPdfSubmissionListView,
 )
 from apps.pdfassignments.templates_api import (
+    LearnerPdfTemplateFileView,
     PdfTemplateDetailView,
     PdfTemplateFileView,
     PdfTemplatePageRenderView,
@@ -194,6 +195,11 @@ urlpatterns = [
         "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/template/revisions/<int:revision_id>/pages/<int:page>/render/",
         PdfTemplatePageRenderView.as_view(),
         name="pdf-assignment-template-page-render",
+    ),
+    path(
+        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/template/file/",
+        LearnerPdfTemplateFileView.as_view(),
+        name="learner-pdf-assignment-template-file",
     ),
     # ADR 0064 parity: learner group state + membership management.
     path(

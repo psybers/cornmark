@@ -19,7 +19,7 @@ from django.db import transaction
 from rest_framework import exceptions
 
 from apps.assignments.models import Question
-from apps.exams.render import template_page_dimensions
+from apps.exams.render import PageSize, template_page_dimensions
 from apps.lms.models import Assignment
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.pdfassignments.models import (
@@ -137,6 +137,54 @@ def _validate_settings(settings: Any) -> dict[str, Any]:
     if not isinstance(rotation, (int, float)) or abs(float(rotation)) > MAX_ROTATION_DEGREES:
         raise TemplateError(f"rotation_degrees must be a number within ±{MAX_ROTATION_DEGREES}.")
     return {"rotation_degrees": float(rotation)}
+
+
+# Point tolerance for the fixed-length geometry match: both sides are
+# measured by the same PDFium sandbox, so identical MediaBox values
+# compare exactly; the small epsilon absorbs float noise across
+# producers without accepting meaningfully different page sizes.
+_GEOMETRY_TOLERANCE_PT = 0.01
+
+
+def template_match_error(
+    *, page_count: int, sizes: list[PageSize], revision: PdfTemplateRevision
+) -> str | None:
+    """Rejection reason when an upload's geometry differs from the template.
+
+    ``sizes`` comes from ``apps.exams.render.page_sizes`` — the same
+    engine that produced ``revision.page_dimensions`` — so the
+    comparison is engine-consistent (ADR 0119: exact page count and
+    per-page dimensions).
+    """
+    if page_count != revision.page_count:
+        return (
+            f"This PDF has {page_count} page(s); the assignment template "
+            f"requires exactly {revision.page_count}."
+        )
+    dims = revision.page_dimensions or []
+    if len(sizes) != len(dims):
+        return "This PDF's page geometry could not be verified against the template."
+    for index, (size, dim) in enumerate(zip(sizes, dims, strict=True)):
+        try:
+            width = float(dim["width_pt"])
+            height = float(dim["height_pt"])
+        except (KeyError, TypeError, ValueError):
+            return "The template's page geometry is invalid; contact course staff."
+        if (
+            abs(size.width_pt - width) > _GEOMETRY_TOLERANCE_PT
+            or abs(size.height_pt - height) > _GEOMETRY_TOLERANCE_PT
+        ):
+            return (
+                f"Page {index + 1} dimensions ({size.width_pt:.0f}x{size.height_pt:.0f} pt) "
+                "do not match the assignment template. Use the downloadable template."
+            )
+    return None
+
+
+def current_revision_for(pdf: PdfAssignment) -> PdfTemplateRevision | None:
+    """The template revision fixed-length uploads must match, if any."""
+    template = template_for(pdf)
+    return template.current_revision if template is not None else None
 
 
 def _validate_template_pdf(pdf_bytes: bytes) -> tuple[int, list[dict[str, float]]]:
