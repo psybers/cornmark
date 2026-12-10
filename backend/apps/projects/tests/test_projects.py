@@ -1111,6 +1111,39 @@ def test_disabled_language_keeps_existing_project_usable(
     assert languages.get_language("python") is not None
 
 
+def test_language_archive_ignore_rules_are_language_specific() -> None:
+    python = languages.get_language("python")
+    javascript = languages.get_language("javascript")
+    typescript = languages.get_language("typescript")
+    java = languages.get_language("java")
+    kotlin = languages.get_language("kotlin")
+    rust = languages.get_language("rust")
+    c = languages.get_language("c")
+
+    assert python.is_ignored_archive_member("proj/__pycache__/main.pyc")
+    assert python.is_ignored_archive_member("proj/.venv/lib/site-packages/pkg.py")
+    assert python.is_ignored_archive_member("proj/.DS_Store")
+    assert python.is_ignored_archive_member("proj/__MACOSX/._main.py")
+    assert python.is_ignored_archive_member("proj/dist/generated.py")
+    assert not python.is_ignored_archive_member("proj/node_modules/pkg/index.js")
+    assert not python.is_ignored_archive_member("proj/target/main.py")
+
+    assert javascript.is_ignored_archive_member("proj/node_modules/pkg/index.js")
+    assert javascript.is_ignored_archive_member("proj/coverage/index.html")
+    assert typescript.is_ignored_archive_member("proj/node_modules/pkg/index.js")
+    assert not javascript.is_ignored_archive_member("proj/.venv/lib/pkg.py")
+
+    assert java.is_ignored_archive_member("proj/target/classes/Main.class")
+    assert kotlin.is_ignored_archive_member("proj/.gradle/cache.bin")
+    assert rust.is_ignored_archive_member("proj/target/debug/app")
+    assert not c.is_ignored_archive_member("proj/target/main.c")
+    assert c.is_ignored_archive_member("proj/objects/main.o")
+
+    # Component matching is case-insensitive because these artifacts are
+    # produced on case-insensitive developer filesystems as well as Linux.
+    assert python.is_ignored_archive_member("PROJ/__PYCACHE__/MAIN.PYC")
+
+
 def test_java_language_adapter_rules() -> None:
     """JavaProjectLanguage: .java sources, Maven coords, idents."""
     lang = languages.get_language("java")

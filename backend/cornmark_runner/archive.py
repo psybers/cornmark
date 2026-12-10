@@ -61,20 +61,14 @@ def _default_source_member(name: str) -> bool:
     return name.lower().endswith(".py")
 
 
-def validate_archive(
+def _validate_archive(
     data: bytes,
     *,
     is_source_member: Callable[[str], bool] | None = None,
     language_label: str = "Python (.py)",
-) -> list[zipfile.ZipInfo]:
-    """Validate archive bytes; return the accepted file members.
-
-    ``is_source_member`` decides which members count as language source;
-    the archive must contain at least one. Raises :class:`ArchiveError`
-    on any violation. Directory entries are tolerated (they carry no
-    payload); every other member must be a regular file with a safe
-    relative name.
-    """
+    is_ignored_member: Callable[[str], bool] | None = None,
+) -> tuple[list[zipfile.ZipInfo], bool]:
+    """Validate archive bytes; return accepted files and whether members were ignored."""
     source_match = is_source_member or _default_source_member
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
@@ -82,9 +76,13 @@ def validate_archive(
         _fail("submission is not a valid ZIP archive.")
     with archive:
         infos = archive.infolist()
+        # The raw central-directory count is bounded even when every entry
+        # would be ignored; otherwise a tiny archive could still impose an
+        # unbounded member-processing cost.
         if len(infos) > MAX_ARCHIVE_MEMBERS:
             _fail("archive has too many members.")
         files: list[zipfile.ZipInfo] = []
+        ignored_member = False
         # POSIX path comparison: case variants and Windows trailing-dot
         # names are not normalized (the sandbox filesystem is Linux).
         seen_targets: set[PurePosixPath] = set()
@@ -92,9 +90,21 @@ def validate_archive(
         has_source = False
         for info in infos:
             name = info.filename
+            ignored = is_ignored_member is not None and is_ignored_member(name)
             is_dir = name.endswith("/")
             if is_dir:
-                _validate_member_name(name.rstrip("/"))
+                # Ignored directory metadata carries no payload but is still
+                # omitted from the canonical archive.
+                if ignored:
+                    ignored_member = True
+                else:
+                    _validate_member_name(name.rstrip("/"))
+                continue
+            if ignored:
+                # Ignored members are removed before storage/execution, so their
+                # payloads and metadata never need to be trusted. They still count
+                # toward the raw central-directory bound above.
+                ignored_member = True
                 continue
             rel = _validate_member_name(name)
             if rel in seen_targets:
@@ -119,7 +129,102 @@ def validate_archive(
             _fail("archive contains no files.")
         if not has_source:
             _fail(f"archive must contain at least one {language_label} file.")
-        return files
+        return files, ignored_member
+
+
+def validate_archive(
+    data: bytes,
+    *,
+    is_source_member: Callable[[str], bool] | None = None,
+    language_label: str = "Python (.py)",
+    is_ignored_member: Callable[[str], bool] | None = None,
+) -> list[zipfile.ZipInfo]:
+    """Validate archive bytes; return the accepted file members.
+
+    ``is_source_member`` decides which members count as language source;
+    the archive must contain at least one. ``is_ignored_member`` marks
+    disposable files the caller will remove before storage/execution;
+    ignored members are exempt from payload validation but still count
+    toward the archive-member bound. Raises :class:`ArchiveError` on any
+    violation. Directory entries are tolerated (they carry no payload);
+    every other accepted member must be a regular file with a safe
+    relative name.
+    """
+    files, _ignored = _validate_archive(
+        data,
+        is_source_member=is_source_member,
+        language_label=language_label,
+        is_ignored_member=is_ignored_member,
+    )
+    return files
+
+
+def validate_and_filter_archive(
+    data: bytes,
+    *,
+    is_source_member: Callable[[str], bool] | None = None,
+    language_label: str = "Python (.py)",
+    is_ignored_member: Callable[[str], bool] | None = None,
+) -> tuple[bytes, list[zipfile.ZipInfo]]:
+    """Validate ``data`` and return bytes with ignored file members removed.
+
+    When nothing is ignored the original bytes are returned unchanged so
+    already-canonical submissions keep their checksum. Rewrites are
+    deterministic (fixed timestamps) and contain only validated regular
+    file members; directory metadata is not preserved because extraction
+    recreates parent directories as needed.
+    """
+    files, ignored_member = _validate_archive(
+        data,
+        is_source_member=is_source_member,
+        language_label=language_label,
+        is_ignored_member=is_ignored_member,
+    )
+    if not ignored_member:
+        return data, files
+
+    buffer = io.BytesIO()
+    try:
+        source = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        _fail("submission is not a valid ZIP archive.")
+    with (
+        source,
+        zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as dst,
+    ):
+        total = 0
+        for info in files:
+            # Fixed timestamp keeps the canonical archive deterministic.
+            new_info = zipfile.ZipInfo(info.filename, date_time=(1980, 1, 1, 0, 0, 0))
+            new_info.compress_type = zipfile.ZIP_DEFLATED
+            written = 0
+            try:
+                with source.open(info) as src, dst.open(new_info, "w") as out:
+                    while chunk := src.read(_CHUNK):
+                        written += len(chunk)
+                        total += len(chunk)
+                        # Metadata is validated up front, but do not trust a
+                        # forged central-directory size while decompressing:
+                        # bound the actual stream just like extraction does.
+                        if written > info.file_size or written > MAX_FILE_BYTES:
+                            _fail(f"archive member {info.filename!r} size mismatch.")
+                        if total > MAX_TOTAL_BYTES:
+                            _fail("archive exceeds the total uncompressed size limit.")
+                        out.write(chunk)
+            except ArchiveError:
+                raise
+            except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError) as exc:
+                raise ArchiveError(f"archive member {info.filename!r} cannot be read.") from exc
+            if written != info.file_size:
+                _fail(f"archive member {info.filename!r} size mismatch.")
+    filtered = buffer.getvalue()
+    # Revalidate the rewritten bytes and return ZipInfo objects belonging to
+    # that archive, since callers use them for subsequent canonicalization.
+    return filtered, validate_archive(
+        filtered,
+        is_source_member=is_source_member,
+        language_label=language_label,
+    )
 
 
 def _safe_target(dest: Path, name: str) -> Path:

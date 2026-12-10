@@ -5,6 +5,7 @@
 - Affected phases: Phase 16 (submission intake); M5 learner submission UX.
 - Supersedes: None.
 - Superseded by: None.
+- Amended by: [ADR 0123](0123-language-specific-submission-archive-ignores.md) — language-configured noise members are removed before validation/canonicalization.
 
 ## Context and problem
 

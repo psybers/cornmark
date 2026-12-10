@@ -3,7 +3,7 @@
 import io
 import stat
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -126,6 +126,88 @@ def test_duplicate_member_names_rejected() -> None:
         zf.writestr("ok.py", "y = 1\n")
     with pytest.raises(archive.ArchiveError, match="duplicate"):
         archive.validate_archive(buf.getvalue())
+
+
+def _noise_dir(name: str) -> bool:
+    return "noise" in PurePosixPath(name).parts
+
+
+def test_validate_and_filter_archive_removes_ignored_files() -> None:
+    data = make_zip(
+        {
+            "main.py": "x=1\n",
+            "noise/junk.txt": "junk",
+            "pkg/noise/cache.bin": "cache",
+            "pkg/util.py": "y=2\n",
+        }
+    )
+    filtered, files = archive.validate_and_filter_archive(
+        data,
+        is_ignored_member=_noise_dir,
+    )
+    assert filtered != data
+    assert [info.filename for info in files] == ["main.py", "pkg/util.py"]
+    with zipfile.ZipFile(io.BytesIO(filtered)) as zf:
+        assert zf.namelist() == ["main.py", "pkg/util.py"]
+        assert zf.read("pkg/util.py") == b"y=2\n"
+
+
+def test_validate_and_filter_archive_preserves_bytes_without_ignored_files() -> None:
+    data = make_zip({"main.py": "x=1\n", "pkg/util.py": "y=2\n"})
+    filtered, files = archive.validate_and_filter_archive(
+        data,
+        is_ignored_member=_noise_dir,
+    )
+    assert filtered == data
+    assert [info.filename for info in files] == ["main.py", "pkg/util.py"]
+
+
+def test_validate_and_filter_archive_excludes_ignored_payloads_from_limits() -> None:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("main.py", "x=1")
+        zf.writestr("noise/big.bin", "x" * 20)
+        info = zipfile.ZipInfo("noise/link")
+        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+        zf.writestr(info, "target")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(archive, "MAX_FILE_BYTES", 10)
+        filtered, files = archive.validate_and_filter_archive(
+            buf.getvalue(),
+            is_ignored_member=_noise_dir,
+        )
+    assert [info.filename for info in files] == ["main.py"]
+    with zipfile.ZipFile(io.BytesIO(filtered)) as zf:
+        assert zf.namelist() == ["main.py"]
+
+
+def test_validate_and_filter_archive_removes_ignored_empty_directories() -> None:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("main.py", "x=1")
+        zf.writestr("noise/", "")
+    filtered, files = archive.validate_and_filter_archive(
+        buf.getvalue(),
+        is_ignored_member=_noise_dir,
+    )
+    assert [info.filename for info in files] == ["main.py"]
+    with zipfile.ZipFile(io.BytesIO(filtered)) as zf:
+        assert zf.namelist() == ["main.py"]
+
+
+def test_validate_and_filter_archive_counts_raw_members_before_ignoring() -> None:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("main.py", "x=1")
+        for index in range(6):
+            zf.writestr(f"noise/{index}.bin", "x")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(archive, "MAX_ARCHIVE_MEMBERS", 5)
+        with pytest.raises(archive.ArchiveError, match="too many members"):
+            archive.validate_and_filter_archive(
+                buf.getvalue(),
+                is_ignored_member=_noise_dir,
+            )
 
 
 def test_normalized_duplicate_member_names_rejected() -> None:

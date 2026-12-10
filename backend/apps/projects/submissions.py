@@ -2,8 +2,10 @@
 
 Intake validates the untrusted upload *before* any database write:
 single source files (per the project's language adapter —
-``apps.projects.languages``) are wrapped into a canonical ZIP, ZIPs go
-through the same member/path/link/bomb rules the runner enforces
+``apps.projects.languages``) are wrapped into a canonical ZIP, ZIPs first
+have language-configured noise (OS metadata, caches, virtual environments,
+dependency directories, and build artifacts) removed, then go through the
+same member/path/link/bomb rules the runner enforces
 (``cornmark_runner.archive``), wrapper directory prefixes shared by
 every member are stripped by the language's ``normalize_archive``, and
 the language's dependency manifest goes through its package-fetch policy
@@ -253,14 +255,15 @@ def prepare_submission(
         embedded_requirements = None
     elif lowered.endswith(".zip"):
         try:
-            members = runner_archive.validate_archive(
+            filtered_data, members = runner_archive.validate_and_filter_archive(
                 data,
                 is_source_member=lang.is_source_member,
                 language_label=lang.source_label,
+                is_ignored_member=lang.is_ignored_archive_member,
             )
         except runner_archive.ArchiveError as exc:
             raise exceptions.ValidationError({"file": str(exc)}) from None
-        archive_bytes = lang.normalize_archive(data, members)
+        archive_bytes = lang.normalize_archive(filtered_data, members)
         embedded_requirements = _zip_member_text(
             archive_bytes,
             lang.requirements_member_name(),

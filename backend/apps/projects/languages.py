@@ -26,6 +26,7 @@ import ast
 import io
 import re
 import zipfile
+from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from typing import Any, Protocol, runtime_checkable
 
@@ -43,6 +44,153 @@ from cornmark_runner import rustdeps as runner_rustdeps
 
 DEFAULT_LANGUAGE = "python"
 
+# Component-glob ignore rules for disposable upload noise. Rules are matched
+# case-insensitively against every POSIX path component; matching a directory
+# component drops that whole subtree. They are deliberately component-scoped
+# rather than gitignore-path-scoped: generated cache/environment directories
+# are unwanted at any depth, including inside a wrapper directory.
+COMMON_ARCHIVE_IGNORE_COMPONENT_PATTERNS: tuple[str, ...] = (
+    # macOS/Windows/Linux filesystem metadata and editor/OS noise.
+    ".DS_Store",
+    "._*",
+    ".AppleDouble",
+    "__MACOSX",
+    ".LSOverride",
+    ".Spotlight-V100",
+    ".Trashes",
+    ".fseventsd",
+    ".TemporaryItems",
+    ".VolumeIcon.icns",
+    ".com.apple.timemachine.donotpresent",
+    "Thumbs.db",
+    "ehthumbs.db",
+    "Desktop.ini",
+    "$Recycle.Bin",
+    # VCS and IDE metadata never needed to execute a submission.
+    ".git",
+    ".hg",
+    ".svn",
+    ".idea",
+    ".vscode",
+    # Editor backup/recovery files.
+    "*.swp",
+    "*.swo",
+    "*~",
+)
+
+PYTHON_ARCHIVE_IGNORE_COMPONENT_PATTERNS: tuple[str, ...] = (
+    *COMMON_ARCHIVE_IGNORE_COMPONENT_PATTERNS,
+    "__pycache__",
+    "*.py[cod]",
+    ".venv",
+    "venv",
+    ".env",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".tox",
+    ".nox",
+    ".hypothesis",
+    ".ipynb_checkpoints",
+    "*.egg-info",
+    "build",
+    "dist",
+)
+
+JVM_ARCHIVE_IGNORE_COMPONENT_PATTERNS: tuple[str, ...] = (
+    *COMMON_ARCHIVE_IGNORE_COMPONENT_PATTERNS,
+    ".gradle",
+    "target",
+    "build",
+    "out",
+    "*.class",
+    ".settings",
+    ".classpath",
+    ".project",
+)
+
+C_ARCHIVE_IGNORE_COMPONENT_PATTERNS: tuple[str, ...] = (
+    *COMMON_ARCHIVE_IGNORE_COMPONENT_PATTERNS,
+    "*.o",
+    "*.obj",
+    "*.d",
+    "*.gcno",
+    "*.gcda",
+    "cmake-build-*",
+    "CMakeFiles",
+    "CMakeCache.txt",
+)
+
+JS_ARCHIVE_IGNORE_COMPONENT_PATTERNS: tuple[str, ...] = (
+    *COMMON_ARCHIVE_IGNORE_COMPONENT_PATTERNS,
+    "node_modules",
+    ".npm",
+    ".pnpm-store",
+    ".yarn",
+    ".cache",
+    ".parcel-cache",
+    ".turbo",
+    ".next",
+    ".nuxt",
+    "coverage",
+    "build",
+    "dist",
+)
+
+HASKELL_ARCHIVE_IGNORE_COMPONENT_PATTERNS: tuple[str, ...] = (
+    *COMMON_ARCHIVE_IGNORE_COMPONENT_PATTERNS,
+    "dist-newstyle",
+    ".stack-work",
+    "*.hi",
+    "*.o",
+)
+
+RACKET_ARCHIVE_IGNORE_COMPONENT_PATTERNS: tuple[str, ...] = (
+    *COMMON_ARCHIVE_IGNORE_COMPONENT_PATTERNS,
+    "compiled",
+)
+
+PROLOG_ARCHIVE_IGNORE_COMPONENT_PATTERNS: tuple[str, ...] = (
+    *COMMON_ARCHIVE_IGNORE_COMPONENT_PATTERNS,
+    "*.qlf",
+)
+
+RUST_ARCHIVE_IGNORE_COMPONENT_PATTERNS: tuple[str, ...] = (
+    *COMMON_ARCHIVE_IGNORE_COMPONENT_PATTERNS,
+    "target",
+)
+
+GO_ARCHIVE_IGNORE_COMPONENT_PATTERNS: tuple[str, ...] = (
+    *COMMON_ARCHIVE_IGNORE_COMPONENT_PATTERNS,
+    "bin",
+    "*.test",
+)
+
+SWIFT_ARCHIVE_IGNORE_COMPONENT_PATTERNS: tuple[str, ...] = (
+    *COMMON_ARCHIVE_IGNORE_COMPONENT_PATTERNS,
+    ".build",
+    ".swiftpm",
+    "DerivedData",
+    "*.o",
+)
+
+
+def archive_member_is_ignored(filename: str, patterns: tuple[str, ...]) -> bool:
+    """Whether any component of a POSIX archive path matches an ignore glob."""
+    parts = PurePosixPath(filename).parts
+    return any(
+        fnmatchcase(part.casefold(), pattern.casefold()) for part in parts for pattern in patterns
+    )
+
+
+class ArchiveIgnoreMixin:
+    """Shared implementation for language-specific archive-ignore config."""
+
+    archive_ignore_component_patterns: tuple[str, ...] = COMMON_ARCHIVE_IGNORE_COMPONENT_PATTERNS
+
+    def is_ignored_archive_member(self, filename: str) -> bool:
+        return archive_member_is_ignored(filename, self.archive_ignore_component_patterns)
+
 
 @runtime_checkable
 class ProjectLanguage(Protocol):
@@ -57,6 +205,12 @@ class ProjectLanguage(Protocol):
     #: Example lines for the instructor ``required_packages`` field,
     #: sent to the frontend via ``project_language_options``.
     required_packages_placeholder: str
+    #: Case-insensitive component globs for upload noise removed from ZIPs.
+    archive_ignore_component_patterns: tuple[str, ...]
+
+    def is_ignored_archive_member(self, filename: str) -> bool:
+        """True when a ZIP member is disposable noise for this language."""
+        ...
 
     def runtime_version(self) -> str:
         """Operator-pinned runtime version recorded into snapshots."""
@@ -102,13 +256,14 @@ class ProjectLanguage(Protocol):
         ...
 
 
-class PythonProjectLanguage:
+class PythonProjectLanguage(ArchiveIgnoreMixin):
     """CPython: ``.py`` sources, ``requirements.txt`` (PEP 508/pip)."""
 
     name = "python"
     label = "Python"
     source_label = "Python (.py)"
     required_packages_placeholder = "numpy>=1.26\npandas"
+    archive_ignore_component_patterns = PYTHON_ARCHIVE_IGNORE_COMPONENT_PATTERNS
 
     def runtime_version(self) -> str:
         return str(settings.CODE_PROJECT_PYTHON_VERSION)
@@ -224,13 +379,14 @@ class PythonProjectLanguage:
         return buffer.getvalue()
 
 
-class JavaProjectLanguage:
+class JavaProjectLanguage(ArchiveIgnoreMixin):
     """OpenJDK: ``.java`` sources, ``dependencies.txt`` Maven coordinates."""
 
     name = "java"
     label = "Java"
     source_label = "Java (.java)"
     required_packages_placeholder = "com.google.guava:guava:33.3.1-jre"
+    archive_ignore_component_patterns = JVM_ARCHIVE_IGNORE_COMPONENT_PATTERNS
 
     def runtime_version(self) -> str:
         return str(settings.CODE_PROJECT_JAVA_VERSION)
@@ -317,13 +473,14 @@ class KotlinProjectLanguage(JavaProjectLanguage):
         return "Upload a Kotlin (.kt) file or ZIP."
 
 
-class CProjectLanguage:
+class CProjectLanguage(ArchiveIgnoreMixin):
     """C11/C17: ``.c``/``.h`` sources, no external packages (ADR 0061)."""
 
     name = "c"
     label = "C"
     source_label = "C (.c/.h)"
     required_packages_placeholder = "(C projects do not support external packages)"
+    archive_ignore_component_patterns = C_ARCHIVE_IGNORE_COMPONENT_PATTERNS
 
     def runtime_version(self) -> str:
         return str(settings.CODE_PROJECT_C_VERSION)
@@ -393,13 +550,14 @@ class CProjectLanguage:
         return buffer.getvalue()
 
 
-class CppProjectLanguage:
+class CppProjectLanguage(ArchiveIgnoreMixin):
     """C++20: ``.cpp``/``.cc`` sources, no external packages (ADR 0062)."""
 
     name = "cpp"
     label = "C++"
     source_label = "C++ (.cpp/.cc/.hpp)"
     required_packages_placeholder = "(C++ projects do not support external packages)"
+    archive_ignore_component_patterns = C_ARCHIVE_IGNORE_COMPONENT_PATTERNS
 
     _SOURCE_EXTS = (".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h")
 
@@ -477,12 +635,13 @@ class CppProjectLanguage:
         return buffer.getvalue()
 
 
-class RacketProjectLanguage:
+class RacketProjectLanguage(ArchiveIgnoreMixin):
     """Racket: ``.rkt`` modules, ``dependencies.txt`` catalog names (ADR 0093)."""
 
     name = "racket"
     label = "Racket"
     source_label = "Racket (.rkt)"
+    archive_ignore_component_patterns = RACKET_ARCHIVE_IGNORE_COMPONENT_PATTERNS
     required_packages_placeholder = "data\nmath-lib:<40-or-64-hex-checksum>"
 
     # Racket symbols may use the reader's special constituent characters;
@@ -554,13 +713,14 @@ class RacketProjectLanguage:
         return buffer.getvalue()
 
 
-class JavaScriptProjectLanguage:
+class JavaScriptProjectLanguage(ArchiveIgnoreMixin):
     """Node.js: ``.js``/``.mjs``/``.cjs`` sources, ``dependencies.txt`` npm specs (ADR 0088)."""
 
     name = "javascript"
     label = "JavaScript"
     source_label = "JavaScript (.js/.mjs/.cjs)"
     required_packages_placeholder = "lodash@4.17.21"
+    archive_ignore_component_patterns = JS_ARCHIVE_IGNORE_COMPONENT_PATTERNS
 
     _SOURCE_EXTS = (".js", ".mjs", ".cjs")
 
@@ -666,13 +826,14 @@ class TypeScriptProjectLanguage(JavaScriptProjectLanguage):
         return "Upload a TypeScript (.ts, .mts, or .cts) file or ZIP."
 
 
-class HaskellProjectLanguage:
+class HaskellProjectLanguage(ArchiveIgnoreMixin):
     """GHC/cabal-install: ``.hs`` sources, ``dependencies.txt`` Hackage specs (ADR 0092)."""
 
     name = "haskell"
     label = "Haskell"
     source_label = "Haskell (.hs)"
     required_packages_placeholder = "aeson==2.2.5.1\ntext"
+    archive_ignore_component_patterns = HASKELL_ARCHIVE_IGNORE_COMPONENT_PATTERNS
     # Cabal package environments cannot be layered safely across the
     # committed env image and the read-only /work bind, so run payloads
     # for this language carry the merged instructor+student requirement
@@ -743,13 +904,14 @@ class HaskellProjectLanguage:
         return buffer.getvalue()
 
 
-class PrologProjectLanguage:
+class PrologProjectLanguage(ArchiveIgnoreMixin):
     """SWI-Prolog: ``.pl``/``.plt``/``.pro`` sources, no external packages (ADR 0094)."""
 
     name = "prolog"
     label = "Prolog"
     source_label = "Prolog (.pl/.plt/.pro)"
     required_packages_placeholder = "(Prolog projects do not support external packages)"
+    archive_ignore_component_patterns = PROLOG_ARCHIVE_IGNORE_COMPONENT_PATTERNS
 
     _SOURCE_EXTS = (".pl", ".plt", ".pro")
 
@@ -841,12 +1003,13 @@ class PrologProjectLanguage:
         return buffer.getvalue()
 
 
-class RustProjectLanguage:
+class RustProjectLanguage(ArchiveIgnoreMixin):
     """rustc/Cargo: ``.rs`` sources, ``dependencies.txt`` Cargo entries (ADR 0108)."""
 
     name = "rust"
     label = "Rust"
     source_label = "Rust (.rs)"
+    archive_ignore_component_patterns = RUST_ARCHIVE_IGNORE_COMPONENT_PATTERNS
     required_packages_placeholder = 'serde = "1"\ntokio = { version = "1", features = ["full"] }'
     # Cargo dependencies must be declared in the run's Cargo.toml, so
     # run payloads carry the merged instructor+student set and the
@@ -922,13 +1085,14 @@ class RustProjectLanguage:
         return buffer.getvalue()
 
 
-class GoProjectLanguage:
+class GoProjectLanguage(ArchiveIgnoreMixin):
     """Go modules: ``.go`` sources, ``dependencies.txt`` module pins."""
 
     name = "go"
     label = "Go"
     source_label = "Go (.go)"
     required_packages_placeholder = "github.com/stretchr/testify@v1.10.0"
+    archive_ignore_component_patterns = GO_ARCHIVE_IGNORE_COMPONENT_PATTERNS
 
     def runtime_version(self) -> str:
         return str(settings.CODE_PROJECT_GO_VERSION)
@@ -1000,13 +1164,14 @@ class GoProjectLanguage:
         return buffer.getvalue()
 
 
-class SwiftProjectLanguage:
+class SwiftProjectLanguage(ArchiveIgnoreMixin):
     """Swift: ``.swift`` sources, stdlib + XCTest only (ADR 0107)."""
 
     name = "swift"
     label = "Swift"
     source_label = "Swift (.swift)"
     required_packages_placeholder = "(Swift projects do not support external packages)"
+    archive_ignore_component_patterns = SWIFT_ARCHIVE_IGNORE_COMPONENT_PATTERNS
 
     def runtime_version(self) -> str:
         return str(settings.CODE_PROJECT_SWIFT_VERSION)
