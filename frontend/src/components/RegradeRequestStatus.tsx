@@ -132,10 +132,25 @@ export function RegradeDisputeForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="mt-2 space-y-2 rounded border border-slate-200 bg-slate-50 p-3"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !busy) {
+          e.preventDefault();
+          onCancel();
+        }
+      }}
+      className="relative mt-2 space-y-2 rounded border border-slate-200 bg-slate-50 p-3"
       aria-label={`Regrade request for ${itemLabel}`}
     >
-      <label htmlFor="regrade-reason" className="block text-xs font-medium text-slate-700">
+      <button
+        type="button"
+        onClick={onCancel}
+        disabled={busy}
+        aria-label="Cancel regrade request"
+        className="absolute right-1.5 top-1.5 rounded px-1.5 py-0.5 text-sm leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+      >
+        ×
+      </button>
+      <label htmlFor="regrade-reason" className="block pr-6 text-xs font-medium text-slate-700">
         Why should this grade be reviewed? (required — visible to staff)
       </label>
       <textarea
@@ -160,14 +175,6 @@ export function RegradeDisputeForm({
           className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {busy ? "Submitting…" : "Submit request"}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={busy}
-          className="rounded border border-slate-300 px-3 py-1 text-xs text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-        >
-          Cancel
         </button>
       </div>
     </form>
