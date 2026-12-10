@@ -125,6 +125,24 @@ def test_haskell_images() -> None:
     assert tag != rt.environment_image_tag(cfg, "9.12.4", ["text"], "sha256:abd")
 
 
+def test_haskell_resource_overrides() -> None:
+    """Cold GHC package compilation gets bounded language-specific resources."""
+    cfg = RunnerConfig()
+    assert cfg.haskell_memory == "2g"
+    assert cfg.haskell_package_timeout_seconds == 1800
+    assert _hs().sandbox_memory(cfg) == "2g"
+    assert _hs().package_timeout_seconds(cfg) == 1800
+
+    configured = RunnerConfig.from_env(
+        {
+            "RUNNER_HASKELL_MEMORY": "3g",
+            "RUNNER_HASKELL_PACKAGE_TIMEOUT_SECONDS": "900",
+        }
+    )
+    assert _hs().sandbox_memory(configured) == "3g"
+    assert _hs().package_timeout_seconds(configured) == 900
+
+
 def test_haskell_compile_and_exec_argv() -> None:
     rt = _hs()
     assert rt.compile_argv(src_dir="/work/src", build_dir="/work/build") is None

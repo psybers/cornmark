@@ -198,7 +198,7 @@ class RacketRuntime(LanguageRuntime):
             "-c",
             "export PATH=" + _TOOLCHAIN_PATH + "; "
             f"export PLTADDONDIR={_PKG_SCOPE_DIR}; "
-            "cp -a /work/src/. /work/build/ && "
+            "cp -R /work/src/. /work/build/ && "
             # Student-shipped bytecode is never trusted: ``compiled/``
             # dirs and stray ``*.zo``/``*.dep`` files are removed before
             # ``raco make`` so only harness-produced bytecode can be
