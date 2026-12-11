@@ -141,6 +141,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0121](0121-learner-answer-crops-for-fixed-length-pdfs.md) | Learner answer crops for fixed-length PDF assignments | Accepted |
 | [0122](0122-grade-release-closes-learner-submissions.md) | Grade release closes learner submission intake | Accepted |
 | [0123](0123-language-specific-submission-archive-ignores.md) | Language-specific submission archive ignores | Accepted (implemented) |
+| [0124](0124-release-gated-learner-exam-list.md) | Release-gated learner exam list | Accepted |
 
 ## Pending decisions
 

@@ -40,7 +40,7 @@ from apps.exams.models import (
 from apps.exams.render import RenderError
 from apps.grading import regrade as regrade_services
 from apps.grading import services as grading_services
-from apps.grading.models import ExamGradeRelease, GradingResult
+from apps.grading.models import GradingResult
 from apps.jobs.models import Job
 from apps.lms.crypto import LMSCredentialError, decrypt_token
 from apps.lms.models import (
@@ -1059,16 +1059,14 @@ class LearnerExamSerializer(serializers.Serializer[dict[str, Any]]):
     grade_released = serializers.BooleanField(read_only=True)
 
 
-def _learner_exam_dict(
-    assignment: Assignment, *, grade_released: bool, time_zone: str | None
-) -> dict[str, Any]:
+def _learner_exam_dict(assignment: Assignment, *, time_zone: str | None) -> dict[str, Any]:
     return {
         "id": assignment.pk,
         "name": assignment.name,
         "points_possible": str(assignment.points_possible),
         "due_at": assignment.due_at,
         "time_zone": time_zone,
-        "grade_released": grade_released,
+        "grade_released": True,
     }
 
 
@@ -1077,11 +1075,12 @@ class LearnerExamListView(APIView):
 
     Mirrors the staff ``isExamMapped`` signals (template/batches/matches/
     outline/grades) but returns only learner-safe fields, and excludes
-    code-project-mapped assignments so they never appear twice on the
-    learner coursework list. ``grade_released``
-    is true once staff have released the exam's grades course-wide
-    (``ExamGradeRelease``, ADR 0070) — the point the learner exam view
-    opens. It is independent of LMS export acceptance.
+    code-project-, PDF-assignment-, and quiz-mapped assignments so they
+    never appear twice on the learner coursework list. Entries themselves
+    are release-gated (ADR 0124): an exam appears only once staff have
+    released its grades course-wide (``ExamGradeRelease``, ADR 0070), so
+    ``grade_released`` is always true in this list. Release is independent
+    of LMS export acceptance.
     """
 
     serializer_class = LearnerExamSerializer
@@ -1104,25 +1103,12 @@ class LearnerExamListView(APIView):
                 & ~Q(has_code_project=True)
                 & ~Q(has_pdf_assignment=True)
                 & ~Q(has_quiz=True)
+                & Q(grade_release__isnull=False)
             )
             .order_by("due_at", "name", "id")
         )
-        released_ids: set[int] = set()
-        if assignments:
-            released_ids = set(
-                ExamGradeRelease.objects.filter(
-                    assignment_id__in=[a.pk for a in assignments]
-                ).values_list("assignment_id", flat=True)
-            )
         return Response(
-            [
-                _learner_exam_dict(
-                    a,
-                    grade_released=a.pk in released_ids,
-                    time_zone=course.lms_time_zone,
-                )
-                for a in assignments
-            ]
+            [_learner_exam_dict(a, time_zone=course.lms_time_zone) for a in assignments]
         )
 
 

@@ -5,6 +5,7 @@
 - Affected phases: Learner surfaces (post-gate; extends ADR 0038 learner scope).
 - Supersedes: None.
 - Superseded by: None.
+- Amended by: [ADR 0124](0124-release-gated-learner-exam-list.md) — the learner exam list itself is release-gated; the release/detail/file decisions below otherwise stand.
 
 ## Context and problem
 

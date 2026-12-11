@@ -39,7 +39,7 @@ If groups are still unfinalized, the page warns before opening the grading works
 
 **Review totals** summarizes eligible submissions, complete/incomplete/missing/excluded counts, per-question statistics, and a downloadable CSV. Statistics cover only fully graded eligible submissions — missing and incomplete work is never counted as zero. You can view review totals, but approving a revision and exporting to the LMS are instructor-only.
 
-- **Release grades to learners** is available to course staff (instructors and TAs). It exposes each learner's own per-question scores, applied rubric items, and comments on the learner exam view; it does not send anything to the LMS and cannot be undone.
+- **Release grades to learners** is available to course staff (instructors and TAs). It makes the exam visible on learner coursework and exposes each learner's own per-question scores, applied rubric items, and comments on the learner exam view; it does not send anything to the LMS and cannot be undone.
 - **Regrade requests** lists student disputes filed from the released exam view. As a TA you can resolve requests for items you last saved — uphold, deny, or adjust through the normal grading path with a fresh revision check. Instructors can resolve any request, and any resolved request can be disputed again.
 
 ![Grading matrix](images/grading-matrix.png)

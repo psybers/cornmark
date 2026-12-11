@@ -5,6 +5,7 @@
 - Affected phases: 14–18 (M5 code projects); Phase 14 gate (P14-GATE) implements the model.
 - Supersedes: None.
 - Superseded by: None.
+- Amended by: [ADR 0124](0124-release-gated-learner-exam-list.md) — exam summaries are exposed only after course-wide exam grade release.
 
 ## Context and problem
 
@@ -95,8 +96,9 @@ separate from login users until an explicit, audited act connects them.
 
 Approved learners may additionally read a minimal summary of
 exam-mapped assignments in their approved courses — name, points
-due/possible, due date, and whether their own grade has been released —
-via the learner-scoped coursework endpoints (`/api/v1/learner/courses/…`).
+possible, due date, and release state — via the learner-scoped
+coursework endpoints (`/api/v1/learner/courses/…`) only after the
+exam's course-wide grade release exists (narrowed by ADR 0124).
 This is read-only metadata for the learner course page; exam
 authorization for grading, review, matching, and export remains
 unchanged, and no staff surfaces or other courses are exposed.

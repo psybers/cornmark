@@ -34491,7 +34491,7 @@
         "/api/v1/learner/courses/{course_id}/exams/": {
             "get": {
                 "operationId": "learner_courses_exams_list",
-                "description": "GET exam-mapped assignments visible to the learner's enrollment.\n\nMirrors the staff ``isExamMapped`` signals (template/batches/matches/\noutline/grades) but returns only learner-safe fields, and excludes\ncode-project-mapped assignments so they never appear twice on the\nlearner coursework list. ``grade_released``\nis true once staff have released the exam's grades course-wide\n(``ExamGradeRelease``, ADR 0070) — the point the learner exam view\nopens. It is independent of LMS export acceptance.",
+                "description": "GET exam-mapped assignments visible to the learner's enrollment.\n\nMirrors the staff ``isExamMapped`` signals (template/batches/matches/\noutline/grades) but returns only learner-safe fields, and excludes\ncode-project-, PDF-assignment-, and quiz-mapped assignments so they\nnever appear twice on the learner coursework list. Entries themselves\nare release-gated (ADR 0124): an exam appears only once staff have\nreleased its grades course-wide (``ExamGradeRelease``, ADR 0070), so\n``grade_released`` is always true in this list. Release is independent\nof LMS export acceptance.",
                 "parameters": [
                     {
                         "in": "path",

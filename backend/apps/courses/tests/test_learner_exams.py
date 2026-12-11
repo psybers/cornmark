@@ -3,9 +3,9 @@
 Covers the learner-scoped ``/api/v1/learner/courses/{id}/exams/`` read
 model and the released exam detail/file endpoints: exam-mapped
 assignment discovery mirrors the staff signals, scope stays behind the
-ADR 0038 approved-enrollment link, and ``grade_released``/the detail
-view reflect the course-wide ``ExamGradeRelease`` (ADR 0070) — not
-Canvas export acceptance.
+ADR 0038 approved-enrollment link, and list visibility plus detail
+access reflect the course-wide ``ExamGradeRelease`` (ADRs 0070/0124) —
+not Canvas export acceptance.
 """
 
 import json
@@ -34,6 +34,7 @@ from apps.lms.models import (
     SubmissionVersion,
 )
 from apps.projects.models import CodeProject
+from apps.quizzes.models import Quiz
 from apps.storage import default_store
 
 EXAMS_URL = "/api/v1/learner/courses/{course}/exams/"
@@ -168,8 +169,8 @@ def test_exam_list_requires_approved_learner_enrollment(
 
 
 @pytest.mark.django_db
-def test_exam_list_returns_only_exam_mapped_assignments(
-    client: Client, course: Course, learner: Any
+def test_exam_list_returns_only_released_exam_mapped_assignments(
+    client: Client, course: Course, instructor: User, learner: Any
 ) -> None:
     user, _enrollment = learner
     exam = _exam_assignment(
@@ -188,23 +189,29 @@ def test_exam_list_returns_only_exam_mapped_assignments(
     client.force_login(user)
     response = client.get(EXAMS_URL.format(course=course.pk))
     assert response.status_code == 200
+    assert response.json() == []
+
+    release_exam_grades(assignment=exam, actor=instructor)
+    response = client.get(EXAMS_URL.format(course=course.pk))
+    assert response.status_code == 200
     rows = response.json()
     assert [row["id"] for row in rows] == [exam.pk]
     assert rows[0]["name"] == "Midterm"
     assert rows[0]["points_possible"] == "100.00"
-    assert rows[0]["grade_released"] is False
+    assert rows[0]["grade_released"] is True
     assert rows[0]["time_zone"] == course.lms_time_zone
 
 
 @pytest.mark.django_db
 def test_exam_list_excludes_code_project_mapped_assignments(
-    client: Client, course: Course, learner: Any
+    client: Client, course: Course, instructor: User, learner: Any
 ) -> None:
-    """An assignment carrying both exam signals and a code project must
-    appear only on the project side of the coursework list."""
+    """A released assignment carrying both exam signals and a code project
+    must appear only on the project side of the coursework list."""
     user, _enrollment = learner
     dual_mapped = _exam_assignment(course, name="Dual mapped")
     CodeProject.objects.create(course=course, assignment=dual_mapped)
+    release_exam_grades(assignment=dual_mapped, actor=instructor)
 
     client.force_login(user)
     rows = client.get(EXAMS_URL.format(course=course.pk)).json()
@@ -212,27 +219,38 @@ def test_exam_list_excludes_code_project_mapped_assignments(
 
 
 @pytest.mark.django_db
-def test_grade_released_reflects_course_wide_release(
+def test_exam_list_excludes_quiz_mapped_assignments(
     client: Client, course: Course, instructor: User, learner: Any
 ) -> None:
-    """``grade_released`` follows ``ExamGradeRelease`` for every approved
-    learner in the course — a Canvas export acceptance alone no longer
-    marks an exam released, and one learner's export never did."""
+    """A released assignment carrying both exam signals and a quiz must
+    appear only on the quiz side of the coursework list."""
+    user, _enrollment = learner
+    dual_mapped = _exam_assignment(course, name="Quiz mapped")
+    Quiz.objects.create(course=course, assignment=dual_mapped)
+    release_exam_grades(assignment=dual_mapped, actor=instructor)
+
+    client.force_login(user)
+    rows = client.get(EXAMS_URL.format(course=course.pk)).json()
+    assert rows == []
+
+
+@pytest.mark.django_db
+def test_exam_list_visibility_follows_course_wide_release(
+    client: Client, course: Course, instructor: User, learner: Any
+) -> None:
+    """Only exams with ``ExamGradeRelease`` appear, for every approved
+    learner in the course; unreleased exam-mapped assignments stay hidden."""
     user, _enrollment = learner
     released_exam = _exam_assignment(course, name="Released exam")
     _exam_assignment(course, name="Pending exam")
 
     client.force_login(user)
-    rows = client.get(EXAMS_URL.format(course=course.pk)).json()
-    by_name = {row["name"]: row for row in rows}
-    assert by_name["Released exam"]["grade_released"] is False
-    assert by_name["Pending exam"]["grade_released"] is False
+    assert client.get(EXAMS_URL.format(course=course.pk)).json() == []
 
     release_exam_grades(assignment=released_exam, actor=instructor)
     rows = client.get(EXAMS_URL.format(course=course.pk)).json()
-    by_name = {row["name"]: row for row in rows}
-    assert by_name["Released exam"]["grade_released"] is True
-    assert by_name["Pending exam"]["grade_released"] is False
+    assert [row["name"] for row in rows] == ["Released exam"]
+    assert rows[0]["grade_released"] is True
 
 
 # --- Released exam detail + file endpoints (ADR 0070) ------------------------

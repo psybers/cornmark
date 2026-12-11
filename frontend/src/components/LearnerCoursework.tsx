@@ -323,11 +323,11 @@ export function LearnerCoursework({ courseId }: { courseId: string }) {
     item.dueAt !== null && Date.parse(item.dueAt) <= now;
   const notYetOpen = (item: CourseworkItem) =>
     item.opensAt !== null && Date.parse(item.opensAt) > now;
-  // Exams have no learner-meaningful due date, so they never sit in the
-  // open/upcoming sections — they group by grade-release state like
-  // settled projects. A submitted quiz is final (answers are frozen), so
-  // it counts as settled even before its due time. Course-wide grade
-  // release closes learner submission intake even before the due time.
+  // Exams are only returned after course-wide grade release, so they are
+  // always settled and never sit in the open/upcoming sections. A
+  // submitted quiz is final (answers are frozen), so it counts as settled
+  // even before its due time. Course-wide grade release closes learner
+  // submission intake even before the due time.
   const isSettled = (item: CourseworkItem) =>
     item.kind === "exam" ||
     item.released ||
@@ -367,7 +367,7 @@ export function LearnerCoursework({ courseId }: { courseId: string }) {
           />
           <CourseworkSection
             title="Grades pending"
-            description="Exams, quizzes, PDF assignments, and past-due projects whose grade has not been released yet."
+            description="Quizzes, PDF assignments, and past-due projects whose grade has not been released yet."
             items={pending}
             courseId={courseId}
             now={now}
