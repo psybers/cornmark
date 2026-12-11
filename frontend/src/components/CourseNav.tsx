@@ -241,7 +241,7 @@ function sectionTabs(
         ["Exam template", "exam-template"],
         ["Scan batches", "scan-batches"],
         ["Verify matches", "verify-matches"],
-        ["Grading matrix", "grading-matrix"],
+        ["Grading", "grading-matrix"],
         ["Review & export", "review"],
       ];
       const tabs: SectionTab[] = defs.map(([label, sub]) => {
