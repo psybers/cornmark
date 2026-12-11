@@ -219,6 +219,7 @@ describe("GradingMatrixPage", () => {
     stubApi();
     renderApp();
     expect(await screen.findByText("Amy First")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Grading" })).toBeInTheDocument();
     expect(screen.getByText("Missing Mike")).toBeInTheDocument();
     expect(screen.getByText("Not gradable: missing")).toBeInTheDocument();
     expect(screen.getByText(/1 gradable · 1 missing/)).toBeInTheDocument();

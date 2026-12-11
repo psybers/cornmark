@@ -187,7 +187,7 @@
    },
    "url": "/courses/{course.id}/assignments/{assignment.id}/grading-matrix",
    "waitFor": {
-    "text": "Grading matrix"
+    "selector": "main h1"
    },
    "file": "grading-matrix.png"
   },
