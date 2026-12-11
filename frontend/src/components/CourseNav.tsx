@@ -186,9 +186,9 @@ function sectionTabs(
       const tabs: SectionTab[] = [
         { label: "Settings", to: base, active: pathMatches(pathname, base, true) },
         {
-          label: "Rubric",
+          label: "Outline",
           to: `${base}/rubric`,
-          // Preview is reached from the rubric page, so it highlights it.
+          // Preview is reached from the outline page, so it highlights it.
           active:
             pathMatches(pathname, `${base}/rubric`) ||
             pathMatches(pathname, `${base}/preview`),

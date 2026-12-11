@@ -83,7 +83,7 @@ describe("QuizRubricPage", () => {
   it("shows the student preview button for staff", async () => {
     stubFetch();
     renderPage();
-    await screen.findByText("Rubric");
+    await screen.findByRole("heading", { name: "Outline" });
     expect(screen.getByRole("link", { name: /Preview as student/ })).toHaveAttribute(
       "href",
       "/courses/1/quizzes/7/preview",
@@ -93,7 +93,7 @@ describe("QuizRubricPage", () => {
   it("hides the student preview button for learners", async () => {
     stubFetch("learner");
     renderPage();
-    await screen.findByText("Rubric");
+    await screen.findByRole("heading", { name: "Outline" });
     expect(
       screen.queryByRole("link", { name: /Preview as student/ }),
     ).not.toBeInTheDocument();

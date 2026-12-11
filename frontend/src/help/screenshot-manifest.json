@@ -187,7 +187,7 @@
    },
    "url": "/courses/{course.id}/assignments/{assignment.id}/grading-matrix",
    "waitFor": {
-    "text": "Grading matrix"
+    "selector": "main h1"
    },
    "file": "grading-matrix.png"
   },
@@ -509,7 +509,7 @@
   {
    "id": "quiz-rubric",
    "article": "quizzes-staff",
-   "description": "Quiz rubric page: the question tree editor \u2014 leaf questions carry points and a response type; parents only group.",
+   "description": "Quiz outline page: the question tree editor \u2014 leaf questions carry points and a response type; parents only group.",
    "login": "instructor",
    "resolve": {
     "course": {
