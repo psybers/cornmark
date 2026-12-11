@@ -38,7 +38,7 @@ PDF assignments reuse the exam outline and rubric machinery: build a nested ques
 
 ## Submissions
 
-Students upload a single PDF per attempt and can **resubmit as often as they like** until the deadline or grade release, whichever comes first — the newest attempt is the one that gets graded, and every attempt is kept in the history. The **Submissions** page lists every subject (individual learners and shared groups) with its state, attempt count, and last attempt; open one to see each attempt's files and page selections.
+Students upload a single PDF per attempt and can **resubmit as often as they like** until the deadline or grade release, whichever comes first — the newest attempt is the one that gets graded, and every attempt is kept in the history. The **Submissions** page lists every subject (individual learners and shared groups) with its state, attempt count, and last attempt; open one to see each attempt's files and page selections. When group submissions are enabled, the page also includes the **Groups** editor for creating groups, replacing member rosters, deleting groups that have no submission work, and adding students who are not in a group yet.
 
 - The newest attempt becomes active automatically — there is no acknowledgment step.
 - Grading is allowed after the due date; unsubmitted subjects appear as **missing** and excluded work is distinct from graded zero.

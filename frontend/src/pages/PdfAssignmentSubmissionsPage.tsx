@@ -11,6 +11,7 @@ import {
   type StaffSubmissionListItem,
 } from "../api/client";
 import { OnBehalfSubmitDialog } from "../components/OnBehalfSubmitDialog";
+import { PdfAssignmentGroupsPanel } from "../components/PdfAssignmentGroupsPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -139,6 +140,27 @@ export function PdfAssignmentSubmissionsPage() {
         <p role="alert" className="text-sm text-red-700">
           {error}
         </p>
+      ) : null}
+
+      {isStaff && pdf.group_submissions ? (
+        <section
+          aria-labelledby="pdf-groups-heading"
+          className="rounded-lg border border-slate-200 bg-white p-6"
+        >
+          <h2 id="pdf-groups-heading" className="text-lg font-semibold">
+            Groups
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Max group size {pdf.group_max_size ?? "—"}. Group members share
+            submissions and the exported grade.
+          </p>
+          <PdfAssignmentGroupsPanel
+            courseId={courseId}
+            pdfId={pdf.id}
+            maxSize={pdf.group_max_size}
+            onChanged={() => void load()}
+          />
+        </section>
       ) : null}
 
       {submissions.length === 0 ? (

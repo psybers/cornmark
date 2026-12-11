@@ -69,6 +69,23 @@ const PDF = {
   can_delete: false,
 };
 
+const GROUPS_DOC = {
+  groups: [
+    {
+      id: 11,
+      members: [
+        { enrollment_id: 21, name: "Alex Doe" },
+        { enrollment_id: 22, name: "Sam Roe" },
+      ],
+    },
+  ],
+  students: [
+    { enrollment_id: 21, name: "Alex Doe", group_id: 11 },
+    { enrollment_id: 22, name: "Sam Roe", group_id: 11 },
+    { enrollment_id: 23, name: "Pat Lee", group_id: null },
+  ],
+};
+
 const SUBMISSIONS = [
   {
     id: 31,
@@ -177,6 +194,8 @@ const REGRADE_DETAIL = {
 function stubFetch(
   detail: unknown = SUBMISSION_DOC,
   {
+    pdf = PDF as unknown,
+    groups = GROUPS_DOC as unknown,
     release = null as unknown,
     regradeRequests = [] as unknown[],
     regradeDetail = null as unknown,
@@ -197,7 +216,24 @@ function stubFetch(
       return Promise.resolve(jsonResponse(COURSE));
     }
     if (url === "/api/v1/courses/1/pdf-assignments/7/") {
-      return Promise.resolve(jsonResponse(PDF));
+      return Promise.resolve(jsonResponse(pdf));
+    }
+    if (url === "/api/v1/courses/1/pdf-assignments/7/groups/" && method === "GET") {
+      return Promise.resolve(jsonResponse(groups));
+    }
+    if (url === "/api/v1/courses/1/pdf-assignments/7/groups/" && method === "POST") {
+      return Promise.resolve(
+        jsonResponse({ id: 12, members: [{ enrollment_id: 23, name: "Pat Lee" }] }),
+      );
+    }
+    if (
+      url === "/api/v1/courses/1/pdf-assignments/7/groups/11/members/" &&
+      method === "PUT"
+    ) {
+      return Promise.resolve(jsonResponse({ id: 11, members: [] }));
+    }
+    if (url === "/api/v1/courses/1/pdf-assignments/7/groups/11/" && method === "DELETE") {
+      return Promise.resolve(new Response(null, { status: 204 }));
     }
     if (url === "/api/v1/courses/1/pdf-assignments/7/submissions/") {
       return Promise.resolve(jsonResponse(SUBMISSIONS));
@@ -298,6 +334,59 @@ describe("PdfAssignmentSubmissionsPage", () => {
     expect(screen.getAllByText("Individual").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Group").length).toBeGreaterThan(0);
     expect(screen.getByText("graded")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Groups" })).toBeInTheDocument();
+    expect(await screen.findByText("Group #11")).toBeInTheDocument();
+    expect(screen.getByText("Pat Lee")).toBeInTheDocument();
+  });
+
+  it("edits groups through the pdf-assignment endpoints", async () => {
+    const requests = stubFetch();
+    render(
+      <MemoryRouter initialEntries={["/courses/1/pdf-assignments/7/submissions"]}>
+        <Routes>
+          <Route
+            path="/courses/:courseId/pdf-assignments/:pdfId/submissions"
+            element={<PdfAssignmentSubmissionsPage />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(await screen.findByRole("button", { name: "New group" }));
+    await userEvent.click(screen.getByLabelText("Pat Lee"));
+    await userEvent.click(screen.getByRole("button", { name: "Save members" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/pdf-assignments/7/groups/" &&
+            r.method === "POST" &&
+            (r.body as { member_enrollment_ids: number[] }).member_enrollment_ids.join() === "23",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("hides group editing when group submissions are disabled", async () => {
+    const requests = stubFetch(SUBMISSION_DOC, {
+      pdf: { ...PDF, group_submissions: false },
+    });
+    render(
+      <MemoryRouter initialEntries={["/courses/1/pdf-assignments/7/submissions"]}>
+        <Routes>
+          <Route
+            path="/courses/:courseId/pdf-assignments/:pdfId/submissions"
+            element={<PdfAssignmentSubmissionsPage />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Alex Doe")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Groups" })).not.toBeInTheDocument();
+    expect(
+      requests.some((r) => r.url === "/api/v1/courses/1/pdf-assignments/7/groups/"),
+    ).toBe(false);
   });
 
   it("keeps grade release and regrade requests on the review page", async () => {

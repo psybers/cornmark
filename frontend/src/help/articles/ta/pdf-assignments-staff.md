@@ -14,7 +14,7 @@ The M5 broadening gives TAs the same configuration rights as instructors on this
 - **Create and edit PDF assignments** on the course **Assignments** tab — link an existing LMS assignment, set open/due overrides, enable group submissions, and write the student-facing description.
 - **Publish and unpublish** assignments — new profiles start as drafts hidden from students; unpublish is blocked (button hidden) once submissions exist.
 - **Delete** an assignment while it has no submission work.
-- **Manage groups** when group submissions are enabled, including adding students who aren't in a group yet.
+- **Manage groups** from the assignment's **Submissions** page when group submissions are enabled, including adding students who aren't in a group yet.
 - **Grade** through the same matrix and workspace as exams — see [Grading and review](grading-review-export.md). Results autosave; graded zero, missing, and excluded are distinct.
 - **View review totals** and per-question statistics.
 - **View and override question page selections** students made on their uploads (staff overrides are audited). Page selections apply only to variable-length assignments.
