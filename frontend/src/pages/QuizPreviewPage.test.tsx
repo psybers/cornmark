@@ -152,7 +152,7 @@ describe("QuizPreviewPage", () => {
     expect(calls.every((c) => c.method === "GET" || c.url === "/api/v1/auth/csrf/")).toBe(true);
   });
 
-  it("links back to the quiz rubric", async () => {
+  it("links back to the quiz outline", async () => {
     stubFetch();
     renderPage();
     await screen.findByRole("heading", { name: "Student preview" });
