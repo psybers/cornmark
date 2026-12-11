@@ -12,6 +12,7 @@ from apps.accounts.models import User
 from apps.accounts.testutils import approved_learner_link
 from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
+from apps.grading.models import ExamGradeRelease
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student, Submission
 from apps.pdfassignments import services
 from apps.pdfassignments.models import (
@@ -621,8 +622,12 @@ def test_learner_list_hides_draft_and_shows_published(
 def test_learner_exam_list_excludes_pdf_assignment(
     db: None, client: Client, course: Course, pdf: PdfAssignment, assignment: Assignment
 ) -> None:
-    """A pdf assignment with an outline must not leak into learner exams."""
+    """A pdf assignment with an outline must not leak into learner exams,
+    even when a release row would otherwise satisfy the exam-list gate."""
     Question.objects.create(assignment=assignment, title="Q1", points=Decimal("5.00"))
+    ExamGradeRelease.objects.create(
+        assignment=assignment, released_at=timezone.now(), released_by=None
+    )
     connection = LmsConnection.objects.create(
         owner=User.objects.create_user(email="o5@example.com", password="pw"),
         provider=LmsConnection.Provider.FAKE,

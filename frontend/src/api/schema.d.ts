@@ -4317,11 +4317,12 @@ export interface paths {
          *
          *     Mirrors the staff ``isExamMapped`` signals (template/batches/matches/
          *     outline/grades) but returns only learner-safe fields, and excludes
-         *     code-project-mapped assignments so they never appear twice on the
-         *     learner coursework list. ``grade_released``
-         *     is true once staff have released the exam's grades course-wide
-         *     (``ExamGradeRelease``, ADR 0070) — the point the learner exam view
-         *     opens. It is independent of LMS export acceptance.
+         *     code-project-, PDF-assignment-, and quiz-mapped assignments so they
+         *     never appear twice on the learner coursework list. Entries themselves
+         *     are release-gated (ADR 0124): an exam appears only once staff have
+         *     released its grades course-wide (``ExamGradeRelease``, ADR 0070), so
+         *     ``grade_released`` is always true in this list. Release is independent
+         *     of LMS export acceptance.
          */
         get: operations["learner_courses_exams_list"];
         put?: never;
