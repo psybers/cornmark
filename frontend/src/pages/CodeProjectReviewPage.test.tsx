@@ -192,6 +192,9 @@ describe("CodeProjectReviewPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Review & export" }),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Help: Code projects for staff" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("Adjusted total distribution")).toBeInTheDocument();
     expect(screen.getByText("Automated test statistics")).toBeInTheDocument();
     expect(screen.getByText("Manual entry statistics")).toBeInTheDocument();

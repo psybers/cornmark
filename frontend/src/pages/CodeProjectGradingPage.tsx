@@ -9,7 +9,6 @@ import {
   type ProjectMatrixRow,
   type ProjectMatrixTestCell,
 } from "../api/client";
-import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -149,10 +148,7 @@ export function CodeProjectGradingPage() {
   return (
     <div className="space-y-4">
       <div>
-        <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-semibold text-slate-900">Grading</h1>
-          <HelpLink slug="code-projects-staff" />
-        </div>
+        <h1 className="text-2xl font-semibold text-slate-900">Grading</h1>
         <p className="mt-1 text-sm text-slate-600">
           {num("complete")} fully graded · {num("incomplete")} incomplete ·{" "}
           {num("missing")} missing · {num("regrade_pending")} regrade pending ·{" "}

@@ -87,6 +87,9 @@ describe("CodeProjectSubmissionsPage", () => {
     stubFetch();
     renderPage();
     expect(await screen.findByRole("heading", { name: "Submissions" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Help: Code projects for staff" }),
+    ).not.toBeInTheDocument();
     const attemptLink = screen.getByRole("link", { name: "2" });
     expect(attemptLink).toHaveAttribute("href", "/courses/1/code-projects/2/submissions/7");
     expect(screen.getByText("Ada Learner")).toBeInTheDocument();

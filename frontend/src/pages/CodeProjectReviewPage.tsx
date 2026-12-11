@@ -20,7 +20,6 @@ import {
 } from "../api/client";
 import { ProjectExportBatchList } from "../components/ProjectExportBatchList";
 import { ProjectRegradeRequestsPanel } from "../components/ProjectRegradeRequestsPanel";
-import { HelpLink } from "../components/HelpLink";
 import { ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -199,10 +198,7 @@ export function CodeProjectReviewPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold text-slate-900">Review &amp; export</h1>
-            <HelpLink slug="code-projects-staff" />
-          </div>
+          <h1 className="text-2xl font-semibold text-slate-900">Review &amp; export</h1>
           <p className="mt-1 text-sm text-slate-600">
             Review complete scores and statistics, approve the current grading
             revision, resolve regrade requests, and export approved totals.

@@ -188,6 +188,9 @@ describe("CodeProjectGradingPage", () => {
     stubFetch();
     renderMatrix();
     expect(await screen.findByRole("heading", { name: "Grading" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Help: Code projects for staff" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("test_parse")).toBeInTheDocument();
     expect(screen.getByText("Style")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Style graded progress" })).toBeInTheDocument();

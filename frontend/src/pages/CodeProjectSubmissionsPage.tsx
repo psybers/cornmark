@@ -10,7 +10,6 @@ import {
   type CodeProject,
   type StaffAttempt,
 } from "../api/client";
-import { HelpLink } from "../components/HelpLink";
 import { OnBehalfSubmitDialog } from "../components/OnBehalfSubmitDialog";
 import { ProjectGroupsPanel } from "../components/ProjectGroupsPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -124,10 +123,7 @@ export function CodeProjectSubmissionsPage() {
     <div className="space-y-8">
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold">Submissions</h1>
-            <HelpLink slug="code-projects-staff" />
-          </div>
+          <h1 className="text-2xl font-bold">Submissions</h1>
           {isStaff ? (
             <button
               type="button"
