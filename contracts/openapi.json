@@ -34491,7 +34491,7 @@
         "/api/v1/learner/courses/{course_id}/exams/": {
             "get": {
                 "operationId": "learner_courses_exams_list",
-                "description": "GET exam-mapped assignments visible to the learner's enrollment.\n\nMirrors the staff ``isExamMapped`` signals (template/batches/matches/\noutline/grades) but returns only learner-safe fields, and excludes\ncode-project-, PDF-assignment-, and quiz-mapped assignments so they\nnever appear twice on the learner coursework list. Entries themselves\nare release-gated (ADR 0124): an exam appears only once staff have\nreleased its grades course-wide (``ExamGradeRelease``, ADR 0070), so\n``grade_released`` is always true in this list. Release is independent\nof LMS export acceptance.",
+                "description": "GET exam-mapped assignments visible to the learner's enrollment.\n\nMirrors the staff ``isExamMapped`` signals (template/batches/matches/\noutline/grades) but returns only learner-safe fields, and excludes\ncode-project-, PDF-assignment-, and quiz-mapped assignments so they\nnever appear twice on the learner coursework list. Entries are\nmatched-work gated (ADR 0125): an exam appears only when the caller\nhas active matched exam work, such as a confirmed scan packet or an\nLMS-imported submission. ``grade_released`` is true once staff have\nreleased the exam's grades course-wide (``ExamGradeRelease``, ADR\n0070) — the point the learner feedback view opens. Release is\nindependent of LMS export acceptance.",
                 "parameters": [
                     {
                         "in": "path",
@@ -34580,7 +34580,7 @@
         "/api/v1/learner/courses/{course_id}/exams/{assignment_id}/": {
             "get": {
                 "operationId": "learner_courses_exams_retrieve",
-                "description": "GET the released grade view for the caller's own exam work.\n\n404 until staff release the exam's grades course-wide, for\nnon-learners, and for non-exam-mapped assignments — the same\nno-existence-leak rule as every learner surface (ADR 0038/0070).",
+                "description": "GET the released grade view for the caller's own exam work.\n\n404 until staff release the exam's grades course-wide, for\nnon-learners, for learners without active matched exam work, and for\nnon-exam-mapped assignments — the same no-existence-leak rule as\nevery learner surface (ADR 0038/0070/0125).",
                 "parameters": [
                     {
                         "in": "path",
@@ -34674,7 +34674,7 @@
         "/api/v1/learner/courses/{course_id}/exams/{assignment_id}/files/{file_id}/": {
             "get": {
                 "operationId": "learner_courses_exams_files_retrieve",
-                "description": "Stream one of the learner's own exam files (release-gated).\n\nServes only IMPORTED files on the caller's active acknowledged\nsubmission version for a released exam. Packet-backed versions get\nthe same variants as the staff packet endpoint: ``?ink=enhance``\nreturns the ink-tinted render, and under course anonymous grading\nthe identity regions are blacked out on every variant (ADR 0066) —\nthe raw scan's pixels carry the student's handwritten name/ID.\nLMS-imported files carry no marked regions and serve unchanged.",
+                "description": "Stream one of the learner's own exam files (release-gated).\n\nServes only IMPORTED files on the caller's active acknowledged\nsubmission version for a released, matched-work-visible exam.\nPacket-backed versions get the same variants as the staff packet\nendpoint: ``?ink=enhance``\nreturns the ink-tinted render, and under course anonymous grading\nthe identity regions are blacked out on every variant (ADR 0066) —\nthe raw scan's pixels carry the student's handwritten name/ID.\nLMS-imported files carry no marked regions and serve unchanged.",
                 "parameters": [
                     {
                         "in": "path",
@@ -34784,7 +34784,7 @@
         "/api/v1/learner/courses/{course_id}/exams/{assignment_id}/regrade-requests/": {
             "post": {
                 "operationId": "learner_courses_exams_regrade_requests_create",
-                "description": "POST a regrade request on the caller's own released exam item.\n\nSame 404 scope as the released exam detail — approved enrollment,\nexam-mapped assignment, course-wide grade release — so unreleased\nor out-of-scope targets never reveal existence (ADR 0038/0070/0071).",
+                "description": "POST a regrade request on the caller's own released exam item.\n\nSame 404 scope as the released exam detail — approved enrollment,\nexam-mapped assignment, active matched exam work, course-wide grade\nrelease — so unreleased or out-of-scope targets never reveal\nexistence (ADR 0038/0070/0071/0125).",
                 "parameters": [
                     {
                         "in": "path",

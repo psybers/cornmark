@@ -1,10 +1,10 @@
 # ADR 0124: Release-gated learner exam list
 
-- Status: Accepted.
+- Status: Superseded by [ADR 0125](0125-matched-work-learner-exam-visibility.md).
 - Source: User direction — learners should only see an exam in their coursework list after the exam's grades are released.
 - Affected phases: Learner surfaces (post-gate; amends ADR 0038/0070 learner exam visibility).
 - Supersedes: None.
-- Superseded by: None.
+- Superseded by: [ADR 0125](0125-matched-work-learner-exam-visibility.md).
 - Amends: [ADR 0038](0038-student-identity-and-learner-access.md) and [ADR 0070](0070-learner-exam-grade-view.md) — the exam-list visibility portion only; grade release, detail, file, and regrade behavior are unchanged.
 
 ## Context and problem
