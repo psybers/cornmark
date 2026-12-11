@@ -148,6 +148,9 @@ describe("CodeProjectTestsPage", () => {
     expect(screen.getByText("Style")).toBeInTheDocument();
     expect(screen.getByText("Combined total matches the LMS maximum.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Tests", level: 1 })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Help: Code projects for staff" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Publish version 1" })).toBeEnabled();
   });
 

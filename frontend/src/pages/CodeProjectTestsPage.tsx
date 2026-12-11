@@ -18,7 +18,6 @@ import {
   type ManualCriterion,
   type ProjectVersion,
 } from "../api/client";
-import { HelpLink } from "../components/HelpLink";
 import { ManualCriteriaEditor } from "../components/ManualCriteriaEditor";
 import { ProjectPublishControls } from "../components/ProjectPublishControls";
 import { ProjectTestForm } from "../components/ProjectTestForm";
@@ -202,10 +201,7 @@ export function CodeProjectTestsPage() {
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-bold">Tests</h1>
-          <HelpLink slug="code-projects-staff" />
-        </div>
+        <h1 className="text-2xl font-bold">Tests</h1>
         <ProjectPublishControls
           courseId={courseId}
           projectId={pid}

@@ -15,7 +15,6 @@ import {
   type ProjectVersion,
   type ProjectVersionDetail,
 } from "../api/client";
-import { HelpLink } from "../components/HelpLink";
 import { MarkdownField } from "../components/MarkdownField";
 import { ProjectPublishControls } from "../components/ProjectPublishControls";
 import {
@@ -196,10 +195,7 @@ export function CodeProjectPage() {
       <div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold">Settings</h1>
-              <HelpLink slug="code-projects-staff" />
-            </div>
+            <h1 className="text-2xl font-bold">Settings</h1>
             <p className="text-sm text-slate-600">
               {project.state === "published" ? (
                 <span className="text-emerald-700">

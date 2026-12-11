@@ -188,6 +188,9 @@ describe("CourseNav", () => {
     stubApi();
     renderNav("/courses/1/code-projects/4/submissions/9");
     expect(await screen.findByText(/Bio 101 · Program 1/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Help: Code projects for staff" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Code projects" })).toHaveAttribute(
       "aria-current",
       "page",

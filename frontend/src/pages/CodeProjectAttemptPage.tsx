@@ -43,7 +43,6 @@ import {
 } from "../components/AnnotationHoverTip";
 import { AttemptDebugDialog } from "../components/AttemptDebugDialog";
 import { FileTree } from "../components/FileTree";
-import { HelpLink } from "../components/HelpLink";
 import { ProjectRegradeResolveControls } from "../components/ProjectRegradeResolve";
 import { RegradeRequestContext } from "../components/RegradeRequestContext";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -1212,12 +1211,9 @@ export function CodeProjectAttemptPage() {
       <div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold">
-                {attempt.student_name} — attempt {attempt.attempt_number}
-              </h1>
-              <HelpLink slug="code-projects-staff" />
-            </div>
+            <h1 className="text-2xl font-bold">
+              {attempt.student_name} — attempt {attempt.attempt_number}
+            </h1>
             <p className="text-sm text-slate-600">
               {projectName ? `${projectName} · ` : ""}
               <span
