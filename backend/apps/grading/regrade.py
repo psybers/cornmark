@@ -63,8 +63,9 @@ def file_exam_regrade_request(
     """File a learner dispute on their own released exam item.
 
     The caller has already verified course membership scope, exam-mapped
-    status, and the course-wide grade release. The target must be a leaf
-    question applicable to the learner's *current* active acknowledged
+    status, active matched work, and the course-wide grade release.
+    The target must be a leaf question applicable to the learner's
+    *current* active acknowledged
     version with a persisted grading result — there is no grade to
     dispute otherwise. Any resolved request may be re-disputed as a
     new request linked to the prior request in the sequence; only an

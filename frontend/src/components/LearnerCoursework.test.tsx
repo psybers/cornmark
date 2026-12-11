@@ -68,7 +68,7 @@ const EXAM = {
   points_possible: "100.00",
   due_at: "2099-06-01T23:59:00Z",
   time_zone: "America/Chicago",
-  grade_released: true,
+  grade_released: false,
 };
 
 const NO_DUE_EXAM = {
@@ -84,6 +84,14 @@ const RELEASED_EXAM = {
   name: "Released exam",
   due_at: "2020-02-01T00:00:00Z",
   grade_released: true,
+};
+
+const PENDING_EXAM = {
+  ...EXAM,
+  id: 13,
+  name: "Pending exam",
+  due_at: "2020-03-01T00:00:00Z",
+  grade_released: false,
 };
 
 const PDF_ASSIGNMENT = {
@@ -156,7 +164,7 @@ afterEach(() => {
 });
 
 describe("LearnerCoursework", () => {
-  it("lists open projects and keeps released exams out of open sections", async () => {
+  it("lists open projects and groups exams by release state", async () => {
     stubFetch({ exams: [NO_DUE_EXAM] });
     renderCoursework();
     const openSection = (
@@ -166,25 +174,26 @@ describe("LearnerCoursework", () => {
       .getByRole("heading", { name: "Build a parser" })
       .closest("li") as HTMLElement;
     expect(within(projectCard).getByText(/2 of 3 attempts remaining/)).toBeInTheDocument();
-    // Exams are release-gated by the API and never sit in the open or
-    // upcoming sections — even without a due date they appear under
-    // Grades released with their detail link.
-    const released = screen.getByRole("heading", { name: "Grades released" });
-    const releasedSection = released.closest("section") as HTMLElement;
-    const examCard = within(releasedSection)
+    // Exams never sit in the open/upcoming sections — even with a future
+    // due date they group under Grades pending until the instructor
+    // releases them.
+    const pending = screen.getByRole("heading", { name: "Grades pending" });
+    const pendingSection = pending.closest("section") as HTMLElement;
+    const examCard = within(pendingSection)
       .getByRole("heading", { name: "Undated exam" })
       .closest("li") as HTMLElement;
     expect(within(examCard).queryByText(/due date/i)).not.toBeInTheDocument();
     expect(within(examCard).getByText(/100\.00 pts/)).toBeInTheDocument();
-    expect(within(examCard).getByRole("link", { name: "View" })).toHaveAttribute(
-      "href",
-      "/learner/courses/1/exams/14",
-    );
+    expect(
+      within(examCard).queryByRole("link"),
+    ).not.toBeInTheDocument();
 
     const projectLink = within(projectCard).getByRole("link", {
       name: "View",
     });
     expect(projectLink).toHaveAttribute("href", "/learner/courses/1/code-projects/7");
+    // Unreleased exams show no exam action at all (ADR 0070).
+    expect(within(examCard).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("does not list unpublished code projects", async () => {
@@ -198,7 +207,7 @@ describe("LearnerCoursework", () => {
   it("groups past-due items into released and pending sections", async () => {
     stubFetch({
       projects: [RELEASED_PROJECT, PENDING_PROJECT],
-      exams: [RELEASED_EXAM],
+      exams: [RELEASED_EXAM, PENDING_EXAM],
     });
     renderCoursework();
 
@@ -220,12 +229,21 @@ describe("LearnerCoursework", () => {
     expect(
       within(releasedSection).queryByRole("heading", { name: "Pending project" }),
     ).not.toBeInTheDocument();
+    expect(
+      within(releasedSection).queryByRole("heading", { name: "Pending exam" }),
+    ).not.toBeInTheDocument();
 
     const pending = screen.getByRole("heading", { name: "Grades pending" });
     const pendingSection = pending.closest("section") as HTMLElement;
     expect(
       within(pendingSection).getByRole("heading", { name: "Pending project" }),
     ).toBeInTheDocument();
+    const pendingCard = within(pendingSection)
+      .getByRole("heading", { name: "Pending exam" })
+      .closest("li") as HTMLElement;
+    expect(
+      within(pendingCard).queryByRole("link"),
+    ).not.toBeInTheDocument();
   });
 
   it("lists PDF assignments with attempt status and a View link", async () => {

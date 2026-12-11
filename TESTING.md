@@ -44,7 +44,7 @@ Email notification tests (ADR 0095) assert on Django's locmem `mail.outbox` with
 - PDF content/signature and byte/page limits, encrypted/unprocessable files, path traversal prevention, private file/crop delivery, and processing time/resource limits.
 - Untrusted names/comments remain text. CSV spreadsheet-formula escaping is verified with hostile-looking fixture values.
 - Student self-registration (M5): CSRF and throttling enforced, uniform anti-enumeration responses, safe password handling, pending/approved/rejected/revoked transitions audited, explicit instructor approval plus roster-enrollment link required before any access, revocation effective on subsequent requests, and no privilege escalation to staff or other courses.
-- Learner exam visibility is release-gated end to end: unreleased exam-mapped assignments are absent from the coursework list, detail/file/regrade endpoints 404 before course-wide release, and released file/question data remains scoped to the approved learner's own active submission.
+- Learner exam visibility is matched-work-gated and release-gated end to end: exam-mapped assignments are absent until the approved learner has active matched exam work, matched unreleased exams appear as pending without an exam action, detail/file/regrade endpoints 404 before course-wide release or when unmatched, and released file/question data remains scoped to the approved learner's own active submission.
 
 ### Sync and jobs
 
