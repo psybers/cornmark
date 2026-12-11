@@ -119,6 +119,7 @@ export function ReviewPage() {
   const [exportError, setExportError] = useState<string | null>(null);
   const [reexportBusy, setReexportBusy] = useState(false);
   const [release, setRelease] = useState<GradeRelease | null>(null);
+  const [isPdfAssignment, setIsPdfAssignment] = useState(false);
   const [releaseBusy, setReleaseBusy] = useState(false);
   const [releaseError, setReleaseError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -186,6 +187,7 @@ export function ReviewPage() {
         setIsInstructor(c.role === "instructor");
         setIsStaff(c.role === "instructor" || c.role === "ta");
         setRelease(r);
+        setIsPdfAssignment(r.pdf_id != null);
       })
       .catch((e) => {
         if (!cancelled)
@@ -349,7 +351,9 @@ export function ReviewPage() {
             <h1 className="text-2xl font-semibold text-slate-900">
               Review totals
             </h1>
-            <HelpLink slug="grading-review-export" />
+            {isPdfAssignment ? null : (
+              <HelpLink slug="grading-review-export" />
+            )}
           </div>
           <a
             href={reviewExportUrl(courseId!, aid)}

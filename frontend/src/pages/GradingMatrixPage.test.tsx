@@ -3,11 +3,15 @@ import userEvent from "@testing-library/user-event";
 import {
   createMemoryRouter,
   createRoutesFromElements,
+  MemoryRouter,
+  Route,
   RouterProvider,
+  Routes,
 } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import { appRoutes } from "../App";
+import { GradingMatrixPage } from "./GradingMatrixPage";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -155,6 +159,7 @@ function stubApi(opts: {
   course?: unknown;
   next?: unknown;
   progress?: unknown;
+  release?: unknown;
 } = {}) {
   const calls: RecordedCall[] = [];
   const matrix = opts.matrix ?? MATRIX;
@@ -190,6 +195,19 @@ function stubApi(opts: {
     if (url.includes("/grading/progress/")) {
       return Promise.resolve(jsonResponse(progress));
     }
+    if (url.includes("/grading/release/")) {
+      return Promise.resolve(
+        jsonResponse(
+          opts.release ?? {
+            released: false,
+            released_at: null,
+            released_by_email: null,
+            supported: true,
+            pdf_id: null,
+          },
+        ),
+      );
+    }
     if (url.includes("/submissions/") && method === "POST") {
       return Promise.resolve(jsonResponse({ detail: "ok" }));
     }
@@ -214,7 +232,46 @@ function renderApp(path = "/courses/c1/assignments/7/grading-matrix") {
   return render(<RouterProvider router={router} />);
 }
 
+function renderMatrixOnly() {
+  return render(
+    <MemoryRouter initialEntries={["/courses/c1/assignments/7/grading-matrix"]}>
+      <Routes>
+        <Route
+          path="/courses/:courseId/assignments/:assignmentId/grading-matrix"
+          element={<GradingMatrixPage />}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
 describe("GradingMatrixPage", () => {
+  it("keeps the contextual help link in the exam grading workflow", async () => {
+    stubApi();
+    renderMatrixOnly();
+    expect(await screen.findByText("Amy First")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Help: The exam grading workflow" }),
+    ).toBeInTheDocument();
+  });
+
+  it("omits the duplicate help link for a PDF assignment", async () => {
+    stubApi({
+      release: {
+        released: false,
+        released_at: null,
+        released_by_email: null,
+        supported: true,
+        pdf_id: 8,
+      },
+    });
+    renderMatrixOnly();
+    expect(await screen.findByText("Amy First")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Help: The exam grading workflow" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("renders rows, cell statuses, and the summary strip", async () => {
     stubApi();
     renderApp();

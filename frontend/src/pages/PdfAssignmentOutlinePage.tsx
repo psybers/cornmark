@@ -61,9 +61,7 @@ export function PdfAssignmentOutlinePage() {
   return (
     <OutlinePage
       assignmentId={pdf.assignment_id}
-      chrome={{
-        helpSlug: "pdf-assignments-staff",
-      }}
+      chrome={{ templateTo: null }}
     />
   );
 }

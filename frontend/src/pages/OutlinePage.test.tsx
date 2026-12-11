@@ -1,9 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "../App";
+import { PdfAssignmentOutlinePage } from "./PdfAssignmentOutlinePage";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -98,6 +99,11 @@ function stubApi(opts: {
     if (url === "/api/v1/courses/c1/") {
       return Promise.resolve(jsonResponse(course));
     }
+    if (url === "/api/v1/courses/c1/pdf-assignments/8/") {
+      return Promise.resolve(
+        jsonResponse({ id: 8, assignment_id: 7, assignment_name: "Lab report" }),
+      );
+    }
     if (url === `${base}/` && method === "GET") {
       return Promise.resolve(jsonResponse(outline));
     }
@@ -124,6 +130,19 @@ function renderApp(path = "/courses/c1/assignments/7/outline") {
   );
 }
 
+function renderPdfOutline() {
+  return render(
+    <MemoryRouter initialEntries={["/courses/c1/pdf-assignments/8/outline"]}>
+      <Routes>
+        <Route
+          path="/courses/:courseId/pdf-assignments/:pdfId/outline"
+          element={<PdfAssignmentOutlinePage />}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
 beforeEach(() => {
   stubApi();
 });
@@ -133,6 +152,16 @@ afterEach(() => {
 });
 
 describe("OutlinePage", () => {
+  it("omits the duplicate help link on a PDF-assignment outline", async () => {
+    renderPdfOutline();
+    expect(
+      await screen.findByRole("heading", { name: "Outline", level: 1 }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Help: PDF assignments for staff" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("renders the hierarchy, running totals, and completion status", async () => {
     renderApp();
     expect(await screen.findByText("Section A")).toBeInTheDocument();

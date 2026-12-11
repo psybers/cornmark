@@ -143,6 +143,9 @@ describe("CourseNav", () => {
     renderNav("/courses/1/pdf-assignments/7/submissions");
     // Entity pages render the course and entity names as context, not a second h1.
     expect(await screen.findByText(/Bio 101 · Lab report/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Help: PDF assignments for staff" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -273,6 +276,9 @@ describe("CourseNav", () => {
     const sectionNav = await screen.findByRole("navigation", {
       name: "PDF assignment sections",
     });
+    expect(
+      screen.getByRole("link", { name: "Help: PDF assignments for staff" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
       "aria-current",
       "page",
