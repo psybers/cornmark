@@ -2597,12 +2597,12 @@ export function listLearnerProjects(courseId: string): Promise<LearnerProject[]>
   return apiFetch<LearnerProject[]>(`${learnerProjectsBase(courseId)}/`);
 }
 
-/** Exam-mapped assignments for the learner's course (ADR 0038 scope). */
+/** Matched exam-mapped assignments for the learner's course (ADR 0038/0125 scope). */
 export function listLearnerExams(courseId: string): Promise<LearnerExam[]> {
   return apiFetch<LearnerExam[]>(`/api/v1/learner/courses/${courseId}/exams/`);
 }
 
-/** Released grade view for the learner's own exam work (ADR 0070). */
+/** Released grade view for the learner's own matched exam work (ADR 0070/0125). */
 export function getLearnerExam(
   courseId: string,
   assignmentId: number,

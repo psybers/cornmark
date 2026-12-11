@@ -4318,11 +4318,13 @@ export interface paths {
          *     Mirrors the staff ``isExamMapped`` signals (template/batches/matches/
          *     outline/grades) but returns only learner-safe fields, and excludes
          *     code-project-, PDF-assignment-, and quiz-mapped assignments so they
-         *     never appear twice on the learner coursework list. Entries themselves
-         *     are release-gated (ADR 0124): an exam appears only once staff have
-         *     released its grades course-wide (``ExamGradeRelease``, ADR 0070), so
-         *     ``grade_released`` is always true in this list. Release is independent
-         *     of LMS export acceptance.
+         *     never appear twice on the learner coursework list. Entries are
+         *     matched-work gated (ADR 0125): an exam appears only when the caller
+         *     has active matched exam work, such as a confirmed scan packet or an
+         *     LMS-imported submission. ``grade_released`` is true once staff have
+         *     released the exam's grades course-wide (``ExamGradeRelease``, ADR
+         *     0070) — the point the learner feedback view opens. Release is
+         *     independent of LMS export acceptance.
          */
         get: operations["learner_courses_exams_list"];
         put?: never;
@@ -4344,8 +4346,9 @@ export interface paths {
          * @description GET the released grade view for the caller's own exam work.
          *
          *     404 until staff release the exam's grades course-wide, for
-         *     non-learners, and for non-exam-mapped assignments — the same
-         *     no-existence-leak rule as every learner surface (ADR 0038/0070).
+         *     non-learners, for learners without active matched exam work, and for
+         *     non-exam-mapped assignments — the same no-existence-leak rule as
+         *     every learner surface (ADR 0038/0070/0125).
          */
         get: operations["learner_courses_exams_retrieve"];
         put?: never;
@@ -4367,8 +4370,9 @@ export interface paths {
          * @description Stream one of the learner's own exam files (release-gated).
          *
          *     Serves only IMPORTED files on the caller's active acknowledged
-         *     submission version for a released exam. Packet-backed versions get
-         *     the same variants as the staff packet endpoint: ``?ink=enhance``
+         *     submission version for a released, matched-work-visible exam.
+         *     Packet-backed versions get the same variants as the staff packet
+         *     endpoint: ``?ink=enhance``
          *     returns the ink-tinted render, and under course anonymous grading
          *     the identity regions are blacked out on every variant (ADR 0066) —
          *     the raw scan's pixels carry the student's handwritten name/ID.
@@ -4396,8 +4400,9 @@ export interface paths {
          * @description POST a regrade request on the caller's own released exam item.
          *
          *     Same 404 scope as the released exam detail — approved enrollment,
-         *     exam-mapped assignment, course-wide grade release — so unreleased
-         *     or out-of-scope targets never reveal existence (ADR 0038/0070/0071).
+         *     exam-mapped assignment, active matched exam work, course-wide grade
+         *     release — so unreleased or out-of-scope targets never reveal
+         *     existence (ADR 0038/0070/0071/0125).
          */
         post: operations["learner_courses_exams_regrade_requests_create"];
         delete?: never;

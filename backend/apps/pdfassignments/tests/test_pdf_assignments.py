@@ -13,7 +13,14 @@ from apps.accounts.testutils import approved_learner_link
 from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
 from apps.grading.models import ExamGradeRelease
-from apps.lms.models import Assignment, Enrollment, LmsConnection, Student, Submission
+from apps.lms.models import (
+    Assignment,
+    Enrollment,
+    LmsConnection,
+    Student,
+    Submission,
+    SubmissionVersion,
+)
 from apps.pdfassignments import services
 from apps.pdfassignments.models import (
     PdfAssignment,
@@ -623,7 +630,7 @@ def test_learner_exam_list_excludes_pdf_assignment(
     db: None, client: Client, course: Course, pdf: PdfAssignment, assignment: Assignment
 ) -> None:
     """A pdf assignment with an outline must not leak into learner exams,
-    even when a release row would otherwise satisfy the exam-list gate."""
+    even when matched work and a release row satisfy the exam-list gates."""
     Question.objects.create(assignment=assignment, title="Q1", points=Decimal("5.00"))
     ExamGradeRelease.objects.create(
         assignment=assignment, released_at=timezone.now(), released_by=None
@@ -637,6 +644,10 @@ def test_learner_exam_list_excludes_pdf_assignment(
     enrollment = Enrollment.objects.create(course=course, student=student)
     learner = User.objects.create_user(email="learner2@example.com", password="pw")
     approved_learner_link(user=learner, enrollment=enrollment)
+    submission = Submission.objects.create(
+        assignment=assignment, enrollment=enrollment, state=Submission.State.SUBMITTED
+    )
+    SubmissionVersion.objects.create(submission=submission, attempt=1)
     client.force_login(learner)
     resp = client.get(f"/api/v1/learner/courses/{course.pk}/exams/")
     assert resp.status_code == 200

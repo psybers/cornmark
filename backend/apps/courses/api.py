@@ -40,7 +40,7 @@ from apps.exams.models import (
 from apps.exams.render import RenderError
 from apps.grading import regrade as regrade_services
 from apps.grading import services as grading_services
-from apps.grading.models import GradingResult
+from apps.grading.models import ExamGradeRelease, GradingResult
 from apps.jobs.models import Job
 from apps.lms.crypto import LMSCredentialError, decrypt_token
 from apps.lms.models import (
@@ -1059,15 +1059,50 @@ class LearnerExamSerializer(serializers.Serializer[dict[str, Any]]):
     grade_released = serializers.BooleanField(read_only=True)
 
 
-def _learner_exam_dict(assignment: Assignment, *, time_zone: str | None) -> dict[str, Any]:
+def _learner_exam_dict(
+    assignment: Assignment, *, grade_released: bool, time_zone: str | None
+) -> dict[str, Any]:
     return {
         "id": assignment.pk,
         "name": assignment.name,
         "points_possible": str(assignment.points_possible),
         "due_at": assignment.due_at,
         "time_zone": time_zone,
-        "grade_released": True,
+        "grade_released": grade_released,
     }
+
+
+def _learner_active_exam_work_annotations(enrollment: Enrollment) -> dict[str, Exists]:
+    """Per-ingestion-path annotations for the caller's matched exam work.
+
+    Confirming a scanned packet creates an ``uploaded_exam`` version;
+    unconfirming or an identity correction supersedes it. LMS-imported
+    exams use ``lms`` versions instead. The source-type split matters
+    when an assignment changed ingestion mode: stale LMS import history
+    must not make an uploaded-scan exam visible before a packet is
+    actually matched to the learner.
+    """
+    base = SubmissionVersion.objects.filter(
+        submission__assignment=OuterRef("pk"),
+        submission__enrollment=enrollment,
+        submission__state=Submission.State.SUBMITTED,
+        superseded=False,
+    )
+    return {
+        "has_active_lms_exam_work": Exists(
+            base.filter(source_type=SubmissionVersion.SourceType.LMS)
+        ),
+        "has_active_scan_exam_work": Exists(
+            base.filter(source_type=SubmissionVersion.SourceType.UPLOADED_EXAM)
+        ),
+    }
+
+
+def _learner_active_exam_work_filter() -> Q:
+    """Match the caller's work only for the assignment's ingestion path."""
+    return Q(ingestion_mode="lms_submissions", has_active_lms_exam_work=True) | Q(
+        ingestion_mode="uploaded_scans", has_active_scan_exam_work=True
+    )
 
 
 class LearnerExamListView(APIView):
@@ -1076,18 +1111,20 @@ class LearnerExamListView(APIView):
     Mirrors the staff ``isExamMapped`` signals (template/batches/matches/
     outline/grades) but returns only learner-safe fields, and excludes
     code-project-, PDF-assignment-, and quiz-mapped assignments so they
-    never appear twice on the learner coursework list. Entries themselves
-    are release-gated (ADR 0124): an exam appears only once staff have
-    released its grades course-wide (``ExamGradeRelease``, ADR 0070), so
-    ``grade_released`` is always true in this list. Release is independent
-    of LMS export acceptance.
+    never appear twice on the learner coursework list. Entries are
+    matched-work gated (ADR 0125): an exam appears only when the caller
+    has active matched exam work, such as a confirmed scan packet or an
+    LMS-imported submission. ``grade_released`` is true once staff have
+    released the exam's grades course-wide (``ExamGradeRelease``, ADR
+    0070) — the point the learner feedback view opens. Release is
+    independent of LMS export acceptance.
     """
 
     serializer_class = LearnerExamSerializer
 
     @extend_schema(responses={200: LearnerExamSerializer(many=True)})
     def get(self, request: Request, course_id: str) -> Response:
-        course, _enrollment = _learner_course_and_enrollment(request, course_id)
+        course, enrollment = _learner_course_and_enrollment(request, course_id)
         exam_mapped = (
             Q(has_template=True)
             | Q(has_batches=True)
@@ -1097,18 +1134,35 @@ class LearnerExamListView(APIView):
         )
         assignments = list(
             Assignment.objects.filter(course=course)
-            .annotate(**_assignment_exam_annotations())
+            .annotate(
+                **_assignment_exam_annotations(),
+                **_learner_active_exam_work_annotations(enrollment),
+            )
             .filter(
                 exam_mapped
                 & ~Q(has_code_project=True)
                 & ~Q(has_pdf_assignment=True)
                 & ~Q(has_quiz=True)
-                & Q(grade_release__isnull=False)
+                & _learner_active_exam_work_filter()
             )
             .order_by("due_at", "name", "id")
         )
+        released_ids: set[int] = set()
+        if assignments:
+            released_ids = set(
+                ExamGradeRelease.objects.filter(
+                    assignment_id__in=[a.pk for a in assignments]
+                ).values_list("assignment_id", flat=True)
+            )
         return Response(
-            [_learner_exam_dict(a, time_zone=course.lms_time_zone) for a in assignments]
+            [
+                _learner_exam_dict(
+                    a,
+                    grade_released=a.pk in released_ids,
+                    time_zone=course.lms_time_zone,
+                )
+                for a in assignments
+            ]
         )
 
 
@@ -1121,7 +1175,8 @@ def _learner_exam_context(
     """Course + caller's enrollment + exam-mapped assignment, or 404.
 
     Same visibility rules as the learner exam list: the assignment must
-    carry exam-grading signals and must not be code-project mapped.
+    carry exam-grading signals, must not belong to another assessment
+    profile, and must have active matched work for the caller.
     """
     course, enrollment = _learner_course_and_enrollment(request, course_id)
     exam_mapped = (
@@ -1133,12 +1188,16 @@ def _learner_exam_context(
     )
     assignment = (
         Assignment.objects.filter(course=course, pk=assignment_id)
-        .annotate(**_assignment_exam_annotations())
+        .annotate(
+            **_assignment_exam_annotations(),
+            **_learner_active_exam_work_annotations(enrollment),
+        )
         .filter(
             exam_mapped
             & ~Q(has_code_project=True)
             & ~Q(has_pdf_assignment=True)
             & ~Q(has_quiz=True)
+            & _learner_active_exam_work_filter()
         )
         .first()
     )
@@ -1261,8 +1320,9 @@ class LearnerExamDetailView(APIView):
     """GET the released grade view for the caller's own exam work.
 
     404 until staff release the exam's grades course-wide, for
-    non-learners, and for non-exam-mapped assignments — the same
-    no-existence-leak rule as every learner surface (ADR 0038/0070).
+    non-learners, for learners without active matched exam work, and for
+    non-exam-mapped assignments — the same no-existence-leak rule as
+    every learner surface (ADR 0038/0070/0125).
     """
 
     serializer_class = LearnerExamDetailSerializer
@@ -1304,8 +1364,9 @@ class LearnerExamRegradeRequestCreateView(APIView):
     """POST a regrade request on the caller's own released exam item.
 
     Same 404 scope as the released exam detail — approved enrollment,
-    exam-mapped assignment, course-wide grade release — so unreleased
-    or out-of-scope targets never reveal existence (ADR 0038/0070/0071).
+    exam-mapped assignment, active matched exam work, course-wide grade
+    release — so unreleased or out-of-scope targets never reveal
+    existence (ADR 0038/0070/0071/0125).
     """
 
     serializer_class = LearnerExamRegradeRequestCreateSerializer
@@ -1368,8 +1429,9 @@ class LearnerExamFileView(APIView):
     """Stream one of the learner's own exam files (release-gated).
 
     Serves only IMPORTED files on the caller's active acknowledged
-    submission version for a released exam. Packet-backed versions get
-    the same variants as the staff packet endpoint: ``?ink=enhance``
+    submission version for a released, matched-work-visible exam.
+    Packet-backed versions get the same variants as the staff packet
+    endpoint: ``?ink=enhance``
     returns the ink-tinted render, and under course anonymous grading
     the identity regions are blacked out on every variant (ADR 0066) —
     the raw scan's pixels carry the student's handwritten name/ID.

@@ -2894,7 +2894,7 @@ def is_exam_mapped_assignment(*, assignment: Assignment) -> bool:
 
 
 def release_exam_grades(*, assignment: Assignment, actor: User) -> ExamGradeRelease:
-    """Permanently release this exam's grades to the course's learners.
+    """Permanently release this exam's grades to learners with matched work.
 
     Idempotent like ``projects.results.release_project``: a second call
     returns the existing row unchanged. Release never writes to the LMS
@@ -2993,12 +2993,14 @@ def learner_exam_document(*, assignment: Assignment, enrollment: Enrollment) -> 
     """Released-grade document for one learner's exam (ADR 0070).
 
     Caller must have already verified the assignment's
-    ``ExamGradeRelease`` exists — this function performs no release
-    check. The learner sees only their own active acknowledged
-    submission version: per-leaf scores, the rubric entries selected
-    for each, instructor comments, and the workspace fields needed to
-    render their exam PDF. Learners with no submitted work get
-    ``version: null``, no files, and every question ungraded.
+    ``ExamGradeRelease`` exists and that the learner has active matched
+    work — this function performs neither visibility check. The learner
+    sees only their own active acknowledged submission version:
+    per-leaf scores, the rubric entries selected for each, instructor
+    comments, and the workspace fields needed to render their exam PDF.
+    If no acknowledged active version remains — for example a sole
+    replacement attempt awaiting staff acknowledgment — the document
+    still has ``version: null``, no files, and every question ungraded.
     """
     course = assignment.course
     release = exam_grade_release(assignment=assignment)

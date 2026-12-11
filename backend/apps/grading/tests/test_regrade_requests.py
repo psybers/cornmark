@@ -317,18 +317,35 @@ def test_file_rejects_invalid_targets(
 
 
 @pytest.mark.django_db
-def test_file_without_submission_fails(
+def test_file_unmatched_or_unacknowledged_work_fails(
     client: Client,
     course: Course,
     learner: User,
+    enrollment: Enrollment,
     members: None,
     assignment: Assignment,
     leaf: Question,
     released: None,
 ) -> None:
     client.force_login(learner)
-    # The learner is enrolled but has no submission on this exam.
-    assert _file(client, course, assignment, leaf.pk).status_code == 400
+    # The learner is enrolled but has no matched work on this exam, so
+    # the endpoint hides the exam's existence entirely (ADR 0125).
+    assert _file(client, course, assignment, leaf.pk).status_code == 404
+
+    # A sole replacement attempt still counts as matched work, but it is
+    # not an acknowledged attempt with a grade that can be disputed.
+    submission = Submission.objects.create(
+        assignment=assignment,
+        enrollment=enrollment,
+        state=Submission.State.SUBMITTED,
+        pending_replacement=True,
+    )
+    SubmissionVersion.objects.create(
+        submission=submission, attempt=1, provider_submission_id="sub-pending"
+    )
+    response = _file(client, course, assignment, leaf.pk)
+    assert response.status_code == 400
+    assert "acknowledged attempt" in response.json()["detail"]
 
 
 @pytest.mark.django_db

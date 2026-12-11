@@ -71,7 +71,7 @@ const BIOLOGY_EXAM = {
   points_possible: "100.00",
   due_at: "2099-06-01T23:59:00Z",
   time_zone: "America/Chicago",
-  grade_released: true,
+  grade_released: false,
 };
 
 const CHEMISTRY_EXAM = {

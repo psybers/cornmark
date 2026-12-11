@@ -3,11 +3,12 @@
 Covers the learner-scoped ``/api/v1/learner/courses/{id}/exams/`` read
 model and the released exam detail/file endpoints: exam-mapped
 assignment discovery mirrors the staff signals, scope stays behind the
-ADR 0038 approved-enrollment link, and list visibility plus detail
-access reflect the course-wide ``ExamGradeRelease`` (ADRs 0070/0124) —
-not Canvas export acceptance.
+ADR 0038 approved-enrollment link, and list/detail visibility requires
+active matched work before course-wide ``ExamGradeRelease`` controls
+feedback access (ADRs 0070/0124/0125) — not Canvas export acceptance.
 """
 
+import hashlib
 import json
 from datetime import timedelta
 from decimal import Decimal
@@ -22,6 +23,8 @@ from apps.accounts.models import User
 from apps.accounts.testutils import approved_learner_link
 from apps.assignments.models import Question, RubricEntry
 from apps.courses.models import Course, CourseMember
+from apps.exams import matching
+from apps.exams.models import BatchStatus, ExamPacket, ExamTemplate, ScanBatch
 from apps.grading.models import GradingResult
 from apps.grading.services import release_exam_grades
 from apps.lms.models import (
@@ -104,14 +107,47 @@ def _submission(enrollment: Enrollment, assignment: Assignment) -> Submission:
     )
 
 
-def _graded_version(submission: Submission, assignment: Assignment) -> SubmissionVersion:
-    """One acknowledged version with a graded leaf result + rubric pick."""
-    version = SubmissionVersion.objects.create(
+def _version(submission: Submission) -> SubmissionVersion:
+    return SubmissionVersion.objects.create(
         submission=submission,
         attempt=1,
         source_type=SubmissionVersion.SourceType.LMS,
         provider_submission_id=f"sub-{submission.pk}-1",
     )
+
+
+def _matched_work(enrollment: Enrollment, assignment: Assignment) -> SubmissionVersion:
+    return _version(_submission(enrollment, assignment))
+
+
+def _scan_packet(assignment: Assignment) -> ExamPacket:
+    """Minimal confirmed-able scan packet for visibility tests."""
+    template = ExamTemplate.objects.create(assignment=assignment)
+    assignment.ingestion_mode = "uploaded_scans"
+    assignment.save(update_fields=["ingestion_mode"])
+    batch = ScanBatch.objects.create(
+        template=template,
+        object_key=f"scan-{assignment.pk}.pdf",
+        sha256=hashlib.sha256(f"scan-{assignment.pk}".encode()).hexdigest(),
+        page_count=1,
+        status=BatchStatus.READY,
+        packet_size=1,
+    )
+    return ExamPacket.objects.create(
+        template=template,
+        assignment=assignment,
+        batch=batch,
+        packet_index=0,
+        page_map=[0],
+        object_key=f"packet-{assignment.pk}.pdf",
+        sha256=hashlib.sha256(f"packet-{assignment.pk}".encode()).hexdigest(),
+        size_bytes=8,
+    )
+
+
+def _graded_version(submission: Submission, assignment: Assignment) -> SubmissionVersion:
+    """One acknowledged version with a graded leaf result + rubric pick."""
+    version = _version(submission)
     question = Question.objects.get(assignment=assignment)
     entry, _created = RubricEntry.objects.get_or_create(
         question=question,
@@ -169,47 +205,110 @@ def test_exam_list_requires_approved_learner_enrollment(
 
 
 @pytest.mark.django_db
-def test_exam_list_returns_only_released_exam_mapped_assignments(
-    client: Client, course: Course, instructor: User, learner: Any
+def test_exam_list_packet_match_moves_unmatched_to_pending_to_released(
+    client: Client, course: Course, connection: LmsConnection, instructor: User, learner: Any
 ) -> None:
-    user, _enrollment = learner
+    """The three learner visibility states: no matched work hides the
+    exam; a confirmed packet shows it as pending; course-wide release
+    flips the card to released/actionable."""
+    user, enrollment = learner
     exam = _exam_assignment(
         course,
         name="Midterm",
         due_at=timezone.now() - timedelta(days=1),
     )
-    # A plain Canvas assignment with no exam-grading signals stays out.
-    Assignment.objects.create(
+    packet = _scan_packet(exam)
+    # A plain Canvas assignment stays out even when the learner has
+    # submission work for it, and another roster learner's matched exam
+    # work never makes the exam visible to this caller.
+    plain = Assignment.objects.create(
         course=course,
         external_assignment_id="ext-plain",
         name="Reading quiz",
         points_possible=Decimal("10.00"),
     )
+    _matched_work(enrollment, plain)
+    other_student = Student.objects.create(
+        connection=connection, provider_user_id="stu-other", name="Other Student"
+    )
+    other_enrollment = Enrollment.objects.create(course=course, student=other_student)
+    _matched_work(other_enrollment, exam)
 
     client.force_login(user)
     response = client.get(EXAMS_URL.format(course=course.pk))
     assert response.status_code == 200
     assert response.json() == []
 
-    release_exam_grades(assignment=exam, actor=instructor)
-    response = client.get(EXAMS_URL.format(course=course.pk))
-    assert response.status_code == 200
-    rows = response.json()
+    matching.confirm_packet(packet=packet, enrollment=enrollment, actor=instructor)
+    rows = client.get(EXAMS_URL.format(course=course.pk)).json()
     assert [row["id"] for row in rows] == [exam.pk]
     assert rows[0]["name"] == "Midterm"
     assert rows[0]["points_possible"] == "100.00"
-    assert rows[0]["grade_released"] is True
+    assert rows[0]["grade_released"] is False
     assert rows[0]["time_zone"] == course.lms_time_zone
+
+    release_exam_grades(assignment=exam, actor=instructor)
+    rows = client.get(EXAMS_URL.format(course=course.pk)).json()
+    assert [row["id"] for row in rows] == [exam.pk]
+    assert rows[0]["grade_released"] is True
+
+
+@pytest.mark.django_db
+def test_scan_exam_visibility_follows_packet_work_not_stale_lms_history(
+    client: Client, course: Course, instructor: User, learner: Any
+) -> None:
+    """An uploaded-scan exam is matched by its confirmed packet. LMS
+    import history left behind from before the ingestion-mode switch
+    neither exposes the exam nor keeps it visible after unconfirm."""
+    user, enrollment = learner
+    exam = _exam_assignment(course, name="Scan exam")
+    _matched_work(enrollment, exam)  # pre-switch LMS-version history
+    packet = _scan_packet(exam)
+
+    client.force_login(user)
+    assert client.get(EXAMS_URL.format(course=course.pk)).json() == []
+
+    matching.confirm_packet(packet=packet, enrollment=enrollment, actor=instructor)
+    assert [row["id"] for row in client.get(EXAMS_URL.format(course=course.pk)).json()] == [exam.pk]
+
+    matching.unconfirm_packet(packet=packet, actor=instructor)
+    assert client.get(EXAMS_URL.format(course=course.pk)).json() == []
+
+
+@pytest.mark.django_db
+def test_exam_list_hides_superseded_or_excluded_work(
+    client: Client, course: Course, learner: Any
+) -> None:
+    """Only active submitted work counts as matched: unconfirming or an
+    identity correction supersedes the version, and staff-excluded work
+    no longer exposes the exam card."""
+    user, enrollment = learner
+    exam = _exam_assignment(course, name="Matched exam")
+    version = _matched_work(enrollment, exam)
+
+    client.force_login(user)
+    assert [row["id"] for row in client.get(EXAMS_URL.format(course=course.pk)).json()] == [exam.pk]
+
+    version.superseded = True
+    version.save(update_fields=["superseded"])
+    assert client.get(EXAMS_URL.format(course=course.pk)).json() == []
+
+    version.superseded = False
+    version.save(update_fields=["superseded"])
+    version.submission.state = Submission.State.EXCLUDED
+    version.submission.save(update_fields=["state"])
+    assert client.get(EXAMS_URL.format(course=course.pk)).json() == []
 
 
 @pytest.mark.django_db
 def test_exam_list_excludes_code_project_mapped_assignments(
     client: Client, course: Course, instructor: User, learner: Any
 ) -> None:
-    """A released assignment carrying both exam signals and a code project
-    must appear only on the project side of the coursework list."""
-    user, _enrollment = learner
+    """A matched, released assignment carrying both exam signals and a
+    code project must appear only on the project side of the list."""
+    user, enrollment = learner
     dual_mapped = _exam_assignment(course, name="Dual mapped")
+    _matched_work(enrollment, dual_mapped)
     CodeProject.objects.create(course=course, assignment=dual_mapped)
     release_exam_grades(assignment=dual_mapped, actor=instructor)
 
@@ -222,10 +321,11 @@ def test_exam_list_excludes_code_project_mapped_assignments(
 def test_exam_list_excludes_quiz_mapped_assignments(
     client: Client, course: Course, instructor: User, learner: Any
 ) -> None:
-    """A released assignment carrying both exam signals and a quiz must
-    appear only on the quiz side of the coursework list."""
-    user, _enrollment = learner
+    """A matched, released assignment carrying both exam signals and a
+    quiz must appear only on the quiz side of the coursework list."""
+    user, enrollment = learner
     dual_mapped = _exam_assignment(course, name="Quiz mapped")
+    _matched_work(enrollment, dual_mapped)
     Quiz.objects.create(course=course, assignment=dual_mapped)
     release_exam_grades(assignment=dual_mapped, actor=instructor)
 
@@ -235,22 +335,28 @@ def test_exam_list_excludes_quiz_mapped_assignments(
 
 
 @pytest.mark.django_db
-def test_exam_list_visibility_follows_course_wide_release(
+def test_exam_list_grade_released_follows_course_wide_release(
     client: Client, course: Course, instructor: User, learner: Any
 ) -> None:
-    """Only exams with ``ExamGradeRelease`` appear, for every approved
-    learner in the course; unreleased exam-mapped assignments stay hidden."""
-    user, _enrollment = learner
+    """Matched exams are visible before release, while only the exam with
+    ``ExamGradeRelease`` is marked released/actionable."""
+    user, enrollment = learner
     released_exam = _exam_assignment(course, name="Released exam")
-    _exam_assignment(course, name="Pending exam")
+    pending_exam = _exam_assignment(course, name="Pending exam")
+    _matched_work(enrollment, released_exam)
+    _matched_work(enrollment, pending_exam)
 
     client.force_login(user)
-    assert client.get(EXAMS_URL.format(course=course.pk)).json() == []
+    rows = client.get(EXAMS_URL.format(course=course.pk)).json()
+    by_name = {row["name"]: row for row in rows}
+    assert by_name["Released exam"]["grade_released"] is False
+    assert by_name["Pending exam"]["grade_released"] is False
 
     release_exam_grades(assignment=released_exam, actor=instructor)
     rows = client.get(EXAMS_URL.format(course=course.pk)).json()
-    assert [row["name"] for row in rows] == ["Released exam"]
-    assert rows[0]["grade_released"] is True
+    by_name = {row["name"]: row for row in rows}
+    assert by_name["Released exam"]["grade_released"] is True
+    assert by_name["Pending exam"]["grade_released"] is False
 
 
 # --- Released exam detail + file endpoints (ADR 0070) ------------------------
@@ -329,16 +435,22 @@ def test_exam_detail_never_shows_other_students_work(
 
 
 @pytest.mark.django_db
-def test_exam_detail_without_submission_shows_ungraded_questions(
+def test_exam_detail_requires_matched_work_then_shows_ungraded_questions(
     client: Client, course: Course, instructor: User, learner: Any
 ) -> None:
-    user, _enrollment = learner
+    """Released exams 404 for unmatched learners; once the learner has
+    active matched but still ungraded work, the detail scopes to it."""
+    user, enrollment = learner
     assignment = _exam_assignment(course)
     release_exam_grades(assignment=assignment, actor=instructor)
+    url = EXAM_DETAIL_URL.format(course=course.pk, assignment=assignment.pk)
 
     client.force_login(user)
-    doc = _json(client.get(EXAM_DETAIL_URL.format(course=course.pk, assignment=assignment.pk)))
-    assert doc["version"] is None
+    assert client.get(url).status_code == 404
+
+    version = _matched_work(enrollment, assignment)
+    doc = _json(client.get(url))
+    assert doc["version"]["id"] == version.pk
     assert doc["total"] is None
     assert doc["files"] == []
     assert [q["result"] for q in doc["questions"]] == [None]

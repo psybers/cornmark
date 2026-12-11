@@ -4,8 +4,9 @@
  * Read-only counterpart of the grading workspace: once staff release an
  * exam's grades, the learner sees their own submission PDF beside a
  * per-question breakdown — score, applied rubric entries, adjustment,
- * and instructor comment. The endpoint 404s until release, so this
- * page is only reachable from released coursework cards.
+ * and instructor comment. The endpoint 404s until release and for
+ * unmatched work, so this page is only reachable from released
+ * coursework cards.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
