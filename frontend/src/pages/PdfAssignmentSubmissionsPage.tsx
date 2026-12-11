@@ -114,25 +114,25 @@ export function PdfAssignmentSubmissionsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">
-          Submissions — {pdf.assignment_name}
-        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-semibold text-slate-900">Submissions</h1>
+          {isStaff && (
+            <button
+              type="button"
+              onClick={() => {
+                setBehalfError(null);
+                setBehalfOpen(true);
+              }}
+              className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Submit on behalf of a student
+            </button>
+          )}
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           Every submission subject: individual learners and shared groups. The
           newest attempt is the one that gets graded.
         </p>
-        {isStaff && (
-          <button
-            type="button"
-            onClick={() => {
-              setBehalfError(null);
-              setBehalfOpen(true);
-            }}
-            className="mt-3 rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Submit on behalf of a student
-          </button>
-        )}
       </div>
 
       {error ? (

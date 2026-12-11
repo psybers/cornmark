@@ -285,6 +285,15 @@ describe("PdfAssignmentSubmissionsPage", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText("Alex Doe")).toBeInTheDocument();
+    const heading = screen.getByRole("heading", {
+      level: 1,
+      name: "Submissions",
+    });
+    const behalfButton = screen.getByRole("button", {
+      name: "Submit on behalf of a student",
+    });
+    expect(behalfButton.parentElement).toBe(heading.parentElement);
+    expect(heading.parentElement).toHaveClass("justify-between");
     expect(screen.getByText("Group 11")).toBeInTheDocument();
     expect(screen.getAllByText("Individual").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Group").length).toBeGreaterThan(0);
