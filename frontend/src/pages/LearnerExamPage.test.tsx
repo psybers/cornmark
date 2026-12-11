@@ -229,7 +229,7 @@ describe("LearnerExamPage", () => {
     expect(await screen.findByText("Adjustment: -1.00")).toBeInTheDocument();
   });
 
-  it("shows an empty state when the learner has no submitted work", async () => {
+  it("shows an empty state when no acknowledged exam version is available", async () => {
     stubFetch({ ...EXAM_DETAIL, version: null, files: [], total: null });
     renderPage();
     expect(await screen.findByText("No submitted work")).toBeInTheDocument();
