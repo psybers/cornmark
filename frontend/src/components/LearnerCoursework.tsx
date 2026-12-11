@@ -35,6 +35,13 @@ type CourseworkItem = {
   quiz?: LearnerQuizSummary;
 };
 
+const KIND_BADGES: Record<CourseworkItem["kind"], { label: string; className: string }> = {
+  exam: { label: "Exam", className: "bg-violet-100 text-violet-800" },
+  pdf: { label: "Assignment", className: "bg-sky-100 text-sky-800" },
+  quiz: { label: "Quiz", className: "bg-amber-100 text-amber-800" },
+  project: { label: "Project", className: "bg-emerald-100 text-emerald-800" },
+};
+
 function byDueAsc(a: CourseworkItem, b: CourseworkItem): number {
   if (!a.dueAt && !b.dueAt) return a.title.localeCompare(b.title);
   if (!a.dueAt) return 1;
@@ -173,7 +180,14 @@ function CourseworkCard({
     <li className="rounded-lg border border-slate-200 bg-white p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-lg font-semibold">{item.title}</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-lg font-semibold">{item.title}</h3>
+            <span
+              className={`rounded px-2 py-0.5 text-xs font-medium ${KIND_BADGES[item.kind].className}`}
+            >
+              {KIND_BADGES[item.kind].label}
+            </span>
+          </div>
           <p className="text-sm text-slate-600">
             {itemDetails(item, now).map((part, i) => (
               <Fragment key={i}>

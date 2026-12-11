@@ -173,6 +173,7 @@ describe("LearnerCoursework", () => {
     const projectCard = within(openSection)
       .getByRole("heading", { name: "Build a parser" })
       .closest("li") as HTMLElement;
+    expect(within(projectCard).getByText("Project")).toBeInTheDocument();
     expect(within(projectCard).getByText(/2 of 3 attempts remaining/)).toBeInTheDocument();
     // Exams never sit in the open/upcoming sections — even with a future
     // due date they group under Grades pending until the instructor
@@ -182,6 +183,7 @@ describe("LearnerCoursework", () => {
     const examCard = within(pendingSection)
       .getByRole("heading", { name: "Undated exam" })
       .closest("li") as HTMLElement;
+    expect(within(examCard).getByText("Exam")).toBeInTheDocument();
     expect(within(examCard).queryByText(/due date/i)).not.toBeInTheDocument();
     expect(within(examCard).getByText(/100\.00 pts/)).toBeInTheDocument();
     expect(
@@ -252,6 +254,7 @@ describe("LearnerCoursework", () => {
     const card = (await screen.findByRole("heading", { name: "Lab report" })).closest(
       "li",
     ) as HTMLElement;
+    expect(within(card).getByText("Assignment")).toBeInTheDocument();
     expect(within(card).getByText(/25\.00 pts/)).toBeInTheDocument();
     expect(within(card).getByText(/2 attempt\(s\) submitted/)).toBeInTheDocument();
     expect(
@@ -290,6 +293,7 @@ describe("LearnerCoursework", () => {
     const card = (await screen.findByRole("heading", { name: "Cell biology quiz" })).closest(
       "li",
     ) as HTMLElement;
+    expect(within(card).getByText("Quiz")).toBeInTheDocument();
     expect(within(card).getByText(/15\.00 pts/)).toBeInTheDocument();
     const status = within(card).getByText("In progress");
     expect(status).toHaveClass("font-semibold", "text-emerald-700");
