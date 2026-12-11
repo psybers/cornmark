@@ -291,7 +291,7 @@ describe("PdfAssignmentSubmissionsPage", () => {
     expect(screen.getByText("graded")).toBeInTheDocument();
   });
 
-  it("shows the grade-release control and regrade queue", async () => {
+  it("keeps grade release and regrade requests on the review page", async () => {
     const requests = stubFetch(SUBMISSION_DOC, {
       release: RELEASE,
       regradeRequests: REGRADE_REQUESTS,
@@ -306,50 +306,27 @@ describe("PdfAssignmentSubmissionsPage", () => {
         </Routes>
       </MemoryRouter>,
     );
-    // Release control posts to the assignment-scoped endpoint.
-    const releaseButton = await screen.findByRole("button", {
-      name: "Release grades to learners",
-    });
-    await userEvent.click(releaseButton);
-    await waitFor(() =>
-      expect(
-        requests.some(
-          (r) =>
-            r.url === "/api/v1/courses/1/assignments/5/grading/release/" &&
-            r.method === "POST",
-        ),
-      ).toBe(true),
-    );
-    expect(await screen.findByText("Released to learners")).toBeInTheDocument();
 
-    // The pending dispute lists with the group-aware filer label.
-    expect(screen.getByText("Problem 1 · attempt 2")).toBeInTheDocument();
-    expect(screen.getByText("filed by Alex Doe")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Problem 1/ }));
-    expect(await screen.findByText("Student dispute")).toBeInTheDocument();
+    expect(await screen.findByText("Alex Doe")).toBeInTheDocument();
     expect(
-      screen.getByText("I think this was marked wrong"),
-    ).toBeInTheDocument();
-    // Resolving upheld posts to the pdf-scoped resolve endpoint.
-    await userEvent.click(screen.getByRole("button", { name: "Resolve" }));
-    await userEvent.type(
-      screen.getByLabelText(/Resolution note/),
-      "Score stands.",
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Resolve request" }),
-    );
-    await waitFor(() =>
-      expect(
-        requests.some(
-          (r) =>
-            r.url ===
-              "/api/v1/courses/1/pdf-assignments/7/regrade-requests/11/resolve/" &&
-            r.method === "POST" &&
-            (r.body as { outcome: string }).outcome === "upheld",
-        ),
-      ).toBe(true),
-    );
+      screen.queryByRole("heading", { name: "Learner grade release" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Regrade requests" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Release grades to learners" }),
+    ).not.toBeInTheDocument();
+    expect(
+      requests.some((r) =>
+        r.url === "/api/v1/courses/1/assignments/5/grading/release/",
+      ),
+    ).toBe(false);
+    expect(
+      requests.some((r) =>
+        r.url === "/api/v1/courses/1/pdf-assignments/7/regrade-requests/",
+      ),
+    ).toBe(false);
   });
 });
 

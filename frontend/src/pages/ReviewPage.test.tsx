@@ -293,6 +293,9 @@ function stubApi(
     if (url.endsWith("/grading/regrade-requests/")) {
       return Promise.resolve(jsonResponse([]));
     }
+    if (url.endsWith("/pdf-assignments/8/regrade-requests/")) {
+      return Promise.resolve(jsonResponse([]));
+    }
     if (url.endsWith("/grading/review/")) {
       return Promise.resolve(jsonResponse(review));
     }
@@ -794,6 +797,18 @@ describe("ReviewPage", () => {
     renderApp();
     expect(
       await screen.findByRole("heading", { name: "Regrade requests" }),
+    ).toBeInTheDocument();
+  });
+
+  it("uses the PDF regrade queue for a PDF-backed assignment", async () => {
+    stubApi(REVIEW, CURRENT_APPROVAL, PREVIEW, COURSE, [], {
+      release: { ...RELEASE_STATE, pdf_id: 8 },
+    });
+    renderApp();
+    expect(
+      await screen.findByText(
+        "Learner disputes on released PDF-assignment items appear here.",
+      ),
     ).toBeInTheDocument();
   });
 });
