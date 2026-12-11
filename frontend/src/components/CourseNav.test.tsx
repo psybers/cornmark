@@ -182,6 +182,9 @@ describe("CourseNav", () => {
     expect(
       within(sectionNav).getByRole("link", { name: "Settings" }),
     ).toHaveAttribute("href", "/courses/1/quizzes/7");
+    expect(
+      within(sectionNav).getByRole("link", { name: "Outline" }),
+    ).toHaveAttribute("href", "/courses/1/quizzes/7/rubric");
   });
 
   it("shows project sections with Submissions active on an attempt page", async () => {

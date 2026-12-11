@@ -65,7 +65,7 @@ function gradingHref(
 }
 
 export function GradingMatrixPage() {
-  usePageTitle("Grading matrix");
+  usePageTitle("Grading");
   const { courseId, assignmentId } = useParams<{
     courseId: string;
     assignmentId: string;
@@ -194,7 +194,7 @@ export function GradingMatrixPage() {
     <div className="space-y-4">
       <div>
         <div className="flex items-center gap-2">
-          <h1 className="mt-1 text-2xl font-bold">Grading matrix</h1>
+          <h1 className="mt-1 text-2xl font-bold">Grading</h1>
           <HelpLink slug="exam-grading-workflow" />
         </div>
         <p className="mt-1 text-sm text-slate-600">

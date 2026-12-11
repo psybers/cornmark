@@ -166,7 +166,7 @@ export function QuizGradingPage() {
           title={leafQuestions.length === 0 ? "No questions yet" : "No attempts"}
           description={
             leafQuestions.length === 0
-              ? "Add questions on the Rubric page before grading."
+              ? "Add questions on the Outline page before grading."
               : "Learner attempts will appear here once students start the quiz."
           }
         />
