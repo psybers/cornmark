@@ -24,6 +24,7 @@ import {
   getAnswerGroupRun,
   getAnswerQuestionConfig,
   getCourse,
+  getGradeRelease,
   getNextUngraded,
   getOutline,
   listAnswerGroupRuns,
@@ -92,6 +93,7 @@ export function AnswerGroupsPage() {
   >(null);
   const [isInstructor, setIsInstructor] = useState(false);
   const [canEdit, setCanEdit] = useState(false);
+  const [isPdfAssignment, setIsPdfAssignment] = useState(false);
   const [config, setConfig] = useState<AnswerQuestionConfig | null>(null);
   const [runs, setRuns] = useState<AnswerGroupRunListResponse["results"] | null>(null);
   const [run, setRun] = useState<AnswerGroupRun | null>(null);
@@ -149,7 +151,11 @@ export function AnswerGroupsPage() {
 
   const loadShell = useCallback(async () => {
     if (!courseId || !aid) return;
-    const [outline, course] = await Promise.all([getOutline(courseId, aid), getCourse(courseId)]);
+    const [outline, course, release] = await Promise.all([
+      getOutline(courseId, aid),
+      getCourse(courseId),
+      getGradeRelease(courseId, aid).catch(() => null),
+    ]);
     const all = outline.questions;
     const leaves = all
       .filter((q) => !all.some((c) => c.parent_id === q.id))
@@ -157,6 +163,7 @@ export function AnswerGroupsPage() {
     setLeafQuestions(leaves);
     setIsInstructor(course.role === "instructor");
     setCanEdit(course.role === "instructor" || course.role === "ta");
+    setIsPdfAssignment(release?.pdf_id != null);
   }, [courseId, aid]);
 
   /**
@@ -826,7 +833,7 @@ export function AnswerGroupsPage() {
         </div>
         <div className="flex items-center gap-2">
           <h1 className="mt-1 text-2xl font-bold">Answer groups</h1>
-          <HelpLink slug="grading-review-export" />
+          {isPdfAssignment ? null : <HelpLink slug="grading-review-export" />}
         </div>
         <p className="mt-1 text-sm text-slate-600">
           Similar-answer review for uploaded exams. Groups are proposals until

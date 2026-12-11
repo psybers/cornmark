@@ -237,6 +237,7 @@ interface StubOptions {
   emptyRuns?: boolean;
   answers?: unknown;
   nextUngraded?: unknown;
+  release?: unknown;
   detectRegions?: { rect: number[] }[];
   detectOptions?: string[];
   detectStatus?: number;
@@ -300,6 +301,19 @@ function stubApi(opts: StubOptions = {}) {
       if (url === "/api/v1/courses/c1/") return Promise.resolve(jsonResponse(course));
       if (url === "/api/v1/courses/c1/assignments/7/outline/") {
         return Promise.resolve(jsonResponse(outline));
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/grading/release/") {
+        return Promise.resolve(
+          jsonResponse(
+            opts.release ?? {
+              released: false,
+              released_at: null,
+              released_by_email: null,
+              supported: true,
+              pdf_id: null,
+            },
+          ),
+        );
       }
       if (url === "/api/v1/courses/c1/assignments/7/answer-questions/5/config/") {
         if (method === "PUT") return Promise.resolve(jsonResponse(CONFIG));
@@ -445,6 +459,29 @@ describe("AnswerGroupsPage", () => {
     expect(screen.getByText(/Not comparable \(2\)/)).toBeInTheDocument();
     // Non-comparable answers still offer a manual "move to" override.
     expect(screen.getByLabelText("Move answer 506 to group")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Help: Grading, review, and export" }),
+    ).toBeInTheDocument();
+  });
+
+  it("omits the duplicate help link for a PDF assignment", async () => {
+    stubApi({
+      release: {
+        released: false,
+        released_at: null,
+        released_by_email: null,
+        supported: true,
+        pdf_id: 8,
+      },
+    });
+    renderApp();
+
+    expect(
+      await screen.findByRole("article", { name: "Group Hand grouped" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Help: Grading, review, and export" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the selected question's template crop", async () => {

@@ -248,6 +248,7 @@ function stubApi(
     questionRegions?: Record<string, { page: number; rect: number[] }[]>;
     packet?: boolean;
     pageSelections?: unknown;
+    release?: unknown;
     regradeDetail?: unknown;
     resolveDetail?: unknown;
     resolveFails?: boolean;
@@ -392,6 +393,19 @@ function stubApi(
       }
       return Promise.resolve(jsonResponse(opts.progress ?? PROGRESS));
     }
+    if (url === `${base}/grading/release/`) {
+      return Promise.resolve(
+        jsonResponse(
+          opts.release ?? {
+            released: false,
+            released_at: null,
+            released_by_email: null,
+            supported: true,
+            pdf_id: null,
+          },
+        ),
+      );
+    }
     if (url === `${base}/grading/results/77/history/`) {
       return Promise.resolve(jsonResponse([]));
     }
@@ -478,6 +492,26 @@ describe("GradingPage", () => {
     const select = screen.getByLabelText("Question");
     await waitFor(() => expect(select).toHaveValue("2"));
     expect(await screen.findByTestId("pdf-page")).toHaveAttribute("data-page", "1");
+    expect(
+      screen.getByRole("link", { name: "Help: Grading, review, and export" }),
+    ).toBeInTheDocument();
+  });
+
+  it("omits the duplicate help link for a PDF assignment", async () => {
+    stubApi({
+      release: {
+        released: false,
+        released_at: null,
+        released_by_email: null,
+        supported: true,
+        pdf_id: 8,
+      },
+    });
+    renderApp();
+    expect(await screen.findByText(/Stu Dent/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Help: Grading, review, and export" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the answer-groups link only when the assignment supports it", async () => {

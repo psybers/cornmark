@@ -30,6 +30,7 @@ import {
   ApiError,
   examPacketFileUrl,
   getExamRegradeRequest,
+  getGradeRelease,
   getGradingProgress,
   getGradingQueue,
   getGradingWorkspace,
@@ -252,6 +253,7 @@ export function GradingPage() {
   const [navError, setNavError] = useState<string | null>(null);
   const navigate = useNavigate();
   const [queue, setQueue] = useState<GradingQueue | null>(null);
+  const [isPdfAssignment, setIsPdfAssignment] = useState(false);
   // Assignment-wide progress (P08-03): refreshed on save, window focus,
   // and a periodic poll — no WebSockets or claiming.
   const [progress, setProgress] = useState<GradingProgress | null>(null);
@@ -300,11 +302,13 @@ export function GradingPage() {
         getGradingWorkspace(courseId, aid, vid),
         getOutline(courseId, aid),
         getGradingQueue(courseId, aid),
+        getGradeRelease(courseId, aid).catch(() => null),
       ])
-        .then(([ws, outline, q]) => {
+        .then(([ws, outline, q, release]) => {
           if (cancelled) return;
           setWorkspace(ws);
           setQueue(q);
+          setIsPdfAssignment(release?.pdf_id != null);
           const all = outline.questions;
           const leaves = all
             .filter((q) => !all.some((c) => c.parent_id === q.id))
@@ -1007,7 +1011,7 @@ export function GradingPage() {
           <h1 className="text-lg font-semibold text-slate-900">
             Grading — {workspace.version.student_name}
           </h1>
-          <HelpLink slug="grading-review-export" />
+          {isPdfAssignment ? null : <HelpLink slug="grading-review-export" />}
         </div>
         {workspace.version.attempt > 1 || workspace.version.superseded ? (
           <span className="text-sm text-slate-500">

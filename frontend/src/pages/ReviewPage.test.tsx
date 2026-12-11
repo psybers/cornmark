@@ -324,6 +324,9 @@ describe("ReviewPage", () => {
 
     // Eligibility denominator and distinct non-eligible counts.
     expect(await screen.findByText("Eligible:")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Help: Grading, review, and export" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Fully graded:")).toBeInTheDocument();
     expect(screen.getByText("Incomplete:")).toBeInTheDocument();
     expect(screen.getByText("Missing:")).toBeInTheDocument();
@@ -810,5 +813,8 @@ describe("ReviewPage", () => {
         "Learner disputes on released PDF-assignment items appear here.",
       ),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Help: Grading, review, and export" }),
+    ).not.toBeInTheDocument();
   });
 });

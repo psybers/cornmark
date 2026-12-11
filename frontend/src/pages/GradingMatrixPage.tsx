@@ -5,6 +5,7 @@ import {
   acknowledgeAttempt,
   ApiError,
   getCourse,
+  getGradeRelease,
   getGradingMatrix,
   getGradingProgress,
   getNextUngraded,
@@ -81,6 +82,7 @@ export function GradingMatrixPage() {
 
   const [matrix, setMatrix] = useState<GradingMatrix | null>(null);
   const [progress, setProgress] = useState<GradingProgress | null>(null);
+  const [isPdfAssignment, setIsPdfAssignment] = useState(false);
   const [canManage, setCanManage] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -98,7 +100,7 @@ export function GradingMatrixPage() {
   const load = useCallback(async () => {
     if (!courseId || !aid) return;
     try {
-      const [m, course, p] = await Promise.all([
+      const [m, course, p, release] = await Promise.all([
         getGradingMatrix(courseId, aid, {
           state,
           result_status: resultStatus,
@@ -107,9 +109,11 @@ export function GradingMatrixPage() {
         getCourse(courseId),
         // Progress is advisory — a failure must not block the matrix.
         getGradingProgress(courseId, aid).catch(() => null),
+        getGradeRelease(courseId, aid).catch(() => null),
       ]);
       setMatrix(m);
       setProgress(p);
+      setIsPdfAssignment(release?.pdf_id != null);
       setCanManage(course.role === "instructor");
       setError(null);
     } catch (e) {
@@ -195,7 +199,7 @@ export function GradingMatrixPage() {
       <div>
         <div className="flex items-center gap-2">
           <h1 className="mt-1 text-2xl font-bold">Grading</h1>
-          <HelpLink slug="exam-grading-workflow" />
+          {isPdfAssignment ? null : <HelpLink slug="exam-grading-workflow" />}
         </div>
         <p className="mt-1 text-sm text-slate-600">
           {s.eligible} gradable · {s.missing} missing · {s.excluded} excluded ·{" "}

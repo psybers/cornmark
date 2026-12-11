@@ -475,7 +475,6 @@ function TreeView({
 
 /** Chrome overrides for non-exam consumers (PDF assignments, M7). */
 export interface OutlineChrome {
-  helpSlug?: string;
   /** Hide the exam-template link when null/undefined under a chrome override. */
   templateTo?: string | null;
 }
@@ -672,10 +671,7 @@ export function OutlinePage({
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-semibold text-slate-900">Outline</h1>
-              {(() => {
-                const slug = chrome ? chrome.helpSlug : "exam-template-outline";
-                return slug ? <HelpLink slug={slug} /> : null;
-              })()}
+              {chrome ? null : <HelpLink slug="exam-template-outline" />}
             </div>
           </div>
           {isInstructor && (chrome ? chrome.templateTo != null : true) ? (
