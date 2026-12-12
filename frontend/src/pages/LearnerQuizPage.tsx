@@ -34,6 +34,7 @@ import {
   RegradeRequestStatus,
 } from "../components/RegradeRequestStatus";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { InstructorComment } from "../components/feedback";
 import { quizSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { buildQuizSections } from "../lib/quizSections";
@@ -123,20 +124,20 @@ function ReleasedGrade({
     return <p className="mt-1 text-xs text-slate-500">Not yet graded.</p>;
   }
   return (
-    <p className="mt-1 text-sm">
-      <span className="font-medium">
-        Score: {grade.points} / {grade.max_points}
-      </span>
-      {autoGraded ? (
-        <>
-          {" "}
-          <HelpLink slug="quiz-auto-grading" />
-        </>
-      ) : null}
-      {grade.comment ? (
-        <span className="ml-2 text-slate-600">— {grade.comment}</span>
-      ) : null}
-    </p>
+    <div className="mt-1 space-y-2">
+      <p className="text-sm">
+        <span className="font-semibold text-slate-900">{grade.points}</span>
+        {" / "}
+        {grade.max_points} pts
+        {autoGraded ? (
+          <>
+            {" "}
+            <HelpLink slug="quiz-auto-grading" />
+          </>
+        ) : null}
+      </p>
+      {grade.comment ? <InstructorComment comment={grade.comment} /> : null}
+    </div>
   );
 }
 

@@ -64,6 +64,26 @@ describe("LoginPage", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("validates required fields through the structured error wiring", async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url === "/api/v1/config/") return Promise.resolve(jsonResponse({ demo_mode: false }));
+      return Promise.resolve(jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderLogin();
+
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+
+    expect(await screen.findByText("Enter your email address.")).toBeInTheDocument();
+    expect(screen.getByText("Enter your password.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Email address")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "true");
+    // No login attempt is made with missing credentials.
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).includes("/auth/login/")),
+    ).toBe(false);
+  });
+
   it("submits credentials and navigates home on success", async () => {
     const loginBodies: unknown[] = [];
     vi.stubGlobal(

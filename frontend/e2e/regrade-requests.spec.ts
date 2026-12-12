@@ -79,7 +79,7 @@ test.describe("exam regrade request workflow", () => {
       .fill("The setup rubric item should have earned more credit.");
     await page.getByRole("button", { name: "Submit request" }).click();
     await expect(
-      page.getByText("Regrade requested — under review"),
+      page.getByText("Pending", { exact: true }).first(),
     ).toBeVisible();
     await logout(page);
 
@@ -152,7 +152,9 @@ test.describe("exam regrade request workflow", () => {
     await expect(
       page.getByRole("heading", { name: "Exam 2 - Written" }),
     ).toBeVisible();
-    await expect(page.getByText("Grade adjusted")).toBeVisible();
+    await expect(
+      page.getByText("Adjusted", { exact: true }).first(),
+    ).toBeVisible();
     await expect(
       page.getByText(/Applied the additional setup rubric credit/),
     ).toBeVisible();

@@ -537,7 +537,7 @@ describe("LearnerPdfAssignmentPage", () => {
     expect(screen.getByText("Good work.")).toBeInTheDocument();
     // Problem 2 already has a pending request — no dispute button there.
     expect(
-      screen.getByText("Regrade requested — under review"),
+      screen.getByText("Pending"),
     ).toBeInTheDocument();
     // Problem 1 can be disputed.
     const disputeButtons = screen.getAllByRole("button", {
@@ -565,7 +565,7 @@ describe("LearnerPdfAssignmentPage", () => {
     // Problem 2's existing pending request).
     await waitFor(() =>
       expect(
-        screen.getAllByText("Regrade requested — under review"),
+        screen.getAllByText("Pending"),
       ).toHaveLength(2),
     );
   });

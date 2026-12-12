@@ -551,7 +551,11 @@ describe("LearnerQuizPage", () => {
 
     expect(await screen.findByText(/Score 10.00 \/ 20.00/)).toBeInTheDocument();
     expect(screen.getByText(/some questions not yet graded/)).toBeInTheDocument();
-    const autoScoreLine = screen.getByText("Score: 10.00 / 10.00").closest("p");
+    const autoScoreLine = screen
+      .getByText(
+        (_, el) => el?.tagName === "P" && el.textContent?.startsWith("10.00 / 10.00 pts") === true,
+      )
+      .closest("p");
     expect(autoScoreLine).not.toBeNull();
     expect(
       within(autoScoreLine as HTMLElement).getByRole("link", {
@@ -582,7 +586,11 @@ describe("LearnerQuizPage", () => {
     });
     renderPage();
 
-    const essayScoreLine = (await screen.findByText("Score: 8.00 / 10.00")).closest("p");
+    const essayScoreLine = (
+      await screen.findByText(
+        (_, el) => el?.tagName === "P" && el.textContent?.startsWith("8.00 / 10.00 pts") === true,
+      )
+    ).closest("p");
     expect(essayScoreLine).not.toBeNull();
     expect(
       within(essayScoreLine as HTMLElement).queryByRole("link"),
@@ -722,7 +730,7 @@ describe("LearnerQuizPage", () => {
       });
     });
     expect(
-      await screen.findByText("Regrade requested — under review"),
+      await screen.findByText("Pending"),
     ).toBeInTheDocument();
     // The filed request's own text shows in the history entry.
     expect(
@@ -769,8 +777,8 @@ describe("LearnerQuizPage", () => {
     });
     renderPage();
 
-    expect(await screen.findByText("Regrade request upheld")).toBeInTheDocument();
-    expect(screen.getByText("Regrade requested — under review")).toBeInTheDocument();
+    expect(await screen.findByText("Upheld")).toBeInTheDocument();
+    expect(screen.getByText("Pending")).toBeInTheDocument();
     // Resolved → re-dispute offered; pending → no dispute action.
     expect(
       screen.queryAllByRole("button", { name: "Request a regrade" }),
