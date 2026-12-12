@@ -7,6 +7,8 @@ mutations.
 
 import threading
 from decimal import Decimal
+from pathlib import Path
+from typing import Any
 
 import pytest
 from django.db import IntegrityError, transaction
@@ -28,6 +30,13 @@ from config.exceptions import ConflictError
 
 BASE = "/api/v1/courses/{course}/pdf-assignments"
 LEARNER_BASE = "/api/v1/learner/courses/{course}/pdf-assignments"
+
+
+@pytest.fixture
+def private_root(tmp_path: Path, settings: Any) -> Path:
+    root = tmp_path / "private"
+    settings.PRIVATE_FILE_ROOT = root
+    return root
 
 
 @pytest.fixture
@@ -316,6 +325,50 @@ def test_learner_group_api_flow(
     resp = client.delete(f"{_learner_group_url(course, pdf)}members/{enroll_b.pk}/")
     assert resp.status_code == 200
     assert [m["enrollment_id"] for m in resp.json()["group"]["members"]] == [enroll_a.pk]
+
+
+def test_group_upload_identifies_the_uploading_member(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    pdf: PdfAssignment,
+    connection: LmsConnection,
+) -> None:
+    """A group member's upload names that member in the shared attempt
+    history (``submitted_by_name``); the staff-on-behalf provenance stays
+    anonymous to learners (ADR 0118)."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from apps.lms.fixtures import EXAM_PDF_3PAGE
+    from apps.lms.models import SubmissionVersion
+
+    user_a, _enroll_a = _learner(course, connection, "gu-a", "Ann")
+    user_b, enroll_b = _learner(course, connection, "gu-b", "Bo")
+    client.force_login(user_a)
+    resp = client.post(
+        _learner_group_url(course, pdf) + "members/",
+        {"enrollment_id": enroll_b.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+
+    # Bo uploads for the group; Ann sees the shared attempt naming Bo.
+    client.force_login(user_b)
+    upload = SimpleUploadedFile("g.pdf", EXAM_PDF_3PAGE, content_type="application/pdf")
+    submission_url = f"{LEARNER_BASE.format(course=course.pk)}/{pdf.pk}/submission/"
+    resp = client.post(submission_url, {"file": upload})
+    assert resp.status_code == 201, resp.content
+    row = SubmissionVersion.objects.get(pk=resp.json()["versions"][0]["id"])
+    assert row.submitted_by_id == user_b.pk
+    assert row.submitted_on_behalf is False
+
+    client.force_login(user_a)
+    resp = client.get(submission_url)
+    assert resp.status_code == 200
+    version = resp.json()["versions"][0]
+    assert version["submitted_by_name"] == "Bo"
+    assert version["submitted_on_behalf"] is False
+    assert "submitted_by_email" not in version
 
 
 def test_group_api_denies_non_learners_and_staff_on_learner_routes(

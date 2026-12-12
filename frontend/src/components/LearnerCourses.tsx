@@ -118,11 +118,13 @@ function PendingCoursePanel({
               again.
             </p>
             <div className="flex gap-2">
+              {/* Reversible — a fresh invite code rejoins — so the confirm
+                  step is neutral rather than destructive-red. */}
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void handleCancel()}
-                className="rounded bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 {busy ? "Cancelling…" : "Yes, cancel request"}
               </button>

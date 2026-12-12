@@ -19,6 +19,7 @@ import {
   type FieldErrorTargets,
 } from "../components/formErrors";
 import { HelpLink } from "../components/HelpLink";
+import { LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 
@@ -216,7 +217,7 @@ export function JoinCoursePage() {
 
   // --- /join/:token ---------------------------------------------------------
   if (state.kind === "loading") {
-    return <p className="text-sm text-slate-600">Loading invite…</p>;
+    return <LoadingState label="Loading invite…" />;
   }
   if (state.kind === "missing" || result) {
     return (

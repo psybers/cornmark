@@ -307,7 +307,9 @@ describe("LearnerPdfAssignmentPage", () => {
     stubFetch();
     renderPage();
     expect(await screen.findByRole("heading", { name: "Lab report" })).toBeInTheDocument();
-    expect(document.title).toBe("CornMark — Lab report — Assignment");
+    await waitFor(() =>
+      expect(document.title).toBe("CornMark — Lab report — Assignment")
+    );
     expect(screen.getByText(/25\.00 pts/)).toBeInTheDocument();
     // Group section lists members with the caller marked.
     expect(await screen.findByRole("heading", { name: "Your group" })).toBeInTheDocument();

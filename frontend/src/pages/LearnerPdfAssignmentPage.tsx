@@ -273,7 +273,11 @@ export function LearnerPdfAssignmentPage() {
                     ) : null}
                     {v.submitted_on_behalf ? (
                       <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800">
-                        submitted by course staff
+                        Submitted by course staff
+                      </span>
+                    ) : submission?.subject?.kind === "group" && v.submitted_by_name ? (
+                      <span className="ml-2 text-xs font-normal text-slate-500">
+                        group submission by {v.submitted_by_name}
                       </span>
                     ) : null}
                   </span>

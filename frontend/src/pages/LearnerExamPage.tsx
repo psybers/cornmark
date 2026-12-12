@@ -184,6 +184,7 @@ export function LearnerExamPage() {
   usePageTitle(exam ? `${exam.name} — Exam grades` : "Exam grades");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Viewer state (local only — learners have no saved-view persistence).
   const [fileId, setFileId] = useState<number | null>(null);
@@ -238,7 +239,7 @@ export function LearnerExamPage() {
     return () => {
       cancelled = true;
     };
-  }, [courseId, aid, aidValid]);
+  }, [courseId, aid, aidValid, reloadKey]);
 
   // Question selection derives from the URL (falling back to the first
   // applicable question) so the PDF framing and the panel stay in sync.
@@ -448,11 +449,19 @@ export function LearnerExamPage() {
     return <LoadingState label="Loading exam…" />;
   }
   if (error || !exam) {
-    return <ErrorState detail={error ?? "Failed to load the exam."} />;
+    return (
+      <ErrorState
+        detail={error ?? "Failed to load the exam."}
+        onRetry={() => setReloadKey((k) => k + 1)}
+      />
+    );
   }
 
+  // The fixed viewport-height split only applies at lg: on narrow or
+  // short viewports the panes flow vertically in normal document order
+  // so nothing is squeezed below its usable height.
   return (
-    <div className="flex h-[calc(100vh-4rem)] min-h-0 flex-col gap-3 p-4">
+    <div className="flex min-h-0 flex-col gap-3 p-4 lg:h-[calc(100vh-4rem)]">
       <header className="flex flex-wrap items-center gap-3">
         <div>
           <h1 className="text-lg font-semibold text-slate-900">{exam.name}</h1>
