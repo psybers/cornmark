@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
+import { isDialogTarget, isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 
 export interface GradingShortcutEntry {
   keys: string;
@@ -14,8 +14,10 @@ interface GradingWorkspaceShortcutHandlers {
   onNextUngraded?: () => void;
   onPreviousContext?: () => void;
   onNextContext?: () => void;
-  onSave?: () => void;
-  onSaveAndNext?: () => void;
+  /** Return false when no editor/action is available so the browser default remains. */
+  onSave?: () => boolean | void;
+  /** Return false when no editor/action is available so the browser default remains. */
+  onSaveAndNext?: () => boolean | void;
   onOpenHelp: () => void;
 }
 
@@ -36,16 +38,14 @@ export function useGradingWorkspaceShortcuts({
     const onKey = (e: KeyboardEvent) => {
       const command = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
       if (command && e.key.toLowerCase() === "s" && onSave) {
-        e.preventDefault();
-        onSave();
+        if (onSave() !== false) e.preventDefault();
         return;
       }
       if (command && e.key === "Enter" && onSaveAndNext) {
-        e.preventDefault();
-        onSaveAndNext();
+        if (onSaveAndNext() !== false) e.preventDefault();
         return;
       }
-      if (isEditableTarget(e.target)) return;
+      if (isEditableTarget(e.target) || isDialogTarget(e.target)) return;
       // "?" inherently requires Shift on US layouts, so handle it before
       // the modified-key guard; Ctrl/Meta/Alt still suppress it.
       if (e.key === "?") {

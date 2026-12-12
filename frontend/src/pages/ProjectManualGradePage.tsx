@@ -75,6 +75,7 @@ export function ProjectManualGradePage() {
   const [initializedFor, setInitializedFor] = useState("");
   const [helpOpen, setHelpOpen] = useState(false);
   const loadVersion = useRef(0);
+  const latestValues = useRef({ score: "", comment: "" });
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(pid) || Number.isNaN(aid)) return;
@@ -106,12 +107,18 @@ export function ProjectManualGradePage() {
 
   const formKey = `${aid}:${key}`;
   if (criterion && initializedFor !== formKey) {
+    const initialScore = criterion.score ?? "";
+    const initialComment = criterion.comment ?? "";
     setInitializedFor(formKey);
-    setScore(criterion.score ?? "");
-    setComment(criterion.comment ?? "");
+    setScore(initialScore);
+    setComment(initialComment);
     setSaved(false);
     setSaveError(null);
   }
+
+  useEffect(() => {
+    latestValues.current = { score, comment };
+  }, [score, comment]);
 
   const targets = useMemo(() => (matrix ? uniqueAttemptRows(matrix) : []), [matrix]);
   const currentIndex = targets.findIndex((r) => r.selected_attempt_id === aid);
@@ -152,7 +159,10 @@ export function ProjectManualGradePage() {
       const href = next ? targetHref(next) : null;
       await load();
       setSaved(true);
-      if (href) navigate(href);
+      const noNewerEdits =
+        latestValues.current.score === score &&
+        latestValues.current.comment === comment;
+      if (href && noNewerEdits) navigate(href);
     } catch (e) {
       // Local input is deliberately preserved so a revision conflict or
       // validation failure never silently overwrites the grader's work.
@@ -257,6 +267,7 @@ export function ProjectManualGradePage() {
         <div className="flex flex-wrap gap-2">
           <Link
             to={wholeProject}
+            onClick={guardNavigation}
             className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             View entire project
@@ -290,6 +301,7 @@ export function ProjectManualGradePage() {
             inputMode="decimal"
             value={score}
             onChange={(e) => {
+              latestValues.current.score = e.target.value;
               setScore(e.target.value);
               setSaved(false);
             }}
@@ -304,6 +316,7 @@ export function ProjectManualGradePage() {
           <textarea
             value={comment}
             onChange={(e) => {
+              latestValues.current.comment = e.target.value;
               setComment(e.target.value);
               setSaved(false);
             }}

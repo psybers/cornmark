@@ -16,7 +16,11 @@ import {
   type QuizQuestionGradeGroups,
 } from "../api/client";
 import { QuizAutoGradedResponse } from "../components/QuizAutoGradedResponse";
-import { QuizGradeEditor, quizGradeSummary } from "../components/QuizGradeEditor";
+import {
+  QuizGradeEditor,
+  quizGradeSummary,
+  type QuizGradeEditorActions,
+} from "../components/QuizGradeEditor";
 import { QuizStaffCorrectAnswer } from "../components/QuizCorrectAnswer";
 import { QuizRegradeResolveControls } from "../components/QuizRegradeResolve";
 import { RegradeRequestContext } from "../components/RegradeRequestContext";
@@ -89,6 +93,25 @@ export function QuizQuestionGradePage() {
   const [expandedAttemptId, setExpandedAttemptId] = useState<number | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const dirtyEditors = useRef<Set<number>>(new Set());
+  const editorActions = useRef<QuizGradeEditorActions | null>(null);
+  const registerEditorActions = useCallback(
+    (actions: QuizGradeEditorActions | null) => {
+      editorActions.current = actions;
+    },
+    [],
+  );
+  const saveOpenEditor = useCallback(() => {
+    const save = editorActions.current?.save;
+    if (!save) return false;
+    save();
+    return true;
+  }, []);
+  const saveOpenEditorAndNext = useCallback(() => {
+    const saveAndNext = editorActions.current?.saveAndNext;
+    if (!saveAndNext) return false;
+    saveAndNext();
+    return true;
+  }, []);
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(qid) || Number.isNaN(questionNum)) return;
@@ -205,11 +228,7 @@ export function QuizQuestionGradePage() {
     dirtyEditors.current.size === 0 ||
     window.confirm("Discard unsaved grade edits?");
   const requestExpandAttempt = (attemptId: number | null) => {
-    if (
-      attemptId !== expandedAttemptId &&
-      dirtyEditors.current.size > 0 &&
-      !confirmDiscardIfDirty()
-    ) {
+    if (dirtyEditors.current.size > 0 && !confirmDiscardIfDirty()) {
       return;
     }
     if (attemptId !== expandedAttemptId) dirtyEditors.current.clear();
@@ -268,11 +287,12 @@ export function QuizQuestionGradePage() {
         ? -1
         : members.findIndex((m) => m.attempt_id === expandedAttemptId);
     const nextIndex =
-      delta === 1
-        ? (currentIndex + 1) % members.length
-        : currentIndex <= 0
-          ? members.length - 1
-          : currentIndex - 1;
+      currentIndex === -1
+        ? delta === 1
+          ? 0
+          : members.length - 1
+        : currentIndex + delta;
+    if (nextIndex < 0 || nextIndex >= members.length) return;
     requestExpandAttempt(members[nextIndex].attempt_id);
   };
   const openHelp = useCallback(() => setHelpOpen(true), []);
@@ -289,6 +309,8 @@ export function QuizQuestionGradePage() {
     onNextUngraded: nextUngradedMember
       ? () => requestExpandAttempt(nextUngradedMember.attempt_id)
       : undefined,
+    onSave: saveOpenEditor,
+    onSaveAndNext: saveOpenEditorAndNext,
     onOpenHelp: openHelp,
   });
 
@@ -458,6 +480,7 @@ export function QuizQuestionGradePage() {
               onExpandAttempt={requestExpandAttempt}
               nextUngradedAfter={ungradedAfter}
               onEditorDirty={handleEditorDirty}
+              registerEditorActions={registerEditorActions}
               onChanged={() => {
                 void load();
                 refreshRegradeRequest();
@@ -493,6 +516,7 @@ function AnswerGroupCard({
   onExpandAttempt,
   nextUngradedAfter,
   onEditorDirty,
+  registerEditorActions,
   onChanged,
 }: {
   courseId: string;
@@ -505,6 +529,7 @@ function AnswerGroupCard({
   onExpandAttempt: (attemptId: number | null) => void;
   nextUngradedAfter: (currentAttemptId: number | null) => QuizGroupMember | null;
   onEditorDirty: (attemptId: number, dirty: boolean) => void;
+  registerEditorActions: (actions: QuizGradeEditorActions | null) => void;
   onChanged: () => void;
 }) {
   const isShared = group.key !== null && !group.key.startsWith("file:");
@@ -665,6 +690,7 @@ function AnswerGroupCard({
                 )
               }
               onEditorDirty={onEditorDirty}
+              registerEditorActions={registerEditorActions}
               onSaveAndNext={
                 nextUngradedAfter(member.attempt_id)
                   ? () => {
@@ -702,6 +728,7 @@ function GroupMemberRow({
   onSaved,
   onSaveAndNext,
   onEditorDirty,
+  registerEditorActions,
 }: {
   member: QuizGroupMember;
   showResponse: boolean;
@@ -718,6 +745,7 @@ function GroupMemberRow({
   onSaved: () => void;
   onSaveAndNext?: () => void;
   onEditorDirty: (attemptId: number, dirty: boolean) => void;
+  registerEditorActions: (actions: QuizGradeEditorActions | null) => void;
 }) {
   const name = member.student_name || `Learner #${member.enrollment_id}`;
   return (
@@ -758,7 +786,6 @@ function GroupMemberRow({
       ) : null}
       {expanded ? (
         <QuizGradeEditor
-          key={`${member.attempt_id}:${member.grade?.revision ?? 0}`}
           courseId={courseId}
           quizId={quizId}
           attemptId={member.attempt_id}
@@ -768,7 +795,7 @@ function GroupMemberRow({
           onSaved={onSaved}
           onSaveAndNext={onSaveAndNext}
           onDirtyChange={(dirty) => onEditorDirty(member.attempt_id, dirty)}
-          enableSaveShortcut
+          registerActions={registerEditorActions}
         />
       ) : null}
     </li>
