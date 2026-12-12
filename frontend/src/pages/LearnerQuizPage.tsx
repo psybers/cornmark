@@ -593,6 +593,7 @@ export function LearnerQuizPage() {
   // Post-release auto-graded leaves show right/wrong marks instead of
   // the read-only answer editor; everything else keeps QuizQuestionAnswer.
   const renderLeafAnswer = (node: LearnerQuizQuestionNode) => {
+    const titleId = `quiz-question-${qid}-${node.id}-title`;
     const feedback = attempt?.answer_feedback?.[String(node.id)];
     const marked =
       attempt !== null &&
@@ -604,6 +605,7 @@ export function LearnerQuizPage() {
       return (
         <QuizLearnerAutoGradedResponse
           node={node}
+          titleId={titleId}
           saved={attempt.responses[String(node.id)]}
           feedback={feedback}
         />
@@ -612,6 +614,7 @@ export function LearnerQuizPage() {
     return (
       <QuizQuestionAnswer
         node={node}
+        titleId={titleId}
         saved={attempt?.responses[String(node.id)]}
         writable={writable}
         status={statuses[node.id] ?? "idle"}
@@ -648,7 +651,9 @@ export function LearnerQuizPage() {
         className="rounded-lg border border-slate-200 bg-white p-5"
         style={{ marginLeft: `${node.depth * 1.25}rem` }}
       >
-        <h3 className="mb-2 font-semibold">{node.title}</h3>
+        <h3 id={`quiz-question-${qid}-${node.id}-title`} className="mb-2 font-semibold">
+          {node.title}
+        </h3>
         {renderLeafAnswer(node)}
         {attempt !== null && attempt.released && attempt.state === "submitted" ? (
           <>

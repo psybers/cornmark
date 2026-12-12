@@ -172,9 +172,12 @@ export function QuizPreviewPage() {
         className="rounded-lg border border-slate-200 bg-white p-5"
         style={{ marginLeft: `${node.depth * 1.25}rem` }}
       >
-        <h3 className="mb-2 font-semibold">{node.title}</h3>
+        <h3 id={`quiz-question-${qid}-${node.id}-title`} className="mb-2 font-semibold">
+          {node.title}
+        </h3>
         <QuizQuestionAnswer
           node={node}
+          titleId={`quiz-question-${qid}-${node.id}-title`}
           saved={savedFor(node)}
           writable
           status="idle"

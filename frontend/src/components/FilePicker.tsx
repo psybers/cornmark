@@ -3,6 +3,7 @@ import { useId } from "react";
 interface FilePickerProps {
   accept?: string;
   ariaLabel?: string;
+  ariaDescribedby?: string;
   label?: string;
   disabled?: boolean;
   className?: string;
@@ -14,6 +15,7 @@ interface FilePickerProps {
 export function FilePicker({
   accept,
   ariaLabel,
+  ariaDescribedby,
   label = "Choose file",
   disabled = false,
   className,
@@ -34,6 +36,7 @@ export function FilePicker({
         multiple={multiple}
         disabled={disabled}
         aria-label={ariaLabel ?? label}
+        aria-describedby={ariaDescribedby}
         className="sr-only peer"
         onChange={(e) => {
           const chosen = Array.from(e.target.files ?? []);

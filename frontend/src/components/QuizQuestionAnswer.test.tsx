@@ -1,3 +1,5 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 
 import type { LearnerQuizQuestionNode, LearnerQuizSavedResponse } from "../api/client";
@@ -5,6 +7,7 @@ import {
   draftFromSaved,
   initialAnswerDraft,
   payloadFromDraft,
+  QuizQuestionAnswer,
   type QuizAnswerDraft,
 } from "./QuizQuestionAnswer";
 
@@ -39,6 +42,248 @@ function node(overrides: Partial<LearnerQuizQuestionNode>): LearnerQuizQuestionN
 function saved(payload: Record<string, unknown>): LearnerQuizSavedResponse {
   return { question_id: 1, revision: 0, payload, has_file: false, file_filename: null };
 }
+
+const TITLE_ID = "quiz-question-title";
+
+function renderWithHeading(ui: ReactElement, title = "Question 1") {
+  return render(
+    <>
+      <h3 id={TITLE_ID}>{title}</h3>
+      {ui}
+    </>,
+  );
+}
+
+function renderAnswer(
+  question: LearnerQuizQuestionNode,
+  overrides: Partial<Parameters<typeof QuizQuestionAnswer>[0]> = {},
+) {
+  return renderWithHeading(
+    <QuizQuestionAnswer
+      node={question}
+      titleId={TITLE_ID}
+      saved={undefined}
+      writable
+      status="idle"
+      draft={initialAnswerDraft(question)}
+      onDraft={() => undefined}
+      onFile={() => undefined}
+      fileBusy={false}
+      fileStatus="idle"
+      courseId="1"
+      quizId={2}
+      {...overrides}
+    />,
+    question.title,
+  );
+}
+
+describe("QuizQuestionAnswer accessibility semantics", () => {
+  it("groups single-select options with the visible question title, task, and body", () => {
+    const question = node({
+      title: "Question 1",
+      body: "Use the reaction equation.",
+      question_type: "multiple_choice",
+      selection_mode: "single",
+      options: [
+        { id: OPT_A, text: "Alpha" },
+        { id: OPT_B, text: "Beta" },
+      ],
+    });
+    renderAnswer(question, { draft: { optionIds: [] } });
+
+    const group = screen.getByRole("group", {
+      name: "Question 1 Select one answer.",
+    });
+    expect(group.tagName).toBe("FIELDSET");
+    expect(group.querySelector("legend")).toHaveTextContent("Select one answer.");
+    expect(group).toHaveAttribute("aria-describedby", `${TITLE_ID}-body`);
+    expect(document.getElementById(`${TITLE_ID}-body`)).toHaveTextContent(
+      "Use the reaction equation.",
+    );
+    expect(within(group).getByRole("radio", { name: "Alpha" })).toBeInTheDocument();
+    expect(within(group).getByRole("radio", { name: "Beta" })).toBeInTheDocument();
+  });
+
+  it("labels the ordering editor as a task-oriented group", () => {
+    const question = node({
+      title: "Question 1",
+      body: "Put the steps in chronological order.",
+      question_type: "ordering",
+    });
+    renderAnswer(question);
+
+    const group = screen.getByRole("group", {
+      name: "Question 1 Arrange the items in order.",
+    });
+    expect(group).toHaveAttribute("aria-describedby", `${TITLE_ID}-body`);
+    expect(
+      within(group).getByRole("button", { name: "Move First down" }),
+    ).toBeInTheDocument();
+  });
+
+  it("labels the matching editor as a task-oriented group", () => {
+    const question = node({
+      title: "Question 1",
+      body: "Match each organelle to its function.",
+      question_type: "matching",
+      match_lefts: [
+        { id: 1, text: "Mitochondria" },
+        { id: 2, text: "Nucleus" },
+      ],
+      match_rights: ["Powerhouse", "Control center"],
+    });
+    renderAnswer(question, { draft: { matches: {} } });
+
+    const group = screen.getByRole("group", {
+      name: "Question 1 Choose a match for each item.",
+    });
+    expect(group).toHaveAttribute("aria-describedby", `${TITLE_ID}-body`);
+    expect(
+      within(group).getByRole("combobox", { name: "Match for Mitochondria" }),
+    ).toBeInTheDocument();
+  });
+
+  it("groups true/false radios with the visible question title and task", () => {
+    const question = node({
+      title: "Question 1",
+      body: "Decide whether the statement is correct.",
+      question_type: "true_false",
+      selection_mode: null,
+      options: [],
+    });
+    renderAnswer(question, { draft: { answer: null } });
+
+    const group = screen.getByRole("group", {
+      name: "Question 1 Select true or false.",
+    });
+    expect(group.tagName).toBe("FIELDSET");
+    expect(within(group).getByRole("radio", { name: "True" })).toBeInTheDocument();
+    expect(within(group).getByRole("radio", { name: "False" })).toBeInTheDocument();
+  });
+
+  it("uses a select-all task label for multi-select questions", () => {
+    const question = node({
+      title: "Question 1",
+      body: "Choose every correct response.",
+      question_type: "multiple_choice",
+      selection_mode: "multiple",
+      options: [
+        { id: OPT_A, text: "Alpha" },
+        { id: OPT_B, text: "Beta" },
+      ],
+    });
+    renderAnswer(question, { draft: { optionIds: [] } });
+
+    const group = screen.getByRole("group", {
+      name: "Question 1 Select all answers that apply.",
+    });
+    expect(within(group).getByRole("checkbox", { name: "Alpha" })).toBeInTheDocument();
+    expect(within(group).getByRole("checkbox", { name: "Beta" })).toBeInTheDocument();
+  });
+
+  it("connects the essay editor textarea to the visible title and body", () => {
+    const question = node({
+      title: "Question 1",
+      body: "Use complete sentences.",
+      question_type: "essay",
+      selection_mode: null,
+      options: [],
+    });
+    renderAnswer(question, { draft: { text: "" } });
+
+    const answer = screen.getByRole("textbox", { name: "Question 1" });
+    expect(answer).toHaveAttribute("aria-describedby", `${TITLE_ID}-body`);
+  });
+
+  it("connects a scalar answer control to the visible title and body", () => {
+    const question = node({
+      title: "Question 1",
+      body: "Round to two decimal places.",
+      question_type: "short_answer",
+      options: [],
+    });
+    renderAnswer(question, { draft: { text: "" } });
+
+    const answer = screen.getByRole("textbox", { name: "Question 1" });
+    expect(answer).toHaveAttribute("aria-describedby", `${TITLE_ID}-body`);
+    expect(document.getElementById(`${TITLE_ID}-body`)).toHaveTextContent(
+      "Round to two decimal places.",
+    );
+  });
+
+  it("preserves the question-answer relationship in read-only review", () => {
+    const question = node({
+      title: "Question 1",
+      body: "Explain your reasoning.",
+      question_type: "short_answer",
+      options: [],
+    });
+    renderAnswer(question, {
+      writable: false,
+      draft: { text: "Because the rate doubles." },
+    });
+
+    const group = screen.getByRole("group", { name: "Question 1 Answer" });
+    expect(group).toHaveAttribute("aria-describedby", `${TITLE_ID}-body`);
+    expect(within(group).getByText("Because the rate doubles.")).toBeInTheDocument();
+    expect(document.getElementById(`${TITLE_ID}-body`)).toHaveTextContent(
+      "Explain your reasoning.",
+    );
+  });
+
+  it("renders preview file validation messages referenced by the input", () => {
+    const question = node({
+      title: "Question 1",
+      body: "Upload your completed worksheet.",
+      question_type: "file_upload",
+      allowed_file_types: ["pdf"],
+      options: [],
+    });
+    renderAnswer(question, {
+      draft: { text: "" },
+      fileStatus: "error",
+      fileError: "Preview attachment failed.",
+      preview: true,
+    });
+
+    const input = screen.getByLabelText("Choose file for Question 1");
+    fireEvent.change(input, {
+      target: { files: [new File(["png"], "diagram.png", { type: "image/png" })] },
+    });
+
+    expect(screen.getByText(/diagram\.png isn't an accepted file type/)).toBeInTheDocument();
+    expect(screen.getByText("Preview attachment failed.")).toBeInTheDocument();
+    expect(input).toHaveAttribute(
+      "aria-describedby",
+      `${TITLE_ID}-body ${TITLE_ID}-file-types ${TITLE_ID}-file-rejection ${TITLE_ID}-upload-error`,
+    );
+  });
+
+  it("groups file upload controls and associates accepted-type constraints", () => {
+    const question = node({
+      title: "Question 1",
+      body: "Upload your completed worksheet.",
+      question_type: "file_upload",
+      allowed_file_types: ["pdf"],
+      options: [],
+    });
+    renderAnswer(question, { draft: { text: "" } });
+
+    const group = screen.getByRole("group", {
+      name: "Question 1 Upload a file.",
+    });
+    expect(group).toHaveAttribute("aria-describedby", `${TITLE_ID}-body`);
+    const input = screen.getByLabelText("Choose file for Question 1");
+    expect(input).toHaveAttribute(
+      "aria-describedby",
+      `${TITLE_ID}-body ${TITLE_ID}-file-types`,
+    );
+    expect(document.getElementById(`${TITLE_ID}-file-types`)).toHaveTextContent(
+      "Accepted files: PDF (.pdf)",
+    );
+  });
+});
 
 describe("QuizQuestionAnswer option public ids", () => {
   it("seeds ordering drafts with the (shuffled) option order", () => {

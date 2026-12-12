@@ -4930,3 +4930,28 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — focused `pnpm exec vitest run src/components/RegradeRequestStatus.test.tsx src/pages/LearnerExamPage.test.tsx src/pages/LearnerQuizPage.test.tsx src/pages/LearnerCodeProjectPage.test.tsx src/components/LearnerPdfGradesSection.test.tsx` → 4 files / 81 tests passed. `pnpm typecheck` clean; `pnpm lint` clean; full `pnpm test` → 97 files / 899 tests passed; `git diff --check` clean.
 - **Not run** — backend checks/API drift/e2e: frontend-only presentation change with no API, backend, or workflow behavior change. `pnpm build` clean (existing large-chunk warning only).
 - **Not done / next** — run build, land through review/CI, merge, redeploy, and clean up the worktree.
+
+## Accessibility remediation — A11Y-13 quiz question grouping (2026-12-12)
+
+### Completed
+
+- Quiz answer controls now use explicit relationships with the visible question heading: scalar text/numeric/essay controls use `aria-labelledby`, while true/false, multiple-choice, ordering, matching, and file-upload input sets use native `fieldset`/`legend` grouping.
+- Group legends now include concise task instructions such as “Select one answer.”, “Select all answers that apply.”, “Arrange the items in order.”, and “Choose a match for each item.”, so ordering and matching expose the task rather than only individual control labels.
+- Question body/instruction text now has stable IDs and is connected to editable controls/groups with `aria-describedby`. File-upload inputs also reference accepted-file-type constraints and active client/server upload error text.
+- Disabled/read-only scalar answers and post-release auto-graded answers are grouped with the visible question title instead of becoming disconnected text. The post-release learner auto-graded view again renders the question body before the graded answer.
+- File-picker accessible names now begin with the visible “Choose file”/“Replace file” label while retaining question context, preserving label-in-name behavior.
+- Removed completed issue A11Y-13 from `ADA-PLAN.md`; the remaining audit items are unchanged.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-a11y-quizgroups`)
+
+- `cd frontend && pnpm test src/components/QuizQuestionAnswer.test.tsx src/components/QuizAutoGradedResponse.test.tsx src/pages/LearnerQuizPage.test.tsx src/pages/QuizPreviewPage.test.tsx` — **60 passed** across 4 files.
+- `cd frontend && pnpm typecheck && pnpm lint` — TypeScript and ESLint clean.
+- `cd frontend && pnpm test` — **923 passed** across 98 test files; jsdom reported only its known non-fatal “navigation to another Document” messages.
+- `cd frontend && pnpm build` — production build succeeded; Vite reported only the existing large-chunk warning.
+- `cd frontend && pnpm test:e2e` — **3 passed, 41 skipped** (backend-independent smoke specs ran; live/backend workflow specs skipped in this environment).
+- `git diff --check` — clean.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only and does not touch API serializers, views, URLs, or generated contract artifacts.
+- Live workflow Playwright specs were not run locally because they reset shared demo state; quiz workflow coverage remains in CI.

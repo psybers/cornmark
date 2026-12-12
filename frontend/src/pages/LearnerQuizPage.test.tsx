@@ -799,7 +799,7 @@ describe("LearnerQuizPage", () => {
     });
     renderPage();
 
-    const input = await screen.findByLabelText("Upload file for Upload your diagram");
+    const input = await screen.findByLabelText("Choose file for Upload your diagram");
     expect(input).toHaveAttribute("accept", ".pdf");
     expect(screen.getByText("Accepted files: PDF (.pdf)")).toBeInTheDocument();
 

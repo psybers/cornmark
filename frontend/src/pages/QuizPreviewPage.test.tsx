@@ -186,7 +186,7 @@ describe("QuizPreviewPage", () => {
     const calls = stubFetch();
     renderPage();
 
-    const input = await screen.findByLabelText("Upload file for Upload your diagram");
+    const input = await screen.findByLabelText("Choose file for Upload your diagram");
     await userEvent.upload(input, new File(["png"], "diagram.png", { type: "image/png" }));
 
     expect(await screen.findByText(/Uploaded: diagram\.png/)).toBeInTheDocument();
