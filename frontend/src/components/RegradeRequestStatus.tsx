@@ -30,11 +30,14 @@ export interface RegradeRequestSummaryLike {
   resolved_at: string | null;
 }
 
+// Short title-case pills, consistent with the access-state and
+// submission-state badges; the surrounding "Your request" / resolution
+// rows supply the regrade context.
 const STATUS_LABEL: Record<string, string> = {
-  pending: "Regrade requested — under review",
-  upheld: "Regrade request upheld",
-  adjusted: "Grade adjusted",
-  denied: "Regrade request denied",
+  pending: "Pending",
+  upheld: "Upheld",
+  adjusted: "Adjusted",
+  denied: "Denied",
 };
 
 const STATUS_CLASS: Record<string, string> = {
@@ -45,7 +48,7 @@ const STATUS_CLASS: Record<string, string> = {
 };
 
 export function regradeStatusLabel(status: string): string {
-  return STATUS_LABEL[status] ?? `Regrade request ${status}`;
+  return STATUS_LABEL[status] ?? status;
 }
 
 export function hasRegradeRequestContent(

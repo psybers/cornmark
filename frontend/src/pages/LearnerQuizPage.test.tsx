@@ -722,7 +722,7 @@ describe("LearnerQuizPage", () => {
       });
     });
     expect(
-      await screen.findByText("Regrade requested — under review"),
+      await screen.findByText("Pending"),
     ).toBeInTheDocument();
     // The filed request's own text shows in the history entry.
     expect(
@@ -769,8 +769,8 @@ describe("LearnerQuizPage", () => {
     });
     renderPage();
 
-    expect(await screen.findByText("Regrade request upheld")).toBeInTheDocument();
-    expect(screen.getByText("Regrade requested — under review")).toBeInTheDocument();
+    expect(await screen.findByText("Upheld")).toBeInTheDocument();
+    expect(screen.getByText("Pending")).toBeInTheDocument();
     // Resolved → re-dispute offered; pending → no dispute action.
     expect(
       screen.queryAllByRole("button", { name: "Request a regrade" }),
