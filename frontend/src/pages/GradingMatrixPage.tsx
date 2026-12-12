@@ -405,7 +405,7 @@ function MatrixRowView({
 
   return (
     <tr className="border-b border-slate-100 last:border-0 align-top">
-      <th scope="row" className="px-3 py-2 text-left font-normal">
+      <th scope="row" aria-label={row.student_name} className="px-3 py-2 text-left font-normal">
         <div className="font-medium">
           {row.gradable && row.version_id !== null ? (
             <Link

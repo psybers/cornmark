@@ -281,7 +281,7 @@ function MatrixRow({
                     ? "bg-red-100 text-red-900"
                     : "text-sky-800"
               }`}
-              aria-label={`Grade ${name}, ${q.title} — currently ${summary}`}
+              aria-label={`${q.title} grading — ${name} is currently ${summary}`}
             >
               {summary}
             </Link>

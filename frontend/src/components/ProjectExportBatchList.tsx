@@ -186,7 +186,7 @@ function ExportBatchRow({
                 <tbody>
                   {detail.items.map((item: ProjectExportItem) => (
                     <tr key={item.id} className="border-t border-slate-100">
-                      <td className="px-3 py-2">{item.student_name}</td>
+                      <th scope="row" className="px-3 py-2 text-left font-normal">{item.student_name}</th>
                       <td className="px-3 py-2">{item.provider_user_id}</td>
                       <td className="px-3 py-2">{item.intended_total}</td>
                       <td className="px-3 py-2">
