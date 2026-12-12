@@ -533,11 +533,11 @@ function AttemptResults({
 }
 
 export function LearnerCodeProjectPage() {
-  usePageTitle("Code project");
   const { courseId, projectId } = useParams<{ courseId: string; projectId: string }>();
   const pid = projectId ? Number(projectId) : NaN;
 
   const [project, setProject] = useState<LearnerProject | null>(null);
+  usePageTitle(project ? `${project.assignment_name} — Project` : "Code project");
   const [attempts, setAttempts] = useState<LearnerAttempt[] | null>(null);
   const [selectedAttempt, setSelectedAttempt] = useState<number | null>(null);
   const [results, setResults] = useState<{

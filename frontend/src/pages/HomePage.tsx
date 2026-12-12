@@ -394,22 +394,37 @@ export function HomePage() {
     <SignedOutLanding />
   ) : (
     <div className="space-y-8">
-      <section aria-labelledby="welcome-heading">
-        <div className="flex items-center gap-2">
-          <h1 id="welcome-heading" className="text-2xl font-bold">
-            Welcome to CornMark
-          </h1>
-          <HelpLink slug="welcome" />
-        </div>
-        <p className="text-slate-600">
-          Grade PDF exam submissions with question-based rubrics, and code
-          projects in Python, Java, Kotlin, C, C++, JavaScript, TypeScript,
-          Haskell, Racket, Prolog, Go, Swift, and Rust with isolated test
-          grading. Course rosters and submissions are imported from your
-          LMS; scanned exams are split and matched to students before
-          grading.
-        </p>
-      </section>
+      {user?.is_learner ? (
+        <section aria-labelledby="welcome-heading">
+          <div className="flex items-center gap-2">
+            <h1 id="welcome-heading" className="text-2xl font-bold">
+              Welcome back{user.first_name ? `, ${user.first_name}` : ""}
+            </h1>
+            <HelpLink slug="welcome" />
+          </div>
+          <p className="text-slate-600">
+            Open a course below to see upcoming deadlines, submit work, and
+            check released grades and regrade requests.
+          </p>
+        </section>
+      ) : (
+        <section aria-labelledby="welcome-heading">
+          <div className="flex items-center gap-2">
+            <h1 id="welcome-heading" className="text-2xl font-bold">
+              Welcome to CornMark
+            </h1>
+            <HelpLink slug="welcome" />
+          </div>
+          <p className="text-slate-600">
+            Grade PDF exam submissions with question-based rubrics, and code
+            projects in Python, Java, Kotlin, C, C++, JavaScript, TypeScript,
+            Haskell, Racket, Prolog, Go, Swift, and Rust with isolated test
+            grading. Course rosters and submissions are imported from your
+            LMS; scanned exams are split and matched to students before
+            grading.
+          </p>
+        </section>
+      )}
       {anonymous === null ? null : (
         <>
           {/* A failed session probe leaves `user` null: show the learner
