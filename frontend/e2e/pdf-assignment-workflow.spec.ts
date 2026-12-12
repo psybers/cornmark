@@ -659,11 +659,14 @@ test.describe("PDF assignment workflow", () => {
     // deadline; one item per group member plus the individual.
     const exportSection = page
       .locator("div")
-      .filter({ has: page.getByRole("heading", { name: "Grade export" }) })
+      .filter({ has: page.getByRole("heading", { name: "LMS export" }) })
       .last();
     const priorBatchCount = await exportSection.locator("li").count();
     await page
-      .getByRole("button", { name: "Export approved totals" })
+      .getByRole("button", { name: "Export grades to LMS" })
+      .click();
+    await page
+      .getByRole("button", { name: "Yes, export grades" })
       .click();
     await expect(exportSection.locator("li")).toHaveCount(priorBatchCount + 1);
     const newestBatch = exportSection.locator("li").first();

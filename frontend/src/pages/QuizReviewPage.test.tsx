@@ -108,7 +108,7 @@ describe("QuizReviewPage", () => {
     stubFetch();
     renderPage();
 
-    expect(await screen.findByText("Grade release")).toBeInTheDocument();
+    expect(await screen.findByText("Learner grade release")).toBeInTheDocument();
     // QuizExportsPanel renders its own section + CSV link.
     expect(await screen.findByText("LMS export")).toBeInTheDocument();
     expect(
@@ -130,7 +130,7 @@ describe("QuizReviewPage", () => {
     stubFetch("ta");
     renderPage();
 
-    expect(await screen.findByText("Grade release")).toBeInTheDocument();
+    expect(await screen.findByText("Learner grade release")).toBeInTheDocument();
     expect(await screen.findByText("LMS export")).toBeInTheDocument();
     // TA sees batches/CSV but not the start-export action (panel gates on isInstructor).
     expect(

@@ -41,6 +41,6 @@ Separately, an instructor can **release grades to learners**, which permanently 
 
 ## 7. Export
 
-On explicit instructor action, approved totals are written to the selected existing LMS assignment. Partial or uncertain outcomes are recorded, never silently retried. If approved totals change after an export (for example, a resolved regrade request), the review page offers a targeted **Re-export changed scores only** that writes just the diverged students.
+On explicit instructor action, approved totals are written to the selected existing LMS assignment through **Export grades to LMS** and its inline confirmation. Partial or uncertain outcomes are recorded, never silently retried. If approved totals change after an export (for example, a resolved regrade request), the review page offers a targeted re-export action that writes just the diverged students after confirmation.
 
 Deeper dives: [Exam templates and outlines](exam-template-outline.md), [Scan batches and matching](scan-batches-matching.md).
