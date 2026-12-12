@@ -51,6 +51,7 @@ function QuestionResult({
   applicable,
   requestsEnabled,
   onRequestFiled,
+  timeZone,
 }: {
   question: LearnerExamQuestion;
   courseId: string;
@@ -58,6 +59,7 @@ function QuestionResult({
   applicable: boolean;
   requestsEnabled: boolean;
   onRequestFiled: (questionId: number, summary: LearnerExamRegradeRequestSummary) => void;
+  timeZone: string | null;
 }) {
   const result = question.result;
   const summaries = question.regrade_requests ?? [];
@@ -168,6 +170,7 @@ function QuestionResult({
           summaries={summaries}
           canDispute={canDispute}
           onDispute={() => setDisputing(true)}
+          timeZone={timeZone}
         />
       )}
     </div>
@@ -471,7 +474,7 @@ export function LearnerExamPage() {
               `${exam.points_possible} pts`
             )}
             {exam.released_at
-              ? ` · Grades released ${new Date(exam.released_at).toLocaleDateString()}`
+              ? ` · Grades released ${formatDateTimeInTimeZone(exam.released_at, exam.time_zone)}`
               : ""}
             {exam.regrade_requests_enabled && exam.regrade_request_deadline
               ? ` · Regrade requests close ${formatDateTimeInTimeZone(exam.regrade_request_deadline, exam.time_zone)}`
@@ -705,6 +708,7 @@ export function LearnerExamPage() {
                     applicable={isApplicable(selectedQuestion.id)}
                     requestsEnabled={exam.regrade_requests_enabled}
                     onRequestFiled={onRequestFiled}
+                    timeZone={exam.time_zone}
                   />
                 ) : (
                   <p className="text-sm text-slate-600">
