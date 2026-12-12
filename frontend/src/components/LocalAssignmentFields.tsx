@@ -1,3 +1,5 @@
+import { FieldErrors, fieldErrorProps } from "./formErrors";
+
 /** Sentinel value for the "new CornMark assignment" option in assignment
  * pickers. Selecting it reveals name/points fields; on submit the form
  * creates the assignment via POST .../assignments/local/ and uses its id. */
@@ -14,6 +16,8 @@ interface LocalAssignmentFieldsProps {
   onPointsChange: (value: string) => void;
   /** Unique id prefix so multiple forms on a page stay distinct. */
   idPrefix: string;
+  nameErrors?: string[];
+  pointsErrors?: string[];
 }
 
 export function LocalAssignmentFields({
@@ -22,6 +26,8 @@ export function LocalAssignmentFields({
   onNameChange,
   onPointsChange,
   idPrefix,
+  nameErrors,
+  pointsErrors,
 }: LocalAssignmentFieldsProps) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -35,8 +41,10 @@ export function LocalAssignmentFields({
           required
           value={name}
           onChange={(e) => onNameChange(e.target.value)}
+          {...fieldErrorProps(`${idPrefix}-name`, nameErrors)}
           className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
         />
+        <FieldErrors id={`${idPrefix}-name`} messages={nameErrors} />
       </div>
       <div>
         <label htmlFor={`${idPrefix}-points`} className="block text-sm font-medium">
@@ -48,24 +56,26 @@ export function LocalAssignmentFields({
           inputMode="decimal"
           value={points}
           onChange={(e) => onPointsChange(e.target.value)}
+          {...fieldErrorProps(`${idPrefix}-points`, pointsErrors)}
           placeholder="100"
           className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
         />
         <p className="mt-1 text-xs text-slate-500">
           CornMark-native assignment; it can be linked to the LMS later.
         </p>
+        <FieldErrors id={`${idPrefix}-points`} messages={pointsErrors} />
       </div>
     </div>
   );
 }
 
-/** Validate the inline new-assignment fields; returns an error message or
- * null. Mirrors the backend rules (non-empty name, positive decimal points). */
-export function localAssignmentError(
+/** Validate the inline new-assignment fields. Mirrors the backend rules
+ * (non-empty name, positive decimal points) and keys messages by API field. */
+export function localAssignmentFieldErrors(
   name: string,
   points: string,
-): string | null {
-  if (!name.trim()) return "Assignment name is required.";
+): Record<string, string[]> {
+  if (!name.trim()) return { name: ["Enter an assignment name."] };
   const trimmed = points.trim();
   if (trimmed !== "") {
     if (
@@ -73,10 +83,14 @@ export function localAssignmentError(
       Number(trimmed) <= 0 ||
       Number(trimmed) > 999999.99
     ) {
-      return "Points possible must be a positive number up to 999999.99 with at most two decimals.";
+      return {
+        points_possible: [
+          "Enter a positive number up to 999999.99 with at most two decimals.",
+        ],
+      };
     }
   }
-  return null;
+  return {};
 }
 
 export function localAssignmentPayload(name: string, points: string) {

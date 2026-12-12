@@ -28,6 +28,14 @@ import {
   latePayloadFromForm,
   type LateSubmissionFormValue,
 } from "../components/LateSubmissionSettings";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "../components/formErrors";
 import { ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -368,6 +376,25 @@ function FixedTemplateSection({
   );
 }
 
+
+const PDF_SETTINGS_FIELD_TARGETS = {
+  open_at: { id: "pdfs-open", label: "Opens at" },
+  due_at: { id: "pdfs-due", label: "Due at" },
+  description: { id: "pdfs-description", label: "Description" },
+  group_submissions: { id: "pdfs-group-submissions", label: "Group submissions" },
+  group_max_size: { id: "pdfs-group-max", label: "Max group size" },
+  regrade_request_window_days: {
+    id: "pdf-regrade-window-days",
+    label: "Days after grade release",
+  },
+  regrade_request_window_unlimited: {
+    id: "pdf-regrade-window-mode",
+    label: "Regrade request window",
+  },
+  late_cutoff_at: { id: "pdf-late-late-cutoff", label: "Late submission cutoff" },
+  late_penalty: { id: "pdf-late-late-penalty", label: "Late submission penalty" },
+} satisfies FieldErrorTargets;
+
 function PdfAssignmentSettingsForm({
   courseId,
   pdf,
@@ -405,7 +432,14 @@ function PdfAssignmentSettingsForm({
     lateFormFromDocument(pdf, timeZone),
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    fieldErrors,
+    formError,
+    setLocalFieldError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Failed to save settings.");
   const [savedTick, setSavedTick] = useState(false);
 
   // Fields initialize from the loaded document and stay local afterwards:
@@ -421,16 +455,22 @@ function PdfAssignmentSettingsForm({
         !Number.isInteger(maxSize) ||
         maxSize < 2)
     ) {
-      setError("Group max size (at least 2) is required when group submissions are enabled.");
+      setLocalFieldError(
+        "group_max_size",
+        "Enter a whole-number maximum group size of at least 2.",
+      );
       return;
     }
     const windowPayload = assessmentWindowPayload(windowMode, windowDays);
     if (windowPayload === null) {
-      setError("Regrade window must be a whole number of days (0 or more).");
+      setLocalFieldError(
+        "regrade_request_window_days",
+        "Enter a whole number of days (0 or more).",
+      );
       return;
     }
     setBusy(true);
-    setError(null);
+    clearErrors();
     setSavedTick(false);
     try {
       const saved = await updatePdfAssignment(courseId, pdf.id, {
@@ -446,7 +486,7 @@ function PdfAssignmentSettingsForm({
       onSaved(saved);
       setSavedTick(true);
     } catch (e) {
-      setError(errorDetail(e, "Failed to save settings."));
+      applyApiError(e, PDF_SETTINGS_FIELD_TARGETS, "Failed to save settings.");
     } finally {
       setBusy(false);
     }
@@ -458,11 +498,10 @@ function PdfAssignmentSettingsForm({
         onSubmit={(e) => void handleSubmit(e)}
         className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-2"
       >
-        {error ? (
-          <p role="alert" className="text-sm text-red-700 sm:col-span-2">
-            {error}
-          </p>
-        ) : null}
+        <div className="sm:col-span-2">
+          <FieldErrorSummary errors={fieldErrors} targets={PDF_SETTINGS_FIELD_TARGETS} />
+          <FormError message={formError} className="mt-3 text-sm text-red-700" />
+        </div>
         {savedTick ? (
           <p role="status" className="text-sm text-emerald-700 sm:col-span-2">
             Settings saved.
@@ -479,9 +518,12 @@ function PdfAssignmentSettingsForm({
             onChange={(e) => {
               setOpenAt(e.target.value);
               setSavedTick(false);
+              clearFieldError("open_at");
             }}
+            {...fieldErrorProps("pdfs-open", fieldErrors.open_at)}
             className={inputClass}
           />
+          <FieldErrors id="pdfs-open" messages={fieldErrors.open_at} />
         </div>
         <div>
           <label htmlFor="pdfs-due" className={labelClass}>
@@ -494,9 +536,12 @@ function PdfAssignmentSettingsForm({
             onChange={(e) => {
               setDueAt(e.target.value);
               setSavedTick(false);
+              clearFieldError("due_at");
             }}
+            {...fieldErrorProps("pdfs-due", fieldErrors.due_at)}
             className={inputClass}
           />
+          <FieldErrors id="pdfs-due" messages={fieldErrors.due_at} />
         </div>
         <div className="sm:col-span-2">
           <label htmlFor="pdfs-description" className={labelClass}>
@@ -509,24 +554,32 @@ function PdfAssignmentSettingsForm({
               onChange={(v) => {
                 setDescription(v);
                 setSavedTick(false);
+                clearFieldError("description");
               }}
+              ariaInvalid={Boolean(fieldErrors.description?.length)}
+              ariaDescribedby={fieldErrors.description?.length ? "pdfs-description-error" : undefined}
               rows={6}
               placeholder="What should students know about this assignment?"
             />
+            <FieldErrors id="pdfs-description" messages={fieldErrors.description} />
           </div>
         </div>
         <div className="sm:col-span-2 rounded border border-slate-200 p-3">
           <label className="flex items-center gap-2 text-sm font-medium">
             <input
+              id="pdfs-group-submissions"
               type="checkbox"
               checked={groupSubmissions}
               onChange={(e) => {
                 setGroupSubmissions(e.target.checked);
                 setSavedTick(false);
+                clearFieldError("group_submissions");
               }}
+              {...fieldErrorProps("pdfs-group-submissions", fieldErrors.group_submissions)}
             />
             Group submissions
           </label>
+          <FieldErrors id="pdfs-group-submissions" messages={fieldErrors.group_submissions} />
           <p className="mt-1 text-xs text-slate-500">
             Students can form groups of up to the max size; a group submits one
             shared PDF and every member receives the group grade.
@@ -545,9 +598,12 @@ function PdfAssignmentSettingsForm({
                 onChange={(e) => {
                   setGroupMaxSize(e.target.value);
                   setSavedTick(false);
+                  clearFieldError("group_max_size");
                 }}
+                {...fieldErrorProps("pdfs-group-max", fieldErrors.group_max_size)}
                 className={`${inputClass} mt-1 w-32`}
               />
+              <FieldErrors id="pdfs-group-max" messages={fieldErrors.group_max_size} />
             </div>
           ) : null}
         </div>
@@ -558,11 +614,15 @@ function PdfAssignmentSettingsForm({
           onModeChange={(mode) => {
             setWindowMode(mode);
             setSavedTick(false);
+            clearFieldError("regrade_request_window_unlimited");
           }}
           onDaysChange={(value) => {
             setWindowDays(value);
             setSavedTick(false);
+            clearFieldError("regrade_request_window_days");
           }}
+          modeErrors={fieldErrors.regrade_request_window_unlimited}
+          daysErrors={fieldErrors.regrade_request_window_days}
         />
         {dueAt || pdf.effective_due_at ? (
           <div className="sm:col-span-2">
@@ -572,8 +632,12 @@ function PdfAssignmentSettingsForm({
               onChange={(next) => {
                 setLate(next);
                 setSavedTick(false);
+                clearFieldError("late_cutoff_at");
+                clearFieldError("late_penalty");
               }}
-                          />
+              cutoffErrors={fieldErrors.late_cutoff_at}
+              penaltyErrors={fieldErrors.late_penalty}
+            />
           </div>
         ) : null}
         <div className="sm:col-span-2">

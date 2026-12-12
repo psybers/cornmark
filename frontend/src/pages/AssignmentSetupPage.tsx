@@ -16,6 +16,12 @@ import {
   windowModeFromAssessment,
   type RegradeWindowMode,
 } from "../components/RegradeWindowFields";
+import {
+  FieldErrorSummary,
+  FormError,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "../components/formErrors";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -62,6 +68,18 @@ function SetupOption({
   );
 }
 
+
+const ASSIGNMENT_WINDOW_FIELD_TARGETS = {
+  regrade_request_window_days: {
+    id: "assignment-regrade-window-days",
+    label: "Days after grade release",
+  },
+  regrade_request_window_unlimited: {
+    id: "assignment-regrade-window-mode",
+    label: "Regrade request window",
+  },
+} satisfies FieldErrorTargets;
+
 export function AssignmentSetupPage() {
   usePageTitle("Set up assignment");
   const { courseId, assignmentId } = useParams<{
@@ -74,7 +92,14 @@ export function AssignmentSetupPage() {
   const [windowMode, setWindowMode] = useState<RegradeWindowMode>("inherit");
   const [windowDays, setWindowDays] = useState("");
   const [windowSaving, setWindowSaving] = useState(false);
-  const [windowError, setWindowError] = useState<string | null>(null);
+  const {
+    fieldErrors: windowFieldErrors,
+    formError: windowFormError,
+    setLocalFieldError: setWindowFieldError,
+    clearFieldError: clearWindowFieldError,
+    clearErrors: clearWindowErrors,
+    applyApiError: applyWindowApiError,
+  } = useFormErrors("Could not save regrade window.");
   const [windowSaved, setWindowSaved] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -97,7 +122,7 @@ export function AssignmentSetupPage() {
       } else {
         setWindowDoc(null);
       }
-      setWindowError(null);
+      clearWindowErrors();
       setWindowSaved(false);
       setError(null);
     } catch (e) {
@@ -105,7 +130,7 @@ export function AssignmentSetupPage() {
     } finally {
       setLoaded(true);
     }
-  }, [courseId, assignmentId]);
+  }, [courseId, assignmentId, clearWindowErrors]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
@@ -113,11 +138,14 @@ export function AssignmentSetupPage() {
 
   async function saveWindow() {
     if (!courseId || !assignment || windowSaving) return;
-    setWindowError(null);
+    clearWindowErrors();
     setWindowSaved(false);
     const payload = assessmentWindowPayload(windowMode, windowDays);
     if (payload === null) {
-      setWindowError("Regrade window must be a whole number of days (0 or more).");
+      setWindowFieldError(
+        "regrade_request_window_days",
+        "Enter a whole number of days (0 or more).",
+      );
       return;
     }
     setWindowSaving(true);
@@ -141,7 +169,7 @@ export function AssignmentSetupPage() {
       );
       setWindowSaved(true);
     } catch (e) {
-      setWindowError(e instanceof Error ? e.message : "Could not save regrade window.");
+      applyWindowApiError(e, ASSIGNMENT_WINDOW_FIELD_TARGETS, "Could not save regrade window.");
     } finally {
       setWindowSaving(false);
     }
@@ -215,6 +243,10 @@ export function AssignmentSetupPage() {
               void saveWindow();
             }}
           >
+            <div className="sm:col-span-2">
+              <FieldErrorSummary errors={windowFieldErrors} targets={ASSIGNMENT_WINDOW_FIELD_TARGETS} />
+              <FormError message={windowFormError} className="mt-3 text-sm text-red-700" />
+            </div>
             <RegradeWindowFields
               idPrefix="assignment-regrade-window"
               mode={windowMode}
@@ -222,17 +254,16 @@ export function AssignmentSetupPage() {
               onModeChange={(mode) => {
                 setWindowMode(mode);
                 setWindowSaved(false);
+                clearWindowFieldError("regrade_request_window_unlimited");
               }}
               onDaysChange={(value) => {
                 setWindowDays(value);
                 setWindowSaved(false);
+                clearWindowFieldError("regrade_request_window_days");
               }}
+              modeErrors={windowFieldErrors.regrade_request_window_unlimited}
+              daysErrors={windowFieldErrors.regrade_request_window_days}
             />
-            {windowError ? (
-              <p role="alert" className="text-sm text-red-700 sm:col-span-2">
-                {windowError}
-              </p>
-            ) : null}
             {windowSaved ? (
               <p role="status" className="text-sm text-emerald-700 sm:col-span-2">
                 Regrade window saved.

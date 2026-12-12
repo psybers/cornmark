@@ -13,11 +13,19 @@ import {
 } from "../api/client";
 import {
   isNewLocalAssignment,
-  localAssignmentError,
+  localAssignmentFieldErrors,
   localAssignmentPayload,
   LocalAssignmentFields,
   NEW_LOCAL_ASSIGNMENT,
 } from "../components/LocalAssignmentFields";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "../components/formErrors";
 import { PhaseLink } from "../components/PhaseLink";
 import { StatusBadge } from "../components/StatusBadge";
 import { SubmissionProgress } from "../components/SubmissionProgress";
@@ -245,6 +253,19 @@ interface CreatePdfAssignmentFormProps {
   onCreated: (pdf: { id: number }) => void;
 }
 
+
+const CREATE_PDF_FIELD_TARGETS = {
+  assignment_id: { id: "pdf-assignment", label: "Assignment" },
+  name: { id: "pdf-new-assignment-name", label: "Assignment name" },
+  points_possible: { id: "pdf-new-assignment-points", label: "Points possible" },
+  open_at: { id: "pdf-open-at", label: "Opens at" },
+  due_at: { id: "pdf-due-at", label: "Due at" },
+  group_submissions: { id: "pdf-group-submissions", label: "Group submissions" },
+  group_max_size: { id: "pdf-group-max", label: "Max group size" },
+  description: { id: "pdf-description", label: "Description" },
+  submission_format: { id: "pdf-submission-format-variable", label: "Submission length" },
+} satisfies FieldErrorTargets;
+
 function CreatePdfAssignmentForm({
   courseId,
   assignments,
@@ -290,7 +311,15 @@ function CreatePdfAssignmentForm({
   const [newName, setNewName] = useState("");
   const [newPoints, setNewPoints] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    fieldErrors,
+    formError,
+    setFieldErrors,
+    setLocalFieldError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Failed to create assignment.");
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -299,17 +328,20 @@ function CreatePdfAssignmentForm({
       groupSubmissions &&
       (maxSize === null || !Number.isFinite(maxSize) || !Number.isInteger(maxSize))
     ) {
-      setError("Group max size is required when group submissions are enabled.");
+      setLocalFieldError(
+        "group_max_size",
+        "Enter a whole-number maximum group size of at least 2.",
+      );
       return;
     }
+    clearErrors();
     setSubmitting(true);
-    setError(null);
     try {
       let resolvedAssignmentId = assignmentId;
       if (isNewLocalAssignment(assignmentId)) {
-        const fieldError = localAssignmentError(newName, newPoints);
-        if (fieldError) {
-          setError(fieldError);
+        const localErrors = localAssignmentFieldErrors(newName, newPoints);
+        if (Object.keys(localErrors).length > 0) {
+          setFieldErrors(localErrors);
           setSubmitting(false);
           return;
         }
@@ -330,7 +362,7 @@ function CreatePdfAssignmentForm({
       });
       onCreated(pdf);
     } catch (e) {
-      setError(errorDetail(e, "Failed to create assignment."));
+      applyApiError(e, CREATE_PDF_FIELD_TARGETS, "Failed to create assignment.");
       setSubmitting(false);
     }
   }
@@ -342,11 +374,8 @@ function CreatePdfAssignmentForm({
       aria-label="New PDF assignment"
     >
       <h2 className="text-lg font-semibold">New PDF assignment</h2>
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary errors={fieldErrors} targets={CREATE_PDF_FIELD_TARGETS} />
+      <FormError message={formError} className="text-sm text-red-700" />
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <label htmlFor="pdf-assignment" className="block text-sm font-medium">
@@ -358,6 +387,7 @@ function CreatePdfAssignmentForm({
             value={assignmentId}
             onChange={(e) => {
               setAssignmentId(e.target.value);
+              clearFieldError("assignment_id");
               const selected = assignments.find((a) => a.id === e.target.value);
               // Prefill the assignment window from the LMS assignment's
               // availability dates, shown in the course timezone like
@@ -365,6 +395,7 @@ function CreatePdfAssignmentForm({
               if (selected?.unlock_at) setOpenAt(formatInTimeZone(selected.unlock_at, timeZone));
               if (selected?.due_at) setDueAt(formatInTimeZone(selected.due_at, timeZone));
             }}
+            {...fieldErrorProps("pdf-assignment", fieldErrors.assignment_id)}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
             <option value="">Select an assignment…</option>
@@ -397,6 +428,7 @@ function CreatePdfAssignmentForm({
               );
             })}
           </select>
+          <FieldErrors id="pdf-assignment" messages={fieldErrors.assignment_id} />
           <p className="mt-1 text-xs text-slate-500">
             {hasLms
               ? canCreateLocal
@@ -410,8 +442,16 @@ function CreatePdfAssignmentForm({
                 idPrefix="pdf-new-assignment"
                 name={newName}
                 points={newPoints}
-                onNameChange={setNewName}
-                onPointsChange={setNewPoints}
+                onNameChange={(value) => {
+                  setNewName(value);
+                  clearFieldError("name");
+                }}
+                onPointsChange={(value) => {
+                  setNewPoints(value);
+                  clearFieldError("points_possible");
+                }}
+                nameErrors={fieldErrors.name}
+                pointsErrors={fieldErrors.points_possible}
               />
             </div>
           ) : null}
@@ -424,9 +464,14 @@ function CreatePdfAssignmentForm({
             id="pdf-open-at"
             type="datetime-local"
             value={openAt}
-            onChange={(e) => setOpenAt(e.target.value)}
+            onChange={(e) => {
+              setOpenAt(e.target.value);
+              clearFieldError("open_at");
+            }}
+            {...fieldErrorProps("pdf-open-at", fieldErrors.open_at)}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
+          <FieldErrors id="pdf-open-at" messages={fieldErrors.open_at} />
         </div>
         <div>
           <label htmlFor="pdf-due-at" className="block text-sm font-medium">
@@ -436,9 +481,14 @@ function CreatePdfAssignmentForm({
             id="pdf-due-at"
             type="datetime-local"
             value={dueAt}
-            onChange={(e) => setDueAt(e.target.value)}
+            onChange={(e) => {
+              setDueAt(e.target.value);
+              clearFieldError("due_at");
+            }}
+            {...fieldErrorProps("pdf-due-at", fieldErrors.due_at)}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
+          <FieldErrors id="pdf-due-at" messages={fieldErrors.due_at} />
         </div>
         <div className="rounded border border-slate-200 p-3 sm:col-span-2">
           <fieldset>
@@ -446,11 +496,16 @@ function CreatePdfAssignmentForm({
             <div className="mt-2 flex flex-col gap-2 text-sm">
               <label className="flex items-start gap-2">
                 <input
+                  id="pdf-submission-format-variable"
                   type="radio"
                   name="pdf-submission-format"
                   value="variable"
                   checked={submissionFormat === "variable"}
-                  onChange={() => setSubmissionFormat("variable")}
+                  onChange={() => {
+                    setSubmissionFormat("variable");
+                    clearFieldError("submission_format");
+                  }}
+                  {...fieldErrorProps("pdf-submission-format-variable", fieldErrors.submission_format)}
                   className="mt-1"
                 />
                 <span>
@@ -464,7 +519,11 @@ function CreatePdfAssignmentForm({
                   name="pdf-submission-format"
                   value="fixed"
                   checked={submissionFormat === "fixed"}
-                  onChange={() => setSubmissionFormat("fixed")}
+                  onChange={() => {
+                    setSubmissionFormat("fixed");
+                    clearFieldError("submission_format");
+                  }}
+                  {...fieldErrorProps("pdf-submission-format-variable", fieldErrors.submission_format)}
                   className="mt-1"
                 />
                 <span>
@@ -474,6 +533,7 @@ function CreatePdfAssignmentForm({
                 </span>
               </label>
             </div>
+            <FieldErrors id="pdf-submission-format-variable" messages={fieldErrors.submission_format} />
             <p className="mt-1 text-xs text-slate-500">
               This choice cannot be changed after creation.
             </p>
@@ -482,12 +542,18 @@ function CreatePdfAssignmentForm({
         <div className="rounded border border-slate-200 p-3 sm:col-span-2">
           <label className="flex items-center gap-2 text-sm font-medium">
             <input
+              id="pdf-group-submissions"
               type="checkbox"
               checked={groupSubmissions}
-              onChange={(e) => setGroupSubmissions(e.target.checked)}
+              onChange={(e) => {
+                setGroupSubmissions(e.target.checked);
+                clearFieldError("group_submissions");
+              }}
+              {...fieldErrorProps("pdf-group-submissions", fieldErrors.group_submissions)}
             />
             Group submissions
           </label>
+          <FieldErrors id="pdf-group-submissions" messages={fieldErrors.group_submissions} />
           <p className="mt-1 text-xs text-slate-500">
             Students can form groups of up to the max size; a group submits one
             shared PDF and every member receives the group grade.
@@ -503,9 +569,14 @@ function CreatePdfAssignmentForm({
                 min={2}
                 step={1}
                 value={groupMaxSize}
-                onChange={(e) => setGroupMaxSize(e.target.value)}
+                onChange={(e) => {
+                  setGroupMaxSize(e.target.value);
+                  clearFieldError("group_max_size");
+                }}
+                {...fieldErrorProps("pdf-group-max", fieldErrors.group_max_size)}
                 className="mt-1 w-32 rounded border border-slate-300 px-2 py-1.5 text-sm"
               />
+              <FieldErrors id="pdf-group-max" messages={fieldErrors.group_max_size} />
             </div>
           ) : null}
         </div>
@@ -516,10 +587,15 @@ function CreatePdfAssignmentForm({
           <textarea
             id="pdf-description"
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={(e) => {
+              setDescription(e.target.value);
+              clearFieldError("description");
+            }}
+            {...fieldErrorProps("pdf-description", fieldErrors.description)}
             rows={4}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
+          <FieldErrors id="pdf-description" messages={fieldErrors.description} />
         </div>
       </div>
       <div className="flex gap-2">

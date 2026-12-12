@@ -2,6 +2,20 @@ import { useEffect, useState } from "react";
 
 import { ApiError, listAllRoster, type RosterEnrollment } from "../api/client";
 import { FilePicker } from "./FilePicker";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "./formErrors";
+
+const ON_BEHALF_FIELD_TARGETS: FieldErrorTargets = {
+  enrollment_id: { id: "on-behalf-student", label: "Student" },
+  file: { id: "on-behalf-file", label: "File" },
+  requirements: { id: "on-behalf-requirements", label: "Additional requirements" },
+};
 
 export interface OnBehalfSubmitValues {
   file: File;
@@ -19,7 +33,7 @@ interface OnBehalfSubmitDialogProps {
   showPenaltyOption: boolean;
   showRequirements?: boolean;
   busy: boolean;
-  error: string | null;
+  error: unknown;
   onSubmit: (values: OnBehalfSubmitValues) => void;
   onClose: () => void;
 }
@@ -45,6 +59,17 @@ export function OnBehalfSubmitDialog({
   const [file, setFile] = useState<File | null>(null);
   const [applyLatePenalty, setApplyLatePenalty] = useState(true);
   const [requirements, setRequirements] = useState("");
+  const {
+    fieldErrors,
+    formError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Submission failed.");
+
+  useEffect(() => {
+    if (error) applyApiError(error, ON_BEHALF_FIELD_TARGETS, "Submission failed.");
+    else clearErrors();
+  }, [error, applyApiError, clearErrors]);
 
   useEffect(() => {
     if (!open) return;
@@ -106,6 +131,9 @@ export function OnBehalfSubmitDialog({
           <p className="mt-1 text-sm text-slate-600">{helpText}</p>
         </div>
 
+        <FieldErrorSummary errors={fieldErrors} targets={ON_BEHALF_FIELD_TARGETS} />
+        <FormError message={formError} className="text-sm text-red-700" />
+
         {rosterError ? (
           <p role="alert" className="text-sm text-red-700">
             {rosterError}
@@ -115,9 +143,11 @@ export function OnBehalfSubmitDialog({
         <label className="block text-sm font-medium text-slate-700">
           Student
           <select
+            id="on-behalf-student"
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
             value={enrollmentId}
             onChange={(e) => setEnrollmentId(e.target.value)}
+            {...fieldErrorProps("on-behalf-student", fieldErrors.enrollment_id)}
             required
             disabled={roster === null}
           >
@@ -130,6 +160,7 @@ export function OnBehalfSubmitDialog({
               </option>
             ))}
           </select>
+          <FieldErrors id="on-behalf-student" messages={fieldErrors.enrollment_id} />
         </label>
 
         <div className="block text-sm font-medium text-slate-700">
@@ -140,7 +171,10 @@ export function OnBehalfSubmitDialog({
               label="Choose file"
               fileName={file?.name ?? null}
               onChange={(files) => setFile(files[0] ?? null)}
+              ariaDescribedby={fieldErrors.file ? "on-behalf-file-error" : undefined}
+              ariaInvalid={Boolean(fieldErrors.file)}
             />
+            <FieldErrors id="on-behalf-file" messages={fieldErrors.file} />
           </div>
         </div>
 
@@ -148,12 +182,15 @@ export function OnBehalfSubmitDialog({
           <label className="block text-sm font-medium text-slate-700">
             Additional requirements (optional)
             <textarea
+              id="on-behalf-requirements"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 font-mono text-xs"
               rows={3}
               value={requirements}
               onChange={(e) => setRequirements(e.target.value)}
+              {...fieldErrorProps("on-behalf-requirements", fieldErrors.requirements)}
               placeholder="One package per line"
             />
+            <FieldErrors id="on-behalf-requirements" messages={fieldErrors.requirements} />
           </label>
         ) : null}
 
@@ -172,12 +209,6 @@ export function OnBehalfSubmitDialog({
               </span>
             </span>
           </label>
-        ) : null}
-
-        {error ? (
-          <p role="alert" className="text-sm text-red-700">
-            {error}
-          </p>
         ) : null}
 
         <div className="flex justify-end gap-2">

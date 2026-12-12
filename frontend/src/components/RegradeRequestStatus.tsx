@@ -9,9 +9,17 @@
  * allows it (no open request; any resolved request may be re-disputed).
  */
 
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 
 import { formatDateTimeInTimeZone } from "../lib/timezone";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "./formErrors";
 
 export interface RegradeRequestSummaryLike {
   id: number;
@@ -140,12 +148,28 @@ export function RegradeDisputeForm({
 }: {
   itemLabel: string;
   busy: boolean;
-  error: string | null;
+  error: unknown;
   onSubmit: (reason: string) => void;
   onCancel: () => void;
 }) {
   const [reason, setReason] = useState("");
   const reasonId = useId();
+  const fieldTargets = useMemo<FieldErrorTargets>(
+    () => ({ reason: { id: reasonId, label: "Regrade request reason" } }),
+    [reasonId],
+  );
+  const {
+    fieldErrors,
+    formError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Could not file the request.");
+
+  useEffect(() => {
+    if (error) applyApiError(error, fieldTargets, "Could not file the request.");
+    else clearErrors();
+  }, [error, fieldTargets, applyApiError, clearErrors]);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -178,21 +202,23 @@ export function RegradeDisputeForm({
       <label htmlFor={reasonId} className="block pr-6 text-xs font-medium text-slate-700">
         Why should this grade be reviewed? (required — visible to staff)
       </label>
+      <FieldErrorSummary errors={fieldErrors} targets={fieldTargets} />
+      <FormError message={formError} className="text-xs text-red-700" />
       <textarea
         autoFocus
         id={reasonId}
         value={reason}
-        onChange={(e) => setReason(e.target.value)}
+        onChange={(e) => {
+          setReason(e.target.value);
+          clearFieldError("reason");
+        }}
+        {...fieldErrorProps(reasonId, fieldErrors.reason)}
         rows={3}
         maxLength={4000}
         required
         className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-sky-600"
       />
-      {error ? (
-        <p role="alert" className="text-xs text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrors id={reasonId} messages={fieldErrors.reason} className="mt-1 space-y-0.5 text-xs text-red-700" />
       <div className="flex gap-2">
         <button
           type="submit"

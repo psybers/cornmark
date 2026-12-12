@@ -341,26 +341,6 @@ Required changes:
 4. After auto-submit, move focus or announce the submitted/read-only state clearly.
 5. Ensure learners who receive extra-time accommodations can perceive the updated deadline before the stale deadline passes.
 
----
-
-### A11Y-12 — Validation errors are generally not programmatically associated with their fields
-
-**Severity:** medium/high  
-**Affects:** staff and learners  
-**Primary WCAG:** 3.3.1 Error Identification, 3.3.3 Error Suggestion, 1.3.1 Info and Relationships
-
-`RegisterPage` now demonstrates the desired pattern (`aria-invalid`, per-field `aria-describedby`, per-field alerts), but most other forms flatten API `field_errors` into a form-level error string. This occurs across course/settings, project, quiz, PDF-assignment, rubric, grouping, extension, export, grading, and setup forms. Users may hear a general error without being moved to or informed about the exact invalid control.
-
-Required changes:
-
-1. Extend the registration form pattern into a shared field-error utility/component.
-2. Set `aria-invalid="true"` and `aria-describedby` on the relevant input/select/textarea.
-3. Render errors adjacent to fields and include correction guidance when known.
-4. Move focus to the first invalid field or provide a visible/announced error summary with links to fields.
-5. Preserve form-level non-field errors separately.
-6. Audit native `required`/`min`/`max` constraints for consistent visual required indicators and accessible instructions.
-
----
 
 ### A11Y-14 — Section/page changes in paginated quizzes need focus and announcement review
 
@@ -461,7 +441,6 @@ To avoid fixing the same defects repeatedly, implement these shared primitives f
 9. A11Y-09 grading/review table semantics and contextual links.
 10. A11Y-10 async status announcements.
 11. A11Y-11 timed-quiz announcements.
-12. A11Y-12 field-level validation associations.
 
 ### Phase C — robustness, usability, and verification
 

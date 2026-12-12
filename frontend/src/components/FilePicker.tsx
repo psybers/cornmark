@@ -4,6 +4,7 @@ interface FilePickerProps {
   accept?: string;
   ariaLabel?: string;
   ariaDescribedby?: string;
+  ariaInvalid?: boolean;
   label?: string;
   disabled?: boolean;
   className?: string;
@@ -16,6 +17,7 @@ export function FilePicker({
   accept,
   ariaLabel,
   ariaDescribedby,
+  ariaInvalid,
   label = "Choose file",
   disabled = false,
   className,
@@ -37,6 +39,7 @@ export function FilePicker({
         disabled={disabled}
         aria-label={ariaLabel ?? label}
         aria-describedby={ariaDescribedby}
+        aria-invalid={ariaInvalid}
         className="sr-only peer"
         onChange={(e) => {
           const chosen = Array.from(e.target.files ?? []);

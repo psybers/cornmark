@@ -9,20 +9,22 @@
  * surfaces the server's conflict message via ``onStale``.
  */
 
-import { useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 
 import {
-  ApiError,
   resolveExamRegradeRequest,
   type ExamRegradeRequestDetail,
   type ExamRegradeRequestResolveBody,
   type ExamRegradeResolutionOutcome,
 } from "../api/client";
-
-function errorMessage(e: unknown, fallback: string): string {
-  if (e instanceof ApiError) return e.message;
-  return fallback;
-}
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "./formErrors";
 
 function ResolveForm({
   detail,
@@ -33,7 +35,7 @@ function ResolveForm({
 }: {
   detail: ExamRegradeRequestDetail;
   busy: boolean;
-  error: string | null;
+  error: unknown;
   onSubmit: (body: ExamRegradeRequestResolveBody) => void;
   onCancel: () => void;
 }) {
@@ -45,6 +47,40 @@ function ResolveForm({
   const rubricItems = detail.target.rubric_items ?? [];
   const initialItemIds = rubricItems.filter((i) => i.selected).map((i) => i.id);
   const [selectedItemIds, setSelectedItemIds] = useState<number[]>(initialItemIds);
+
+  const uid = useId();
+  const ids = useMemo(
+    () => ({
+      outcome: `${uid}-outcome`,
+      adjustment: `${uid}-adjustment`,
+      manualScore: `${uid}-manual-score`,
+      comment: `${uid}-comment`,
+      note: `${uid}-note`,
+    }),
+    [uid],
+  );
+  const fieldTargets = useMemo<FieldErrorTargets>(
+    () => ({
+      outcome: { id: ids.outcome, label: "Outcome" },
+      adjustment: { id: ids.adjustment, label: "Point adjustment" },
+      manual_score: { id: ids.manualScore, label: "Manual score" },
+      comment: { id: ids.comment, label: "Student comment" },
+      note: { id: ids.note, label: "Resolution note" },
+    }),
+    [ids],
+  );
+  const {
+    fieldErrors,
+    formError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Resolution failed.");
+
+  useEffect(() => {
+    if (error) applyApiError(error, fieldTargets, "Resolution failed.");
+    else clearErrors();
+  }, [error, fieldTargets, applyApiError, clearErrors]);
 
   const isManual = detail.question.scoring_mode === "manual";
   const expectedRevision =
@@ -100,6 +136,7 @@ function ResolveForm({
         <label className="text-xs font-medium text-slate-700">
           Outcome{" "}
           <select
+            id={ids.outcome}
             value={outcome}
             onChange={(e) =>
               setOutcome(e.target.value as ExamRegradeResolutionOutcome)
@@ -147,11 +184,17 @@ function ResolveForm({
             <input
               type="text"
               inputMode="decimal"
+              id={ids.adjustment}
               value={adjustment}
-              onChange={(e) => setAdjustment(e.target.value)}
+              onChange={(e) => {
+                setAdjustment(e.target.value);
+                clearFieldError("adjustment");
+              }}
+              {...fieldErrorProps(ids.adjustment, fieldErrors.adjustment)}
               placeholder="0.00"
               className="w-24 rounded border border-slate-300 px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-sky-600"
             />
+            <FieldErrors id={ids.adjustment} messages={fieldErrors.adjustment} className="mt-1 space-y-0.5 text-xs text-red-700" />
           </label>
           {isManual ? (
             <label className="text-xs font-medium text-slate-700">
@@ -159,40 +202,55 @@ function ResolveForm({
               <input
                 type="text"
                 inputMode="decimal"
+                id={ids.manualScore}
                 value={manualScore}
-                onChange={(e) => setManualScore(e.target.value)}
+                onChange={(e) => {
+                  setManualScore(e.target.value);
+                  clearFieldError("manual_score");
+                }}
+                {...fieldErrorProps(ids.manualScore, fieldErrors.manual_score)}
                 placeholder="keep current"
                 className="w-28 rounded border border-slate-300 px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-sky-600"
               />
+              <FieldErrors id={ids.manualScore} messages={fieldErrors.manual_score} className="mt-1 space-y-0.5 text-xs text-red-700" />
             </label>
           ) : null}
           <label className="min-w-48 flex-1 text-xs font-medium text-slate-700">
             Student comment{" "}
             <input
               type="text"
+              id={ids.comment}
               value={comment}
-              onChange={(e) => setComment(e.target.value)}
+              onChange={(e) => {
+                setComment(e.target.value);
+                clearFieldError("comment");
+              }}
+              {...fieldErrorProps(ids.comment, fieldErrors.comment)}
               className="w-full rounded border border-slate-300 px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-sky-600"
             />
+            <FieldErrors id={ids.comment} messages={fieldErrors.comment} className="mt-1 space-y-0.5 text-xs text-red-700" />
           </label>
         </div>
       ) : null}
       <label className="block text-xs font-medium text-slate-700">
         Resolution note (required — visible to the student)
         <textarea
+          id={ids.note}
           value={note}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={(e) => {
+            setNote(e.target.value);
+            clearFieldError("note");
+          }}
+          {...fieldErrorProps(ids.note, fieldErrors.note)}
           rows={2}
           maxLength={4000}
           required
           className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-sky-600"
         />
+        <FieldErrors id={ids.note} messages={fieldErrors.note} className="mt-1 space-y-0.5 text-xs text-red-700" />
       </label>
-      {error ? (
-        <p role="alert" className="text-xs text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary errors={fieldErrors} targets={fieldTargets} />
+      <FormError message={formError} className="text-xs text-red-700" />
       {adjustedMissingInput ? (
         <p className="text-xs text-amber-700">{adjustedMissingInput}</p>
       ) : null}
@@ -250,7 +308,7 @@ export function ExamRegradeResolveControls<
   ) => Promise<TDetail>;
 }) {
   const [resolving, setResolving] = useState(false);
-  const [resolveError, setResolveError] = useState<string | null>(null);
+  const [resolveError, setResolveError] = useState<unknown>(null);
   const [showResolve, setShowResolve] = useState(false);
 
   async function submitResolve(body: ExamRegradeRequestResolveBody) {
@@ -270,7 +328,7 @@ export function ExamRegradeResolveControls<
       setShowResolve(false);
       onResolved(updated);
     } catch (e) {
-      setResolveError(errorMessage(e, "Resolution failed."));
+      setResolveError(e);
       onStale?.();
     } finally {
       setResolving(false);
