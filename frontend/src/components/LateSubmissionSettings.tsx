@@ -5,7 +5,7 @@ import { FieldErrors, fieldErrorProps } from "./formErrors";
 
 const inputClass = "mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm";
 const labelClass = "block text-sm font-medium";
-const helpClass = "mt-1 text-xs text-slate-500";
+const helpClass = "mt-1 text-xs text-slate-600";
 
 export type LatePenaltyPreset =
   | "none"

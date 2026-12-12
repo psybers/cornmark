@@ -277,21 +277,21 @@ export function CodeProjectTestsPage() {
           />
         ) : null}
         {project.tests.length === 0 && editingTest === null ? (
-          <p className="text-sm text-slate-500">No tests yet.</p>
+          <p className="text-sm text-slate-600">No tests yet.</p>
         ) : (
           <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
             {project.tests.map((test, index) => (
               <li key={test.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                <span className="w-6 text-sm text-slate-400">{index + 1}.</span>
+                <span className="w-6 text-sm text-slate-600">{index + 1}.</span>
                 <span className="flex-1 text-sm font-medium">{test.name}</span>
-                <span className="text-xs text-slate-500">{test.kind}</span>
+                <span className="text-xs text-slate-600">{test.kind}</span>
                 <span className="text-sm text-slate-600">{test.points} pts</span>
                 <span
-                  className={`text-xs ${test.visibility === "visible" ? "text-emerald-700" : "text-slate-500"}`}
+                  className={`text-xs ${test.visibility === "visible" ? "text-emerald-700" : "text-slate-600"}`}
                 >
                   {test.visibility}
                 </span>
-                <span className="text-xs text-slate-500">{test.timeout_seconds}s</span>
+                <span className="text-xs text-slate-600">{test.timeout_seconds}s</span>
                 <button
                   type="button"
                   disabled={busy || index === 0}

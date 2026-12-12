@@ -185,7 +185,7 @@ export function GroupsPanel({
         </p>
       ) : null}
       {doc.groups.length === 0 ? (
-        <p className="text-sm text-slate-500">No groups yet.</p>
+        <p className="text-sm text-slate-600">No groups yet.</p>
       ) : (
         <ul className="space-y-2">
           {doc.groups.map((g) => (
@@ -196,7 +196,7 @@ export function GroupsPanel({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium">
                   Group #{g.id}
-                  <span className="ml-2 text-xs font-normal text-slate-500">
+                  <span className="ml-2 text-xs font-normal text-slate-600">
                     {g.members.map((m) => m.name).join(", ") || "no members"}
                   </span>
                 </span>
@@ -287,12 +287,12 @@ export function GroupsPanel({
           <h3 className="text-sm font-medium">
             Not in a group ({ungrouped.length})
           </h3>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <p className="mt-0.5 text-xs text-slate-600">
             Students who haven't joined a group yet — for example when a
             teammate forgot to add them.
           </p>
           {doc.groups.length === 0 ? (
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-xs text-slate-600">
               Create a group first, then add students here.
             </p>
           ) : (
@@ -337,7 +337,7 @@ export function GroupsPanel({
           Groups are limited to {maxSize} members.
         </p>
       ) : null}
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-600">
         Group members share submissions, attempt limits, and the exported grade.
         Students already in a group must be removed there first.
       </p>
@@ -375,7 +375,7 @@ function MemberPicker({
     >
       <legend className="sr-only">Group members</legend>
       {students.length === 0 ? (
-        <p className="text-xs text-slate-500">No eligible students.</p>
+        <p className="text-xs text-slate-600">No eligible students.</p>
       ) : (
         <ul className="grid max-h-48 gap-1 overflow-y-auto sm:grid-cols-2">
           {students.map((s) => {
@@ -387,7 +387,7 @@ function MemberPicker({
               <li key={s.enrollment_id}>
                 <label
                   className={`flex items-center gap-2 text-xs ${
-                    lockedElsewhere ? "text-slate-400" : ""
+                    lockedElsewhere ? "text-slate-600" : ""
                   }`}
                 >
                   <input
@@ -398,7 +398,7 @@ function MemberPicker({
                   />
                   {s.name}
                   {s.group_id !== null ? (
-                    <span className="text-slate-400">
+                    <span className="text-slate-600">
                       (group #{s.group_id}
                       {lockedElsewhere ? " — remove there first" : ""})
                     </span>
@@ -426,7 +426,7 @@ function MemberPicker({
         >
           Cancel
         </button>
-        <span className="text-xs text-slate-500">{selected.size} selected</span>
+        <span className="text-xs text-slate-600">{selected.size} selected</span>
       </div>
       <FieldErrors id="group-member-picker" messages={errors} />
     </fieldset>

@@ -166,7 +166,7 @@ export function RegisterPage() {
             {...fieldErrorProps("name", fieldErrors.name)}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             The name your instructor will verify against the course roster.
           </p>
           <FieldErrors id="name" messages={fieldErrors.name} />
@@ -176,7 +176,7 @@ export function RegisterPage() {
             htmlFor="student_id"
             className="block text-sm font-medium text-slate-700"
           >
-            Student ID <span className="font-normal text-slate-500">(optional)</span>
+            Student ID <span className="font-normal text-slate-600">(optional)</span>
           </label>
           <input
             id="student_id"
@@ -192,7 +192,7 @@ export function RegisterPage() {
             {...fieldErrorProps("student_id", fieldErrors.student_id)}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Optional here, but required when you request to join a course.
             After you use it on a join request, it can prefill future
             signed-in join forms.
@@ -218,7 +218,7 @@ export function RegisterPage() {
             {...fieldErrorProps("password", fieldErrors.password, "password-hint")}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
-          <p id="password-hint" className="mt-1 text-xs text-slate-500">
+          <p id="password-hint" className="mt-1 text-xs text-slate-600">
             At least 8 characters.
           </p>
           <FieldErrors id="password" messages={fieldErrors.password} />

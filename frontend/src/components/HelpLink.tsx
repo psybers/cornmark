@@ -14,7 +14,7 @@ export function HelpLink({ slug }: { slug: string }) {
       to={`/help/${article.slug}`}
       aria-label={`Help: ${article.title}`}
       title={article.title}
-      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-300 text-sm font-semibold text-slate-500 hover:border-slate-400 hover:bg-slate-100 hover:text-slate-800"
+      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-300 text-sm font-semibold text-slate-600 hover:border-slate-400 hover:bg-slate-100 hover:text-slate-800"
     >
       ?
     </Link>

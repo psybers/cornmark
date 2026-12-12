@@ -27,7 +27,7 @@ export function RetryableImage({
       <span
         role="img"
         aria-label={alt}
-        className={`flex items-center justify-center bg-slate-100 text-xs text-slate-400 ${className ?? ""}`}
+        className={`flex items-center justify-center bg-slate-100 text-xs text-slate-600 ${className ?? ""}`}
       >
         unavailable
       </span>

@@ -209,12 +209,12 @@ export function CodeProjectSubmissionsPage() {
                     <td className="px-3 py-2">
                       {a.student_name}
                       {a.submitted_by_email ? (
-                        <span className="ml-1 text-xs text-slate-500">
+                        <span className="ml-1 text-xs text-slate-600">
                           ({a.submitted_by_email})
                         </span>
                       ) : null}
                       {a.group ? (
-                        <span className="block text-xs text-slate-500">
+                        <span className="block text-xs text-slate-600">
                           Group: {a.group.members.map((m) => m.name).join(", ")}
                         </span>
                       ) : null}

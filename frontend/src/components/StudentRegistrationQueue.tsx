@@ -232,7 +232,7 @@ export function StudentRegistrationQueue({
                         </td>
                         <td className="px-4 py-3">
                           {!hasLms ? (
-                            <span className="text-slate-500">
+                            <span className="text-slate-600">
                               No LMS roster — approval adds the learner directly.
                             </span>
                           ) : linkable.length > 0 ? (

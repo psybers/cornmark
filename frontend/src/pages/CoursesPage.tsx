@@ -69,10 +69,10 @@ function ConnectionSyncBadge({
     );
   }
   if (!lastSyncedAt) {
-    return <span className="text-sm text-slate-500">Never synced</span>;
+    return <span className="text-sm text-slate-600">Never synced</span>;
   }
   return (
-    <span className="text-sm text-slate-500">
+    <span className="text-sm text-slate-600">
       Synced {formatLocalDateTime(lastSyncedAt)}
     </span>
   );
@@ -420,7 +420,7 @@ export function CoursesPage() {
         </div>
         <div className="flex items-center gap-3">
           {unlinked.length > 0 ? (
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-slate-600">
               {unlinked.length} course{unlinked.length === 1 ? "" : "s"} not linked to an
               LMS.
             </p>
@@ -472,7 +472,7 @@ export function CoursesPage() {
                   <div>
                     <h2 className="font-semibold">
                       {providerLabel(providers, conn.provider)} connection
-                      <span className="ml-2 text-sm font-normal text-slate-500">
+                      <span className="ml-2 text-sm font-normal text-slate-600">
                         {conn.status}
                       </span>
                     </h2>

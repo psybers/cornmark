@@ -103,7 +103,7 @@ export function ManualCriteriaEditor({
       <FormError message={formError} className="text-sm text-red-700" />
 
       {criteria.length === 0 ? (
-        <p className="text-sm text-slate-500">No manual criteria yet.</p>
+        <p className="text-sm text-slate-600">No manual criteria yet.</p>
       ) : (
         <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
           {criteria.map((criterion, index) => (

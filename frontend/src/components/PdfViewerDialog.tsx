@@ -258,7 +258,7 @@ export function PdfViewerDialog({
                 setPage((p) => Math.min(p, doc.numPages));
               }}
               loading={
-                <div className="flex h-40 w-64 items-center justify-center text-sm text-slate-500">
+                <div className="flex h-40 w-64 items-center justify-center text-sm text-slate-600">
                   Loading PDF…
                 </div>
               }
@@ -276,7 +276,7 @@ export function PdfViewerDialog({
                 renderAnnotationLayer={false}
                 renderTextLayer={false}
                 loading={
-                  <div className="flex h-40 w-64 items-center justify-center text-sm text-slate-500">
+                  <div className="flex h-40 w-64 items-center justify-center text-sm text-slate-600">
                     Rendering page…
                   </div>
                 }

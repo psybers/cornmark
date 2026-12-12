@@ -44,7 +44,7 @@ export function RegradeWindowFields({
       </select>
       <FieldErrors id={`${idPrefix}-mode`} messages={modeErrors} />
       {mode === "inherit" ? (
-        <p className="mt-1 text-xs text-slate-500">{inheritDescription}</p>
+        <p className="mt-1 text-xs text-slate-600">{inheritDescription}</p>
       ) : null}
       {mode === "days" ? (
         <div className="mt-3">
@@ -62,14 +62,14 @@ export function RegradeWindowFields({
             className={`${inputClass} mt-1 w-32`}
           />
           <FieldErrors id={`${idPrefix}-days`} messages={daysErrors} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Whole days counted from the grade-release date; the deadline ends at
             11:59 PM in the course timezone. Use 0 to disable new requests.
           </p>
         </div>
       ) : null}
       {mode === "unlimited" ? (
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           Learners can request a regrade at any time after grades are released.
         </p>
       ) : null}

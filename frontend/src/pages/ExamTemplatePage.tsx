@@ -114,7 +114,7 @@ export function ExamTemplatePage() {
           </div>
           <Link
             to={`/courses/${courseId}/assignments/${aid}/scan-batches`}
-            className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700"
+            className="rounded bg-sky-700 px-3 py-1.5 text-sm text-white hover:bg-sky-800"
           >
             Scan batches →
           </Link>
@@ -353,7 +353,7 @@ function VersionCard({
       >
         <span className="min-w-0">
           <span className="font-semibold">Version {version.label}</span>
-          <span className="ml-2 text-xs font-normal text-slate-500">
+          <span className="ml-2 text-xs font-normal text-slate-600">
             {version.applicable_questions
               ? `${(version.applicable_questions as number[]).length} applicable questions`
               : ""}
@@ -362,7 +362,7 @@ function VersionCard({
               : ""}
           </span>
         </span>
-        <span aria-hidden="true" className="text-3xl leading-none text-slate-500">
+        <span aria-hidden="true" className="text-3xl leading-none text-slate-600">
           {open ? "▾" : "▸"}
         </span>
       </button>
@@ -489,7 +489,7 @@ function VersionMetaPanel({
         </button>
         {saved ? <span className="text-xs text-emerald-700">Saved.</span> : null}
       </div>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-600">
         The marker region (marked below, kind “marker”) plus these texts
         let CornMark suggest the version when a scan batch is uploaded —
         list every printed variant (e.g. “Version A, Version C”) when
@@ -501,7 +501,7 @@ function VersionMetaPanel({
           <legend className="text-sm font-medium">
             Applicable questions ({selected.size}/{leafQuestions.length})
           </legend>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-600">
             Questions not on this version are excluded from those students'
             grading totals (shown as N/A).
           </p>
@@ -696,7 +696,7 @@ function NewVersionDialog({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded px-2 text-xl leading-none text-slate-500 hover:bg-slate-100"
+            className="rounded px-2 text-xl leading-none text-slate-600 hover:bg-slate-100"
           >
             ×
           </button>
@@ -736,14 +736,14 @@ function NewVersionDialog({
           {mode === "reorder" ? (
             <fieldset>
               <legend className="font-medium">New page order</legend>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-slate-600">
                 For each page of {newLabel}, pick the page of{" "}
                 {source?.label ?? "the source version"} it copies.
               </p>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                 {order.map((src, i) => (
                   <div key={i} className="flex items-center gap-1">
-                    <span className="text-slate-500">{source?.label}</span>
+                    <span className="text-slate-600">{source?.label}</span>
                     <select
                       value={src}
                       onChange={(e) =>
@@ -760,7 +760,7 @@ function NewVersionDialog({
                         </option>
                       ))}
                     </select>
-                    <span className="text-slate-500">
+                    <span className="text-slate-600">
                       → {newLabel} {i + 1}
                     </span>
                   </div>
@@ -817,7 +817,7 @@ function NewVersionDialog({
               />
             </label>
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-600">
             Marker texts are required once the exam has multiple versions —
             comma-separate every printed variant when identical forms share
             this version. They are OCR-matched against the marker region
@@ -1220,7 +1220,7 @@ function VersionEditor({
         </div>
       </div>
       {canEdit ? (
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-600">
           Drag on the page to mark{" "}
           {kind === "question"
             ? `a region for ${questionTitle(regionQuestionId ?? undefined)}`
@@ -1241,7 +1241,7 @@ function VersionEditor({
                   : r.kind.toUpperCase()}{" "}
                 · page {r.page + 1}
               </span>
-              <span className="text-slate-500">
+              <span className="text-slate-600">
                 x={r.rect[0].toFixed(3)} y={r.rect[1].toFixed(3)} w=
                 {r.rect[2].toFixed(3)} h={r.rect[3].toFixed(3)}
               </span>
@@ -1258,7 +1258,7 @@ function VersionEditor({
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-slate-500">No regions marked yet.</p>
+        <p className="text-sm text-slate-600">No regions marked yet.</p>
       )}
 
       {canEdit ? (
@@ -1325,11 +1325,11 @@ function VersionEditor({
                   alt={`${c.kind} crop`}
                   className="rounded border border-slate-300"
                 />
-                <figcaption className="text-xs text-slate-500">{c.kind}</figcaption>
+                <figcaption className="text-xs text-slate-600">{c.kind}</figcaption>
               </figure>
             ))}
             {preview.crops.length === 0 ? (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-slate-600">
                 No regions marked on this page.
               </p>
             ) : null}

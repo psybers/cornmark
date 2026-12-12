@@ -78,7 +78,7 @@ export function HelpPage() {
         />
       </div>
 
-      <p aria-live="polite" className="mt-6 text-sm text-slate-500">
+      <p aria-live="polite" className="mt-6 text-sm text-slate-600">
         {!ready
           ? "Loading…"
           : total === 0
@@ -92,7 +92,7 @@ export function HelpPage() {
           {sections.map((section) => (
             <section key={section.id} className="mt-8">
               {view === "all" ? (
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600">
                   {SECTION_LABELS[section.id]}
                 </h2>
               ) : null}
@@ -101,8 +101,8 @@ export function HelpPage() {
                   <h3
                     className={`text-xs font-semibold uppercase tracking-wide ${
                       view === "all"
-                        ? "text-slate-400"
-                        : "text-sm text-slate-500"
+                        ? "text-slate-600"
+                        : "text-sm text-slate-600"
                     }`}
                   >
                     {category}

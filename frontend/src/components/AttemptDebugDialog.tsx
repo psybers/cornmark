@@ -257,7 +257,7 @@ function HarnessCaseView({
         ) : null}
       </div>
       {outcome.stdin ? (
-        <p className="mt-1 font-mono text-xs text-slate-500">
+        <p className="mt-1 font-mono text-xs text-slate-600">
           stdin: {clipReport(outcome.stdin, 200)}
         </p>
       ) : null}
@@ -272,7 +272,7 @@ function HarnessTestView({ test, language }: { test: HarnessTest; language: stri
     <li className="rounded border border-slate-200">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
         <span className="font-medium">
-          {test.id ?? "?"} <span className="font-normal text-slate-500">({test.kind ?? "?"})</span>
+          {test.id ?? "?"} <span className="font-normal text-slate-600">({test.kind ?? "?"})</span>
         </span>
         {location ? <span className="font-mono text-xs text-slate-600">{location}</span> : null}
       </div>
@@ -306,7 +306,7 @@ function HarnessTestView({ test, language }: { test: HarnessTest; language: stri
 function HarnessReport({ doc, language }: { doc: HarnessDoc; language: string }) {
   const tests = doc.tests ?? [];
   if (tests.length === 0) {
-    return <p className="text-xs text-slate-500">Harness report contains no tests.</p>;
+    return <p className="text-xs text-slate-600">Harness report contains no tests.</p>;
   }
   return (
     <div>
@@ -363,12 +363,12 @@ function ContainerSection({
           )}
           <LogBlock label="stderr" text={container.stderr} />
           {!container.stdout && !container.stderr ? (
-            <p className="text-xs text-slate-500">No log output captured.</p>
+            <p className="text-xs text-slate-600">No log output captured.</p>
           ) : null}
         </div>
       </details>
       {inspect ? (
-        <p className="border-t border-slate-100 px-3 py-1.5 text-xs text-slate-500">
+        <p className="border-t border-slate-100 px-3 py-1.5 text-xs text-slate-600">
           limits: memory {inspect.memory ?? "?"} B · cpus{" "}
           {inspect.nano_cpus != null ? inspect.nano_cpus / 1e9 : "?"} · pids{" "}
           {inspect.pids_limit ?? "?"}
@@ -483,7 +483,7 @@ export function AttemptDebugDialog({
             <h2 id="attempt-debug-title" className="text-lg font-semibold">
               Debug — attempt {attemptId}
             </h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               Runner diagnostics for the most recent execution of this attempt. Log output
               may contain student code; staff only.
             </p>
@@ -492,7 +492,7 @@ export function AttemptDebugDialog({
             type="button"
             onClick={onClose}
             aria-label="Close debug dialog"
-            className="rounded px-1.5 py-0.5 text-sm leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+            className="rounded px-1.5 py-0.5 text-sm leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-700"
           >
             ×
           </button>
@@ -516,26 +516,26 @@ export function AttemptDebugDialog({
           <div className="mt-4 space-y-4">
             <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
               <div>
-                <dt className="text-xs text-slate-500">status</dt>
+                <dt className="text-xs text-slate-600">status</dt>
                 <dd className="font-medium">{debug.status}</dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">kind</dt>
+                <dt className="text-xs text-slate-600">kind</dt>
                 <dd>{debug.kind}</dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">language</dt>
+                <dt className="text-xs text-slate-600">language</dt>
                 <dd>
                   {debug.language ?? "—"}
                   {debug.runtime_version ? ` ${debug.runtime_version}` : ""}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">runtime</dt>
+                <dt className="text-xs text-slate-600">runtime</dt>
                 <dd>{debug.runtime ?? "—"}</dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">image</dt>
+                <dt className="text-xs text-slate-600">image</dt>
                 <dd
                   className="truncate font-mono text-xs"
                   title={debug.image ?? undefined}
@@ -544,19 +544,19 @@ export function AttemptDebugDialog({
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">recorded</dt>
+                <dt className="text-xs text-slate-600">recorded</dt>
                 <dd>{debug.recorded_at}</dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">package</dt>
+                <dt className="text-xs text-slate-600">package</dt>
                 <dd>{debug.package_seconds != null ? `${debug.package_seconds}s` : "—"}</dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">execution</dt>
+                <dt className="text-xs text-slate-600">execution</dt>
                 <dd>{debug.execution_seconds != null ? `${debug.execution_seconds}s` : "—"}</dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">total</dt>
+                <dt className="text-xs text-slate-600">total</dt>
                 <dd>{debug.total_seconds != null ? `${debug.total_seconds}s` : "—"}</dd>
               </div>
             </dl>
@@ -577,7 +577,7 @@ export function AttemptDebugDialog({
               </details>
             ) : null}
             {debug.containers.length === 0 ? (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-slate-600">
                 No containers were launched for this run (failed before sandbox start).
               </p>
             ) : (

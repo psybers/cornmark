@@ -366,7 +366,7 @@ export function QuizQuestionGradePage() {
           ) : (
             <span />
           )}
-          <span className="text-slate-500">
+          <span className="text-slate-600">
             Question {questionIndex + 1} of {leafQuestions.length}
           </span>
           <span className="flex items-center gap-2">
@@ -400,7 +400,7 @@ export function QuizQuestionGradePage() {
       <div>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">{question.title}</h1>
-          <span className="text-sm text-slate-500">
+          <span className="text-sm text-slate-600">
             {question.points ?? "—"} pts · {TYPE_LABELS[question.question_type ?? ""] ?? question.question_type}
           </span>
         </div>
@@ -622,7 +622,7 @@ function AnswerGroupCard({
 
       <div className="space-y-3 px-4 py-3">
         <fieldset>
-          <legend className="text-xs font-medium text-slate-500">
+          <legend className="text-xs font-medium text-slate-600">
             Apply a shared grade to selected students
           </legend>
           <div className="mt-2 flex flex-wrap items-end gap-3">

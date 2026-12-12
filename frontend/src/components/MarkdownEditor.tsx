@@ -117,7 +117,7 @@ export function MarkdownEditor({
         type="button"
         onClick={onCancel}
         aria-label="Cancel annotation"
-        className="absolute top-1.5 right-1.5 rounded px-1.5 py-0.5 text-sm leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+        className="absolute top-1.5 right-1.5 rounded px-1.5 py-0.5 text-sm leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-700"
       >
         ×
       </button>
@@ -143,7 +143,7 @@ export function MarkdownEditor({
             {value.trim() ? (
               <AnnotationMarkdown text={value} />
             ) : (
-              <p className="text-slate-400">Nothing to preview.</p>
+              <p className="text-slate-600">Nothing to preview.</p>
             )}
           </div>
         ) : (
@@ -172,7 +172,7 @@ export function MarkdownEditor({
         </button>
       </div>
       {!showPreview ? (
-        <p className="mt-1.5 text-[11px] text-slate-400">
+        <p className="mt-1.5 text-[11px] text-slate-600">
           Press enter to add, or SHIFT+enter for a new line.
         </p>
       ) : null}

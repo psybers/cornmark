@@ -191,7 +191,7 @@ export function CodeProjectPage() {
                   {project.active_version ? ` — version ${project.active_version.version}` : ""}
                 </span>
               ) : (
-                <span className="text-slate-500">Draft — not accepting submissions</span>
+                <span className="text-slate-600">Draft — not accepting submissions</span>
               )}
               {" · "}
               LMS max {project.points_possible} pts
@@ -243,7 +243,7 @@ export function CodeProjectPage() {
           Published versions
         </h2>
         {versions.length === 0 ? (
-          <p className="text-sm text-slate-500">No versions published yet.</p>
+          <p className="text-sm text-slate-600">No versions published yet.</p>
         ) : (
           <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
             {versions.map((version) => (
@@ -258,10 +258,10 @@ export function CodeProjectPage() {
                   <span className="text-slate-600">
                     {formatDateTimeInTimeZone(version.published_at, lmsTimeZone)}
                   </span>
-                  <span className="text-slate-500">
+                  <span className="text-slate-600">
                     by {version.published_by_email ?? "unknown"}
                   </span>
-                  <span className="font-mono text-xs text-slate-400">
+                  <span className="font-mono text-xs text-slate-600">
                     {version.checksum.slice(0, 12)}…
                   </span>
                   {project.active_version?.id === version.id ? (
@@ -275,7 +275,7 @@ export function CodeProjectPage() {
                         {JSON.stringify(versionDetail.snapshot, null, 2)}
                       </pre>
                     ) : (
-                      <p className="text-sm text-slate-500">Loading snapshot…</p>
+                      <p className="text-sm text-slate-600">Loading snapshot…</p>
                     )}
                   </div>
                 ) : null}
@@ -591,7 +591,7 @@ function ProjectSettingsForm({
             ))}
           </select>
           <FieldErrors id="ps-language" messages={fieldErrors.language} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             {project.can_change_language
               ? "Changing the language deletes all project tests and resets required packages."
               : (project.language_change_blocker ??
@@ -714,7 +714,7 @@ function ProjectSettingsForm({
                 className={`${inputClass} font-mono`}
               />
               <FieldErrors id="ps-packages" messages={fieldErrors.required_packages} />
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-slate-600">
                 Mandatory for every submission; students may add requirements on top unless
                 disabled below. Package resolution against the approved index arrives with the
                 runner phase.
@@ -735,7 +735,7 @@ function ProjectSettingsForm({
               Allow students to add dependencies
             </label>
             <FieldErrors id="ps-allow-student-dependencies" messages={fieldErrors.allow_student_dependencies} />
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               When off, students cannot specify extra packages — neither in the submission
               form nor via a manifest file in their upload — and only the required packages
               above are installed.
@@ -758,7 +758,7 @@ function ProjectSettingsForm({
             Group submissions
           </label>
           <FieldErrors id="ps-group-submissions" messages={fieldErrors.group_submissions} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Students can form groups of up to the max size; a group submits once and every
             member sees the shared attempts. Attempt limits and cooldowns apply per group.
           </p>
