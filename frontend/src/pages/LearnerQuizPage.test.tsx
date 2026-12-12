@@ -134,6 +134,7 @@ const QUIZ = {
   opens_at: null,
   due_at: "2099-01-01T00:00:00Z",
   time_limit_minutes: null,
+  time_zone: "America/Chicago",
   questions: [SHORT_ANSWER, ESSAY],
 };
 
@@ -300,6 +301,15 @@ describe("LearnerQuizPage", () => {
       { timeout: 4000 },
     );
     expect(await screen.findByText("Saved")).toBeInTheDocument();
+  });
+
+  it("formats quiz dates in the course timezone", async () => {
+    stubFetch({ attempt: null });
+    renderPage();
+
+    expect(
+      await screen.findByText(/Due Dec 31, 2098, 6:00 PM/),
+    ).toBeInTheDocument();
   });
 
   it("explains that a released quiz cannot be started", async () => {

@@ -19,11 +19,12 @@ const CURRENT_USER = {
   is_superuser: false,
 };
 
-function renderLogin() {
+function renderLogin(initialEntry = "/login") {
   return render(
-    <MemoryRouter initialEntries={["/login"]}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/join/:token" element={<div>Join invite</div>} />
         <Route path="/" element={<div>Dashboard</div>} />
       </Routes>
     </MemoryRouter>,
@@ -60,6 +61,38 @@ describe("LoginPage", () => {
 
     await waitFor(() => expect(screen.getByText("Dashboard")).toBeInTheDocument());
     expect(loginBodies).toEqual([{ email: "a@b.com", password: "pw" }]);
+  });
+
+  it("returns to an internal invite path supplied in the query string", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url === "/api/v1/auth/csrf/") return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+        if (url === "/api/v1/auth/login/") return Promise.resolve(jsonResponse(CURRENT_USER));
+        return Promise.resolve(jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404));
+      }),
+    );
+
+    renderLogin(`/login?from=${encodeURIComponent("/join/invite-token")}`);
+    fillAndSubmit("a@b.com", "pw");
+
+    expect(await screen.findByText("Join invite")).toBeInTheDocument();
+  });
+
+  it("ignores external redirect targets supplied in the query string", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url === "/api/v1/auth/csrf/") return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+        if (url === "/api/v1/auth/login/") return Promise.resolve(jsonResponse(CURRENT_USER));
+        return Promise.resolve(jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404));
+      }),
+    );
+
+    renderLogin(`/login?from=${encodeURIComponent("https://evil.example/")}`);
+    fillAndSubmit("a@b.com", "pw");
+
+    expect(await screen.findByText("Dashboard")).toBeInTheDocument();
   });
 
   it("shows the API error message on failed login", async () => {
