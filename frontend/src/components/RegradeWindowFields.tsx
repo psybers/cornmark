@@ -1,3 +1,5 @@
+import { FieldErrors, fieldErrorProps } from "./formErrors";
+
 export type RegradeWindowMode = "inherit" | "days" | "unlimited";
 
 const inputClass = "mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm";
@@ -11,6 +13,8 @@ export function RegradeWindowFields({
   inheritDescription = "Uses the course default and follows later course changes.",
   onModeChange,
   onDaysChange,
+  modeErrors,
+  daysErrors,
 }: {
   idPrefix: string;
   mode: RegradeWindowMode;
@@ -19,6 +23,8 @@ export function RegradeWindowFields({
   inheritDescription?: string;
   onModeChange: (mode: RegradeWindowMode) => void;
   onDaysChange: (days: string) => void;
+  modeErrors?: string[];
+  daysErrors?: string[];
 }) {
   return (
     <div className="sm:col-span-2 rounded border border-slate-200 p-3">
@@ -29,12 +35,14 @@ export function RegradeWindowFields({
         id={`${idPrefix}-mode`}
         value={mode}
         onChange={(e) => onModeChange(e.target.value as RegradeWindowMode)}
+        {...fieldErrorProps(`${idPrefix}-mode`, modeErrors)}
         className={`${inputClass} mt-1`}
       >
         {allowInherit ? <option value="inherit">Inherit course default</option> : null}
         <option value="days">Set number of days</option>
         <option value="unlimited">Unlimited</option>
       </select>
+      <FieldErrors id={`${idPrefix}-mode`} messages={modeErrors} />
       {mode === "inherit" ? (
         <p className="mt-1 text-xs text-slate-500">{inheritDescription}</p>
       ) : null}
@@ -50,8 +58,10 @@ export function RegradeWindowFields({
             step={1}
             value={days}
             onChange={(e) => onDaysChange(e.target.value)}
+            {...fieldErrorProps(`${idPrefix}-days`, daysErrors)}
             className={`${inputClass} mt-1 w-32`}
           />
+          <FieldErrors id={`${idPrefix}-days`} messages={daysErrors} />
           <p className="mt-1 text-xs text-slate-500">
             Whole days counted from the grade-release date; the deadline ends at
             11:59 PM in the course timezone. Use 0 to disable new requests.

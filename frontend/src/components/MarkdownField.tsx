@@ -20,6 +20,7 @@ export function MarkdownField({
   ariaLabel,
   ariaLabelledby,
   ariaDescribedby,
+  ariaInvalid,
 }: {
   id: string;
   value: string;
@@ -32,6 +33,7 @@ export function MarkdownField({
   ariaLabel?: string;
   ariaLabelledby?: string;
   ariaDescribedby?: string;
+  ariaInvalid?: boolean;
 }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showPreview, setShowPreview] = useState(false);
@@ -83,6 +85,7 @@ export function MarkdownField({
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledby}
           aria-describedby={ariaDescribedby}
+          aria-invalid={ariaInvalid}
           rows={rows}
           value={value}
           disabled={disabled}

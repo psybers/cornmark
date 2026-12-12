@@ -10,20 +10,25 @@ import {
   joinCourseViaInvite,
   type JoinInviteInfo,
 } from "../api/client";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "../components/formErrors";
 import { HelpLink } from "../components/HelpLink";
 import { usePageTitle } from "../lib/usePageTitle";
 
-function errorDetail(err: unknown): string {
-  if (err instanceof ApiError) {
-    const fieldErrors = err.fieldErrors
-      ? Object.entries(err.fieldErrors)
-          .map(([field, messages]) => `${field}: ${messages.join(" ")}`)
-          .join("; ")
-      : "";
-    return fieldErrors ? `${err.message} (${fieldErrors})` : err.message;
-  }
-  return "The request failed. Please try again.";
-}
+
+const JOIN_FIELD_TARGETS = {
+  email: { id: "join-email", label: "Email address" },
+  name: { id: "join-name", label: "Name" },
+  student_id: { id: "join-student-id", label: "Student ID" },
+  password: { id: "join-password", label: "Password" },
+  confirm_password: { id: "join-confirm", label: "Confirm password" },
+} satisfies FieldErrorTargets;
 
 type LoadState =
   | { kind: "loading" }
@@ -48,7 +53,14 @@ export function JoinCoursePage() {
   const [studentId, setStudentId] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const {
+    fieldErrors,
+    formError,
+    setLocalFieldError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("The request failed. Please try again.");
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<"pending" | "approved" | null>(null);
 
@@ -116,7 +128,7 @@ export function JoinCoursePage() {
     password: string;
   }) {
     if (!token) return;
-    setError(null);
+    clearErrors();
     setSubmitting(true);
     try {
       const res = await joinCourseViaInvite(token, {
@@ -125,7 +137,7 @@ export function JoinCoursePage() {
       });
       setResult(res.status === "approved" ? "approved" : "pending");
     } catch (e) {
-      setError(errorDetail(e));
+      applyApiError(e, JOIN_FIELD_TARGETS, "The request failed. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -133,13 +145,16 @@ export function JoinCoursePage() {
 
   function onRegisterSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
+    clearErrors();
     if (!studentId.trim()) {
-      setError("Student ID is required.");
+      setLocalFieldError("student_id", "Enter your student ID.");
       return;
     }
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      setLocalFieldError(
+        "confirm_password",
+        "Re-enter the same password in both fields.",
+      );
       return;
     }
     void submitJoin({ email, name, password });
@@ -260,19 +275,18 @@ export function JoinCoursePage() {
           : "An instructor reviews each join request before access is granted."}
       </p>
 
-      {error ? (
-        <p role="alert" className="mt-4 rounded bg-red-50 px-3 py-2 text-sm text-red-800">
-          {error}
-        </p>
-      ) : null}
+      <div className="mt-4 space-y-3">
+        <FieldErrorSummary errors={fieldErrors} targets={JOIN_FIELD_TARGETS} />
+        <FormError message={formError} />
+      </div>
 
       {authenticated ? (
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            setError(null);
+            clearErrors();
             if (!studentId.trim()) {
-              setError("Student ID is required.");
+              setLocalFieldError("student_id", "Enter your student ID.");
               return;
             }
             void submitJoin();
@@ -298,13 +312,18 @@ export function JoinCoursePage() {
               required
               maxLength={255}
               value={studentId}
-              onChange={(e) => setStudentId(e.target.value)}
+              onChange={(e) => {
+                setStudentId(e.target.value);
+                clearFieldError("student_id");
+              }}
+              {...fieldErrorProps("join-student-id", fieldErrors.student_id)}
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
             <p className="mt-1 text-xs text-slate-500">
               The institutional ID your instructor will verify against the
               course roster.
             </p>
+            <FieldErrors id="join-student-id" messages={fieldErrors.student_id} />
           </div>
           <button
             type="submit"
@@ -332,9 +351,14 @@ export function JoinCoursePage() {
               autoComplete="email"
               required
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                clearFieldError("email");
+              }}
+              {...fieldErrorProps("join-email", fieldErrors.email)}
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
+            <FieldErrors id="join-email" messages={fieldErrors.email} />
           </div>
           <div>
             <label
@@ -351,34 +375,44 @@ export function JoinCoursePage() {
               required
               maxLength={255}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                clearFieldError("name");
+              }}
+              {...fieldErrorProps("join-name", fieldErrors.name)}
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
             <p className="mt-1 text-xs text-slate-500">
               The name your instructor will verify against the course roster.
             </p>
+            <FieldErrors id="join-name" messages={fieldErrors.name} />
           </div>
           <div>
             <label
-              htmlFor="join-student-id-anon"
+              htmlFor="join-student-id"
               className="block text-sm font-medium text-slate-700"
             >
               Student ID
             </label>
             <input
-              id="join-student-id-anon"
+              id="join-student-id"
               name="student_id"
               type="text"
               required
               maxLength={255}
               value={studentId}
-              onChange={(e) => setStudentId(e.target.value)}
+              onChange={(e) => {
+                setStudentId(e.target.value);
+                clearFieldError("student_id");
+              }}
+              {...fieldErrorProps("join-student-id", fieldErrors.student_id)}
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
             <p className="mt-1 text-xs text-slate-500">
               The institutional ID your instructor will verify against the
               course roster.
             </p>
+            <FieldErrors id="join-student-id" messages={fieldErrors.student_id} />
           </div>
           <div>
             <label
@@ -395,9 +429,14 @@ export function JoinCoursePage() {
               required
               minLength={8}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                clearFieldError("password");
+              }}
+              {...fieldErrorProps("join-password", fieldErrors.password)}
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
+            <FieldErrors id="join-password" messages={fieldErrors.password} />
           </div>
           <div>
             <label
@@ -414,9 +453,14 @@ export function JoinCoursePage() {
               required
               minLength={8}
               value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
+              onChange={(e) => {
+                setConfirmPassword(e.target.value);
+                clearFieldError("confirm_password");
+              }}
+              {...fieldErrorProps("join-confirm", fieldErrors.confirm_password)}
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
+            <FieldErrors id="join-confirm" messages={fieldErrors.confirm_password} />
           </div>
           <button
             type="submit"

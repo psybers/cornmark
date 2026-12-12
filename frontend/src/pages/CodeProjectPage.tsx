@@ -29,6 +29,14 @@ import {
   latePayloadFromForm,
   type LateSubmissionFormValue,
 } from "../components/LateSubmissionSettings";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "../components/formErrors";
 import { ErrorState, LoadingState } from "../components/states";
 import { getLanguageUi } from "../lib/languages";
 import { formatInTimeZone, parseInTimeZone } from "../lib/timezone";
@@ -98,7 +106,6 @@ export function CodeProjectPage() {
   const [versions, setVersions] = useState<ProjectVersion[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmingDeleteProject, setConfirmingDeleteProject] = useState(false);
   const [expandedVersion, setExpandedVersion] = useState<number | null>(null);
@@ -135,25 +142,6 @@ export function CodeProjectPage() {
     return <LoadingState label="Loading project…" />;
   }
   if (!courseId) return null;
-
-  async function run(
-    action: () => Promise<CodeProject>,
-    setSectionError: (e: string | null) => void,
-  ): Promise<boolean> {
-    setBusy(true);
-    setSectionError(null);
-    try {
-      const doc = await action();
-      setProject(doc);
-      setVersions(await listProjectVersions(courseId!, pid));
-      return true;
-    } catch (e) {
-      setSectionError(errorDetail(e, "Request failed."));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
 
   const revision = project.revision;
 
@@ -236,11 +224,18 @@ export function CodeProjectPage() {
         project={project}
         languages={languages}
         busy={busy}
-        error={settingsError}
         timeZone={lmsTimeZone}
-        onSave={(payload) =>
-          run(() => updateCodeProject(courseId, pid, payload), setSettingsError)
-        }
+        onSave={async (payload) => {
+          setBusy(true);
+          try {
+            const doc = await updateCodeProject(courseId, pid, payload);
+            setProject(doc);
+            setVersions(await listProjectVersions(courseId, pid));
+            return true;
+          } finally {
+            setBusy(false);
+          }
+        }}
       />
 
       <section aria-labelledby="versions-heading" className="space-y-2">
@@ -354,7 +349,6 @@ interface ProjectSettingsFormProps {
   project: CodeProject;
   languages: CodeLanguage[];
   busy: boolean;
-  error: string | null;
   timeZone: string | null;
   onSave: (payload: {
     open_at: string | null;
@@ -377,11 +371,37 @@ interface ProjectSettingsFormProps {
   }) => Promise<boolean>;
 }
 
+
+const PROJECT_SETTINGS_FIELD_TARGETS = {
+  language: { id: "ps-language", label: "Language" },
+  open_at: { id: "ps-open", label: "Opens at" },
+  due_at: { id: "ps-due", label: "Due at" },
+  attempt_limit: { id: "ps-limit", label: "Attempt limit" },
+  cooldown: { id: "ps-cooldown", label: "Cooldown between attempts" },
+  description: { id: "ps-description", label: "Description" },
+  required_packages: { id: "ps-packages", label: "Required packages" },
+  allow_student_dependencies: {
+    id: "ps-allow-student-dependencies",
+    label: "Allow students to add dependencies",
+  },
+  group_submissions: { id: "ps-group-submissions", label: "Group submissions" },
+  group_max_size: { id: "ps-group-max", label: "Max group size" },
+  regrade_request_window_days: {
+    id: "project-regrade-window-days",
+    label: "Days after grade release",
+  },
+  regrade_request_window_unlimited: {
+    id: "project-regrade-window-mode",
+    label: "Regrade request window",
+  },
+  late_cutoff_at: { id: "project-late-late-cutoff", label: "Late submission cutoff" },
+  late_penalty: { id: "project-late-late-penalty", label: "Late submission penalty" },
+} satisfies FieldErrorTargets;
+
 function ProjectSettingsForm({
   project,
   languages,
   busy,
-  error,
   timeZone,
   onSave,
 }: ProjectSettingsFormProps) {
@@ -417,7 +437,14 @@ function ProjectSettingsForm({
     lateFormFromDocument(project, timeZone),
   );
   const [savedTick, setSavedTick] = useState(false);
-  const [localError, setLocalError] = useState<string | null>(null);
+  const {
+    fieldErrors,
+    formError,
+    setLocalFieldError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Request failed.");
 
   // Fields initialize from the loaded document and stay local afterwards:
   // a stale expected_revision returns 409 with input preserved rather than
@@ -427,56 +454,67 @@ function ProjectSettingsForm({
     const limit = attemptLimit.trim() === "" ? null : Number(attemptLimit);
     const cooldownValue = cooldown.trim() === "" ? null : Number(cooldown);
     const maxSize = groupMaxSize.trim() === "" ? null : Number(groupMaxSize);
-    if (
-      (limit !== null && !Number.isFinite(limit)) ||
-      (cooldownValue !== null && !Number.isFinite(cooldownValue)) ||
-      (maxSize !== null && !Number.isFinite(maxSize))
-    ) {
-      // Surface locally instead of letting NaN serialize to null.
-      setLocalError("Attempt limit, cooldown, and group size must be numbers.");
+    // Surface locally instead of letting NaN serialize to null.
+    if (limit !== null && (!Number.isFinite(limit) || !Number.isInteger(limit) || limit < 1)) {
+      setLocalFieldError("attempt_limit", "Enter a positive whole-number attempt limit.");
+      return;
+    }
+    if (cooldownValue !== null && (!Number.isFinite(cooldownValue) || !Number.isInteger(cooldownValue) || cooldownValue < 1)) {
+      setLocalFieldError("cooldown", "Enter a positive whole-number cooldown in seconds.");
+      return;
+    }
+    if (maxSize !== null && (!Number.isFinite(maxSize) || !Number.isInteger(maxSize) || maxSize < 2)) {
+      setLocalFieldError("group_max_size", "Enter a whole-number maximum group size of at least 2.");
       return;
     }
     if (groupSubmissions && maxSize === null) {
-      setLocalError("Group max size is required when group submissions are enabled.");
+      setLocalFieldError("group_max_size", "Enter a whole-number maximum group size of at least 2.");
       return;
     }
     const windowPayload = assessmentWindowPayload(windowMode, windowDays);
     if (windowPayload === null) {
-      setLocalError("Regrade window must be a whole number of days (0 or more).");
+      setLocalFieldError(
+        "regrade_request_window_days",
+        "Enter a whole number of days (0 or more).",
+      );
       return;
     }
     const languageChanged = language !== project.language;
     if (languageChanged && project.tests.length > 0 && !confirmingLanguage) {
       // Warn first: the save deletes every draft test (ADR 0105).
       setConfirmingLanguage(true);
-      setLocalError(null);
+      clearErrors();
       return;
     }
     setConfirmingLanguage(false);
-    setLocalError(null);
+    clearErrors();
     const langUi = getLanguageUi(language);
-    const ok = await onSave({
-      open_at: parseInTimeZone(openAt, timeZone),
-      due_at: parseInTimeZone(dueAt, timeZone),
-      attempt_limit: limit,
-      cooldown: cooldownValue === null ? null : cooldown.trim(),
-      required_packages: langUi.supportsDependencies
-        ? packages
-            .split("\n")
-            .map((line) => line.trim())
-            .filter((line) => line.length > 0)
-        : [],
-      allow_student_dependencies: allowStudentDeps,
-      description,
-      group_submissions: groupSubmissions,
-      group_max_size: groupSubmissions ? maxSize : null,
-      ...windowPayload,
-      ...latePayloadFromForm(late, timeZone),
-      language: languageChanged ? language : undefined,
-      confirm_language_change: languageChanged ? true : undefined,
-      expected_revision: project.revision,
-    });
-    if (ok) setSavedTick(true);
+    try {
+      const ok = await onSave({
+        open_at: parseInTimeZone(openAt, timeZone),
+        due_at: parseInTimeZone(dueAt, timeZone),
+        attempt_limit: limit,
+        cooldown: cooldownValue === null ? null : cooldown.trim(),
+        required_packages: langUi.supportsDependencies
+          ? packages
+              .split("\n")
+              .map((line) => line.trim())
+              .filter((line) => line.length > 0)
+          : [],
+        allow_student_dependencies: allowStudentDeps,
+        description,
+        group_submissions: groupSubmissions,
+        group_max_size: groupSubmissions ? maxSize : null,
+        ...windowPayload,
+        ...latePayloadFromForm(late, timeZone),
+        language: languageChanged ? language : undefined,
+        confirm_language_change: languageChanged ? true : undefined,
+        expected_revision: project.revision,
+      });
+      if (ok) setSavedTick(true);
+    } catch (e) {
+      applyApiError(e, PROJECT_SETTINGS_FIELD_TARGETS, "Request failed.");
+    }
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -493,11 +531,10 @@ function ProjectSettingsForm({
         onSubmit={(e) => void handleSubmit(e)}
         className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-2"
       >
-        {error || localError ? (
-          <p role="alert" className="text-sm text-red-700 sm:col-span-2">
-            {error ?? localError}
-          </p>
-        ) : null}
+        <div className="sm:col-span-2">
+          <FieldErrorSummary errors={fieldErrors} targets={PROJECT_SETTINGS_FIELD_TARGETS} />
+          <FormError message={formError} className="mt-3 text-sm text-red-700" />
+        </div>
         {savedTick ? (
           <p role="status" className="text-sm text-emerald-700 sm:col-span-2">
             Settings saved.
@@ -542,7 +579,9 @@ function ProjectSettingsForm({
               setPackages("");
               setConfirmingLanguage(false);
               setSavedTick(false);
+              clearFieldError("language");
             }}
+            {...fieldErrorProps("ps-language", fieldErrors.language)}
             className={inputClass}
           >
             {languageOptions(project.language, languages).map((l) => (
@@ -551,6 +590,7 @@ function ProjectSettingsForm({
               </option>
             ))}
           </select>
+          <FieldErrors id="ps-language" messages={fieldErrors.language} />
           <p className="mt-1 text-xs text-slate-500">
             {project.can_change_language
               ? "Changing the language deletes all project tests and resets required packages."
@@ -569,9 +609,12 @@ function ProjectSettingsForm({
             onChange={(e) => {
               setOpenAt(e.target.value);
               setSavedTick(false);
+              clearFieldError("open_at");
             }}
+            {...fieldErrorProps("ps-open", fieldErrors.open_at)}
             className={inputClass}
           />
+          <FieldErrors id="ps-open" messages={fieldErrors.open_at} />
         </div>
         <div>
           <label htmlFor="ps-due" className={labelClass}>
@@ -584,9 +627,12 @@ function ProjectSettingsForm({
             onChange={(e) => {
               setDueAt(e.target.value);
               setSavedTick(false);
+              clearFieldError("due_at");
             }}
+            {...fieldErrorProps("ps-due", fieldErrors.due_at)}
             className={inputClass}
           />
+          <FieldErrors id="ps-due" messages={fieldErrors.due_at} />
         </div>
         <div>
           <label htmlFor="ps-limit" className={labelClass}>
@@ -596,13 +642,17 @@ function ProjectSettingsForm({
             id="ps-limit"
             type="number"
             min={1}
+            step={1}
             value={attemptLimit}
             onChange={(e) => {
               setAttemptLimit(e.target.value);
               setSavedTick(false);
+              clearFieldError("attempt_limit");
             }}
+            {...fieldErrorProps("ps-limit", fieldErrors.attempt_limit)}
             className={inputClass}
           />
+          <FieldErrors id="ps-limit" messages={fieldErrors.attempt_limit} />
         </div>
         <div>
           <label htmlFor="ps-cooldown" className={labelClass}>
@@ -612,13 +662,17 @@ function ProjectSettingsForm({
             id="ps-cooldown"
             type="number"
             min={1}
+            step={1}
             value={cooldown}
             onChange={(e) => {
               setCooldown(e.target.value);
               setSavedTick(false);
+              clearFieldError("cooldown");
             }}
+            {...fieldErrorProps("ps-cooldown", fieldErrors.cooldown)}
             className={inputClass}
           />
+          <FieldErrors id="ps-cooldown" messages={fieldErrors.cooldown} />
         </div>
         <div className="sm:col-span-2">
           <label htmlFor="ps-description" className={labelClass}>
@@ -631,10 +685,14 @@ function ProjectSettingsForm({
               onChange={(v) => {
                 setDescription(v);
                 setSavedTick(false);
+                clearFieldError("description");
               }}
+              ariaInvalid={Boolean(fieldErrors.description?.length)}
+              ariaDescribedby={fieldErrors.description?.length ? "ps-description-error" : undefined}
               rows={8}
               placeholder="What should students know about this project?"
             />
+            <FieldErrors id="ps-description" messages={fieldErrors.description} />
           </div>
         </div>
         {getLanguageUi(language).supportsDependencies ? (
@@ -649,10 +707,13 @@ function ProjectSettingsForm({
                 onChange={(e) => {
                   setPackages(e.target.value);
                   setSavedTick(false);
+                  clearFieldError("required_packages");
                 }}
+                {...fieldErrorProps("ps-packages", fieldErrors.required_packages)}
                 rows={3}
                 className={`${inputClass} font-mono`}
               />
+              <FieldErrors id="ps-packages" messages={fieldErrors.required_packages} />
               <p className="mt-1 text-xs text-slate-500">
                 Mandatory for every submission; students may add requirements on top unless
                 disabled below. Package resolution against the approved index arrives with the
@@ -661,15 +722,19 @@ function ProjectSettingsForm({
             </div>
             <label className="flex items-center gap-2 text-sm font-medium">
               <input
+                id="ps-allow-student-dependencies"
                 type="checkbox"
                 checked={allowStudentDeps}
                 onChange={(e) => {
                   setAllowStudentDeps(e.target.checked);
                   setSavedTick(false);
+                  clearFieldError("allow_student_dependencies");
                 }}
+                {...fieldErrorProps("ps-allow-student-dependencies", fieldErrors.allow_student_dependencies)}
               />
               Allow students to add dependencies
             </label>
+            <FieldErrors id="ps-allow-student-dependencies" messages={fieldErrors.allow_student_dependencies} />
             <p className="text-xs text-slate-500">
               When off, students cannot specify extra packages — neither in the submission
               form nor via a manifest file in their upload — and only the required packages
@@ -680,15 +745,19 @@ function ProjectSettingsForm({
         <div className="sm:col-span-2 rounded border border-slate-200 p-3">
           <label className="flex items-center gap-2 text-sm font-medium">
             <input
+              id="ps-group-submissions"
               type="checkbox"
               checked={groupSubmissions}
               onChange={(e) => {
                 setGroupSubmissions(e.target.checked);
                 setSavedTick(false);
+                clearFieldError("group_submissions");
               }}
+              {...fieldErrorProps("ps-group-submissions", fieldErrors.group_submissions)}
             />
             Group submissions
           </label>
+          <FieldErrors id="ps-group-submissions" messages={fieldErrors.group_submissions} />
           <p className="mt-1 text-xs text-slate-500">
             Students can form groups of up to the max size; a group submits once and every
             member sees the shared attempts. Attempt limits and cooldowns apply per group.
@@ -702,13 +771,17 @@ function ProjectSettingsForm({
                 id="ps-group-max"
                 type="number"
                 min={2}
+                step={1}
                 value={groupMaxSize}
                 onChange={(e) => {
                   setGroupMaxSize(e.target.value);
                   setSavedTick(false);
+                  clearFieldError("group_max_size");
                 }}
+                {...fieldErrorProps("ps-group-max", fieldErrors.group_max_size)}
                 className={`${inputClass} mt-1 w-32`}
               />
+              <FieldErrors id="ps-group-max" messages={fieldErrors.group_max_size} />
             </div>
           ) : null}
         </div>
@@ -719,11 +792,15 @@ function ProjectSettingsForm({
           onModeChange={(mode) => {
             setWindowMode(mode);
             setSavedTick(false);
+            clearFieldError("regrade_request_window_unlimited");
           }}
           onDaysChange={(value) => {
             setWindowDays(value);
             setSavedTick(false);
+            clearFieldError("regrade_request_window_days");
           }}
+          modeErrors={fieldErrors.regrade_request_window_unlimited}
+          daysErrors={fieldErrors.regrade_request_window_days}
         />
         {dueAt ? (
           <div className="sm:col-span-2">
@@ -733,8 +810,12 @@ function ProjectSettingsForm({
               onChange={(next) => {
                 setLate(next);
                 setSavedTick(false);
+                clearFieldError("late_cutoff_at");
+                clearFieldError("late_penalty");
               }}
-                          />
+              cutoffErrors={fieldErrors.late_cutoff_at}
+              penaltyErrors={fieldErrors.late_penalty}
+            />
           </div>
         ) : null}
         <div className="sm:col-span-2">
