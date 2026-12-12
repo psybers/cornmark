@@ -80,8 +80,12 @@ const ASSIGNMENT_WINDOW_FIELD_TARGETS = {
   },
 } satisfies FieldErrorTargets;
 
-export function AssignmentSetupPage() {
-  usePageTitle("Set up assignment");
+export function AssignmentSetupPage({
+  variant = "setup",
+}: {
+  variant?: "setup" | "settings";
+}) {
+  usePageTitle(variant === "settings" ? "Assignment settings" : "Set up assignment");
   const { courseId, assignmentId } = useParams<{
     courseId: string;
     assignmentId: string;
@@ -202,17 +206,19 @@ export function AssignmentSetupPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">
-          Set up {assignment.name}
+          {variant === "settings" ? "Settings" : `Set up ${assignment.name}`}
           <span className="ml-2 text-sm font-normal text-slate-500">
             {assignment.points_possible} pts
           </span>
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          {assignment.lms_linked === false
-            ? "This CornMark assignment is not linked to the LMS yet — grade export and submission import stay disabled until it is linked via LTI."
-            : "Choose how students submit work for this LMS assignment. CornMark links to the existing LMS assignment; it never creates one."}
+          {variant === "settings"
+            ? "Configure assignment-level settings that apply across the exam workflow."
+            : assignment.lms_linked === false
+              ? "This CornMark assignment is not linked to the LMS yet — grade export and submission import stay disabled until it is linked via LTI."
+              : "Choose how students submit work for this LMS assignment. CornMark links to the existing LMS assignment; it never creates one."}
         </p>
-        {alreadyMapped ? (
+        {variant === "setup" && alreadyMapped ? (
           <p role="status" className="mt-2 text-sm text-amber-700">
             This assignment already has CornMark grading set up — pick an option
             below only to review or change it.
@@ -220,7 +226,7 @@ export function AssignmentSetupPage() {
         ) : null}
       </div>
 
-      {isInstructor && windowDoc ? (
+      {(isInstructor || variant === "settings") && windowDoc ? (
         <section className="rounded-lg border border-slate-200 bg-white p-4">
           <h2 className="text-lg font-semibold">Regrade request window</h2>
           <p className="mt-1 text-sm text-slate-600">
@@ -236,92 +242,101 @@ export function AssignmentSetupPage() {
               : ` (course default: ${windowDoc.course_regrade_request_window_days} day${windowDoc.course_regrade_request_window_days === 1 ? "" : "s"})`}
             .
           </p>
-          <form
-            className="mt-3 grid gap-4 sm:grid-cols-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void saveWindow();
-            }}
-          >
-            <div className="sm:col-span-2">
-              <FieldErrorSummary errors={windowFieldErrors} targets={ASSIGNMENT_WINDOW_FIELD_TARGETS} />
-              <FormError message={windowFormError} className="mt-3 text-sm text-red-700" />
-            </div>
-            <RegradeWindowFields
-              idPrefix="assignment-regrade-window"
-              mode={windowMode}
-              days={windowDays}
-              onModeChange={(mode) => {
-                setWindowMode(mode);
-                setWindowSaved(false);
-                clearWindowFieldError("regrade_request_window_unlimited");
+          {!isInstructor ? (
+            <p className="mt-3 text-sm text-slate-600">
+              Only course instructors can change the regrade request window.
+            </p>
+          ) : null}
+          {isInstructor ? (
+            <form
+              className="mt-3 grid gap-4 sm:grid-cols-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void saveWindow();
               }}
-              onDaysChange={(value) => {
-                setWindowDays(value);
-                setWindowSaved(false);
-                clearWindowFieldError("regrade_request_window_days");
-              }}
-              modeErrors={windowFieldErrors.regrade_request_window_unlimited}
-              daysErrors={windowFieldErrors.regrade_request_window_days}
-            />
-            {windowSaved ? (
-              <p role="status" className="text-sm text-emerald-700 sm:col-span-2">
-                Regrade window saved.
-              </p>
-            ) : null}
-            <div className="sm:col-span-2">
-              <button
-                type="submit"
-                disabled={windowSaving}
-                className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
-              >
-                {windowSaving ? "Saving…" : "Save regrade window"}
-              </button>
-            </div>
-          </form>
+            >
+              <div className="sm:col-span-2">
+                <FieldErrorSummary errors={windowFieldErrors} targets={ASSIGNMENT_WINDOW_FIELD_TARGETS} />
+                <FormError message={windowFormError} className="mt-3 text-sm text-red-700" />
+              </div>
+              <RegradeWindowFields
+                idPrefix="assignment-regrade-window"
+                mode={windowMode}
+                days={windowDays}
+                onModeChange={(mode) => {
+                  setWindowMode(mode);
+                  setWindowSaved(false);
+                  clearWindowFieldError("regrade_request_window_unlimited");
+                }}
+                onDaysChange={(value) => {
+                  setWindowDays(value);
+                  setWindowSaved(false);
+                  clearWindowFieldError("regrade_request_window_days");
+                }}
+                modeErrors={windowFieldErrors.regrade_request_window_unlimited}
+                daysErrors={windowFieldErrors.regrade_request_window_days}
+              />
+              {windowSaved ? (
+                <p role="status" className="text-sm text-emerald-700 sm:col-span-2">
+                  Regrade window saved.
+                </p>
+              ) : null}
+              <div className="sm:col-span-2">
+                <button
+                  type="submit"
+                  disabled={windowSaving}
+                  className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+                >
+                  {windowSaving ? "Saving…" : "Save regrade window"}
+                </button>
+              </div>
+            </form>
+          ) : null}
         </section>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <SetupOption
-          title="Exam"
-          description="For in-person paper exams. Upload a blank template, split scanned packets, verify student matches, grade against a rubric matrix, and export scores."
-          to={`/courses/${courseId}/assignments/${assignmentId}/exam-template`}
-          linkLabel="Set up exam"
-          disabledReason={
-            isInstructor
-              ? undefined
-              : "Exam setup is instructor-only."
-          }
-        />
-        <SetupOption
-          title="PDF assignment"
-          description="Students upload a single PDF per attempt (worksheets, problem sets). Optional group submissions; instructors grade each submission against an outline and rubric."
-          to={`/courses/${courseId}/pdf-assignments?new=1&assignment=${assignmentId}`}
-          linkLabel="Set up assignment"
-          disabledReason={
-            isStaff ? undefined : "Assignment setup requires staff access."
-          }
-        />
-        <SetupOption
-          title="Quiz"
-          description="Auto-graded quizzes with manual grading fallback, attempts, and LMS grade export once linked."
-          to={`/courses/${courseId}/quizzes?new=1&assignment=${assignmentId}`}
-          linkLabel="Set up quiz"
-          disabledReason={
-            isStaff ? undefined : "Quiz setup requires staff access."
-          }
-        />
-        <SetupOption
-          title="Code project"
-          description="Students write and submit code in a chosen language. Automated tests plus manual rubric criteria, with attempt limits and cooldowns."
-          to={`/courses/${courseId}/code-projects?new=1&assignment=${assignmentId}`}
-          linkLabel="Set up project"
-          disabledReason={
-            isStaff ? undefined : "Project setup requires staff access."
-          }
-        />
-      </div>
+      {variant === "setup" ? (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <SetupOption
+            title="Exam"
+            description="For in-person paper exams. Upload a blank template, split scanned packets, verify student matches, grade against a rubric matrix, and export scores."
+            to={`/courses/${courseId}/assignments/${assignmentId}/exam-template`}
+            linkLabel="Set up exam"
+            disabledReason={
+              isInstructor
+                ? undefined
+                : "Exam setup is instructor-only."
+            }
+          />
+          <SetupOption
+            title="PDF assignment"
+            description="Students upload a single PDF per attempt (worksheets, problem sets). Optional group submissions; instructors grade each submission against an outline and rubric."
+            to={`/courses/${courseId}/pdf-assignments?new=1&assignment=${assignmentId}`}
+            linkLabel="Set up assignment"
+            disabledReason={
+              isStaff ? undefined : "Assignment setup requires staff access."
+            }
+          />
+          <SetupOption
+            title="Quiz"
+            description="Auto-graded quizzes with manual grading fallback, attempts, and LMS grade export once linked."
+            to={`/courses/${courseId}/quizzes?new=1&assignment=${assignmentId}`}
+            linkLabel="Set up quiz"
+            disabledReason={
+              isStaff ? undefined : "Quiz setup requires staff access."
+            }
+          />
+          <SetupOption
+            title="Code project"
+            description="Students write and submit code in a chosen language. Automated tests plus manual rubric criteria, with attempt limits and cooldowns."
+            to={`/courses/${courseId}/code-projects?new=1&assignment=${assignmentId}`}
+            linkLabel="Set up project"
+            disabledReason={
+              isStaff ? undefined : "Project setup requires staff access."
+            }
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -111,8 +111,8 @@ test.describe("Quiz workflow", () => {
       page.getByText(/Biology 101.*· Quiz 1 - Cells/),
     ).toBeVisible();
 
-    // The question tree lives on the Rubric section page.
-    await page.goto(`/courses/${courseId}/quizzes/${quizId}/rubric`);
+    // The question tree lives on the Outline section page.
+    await page.goto(`/courses/${courseId}/quizzes/${quizId}/outline`);
     // Question tree is authored: four leaves across the type mix.
     await expect(page.getByText("Cell structures")).toBeVisible();
     await expect(page.getByText("Explain osmosis")).toBeVisible();

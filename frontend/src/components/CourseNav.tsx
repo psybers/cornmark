@@ -83,6 +83,7 @@ function courseContext(pathname: string): CourseContext | null {
 // workflow. grading-matrix/review/grading/:versionId are shared with PDF
 // assignments, so those resolve the assignment's mapping first.
 const EXAM_ONLY_SUBS = new Set([
+  "settings",
   "exam-template",
   "outline",
   "scan-batches",
@@ -111,6 +112,8 @@ type ResolvedSection = {
   assignmentId?: string;
   /** Display name of the entity (e.g. "Exam 1", "Test quiz"). */
   entityName?: string;
+  /** PDF submission format; fixed-length assignments have a template step. */
+  submissionFormat?: "variable" | "fixed";
 };
 
 const SECTION_COURSE_TAB: Record<SectionKind, CourseTab> = {
@@ -155,6 +158,15 @@ function sectionTabs(
           to: `${base}/outline`,
           active: pathMatches(pathname, `${base}/outline`),
         },
+        ...(section.submissionFormat === "fixed"
+          ? [
+              {
+                label: "Template",
+                to: `${base}/template`,
+                active: pathMatches(pathname, `${base}/template`),
+              },
+            ]
+          : []),
         {
           label: "Submissions",
           to: `${base}/submissions`,
@@ -187,9 +199,10 @@ function sectionTabs(
         { label: "Settings", to: base, active: pathMatches(pathname, base, true) },
         {
           label: "Outline",
-          to: `${base}/rubric`,
+          to: `${base}/outline`,
           // Preview is reached from the outline page, so it highlights it.
           active:
+            pathMatches(pathname, `${base}/outline`) ||
             pathMatches(pathname, `${base}/rubric`) ||
             pathMatches(pathname, `${base}/preview`),
         },
@@ -237,6 +250,7 @@ function sectionTabs(
     case "exam": {
       const base = `/courses/${courseId}/assignments/${section.entityId}`;
       const defs: [string, string][] = [
+        ["Settings", "settings"],
         ["Outline", "outline"],
         ["Exam template", "exam-template"],
         ["Scan batches", "scan-batches"],
@@ -251,7 +265,9 @@ function sectionTabs(
           // The grading workspace and answer groups belong to grading.
           (sub === "grading-matrix" &&
             (pathMatches(pathname, `${base}/grading`) ||
-              pathMatches(pathname, `${base}/answer-groups`)));
+              pathMatches(pathname, `${base}/answer-groups`))) ||
+          // Keep the legacy setup chooser grouped under Settings for mapped exams.
+          (sub === "settings" && pathMatches(pathname, `${base}/setup`));
         return { label, to, active };
       });
       return { label: "Exam sections", tabs };
@@ -342,6 +358,7 @@ async function resolveSection(
       entityId: String(pdf.id),
       assignmentId: String(pdf.assignment_id),
       entityName: pdf.assignment_name,
+      submissionFormat: pdf.submission_format,
     };
   }
 
@@ -399,11 +416,13 @@ async function resolveSection(
       const pdfs = await listPdfAssignments(courseId);
       const pdf = pdfs.find((p) => String(p.assignment_id) === String(assignment.id));
       if (pdf) {
+        const detail = await getPdfAssignment(courseId, pdf.id).catch(() => null);
         return {
           kind: "pdf",
           entityId: String(pdf.id),
           assignmentId: String(assignment.id),
           entityName: pdf.assignment_name,
+          submissionFormat: detail?.submission_format,
         };
       }
     }
