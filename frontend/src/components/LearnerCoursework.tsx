@@ -14,6 +14,13 @@ import {
   type LearnerQuizSummary,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "./states";
+import {
+  pdfSubmissionAvailability,
+  projectSubmissionAvailability,
+  quizSubmissionAvailability,
+  submissionAvailabilityLabel,
+  type DescribedSubmissionAvailability,
+} from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -66,12 +73,35 @@ function openLabel(opensAt: string, timeZone: string | null, now: number) {
     : `Opened ${formatDateTimeInTimeZone(opensAt, timeZone)}`;
 }
 
+function availabilityFor(
+  item: CourseworkItem,
+  now: number,
+): DescribedSubmissionAvailability | null {
+  if (item.kind === "pdf" && item.pdf) {
+    return pdfSubmissionAvailability(item.pdf, now);
+  }
+  if (item.kind === "project" && item.project) {
+    return projectSubmissionAvailability(item.project, now);
+  }
+  if (item.kind === "quiz" && item.quiz) {
+    return quizSubmissionAvailability(item.quiz, now);
+  }
+  return null;
+}
+
 function itemDetails(item: CourseworkItem, now: number): ReactNode[] {
   const parts: ReactNode[] = [];
   if (item.dueAt) {
     parts.push(`Due ${formatDateTimeInTimeZone(item.dueAt, item.timeZone)}`);
   } else if (item.kind !== "exam") {
     parts.push("No due date");
+  }
+  const availability = availabilityFor(item, now);
+  const availabilityLabel = availability
+    ? submissionAvailabilityLabel(availability)
+    : null;
+  if (availabilityLabel && availability?.state !== "released") {
+    parts.push(availabilityLabel);
   }
   if (item.project) {
     const p = item.project;
@@ -333,21 +363,29 @@ export function LearnerCoursework({ courseId }: { courseId: string }) {
   if (!items || now === null) {
     return <LoadingState label="Loading coursework…" />;
   }
-  const isPastDue = (item: CourseworkItem) =>
-    item.dueAt !== null && Date.parse(item.dueAt) <= now;
   const notYetOpen = (item: CourseworkItem) =>
     item.opensAt !== null && Date.parse(item.opensAt) > now;
   // Exams are only returned once matched to the learner. They have no
   // learner-meaningful due date, so they never sit in the open/upcoming
   // sections — they group by grade-release state like settled projects.
   // A submitted quiz is final (answers are frozen), so it counts as
-  // settled even before its due time. Course-wide grade
-  // release closes learner submission intake even before the due time.
-  const isSettled = (item: CourseworkItem) =>
-    item.kind === "exam" ||
-    item.released ||
-    isPastDue(item) ||
-    (item.kind === "quiz" && item.quiz?.attempt_state === "submitted");
+  // settled even before its due time. Course-wide grade release closes
+  // learner submission intake even before the due time. The shared
+  // availability model keeps late-accepted work open until its acceptance
+  // deadline while moving closed, excluded, unavailable, and exhausted
+  // submissions out of the "can work on it" sections.
+  const isSettled = (item: CourseworkItem) => {
+    if (
+      item.kind === "exam" ||
+      item.released ||
+      (item.kind === "quiz" && item.quiz?.attempt_state === "submitted")
+    ) {
+      return true;
+    }
+    const availability = availabilityFor(item, now);
+    return availability !== null &&
+      !["open", "upcoming", "cooldown"].includes(availability.state);
+  };
   const openNow = items
     .filter((i) => !isSettled(i) && !notYetOpen(i))
     .sort(byDueAsc);

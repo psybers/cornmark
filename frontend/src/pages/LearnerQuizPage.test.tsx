@@ -312,6 +312,29 @@ describe("LearnerQuizPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("explains that a not-yet-open quiz cannot be started", async () => {
+    stubFetch({
+      quiz: { ...QUIZ, opens_at: "2099-01-01T00:00:00Z" },
+      attempt: null,
+    });
+    renderPage();
+    expect(await screen.findByText(/^This quiz opens /)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start quiz" })).not.toBeInTheDocument();
+  });
+
+  it("uses the late acceptance deadline when deciding whether a quiz can start", async () => {
+    stubFetch({
+      quiz: {
+        ...QUIZ,
+        due_at: "2020-01-01T00:00:00Z",
+        late_acceptance_deadline: "2099-01-01T00:00:00Z",
+      },
+      attempt: null,
+    });
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Start quiz" })).toBeInTheDocument();
+  });
+
   it("explains that a released quiz cannot be started", async () => {
     stubFetch({ quiz: { ...QUIZ, grade_released: true }, attempt: null });
     renderPage();

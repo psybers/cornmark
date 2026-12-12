@@ -242,7 +242,7 @@ test.describe("PDF assignment workflow", () => {
     await uploadButton.focus();
     await page.keyboard.press("Enter");
     await expect(page.getByText("Attempt 1")).toBeVisible();
-    await expect(page.getByText("latest — graded")).toBeVisible();
+    await expect(page.getByText("Selected for grade")).toBeVisible();
     await expect(
       page.getByRole("link", { name: "exam-blank-1page.pdf" }),
     ).toBeVisible();
@@ -250,7 +250,7 @@ test.describe("PDF assignment workflow", () => {
     await fileInput.setInputFiles("e2e/fixtures/exam-scan-2page.pdf");
     await page.getByRole("button", { name: "Upload PDF" }).click();
     await expect(page.getByText("Attempt 2")).toBeVisible();
-    await expect(page.getByText("latest — graded")).toHaveCount(1);
+    await expect(page.getByText("Selected for grade")).toHaveCount(1);
 
     // P22-GATE: page selections on the active attempt (attempt 2 is a
     // 2-page PDF). Pick page 2 for the leaf question and save.
@@ -306,7 +306,7 @@ test.describe("PDF assignment workflow", () => {
     await row.click();
     await expect(page.getByText("Attempt 2")).toBeVisible();
     await expect(page.getByText("Attempt 1")).toBeVisible();
-    await expect(page.getByText("latest — graded")).toHaveCount(1);
+    await expect(page.getByText("Selected for grade")).toHaveCount(1);
     await expect(
       page.getByRole("button", { name: "exam-scan-2page.pdf" }),
     ).toBeVisible();
@@ -445,7 +445,7 @@ test.describe("PDF assignment workflow", () => {
         .click();
       await expect(learnerPage.getByText("Attempt 1")).toBeVisible();
       await expect(
-        learnerPage.getByText("latest — graded"),
+        learnerPage.getByText("Selected for grade"),
       ).toHaveCount(1);
     } finally {
       await learner.close();

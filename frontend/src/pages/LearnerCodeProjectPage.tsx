@@ -32,6 +32,7 @@ import { learnerCourseworkPath } from "../lib/coursePaths";
 import { getLanguageUi } from "../lib/languages";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { buildSubmissionArchive } from "../lib/submissionArchive";
+import { projectSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -799,25 +800,11 @@ export function LearnerCodeProjectPage() {
 
   const lang = getLanguageUi(project.language);
   const currentTime = now;
-  const acceptanceDeadline = project.late_acceptance_deadline ?? project.due_at;
-  const deadlinePassed =
-    acceptanceDeadline !== null &&
-    new Date(acceptanceDeadline).getTime() < currentTime;
-  const opensAtTime = project.open_at ? new Date(project.open_at).getTime() : null;
-  const notYetOpen = opensAtTime !== null && opensAtTime > currentTime;
-  const attemptsExhausted = project.attempts_remaining === 0;
-  const canSubmit =
-    project.published &&
-    project.state === "published" &&
-    !notYetOpen &&
-    !deadlinePassed &&
-    !attemptsExhausted &&
-    !project.grade_released;
-  const cooldownUntil = project.cooldown_until
-    ? new Date(project.cooldown_until)
-    : null;
-  const onCooldown =
-    canSubmit && cooldownUntil !== null && cooldownUntil.getTime() > now;
+  const availability = projectSubmissionAvailability(project, currentTime);
+  const canSubmit = availability.canSubmit;
+  const showSubmissionForm =
+    availability.state === "open" || availability.state === "cooldown";
+  const onCooldown = availability.state === "cooldown";
   const tz = project?.time_zone ?? null;
   const dueLabel = project.due_at
     ? `Due ${formatDateTimeInTimeZone(project.due_at, tz)}` +
@@ -833,28 +820,8 @@ export function LearnerCodeProjectPage() {
     groupDoc?.group != null &&
     groupDoc.group_max_size !== null &&
     groupDoc.group.members.length >= groupDoc.group_max_size;
-  const submissionUnavailableReason = (() => {
-    if (project.grade_released) {
-      return "Grades have been released; submissions are closed.";
-    }
-    if (!project.published || project.state !== "published") {
-      return "This project is not currently accepting submissions.";
-    }
-    if (notYetOpen && project.open_at) {
-      return `Submissions open ${formatDateTimeInTimeZone(project.open_at, tz)}.`;
-    }
-    if (deadlinePassed) {
-      return acceptanceDeadline
-        ? `The submission deadline passed on ${formatDateTimeInTimeZone(acceptanceDeadline, tz)}.`
-        : "The submission deadline has passed.";
-    }
-    if (attemptsExhausted) {
-      return project.attempt_limit === 1
-        ? "Your attempt has been used."
-        : `All ${project.attempt_limit ?? ""} attempts have been used.`;
-    }
-    return "This project is not currently accepting submissions.";
-  })();
+  const submissionUnavailableReason =
+    availability.reason ?? "This project is not currently accepting submissions.";
 
   return (
     <div className="space-y-8">
@@ -869,8 +836,8 @@ export function LearnerCodeProjectPage() {
         {onCooldown ? (
           <p className="mt-1 text-sm text-amber-700">
             On cooldown — you can submit again after{" "}
-            {cooldownUntil !== null
-              ? formatDateTimeInTimeZone(cooldownUntil.toISOString(), tz)
+            {project.cooldown_until
+              ? formatDateTimeInTimeZone(project.cooldown_until, tz)
               : ""}
             .
           </p>
@@ -1018,7 +985,7 @@ export function LearnerCodeProjectPage() {
         <h2 id="submit-heading" className="text-lg font-semibold">
           Submit your work
         </h2>
-        {canSubmit ? (
+        {showSubmissionForm ? (
           <>
             <p className="mt-1 text-sm text-slate-600">
               Upload your project files or a zip archive. Multiple files are bundled
