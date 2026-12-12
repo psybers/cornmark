@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -1089,4 +1089,82 @@ describe("LearnerQuizPage", () => {
     });
     expect(await screen.findByText(/Submitted/)).toBeInTheDocument();
   });
+
+  it("announces automatic submission and moves focus to the status", async () => {
+    stubFetch({
+      quiz: { ...QUIZ, time_limit_minutes: 1 },
+      attempt: attemptDoc({
+        auto_submit_at: new Date(Date.now() - 1000).toISOString(),
+      }),
+    });
+    renderPage();
+
+    expect(
+      await screen.findByText(/Time expired — the quiz was submitted automatically/),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.activeElement).toHaveTextContent(/Submitted/);
+    });
+  });
+
+  it("politely announces the one-minute milestone once", async () => {
+    stubFetch({
+      quiz: { ...QUIZ, time_limit_minutes: 30 },
+      attempt: attemptDoc({
+        auto_submit_at: new Date(Date.now() + 61_500).toISOString(),
+      }),
+    });
+    renderPage();
+    await screen.findByRole("timer");
+
+    const notices = await screen.findAllByText(
+      /1 minute remaining — the quiz submits automatically/,
+      undefined,
+      { timeout: 5000 },
+    );
+    expect(notices).toHaveLength(1);
+  }, 10_000);
+
+  it("does not announce milestones already passed when the timer appears", async () => {
+    stubFetch({
+      quiz: { ...QUIZ, time_limit_minutes: 30 },
+      attempt: attemptDoc({
+        auto_submit_at: new Date(Date.now() + 45_000).toISOString(),
+      }),
+    });
+    renderPage();
+    await screen.findByRole("timer");
+    // Let several countdown ticks elapse.
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+
+    expect(
+      screen.queryByText(/remaining — the quiz submits automatically/),
+    ).not.toBeInTheDocument();
+  }, 10_000);
+
+  it("announces staff-granted extra time when the resync extends the deadline", async () => {
+    // Fake timers must be installed before render so the countdown
+    // interval is fake-controlled; shouldAdvanceTime keeps testing-
+    // library's waitFor working in real time.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const attempt = attemptDoc({
+        auto_submit_at: new Date(Date.now() + 20 * 60_000).toISOString(),
+      }) as Record<string, unknown>;
+      stubFetch({ quiz: { ...QUIZ, time_limit_minutes: 30 }, attempt });
+      renderPage();
+      await screen.findByRole("timer");
+
+      attempt.auto_submit_at = new Date(Date.now() + 35 * 60_000).toISOString();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(31_000);
+      });
+
+      expect(
+        await screen.findByText(/Additional time has been granted/),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 10_000);
 });

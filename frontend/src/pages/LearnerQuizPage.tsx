@@ -42,6 +42,13 @@ import { usePageTitle } from "../lib/usePageTitle";
 
 const AUTOSAVE_DELAY_MS = 800;
 
+/** Countdown milestones announced politely as they are crossed. */
+const TIME_MILESTONES: ReadonlyArray<readonly [number, string]> = [
+  [10 * 60_000, "10 minutes"],
+  [5 * 60_000, "5 minutes"],
+  [60_000, "1 minute"],
+];
+
 /** Leaf types the backend auto-scores (mirrors grading._AUTO_TYPES). */
 const AUTO_GRADED_TYPES = new Set([
   "short_answer",
@@ -571,6 +578,20 @@ export function LearnerQuizPage() {
   const autoSubmitFiredFor = useRef<number | null>(null);
   const autoSubmitRetryAt = useRef(0);
 
+  // A11Y-11: polite live-region announcements for timer milestones,
+  // staff-granted extra time, and automatic submission. The visual
+  // countdown itself is not continuously announced (role="timer" has
+  // implicit aria-live="off"); these are the deliberate, sparse notices.
+  const [timeNotice, setTimeNotice] = useState<{ n: number; text: string } | null>(null);
+  const announceTime = useCallback((text: string) => {
+    setTimeNotice((prev) => ({ n: (prev?.n ?? 0) + 1, text }));
+  }, []);
+  const prevDeadlineRef = useRef<number | null>(null);
+  const announcedMilestonesRef = useRef<Set<number>>(new Set());
+  const prevRemainingRef = useRef<number | null>(null);
+  const statusRef = useRef<HTMLParagraphElement | null>(null);
+  const prevAttemptStateRef = useRef<string | null>(null);
+
   // Best-effort resync of the attempt document — picks up server-side
   // changes like staff-granted extra time or a close from another tab.
   const refreshAttempt = useCallback(async () => {
@@ -592,7 +613,12 @@ export function LearnerQuizPage() {
     if (autoSubmitFiredFor.current === autoSubmitAt) return;
     autoSubmitFiredFor.current = autoSubmitAt;
     performSubmit()
-      .then(() => setError(null))
+      .then(() => {
+        setError(null);
+        announceTime(
+          "Time expired — the quiz was submitted automatically and answers are now locked.",
+        );
+      })
       .catch(async (e) => {
         // Back off before the next attempt; the server-side sweep is
         // the ultimate fallback if the client keeps failing.
@@ -605,7 +631,7 @@ export function LearnerQuizPage() {
         }
         setError(errorDetail(e, "Could not auto-submit the quiz."));
       });
-  }, [autoSubmitAt, performSubmit, refreshAttempt]);
+  }, [autoSubmitAt, performSubmit, refreshAttempt, announceTime]);
 
   // Before an attempt exists there is no timed-attempt countdown, but the
   // start action still has time-dependent availability. Tick while waiting
@@ -624,12 +650,38 @@ export function LearnerQuizPage() {
   // an idle learner before the stale deadline fires the submit.
   useEffect(() => {
     if (autoSubmitAt === null) return;
+    // Milestones already passed when the timer (re)appears — including
+    // after an extra-time restart — must not announce immediately.
+    const initialRemaining = autoSubmitAt - Date.now();
+    announcedMilestonesRef.current = new Set(
+      TIME_MILESTONES.filter(([ms]) => initialRemaining <= ms).map(([ms]) => ms),
+    );
+    prevRemainingRef.current = null;
+
+    function checkMilestones(t: number) {
+      if (autoSubmitAt === null) return;
+      const remaining = autoSubmitAt - t;
+      const prev = prevRemainingRef.current;
+      for (const [ms, label] of TIME_MILESTONES) {
+        if (announcedMilestonesRef.current.has(ms)) continue;
+        if (prev !== null && prev > ms && remaining <= ms && remaining > 0) {
+          announcedMilestonesRef.current.add(ms);
+          announceTime(
+            `${label} remaining — the quiz submits automatically when time runs out.`,
+          );
+        }
+      }
+      prevRemainingRef.current = remaining;
+    }
+
     setNowMs(Date.now());
     fireAutoSubmit();
+    checkMilestones(Date.now());
     let lastRefresh = Date.now();
     const id = setInterval(() => {
       const t = Date.now();
       setNowMs(t);
+      checkMilestones(t);
       if (t >= autoSubmitAt) fireAutoSubmit();
       if (t - lastRefresh >= 30_000) {
         lastRefresh = t;
@@ -637,7 +689,33 @@ export function LearnerQuizPage() {
       }
     }, 1000);
     return () => clearInterval(id);
-  }, [autoSubmitAt, fireAutoSubmit, refreshAttempt]);
+  }, [autoSubmitAt, fireAutoSubmit, refreshAttempt, announceTime]);
+
+  // Politely announce staff-granted extra time as soon as the resync
+  // picks up the extended deadline — before the stale deadline would
+  // have fired the submit.
+  useEffect(() => {
+    const prev = prevDeadlineRef.current;
+    if (prev !== null && autoSubmitAt !== null && autoSubmitAt > prev) {
+      const minutes = Math.max(1, Math.round((autoSubmitAt - Date.now()) / 60_000));
+      announceTime(
+        `Additional time has been granted — about ${minutes} minute${minutes === 1 ? "" : "s"} remaining.`,
+      );
+    }
+    prevDeadlineRef.current = autoSubmitAt;
+  }, [autoSubmitAt, announceTime]);
+
+  // After any transition to submitted — automatic expiry, the server
+  // sweep, or a close from another tab — move focus to the submission
+  // status so the read-only state is announced instead of focus being
+  // lost with the removed submit controls.
+  useEffect(() => {
+    const state = attempt?.state ?? null;
+    if (prevAttemptStateRef.current === "in_progress" && state === "submitted") {
+      statusRef.current?.focus();
+    }
+    prevAttemptStateRef.current = state;
+  }, [attempt?.state]);
 
   if (error && !detail) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -764,6 +842,10 @@ export function LearnerQuizPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      {/* Sparse timer announcements: milestones, extra time, expiry. */}
+      <div aria-live="polite" className="sr-only">
+        {timeNotice ? <span key={timeNotice.n}>{timeNotice.text}</span> : null}
+      </div>
       <div>
         <div className="flex items-center gap-2">
           <h1 className="text-2xl font-bold">{detail.title}</h1>
@@ -781,7 +863,7 @@ export function LearnerQuizPage() {
           {detail.allow_late_submissions ? " · late submissions accepted" : ""}
         </p>
         {attempt ? (
-          <p className="mt-1 text-sm text-slate-600">
+          <p ref={statusRef} tabIndex={-1} className="mt-1 text-sm text-slate-600 focus:outline-none">
             {attempt.state === "submitted"
               ? `Submitted ${attempt.submitted_at ? fmtDateTime(attempt.submitted_at, detail.time_zone) : ""}`
               : writable

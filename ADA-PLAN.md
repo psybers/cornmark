@@ -321,26 +321,6 @@ Required changes:
 4. Preserve visible text and live-region text consistency.
 5. Test with a screen reader because duplicated roles/live regions can cause noisy double announcements.
 
----
-
-### A11Y-11 — Quiz timer behavior needs accessible milestone and expiry announcements
-
-**Severity:** high for timed assessments  
-**Affects:** learners  
-**Primary WCAG:** 2.2.1 Timing Adjustable, 4.1.3 Status Messages
-
-The learner quiz displays a visual `role="timer"` countdown that updates every second and auto-submits at zero. There is no deliberate non-disruptive announcement strategy for time remaining, staff-granted extra time, or automatic submission. Announcing every second would be harmful, but announcing nothing means screen-reader users may miss critical changes.
-
-Relevant code: `frontend/src/pages/LearnerQuizPage.tsx` around lines 720-735.
-
-Required changes:
-
-1. Keep the visual countdown but do not continuously read it.
-2. Announce useful milestones, such as 10 minutes, 5 minutes, 1 minute, and expiration/auto-submission, configurable for longer/shorter assessments.
-3. Politely announce staff-granted extra time when the resync detects it.
-4. After auto-submit, move focus or announce the submitted/read-only state clearly.
-5. Ensure learners who receive extra-time accommodations can perceive the updated deadline before the stale deadline passes.
-
 
 ### A11Y-14 — Section/page changes in paginated quizzes need focus and announcement review
 
@@ -440,7 +420,6 @@ To avoid fixing the same defects repeatedly, implement these shared primitives f
 8. A11Y-08 inline-link visual distinction.
 9. A11Y-09 grading/review table semantics and contextual links.
 10. A11Y-10 async status announcements.
-11. A11Y-11 timed-quiz announcements.
 
 ### Phase C — robustness, usability, and verification
 
