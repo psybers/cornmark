@@ -255,7 +255,7 @@ function AttemptResults({
   // One dispute form open at a time, keyed "test:<ref>" / "criterion:<key>".
   const [disputing, setDisputing] = useState<string | null>(null);
   const [disputeBusy, setDisputeBusy] = useState(false);
-  const [disputeError, setDisputeError] = useState<string | null>(null);
+  const [disputeError, setDisputeError] = useState<unknown>(null);
 
   // Filing requires the course-wide results release and an open request
   // window (same gates as the endpoint); any resolved request may be
@@ -279,9 +279,7 @@ function AttemptResults({
       onRequestFiled(attemptId, kind, ref, created);
       setDisputing(null);
     } catch (e) {
-      setDisputeError(
-        e instanceof ApiError ? e.message : "Could not file the request.",
-      );
+      setDisputeError(e);
     } finally {
       setDisputeBusy(false);
     }

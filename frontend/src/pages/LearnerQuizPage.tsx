@@ -171,7 +171,7 @@ function ReleasedQuestionGrade({
     grade !== undefined && grade.state !== "ungraded" && requestsEnabled;
   const [disputing, setDisputing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [disputeError, setDisputeError] = useState<string | null>(null);
+  const [disputeError, setDisputeError] = useState<unknown>(null);
 
   async function submitDispute(reason: string) {
     setBusy(true);
@@ -184,7 +184,7 @@ function ReleasedQuestionGrade({
       onFiled(questionId, created);
       setDisputing(false);
     } catch (e) {
-      setDisputeError(e instanceof ApiError ? e.message : "Could not file the request.");
+      setDisputeError(e);
     } finally {
       setBusy(false);
     }
