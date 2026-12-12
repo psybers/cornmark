@@ -16,6 +16,7 @@ import {
   getAttemptFiles,
   getAttemptResults,
   getCodeProject,
+  getCourse,
   getProjectAttempt,
   getProjectRegradeRequest,
   getProjectReview,
@@ -50,6 +51,7 @@ import {
   highlightFile,
   type HighlightSegment,
 } from "../lib/codeHighlight";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -93,6 +95,7 @@ function ManualScoreRow({
   projectId,
   attemptId,
   criterion,
+  timeZone = null,
   disputed = false,
   onSaved,
 }: {
@@ -100,6 +103,7 @@ function ManualScoreRow({
   projectId: number;
   attemptId: number;
   criterion: StaffCriterionScore;
+  timeZone?: string | null;
   disputed?: boolean;
   onSaved: () => void;
 }) {
@@ -138,7 +142,7 @@ function ManualScoreRow({
             ? ` · graded by ${criterion.graded_by_name ?? criterion.graded_by_email}`
             : ""}
           {criterion.graded_at
-            ? ` · ${new Date(criterion.graded_at).toLocaleString()}`
+            ? ` · ${formatDateTimeInTimeZone(criterion.graded_at, timeZone)}`
             : ""}
           {criterion.needs_regrade ? (
             <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">
@@ -1051,6 +1055,7 @@ export function CodeProjectAttemptPage() {
   } | null>(null);
   const [expandedRuns, setExpandedRuns] = useState<Set<number>>(new Set());
   const [projectName, setProjectName] = useState("");
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
@@ -1064,13 +1069,14 @@ export function CodeProjectAttemptPage() {
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid) || !Number.isInteger(aid)) return;
     try {
-      const [att, res, scr, fil, ann, proj] = await Promise.all([
+      const [att, res, scr, fil, ann, proj, course] = await Promise.all([
         getProjectAttempt(courseId, pid, aid),
         getAttemptResults(courseId, pid, aid),
         listAttemptScores(courseId, pid, aid).catch(() => [] as StaffCriterionScore[]),
         getAttemptFiles(courseId, pid, aid).catch(() => ({ files: [] }) as SourceFilesDocument),
         listAttemptAnnotations(courseId, pid, aid).catch(() => [] as Annotation[]),
         getCodeProject(courseId, pid).catch(() => null),
+        getCourse(courseId).catch(() => null),
       ]);
       setAttempt(att);
       setResults(res);
@@ -1078,6 +1084,7 @@ export function CodeProjectAttemptPage() {
       setFiles(fil);
       setAnnotations(ann);
       if (proj) setProjectName(proj.assignment_name);
+      setTimeZone(course?.lms_time_zone ?? null);
       setError(null);
     } catch (e) {
       setError(errorDetail(e, "Failed to load attempt."));
@@ -1275,6 +1282,7 @@ export function CodeProjectAttemptPage() {
           itemLabel={`${visibleRegradeRequest.target_kind === "test" ? "Test" : "Criterion"}: ${
             visibleRegradeRequest.target_label || visibleRegradeRequest.target_ref
           }`}
+          timeZone={timeZone}
         >
           <div className="mt-3 text-sm text-slate-700">
             {visibleRegradeRequest.target.superseded ? (
@@ -1506,6 +1514,7 @@ export function CodeProjectAttemptPage() {
                     projectId={pid}
                     attemptId={aid}
                     criterion={criterion}
+                    timeZone={timeZone}
                     disputed={
                       visibleRegradeRequest?.target_kind === "criterion" &&
                       criterion.stable_key === visibleRegradeRequest.target_ref

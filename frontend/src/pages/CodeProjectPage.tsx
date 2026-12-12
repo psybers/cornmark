@@ -39,7 +39,7 @@ import {
 } from "../components/formErrors";
 import { ErrorState, LoadingState } from "../components/states";
 import { getLanguageUi } from "../lib/languages";
-import { formatInTimeZone, parseInTimeZone } from "../lib/timezone";
+import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -256,7 +256,7 @@ export function CodeProjectPage() {
                 >
                   <span className="font-medium">v{version.version}</span>
                   <span className="text-slate-600">
-                    {new Date(version.published_at).toLocaleString()}
+                    {formatDateTimeInTimeZone(version.published_at, lmsTimeZone)}
                   </span>
                   <span className="text-slate-500">
                     by {version.published_by_email ?? "unknown"}

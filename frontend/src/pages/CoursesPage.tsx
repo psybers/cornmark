@@ -24,6 +24,7 @@ import {
 } from "../components/formErrors";
 import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { formatLocalDateTime } from "../lib/timezone";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
 const POLL_MS = 3000;
@@ -72,7 +73,7 @@ function ConnectionSyncBadge({
   }
   return (
     <span className="text-sm text-slate-500">
-      Synced {new Date(lastSyncedAt).toLocaleString()}
+      Synced {formatLocalDateTime(lastSyncedAt)}
     </span>
   );
 }

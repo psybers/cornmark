@@ -35,6 +35,7 @@ import {
   getGradingQueue,
   getGradingWorkspace,
   getFileRotation,
+  getCourse,
   getOutline,
   getViewerState,
   putGradingVersionSelection,
@@ -62,6 +63,7 @@ import {
 } from "../components/PdfPane";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatLocalDateTime, formatLocalTime } from "../lib/timezone";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -253,6 +255,7 @@ export function GradingPage() {
   const [navError, setNavError] = useState<string | null>(null);
   const navigate = useNavigate();
   const [queue, setQueue] = useState<GradingQueue | null>(null);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [isPdfAssignment, setIsPdfAssignment] = useState(false);
   // Assignment-wide progress (P08-03): refreshed on save, window focus,
   // and a periodic poll — no WebSockets or claiming.
@@ -303,12 +306,14 @@ export function GradingPage() {
         getOutline(courseId, aid),
         getGradingQueue(courseId, aid),
         getGradeRelease(courseId, aid).catch(() => null),
+        getCourse(courseId).catch(() => null),
       ])
-        .then(([ws, outline, q, release]) => {
+        .then(([ws, outline, q, release, course]) => {
           if (cancelled) return;
           setWorkspace(ws);
           setQueue(q);
           setIsPdfAssignment(release?.pdf_id != null);
+          setTimeZone(course?.lms_time_zone ?? null);
           const all = outline.questions;
           const leaves = all
             .filter((q) => !all.some((c) => c.parent_id === q.id))
@@ -1025,7 +1030,7 @@ export function GradingPage() {
         {progress && (
           <span
             className="flex items-center gap-3 text-xs text-slate-500"
-            title={`Refreshed ${new Date(progress.refreshed_at).toLocaleString()}`}
+            title={`Refreshed ${formatLocalDateTime(progress.refreshed_at)}`}
           >
             <ProgressBar
               label="Overall"
@@ -1040,7 +1045,7 @@ export function GradingPage() {
               />
             ) : null}
             <span className="text-slate-400">
-              updated {new Date(progress.refreshed_at).toLocaleTimeString()}
+              updated {formatLocalTime(progress.refreshed_at)}
               {progressError ? " · may be stale" : ""}
             </span>
           </span>
@@ -1177,6 +1182,7 @@ export function GradingPage() {
         <RegradeRequestContext
           request={visibleRegradeRequest}
           itemLabel={questionTitle ?? visibleRegradeRequest.question.title}
+          timeZone={timeZone}
         >
           <div className="mt-3 text-sm text-slate-700">
             <p>
@@ -1436,6 +1442,7 @@ export function GradingPage() {
                 maxPoints={
                   leafQuestions.find((q) => q.id === questionId)?.points ?? null
                 }
+                timeZone={timeZone}
                 onDirtyChange={setControlsDirty}
                 registerFlush={registerFlush}
                 reloadToken={controlsReloadKey}

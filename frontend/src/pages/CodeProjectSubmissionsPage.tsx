@@ -14,6 +14,7 @@ import { OnBehalfSubmitDialog } from "../components/OnBehalfSubmitDialog";
 import { ProjectGroupsPanel } from "../components/ProjectGroupsPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -48,6 +49,7 @@ export function CodeProjectSubmissionsPage() {
   const navigate = useNavigate();
 
   const [role, setRole] = useState<string | null>(null);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [project, setProject] = useState<CodeProject | null>(null);
   const [attempts, setAttempts] = useState<StaffAttempt[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +66,7 @@ export function CodeProjectSubmissionsPage() {
         listProjectAttempts(courseId, pid),
       ]);
       setRole(course.role);
+      setTimeZone(course.lms_time_zone ?? null);
       setProject(proj);
       setAttempts(att);
       setError(null);
@@ -224,9 +227,9 @@ export function CodeProjectSubmissionsPage() {
                       </span>
                     </td>
                     <td className="px-3 py-2">v{a.project_version}</td>
-                    <td className="px-3 py-2">{new Date(a.submitted_at).toLocaleString()}</td>
+                    <td className="px-3 py-2">{formatDateTimeInTimeZone(a.submitted_at, timeZone)}</td>
                     <td className="px-3 py-2">
-                      {a.finished_at ? new Date(a.finished_at).toLocaleString() : "—"}
+                      {a.finished_at ? formatLocalDateTime(a.finished_at) : "—"}
                     </td>
                   </tr>
                 ))}

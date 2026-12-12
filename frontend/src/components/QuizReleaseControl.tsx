@@ -25,11 +25,13 @@ export function QuizReleaseControl({
   courseId,
   quizId,
   release,
+  timeZone = null,
   onChange,
 }: {
   courseId: string;
   quizId: number;
   release: QuizReleaseState | null;
+  timeZone?: string | null;
   onChange: (r: QuizReleaseState) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -39,7 +41,7 @@ export function QuizReleaseControl({
     return (
       <p className="text-sm text-green-800">
         Grades released to learners
-        {release.released_at ? ` on ${formatDateTimeInTimeZone(release.released_at, null)}` : ""}
+        {release.released_at ? ` on ${formatDateTimeInTimeZone(release.released_at, timeZone)}` : ""}
         {release.released_by ? ` by ${release.released_by}` : ""}. Learners can now see
         their scores. Grades cannot be un-released.
       </p>
