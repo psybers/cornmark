@@ -42,6 +42,28 @@ afterEach(() => {
 });
 
 describe("LoginPage", () => {
+  it("distinguishes staff account creation from student self-registration", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url === "/api/v1/config/") return Promise.resolve(jsonResponse({ demo_mode: false }));
+        return Promise.resolve(jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404));
+      }),
+    );
+
+    renderLogin();
+
+    expect(
+      screen.getByText(/Instructor and TA accounts are created by your administrator/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Create a student account" }),
+    ).toHaveAttribute("href", "/register");
+    expect(
+      screen.queryByRole("link", { name: "Register for code projects" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("submits credentials and navigates home on success", async () => {
     const loginBodies: unknown[] = [];
     vi.stubGlobal(

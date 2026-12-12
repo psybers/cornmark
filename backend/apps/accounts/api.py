@@ -295,7 +295,7 @@ class RegistrationRateThrottle(AnonRateThrottle):
 
 
 class StudentRegistrationCreateView(APIView):
-    """Public self-registration for code projects (M5, ADR 0038).
+    """Public student-account self-registration for course access (M5, ADR 0038).
 
     Unauthenticated but CSRF-protected (checked explicitly like login) and
     throttled. The 201 response is uniform whether the email belongs to an

@@ -39598,7 +39598,7 @@
         "/api/v1/registrations/": {
             "post": {
                 "operationId": "registrations_create",
-                "description": "Public self-registration for code projects (M5, ADR 0038).\n\nUnauthenticated but CSRF-protected (checked explicitly like login) and\nthrottled. The 201 response is uniform whether the email belongs to an\nexisting account, an open registration, or nothing at all — no\naccount-enumeration signal. Submitting grants no access: approval by a\ncourse instructor is the only path to a usable login.",
+                "description": "Public student-account self-registration for course access (M5, ADR 0038).\n\nUnauthenticated but CSRF-protected (checked explicitly like login) and\nthrottled. The 201 response is uniform whether the email belongs to an\nexisting account, an open registration, or nothing at all — no\naccount-enumeration signal. Submitting grants no access: approval by a\ncourse instructor is the only path to a usable login.",
                 "tags": [
                     "registrations"
                 ],

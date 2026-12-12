@@ -218,8 +218,8 @@ export function JoinCoursePage() {
             role="status"
             className="mt-4 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900"
           >
-            You&apos;re approved — your account can now use this course&apos;s
-            code projects.
+            You&apos;re approved — your account can now access this course&apos;s
+            coursework.
           </p>
         ) : (
           <p className="mt-4 text-sm text-slate-600">
@@ -252,8 +252,11 @@ export function JoinCoursePage() {
     <div className="mx-auto max-w-md">
       <h1 className="text-2xl font-bold">Join {invite.course_name}</h1>
       <p className="mt-2 text-sm text-slate-600">
+        Student ID is required on every join request.
+      </p>
+      <p className="mt-1 text-sm text-slate-600">
         {invite.approval_mode === "auto"
-          ? "This course auto-approves join requests when your email or student ID matches the roster; otherwise an instructor reviews it."
+          ? "This course auto-approves when your email and student ID together produce exactly one active roster-student match. Zero, multiple, or conflicting matches are reviewed by an instructor."
           : "An instructor reviews each join request before access is granted."}
       </p>
 
@@ -419,17 +422,19 @@ export function JoinCoursePage() {
             disabled={submitting}
             className="w-full rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-60"
           >
-            {submitting ? "Submitting…" : "Create account & request to join"}
+            {submitting ? "Submitting…" : "Submit join request"}
           </button>
           <p className="text-sm text-slate-600">
-            Already have an account?{" "}
+            Already registered with this email? Enter the same password above;
+            this request will attach to your existing registration. Already
+            approved in another course?{" "}
             <Link
               to={`/login?from=${encodeURIComponent(`/join/${token}`)}`}
               className="text-sky-700 hover:underline"
             >
               Log in
             </Link>{" "}
-            first, then open this invite again.
+            first instead.
           </p>
         </form>
       )}

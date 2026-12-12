@@ -187,7 +187,7 @@ class CourseMember(models.Model):
 
 
 class CourseInvite(models.Model):
-    """Reusable join code for a course's code-project student onboarding.
+    """Reusable join code for a course's student onboarding.
 
     One invite per course (``OneToOne``). Lookups match on the SHA-256
     ``token_hash``; the raw token is additionally stored Fernet-encrypted
