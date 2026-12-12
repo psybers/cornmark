@@ -271,6 +271,9 @@ export function GradingMatrixPage() {
                 <th scope="col" className="px-3 py-2 font-semibold">
                   Student
                 </th>
+                <th scope="col" className="px-3 py-2 font-semibold">
+                  Status
+                </th>
                 {matrix.questions.map((q) => {
                   const pq = progressByQuestion.get(q.id);
                   const pct =
@@ -405,7 +408,7 @@ function MatrixRowView({
 
   return (
     <tr className="border-b border-slate-100 last:border-0 align-top">
-      <th scope="row" aria-label={row.student_name} className="px-3 py-2 text-left font-normal">
+      <th scope="row" className="px-3 py-2 text-left font-normal">
         <div className="font-medium">
           {row.gradable && row.version_id !== null ? (
             <Link
@@ -423,6 +426,8 @@ function MatrixRowView({
             row.student_name
           )}
         </div>
+      </th>
+      <td className="px-3 py-2">
         {rowPct !== null ? (
           <span className="mt-1 flex items-center gap-1">
             <span
@@ -496,7 +501,7 @@ function MatrixRowView({
             ) : null}
           </div>
         ) : null}
-      </th>
+      </td>
       {questions.map((q) => {
         const cell = row.cells[String(q.id)];
         // "n/a" marks a question absent from this student's exam version
