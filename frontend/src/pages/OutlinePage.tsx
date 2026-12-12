@@ -4,6 +4,8 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useId,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -38,6 +40,11 @@ import {
   type Outline,
   type OutlineQuestion,
 } from "../api/client";
+import {
+  FieldErrors,
+  fieldErrorProps,
+  type FieldErrorMap,
+} from "../components/formErrors";
 import { HelpLink } from "../components/HelpLink";
 import { RubricPanel } from "../components/RubricPanel";
 import { pointsLabel } from "../lib/points";
@@ -105,7 +112,12 @@ type RowHandlers = {
   onIndent: (q: OutlineQuestion) => void;
   onOutdent: (q: OutlineQuestion) => void;
   onAddChild: (q: OutlineQuestion) => void;
-  onSave: (q: OutlineQuestion, patch: { title?: string; points?: string | null }) => Promise<boolean>;
+  /** Returns true on success; otherwise the field errors to show inline
+   * (empty object when the failure was not field-specific). */
+  onSave: (
+    q: OutlineQuestion,
+    patch: { title?: string; points?: string | null },
+  ) => Promise<true | FieldErrorMap>;
   onRequestDelete: (q: OutlineQuestion) => void;
   onConfirmDelete: (q: OutlineQuestion) => void;
   onCancelDelete: () => void;
@@ -144,6 +156,12 @@ function QuestionRow({
   const [points, setPoints] = useState(q.points ?? "");
   const [editing, setEditing] = useState(false);
   const [showRubric, setShowRubric] = useState(false);
+  const [saveFieldErrors, setSaveFieldErrors] = useState<FieldErrorMap>({});
+  const uid = useId();
+  const titleId = `${uid}-title`;
+  const pointsId = `${uid}-points`;
+  const titleRef = useRef<HTMLInputElement>(null);
+  const pointsRef = useRef<HTMLInputElement>(null);
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: `q-${q.id}`, disabled: !canEdit || busy });
@@ -164,9 +182,19 @@ function QuestionRow({
       const next = points.trim() === "" ? null : points.trim();
       if (next !== q.points) patch.points = next;
     }
-    if (Object.keys(patch).length === 0 || (await handlers.onSave(q, patch))) {
+    if (Object.keys(patch).length === 0) {
       setEditing(false);
+      return;
     }
+    const result = await handlers.onSave(q, patch);
+    if (result === true) {
+      setSaveFieldErrors({});
+      setEditing(false);
+      return;
+    }
+    setSaveFieldErrors(result);
+    if (result.title) titleRef.current?.focus();
+    else if (result.points) pointsRef.current?.focus();
   };
 
   return (
@@ -190,20 +218,38 @@ function QuestionRow({
         {editing ? (
           <>
             <input
+              ref={titleRef}
+              id={titleId}
               aria-label={`Title for ${q.title}`}
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setSaveFieldErrors((prev) =>
+                  Object.fromEntries(Object.entries(prev).filter(([k]) => k !== "title")),
+                );
+              }}
+              {...fieldErrorProps(titleId, saveFieldErrors.title)}
               className="w-48 rounded border border-slate-300 px-2 py-1 text-sm"
             />
             {isLeaf ? (
               <input
+                ref={pointsRef}
+                id={pointsId}
                 aria-label={`Points for ${q.title}`}
                 value={points}
-                onChange={(e) => setPoints(e.target.value)}
+                onChange={(e) => {
+                  setPoints(e.target.value);
+                  setSaveFieldErrors((prev) =>
+                    Object.fromEntries(Object.entries(prev).filter(([k]) => k !== "points")),
+                  );
+                }}
+                {...fieldErrorProps(pointsId, saveFieldErrors.points)}
                 placeholder="points"
                 className="w-20 rounded border border-slate-300 px-2 py-1 text-sm"
               />
             ) : null}
+            <FieldErrors id={titleId} messages={saveFieldErrors.title} className="basis-full space-y-0.5 text-xs text-red-700" />
+            <FieldErrors id={pointsId} messages={saveFieldErrors.points} className="basis-full space-y-0.5 text-xs text-red-700" />
             <button
               type="button"
               onClick={() => void commit()}
@@ -640,7 +686,22 @@ export function OutlinePage({
         createOutlineQuestion(courseId!, aid, { title: "New question", parent_id: q.id }),
       );
     },
-    onSave: (q, patch) => run(() => updateOutlineQuestion(courseId!, aid, q.id, patch)),
+    onSave: async (q, patch) => {
+      setBusy(true);
+      setActionError(null);
+      try {
+        setOutline(await updateOutlineQuestion(courseId!, aid, q.id, patch));
+        return true as const;
+      } catch (e) {
+        if (e instanceof ApiError && e.fieldErrors && Object.keys(e.fieldErrors).length > 0) {
+          return e.fieldErrors as FieldErrorMap;
+        }
+        setActionError(errorMessage(e, "The change was rejected."));
+        return {};
+      } finally {
+        setBusy(false);
+      }
+    },
     onRequestDelete: (q) => setConfirmingDelete(q.id),
     onConfirmDelete: (q) => {
       setConfirmingDelete(null);

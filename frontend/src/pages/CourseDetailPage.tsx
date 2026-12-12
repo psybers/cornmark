@@ -9,11 +9,17 @@ import {
 } from "../api/client";
 import {
   isNewLocalAssignment,
-  localAssignmentError,
+  localAssignmentFieldErrors,
   localAssignmentPayload,
   LocalAssignmentFields,
   NEW_LOCAL_ASSIGNMENT,
 } from "../components/LocalAssignmentFields";
+import {
+  FieldErrorSummary,
+  FormError,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "../components/formErrors";
 import { DuplicateExamDialog } from "../components/DuplicateExamDialog";
 import { PhaseLink } from "../components/PhaseLink";
 import { StatusBadge } from "../components/StatusBadge";
@@ -122,12 +128,6 @@ export function CourseDetailPage() {
           </span>
         ) : null}
       </div>
-
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
 
       {showDuplicate && courseId ? (
         <DuplicateExamDialog
@@ -266,6 +266,12 @@ export function CourseDetailPage() {
   );
 }
 
+
+const NEW_EXAM_ASSIGNMENT_FIELD_TARGETS = {
+  name: { id: "exam-new-assignment-name", label: "Assignment name" },
+  points_possible: { id: "exam-new-assignment-points", label: "Points possible" },
+} satisfies FieldErrorTargets;
+
 function NewExamForm({
   courseId,
   assignments,
@@ -287,7 +293,14 @@ function NewExamForm({
   const [newName, setNewName] = useState("");
   const [newPoints, setNewPoints] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    fieldErrors,
+    formError,
+    setFieldErrors,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Failed to create the assignment.");
   const assignmentSelectRef = useRef<HTMLSelectElement>(null);
   const eligibleAssignments = assignments.filter(
     (a) =>
@@ -308,13 +321,13 @@ function NewExamForm({
       onContinue(assignmentId);
       return;
     }
-    const fieldError = localAssignmentError(newName, newPoints);
-    if (fieldError) {
-      setError(fieldError);
+    clearErrors();
+    const localErrors = localAssignmentFieldErrors(newName, newPoints);
+    if (Object.keys(localErrors).length > 0) {
+      setFieldErrors(localErrors);
       return;
     }
     setSubmitting(true);
-    setError(null);
     try {
       const created = await createLocalAssignment(
         courseId,
@@ -322,7 +335,7 @@ function NewExamForm({
       );
       onContinue(created.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to create the assignment.");
+      applyApiError(e, NEW_EXAM_ASSIGNMENT_FIELD_TARGETS, "Failed to create the assignment.");
       setSubmitting(false);
     }
   }
@@ -343,11 +356,8 @@ function NewExamForm({
             : "Create a CornMark assignment for this exam, then upload its blank exam template."}
         </p>
       </div>
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary errors={fieldErrors} targets={NEW_EXAM_ASSIGNMENT_FIELD_TARGETS} />
+      <FormError message={formError} className="text-sm text-red-700" />
       <div>
         <label htmlFor="new-exam-assignment" className="block text-sm font-medium">
           {hasLms ? "LMS assignment" : "Assignment"}
@@ -391,8 +401,16 @@ function NewExamForm({
               idPrefix="exam-new-assignment"
               name={newName}
               points={newPoints}
-              onNameChange={setNewName}
-              onPointsChange={setNewPoints}
+              onNameChange={(value) => {
+                setNewName(value);
+                clearFieldError("name");
+              }}
+              onPointsChange={(value) => {
+                setNewPoints(value);
+                clearFieldError("points_possible");
+              }}
+              nameErrors={fieldErrors.name}
+              pointsErrors={fieldErrors.points_possible}
             />
           </div>
         ) : null}

@@ -27,6 +27,14 @@ import {
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { LearnerAttemptReview } from "../components/LearnerAttemptReview";
 import { FilePicker } from "../components/FilePicker";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "../components/formErrors";
 import { HelpLink } from "../components/HelpLink";
 import { learnerCourseworkPath } from "../lib/coursePaths";
 import { getLanguageUi } from "../lib/languages";
@@ -247,7 +255,7 @@ function AttemptResults({
   // One dispute form open at a time, keyed "test:<ref>" / "criterion:<key>".
   const [disputing, setDisputing] = useState<string | null>(null);
   const [disputeBusy, setDisputeBusy] = useState(false);
-  const [disputeError, setDisputeError] = useState<string | null>(null);
+  const [disputeError, setDisputeError] = useState<unknown>(null);
 
   // Filing requires the course-wide results release and an open request
   // window (same gates as the endpoint); any resolved request may be
@@ -271,9 +279,7 @@ function AttemptResults({
       onRequestFiled(attemptId, kind, ref, created);
       setDisputing(null);
     } catch (e) {
-      setDisputeError(
-        e instanceof ApiError ? e.message : "Could not file the request.",
-      );
+      setDisputeError(e);
     } finally {
       setDisputeBusy(false);
     }
@@ -548,12 +554,32 @@ export function LearnerCodeProjectPage() {
     detail: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const submissionTargets: FieldErrorTargets = {
+    file: { id: "project-submission-files", label: "Source files" },
+    requirements: { id: "project-requirements", label: "Additional dependencies" },
+  };
+  const {
+    fieldErrors: submissionErrors,
+    formError: submissionFormError,
+    clearFieldError: clearSubmissionError,
+    clearErrors: clearSubmissionErrors,
+    applyApiError: applySubmissionApiError,
+  } = useFormErrors("Submission failed.");
   const [submitting, setSubmitting] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [requirements, setRequirements] = useState("");
   const [groupDoc, setGroupDoc] = useState<LearnerGroupDocument | null>(null);
-  const [groupError, setGroupError] = useState<string | null>(null);
+  const [groupLoadError, setGroupLoadError] = useState<string | null>(null);
+  const groupTargets: FieldErrorTargets = {
+    enrollment_id: { id: "group-candidate", label: "Add a classmate" },
+  };
+  const {
+    fieldErrors: groupErrors,
+    formError: groupFormError,
+    clearFieldError: clearGroupError,
+    clearErrors: clearGroupErrors,
+    applyApiError: applyGroupApiError,
+  } = useFormErrors("Group update failed.");
   const [groupBusy, setGroupBusy] = useState(false);
   const [candidateId, setCandidateId] = useState("");
   const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
@@ -581,14 +607,14 @@ export function LearnerCodeProjectPage() {
     if (!courseId || !Number.isInteger(pid)) return;
     try {
       setGroupDoc(await getLearnerProjectGroup(courseId, pid));
-      setGroupError(null);
+      setGroupLoadError(null);
     } catch (e) {
       // Groups are optional; a 404 means the feature is off for this
       // project or the caller lost eligibility — hide the section.
       if (e instanceof ApiError && e.status === 404) {
         setGroupDoc(null);
       } else {
-        setGroupError(errorDetail(e, "Failed to load group."));
+        setGroupLoadError(errorDetail(e, "Failed to load group."));
       }
     }
   }, [courseId, pid]);
@@ -603,13 +629,13 @@ export function LearnerCodeProjectPage() {
     const enrollmentId = Number(candidateId);
     if (!courseId || !Number.isInteger(pid) || !Number.isInteger(enrollmentId)) return;
     setGroupBusy(true);
-    setGroupError(null);
+    clearGroupErrors();
     try {
       setGroupDoc(await addLearnerGroupMember(courseId, pid, enrollmentId));
       setCandidateId("");
       await load();
     } catch (e) {
-      setGroupError(errorDetail(e, "Failed to add member."));
+      applyGroupApiError(e, groupTargets, "Failed to add member.");
       void loadGroup();
     } finally {
       setGroupBusy(false);
@@ -619,12 +645,12 @@ export function LearnerCodeProjectPage() {
   async function handleGroupRemove(enrollmentId: number) {
     if (!courseId || !Number.isInteger(pid)) return;
     setGroupBusy(true);
-    setGroupError(null);
+    clearGroupErrors();
     try {
       setGroupDoc(await removeLearnerGroupMember(courseId, pid, enrollmentId));
       await load();
     } catch (e) {
-      setGroupError(errorDetail(e, "Failed to remove member."));
+      applyGroupApiError(e, groupTargets, "Failed to remove member.");
       void loadGroup();
     } finally {
       setGroupBusy(false);
@@ -752,7 +778,7 @@ export function LearnerCodeProjectPage() {
     e.preventDefault();
     if (!courseId || !Number.isInteger(pid) || files.length === 0 || submitting) return;
     setSubmitting(true);
-    setSubmitError(null);
+    clearSubmissionErrors();
     try {
       const archive = await buildSubmissionArchive(files);
       const attempt = await submitLearnerAttempt(
@@ -767,7 +793,7 @@ export function LearnerCodeProjectPage() {
       loadAttemptDetails(attempt.id);
       await load();
     } catch (err) {
-      setSubmitError(errorDetail(err, "Submission failed."));
+      applySubmissionApiError(err, submissionTargets, "Submission failed.");
     } finally {
       setSubmitting(false);
     }
@@ -943,7 +969,11 @@ export function LearnerCodeProjectPage() {
                 <select
                   id="group-candidate"
                   value={candidateId}
-                  onChange={(e) => setCandidateId(e.target.value)}
+                  onChange={(e) => {
+                    setCandidateId(e.target.value);
+                    clearGroupError("enrollment_id");
+                  }}
+                  {...fieldErrorProps("group-candidate", groupErrors.enrollment_id)}
                   disabled={groupBusy || groupAtMax}
                   className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50"
                 >
@@ -954,6 +984,7 @@ export function LearnerCodeProjectPage() {
                     </option>
                   ))}
                 </select>
+                <FieldErrors id="group-candidate" messages={groupErrors.enrollment_id} />
               </div>
               <button
                 type="button"
@@ -971,11 +1002,8 @@ export function LearnerCodeProjectPage() {
               {groupDoc.group_max_size}).
             </p>
           ) : null}
-          {groupError ? (
-            <p role="alert" className="mt-2 text-sm text-red-700">
-              {groupError}
-            </p>
-          ) : null}
+          <FieldErrorSummary errors={groupErrors} targets={groupTargets} />
+          <FormError message={groupFormError ?? groupLoadError} className="mt-2 text-sm text-red-700" />
         </section>
       ) : null}
 
@@ -995,6 +1023,8 @@ export function LearnerCodeProjectPage() {
               instructor releases them.
             </p>
             <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
+              <FieldErrorSummary errors={submissionErrors} targets={submissionTargets} />
+              <FormError message={submissionFormError} className="text-sm text-red-700" />
               <div>
                 <span className="block text-sm font-medium">Source files</span>
                 <FilePicker
@@ -1008,9 +1038,15 @@ export function LearnerCodeProjectPage() {
                         ? `${files.length} files selected`
                         : null
                   }
-                  onChange={setFiles}
+                  onChange={(chosen) => {
+                    setFiles(chosen);
+                    clearSubmissionError("file");
+                  }}
+                  ariaDescribedby={submissionErrors.file ? "project-submission-files-error" : undefined}
+                  ariaInvalid={Boolean(submissionErrors.file)}
                   className="mt-1"
                 />
+                <FieldErrors id="project-submission-files" messages={submissionErrors.file} />
               </div>
               {lang.supportsDependencies && project.allow_student_dependencies ? (
                 <div>
@@ -1020,17 +1056,17 @@ export function LearnerCodeProjectPage() {
                   <textarea
                     id="project-requirements"
                     value={requirements}
-                    onChange={(e) => setRequirements(e.target.value)}
+                    onChange={(e) => {
+                      setRequirements(e.target.value);
+                      clearSubmissionError("requirements");
+                    }}
+                    {...fieldErrorProps("project-requirements", submissionErrors.requirements)}
                     rows={3}
                     className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
                     placeholder={lang.requirementsPlaceholder}
                   />
+                  <FieldErrors id="project-requirements" messages={submissionErrors.requirements} />
                 </div>
-              ) : null}
-              {submitError ? (
-                <p role="alert" className="text-sm text-red-700">
-                  {submitError}
-                </p>
               ) : null}
               <button
                 type="submit"

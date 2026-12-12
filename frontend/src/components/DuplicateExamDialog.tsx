@@ -8,6 +8,14 @@ import {
   type Assignment,
   type ExamDuplicateResult,
 } from "../api/client";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "./formErrors";
 
 type CourseRow = {
   id: string;
@@ -37,6 +45,12 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
+
+const DUPLICATE_EXAM_FIELD_TARGETS = {
+  source_assignment_id: { id: "dup-exam-source", label: "Exam to copy" },
+  assignment_id: { id: "dup-exam-target", label: "LMS assignment" },
+} satisfies FieldErrorTargets;
+
 interface DuplicateExamDialogProps {
   /** Course whose exams page the dialog was opened from; preselected as
    * both the source and target course (the common same-course case). */
@@ -62,7 +76,14 @@ export function DuplicateExamDialog({
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
   const [assignmentId, setAssignmentId] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    fieldErrors,
+    formError,
+    setFormError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Failed to duplicate.");
 
   useEffect(() => {
     let cancelled = false;
@@ -77,12 +98,12 @@ export function DuplicateExamDialog({
         }
       })
       .catch((e) => {
-        if (!cancelled) setError(errorDetail(e, "Failed to load courses."));
+        if (!cancelled) setFormError(errorDetail(e, "Failed to load courses."));
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setFormError]);
 
   useEffect(() => {
     if (!sourceCourseId) return;
@@ -92,12 +113,12 @@ export function DuplicateExamDialog({
         if (!cancelled) setSourceAssignments(rows);
       })
       .catch((e) => {
-        if (!cancelled) setError(errorDetail(e, "Failed to load exams."));
+        if (!cancelled) setFormError(errorDetail(e, "Failed to load exams."));
       });
     return () => {
       cancelled = true;
     };
-  }, [sourceCourseId]);
+  }, [sourceCourseId, setFormError]);
 
   useEffect(() => {
     if (!targetCourseId) return;
@@ -107,12 +128,12 @@ export function DuplicateExamDialog({
         if (!cancelled) setAssignments(rows);
       })
       .catch((e) => {
-        if (!cancelled) setError(errorDetail(e, "Failed to load assignments."));
+        if (!cancelled) setFormError(errorDetail(e, "Failed to load assignments."));
       });
     return () => {
       cancelled = true;
     };
-  }, [targetCourseId]);
+  }, [targetCourseId, setFormError]);
 
   const sourceExams = (sourceAssignments ?? []).filter(
     (a) => isExamMapped(a) && !a.has_pdf_assignment,
@@ -122,14 +143,14 @@ export function DuplicateExamDialog({
     event.preventDefault();
     if (!sourceAssignmentId || !assignmentId || !targetCourseId) return;
     setSubmitting(true);
-    setError(null);
+    clearErrors();
     try {
       const result = await duplicateExam(targetCourseId, Number(assignmentId), {
         source_assignment_id: Number(sourceAssignmentId),
       });
       onDuplicated(result, targetCourseId);
     } catch (e) {
-      setError(errorDetail(e, "Failed to duplicate exam."));
+      applyApiError(e, DUPLICATE_EXAM_FIELD_TARGETS, "Failed to duplicate exam.");
       setSubmitting(false);
     }
   }
@@ -156,11 +177,8 @@ export function DuplicateExamDialog({
           never copied.
         </p>
       </div>
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary errors={fieldErrors} targets={DUPLICATE_EXAM_FIELD_TARGETS} />
+      <FormError message={formError} className="text-sm text-red-700" />
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="dup-exam-source-course" className="block text-sm font-medium">
@@ -194,7 +212,11 @@ export function DuplicateExamDialog({
             id="dup-exam-source"
             required
             value={sourceAssignmentId}
-            onChange={(e) => setSourceAssignmentId(e.target.value)}
+            onChange={(e) => {
+              setSourceAssignmentId(e.target.value);
+              clearFieldError("source_assignment_id");
+            }}
+            {...fieldErrorProps("dup-exam-source", fieldErrors.source_assignment_id)}
             disabled={sourceAssignments === null}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50"
           >
@@ -208,6 +230,7 @@ export function DuplicateExamDialog({
               </option>
             ))}
           </select>
+          <FieldErrors id="dup-exam-source" messages={fieldErrors.source_assignment_id} />
           {sourceAssignments !== null && sourceExams.length === 0 ? (
             <p className="mt-1 text-xs text-slate-500">
               This course has no exams to copy.
@@ -246,7 +269,11 @@ export function DuplicateExamDialog({
             id="dup-exam-target"
             required
             value={assignmentId}
-            onChange={(e) => setAssignmentId(e.target.value)}
+            onChange={(e) => {
+              setAssignmentId(e.target.value);
+              clearFieldError("assignment_id");
+            }}
+            {...fieldErrorProps("dup-exam-target", fieldErrors.assignment_id)}
             disabled={assignments === null}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50"
           >
@@ -274,6 +301,7 @@ export function DuplicateExamDialog({
               );
             })}
           </select>
+          <FieldErrors id="dup-exam-target" messages={fieldErrors.assignment_id} />
           <p className="mt-1 text-xs text-slate-500">
             The copy links to an existing LMS assignment; CornMark never creates
             assignments. Only unmapped LMS assignments are listed.
