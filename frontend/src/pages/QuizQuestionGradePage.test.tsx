@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -224,6 +224,7 @@ function stubFetch(
   regradeDetail: unknown = REGRADE_DETAIL,
   questions: typeof QUESTIONS = QUESTIONS,
   groupsDoc: Record<string, unknown> = GROUPS,
+  gradeSaveResponder?: () => Promise<Response>,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -282,6 +283,7 @@ function stubFetch(
       /\/quizzes\/7\/attempts\/(\d+)\/grades\/(\d+)\/$/,
     );
     if (gradeMatch && method === "PUT") {
+      if (gradeSaveResponder) return gradeSaveResponder();
       return Promise.resolve(
         jsonResponse({
           state: "graded",
@@ -330,6 +332,11 @@ function renderPage(path = "/courses/1/quizzes/7/grading/11") {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+async function flushEffects() {
+  await act(async () => {});
+}
+
 
 describe("QuizQuestionGradePage", () => {
   it("renders same-answer groups with members and shared answer", async () => {
@@ -423,6 +430,7 @@ describe("QuizQuestionGradePage", () => {
     renderPage();
 
     expect(await screen.findByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
+    await flushEffects();
     fireEvent.keyDown(window, { key: "?" });
     const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
     expect(dialog).toHaveTextContent("Previous / next student");
@@ -436,12 +444,80 @@ describe("QuizQuestionGradePage", () => {
     expect(await screen.findByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
   });
 
+  it("steps through students without wrapping at the boundaries", async () => {
+    stubFetch();
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
+    await flushEffects();
+    const expandedEditorIn = (name: string) => {
+      const row = screen.getByText(name).closest("li");
+      expect(row).not.toBeNull();
+      return within(row as HTMLElement).getByRole("button", { name: "Hide grade editor" });
+    };
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(expandedEditorIn("Learner One")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(expandedEditorIn("Learner One")).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(expandedEditorIn("Learner Two")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(expandedEditorIn("Learner Three")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(expandedEditorIn("Learner Three")).toBeInTheDocument();
+  });
+
+  it("confirms before collapsing a dirty grade editor", async () => {
+    stubFetch();
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
+    const editButtons = await screen.findAllByRole("button", { name: "Edit grade" });
+    await userEvent.click(editButtons[2]);
+    const points = await screen.findByLabelText("Points for question 11");
+    await userEvent.type(points, "4");
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    await userEvent.click(screen.getByRole("button", { name: "Hide grade editor" }));
+    expect(confirmSpy).toHaveBeenCalledWith("Discard unsaved grade edits?");
+    expect(screen.getByLabelText("Points for question 11")).toBeInTheDocument();
+
+    confirmSpy.mockReturnValue(true);
+    await userEvent.click(screen.getByRole("button", { name: "Hide grade editor" }));
+    expect(screen.queryByLabelText("Points for question 11")).not.toBeInTheDocument();
+    confirmSpy.mockRestore();
+  });
+
+  it("confirms before leaving a question with unsaved grade edits", async () => {
+    stubFetch();
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
+    const editButtons = await screen.findAllByRole("button", { name: "Edit grade" });
+    await userEvent.click(editButtons[2]);
+    const points = await screen.findByLabelText("Points for question 11");
+    await userEvent.type(points, "4");
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    fireEvent.keyDown(window, { key: "." });
+    expect(confirmSpy).toHaveBeenCalledWith("Discard unsaved grade edits?");
+    expect(screen.getByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
+
+    confirmSpy.mockReturnValue(true);
+    fireEvent.keyDown(window, { key: "." });
+    expect(await screen.findByRole("heading", { name: "Explain diffusion" })).toBeInTheDocument();
+    confirmSpy.mockRestore();
+  });
+
   it("opens the next ungraded student with z", async () => {
     stubFetch();
     renderPage();
 
     expect(await screen.findByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Points for question 11")).not.toBeInTheDocument();
+    await flushEffects();
     fireEvent.keyDown(window, { key: "z" });
 
     expect(await screen.findByLabelText("Points for question 11")).toBeInTheDocument();
@@ -455,10 +531,11 @@ describe("QuizQuestionGradePage", () => {
     renderPage();
 
     expect(await screen.findByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
+    await flushEffects();
     fireEvent.keyDown(window, { key: "z" });
     const points = await screen.findByLabelText("Points for question 11");
     await userEvent.type(points, "4");
-    fireEvent.keyDown(points, { key: "s", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
 
     await waitFor(() => {
       expect(
@@ -490,7 +567,9 @@ describe("QuizQuestionGradePage", () => {
     const editButtons = await screen.findAllByRole("button", { name: "Edit grade" });
     await userEvent.click(editButtons[1]);
     const points = await screen.findByLabelText("Points for question 11");
-    fireEvent.keyDown(points, { key: "Enter", ctrlKey: true });
+    await userEvent.type(points, "4");
+    const confirmSpy = vi.spyOn(window, "confirm");
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
 
     await waitFor(() => {
       expect(
@@ -506,6 +585,73 @@ describe("QuizQuestionGradePage", () => {
         within(learnerThree as HTMLElement).getByRole("button", { name: "Hide grade editor" }),
       ).toBeInTheDocument();
     });
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
+  });
+
+  it("does not advance past edits made while save-and-next is in flight", async () => {
+    const groupsWithTwoUngraded = {
+      ...GROUPS,
+      groups: [
+        {
+          ...GROUPS.groups[0],
+          members: [
+            GROUPS.groups[0].members[0],
+            { ...GROUPS.groups[0].members[1], grade: null },
+          ],
+        },
+        GROUPS.groups[1],
+      ],
+    };
+    let resolveSave!: (response: Response) => void;
+    const saveResponse = new Promise<Response>((resolve) => {
+      resolveSave = resolve;
+    });
+    stubFetch(REGRADE_DETAIL, QUESTIONS, groupsWithTwoUngraded, () => saveResponse);
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
+    const editButtons = await screen.findAllByRole("button", { name: "Edit grade" });
+    await userEvent.click(editButtons[1]);
+    const points = await screen.findByLabelText("Points for question 11");
+    await userEvent.type(points, "4");
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled());
+
+    await userEvent.type(points, "5");
+    // Simulate the post-save reload observing the acknowledged revision.
+    // Newer in-flight input must still survive that refresh.
+    (groupsWithTwoUngraded.groups[0].members[1] as { grade: unknown }).grade = {
+      state: "graded",
+      points: "4",
+      max_points: "5.00",
+      source: "manual",
+      comment: "",
+      revision: 2,
+    };
+    resolveSave(
+      jsonResponse({
+        state: "graded",
+        points: "4",
+        max_points: "5.00",
+        source: "manual",
+        comment: "",
+        revision: 2,
+      }),
+    );
+
+    expect(await screen.findByText("Grade saved.")).toBeInTheDocument();
+    const learnerTwo = screen.getByText("Learner Two").closest("li");
+    const learnerThree = screen.getByText("Learner Three").closest("li");
+    expect(learnerTwo).not.toBeNull();
+    expect(learnerThree).not.toBeNull();
+    expect(
+      within(learnerTwo as HTMLElement).getByRole("button", { name: "Hide grade editor" }),
+    ).toBeInTheDocument();
+    expect(
+      within(learnerThree as HTMLElement).queryByRole("button", { name: "Hide grade editor" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Points for question 11")).toHaveValue("45");
   });
 
   it("does not render a correct-answer panel for manual-only questions", async () => {

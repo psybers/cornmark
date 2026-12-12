@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   ApiError,
@@ -25,6 +25,11 @@ export function quizGradeSummary(grade: QuizStaffGrade | undefined | null): stri
 }
 
 /** Per-question manual grade editor (score, comment, exclude, CAS). */
+export interface QuizGradeEditorActions {
+  save: () => void;
+  saveAndNext?: () => void;
+}
+
 export function QuizGradeEditor({
   courseId,
   quizId,
@@ -35,7 +40,7 @@ export function QuizGradeEditor({
   onSaved,
   onSaveAndNext,
   onDirtyChange,
-  enableSaveShortcut = false,
+  registerActions,
 }: {
   courseId: string;
   quizId: number;
@@ -48,8 +53,8 @@ export function QuizGradeEditor({
   onSaveAndNext?: () => void;
   /** Reports preserved-but-unsaved local edits to the containing workspace. */
   onDirtyChange?: (dirty: boolean) => void;
-  /** Grading workspaces opt in after documenting Ctrl/⌘+S in shortcut help. */
-  enableSaveShortcut?: boolean;
+  /** Registers the open editor with the workspace-level save shortcuts. */
+  registerActions?: (actions: QuizGradeEditorActions | null) => void;
 }) {
   const [points, setPoints] = useState(grade?.points ?? "");
   const [comment, setComment] = useState(grade?.comment ?? "");
@@ -77,10 +82,32 @@ export function QuizGradeEditor({
     comment: grade?.comment ?? "",
     excluded: grade?.state === "excluded",
   });
+  const latestValues = useRef({ points, comment, excluded });
   const dirty =
     points !== savedSnapshot.points ||
     comment !== savedSnapshot.comment ||
     excluded !== savedSnapshot.excluded;
+  const incomingRevision = grade?.revision ?? 0;
+  const [appliedGradeRevision, setAppliedGradeRevision] = useState(incomingRevision);
+  if (incomingRevision !== appliedGradeRevision) {
+    const serverSnapshot = {
+      points: grade?.points ?? "",
+      comment: grade?.comment ?? "",
+      excluded: grade?.state === "excluded",
+    };
+    setAppliedGradeRevision(incomingRevision);
+    setRevision(incomingRevision);
+    setSavedSnapshot(serverSnapshot);
+    if (!dirty) {
+      setPoints(serverSnapshot.points);
+      setComment(serverSnapshot.comment);
+      setExcluded(serverSnapshot.excluded);
+    }
+  }
+  useEffect(() => {
+    latestValues.current = { points, comment, excluded };
+  }, [points, comment, excluded]);
+
   useEffect(() => {
     onDirtyChange?.(dirty);
     return () => onDirtyChange?.(false);
@@ -115,9 +142,14 @@ export function QuizGradeEditor({
       );
       setRevision(saved.revision);
       setSavedSnapshot({ points, comment, excluded });
+      const noNewerEdits =
+        latestValues.current.points === points &&
+        latestValues.current.comment === comment &&
+        latestValues.current.excluded === excluded;
+      if (noNewerEdits) onDirtyChange?.(false);
       setSavedNote(true);
       onSaved();
-      if (advance) onSaveAndNext?.();
+      if (advance && noNewerEdits) onSaveAndNext?.();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         // Stale CAS token — resync from the server so the next save works.
@@ -129,23 +161,17 @@ export function QuizGradeEditor({
     }
   };
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const command = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
-    if (!command || busy || !enableSaveShortcut) return;
-    if (e.key.toLowerCase() === "s") {
-      e.preventDefault();
-      void save(false);
-    } else if (e.key === "Enter" && onSaveAndNext) {
-      e.preventDefault();
-      void save(true);
-    }
-  };
+  useEffect(() => {
+    if (!registerActions) return;
+    registerActions({
+      save: () => void save(false),
+      saveAndNext: onSaveAndNext ? () => void save(true) : undefined,
+    });
+    return () => registerActions(null);
+  });
 
   return (
-    <div
-      className="mt-2 space-y-2 rounded border border-slate-200 bg-slate-50 p-3"
-      onKeyDown={onKeyDown}
-    >
+    <div className="mt-2 space-y-2 rounded border border-slate-200 bg-slate-50 p-3">
       <FieldErrorSummary errors={fieldErrors} targets={fieldTargets} />
       <FormError message={formError} className="text-sm text-red-700" />
       <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -167,6 +193,7 @@ export function QuizGradeEditor({
             value={points}
             disabled={excluded}
             onChange={(e) => {
+              latestValues.current.points = e.target.value;
               setPoints(e.target.value);
               clearFieldError("points");
             }}
@@ -183,6 +210,7 @@ export function QuizGradeEditor({
             id={commentId}
             value={comment}
             onChange={(e) => {
+              latestValues.current.comment = e.target.value;
               setComment(e.target.value);
               clearFieldError("comment");
             }}
@@ -196,7 +224,10 @@ export function QuizGradeEditor({
           <input
             type="checkbox"
             checked={excluded}
-            onChange={(e) => setExcluded(e.target.checked)}
+            onChange={(e) => {
+              latestValues.current.excluded = e.target.checked;
+              setExcluded(e.target.checked);
+            }}
           />
           Exclude
         </label>
@@ -209,7 +240,7 @@ export function QuizGradeEditor({
           type="button"
           disabled={busy}
           onClick={() => void save(false)}
-          title="Save grade (Ctrl/⌘+S while editing)"
+          title="Save grade (Ctrl/⌘+S)"
           className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {busy ? "Saving…" : "Save grade"}
@@ -219,7 +250,7 @@ export function QuizGradeEditor({
             type="button"
             disabled={busy}
             onClick={() => void save(true)}
-            title="Save and edit the next ungraded student (Ctrl/⌘+Enter while editing)"
+            title="Save and edit the next ungraded student (Ctrl/⌘+Enter)"
             className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900 disabled:opacity-50"
           >
             Save &amp; next ungraded
