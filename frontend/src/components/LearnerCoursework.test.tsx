@@ -275,6 +275,7 @@ describe("LearnerCoursework", () => {
             opens_at: null,
             due_at: "2099-06-01T23:59:00Z",
             attempt_state: "in_progress",
+            time_zone: "America/Chicago",
           },
           {
             id: 32,
@@ -295,6 +296,7 @@ describe("LearnerCoursework", () => {
     ) as HTMLElement;
     expect(within(card).getByText("Quiz")).toBeInTheDocument();
     expect(within(card).getByText(/15\.00 pts/)).toBeInTheDocument();
+    expect(within(card).getByText(/Due Jun 1, 2099, 6:59 PM/)).toBeInTheDocument();
     const status = within(card).getByText("In progress");
     expect(status).toHaveClass("font-semibold", "text-emerald-700");
     expect(

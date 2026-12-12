@@ -6,6 +6,11 @@ import { ApiError, getAppConfig, login } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
 import { usePageTitle } from "../lib/usePageTitle";
 
+function internalPath(value: string | null | undefined): string | null {
+  if (!value || !value.startsWith("/") || value.startsWith("//")) return null;
+  return value;
+}
+
 export function LoginPage() {
   usePageTitle("Log in");
   const navigate = useNavigate();
@@ -13,7 +18,8 @@ export function LoginPage() {
   const state = location.state as
     | { from?: string; sessionExpired?: boolean }
     | null;
-  const from = state?.from ?? "/";
+  const queryFrom = internalPath(new URLSearchParams(location.search).get("from"));
+  const from = internalPath(state?.from) ?? queryFrom ?? "/";
   const sessionExpired = state?.sessionExpired === true;
 
   const [email, setEmail] = useState("");

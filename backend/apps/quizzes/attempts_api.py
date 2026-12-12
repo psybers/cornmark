@@ -50,6 +50,7 @@ class LearnerQuizSummarySerializer(serializers.Serializer[dict[str, Any]]):
     attempt_state = serializers.CharField(read_only=True, allow_null=True)
     released = serializers.BooleanField(read_only=True)
     grade_released = serializers.BooleanField(read_only=True)
+    time_zone = serializers.CharField(read_only=True, allow_null=True)
 
 
 class LearnerQuizListSerializer(serializers.Serializer[dict[str, Any]]):
@@ -101,6 +102,7 @@ class QuizLearnerDetailSerializer(serializers.Serializer[dict[str, Any]]):
     time_limit_minutes = serializers.IntegerField(read_only=True, allow_null=True)
     paginate_by_group = serializers.BooleanField(read_only=True)
     grade_released = serializers.BooleanField(read_only=True)
+    time_zone = serializers.CharField(read_only=True, allow_null=True)
     questions = serializers.ListField(child=serializers.DictField(), read_only=True)
 
 
@@ -252,6 +254,7 @@ class LearnerQuizListView(APIView):
                         and attempt.state == QuizAttempt.State.SUBMITTED
                     ),
                     "grade_released": quiz.id in released_ids,
+                    "time_zone": course.lms_time_zone,
                 }
             )
         return Response({"quizzes": rows})
@@ -281,6 +284,7 @@ def _learner_detail_document(
         "time_limit_minutes": quiz.time_limit_minutes,
         "paginate_by_group": quiz.paginate_by_group,
         "grade_released": grading.release_for(quiz) is not None,
+        "time_zone": quiz.course.lms_time_zone,
         "questions": attempts.learner_questions_document(quiz, shuffle_seed=shuffle_seed),
     }
 

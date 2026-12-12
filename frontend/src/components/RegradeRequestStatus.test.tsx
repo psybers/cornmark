@@ -44,6 +44,39 @@ describe("RegradeDisputeForm", () => {
     expect(screen.getByRole("textbox")).toHaveFocus();
   });
 
+  it("gives simultaneous forms unique textarea IDs", () => {
+    const { container } = render(
+      <>
+        <RegradeDisputeForm
+          itemLabel="Question 1"
+          busy={false}
+          error={null}
+          onSubmit={vi.fn()}
+          onCancel={vi.fn()}
+        />
+        <RegradeDisputeForm
+          itemLabel="Question 2"
+          busy={false}
+          error={null}
+          onSubmit={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </>,
+    );
+
+    const forms = [...container.querySelectorAll("form")];
+    const ids = forms.map((form) => form.querySelector("textarea")?.id);
+    expect(ids[0]).toBeTruthy();
+    expect(ids[1]).toBeTruthy();
+    expect(ids[0]).not.toBe(ids[1]);
+    for (const form of forms) {
+      expect(form.querySelector("label")).toHaveAttribute(
+        "for",
+        form.querySelector("textarea")?.id,
+      );
+    }
+  });
+
   it("cancels from the top-right close button", async () => {
     const onCancel = vi.fn();
     render(
