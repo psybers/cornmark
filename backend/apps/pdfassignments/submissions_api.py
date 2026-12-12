@@ -274,7 +274,7 @@ class LearnerPdfAssignmentDetailView(APIView):
             )
             | {
                 "submission_detail": (
-                    uploads.submission_document(submission) if submission is not None else None
+                    _learner_submission_doc(submission) if submission is not None else None
                 )
             }
         )
@@ -316,9 +316,9 @@ class LearnerPdfSubmissionView(APIView):
 
 
 def _learner_submission_doc(submission: Submission) -> dict[str, Any]:
-    doc = uploads.submission_document(submission)
-    # ADR 0118: learners see that staff submitted on their behalf but
-    # never which staff account did it.
+    # for_learner strips login emails and keeps real roster names even in
+    # anonymous-grading courses (ADR 0065 — only staff views hide names).
+    doc = uploads.submission_document(submission, for_learner=True)
     versions = [
         {k: v for k, v in version.items() if k != "submitted_by_email"}
         for version in doc["versions"]
