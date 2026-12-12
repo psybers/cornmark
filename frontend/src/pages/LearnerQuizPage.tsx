@@ -546,6 +546,7 @@ export function LearnerQuizPage() {
         setAttempt(res.attempt);
         latest.current.attempt = res.attempt;
       }
+      return true;
     } finally {
       submitLock.current = false;
       setSubmitBusy(false);
@@ -591,6 +592,10 @@ export function LearnerQuizPage() {
   const prevRemainingRef = useRef<number | null>(null);
   const statusRef = useRef<HTMLParagraphElement | null>(null);
   const prevAttemptStateRef = useRef<string | null>(null);
+  // Latches true once the countdown reaches zero so the submission
+  // transition can be attributed to expiry even after the attempt
+  // document no longer carries the deadline.
+  const expiredRef = useRef(false);
 
   // Best-effort resync of the attempt document — picks up server-side
   // changes like staff-granted extra time or a close from another tab.
@@ -613,11 +618,16 @@ export function LearnerQuizPage() {
     if (autoSubmitFiredFor.current === autoSubmitAt) return;
     autoSubmitFiredFor.current = autoSubmitAt;
     performSubmit()
-      .then(() => {
+      .then((submitted) => {
+        if (!submitted) {
+          // A manual submit already holds the lock; its outcome decides
+          // the attempt. Do not consume the deadline — retry shortly in
+          // case that submit fails.
+          autoSubmitFiredFor.current = null;
+          autoSubmitRetryAt.current = Date.now() + 5_000;
+          return;
+        }
         setError(null);
-        announceTime(
-          "Time expired — the quiz was submitted automatically and answers are now locked.",
-        );
       })
       .catch(async (e) => {
         // Back off before the next attempt; the server-side sweep is
@@ -674,6 +684,7 @@ export function LearnerQuizPage() {
       prevRemainingRef.current = remaining;
     }
 
+    if (Date.now() >= autoSubmitAt) expiredRef.current = true;
     setNowMs(Date.now());
     fireAutoSubmit();
     checkMilestones(Date.now());
@@ -682,7 +693,10 @@ export function LearnerQuizPage() {
       const t = Date.now();
       setNowMs(t);
       checkMilestones(t);
-      if (t >= autoSubmitAt) fireAutoSubmit();
+      if (t >= autoSubmitAt) {
+        expiredRef.current = true;
+        fireAutoSubmit();
+      }
       if (t - lastRefresh >= 30_000) {
         lastRefresh = t;
         void refreshAttempt();
@@ -694,12 +708,24 @@ export function LearnerQuizPage() {
   // Politely announce staff-granted extra time as soon as the resync
   // picks up the extended deadline — before the stale deadline would
   // have fired the submit.
+  // Reset deadline/milestone tracking when the quiz route changes so a
+  // different attempt's deadline is never misreported as extra time.
+  useEffect(() => {
+    prevDeadlineRef.current = null;
+    prevAttemptStateRef.current = null;
+  }, [cid, qid]);
+
   useEffect(() => {
     const prev = prevDeadlineRef.current;
     if (prev !== null && autoSubmitAt !== null && autoSubmitAt > prev) {
       const minutes = Math.max(1, Math.round((autoSubmitAt - Date.now()) / 60_000));
       announceTime(
         `Additional time has been granted — about ${minutes} minute${minutes === 1 ? "" : "s"} remaining.`,
+      );
+    } else if (prev !== null && autoSubmitAt !== null && autoSubmitAt < prev) {
+      const minutes = Math.max(1, Math.round((autoSubmitAt - Date.now()) / 60_000));
+      announceTime(
+        `Your time limit has been reduced — about ${minutes} minute${minutes === 1 ? "" : "s"} remaining.`,
       );
     }
     prevDeadlineRef.current = autoSubmitAt;
@@ -713,9 +739,20 @@ export function LearnerQuizPage() {
     const state = attempt?.state ?? null;
     if (prevAttemptStateRef.current === "in_progress" && state === "submitted") {
       statusRef.current?.focus();
+      // Expiry-driven transitions — local auto-submit, the server sweep,
+      // or a close from another tab — all surface here. A manual submit
+      // before the deadline needs no extra live message because focus
+      // already moves to the status line as a direct result of the
+      // learner's own action.
+      if (expiredRef.current) {
+        announceTime(
+          "Time expired — the quiz was submitted automatically and answers are now locked.",
+        );
+        expiredRef.current = false;
+      }
     }
     prevAttemptStateRef.current = state;
-  }, [attempt?.state]);
+  }, [attempt?.state, autoSubmitAt, announceTime]);
 
   if (error && !detail) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -863,7 +900,7 @@ export function LearnerQuizPage() {
           {detail.allow_late_submissions ? " · late submissions accepted" : ""}
         </p>
         {attempt ? (
-          <p ref={statusRef} tabIndex={-1} className="mt-1 text-sm text-slate-600 focus:outline-none">
+          <p ref={statusRef} tabIndex={-1} className="mt-1 text-sm text-slate-600 focus-visible:outline-2 focus-visible:outline-sky-600">
             {attempt.state === "submitted"
               ? `Submitted ${attempt.submitted_at ? fmtDateTime(attempt.submitted_at, detail.time_zone) : ""}`
               : writable

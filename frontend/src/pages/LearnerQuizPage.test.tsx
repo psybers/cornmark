@@ -1099,9 +1099,11 @@ describe("LearnerQuizPage", () => {
     });
     renderPage();
 
-    expect(
-      await screen.findByText(/Time expired — the quiz was submitted automatically/),
-    ).toBeInTheDocument();
+    const notice = await screen.findByText(
+      /Time expired — the quiz was submitted automatically/,
+    );
+    // The announcement must be inside the polite live region, not merely present.
+    expect(notice.closest('[aria-live="polite"]')).not.toBeNull();
     await waitFor(() => {
       expect(document.activeElement).toHaveTextContent(/Submitted/);
     });
@@ -1117,12 +1119,18 @@ describe("LearnerQuizPage", () => {
     renderPage();
     await screen.findByRole("timer");
 
-    const notices = await screen.findAllByText(
+    await screen.findByText(
       /1 minute remaining — the quiz submits automatically/,
       undefined,
       { timeout: 5000 },
     );
+    // Let several more countdown ticks elapse: the milestone must not repeat.
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    const notices = screen.getAllByText(
+      /1 minute remaining — the quiz submits automatically/,
+    );
     expect(notices).toHaveLength(1);
+    expect(notices[0].closest('[aria-live="polite"]')).not.toBeNull();
   }, 10_000);
 
   it("does not announce milestones already passed when the timer appears", async () => {
@@ -1160,9 +1168,8 @@ describe("LearnerQuizPage", () => {
         await vi.advanceTimersByTimeAsync(31_000);
       });
 
-      expect(
-        await screen.findByText(/Additional time has been granted/),
-      ).toBeInTheDocument();
+      const notice = await screen.findByText(/Additional time has been granted/);
+      expect(notice.closest('[aria-live="polite"]')).not.toBeNull();
     } finally {
       vi.useRealTimers();
     }
