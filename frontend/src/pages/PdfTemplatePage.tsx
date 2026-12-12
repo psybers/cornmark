@@ -30,7 +30,7 @@ import {
   type Point,
   type Rect,
 } from "../components/templateRegionEditor";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 type RegionDraft = PdfTemplateRegion & { id: number };
@@ -116,9 +116,7 @@ export function PdfTemplatePage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       {notFixed ? (
@@ -201,9 +199,7 @@ function UploadPanel({
             {busy ? "Uploading…" : "Upload template"}
           </button>
           {error ? (
-            <p role="alert" className="text-sm text-red-700">
-              {error}
-            </p>
+            <InlineError>{error}</InlineError>
           ) : null}
         </>
       ) : (
@@ -597,9 +593,7 @@ function TemplateEditor({
         </div>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
     </div>
   );

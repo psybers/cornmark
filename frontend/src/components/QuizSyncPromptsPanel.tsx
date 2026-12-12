@@ -7,6 +7,7 @@ import {
   type QuizSyncPrompt,
 } from "../api/client";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { InlineError } from "./states";
 
 const DATE_FIELDS = new Set(["open_at", "due_at"]);
 
@@ -90,9 +91,7 @@ export function QuizSyncPromptsPanel({
         Choose per change whether the quiz should match.
       </p>
       {error ? (
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError className="mt-2">{error}</InlineError>
       ) : null}
       <ul className="mt-3 space-y-3">
         {prompts.map((prompt) => {

@@ -9,7 +9,8 @@ import {
   type ProjectExportBatchDetail,
   type ProjectExportItem,
 } from "../api/client";
-import { LoadingState } from "./states";
+import { ExportItemStatusBadge } from "./StatusBadge";
+import { InlineError, LoadingState } from "./states";
 import { formatLocalDateTime } from "../lib/timezone";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -22,22 +23,6 @@ function errorDetail(e: unknown, fallback: string): string {
     return fieldErrors ? `${e.message} (${fieldErrors})` : e.message;
   }
   return e instanceof Error ? e.message : fallback;
-}
-
-function ExportStatusBadge({ status }: { status: string }) {
-  const className =
-    status === "sent" || status === "accepted"
-      ? "bg-emerald-100 text-emerald-800"
-      : status === "uncertain"
-        ? "bg-amber-100 text-amber-800"
-        : status === "failed" || status === "not_sent"
-          ? "bg-red-100 text-red-800"
-          : "bg-slate-200 text-slate-700";
-  return (
-    <span className={`rounded px-2 py-0.5 text-xs font-medium ${className}`}>
-      {status.replaceAll("_", " ")}
-    </span>
-  );
 }
 
 function ExportBatchRow({
@@ -136,9 +121,7 @@ function ExportBatchRow({
         </span>
       </button>
       {error ? (
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError className="mt-2">{error}</InlineError>
       ) : null}
       {open ? (
         <div className="mt-3 space-y-3">
@@ -190,7 +173,7 @@ function ExportBatchRow({
                       <td className="px-3 py-2">{item.provider_user_id}</td>
                       <td className="px-3 py-2">{item.intended_total}</td>
                       <td className="px-3 py-2">
-                        <ExportStatusBadge status={item.status} />
+                        <ExportItemStatusBadge status={item.status} />
                         {item.needs_reexport ? (
                           <span className="ml-1 rounded border border-amber-300 bg-amber-50 px-1 py-0.5 text-[10px] text-amber-800">
                             changed

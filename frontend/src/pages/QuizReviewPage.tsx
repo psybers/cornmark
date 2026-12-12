@@ -12,7 +12,7 @@ import {
 import { QuizExportsPanel } from "../components/QuizExportsPanel";
 import { QuizReleaseControl } from "../components/QuizReleaseControl";
 import { QuizRegradeRequestsPanel } from "../components/QuizRegradeRequestsPanel";
-import { ErrorState, LoadingState } from "../components/states";
+import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -82,9 +82,7 @@ export function QuizReviewPage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       <section

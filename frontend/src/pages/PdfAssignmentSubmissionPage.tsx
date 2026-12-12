@@ -15,7 +15,7 @@ import {
 } from "../api/client";
 import { PageSelectionThumbEditor } from "../components/PageSelectionThumbEditor";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -94,9 +94,7 @@ export function PdfAssignmentSubmissionPage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       {submission.versions.length === 0 ? (

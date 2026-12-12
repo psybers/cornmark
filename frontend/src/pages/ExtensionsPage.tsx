@@ -38,7 +38,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -261,14 +261,10 @@ export function ExtensionsPage() {
       </div>
 
       {actionError ? (
-        <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {actionError}
-        </p>
+        <InlineError panel>{actionError}</InlineError>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       {/* --- Code projects ------------------------------------------------ */}

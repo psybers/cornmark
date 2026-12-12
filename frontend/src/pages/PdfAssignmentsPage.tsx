@@ -29,7 +29,7 @@ import {
 import { PhaseLink } from "../components/PhaseLink";
 import { StatusBadge } from "../components/StatusBadge";
 import { SubmissionProgress } from "../components/SubmissionProgress";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -120,9 +120,7 @@ export function PdfAssignmentsPage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       {showCreate && isStaff && courseId ? (

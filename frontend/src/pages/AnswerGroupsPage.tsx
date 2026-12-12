@@ -51,7 +51,8 @@ import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
 import { OptionRegionsEditor } from "../components/OptionRegionsEditor";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { StatusBadge, type StatusTone } from "../components/StatusBadge";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { applyRangeToggle } from "../lib/rangeSelection";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatLocalDateTime } from "../lib/timezone";
@@ -63,13 +64,13 @@ function errorMessage(e: unknown, fallback: string): string {
 const ACTIVE_RUN_STATUSES = new Set(["queued", "running"]);
 
 // Non-color-only state indicators: icon + text per contract §5.
-const STATUS_BADGES: Record<AnswerStatus, { text: string; cls: string }> = {
-  grouped: { text: "Grouped", cls: "bg-sky-100 text-sky-900" },
-  ungrouped: { text: "Ungrouped", cls: "bg-slate-100 text-slate-700" },
-  blank: { text: "Blank", cls: "bg-slate-100 text-slate-500" },
-  unreadable: { text: "Unreadable", cls: "bg-amber-100 text-amber-900" },
-  unsupported: { text: "Unsupported", cls: "bg-violet-100 text-violet-900" },
-  failed: { text: "Failed", cls: "bg-red-100 text-red-900" },
+const STATUS_BADGES: Record<AnswerStatus, { text: string; tone: StatusTone }> = {
+  grouped: { text: "Grouped", tone: "info" },
+  ungrouped: { text: "Ungrouped", tone: "neutral" },
+  blank: { text: "Blank", tone: "neutral" },
+  unreadable: { text: "Unreadable", tone: "warning" },
+  unsupported: { text: "Unsupported", tone: "info" },
+  failed: { text: "Failed", tone: "danger" },
 };
 
 /** Comparable answers a reviewer may place into groups (contract §3). */
@@ -901,9 +902,7 @@ export function AnswerGroupsPage() {
       ) : null}
 
       {actionError ? (
-        <p role="alert" className="text-sm text-red-700">
-          {actionError}
-        </p>
+        <InlineError>{actionError}</InlineError>
       ) : null}
       {conflict ? (
         <div
@@ -1280,17 +1279,18 @@ function RunPanel({
     >
       <div className="flex flex-wrap items-center gap-3">
         <span className="font-medium">Run {run.id}</span>
-        <span
-          className={`rounded px-2 py-0.5 text-xs font-medium ${
+        <StatusBadge
+          state={run.status}
+          tone={
             run.status === "succeeded"
-              ? "bg-emerald-100 text-emerald-900"
+              ? "success"
               : run.status === "failed" || run.status === "cancelled"
-                ? "bg-red-100 text-red-900"
-                : "bg-sky-100 text-sky-900"
-          }`}
+                ? "danger"
+                : "info"
+          }
         >
           {run.status}
-        </span>
+        </StatusBadge>
         <span className="text-slate-600">{progress} processed</span>
         {run.job ? (
           <span className="text-slate-600">
@@ -2030,9 +2030,9 @@ function AnswerRow({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{answer.student_name ?? "Unknown student"}</span>
-          <span className={`rounded px-2 py-0.5 text-xs font-medium ${badge.cls}`}>
+          <StatusBadge state={badge.text} tone={badge.tone}>
             {badge.text}
-          </span>
+          </StatusBadge>
           {answer.detail ? (
             <span className="text-xs text-slate-500">{answer.detail.replaceAll("_", " ")}</span>
           ) : null}

@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { InlineLoading } from "./states";
 import {
   FieldErrorSummary,
   FieldErrors,
@@ -842,7 +843,9 @@ export function GradingControls({
                     Could not load grading history.
                   </li>
                 )}
-                {!historyFailed && historyEntries === null && <li>Loading…</li>}
+                {!historyFailed && historyEntries === null && (
+                  <li><InlineLoading label="Loading history…" className="text-xs" /></li>
+                )}
                 {!historyFailed &&
                   historyEntries !== null &&
                   historyEntries.length === 0 && <li>No saves recorded yet.</li>}

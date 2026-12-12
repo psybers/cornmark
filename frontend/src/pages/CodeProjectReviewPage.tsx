@@ -21,7 +21,7 @@ import {
 import { ConfirmAction } from "../components/ConfirmAction";
 import { ProjectExportBatchList } from "../components/ProjectExportBatchList";
 import { ProjectRegradeRequestsPanel } from "../components/ProjectRegradeRequestsPanel";
-import { ErrorState, LoadingState } from "../components/states";
+import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -279,9 +279,7 @@ export function CodeProjectReviewPage() {
       ) : null}
 
       {actionError ? (
-        <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {actionError}
-        </p>
+        <InlineError panel>{actionError}</InlineError>
       ) : null}
 
       <section className="grid gap-3 md:grid-cols-4">

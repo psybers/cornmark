@@ -34,7 +34,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { getLanguageUi } from "../lib/languages";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
@@ -172,9 +172,7 @@ export function CodeProjectsPage() {
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       {showCreate && isStaff && courseId ? (
@@ -450,9 +448,9 @@ function CreateProjectForm({
             Can be changed later until the project has submissions.
           </p>
           {languages.length === 0 ? (
-            <p role="alert" className="mt-1 text-xs text-red-700">
+            <InlineError size="xs" className="mt-1">
               No code-project languages are currently enabled.
-            </p>
+            </InlineError>
           ) : null}
         </div>
         <div>

@@ -12,6 +12,7 @@ import {
 } from "../api/client";
 import { OnBehalfSubmitDialog } from "../components/OnBehalfSubmitDialog";
 import { ProjectGroupsPanel } from "../components/ProjectGroupsPanel";
+import { AttemptStateBadge } from "../components/StatusBadge";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
@@ -28,12 +29,6 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
-const ATTEMPT_STATE_CLASS: Record<string, string> = {
-  pending: "bg-amber-100 text-amber-800",
-  completed: "bg-emerald-100 text-emerald-800",
-  failed: "bg-red-100 text-red-800",
-  cancelled: "bg-slate-200 text-slate-700",
-};
 
 function attemptStateLabel(attempt: StaffAttempt): string {
   if (attempt.state === "failed" && attempt.failure_kind) {
@@ -220,11 +215,9 @@ export function CodeProjectSubmissionsPage() {
                       ) : null}
                     </td>
                     <td className="px-3 py-2">
-                      <span
-                        className={`rounded px-2 py-0.5 text-xs font-medium ${ATTEMPT_STATE_CLASS[a.state] ?? "bg-slate-200 text-slate-700"}`}
-                      >
+                      <AttemptStateBadge state={a.state}>
                         {attemptStateLabel(a)}
-                      </span>
+                      </AttemptStateBadge>
                     </td>
                     <td className="px-3 py-2">v{a.project_version}</td>
                     <td className="px-3 py-2">{formatDateTimeInTimeZone(a.submitted_at, timeZone)}</td>

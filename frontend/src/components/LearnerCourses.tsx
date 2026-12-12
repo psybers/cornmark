@@ -18,7 +18,7 @@ import {
 } from "../api/client";
 import { LearnerCoursework } from "./LearnerCoursework";
 import { HelpLink } from "./HelpLink";
-import { EmptyState, ErrorState, LoadingState } from "./states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
 
 const STATUS_BADGE: Record<
   LearnerCourseLink["status"],
@@ -105,9 +105,7 @@ function PendingCoursePanel({
         links it to your roster record.
       </p>
       {error ? (
-        <p role="alert" className="mt-3 text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError className="mt-3">{error}</InlineError>
       ) : null}
       <div className="mt-4">
         {confirming ? (

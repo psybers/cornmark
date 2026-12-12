@@ -29,6 +29,7 @@ import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { RetryableImage } from "../components/RetryableImage";
 import { formatPageRanges } from "../lib/pageRanges";
 import { usePageTitle } from "../lib/usePageTitle";
+import { InlineError } from "../components/states";
 
 export function ScanBatchesPage() {
   usePageTitle("Scan batches");
@@ -173,9 +174,7 @@ function ScanBatchesPanel({
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-4">
       {error ? (
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError className="mt-2">{error}</InlineError>
       ) : null}
       {canEdit ? (
         <div className="mt-3 space-y-2">
@@ -395,9 +394,7 @@ function BatchDetail({
         </button>
       </div>
       {error ? (
-        <p role="alert" className="mt-1 text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError className="mt-1">{error}</InlineError>
       ) : null}
       {detectionText ? (
         <p
@@ -623,9 +620,7 @@ function BatchPageOrderStrip({
         </span>
       </button>
       {error ? (
-        <p role="alert" className="mt-1 text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError className="mt-1">{error}</InlineError>
       ) : null}
       {open ? (
       <div className="mt-2 flex flex-wrap gap-2">

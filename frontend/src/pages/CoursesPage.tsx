@@ -23,7 +23,7 @@ import {
   type FieldErrorTargets,
 } from "../components/formErrors";
 import { HelpLink } from "../components/HelpLink";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatLocalDateTime } from "../lib/timezone";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
@@ -63,9 +63,7 @@ function ConnectionSyncBadge({
   }
   if (job?.status === "failed") {
     return (
-      <span role="alert" className="text-sm text-red-700">
-        Sync failed{job.error ? `: ${job.error}` : ""}
-      </span>
+      <InlineError>Sync failed{job.error ? `: ${job.error}` : ""}</InlineError>
     );
   }
   if (!lastSyncedAt) {

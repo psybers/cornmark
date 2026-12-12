@@ -32,7 +32,7 @@ import {
   type FieldErrorMap,
   type FieldErrorTargets,
 } from "./formErrors";
-import { EmptyState } from "./states";
+import { EmptyState, InlineError } from "./states";
 import {
   ALL_QUIZ_FILE_TYPE_TOKENS,
   QUIZ_FILE_TYPES,
@@ -1100,9 +1100,7 @@ function QuestionEditForm({
       </fieldset>
 
       {savedError ? (
-        <p role="alert" className="text-sm text-red-700">
-          Save rejected — check the fields and try again.
-        </p>
+        <InlineError>Save rejected — check the fields and try again.</InlineError>
       ) : null}
       <div className="flex items-center gap-2">
         {readOnly ? (
@@ -1559,9 +1557,7 @@ export function QuizQuestionEditor({
   }
   if (error) {
     return (
-      <p role="alert" className="text-sm text-red-700">
-        {error}
-      </p>
+      <InlineError>{error}</InlineError>
     );
   }
   if (!doc) return null;

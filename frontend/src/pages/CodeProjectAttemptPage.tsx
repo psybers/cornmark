@@ -46,7 +46,8 @@ import { AttemptDebugDialog } from "../components/AttemptDebugDialog";
 import { FileTree } from "../components/FileTree";
 import { ProjectRegradeResolveControls } from "../components/ProjectRegradeResolve";
 import { RegradeRequestContext } from "../components/RegradeRequestContext";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { AttemptStateBadge } from "../components/StatusBadge";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import {
   highlightFile,
   type HighlightSegment,
@@ -66,12 +67,6 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
-const ATTEMPT_STATE_CLASS: Record<string, string> = {
-  pending: "bg-amber-100 text-amber-800",
-  completed: "bg-emerald-100 text-emerald-800",
-  failed: "bg-red-100 text-red-800",
-  cancelled: "bg-slate-200 text-slate-700",
-};
 
 // Failure kinds the backend accepts for staff retry (refunded failures).
 const RETRYABLE_FAILURE_KINDS = new Set(["infrastructure", "dependency_resolution"]);
@@ -156,9 +151,7 @@ function ManualScoreRow({
           ) : null}
         </div>
         {error ? (
-          <p role="alert" className="mt-1 text-xs text-red-700">
-            {error}
-          </p>
+          <InlineError size="xs" className="mt-1">{error}</InlineError>
         ) : null}
         {saved ? <p className="mt-1 text-xs text-emerald-700">Saved.</p> : null}
       </td>
@@ -924,11 +917,7 @@ function SourceFileView({
       <p className="text-xs text-slate-500">
         Select text in the file above to attach an annotation.
       </p>
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
+      {error ? <InlineError>{error}</InlineError> : null}
       {visibleAnnotations.length > 0 ? (
         <div className="border-t border-slate-100 pt-3">
           <p className="mb-2 text-xs font-semibold text-slate-600">
@@ -1223,12 +1212,10 @@ export function CodeProjectAttemptPage() {
             </h1>
             <p className="text-sm text-slate-600">
               {projectName ? `${projectName} · ` : ""}
-              <span
-                className={`rounded px-2 py-0.5 text-xs font-medium ${ATTEMPT_STATE_CLASS[attempt.state] ?? "bg-slate-200 text-slate-700"}`}
-              >
+              <AttemptStateBadge state={attempt.state}>
                 {attempt.state}
                 {attempt.failure_kind ? ` (${attempt.failure_kind.replaceAll("_", " ")})` : ""}
-              </span>
+              </AttemptStateBadge>
               {selectedElsewhere !== null ? " · selected for review" : ""}
             </p>
           </div>
@@ -1325,9 +1312,7 @@ export function CodeProjectAttemptPage() {
           </div>
         </RegradeRequestContext>
       ) : regradeRequestError ? (
-        <p role="alert" className="text-sm text-red-700">
-          {regradeRequestError}
-        </p>
+        <InlineError>{regradeRequestError}</InlineError>
       ) : null}
 
       <section

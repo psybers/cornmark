@@ -16,7 +16,7 @@ import {
   GradingShortcutHelpDialog,
   useGradingWorkspaceShortcuts,
 } from "../components/GradingWorkspaceShortcuts";
-import { ErrorState, LoadingState } from "../components/states";
+import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -332,9 +332,7 @@ export function ProjectManualGradePage() {
         </label>
 
         {saveError ? (
-          <p role="alert" className="text-sm text-red-700">
-            {saveError}
-          </p>
+          <InlineError>{saveError}</InlineError>
         ) : null}
         {saved ? <p className="text-sm text-emerald-700">Saved.</p> : null}
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, type StaffGroupsDocument, type StaffStudent } from "../api/client";
-import { LoadingState } from "./states";
+import { InlineError, LoadingState } from "./states";
 import {
   FieldErrorSummary,
   FieldErrors,
@@ -160,9 +160,7 @@ export function GroupsPanel({
 
   if (!doc) {
     return error ? (
-      <p role="alert" className="text-sm text-red-700">
-        {error}
-      </p>
+      <InlineError>{error}</InlineError>
     ) : (
       <LoadingState label="Loading groups…" />
     );
@@ -180,9 +178,7 @@ export function GroupsPanel({
       />
       <FormError message={memberFormError} className="text-sm text-red-700" />
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
       {doc.groups.length === 0 ? (
         <p className="text-sm text-slate-500">No groups yet.</p>
@@ -333,9 +329,7 @@ export function GroupsPanel({
         </div>
       ) : null}
       {overLimit ? (
-        <p role="alert" className="text-xs text-red-700">
-          Groups are limited to {maxSize} members.
-        </p>
+        <InlineError size="xs">Groups are limited to {maxSize} members.</InlineError>
       ) : null}
       <p className="text-xs text-slate-500">
         Group members share submissions, attempt limits, and the exported grade.

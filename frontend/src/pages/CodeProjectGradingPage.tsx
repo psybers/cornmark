@@ -9,7 +9,7 @@ import {
   type ProjectMatrixRow,
   type ProjectMatrixTestCell,
 } from "../api/client";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -162,9 +162,7 @@ export function CodeProjectGradingPage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       <label className="inline-block text-sm">

@@ -31,7 +31,7 @@ import {
 import { HelpLink } from "../components/HelpLink";
 import { NotificationPreferencesSection } from "../components/NotificationPreferencesSection";
 import { PasswordChangeForm } from "../components/PasswordChangeForm";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
@@ -666,9 +666,7 @@ export function SettingsPage() {
         )}
 
         {actionError ? (
-          <p role="alert" className="text-sm font-medium text-red-700">
-            {actionError}
-          </p>
+          <InlineError className="font-medium">{actionError}</InlineError>
         ) : null}
       </section>
 

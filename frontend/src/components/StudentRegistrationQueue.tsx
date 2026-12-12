@@ -10,7 +10,7 @@ import {
   type RosterEnrollment,
 } from "../api/client";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
-import { EmptyState, ErrorState, LoadingState } from "./states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
 
 function describeError(err: unknown): string {
   if (err instanceof ApiError) {
@@ -306,9 +306,9 @@ export function StudentRegistrationQueue({
                             )}
                           </div>
                           {rowErrors[r.id] ? (
-                            <p role="alert" className="mt-1 text-xs text-red-700">
+                            <InlineError size="xs" className="mt-1">
                               {rowErrors[r.id]}
-                            </p>
+                            </InlineError>
                           ) : null}
                         </td>
                       </tr>
@@ -421,9 +421,9 @@ export function StudentRegistrationQueue({
                             )
                           ) : null}
                           {rowErrors[r.id] ? (
-                            <p role="alert" className="mt-1 text-xs text-red-700">
+                            <InlineError size="xs" className="mt-1">
                               {rowErrors[r.id]}
-                            </p>
+                            </InlineError>
                           ) : null}
                         </td>
                       </tr>

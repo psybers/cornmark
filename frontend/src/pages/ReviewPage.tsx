@@ -38,7 +38,8 @@ import { ConfirmAction } from "../components/ConfirmAction";
 import { ExamRegradeRequestsPanel } from "../components/ExamRegradeRequestsPanel";
 import { PdfRegradeRequestsPanel } from "../components/PdfRegradeRequestsPanel";
 import { HelpLink } from "../components/HelpLink";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { ExportBatchStatusBadge, StatusBadge } from "../components/StatusBadge";
+import { EmptyState, ErrorState, InlineError, InlineLoading, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
 
@@ -56,14 +57,6 @@ function Stat({ label, value }: { label: string; value: string | null }) {
   );
 }
 
-const EXPORT_STATUS_LABEL: Record<string, string> = {
-  pending: "Queued",
-  running: "Running",
-  succeeded: "Succeeded",
-  partial: "Partially exported",
-  failed: "Failed",
-  cancelled: "Cancelled",
-};
 
 const ITEM_STATUS_LABEL: Record<string, string> = {
   pending: "Pending",
@@ -73,16 +66,6 @@ const ITEM_STATUS_LABEL: Record<string, string> = {
   uncertain: "Uncertain",
   not_sent: "Not sent",
 };
-
-function exportStatusClass(status: string): string {
-  if (status === "succeeded")
-    return "border-emerald-300 bg-emerald-50 text-emerald-800";
-  if (status === "partial")
-    return "border-amber-300 bg-amber-50 text-amber-800";
-  if (status === "failed" || status === "cancelled")
-    return "border-red-300 bg-red-50 text-red-800";
-  return "border-sky-300 bg-sky-50 text-sky-800";
-}
 
 function outcomeSummary(counts: Record<string, unknown>): string {
   const parts: string[] = [];
@@ -527,9 +510,7 @@ export function ReviewPage() {
             </ul>
           )}
           {approveError && (
-            <p role="alert" className="text-sm text-red-700">
-              {approveError}
-            </p>
+            <InlineError>{approveError}</InlineError>
           )}
           {approval.approval && !approval.approval_current && (
             <p className="text-xs text-slate-500">
@@ -651,15 +632,10 @@ export function ReviewPage() {
                 </div>
               )}
             {exportError && (
-              <p role="alert" className="mt-2 text-sm text-red-700">
-                {exportError}
-              </p>
+              <InlineError className="mt-2">{exportError}</InlineError>
             )}
             {exportsError && (
-              <div
-                role="alert"
-                className="mt-3 flex flex-wrap items-center gap-2 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800"
-              >
+              <InlineError panel className="mt-3 flex flex-wrap items-center gap-2">
                 <span>{exportsError}</span>
                 <button
                   type="button"
@@ -668,7 +644,7 @@ export function ReviewPage() {
                 >
                   Retry
                 </button>
-              </div>
+              </InlineError>
             )}
             {exports.length > 0 && (
               <ul className="mt-3 space-y-2">
@@ -681,15 +657,11 @@ export function ReviewPage() {
                       className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
                     >
                       <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-xs ${exportStatusClass(b.status)}`}
-                        >
-                          {EXPORT_STATUS_LABEL[b.status] ?? b.status}
-                        </span>
+                        <ExportBatchStatusBadge status={b.status} />
                         {b.reexport ? (
-                          <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs text-amber-800">
+                          <StatusBadge state="reexport" tone="warning">
                             Re-export
-                          </span>
+                          </StatusBadge>
                         ) : null}
                         <span className="text-slate-600">
                           {outcomeSummary(b.outcome_counts)}
@@ -740,10 +712,7 @@ export function ReviewPage() {
                       {expanded && (
                         <div className="mt-2">
                           {exportDetailErrors[b.id] ? (
-                            <p
-                              role="alert"
-                              className="flex flex-wrap items-center gap-2 text-xs text-red-700"
-                            >
+                            <InlineError size="xs" className="flex flex-wrap items-center gap-2">
                               <span>{exportDetailErrors[b.id]}</span>
                               <button
                                 type="button"
@@ -759,10 +728,10 @@ export function ReviewPage() {
                               >
                                 Retry
                               </button>
-                            </p>
+                            </InlineError>
                           ) : !detail ? (
-                            <p className="text-xs text-slate-500">
-                              Loading outcomes…
+                            <p>
+                              <InlineLoading label="Loading outcomes…" className="text-xs" />
                             </p>
                           ) : detail.items.length === 0 ? (
                             <p className="text-xs text-slate-500">

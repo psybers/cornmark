@@ -9,7 +9,7 @@ import {
   type CourseInvite,
 } from "../api/client";
 import { CopyIconButton } from "./CopyIconButton";
-import { LoadingState } from "./states";
+import { InlineError, LoadingState } from "./states";
 
 function describeError(err: unknown): string {
   if (err instanceof ApiError) {
@@ -144,9 +144,7 @@ export function CourseInvitePanel({
       </p>
 
       {error ? (
-        <p role="alert" className="mt-3 rounded bg-red-50 px-3 py-2 text-sm text-red-800">
-          {error}
-        </p>
+        <InlineError panel className="mt-3">{error}</InlineError>
       ) : null}
 
       {!exists ? (
