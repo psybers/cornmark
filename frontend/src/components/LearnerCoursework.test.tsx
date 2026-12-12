@@ -262,6 +262,18 @@ describe("LearnerCoursework", () => {
     ).toHaveAttribute("href", "/learner/courses/1/pdf-assignments/21");
   });
 
+  it("omits the due date from exam cards even when one is set", async () => {
+    stubFetch({ exams: [EXAM], projects: [] });
+    renderCoursework();
+    const examCard = (
+      await screen.findByRole("heading", { name: "Fall midterm" })
+    ).closest("li") as HTMLElement;
+    // Exams have no learner-meaningful due date: the list matches the
+    // exam detail page, which shows none.
+    expect(within(examCard).queryByText(/^Due /)).not.toBeInTheDocument();
+    expect(within(examCard).queryByText(/due date/i)).not.toBeInTheDocument();
+  });
+
   it("lists published quizzes with window and attempt status", async () => {
     stubFetch({
       quizzes: {
