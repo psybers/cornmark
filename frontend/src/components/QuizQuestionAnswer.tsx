@@ -16,6 +16,7 @@ import { MarkdownField } from "./MarkdownField";
 
 export type QuizAnswerSaveStatus =
   | "idle"
+  | "not_saved"
   | "saving"
   | "saved"
   | "error"
@@ -294,13 +295,15 @@ function SaveBadge({ status }: { status: QuizAnswerSaveStatus }) {
     );
   }
   const text =
-    status === "saving"
-      ? "Saving…"
-      : status === "saved"
-        ? "Saved"
-        : status === "incomplete"
-          ? "Incomplete — previous saved answer kept"
-          : "Save failed — edit the answer to retry";
+    status === "not_saved"
+      ? "Not saved — autosave pending"
+      : status === "saving"
+        ? "Saving…"
+        : status === "saved"
+          ? "Saved"
+          : status === "incomplete"
+            ? "Incomplete — previous saved answer kept"
+            : "Save failed — edit the answer to retry";
   return <p className={`text-xs ${cls}`}>{text}</p>;
 }
 
@@ -606,7 +609,8 @@ export function QuizQuestionAnswer({
                   {fileBusy ? <span className="text-sm text-slate-500">Uploading…</span> : null}
                 </div>
                 <p id={fileTypesId} className="text-xs text-slate-500">
-                  Accepted files: {fileTypeSummary(node.allowed_file_types)}
+                  Accepted files: {fileTypeSummary(node.allowed_file_types)} · uploads
+                  immediately when selected
                 </p>
                 {rejectionMessage}
               </div>

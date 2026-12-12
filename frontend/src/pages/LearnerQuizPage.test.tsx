@@ -43,6 +43,26 @@ const FILE_UPLOAD = {
   question_type: "file_upload",
 };
 
+const ORDERING = {
+  ...SHORT_ANSWER,
+  id: 15,
+  position: 4,
+  title: "Order the steps",
+  question_type: "ordering",
+  options: [
+    { id: "11111111-1111-4111-8111-111111111111", text: "First" },
+    { id: "22222222-2222-4222-8222-222222222222", text: "Second" },
+  ],
+};
+
+const NUMERIC = {
+  ...SHORT_ANSWER,
+  id: 16,
+  position: 5,
+  title: "How many grams?",
+  question_type: "numeric",
+};
+
 const MATCHING = {
   ...SHORT_ANSWER,
   id: 14,
@@ -169,6 +189,7 @@ interface StubOptions {
   putStatus?: number;
   submitStatus?: number;
   quiz?: unknown;
+  fileUploadResponse?: Promise<Response>;
 }
 
 function stubFetch({
@@ -176,6 +197,7 @@ function stubFetch({
   putStatus = 200,
   submitStatus = 200,
   quiz = QUIZ,
+  fileUploadResponse,
 }: StubOptions = {}) {
   const calls: { method: string; url: string; body?: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -225,6 +247,7 @@ function stubFetch({
         );
       }
       if (method === "POST") {
+        if (fileUploadResponse) return fileUploadResponse;
         return Promise.resolve(
           jsonResponse({ question_id: 13, revision: 1, has_file: true, file_filename: "diagram.png" }),
         );
@@ -286,6 +309,7 @@ describe("LearnerQuizPage", () => {
 
     const box = await screen.findByRole("textbox", { name: "Define osmosis" });
     await userEvent.type(box, "water");
+    expect(screen.getByText("Not saved — autosave pending")).toBeInTheDocument();
 
     await waitFor(
       () => {
@@ -401,12 +425,60 @@ describe("LearnerQuizPage", () => {
     renderPage();
 
     await userEvent.click(await screen.findByRole("button", { name: "Submit quiz" }));
+    expect(screen.getByText("2 of 2 questions are unanswered or incomplete.")).toBeInTheDocument();
+    expect(screen.getByText("All entered answers are saved.")).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: "Yes, submit" }));
 
     await waitFor(() => {
       expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/attempt/submit/"))).toBe(true);
     });
     expect(await screen.findByText(/Submitted/)).toBeInTheDocument();
+  });
+
+  it("does not submit when flushing a pending autosave fails", async () => {
+    const calls = stubFetch({ attempt: attemptDoc(), putStatus: 500 });
+    renderPage();
+
+    const box = await screen.findByRole("textbox", { name: "Define osmosis" });
+    await userEvent.type(box, "salt");
+    await userEvent.click(await screen.findByRole("button", { name: "Submit quiz" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Yes, submit" }));
+
+    expect(
+      await screen.findByText("Some answers or files could not be saved; the quiz was not submitted."),
+    ).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "PUT" && c.url.includes("/responses/11/"))).toBe(true);
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/attempt/submit/"))).toBe(false);
+  });
+
+  it("counts an untouched ordering question as unanswered despite its complete default draft", async () => {
+    stubFetch({
+      attempt: attemptDoc(),
+      quiz: { ...QUIZ, questions: [ORDERING] },
+    });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Submit quiz" }));
+
+    expect(screen.getByText("1 of 1 questions are unanswered or incomplete.")).toBeInTheDocument();
+  });
+
+  it("allows intentional submission after an edited numeric answer is cleared", async () => {
+    const calls = stubFetch({
+      attempt: attemptDoc(),
+      quiz: { ...QUIZ, questions: [NUMERIC] },
+    });
+    renderPage();
+
+    const box = await screen.findByRole("textbox", { name: "How many grams?" });
+    await userEvent.type(box, "5");
+    await userEvent.clear(box);
+    await userEvent.click(await screen.findByRole("button", { name: "Submit quiz" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Yes, submit" }));
+
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/attempt/submit/"))).toBe(true);
+    });
   });
 
   it("shows a conflict notice with reload when a save hits 409", async () => {
@@ -801,7 +873,8 @@ describe("LearnerQuizPage", () => {
 
     const input = await screen.findByLabelText("Choose file for Upload your diagram");
     expect(input).toHaveAttribute("accept", ".pdf");
-    expect(screen.getByText("Accepted files: PDF (.pdf)")).toBeInTheDocument();
+    expect(screen.getByText(/Accepted files: PDF \(\.pdf\)/)).toBeInTheDocument();
+    expect(screen.getByText(/uploads immediately when selected/)).toBeInTheDocument();
 
     // A disallowed type is rejected client-side — no upload request fires.
     fireEvent.change(input, {
@@ -822,6 +895,43 @@ describe("LearnerQuizPage", () => {
       expect(
         calls.some((c) => c.method === "POST" && c.url.includes("/responses/13/file/")),
       ).toBe(true);
+    });
+  });
+
+  it("waits for an in-progress file upload and locks editing before final submission", async () => {
+    let resolveUpload!: (response: Response) => void;
+    const uploadResponse = new Promise<Response>((resolve) => {
+      resolveUpload = resolve;
+    });
+    const calls = stubFetch({
+      quiz: { ...QUIZ, questions: [FILE_UPLOAD] },
+      attempt: attemptDoc(),
+      fileUploadResponse: uploadResponse,
+    });
+    renderPage();
+
+    const input = await screen.findByLabelText("Choose file for Upload your diagram");
+    fireEvent.change(input, {
+      target: { files: [new File(["x"], "diagram.png", { type: "image/png" })] },
+    });
+    await waitFor(() => {
+      expect(
+        calls.some((c) => c.method === "POST" && c.url.includes("/responses/13/file/")),
+      ).toBe(true);
+    });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Submit quiz" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Yes, submit" }));
+
+    expect(await screen.findByRole("button", { name: "Submitting…" })).toBeDisabled();
+    expect(input).toBeDisabled();
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/attempt/submit/"))).toBe(false);
+
+    resolveUpload(
+      jsonResponse({ question_id: 13, revision: 1, has_file: true, file_filename: "diagram.png" }),
+    );
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/attempt/submit/"))).toBe(true);
     });
   });
 
