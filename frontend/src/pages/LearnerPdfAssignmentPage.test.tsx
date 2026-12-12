@@ -315,7 +315,9 @@ describe("LearnerPdfAssignmentPage", () => {
     // Attempt history with the file download link.
     expect(screen.getByText("Attempt 1")).toBeInTheDocument();
     expect(screen.getByText("Selected for grade")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "report.pdf" })).toHaveAttribute(
+    expect(
+      screen.getByRole("link", { name: "report.pdf opens in a new tab" }),
+    ).toHaveAttribute(
       "href",
       "/api/v1/learner/courses/1/pdf-assignments/7/submission/files/71/",
     );

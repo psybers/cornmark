@@ -4902,3 +4902,23 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — focused frontend suites passed before final integration; full `pnpm test` → 97 files / 909 tests passed. `pnpm typecheck` clean; `pnpm lint` clean; `pnpm build` clean (existing large-chunk warning only). PR-review findings about frozen quiz start availability and stale PDF `can_upload` snapshots were corrected before merge. Backend quiz leg `uv run pytest -q -n auto --dist loadfile apps/quizzes/tests` with the worktree `.env` sourced → 239 passed. Backend Ruff check/format clean; strict mypy clean (443 files); Django system check clean. `git diff --check` clean. Screenshot command `CORNMARK_API_ORIGIN=http://localhost:8000 pnpm screenshots -- --filter learner-pdf-assignment` captured 1/1 image.
 - **Not run** — full backend matrix and live browser/e2e locally: CI runs those legs, and live workflow specs reset shared demo state. `./scripts/check-api-drift.sh` must be run after committing because it compares regenerated artifacts with the committed tree.
 - **Not done / next** — land through review/CI, merge, redeploy, and clean up the worktree.
+## Accessibility remediation — A11Y-16 new-tab disclosure (2026-12-11)
+
+### Completed
+
+- Added shared `frontend/src/components/NewTabLink.tsx` for links that intentionally open a new tab: safe fixed `target="_blank"`/`rel="noopener noreferrer"`, a visual external-link indicator hidden from assistive technology, and visually hidden accessible-name text reading “opens in a new tab”.
+- Adopted the shared component for the footer GitHub link, staff full-packet PDF link, learner PDF attempt file links, external help-article links, and annotation-Markdown links.
+- Corrected protocol-relative help links (`//host/…`) so they are treated as external rather than internal SPA links.
+- Added/updated regression tests covering accessible names, target/rel attributes, direct file/PDF links, footer links, and Markdown-rendered links.
+- Removed completed issue A11Y-16 from `ADA-PLAN.md`; the remaining audit items are unchanged.
+
+### Verified commands (run 2026-12-11, macOS, worktree `/tmp/cornmark-a11y-newtab`)
+
+- `cd frontend && pnpm vitest run src/components/NewTabLink.test.tsx src/components/AnnotationMarkdown.test.tsx src/components/HelpMarkdown.test.tsx src/App.test.tsx src/pages/LearnerPdfAssignmentPage.test.tsx src/pages/VerifyMatchesPage.test.tsx` — **45 passed**.
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — TypeScript and ESLint clean; **897 passed** across 97 test files; production build succeeded. Vite reported only the existing large-chunk warning; jsdom reported its known non-fatal “navigation to another Document” messages.
+- `cd frontend && pnpm test:e2e` — **3 passed, 41 skipped** (backend-independent smoke specs ran; live/backend workflow specs skipped in this environment).
+- `rg -n 'target="_blank"|target=\{.?_blank' src --glob '*.tsx' --glob '*.ts'` — only the centralized `NewTabLink` implementation remains.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only and does not touch API serializers, views, URLs, or generated contract artifacts.

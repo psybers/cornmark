@@ -17,6 +17,7 @@ import { HelpLink } from "../components/HelpLink";
 import { LearnerPdfGradesSection } from "../components/LearnerPdfGradesSection";
 import { LearnerPdfGroupSection } from "../components/LearnerPdfGroupSection";
 import { LearnerPdfSelectionsSection } from "../components/LearnerPdfSelectionsSection";
+import { NewTabLink } from "../components/NewTabLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { pdfSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
@@ -268,14 +269,12 @@ export function LearnerPdfAssignmentPage() {
                 <ul className="mt-1 space-y-0.5">
                   {v.files.map((f) => (
                     <li key={f.id}>
-                      <a
+                      <NewTabLink
                         href={learnerPdfSubmissionFileUrl(courseId, pid, f.id)}
-                        target="_blank"
-                        rel="noreferrer"
                         className="text-sky-700 hover:underline"
                       >
                         {f.filename}
-                      </a>
+                      </NewTabLink>
                       <span className="ml-2 text-xs text-slate-500">
                         {(f.size_bytes / 1024).toFixed(1)} KB
                       </span>
