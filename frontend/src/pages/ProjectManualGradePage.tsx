@@ -165,9 +165,17 @@ export function ProjectManualGradePage() {
   const previous = currentIndex > 0 ? targets[currentIndex - 1] : null;
   const next = currentIndex >= 0 && currentIndex < targets.length - 1 ? targets[currentIndex + 1] : null;
   const nextUngraded = nextUngradedTarget();
+  const dirty = criterion
+    ? score !== (criterion.score ?? "") || comment !== (criterion.comment ?? "")
+    : false;
+  const confirmDiscardIfDirty = () =>
+    !dirty || window.confirm("Discard unsaved manual grading changes?");
   const navigateToTarget = (target: ProjectMatrixRow | null) => {
     const href = target ? targetHref(target) : null;
-    if (href) navigate(href);
+    if (href && confirmDiscardIfDirty()) navigate(href);
+  };
+  const guardNavigation = (e: { preventDefault: () => void }) => {
+    if (!confirmDiscardIfDirty()) e.preventDefault();
   };
   const openHelp = useCallback(() => setHelpOpen(true), []);
   useGradingWorkspaceShortcuts({
@@ -202,7 +210,7 @@ export function ProjectManualGradePage() {
       >
         <span className="min-w-28">
           {previous ? (
-            <Link to={targetHref(previous) ?? "#"} className="text-sky-700 hover:underline">
+            <Link to={targetHref(previous) ?? "#"} onClick={guardNavigation} className="text-sky-700 hover:underline">
               ← Previous student
             </Link>
           ) : null}
@@ -214,6 +222,7 @@ export function ProjectManualGradePage() {
           {nextUngraded ? (
             <Link
               to={targetHref(nextUngraded) ?? "#"}
+              onClick={guardNavigation}
               title="Next ungraded student (z)"
               className="text-amber-800 hover:underline"
             >
@@ -221,7 +230,7 @@ export function ProjectManualGradePage() {
             </Link>
           ) : null}
           {next ? (
-            <Link to={targetHref(next) ?? "#"} className="text-sky-700 hover:underline">
+            <Link to={targetHref(next) ?? "#"} onClick={guardNavigation} className="text-sky-700 hover:underline">
               Next student →
             </Link>
           ) : null}

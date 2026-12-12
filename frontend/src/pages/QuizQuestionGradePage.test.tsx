@@ -418,20 +418,21 @@ describe("QuizQuestionGradePage", () => {
     expect(screen.queryByRole("link", { name: /→/ })).not.toBeInTheDocument();
   });
 
-  it("opens shortcut help and navigates questions with arrow shortcuts", async () => {
+  it("opens shortcut help and navigates students and questions with shortcuts", async () => {
     stubFetch();
     renderPage();
 
     expect(await screen.findByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "?" });
     const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    expect(dialog).toHaveTextContent("Previous / next student");
     expect(dialog).toHaveTextContent("Previous / next question");
     expect(dialog).toHaveTextContent("Save and edit the next ungraded student");
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
 
-    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "." });
     expect(await screen.findByRole("heading", { name: "Explain diffusion" })).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    fireEvent.keyDown(window, { key: "," });
     expect(await screen.findByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
   });
 

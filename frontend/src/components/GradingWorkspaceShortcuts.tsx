@@ -12,6 +12,8 @@ interface GradingWorkspaceShortcutHandlers {
   onPrevious?: () => void;
   onNext?: () => void;
   onNextUngraded?: () => void;
+  onPreviousContext?: () => void;
+  onNextContext?: () => void;
   onSave?: () => void;
   onSaveAndNext?: () => void;
   onOpenHelp: () => void;
@@ -23,6 +25,8 @@ export function useGradingWorkspaceShortcuts({
   onPrevious,
   onNext,
   onNextUngraded,
+  onPreviousContext,
+  onNextContext,
   onSave,
   onSaveAndNext,
   onOpenHelp,
@@ -61,11 +65,17 @@ export function useGradingWorkspaceShortcuts({
       } else if (e.key === "z" && onNextUngraded) {
         e.preventDefault();
         onNextUngraded();
+      } else if (e.key === "," && onPreviousContext) {
+        e.preventDefault();
+        onPreviousContext();
+      } else if (e.key === "." && onNextContext) {
+        e.preventDefault();
+        onNextContext();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [enabled, onPrevious, onNext, onNextUngraded, onSave, onSaveAndNext, onOpenHelp]);
+  }, [enabled, onPrevious, onNext, onNextUngraded, onPreviousContext, onNextContext, onSave, onSaveAndNext, onOpenHelp]);
 }
 
 export function GradingShortcutHelpButton({ onOpen }: { onOpen: () => void }) {

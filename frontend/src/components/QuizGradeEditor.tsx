@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 
 import {
   ApiError,
@@ -34,6 +34,7 @@ export function QuizGradeEditor({
   grade,
   onSaved,
   onSaveAndNext,
+  onDirtyChange,
   enableSaveShortcut = false,
 }: {
   courseId: string;
@@ -45,6 +46,8 @@ export function QuizGradeEditor({
   onSaved: () => void;
   /** When present, enables the save-and-next-ungraded action/shortcut. */
   onSaveAndNext?: () => void;
+  /** Reports preserved-but-unsaved local edits to the containing workspace. */
+  onDirtyChange?: (dirty: boolean) => void;
   /** Grading workspaces opt in after documenting Ctrl/⌘+S in shortcut help. */
   enableSaveShortcut?: boolean;
 }) {
@@ -69,6 +72,19 @@ export function QuizGradeEditor({
   // Latest known grade revision — updated from each PUT response so
   // rapid successive saves don't send a stale CAS token.
   const [revision, setRevision] = useState(grade?.revision ?? 0);
+  const [savedSnapshot, setSavedSnapshot] = useState({
+    points: grade?.points ?? "",
+    comment: grade?.comment ?? "",
+    excluded: grade?.state === "excluded",
+  });
+  const dirty =
+    points !== savedSnapshot.points ||
+    comment !== savedSnapshot.comment ||
+    excluded !== savedSnapshot.excluded;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
 
   const save = async (advance = false) => {
     setBusy(true);
@@ -98,6 +114,7 @@ export function QuizGradeEditor({
         body,
       );
       setRevision(saved.revision);
+      setSavedSnapshot({ points, comment, excluded });
       setSavedNote(true);
       onSaved();
       if (advance) onSaveAndNext?.();
