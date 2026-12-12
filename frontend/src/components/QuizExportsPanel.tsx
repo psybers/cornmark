@@ -13,6 +13,7 @@ import {
   type QuizExportBatchDetail,
   type QuizExportItem,
 } from "../api/client";
+import { ConfirmAction } from "./ConfirmAction";
 import { LoadingState } from "./states";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -283,6 +284,11 @@ export function QuizExportsPanel({
   const exportState = quiz.export;
   const canExport =
     isInstructor && exportState.released && exportState.destination !== null;
+  const exportDisabledReason = !exportState.destination
+    ? "Link this quiz to an LMS gradebook item before exporting."
+    : !exportState.released
+      ? "Release grades to learners before exporting to the LMS."
+      : undefined;
 
   return (
     <section
@@ -297,7 +303,7 @@ export function QuizExportsPanel({
           <p className="mt-1 text-sm text-slate-600">
             {exportState.destination
               ? `Writes released totals to ${exportState.destination.name} (${exportState.destination.provider}).`
-              : "Grade export requires an LMS-linked assignment — link this assignment via LTI first."}
+              : "LMS export requires a linked gradebook item — link this assignment via LTI first."}
             {" "}
             <a
               href={quizResponsesCsvUrl(courseId, quiz.id)}
@@ -308,22 +314,25 @@ export function QuizExportsPanel({
             </a>
           </p>
         </div>
-        {canExport ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void onExport()}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
-          >
-            {busy ? "Starting…" : "Export grades to LMS"}
-          </button>
+        {isInstructor ? (
+          <ConfirmAction
+            actionLabel="Export grades to LMS"
+            confirmLabel="Yes, export grades"
+            busyLabel="Starting export…"
+            description={
+              <p>
+                Export released quiz grades to the linked LMS assignment?
+                Quizzes do not use a separate approval snapshot; this export
+                writes the current released results revision.
+              </p>
+            }
+            disabled={!canExport}
+            disabledReason={exportDisabledReason}
+            busy={busy}
+            onConfirm={() => void onExport()}
+          />
         ) : null}
       </div>
-      {!exportState.released ? (
-        <p className="mt-2 text-sm text-slate-500">
-          Release grades to students before exporting to the LMS.
-        </p>
-      ) : null}
       {error ? (
         <p role="alert" className="mt-2 text-sm text-red-700">
           {error}

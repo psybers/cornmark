@@ -118,7 +118,8 @@ test.describe("Quiz workflow", () => {
     await expect(page.getByText("Explain osmosis")).toBeVisible();
 
     // Export panel (Review & export section): destination shown, CSV
-    // link present, but no export button until grades are released.
+    // link present, and the export action is visibly disabled with its
+    // release prerequisite until grades are released.
     await page.goto(`/courses/${courseId}/quizzes/${quizId}/review`);
     const exportsSection = page.getByRole("region", { name: "LMS export" });
     await expect(exportsSection).toBeVisible();
@@ -126,11 +127,11 @@ test.describe("Quiz workflow", () => {
       exportsSection.getByRole("link", { name: "Download responses CSV" }),
     ).toHaveAttribute("href", `/api/v1/courses/${courseId}/quizzes/${quizId}/responses.csv`);
     await expect(
-      exportsSection.getByText(/Release grades to students before exporting/),
+      exportsSection.getByText(/Release grades to learners before exporting/),
     ).toBeVisible();
     await expect(
       exportsSection.getByRole("button", { name: "Export grades to LMS" }),
-    ).toHaveCount(0);
+    ).toBeDisabled();
   });
 
   test("new registrant joins via invite approval and takes the quiz", async ({
@@ -325,6 +326,9 @@ test.describe("Quiz workflow", () => {
     });
     await expect(exportButton).toBeVisible({ timeout: 15_000 });
     await exportButton.click();
+    await exportsSection
+      .getByRole("button", { name: "Yes, export grades" })
+      .click();
 
     // The batch row appears; expand it and wait for the worker to mark
     // the single eligible learner's write accepted.

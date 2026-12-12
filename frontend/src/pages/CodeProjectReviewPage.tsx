@@ -18,6 +18,7 @@ import {
   type ReleaseState,
   type ReviewDocument,
 } from "../api/client";
+import { ConfirmAction } from "../components/ConfirmAction";
 import { ProjectExportBatchList } from "../components/ProjectExportBatchList";
 import { ProjectRegradeRequestsPanel } from "../components/ProjectRegradeRequestsPanel";
 import { ErrorState, LoadingState } from "../components/states";
@@ -192,6 +193,15 @@ export function CodeProjectReviewPage() {
     Number(counts.complete ?? 0) === review.students.length &&
     !regradeActive;
   const canExport = isInstructor && approvalCurrent && !exportActive && !regradeActive;
+  const exportDisabledReason = review.destination === null
+    ? "Link this project to an LMS gradebook item before exporting."
+    : !approvalCurrent
+      ? "Approve the current results revision before exporting."
+      : regradeActive
+        ? "Wait for the active regrade to finish before exporting."
+        : exportActive
+          ? "Wait for the active export batch to finish before exporting."
+          : undefined;
   const maxHistogram = Math.max(1, ...review.statistics.histogram.map((b) => b.count));
 
   return (
@@ -206,27 +216,57 @@ export function CodeProjectReviewPage() {
             {review.version ? ` · grading version ${String((review.version as Record<string, unknown>).version ?? "")}` : ""}.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {release?.released ? (
-            <span className="rounded bg-emerald-100 px-3 py-1.5 text-sm font-medium text-emerald-800">
-              Results released
-            </span>
-          ) : isStaff ? (
-            <button
-              type="button"
-              disabled={busy !== null}
-              onClick={() =>
-                void act("release", async () => {
-                  setRelease(await releaseProject(courseId, pid));
-                })
-              }
-              className="rounded border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
-            >
-              Release results
-            </button>
-          ) : null}
-        </div>
       </div>
+
+      <section
+        aria-labelledby="project-release-heading"
+        className="rounded-lg border border-slate-200 bg-white p-4"
+      >
+        <h2 id="project-release-heading" className="font-semibold text-slate-900">
+          Learner grade release
+        </h2>
+        {release?.released ? (
+          <p className="mt-2 text-sm text-slate-700">
+            <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800">
+              Grades released to learners
+            </span>{" "}
+            {release.released_at ? `on ${new Date(release.released_at).toLocaleString()}` : ""}
+            {release.released_by_email ? ` by ${release.released_by_email}` : ""}.
+            Grades cannot be un-released.
+          </p>
+        ) : (
+          <>
+            <p className="mt-1 text-sm text-slate-600">
+              Releasing makes each learner's own automated and manual scores,
+              feedback, and annotations visible. This does not send anything
+              to the LMS and cannot be undone.
+            </p>
+            {isStaff ? (
+              <div className="mt-2">
+                <ConfirmAction
+                  actionLabel="Release grades to learners"
+                  confirmLabel="Yes, release grades"
+                  busyLabel="Releasing…"
+                  description={
+                    <p>
+                      Release all current project grades to learners? They will
+                      see scores, feedback, and annotations. This cannot be undone.
+                    </p>
+                  }
+                  busy={busy === "release"}
+                  disabled={busy !== null && busy !== "release"}
+                  disabledReason="Wait for the current action to finish before releasing grades."
+                  onConfirm={() =>
+                    void act("release", async () => {
+                      setRelease(await releaseProject(courseId, pid));
+                    })
+                  }
+                />
+              </div>
+            ) : null}
+          </>
+        )}
+      </section>
 
       {review.destination === null ? (
         <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -359,44 +399,54 @@ export function CodeProjectReviewPage() {
       <section className="rounded-lg border border-slate-200 bg-white p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-semibold text-slate-900">Export</h2>
+            <h2 className="font-semibold text-slate-900">LMS export</h2>
             <p className="mt-1 text-sm text-slate-600">
-              Export sends approved adjusted totals for complete selected work to
-              the linked LMS assignment. Missing and incomplete work is omitted.
+              Export sends approved adjusted grade totals for complete selected work
+              to the linked LMS assignment. Missing and incomplete work is omitted.
               {review.needs_reexport > 0
-                ? ` ${review.needs_reexport} previously exported score${review.needs_reexport === 1 ? "" : "s"} changed and need re-export.`
+                ? ` ${review.needs_reexport} previously exported grade${review.needs_reexport === 1 ? "" : "s"} changed and need re-export.`
                 : ""}
             </p>
           </div>
           {isInstructor ? (
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={busy !== null || !canExport || review.destination === null}
-                onClick={() => void act("export", () => startProjectExport(courseId, pid))}
-                className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900 disabled:opacity-50"
-              >
-                Start export
-              </button>
+              <ConfirmAction
+                actionLabel="Export grades to LMS"
+                confirmLabel="Yes, export grades"
+                busyLabel="Starting export…"
+                description={
+                  <p>
+                    Export approved project grades to the linked LMS assignment?
+                    This writes the totals approved for the current results revision.
+                  </p>
+                }
+                disabled={!canExport || review.destination === null || (busy !== null && busy !== "export")}
+                disabledReason={exportDisabledReason ?? (busy !== null && busy !== "export" ? "Wait for the current action to finish before exporting." : undefined)}
+                busy={busy === "export"}
+                onConfirm={() => void act("export", () => startProjectExport(courseId, pid))}
+              />
               {approvalCurrent && review.needs_reexport > 0 ? (
-                <button
-                  type="button"
-                  disabled={busy !== null || exportActive}
-                  onClick={() => void act("reexport", () => startProjectReexport(courseId, pid))}
-                  className="rounded bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50"
-                >
-                  Re-export {review.needs_reexport} changed score{review.needs_reexport === 1 ? "" : "s"}
-                </button>
+                <ConfirmAction
+                  actionLabel={`Re-export ${review.needs_reexport} changed grade${review.needs_reexport === 1 ? "" : "s"}`}
+                  confirmLabel="Yes, re-export grades"
+                  busyLabel="Starting re-export…"
+                  tone="warning"
+                  description={
+                    <p>
+                      Re-export only the project grades that changed after a
+                      previous accepted export? This writes the corrected totals
+                      to the linked LMS assignment.
+                    </p>
+                  }
+                  disabled={exportActive || (busy !== null && busy !== "reexport")}
+                  disabledReason={exportActive ? "Wait for the active export batch to finish before re-exporting." : busy !== null && busy !== "reexport" ? "Wait for the current action to finish before re-exporting." : undefined}
+                  busy={busy === "reexport"}
+                  onConfirm={() => void act("reexport", () => startProjectReexport(courseId, pid))}
+                />
               ) : null}
             </div>
           ) : null}
         </div>
-        {!canExport && isInstructor ? (
-          <p className="mt-2 text-xs text-slate-500">
-            Export requires a linked LMS destination, current instructor approval,
-            and no active regrade or export batch.
-          </p>
-        ) : null}
         <ProjectExportBatchList
           courseId={courseId}
           projectId={pid}

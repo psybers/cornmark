@@ -113,7 +113,7 @@ describe("QuizExportsPanel", () => {
     expect(await screen.findByText("No export batches yet.")).toBeInTheDocument();
   });
 
-  it("hides export button before release and without a destination", async () => {
+  it("disables export and explains why before release and without a destination", async () => {
     stubFetch({
       "/api/v1/courses/1/quizzes/7/exports/": { body: [] },
     });
@@ -122,14 +122,14 @@ describe("QuizExportsPanel", () => {
     });
     render(<QuizExportsPanel courseId="1" quiz={quiz} isInstructor />);
     expect(
-      await screen.findByText(/LMS-linked assignment/),
+      await screen.findByText(/linked gradebook item/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Release grades to students before exporting/),
+      screen.getByText("Link this quiz to an LMS gradebook item before exporting."),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Export grades to LMS" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: "Export grades to LMS" }),
+    ).toBeDisabled();
   });
 
   it("starts an export and lists batches for instructors", async () => {
@@ -142,6 +142,7 @@ describe("QuizExportsPanel", () => {
     });
     // Second call (after POST) returns the same list.
     await userEvent.click(button);
+    await userEvent.click(screen.getByRole("button", { name: "Yes, export grades" }));
     await waitFor(() => {
       expect(
         requests.some(

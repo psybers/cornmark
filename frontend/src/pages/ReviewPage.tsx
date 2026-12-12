@@ -34,6 +34,7 @@ import {
   type ReviewApprovalState,
   type ReviewTotals,
 } from "../api/client";
+import { ConfirmAction } from "../components/ConfirmAction";
 import { ExamRegradeRequestsPanel } from "../components/ExamRegradeRequestsPanel";
 import { PdfRegradeRequestsPanel } from "../components/PdfRegradeRequestsPanel";
 import { HelpLink } from "../components/HelpLink";
@@ -342,6 +343,22 @@ export function ReviewPage() {
 
   const { counts, totals, per_question, histogram, students } = data;
   const maxBucket = histogram.reduce((m, b) => Math.max(m, b.count), 0);
+  const canStartExport = Boolean(
+    isInstructor &&
+      approval?.approval_current &&
+      approval.blockers.length === 0 &&
+      preview?.destination &&
+      !hasActiveExport,
+  );
+  const exportDisabledReason = !preview?.destination
+    ? "Link this assignment to an LMS gradebook item before exporting."
+    : approval && approval.blockers.length > 0
+      ? "Resolve the review blockers before exporting."
+      : !approval?.approval_current
+        ? "Approve the current review before exporting."
+        : hasActiveExport
+          ? "Wait for the active export batch to finish before exporting."
+          : undefined;
 
   return (
     <div className="mx-auto space-y-6">
@@ -406,6 +423,56 @@ export function ReviewPage() {
         eligible submission{data.complete_count === 1 ? "" : "s"}; missing
         and incomplete work is never counted as zero.
       </p>
+
+      {release !== null && release.supported !== false && (
+        <section
+          aria-labelledby="learner-release-heading"
+          className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+        >
+          <h2 id="learner-release-heading" className="text-sm font-semibold text-slate-800">
+            Learner grade release
+          </h2>
+          {release.released ? (
+            <p className="text-sm text-slate-700">
+              <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800">
+                Grades released to learners
+              </span>{" "}
+              {release.released_at
+                ? `on ${new Date(release.released_at).toLocaleString()}`
+                : ""}
+              {release.released_by_email
+                ? ` by ${release.released_by_email}`
+                : ""}
+              . Grades cannot be un-released.
+            </p>
+          ) : (
+            <>
+              <p className="text-sm text-slate-700">
+                Releasing makes each learner's own per-question scores,
+                applied rubric items, and comments visible on their coursework.
+                This does not send anything to the LMS and cannot be undone.
+              </p>
+              {isStaff && (
+                <ConfirmAction
+                  actionLabel="Release grades to learners"
+                  confirmLabel="Yes, release grades"
+                  busyLabel="Releasing…"
+                  description={
+                    <p>
+                      Release all current grades to learners? They will see
+                      per-question scores, rubric selections, and feedback.
+                      This cannot be undone.
+                    </p>
+                  }
+                  busy={releaseBusy}
+                  error={releaseError}
+                  onConfirm={() => void onReleaseGrades()}
+                />
+              )}
+            </>
+          )}
+        </section>
+      )}
 
       {approval && (
         <section
@@ -516,10 +583,10 @@ export function ReviewPage() {
               outcomes are persisted and polled while running. */}
           <div className="border-t border-slate-100 pt-3">
             <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Grade export
+              LMS export
             </h3>
             <p className="text-sm text-slate-700">
-              Sends approved total scores only — no comments — to{" "}
+              Sends approved grade totals only — no comments — to{" "}
               {preview?.destination ? (
                 <strong>{preview.destination.name}</strong>
               ) : (
@@ -528,21 +595,26 @@ export function ReviewPage() {
               . Requires a current approval; missing and incomplete work
               is never exported.
             </p>
-            {isInstructor &&
-              approval.approval_current &&
-              approval.blockers.length === 0 &&
-              preview?.destination && (
-                <button
-                  type="button"
-                  onClick={() => void onExport()}
-                  disabled={exportBusy}
-                  className="mt-2 rounded border border-sky-600 bg-sky-600 px-3 py-1 text-sm text-white hover:bg-sky-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
-                >
-                  {exportBusy
-                    ? "Starting export…"
-                    : "Export approved totals"}
-                </button>
-              )}
+            {isInstructor && (
+              <div className="mt-2">
+                <ConfirmAction
+                  actionLabel="Export grades to LMS"
+                  confirmLabel="Yes, export grades"
+                  busyLabel="Starting export…"
+                  description={
+                    <p>
+                      Export approved grades to the linked LMS assignment?
+                      This writes the totals approved for the current review
+                      revision. Missing and incomplete work is never exported.
+                    </p>
+                  }
+                  disabled={!canStartExport}
+                  disabledReason={exportDisabledReason}
+                  busy={exportBusy}
+                  onConfirm={() => void onExport()}
+                />
+              </div>
+            )}
             {isInstructor &&
               approval.approval_current &&
               approval.blockers.length === 0 &&
@@ -550,22 +622,29 @@ export function ReviewPage() {
               (preview.needs_reexport ?? 0) > 0 && (
                 <div className="mt-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                   <p>
-                    {preview.needs_reexport} exported score
+                    {preview.needs_reexport} exported grade
                     {preview.needs_reexport === 1 ? "" : "s"} changed since the
                     last export — typically after a regrade resolution.
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => void onReexport()}
-                    disabled={reexportBusy || hasActiveExport}
-                    className="mt-1 rounded border border-amber-600 bg-amber-600 px-3 py-1 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
-                  >
-                    {reexportBusy
-                      ? "Starting re-export…"
-                      : hasActiveExport
-                        ? "Export in progress…"
-                        : "Re-export changed scores only"}
-                  </button>
+                  <div className="mt-2">
+                    <ConfirmAction
+                      actionLabel={`Re-export ${preview.needs_reexport} changed grade${preview.needs_reexport === 1 ? "" : "s"}`}
+                      confirmLabel="Yes, re-export grades"
+                      busyLabel="Starting re-export…"
+                      tone="warning"
+                      description={
+                        <p>
+                          Re-export only the grades that changed after a
+                          previous accepted export? This writes the corrected
+                          totals to the linked LMS assignment.
+                        </p>
+                      }
+                      disabled={hasActiveExport}
+                      disabledReason={hasActiveExport ? "Wait for the active export batch to finish before re-exporting." : undefined}
+                      busy={reexportBusy}
+                      onConfirm={() => void onReexport()}
+                    />
+                  </div>
                 </div>
               )}
             {exportError && (
@@ -736,57 +815,6 @@ export function ReviewPage() {
             )}
           </div>
 
-          {/* Learner grade release (ADR 0070/0115): a separate,
-              permanent control — independent of LMS export — that
-              exposes each learner's own per-question results, rubric
-              selections, and feedback on the learner grade view. The
-              endpoint dispatches exam vs PDF assignment server-side;
-              hidden for kinds without a release surface. */}
-          {release !== null && release.supported !== false && (
-          <div className="border-t border-slate-100 pt-3">
-            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Learner grade release
-            </h3>
-            {release?.released ? (
-              <p className="text-sm text-slate-700">
-                <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800">
-                  Released to learners
-                </span>{" "}
-                {release.released_at
-                  ? `on ${new Date(release.released_at).toLocaleString()}`
-                  : ""}
-                {release.released_by_email
-                  ? ` by ${release.released_by_email}`
-                  : ""}
-                . Grades cannot be un-released.
-              </p>
-            ) : (
-              <>
-                <p className="text-sm text-slate-700">
-                  Releasing makes each learner's own per-question scores,
-                  applied rubric items, and comments visible on their exam
-                  view. This does not send anything to the LMS and cannot be
-                  undone.
-                </p>
-                {isStaff && (
-                  <button
-                    type="button"
-                    onClick={() => void onReleaseGrades()}
-                    disabled={releaseBusy}
-                    className="mt-2 rounded border border-sky-600 bg-sky-600 px-3 py-1 text-sm text-white hover:bg-sky-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
-                  >
-                    {releaseBusy ? "Releasing…" : "Release grades to learners"}
-                  </button>
-                )}
-              </>
-            )}
-            {releaseError && (
-              <p role="alert" className="mt-2 text-sm text-red-700">
-                {releaseError}
-              </p>
-            )}
-          </div>
-          )}
         </section>
       )}
 

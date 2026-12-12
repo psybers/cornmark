@@ -223,13 +223,15 @@ describe("CodeProjectReviewPage", () => {
     const approvedReview = { ...REVIEW, approval_current: true, needs_reexport: 2 };
     const requests = stubFetch({ review: approvedReview });
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Start export" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Export grades to LMS" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, export grades" }));
     await waitFor(() =>
       expect(
         requests.some((r) => r.method === "POST" && r.url.endsWith("/exports/")),
       ).toBe(true),
     );
-    await userEvent.click(screen.getByRole("button", { name: "Re-export 2 changed scores" }));
+    await userEvent.click(screen.getByRole("button", { name: "Re-export 2 changed grades" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, re-export grades" }));
     await waitFor(() =>
       expect(
         requests.some((r) => r.method === "POST" && r.url.endsWith("/exports/reexport/")),
@@ -245,15 +247,16 @@ describe("CodeProjectReviewPage", () => {
     renderPage();
     await screen.findByRole("heading", { name: "Review & export" });
     expect(screen.queryByRole("button", { name: /Approve/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Start export" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Export grades to LMS" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Regrade selected attempts" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Release results" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Release grades to learners" })).toBeInTheDocument();
   });
 
-  it("releases unreleased results", async () => {
+  it("releases unreleased grades", async () => {
     const requests = stubFetch({ release: { released: false, released_at: null, released_by_email: null } });
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Release results" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Release grades to learners" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, release grades" }));
     await waitFor(() =>
       expect(requests.some((r) => r.method === "POST" && r.url.endsWith("/release/"))).toBe(true),
     );

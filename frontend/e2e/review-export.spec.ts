@@ -286,13 +286,16 @@ test.describe("review and export", () => {
     // deterministic.
     const exportSection = page
       .locator("div")
-      .filter({ has: page.getByRole("heading", { name: "Grade export" }) })
+      .filter({ has: page.getByRole("heading", { name: "LMS export" }) })
       .last();
     const priorBatchCount = await exportSection.locator("li").count();
 
     // Explicit instructor export to the bound LMS destination.
     await page
-      .getByRole("button", { name: "Export approved totals" })
+      .getByRole("button", { name: "Export grades to LMS" })
+      .click();
+    await page
+      .getByRole("button", { name: "Yes, export grades" })
       .click();
 
     // Wait for the history refresh to show the new batch, then for the

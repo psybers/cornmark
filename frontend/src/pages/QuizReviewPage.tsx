@@ -90,7 +90,7 @@ export function QuizReviewPage() {
         className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
       >
         <h2 id="quiz-release-heading" className="text-lg font-semibold">
-          Grade release
+          Learner grade release
         </h2>
         {isStaff ? (
           <QuizReleaseControl
