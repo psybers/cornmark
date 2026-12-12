@@ -8,7 +8,7 @@ import {
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
 import { AnnotatedSourceView, describeCharRange } from "./AnnotatedSourceView";
 import { FileTree } from "./FileTree";
-import { EmptyState, LoadingState } from "./states";
+import { EmptyState, ErrorState, LoadingState } from "./states";
 
 function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
@@ -35,6 +35,7 @@ export function LearnerAttemptReview({
 }: LearnerAttemptReviewProps) {
   const [files, setFiles] = useState<SourceFilesDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<number | null>(null);
   const [pendingJump, setPendingJump] = useState<{
@@ -62,7 +63,7 @@ export function LearnerAttemptReview({
     return () => {
       cancelled = true;
     };
-  }, [courseId, projectId, attemptId]);
+  }, [courseId, projectId, attemptId, reloadKey]);
 
   const fileByPath = useMemo(
     () => new Map((files?.files ?? []).map((f) => [f.path, f])),
@@ -123,7 +124,11 @@ export function LearnerAttemptReview({
   }, [selectedAnnotationId]);
 
   if (error) {
-    return <p className="mt-3 text-sm text-red-700">{error}</p>;
+    return (
+      <div className="mt-3">
+        <ErrorState detail={error} onRetry={() => setReloadKey((k) => k + 1)} />
+      </div>
+    );
   }
   if (!files) {
     return <LoadingState label="Loading source files…" />;
