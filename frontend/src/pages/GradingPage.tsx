@@ -1109,22 +1109,16 @@ export function GradingPage() {
         >
           ?
         </button>
-        <span className="ml-auto flex gap-4">
-          {questionId !== null && supportsAnswerGroups ? (
+        {questionId !== null && supportsAnswerGroups ? (
+          <span className="ml-auto flex gap-4">
             <Link
               to={`/courses/${courseId}/assignments/${aid}/answer-groups?question=${questionId}`}
               className="text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
             >
               Answer groups
             </Link>
-          ) : null}
-          <Link
-            to={`/courses/${courseId}/assignments/${aid}/grading-matrix`}
-            className="text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
-          >
-            Back to grading matrix
-          </Link>
-        </span>
+          </span>
+        ) : null}
       </header>
 
       {/* Screen-reader announcements for shortcut actions (P07-04). */}

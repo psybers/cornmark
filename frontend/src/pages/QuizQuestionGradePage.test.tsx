@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -278,6 +278,21 @@ function stubFetch(
         jsonResponse({ ...groupsDoc, question: node ?? QUESTION }),
       );
     }
+    const gradeMatch = url.match(
+      /\/quizzes\/7\/attempts\/(\d+)\/grades\/(\d+)\/$/,
+    );
+    if (gradeMatch && method === "PUT") {
+      return Promise.resolve(
+        jsonResponse({
+          state: "graded",
+          points: typeof parsed?.points === "string" ? parsed.points : null,
+          max_points: "5.00",
+          source: "manual",
+          comment: typeof parsed?.comment === "string" ? parsed.comment : "",
+          revision: 1,
+        }),
+      );
+    }
     if (
       url === "/api/v1/courses/1/quizzes/7/questions/11/grades/apply/" &&
       method === "POST"
@@ -387,7 +402,7 @@ describe("QuizQuestionGradePage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("hides question navigation for a single-question quiz", async () => {
+  it("keeps progress and shortcut help visible for a single-question quiz", async () => {
     stubFetch(REGRADE_DETAIL, {
       ...QUESTIONS,
       questions: [QUESTIONS.questions[0]],
@@ -396,8 +411,100 @@ describe("QuizQuestionGradePage", () => {
 
     expect(await screen.findByText("Define osmosis")).toBeInTheDocument();
     expect(
-      screen.queryByRole("navigation", { name: "Question navigation" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("navigation", { name: "Question navigation" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Question 1 of 1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Keyboard shortcuts" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /→/ })).not.toBeInTheDocument();
+  });
+
+  it("opens shortcut help and navigates questions with arrow shortcuts", async () => {
+    stubFetch();
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "?" });
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    expect(dialog).toHaveTextContent("Previous / next question");
+    expect(dialog).toHaveTextContent("Save and edit the next ungraded student");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(await screen.findByRole("heading", { name: "Explain diffusion" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(await screen.findByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
+  });
+
+  it("opens the next ungraded student with z", async () => {
+    stubFetch();
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Points for question 11")).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "z" });
+
+    expect(await screen.findByLabelText("Points for question 11")).toBeInTheDocument();
+    const learnerThree = screen.getByText("Learner Three").closest("li");
+    expect(learnerThree).not.toBeNull();
+    expect(within(learnerThree as HTMLElement).getByRole("button", { name: "Hide grade editor" })).toBeInTheDocument();
+  });
+
+  it("saves an open grade editor with Ctrl+S", async () => {
+    const requests = stubFetch();
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "z" });
+    const points = await screen.findByLabelText("Points for question 11");
+    await userEvent.type(points, "4");
+    fireEvent.keyDown(points, { key: "s", ctrlKey: true });
+
+    await waitFor(() => {
+      expect(
+        requests.some(
+          (r) => r.method === "PUT" && r.url.includes("/attempts/9/grades/11/"),
+        ),
+      ).toBe(true);
+    });
+  });
+
+  it("saves and opens the next ungraded student with Ctrl+Enter", async () => {
+    const groupsWithTwoUngraded = {
+      ...GROUPS,
+      groups: [
+        {
+          ...GROUPS.groups[0],
+          members: [
+            GROUPS.groups[0].members[0],
+            { ...GROUPS.groups[0].members[1], grade: null },
+          ],
+        },
+        GROUPS.groups[1],
+      ],
+    };
+    const requests = stubFetch(REGRADE_DETAIL, QUESTIONS, groupsWithTwoUngraded);
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
+    const editButtons = await screen.findAllByRole("button", { name: "Edit grade" });
+    await userEvent.click(editButtons[1]);
+    const points = await screen.findByLabelText("Points for question 11");
+    fireEvent.keyDown(points, { key: "Enter", ctrlKey: true });
+
+    await waitFor(() => {
+      expect(
+        requests.some(
+          (r) => r.method === "PUT" && r.url.includes("/attempts/8/grades/11/"),
+        ),
+      ).toBe(true);
+    });
+    await waitFor(() => {
+      const learnerThree = screen.getByText("Learner Three").closest("li");
+      expect(learnerThree).not.toBeNull();
+      expect(
+        within(learnerThree as HTMLElement).getByRole("button", { name: "Hide grade editor" }),
+      ).toBeInTheDocument();
+    });
   });
 
   it("does not render a correct-answer panel for manual-only questions", async () => {

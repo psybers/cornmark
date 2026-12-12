@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 
 import {
   ApiError,
@@ -36,6 +36,8 @@ export function QuizGradeEditor({
   maxPoints,
   grade,
   onSaved,
+  onSaveAndNext,
+  enableSaveShortcut = false,
 }: {
   courseId: string;
   quizId: number;
@@ -44,6 +46,10 @@ export function QuizGradeEditor({
   maxPoints: string | null;
   grade: QuizStaffGrade | undefined;
   onSaved: () => void;
+  /** When present, enables the save-and-next-ungraded action/shortcut. */
+  onSaveAndNext?: () => void;
+  /** Grading workspaces opt in after documenting Ctrl/⌘+S in shortcut help. */
+  enableSaveShortcut?: boolean;
 }) {
   const [points, setPoints] = useState(grade?.points ?? "");
   const [comment, setComment] = useState(grade?.comment ?? "");
@@ -55,7 +61,7 @@ export function QuizGradeEditor({
   // rapid successive saves don't send a stale CAS token.
   const [revision, setRevision] = useState(grade?.revision ?? 0);
 
-  const save = async () => {
+  const save = async (advance = false) => {
     setBusy(true);
     setError(null);
     setSavedNote(false);
@@ -85,6 +91,7 @@ export function QuizGradeEditor({
       setRevision(saved.revision);
       setSavedNote(true);
       onSaved();
+      if (advance) onSaveAndNext?.();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         // Stale CAS token — resync from the server so the next save works.
@@ -96,8 +103,23 @@ export function QuizGradeEditor({
     }
   };
 
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const command = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+    if (!command || busy || !enableSaveShortcut) return;
+    if (e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      void save(false);
+    } else if (e.key === "Enter" && onSaveAndNext) {
+      e.preventDefault();
+      void save(true);
+    }
+  };
+
   return (
-    <div className="mt-2 space-y-2 rounded border border-slate-200 bg-slate-50 p-3">
+    <div
+      className="mt-2 space-y-2 rounded border border-slate-200 bg-slate-50 p-3"
+      onKeyDown={onKeyDown}
+    >
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <span className="font-medium">Grade:</span>
         <span>{quizGradeSummary(grade)}</span>
@@ -146,11 +168,23 @@ export function QuizGradeEditor({
         <button
           type="button"
           disabled={busy}
-          onClick={() => void save()}
+          onClick={() => void save(false)}
+          title="Save grade (Ctrl/⌘+S while editing)"
           className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {busy ? "Saving…" : "Save grade"}
         </button>
+        {onSaveAndNext ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void save(true)}
+            title="Save and edit the next ungraded student (Ctrl/⌘+Enter while editing)"
+            className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900 disabled:opacity-50"
+          >
+            Save &amp; next ungraded
+          </button>
+        ) : null}
       </div>
       {error ? (
         <p role="alert" className="text-sm text-red-700">

@@ -10,6 +10,11 @@ import {
   type ProjectMatrixRow,
   type StaffAttemptResults,
 } from "../api/client";
+import {
+  GradingShortcutHelpButton,
+  GradingShortcutHelpDialog,
+  useGradingWorkspaceShortcuts,
+} from "../components/GradingWorkspaceShortcuts";
 import { ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -68,6 +73,7 @@ export function ProjectManualGradePage() {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [initializedFor, setInitializedFor] = useState("");
+  const [helpOpen, setHelpOpen] = useState(false);
   const loadVersion = useRef(0);
 
   const load = useCallback(async () => {
@@ -132,7 +138,7 @@ export function ProjectManualGradePage() {
   }
 
   async function save(advance: boolean) {
-    if (!criterion) return;
+    if (!criterion || busy) return;
     setBusy(true);
     setSaveError(null);
     setSaved(false);
@@ -156,6 +162,24 @@ export function ProjectManualGradePage() {
     }
   }
 
+  const previous = currentIndex > 0 ? targets[currentIndex - 1] : null;
+  const next = currentIndex >= 0 && currentIndex < targets.length - 1 ? targets[currentIndex + 1] : null;
+  const nextUngraded = nextUngradedTarget();
+  const navigateToTarget = (target: ProjectMatrixRow | null) => {
+    const href = target ? targetHref(target) : null;
+    if (href) navigate(href);
+  };
+  const openHelp = useCallback(() => setHelpOpen(true), []);
+  useGradingWorkspaceShortcuts({
+    enabled: !helpOpen,
+    onPrevious: previous ? () => navigateToTarget(previous) : undefined,
+    onNext: next ? () => navigateToTarget(next) : undefined,
+    onNextUngraded: nextUngraded ? () => navigateToTarget(nextUngraded) : undefined,
+    onSave: () => void save(false),
+    onSaveAndNext: () => void save(true),
+    onOpenHelp: openHelp,
+  });
+
   if (error && !currentResults) return <ErrorState detail={error} onRetry={() => void load()} />;
   if (!matrix || !currentResults) return <LoadingState label="Loading manual entry…" />;
 
@@ -168,13 +192,43 @@ export function ProjectManualGradePage() {
     );
   }
 
-  const previous = currentIndex > 0 ? targets[currentIndex - 1] : null;
-  const next = currentIndex >= 0 && currentIndex < targets.length - 1 ? targets[currentIndex + 1] : null;
-  const nextUngraded = nextUngradedTarget();
   const wholeProject = `/courses/${courseId}/code-projects/${pid}/submissions/${aid}`;
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
+      <nav
+        aria-label="Manual grading navigation"
+        className="flex flex-wrap items-center justify-between gap-3 text-sm"
+      >
+        <span className="min-w-28">
+          {previous ? (
+            <Link to={targetHref(previous) ?? "#"} className="text-sky-700 hover:underline">
+              ← Previous student
+            </Link>
+          ) : null}
+        </span>
+        <span className="text-slate-500">
+          Manual entry {currentIndex + 1} of {targets.length}
+        </span>
+        <span className="flex min-w-28 items-center justify-end gap-2">
+          {nextUngraded ? (
+            <Link
+              to={targetHref(nextUngraded) ?? "#"}
+              title="Next ungraded student (z)"
+              className="text-amber-800 hover:underline"
+            >
+              Next ungraded
+            </Link>
+          ) : null}
+          {next ? (
+            <Link to={targetHref(next) ?? "#"} className="text-sky-700 hover:underline">
+              Next student →
+            </Link>
+          ) : null}
+          <GradingShortcutHelpButton onOpen={openHelp} />
+        </span>
+      </nav>
+
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">
@@ -186,18 +240,12 @@ export function ProjectManualGradePage() {
             {row.attempt_number ?? aid} · max {matrixCriterion.max_points} points
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Manual entry {currentIndex + 1} of {targets.length}. Automated total{" "}
+            Automated total{" "}
             {row.automated_total ?? "—"}; project total{" "}
             {row.adjusted_total ?? row.combined_total ?? "—"}.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link
-            to={`/courses/${courseId}/code-projects/${pid}/grading`}
-            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Back to matrix
-          </Link>
           <Link
             to={wholeProject}
             className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
@@ -207,34 +255,6 @@ export function ProjectManualGradePage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        {previous ? (
-          <Link
-            to={targetHref(previous) ?? "#"}
-            className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
-          >
-            ← Previous student
-          </Link>
-        ) : null}
-        {next ? (
-          <Link
-            to={targetHref(next) ?? "#"}
-            className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
-          >
-            Next student →
-          </Link>
-        ) : null}
-        {nextUngraded ? (
-          <Link
-            to={targetHref(nextUngraded) ?? "#"}
-            className="rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100"
-          >
-            Next ungraded: {nextUngraded.student_name}
-          </Link>
-        ) : (
-          <span className="text-sm text-emerald-700">No further ungraded entries</span>
-        )}
-      </div>
 
       <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
         <div className="text-sm text-slate-600">
@@ -296,6 +316,7 @@ export function ProjectManualGradePage() {
             type="button"
             disabled={busy}
             onClick={() => void save(false)}
+            title="Save (Ctrl/⌘+S)"
             className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
           >
             Save
@@ -304,12 +325,25 @@ export function ProjectManualGradePage() {
             type="button"
             disabled={busy}
             onClick={() => void save(true)}
+            title="Save and go to next ungraded student (Ctrl/⌘+Enter)"
             className="rounded bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900 disabled:opacity-50"
           >
             Save &amp; next ungraded
           </button>
         </div>
       </section>
+
+      <GradingShortcutHelpDialog
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        entries={[
+          { keys: "← / →", description: "Previous / next student" },
+          { keys: "z", description: "Next ungraded student" },
+          { keys: "Ctrl/⌘+S", description: "Save" },
+          { keys: "Ctrl/⌘+Enter", description: "Save and go to next ungraded student" },
+          { keys: "?", description: "This help" },
+        ]}
+      />
     </div>
   );
 }
