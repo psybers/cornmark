@@ -20,6 +20,7 @@ import {
   type ProjectRegradeRequestDetail,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "./states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import {
   ProjectRegradeResolveControls,
   type CriterionScoreContext,
@@ -36,11 +37,13 @@ function RequestDetail({
   courseId,
   projectId,
   requestId,
+  timeZone = null,
   onResolved,
 }: {
   courseId: string;
   projectId: number;
   requestId: number;
+  timeZone?: string | null;
   onResolved: () => void;
 }) {
   const [detail, setDetail] = useState<ProjectRegradeRequestDetail | null>(null);
@@ -154,7 +157,7 @@ function RequestDetail({
               const payload = (event.payload ?? {}) as Record<string, unknown>;
               return (
                 <li key={event.id}>
-                  {new Date(event.created_at).toLocaleString()} · {event.kind}
+                  {formatDateTimeInTimeZone(event.created_at, timeZone)} · {event.kind}
                   {event.kind === "resolved" && typeof payload.outcome === "string"
                     ? ` — ${payload.outcome}`
                     : ""}
@@ -187,9 +190,11 @@ function RequestDetail({
 export function ProjectRegradeRequestsPanel({
   courseId,
   projectId,
+  timeZone = null,
 }: {
   courseId: string;
   projectId: number;
+  timeZone?: string | null;
 }) {
   const [requests, setRequests] = useState<ProjectRegradeRequest[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -265,7 +270,7 @@ export function ProjectRegradeRequestsPanel({
                   </span>
                 ) : null}
                 <span className="ml-auto text-xs text-slate-500">
-                  {new Date(r.created_at).toLocaleString()}
+                  {formatDateTimeInTimeZone(r.created_at, timeZone)}
                 </span>
               </button>
               <Link
@@ -280,6 +285,7 @@ export function ProjectRegradeRequestsPanel({
                 courseId={courseId}
                 projectId={projectId}
                 requestId={r.id}
+                timeZone={timeZone}
                 onResolved={() => setReloadKey((k) => k + 1)}
               />
             ) : null}

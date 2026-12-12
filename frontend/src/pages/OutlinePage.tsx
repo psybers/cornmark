@@ -49,6 +49,7 @@ import { HelpLink } from "../components/HelpLink";
 import { RubricPanel } from "../components/RubricPanel";
 import { pointsLabel } from "../lib/points";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
 interface TreeNode {
@@ -538,6 +539,7 @@ export function OutlinePage({
 
   const [outline, setOutline] = useState<Outline | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -553,6 +555,7 @@ export function OutlinePage({
       const [doc, course] = await Promise.all([getOutline(courseId, aid), getCourse(courseId)]);
       setOutline(doc);
       setIsInstructor(course.role === "instructor");
+      setTimeZone(course.lms_time_zone ?? null);
     } catch (e) {
       setError(errorMessage(e, "Failed to load the outline."));
     } finally {
@@ -755,7 +758,7 @@ export function OutlinePage({
             Grading setup published
             {outline.published_by_email ? ` by ${outline.published_by_email}` : ""}
             {outline.published_at
-              ? ` at ${new Date(outline.published_at).toLocaleString()}`
+              ? ` at ${formatDateTimeInTimeZone(outline.published_at, timeZone)}`
               : ""}
             {outline.revision != null ? ` · revision ${outline.revision}` : ""}
             {gradingStarted

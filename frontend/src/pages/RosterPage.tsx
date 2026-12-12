@@ -127,6 +127,7 @@ export function RosterPage() {
   const [staffRows, setStaffRows] = useState<StaffRow[] | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
   const [hasLms, setHasLms] = useState(true);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [reviewPending, setReviewPending] = useState(false);
@@ -146,6 +147,7 @@ export function RosterPage() {
       setStaffRows(display.staffRows);
       setIsInstructor(course.role === "instructor");
       setHasLms(course.has_lms);
+      setTimeZone(course.lms_time_zone ?? null);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load roster.");
@@ -358,6 +360,7 @@ export function RosterPage() {
           <StudentRegistrationQueue
             courseId={courseId}
             enrollments={rows}
+            timeZone={timeZone}
             hasLms={hasLms}
             onChanged={load}
           />

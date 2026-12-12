@@ -119,6 +119,22 @@ afterEach(() => {
 });
 
 describe("QuizRegradeRequestsPanel", () => {
+  it("formats request workflow times in the supplied course timezone", async () => {
+    stubFetch();
+    render(
+      <MemoryRouter>
+        <QuizRegradeRequestsPanel courseId="c1" quizId={7} timeZone="America/Denver" />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Amy First")).toBeInTheDocument();
+    expect(screen.getByText("Nov 20, 2026, 3:00 AM")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /Amy First/ }));
+    expect(await screen.findByText(/filed/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Nov 20, 2026, 3:00 AM/).length).toBeGreaterThan(1);
+  });
+
   it("lists requests and expands detail with grade context and resolve controls", async () => {
     stubFetch();
     render(

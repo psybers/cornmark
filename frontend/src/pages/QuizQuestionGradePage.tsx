@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   ApiError,
   applyQuizQuestionGrade,
+  getCourse,
   getQuiz,
   getQuizQuestionGradeGroups,
   getQuizQuestions,
@@ -82,6 +83,7 @@ export function QuizQuestionGradePage() {
       : null;
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [doc, setDoc] = useState<QuizQuestionGradeGroups | null>(null);
   const [questionsDoc, setQuestionsDoc] = useState<QuestionsDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -116,12 +118,14 @@ export function QuizQuestionGradePage() {
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(qid) || Number.isNaN(questionNum)) return;
     try {
-      const [q, groups, questions] = await Promise.all([
+      const [q, groups, questions, course] = await Promise.all([
         getQuiz(courseId, qid),
         getQuizQuestionGradeGroups(courseId, qid, questionNum),
         getQuizQuestions(courseId, qid),
+        getCourse(courseId).catch(() => null),
       ]);
       setQuiz(q);
+      setTimeZone(course?.lms_time_zone ?? null);
       setDoc(groups);
       setQuestionsDoc(questions);
       setError(null);
@@ -418,6 +422,7 @@ export function QuizQuestionGradePage() {
         <RegradeRequestContext
           request={visibleRegradeRequest}
           itemLabel={question.title}
+          timeZone={timeZone}
         >
           <div className="mt-3 text-sm text-slate-700">
             <p>
@@ -472,6 +477,7 @@ export function QuizQuestionGradePage() {
               key={group.key ?? "__unanswered__"}
               courseId={courseId}
               quizId={quiz.id}
+              timeZone={timeZone}
               questionId={question.id}
               question={question}
               group={group}
@@ -508,6 +514,7 @@ export function QuizQuestionGradePage() {
 function AnswerGroupCard({
   courseId,
   quizId,
+  timeZone = null,
   questionId,
   question,
   group,
@@ -521,6 +528,7 @@ function AnswerGroupCard({
 }: {
   courseId: string;
   quizId: number;
+  timeZone?: string | null;
   questionId: number;
   question: QuizQuestionGradeGroups["question"];
   group: QuizAnswerGroup;
@@ -701,6 +709,7 @@ function AnswerGroupCard({
               }
               courseId={courseId}
               quizId={quizId}
+              timeZone={timeZone}
               questionId={questionId}
               maxPoints={question.points}
               onSaved={onChanged}
@@ -723,6 +732,7 @@ function GroupMemberRow({
   onExpand,
   courseId,
   quizId,
+  timeZone = null,
   questionId,
   maxPoints,
   onSaved,
@@ -740,6 +750,7 @@ function GroupMemberRow({
   onExpand: () => void;
   courseId: string;
   quizId: number;
+  timeZone?: string | null;
   questionId: number;
   maxPoints: string | null;
   onSaved: () => void;
@@ -761,7 +772,7 @@ function GroupMemberRow({
         <span className="text-slate-600">
           {member.attempt_state === "submitted" ? "Submitted" : "In progress"}
           {member.submitted_at
-            ? ` · ${formatDateTimeInTimeZone(member.submitted_at, null)}`
+            ? ` · ${formatDateTimeInTimeZone(member.submitted_at, timeZone)}`
             : ""}
         </span>
         <span className="text-slate-600">{quizGradeSummary(member.grade)}</span>

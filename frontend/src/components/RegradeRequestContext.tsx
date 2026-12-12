@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { formatDateTimeInTimeZone } from "../lib/timezone";
+
 export interface RegradeRequestContextData {
   id: number;
   status: string;
@@ -41,10 +43,12 @@ export function RegradeStatusChip({ status }: { status: string }) {
 export function RegradeRequestContext({
   request,
   itemLabel,
+  timeZone = null,
   children,
 }: {
   request: RegradeRequestContextData;
   itemLabel: string;
+  timeZone?: string | null;
   children?: ReactNode;
 }) {
   return (
@@ -59,7 +63,7 @@ export function RegradeRequestContext({
         <RegradeStatusChip status={request.status} />
         <span className="text-xs text-slate-500">
           {request.student_label} · {itemLabel} · filed{" "}
-          {new Date(request.created_at).toLocaleString()}
+          {formatDateTimeInTimeZone(request.created_at, timeZone)}
         </span>
       </div>
       <div className="mt-3">
