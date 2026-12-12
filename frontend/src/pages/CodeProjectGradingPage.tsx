@@ -273,7 +273,7 @@ export function CodeProjectGradingPage() {
                       {wholeProject ? (
                         <Link
                           to={wholeProject}
-                          className="font-medium text-sky-800 hover:underline"
+                          className="font-medium text-sky-800 underline underline-offset-2"
                         >
                           {row.student_name}
                         </Link>

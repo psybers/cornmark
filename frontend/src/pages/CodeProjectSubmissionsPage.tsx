@@ -201,7 +201,7 @@ export function CodeProjectSubmissionsPage() {
                     <th scope="row" className="px-3 py-2 text-left font-normal">
                       <Link
                         to={`/courses/${courseId}/code-projects/${pid}/submissions/${a.id}`}
-                        className="font-medium text-sky-700 hover:underline"
+                        className="font-medium text-sky-700 underline underline-offset-2"
                         aria-label={`Attempt ${a.attempt_number} for ${a.student_name}`}
                       >
                         {a.attempt_number}

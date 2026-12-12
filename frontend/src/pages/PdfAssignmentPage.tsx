@@ -366,7 +366,7 @@ function FixedTemplateSection({
         {rev ? (
           <a
             href={pdfTemplateFileUrl(courseId, pdfId)}
-            className="text-sky-700 hover:underline"
+            className="text-sky-700 underline underline-offset-2"
           >
             Download template PDF
           </a>

@@ -288,7 +288,7 @@ export function LearnerCourses() {
       </div>
       <p className="text-sm text-slate-600">
         Joining another course?{" "}
-        <Link to="/join" className="text-sky-700 hover:underline">
+        <Link to="/join" className="text-sky-700 underline underline-offset-2">
           Enter its invite code
         </Link>
         .
