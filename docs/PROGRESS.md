@@ -4955,3 +4955,26 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - Backend lint/type/tests and API drift checks were not run because the change is frontend-only and does not touch API serializers, views, URLs, or generated contract artifacts.
 - Live workflow Playwright specs were not run locally because they reset shared demo state; quiz workflow coverage remains in CI.
+
+## Accessibility remediation — A11Y-12 field-level validation associations (2026-12-12)
+
+### Completed
+
+- Added shared field-error primitives in `frontend/src/components/formErrors.tsx`: `useFormErrors`, `applyApiError` partitioning of API `field_errors`, `FieldErrorSummary` (focus-targeted, per-field links), `FieldErrors` adjacent alerts, `FormError` for non-field errors, and `fieldErrorProps` wiring `aria-invalid`/`aria-describedby` while preserving existing descriptions. `FilePicker` and `MarkdownField` accept association props.
+- Migrated validation surfaces across the app off flattened form-level strings: registration/login-adjacent, password change, join-course, course creation/settings, quiz creation/settings/question editors (including per-type expected-value editors), code-project settings/tests/manual criteria, PDF-assignment setup, rubric editing, grouping/member pickers, extension create/edit, submit-on-behalf dialogs, learner PDF/code submissions and group membership, quiz manual grading, PDF grading controls, outline inline title/points editing, page-selection editors, learner regrade-dispute forms, and all three staff regrade-resolution controls.
+- Invalid controls now expose `aria-invalid` plus `aria-describedby` pointing at adjacent error messages; forms render either a focus-managed error summary with links to invalid fields or move focus to the first invalid control (outline inline editor). Non-field/server errors remain separate form-level alerts.
+- Added a global CSS required-field marker covering both wrapping and htmlFor labels so every control with the native `required` attribute has a consistent visual indicator (the attribute itself remains the programmatic indicator).
+- Removed completed issue A11Y-12 from `ADA-PLAN.md`; the remaining audit items are unchanged.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-a11y-fielderrors`)
+
+- `cd frontend && pnpm typecheck && pnpm lint` — TypeScript and ESLint clean.
+- Focused vitest suites at each migration slice — green (formErrors primitives, registration, assessment forms, extensions, learner pages, quiz grading, project tests, rubrics, on-behalf dialogs, quiz question editor, grading controls, regrade forms).
+- `cd frontend && pnpm test` — **929 passed** across 99 test files; jsdom reported only its known non-fatal messages.
+- `cd frontend && pnpm build` — production build succeeded; Vite reported only the existing large-chunk warning.
+- `git diff --check` — clean.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only and does not touch API serializers, views, URLs, or generated contract artifacts.
+- Live workflow Playwright specs were not run locally because they reset shared demo state; workflow coverage remains in CI.

@@ -156,7 +156,7 @@ describe("LearnerSettingsPage", () => {
     await user.click(screen.getByRole("button", { name: "Change password" }));
 
     expect(
-      await screen.findByText("The new passwords do not match."),
+      await screen.findByText("Re-enter the same new password in both fields."),
     ).toBeInTheDocument();
     expect(
       calls.some(
