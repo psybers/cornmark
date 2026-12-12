@@ -181,6 +181,11 @@ export function LoginPage() {
         </button>
       </form>
       <p className="mt-4 text-sm text-slate-600">
+        <Link to="/forgot-password" className="text-sky-700 hover:underline">
+          Forgot your password?
+        </Link>
+      </p>
+      <p className="mt-2 text-sm text-slate-600">
         New student?{" "}
         <Link to="/register" className="text-sky-700 hover:underline">
           Register as a student

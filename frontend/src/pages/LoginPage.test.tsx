@@ -60,6 +60,9 @@ describe("LoginPage", () => {
       screen.getByRole("link", { name: "Register as a student" }),
     ).toHaveAttribute("href", "/register");
     expect(
+      screen.getByRole("link", { name: "Forgot your password?" }),
+    ).toHaveAttribute("href", "/forgot-password");
+    expect(
       screen.queryByRole("link", { name: "Register for code projects" }),
     ).not.toBeInTheDocument();
   });

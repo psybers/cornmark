@@ -49,8 +49,10 @@ import { RosterPage } from "./pages/RosterPage";
 import { HomePage } from "./pages/HomePage";
 import { JoinCoursePage } from "./pages/JoinCoursePage";
 import { LtiDeepLinkPage } from "./pages/LtiDeepLinkPage";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
+import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
@@ -217,6 +219,8 @@ export const appRoutes = (
     <Route path="help" element={<HelpPage />} />
     <Route path="help/:slug" element={<HelpArticlePage />} />
     <Route path="login" element={<LoginPage />} />
+    <Route path="forgot-password" element={<ForgotPasswordPage />} />
+    <Route path="reset-password/:uid/:token" element={<ResetPasswordPage />} />
     <Route path="register" element={<RegisterPage />} />
     <Route path="join" element={<JoinCoursePage />} />
     <Route path="join/:token" element={<JoinCoursePage />} />
