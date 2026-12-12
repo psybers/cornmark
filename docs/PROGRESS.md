@@ -5010,3 +5010,23 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — focused `cd frontend && pnpm exec vitest run src/lib/timezone.test.ts src/pages/QuizPreviewPage.test.tsx src/components/QuizRegradeRequestsPanel.test.tsx` → 3 files / 21 tests passed. Affected-surface run across review, grading, roster, submissions, outline, answer-group, course-list, registration-queue, and regrade-panel suites → 15 files / 213 tests passed. Focused grading workspace suite → 55 tests passed. `cd frontend && pnpm typecheck && pnpm lint && pnpm build` — TypeScript/ESLint clean; production build succeeded with only the existing large-chunk warning. First full `pnpm test` attempt had one unrelated flaky learner-exam document-title timing failure; that file passed in isolation (8/8), and the rerun full suite passed: **100 files / 965 tests**. `git diff --check` clean.
 - **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
 - **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
+
+## Accessibility remediation — A11Y-11 timed-quiz announcements (2026-12-12)
+
+### Completed
+
+- The learner quiz countdown keeps `role="timer"` (implicit `aria-live="off"`) so it is not continuously read, and a visually hidden polite live region now carries deliberate sparse announcements.
+- Milestones at 10 minutes, 5 minutes, and 1 minute announce once as they are crossed; milestones already passed when the timer appears (including short assessments and extra-time restarts) are skipped rather than announced immediately.
+- The 30-second attempt resync now drives a polite "Additional time has been granted" announcement when a staff-granted extension moves the deadline, so accommodated learners perceive the new deadline before the stale one would fire.
+- Automatic submission announces "Time expired — the quiz was submitted automatically"; any transition to the submitted state (auto-submit, server sweep, or another tab) moves focus to the submission status line so the locked/read-only state is announced instead of focus being lost with the removed controls.
+- Removed completed issue A11Y-11 from `ADA-PLAN.md`; the remaining audit items are unchanged.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-a11y-quiztimer`)
+
+- `cd frontend && npx vitest run src/pages/LearnerQuizPage.test.tsx` — **37 passed**, including new regression coverage for the one-minute milestone firing once, no announcement for already-passed milestones, extra-time announcement on resync, and auto-submit announcement plus focus move.
+- `cd frontend && pnpm typecheck && pnpm lint` — clean.
+- `cd frontend && npx vitest run` — **938 passed** across 99 test files.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only.
