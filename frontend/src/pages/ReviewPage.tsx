@@ -50,7 +50,7 @@ function errorMessage(e: unknown, fallback: string): string {
 function Stat({ label, value }: { label: string; value: string | null }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-      <div className="text-xs uppercase tracking-wide text-slate-500">{label}</div>
+      <div className="text-xs uppercase tracking-wide text-slate-600">{label}</div>
       <div className="text-lg font-semibold text-slate-900">{value ?? "—"}</div>
     </div>
   );
@@ -421,7 +421,7 @@ export function ReviewPage() {
           </span>
         )}
       </section>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-600">
         Statistics below cover only the {data.complete_count} fully graded
         eligible submission{data.complete_count === 1 ? "" : "s"}; missing
         and incomplete work is never counted as zero.
@@ -509,7 +509,7 @@ export function ReviewPage() {
                 type="button"
                 onClick={() => void onApprove()}
                 disabled={approveBusy}
-                className="rounded border border-sky-600 bg-sky-600 px-3 py-1 text-sm text-white hover:bg-sky-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                className="rounded border border-sky-700 bg-sky-700 px-3 py-1 text-sm text-white hover:bg-sky-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
               >
                 {approveBusy ? "Approving…" : "Approve current review"}
               </button>
@@ -532,7 +532,7 @@ export function ReviewPage() {
             </p>
           )}
           {approval.approval && !approval.approval_current && (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Approved by {approval.approval.approved_by_email} at revision{" "}
               {approval.approval.grading_revision}; the review state has since
               changed, so export eligibility must be re-established.
@@ -541,7 +541,7 @@ export function ReviewPage() {
 
           {preview && (
             <div className="border-t border-slate-100 pt-3">
-              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-600">
                 Export preview
               </h3>
               <p className="text-sm text-slate-700">
@@ -585,7 +585,7 @@ export function ReviewPage() {
               action bound to the current approval; per-student
               outcomes are persisted and polled while running. */}
           <div className="border-t border-slate-100 pt-3">
-            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-600">
               LMS export
             </h3>
             <p className="text-sm text-slate-700">
@@ -694,7 +694,7 @@ export function ReviewPage() {
                         <span className="text-slate-600">
                           {outcomeSummary(b.outcome_counts)}
                         </span>
-                        <span className="text-xs text-slate-500">
+                        <span className="text-xs text-slate-600">
                           {formatLocalDateTime(b.created_at)}
                           {b.requested_by_email
                             ? ` · ${b.requested_by_email}`
@@ -761,16 +761,16 @@ export function ReviewPage() {
                               </button>
                             </p>
                           ) : !detail ? (
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs text-slate-600">
                               Loading outcomes…
                             </p>
                           ) : detail.items.length === 0 ? (
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs text-slate-600">
                               No students were eligible for this export.
                             </p>
                           ) : (
                             <table className="w-full text-xs">
-                              <thead className="text-left uppercase tracking-wide text-slate-500">
+                              <thead className="text-left uppercase tracking-wide text-slate-600">
                                 <tr>
                                   <th className="py-1 pr-2">Student</th>
                                   <th className="py-1 pr-2 text-right">
@@ -801,7 +801,7 @@ export function ReviewPage() {
                                         </span>
                                       ) : null}
                                     </td>
-                                    <td className="py-1 text-slate-500">
+                                    <td className="py-1 text-slate-600">
                                       {item.error ?? ""}
                                     </td>
                                   </tr>
@@ -873,7 +873,7 @@ export function ReviewPage() {
             <ul className="space-y-1">
               {histogram.map((b) => (
                 <li key={`${b.lower}-${b.upper}`} className="flex items-center gap-2 text-xs">
-                  <span className="w-28 shrink-0 text-right text-slate-500">
+                  <span className="w-28 shrink-0 text-right text-slate-600">
                     {b.lower}–{b.upper}
                   </span>
                   <span
@@ -895,7 +895,7 @@ export function ReviewPage() {
         </h2>
         <div className="overflow-x-auto rounded-lg border border-slate-200">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-600">
               <tr>
                 <th className="px-3 py-2">Question</th>
                 <th className="px-3 py-2">Points</th>
@@ -931,7 +931,7 @@ export function ReviewPage() {
         </h2>
         <div className="overflow-x-auto rounded-lg border border-slate-200">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-600">
               <tr>
                 <th className="px-3 py-2">Student</th>
                 <th className="px-3 py-2">State</th>

@@ -13,7 +13,7 @@ export function QuizResponseValue({
   const unanswered = Object.keys(payload).length === 0 && !response.file;
 
   if (unanswered) {
-    return <p className="text-sm text-slate-500">No answer</p>;
+    return <p className="text-sm text-slate-600">No answer</p>;
   }
 
   if (response.file) {
@@ -27,7 +27,7 @@ export function QuizResponseValue({
           {response.file.filename ?? "Download file"}
         </a>
         {response.file.size !== null ? (
-          <span className="text-slate-500"> ({response.file.size} bytes)</span>
+          <span className="text-slate-600"> ({response.file.size} bytes)</span>
         ) : null}
       </p>
     );
@@ -43,7 +43,7 @@ export function QuizResponseValue({
           <p className="whitespace-pre-wrap">{payload.text}</p>
         )
       ) : (
-        <p className="text-sm text-slate-500">Empty answer</p>
+        <p className="text-sm text-slate-600">Empty answer</p>
       );
     case "numeric":
       return <p>{String(payload.value ?? "—")}</p>;
@@ -55,7 +55,7 @@ export function QuizResponseValue({
     case "ordering": {
       const ids = Array.isArray(payload.option_ids) ? (payload.option_ids as number[]) : [];
       const byId = new Map((node?.options ?? []).map((o) => [o.id, o.text]));
-      if (ids.length === 0) return <p className="text-sm text-slate-500">No selection</p>;
+      if (ids.length === 0) return <p className="text-sm text-slate-600">No selection</p>;
       if (node?.question_type === "ordering") {
         return (
           <ol className="list-decimal pl-5">
@@ -78,7 +78,7 @@ export function QuizResponseValue({
       const items = node?.match_items ?? [];
       const byId = new Map(items.map((m) => [m.id, m]));
       const entries = Object.entries(matches);
-      if (entries.length === 0) return <p className="text-sm text-slate-500">No matches</p>;
+      if (entries.length === 0) return <p className="text-sm text-slate-600">No matches</p>;
       return (
         <ul className="space-y-1">
           {entries.map(([leftId, right]) => (
@@ -90,6 +90,6 @@ export function QuizResponseValue({
       );
     }
     default:
-      return <p className="text-sm text-slate-500">—</p>;
+      return <p className="text-sm text-slate-600">—</p>;
   }
 }

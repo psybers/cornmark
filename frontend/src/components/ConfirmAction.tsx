@@ -63,7 +63,7 @@ function ConfirmActionInner({
   const palette =
     tone === "warning"
       ? {
-          button: "border-amber-600 bg-amber-600 hover:bg-amber-700 focus-visible:outline-amber-600",
+          button: "border-amber-700 bg-amber-700 hover:bg-amber-800 focus-visible:outline-amber-700",
           panel: "border-amber-300 bg-amber-50",
         }
       : {
@@ -91,7 +91,7 @@ function ConfirmActionInner({
         {busy ? (busyLabel ?? "Working…") : actionLabel}
       </button>
       {disabled && disabledReason ? (
-        <p className="text-xs text-slate-500">{disabledReason}</p>
+        <p className="text-xs text-slate-600">{disabledReason}</p>
       ) : null}
       {confirming && !disabled ? (
         <div

@@ -146,7 +146,7 @@ export function LearnerPdfGroupSection({
               <span>
                 {m.name}
                 {m.enrollment_id === doc.enrollment_id ? (
-                  <span className="ml-1 text-xs text-slate-500">(you)</span>
+                  <span className="ml-1 text-xs text-slate-600">(you)</span>
                 ) : null}
               </span>
               {m.enrollment_id !== doc.enrollment_id ? (
@@ -188,7 +188,7 @@ export function LearnerPdfGroupSection({
           ))}
         </ul>
       ) : (
-        <p className="mt-3 text-sm text-slate-500">
+        <p className="mt-3 text-sm text-slate-600">
           You are not in a group — your submission is individual.
         </p>
       )}
@@ -229,7 +229,7 @@ export function LearnerPdfGroupSection({
         </div>
       ) : null}
       {groupAtMax ? (
-        <p className="mt-2 text-xs text-slate-500">
+        <p className="mt-2 text-xs text-slate-600">
           This group is full ({doc.group?.members.length ?? 0}/{doc.group_max_size}).
         </p>
       ) : null}

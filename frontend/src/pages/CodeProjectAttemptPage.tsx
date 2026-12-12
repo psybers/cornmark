@@ -136,7 +136,7 @@ function ManualScoreRow({
     <tr className="border-t border-slate-100 align-top">
       <td className="px-3 py-2">
         <div className="font-medium">{criterion.name}</div>
-        <div className="text-xs text-slate-500">
+        <div className="text-xs text-slate-600">
           max {criterion.max_points}
           {criterion.graded_by_name ?? criterion.graded_by_email
             ? ` · graded by ${criterion.graded_by_name ?? criterion.graded_by_email}`
@@ -921,7 +921,7 @@ function SourceFileView({
           authorOf={(a) => a.author_name ?? a.author_email}
         />
       </div>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-600">
         Select text in the file above to attach an annotation.
       </p>
       {error ? (
@@ -980,13 +980,13 @@ function SourceFileView({
               }}
             >
               {isGone ? (
-                <div className="text-slate-400 line-through">
+                <div className="text-slate-600 line-through">
                   <AnnotationMarkdown text={a.body} />
                 </div>
               ) : (
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-mono text-xs text-slate-500">
+                    <p className="font-mono text-xs text-slate-600">
                       {a.file_path} · {location}
                       {author ? ` · ${author}` : ""}
                     </p>
@@ -1343,7 +1343,7 @@ export function CodeProjectAttemptPage() {
           {results.totals.complete ? "" : " · incomplete"}
         </p>
         {results.tests.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">No test runs recorded.</p>
+          <p className="mt-3 text-sm text-slate-600">No test runs recorded.</p>
         ) : (
           <ul className="mt-3 space-y-2">
             {results.tests.map((run) => {
@@ -1490,7 +1490,7 @@ export function CodeProjectAttemptPage() {
           Manual criteria
         </h2>
         {scores.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">
+          <p className="mt-3 text-sm text-slate-600">
             No manual criteria configured for this project version.
           </p>
         ) : (
@@ -1539,7 +1539,7 @@ export function CodeProjectAttemptPage() {
           Source &amp; annotations
         </h2>
         {files.files.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">
+          <p className="mt-3 text-sm text-slate-600">
             No source files available for this attempt.
           </p>
         ) : (
@@ -1556,7 +1556,7 @@ export function CodeProjectAttemptPage() {
             <div>
               {currentFile ? (
                 currentFile.text === null ? (
-                  <p className="text-sm text-slate-500">
+                  <p className="text-sm text-slate-600">
                     {currentFile.path} is binary ({currentFile.size} bytes) and cannot be
                     displayed.
                   </p>

@@ -102,11 +102,11 @@ function PdfGradeQuestionResult({
       </div>
       {question.answer_crop_available ? (
         <div className="rounded border border-slate-200 bg-white px-3 py-2">
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
             Your answer
           </p>
           {cropFailed ? (
-            <p className="mt-2 text-sm text-slate-500">
+            <p className="mt-2 text-sm text-slate-600">
               The answer image is unavailable.
             </p>
           ) : (
@@ -122,11 +122,11 @@ function PdfGradeQuestionResult({
         </div>
       ) : null}
       {result === null ? (
-        <p className="text-sm text-slate-500">Not graded.</p>
+        <p className="text-sm text-slate-600">Not graded.</p>
       ) : (
         <>
           {result.status !== "graded" ? (
-            <p className="text-sm text-slate-500">{result.status}.</p>
+            <p className="text-sm text-slate-600">{result.status}.</p>
           ) : null}
           {result.adjustment !== "0.00" && result.adjustment !== "0" ? (
             <p className="text-sm text-slate-600">
@@ -144,7 +144,7 @@ function PdfGradeQuestionResult({
                     <span className="text-sm font-medium text-slate-800">
                       {item.title}
                     </span>
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-slate-600">
                       {item.points !== null ? `${item.points} pts` : ""}
                       {item.group ? ` · ${item.group}` : ""}
                     </span>
@@ -257,13 +257,13 @@ export function LearnerPdfGradesSection({
           </p>
         ) : null}
         {grades?.regrade_requests_enabled && grades.regrade_request_deadline ? (
-          <p className="w-full text-xs text-slate-500">
+          <p className="w-full text-xs text-slate-600">
             Regrade requests close{" "}
             {formatDateTimeInTimeZone(grades.regrade_request_deadline, grades.time_zone)}
           </p>
         ) : null}
         {grades?.released_at && !grades.regrade_requests_enabled ? (
-          <p className="w-full text-xs text-slate-500">
+          <p className="w-full text-xs text-slate-600">
             Regrade requests are closed for this assignment.
           </p>
         ) : null}

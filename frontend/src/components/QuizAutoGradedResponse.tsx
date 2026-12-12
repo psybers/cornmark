@@ -51,7 +51,7 @@ function StatusBadge({ status }: { status: string }) {
 
 function AnsweredBadge({ answered }: { answered: boolean }) {
   return answered ? null : (
-    <span className="text-sm text-slate-500">No answer submitted</span>
+    <span className="text-sm text-slate-600">No answer submitted</span>
   );
 }
 
@@ -88,7 +88,7 @@ function ScalarAnswer({
       typeof payload.text === "string" && payload.text !== "" ? (
         <span className="whitespace-pre-wrap">{payload.text}</span>
       ) : (
-        <span className="text-slate-500">Empty answer</span>
+        <span className="text-slate-600">Empty answer</span>
       );
   } else if (questionType === "numeric") {
     body = String(payload.value ?? "—");
@@ -296,7 +296,7 @@ export function QuizAutoGradedResponse({
     return response ? (
       <QuizResponseValue node={node} response={response} />
     ) : (
-      <p className="text-sm text-slate-500">No answer</p>
+      <p className="text-sm text-slate-600">No answer</p>
     );
   }
 

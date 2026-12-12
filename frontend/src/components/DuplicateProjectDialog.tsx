@@ -218,7 +218,7 @@ export function DuplicateProjectDialog({
           </select>
           <FieldErrors id="dup-source-project" messages={fieldErrors.source_project_id} />
           {sourceProjects !== null && sourceProjects.length === 0 ? (
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               This course has no code projects to copy.
             </p>
           ) : null}
@@ -288,7 +288,7 @@ export function DuplicateProjectDialog({
             })}
           </select>
           <FieldErrors id="dup-target-assignment" messages={fieldErrors.assignment_id} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             The new project links to an existing LMS assignment; CornMark never creates
             assignments. Copied points must be rebalanced to match the assignment before
             publishing.

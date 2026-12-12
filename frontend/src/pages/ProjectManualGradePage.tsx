@@ -230,7 +230,7 @@ export function ProjectManualGradePage() {
             </Link>
           ) : null}
         </span>
-        <span className="text-slate-500">
+        <span className="text-slate-600">
           Manual entry {currentIndex + 1} of {targets.length}
         </span>
         <span className="flex min-w-28 items-center justify-end gap-2">
@@ -263,7 +263,7 @@ export function ProjectManualGradePage() {
             {row.group_id !== null ? ` · group #${row.group_id}` : ""} · attempt{" "}
             {row.attempt_number ?? aid} · max {matrixCriterion.max_points} points
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Automated total{" "}
             {row.automated_total ?? "—"}; project total{" "}
             {row.adjusted_total ?? row.combined_total ?? "—"}.

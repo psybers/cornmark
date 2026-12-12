@@ -324,7 +324,7 @@ export function JoinCoursePage() {
               {...fieldErrorProps("join-student-id", fieldErrors.student_id)}
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               The institutional ID your instructor will verify against the
               course roster.
             </p>
@@ -387,7 +387,7 @@ export function JoinCoursePage() {
               {...fieldErrorProps("join-name", fieldErrors.name)}
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               The name your instructor will verify against the course roster.
             </p>
             <FieldErrors id="join-name" messages={fieldErrors.name} />
@@ -413,7 +413,7 @@ export function JoinCoursePage() {
               {...fieldErrorProps("join-student-id", fieldErrors.student_id)}
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               The institutional ID your instructor will verify against the
               course roster.
             </p>
@@ -441,7 +441,7 @@ export function JoinCoursePage() {
               {...fieldErrorProps("join-password", fieldErrors.password, "join-password-hint")}
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
-            <p id="join-password-hint" className="mt-1 text-xs text-slate-500">
+            <p id="join-password-hint" className="mt-1 text-xs text-slate-600">
               At least 8 characters.
             </p>
             <FieldErrors id="join-password" messages={fieldErrors.password} />

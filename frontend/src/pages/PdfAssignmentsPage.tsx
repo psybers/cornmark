@@ -429,7 +429,7 @@ function CreatePdfAssignmentForm({
             })}
           </select>
           <FieldErrors id="pdf-assignment" messages={fieldErrors.assignment_id} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             {hasLms
               ? canCreateLocal
                 ? "PDF assignments link to an existing LMS assignment or a new CornMark assignment. LMS dates are shown in the course timezone."
@@ -534,7 +534,7 @@ function CreatePdfAssignmentForm({
               </label>
             </div>
             <FieldErrors id="pdf-submission-format-variable" messages={fieldErrors.submission_format} />
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               This choice cannot be changed after creation.
             </p>
           </fieldset>
@@ -554,7 +554,7 @@ function CreatePdfAssignmentForm({
             Group submissions
           </label>
           <FieldErrors id="pdf-group-submissions" messages={fieldErrors.group_submissions} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Students can form groups of up to the max size; a group submits one
             shared PDF and every member receives the group grade.
           </p>

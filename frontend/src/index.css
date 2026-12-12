@@ -229,3 +229,14 @@ label:has(+ input:required, + select:required, + textarea:required)::before {
   content: "* " / "";
   color: #b91c1c;
 }
+
+/* A11Y-07: accessible color-token rules (WCAG 1.4.3, 4.5:1 for
+   normal-size text).
+   - Primary buttons/tabs with white text use `bg-sky-700` (5.9:1),
+     never `bg-sky-600` (4.06:1, fails).
+   - Secondary/metadata text uses `text-slate-600` (7:1 on white, still
+     ≥4.5:1 on slate-50/sky-50 tint). `text-slate-400`/`text-slate-500`
+     are banned in component sources (enforced by contrast-tokens.test.ts);
+     native disabled-element rendering is unaffected.
+   - Link/action text uses `text-sky-700` or darker.
+   Do not reintroduce the lighter tokens for meaningful text. */

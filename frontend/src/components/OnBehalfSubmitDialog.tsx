@@ -204,7 +204,7 @@ export function OnBehalfSubmitDialog({
             />
             <span>
               Apply the late-submission penalty
-              <span className="block text-xs text-slate-500">
+              <span className="block text-xs text-slate-600">
                 Uncheck to submit late without deducting points.
               </span>
             </span>

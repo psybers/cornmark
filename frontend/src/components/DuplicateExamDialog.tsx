@@ -232,7 +232,7 @@ export function DuplicateExamDialog({
           </select>
           <FieldErrors id="dup-exam-source" messages={fieldErrors.source_assignment_id} />
           {sourceAssignments !== null && sourceExams.length === 0 ? (
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               This course has no exams to copy.
             </p>
           ) : null}
@@ -302,7 +302,7 @@ export function DuplicateExamDialog({
             })}
           </select>
           <FieldErrors id="dup-exam-target" messages={fieldErrors.assignment_id} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             The copy links to an existing LMS assignment; CornMark never creates
             assignments. Only unmapped LMS assignments are listed.
           </p>

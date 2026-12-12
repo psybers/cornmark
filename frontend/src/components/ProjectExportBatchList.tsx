@@ -128,7 +128,7 @@ function ExportBatchRow({
             </span>
           ) : null}
         </span>
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-600">
           {formatLocalDateTime(batch.created_at)} ·{" "}
           {Object.entries(batch.outcome_counts)
             .map(([k, v]) => `${k}: ${v}`)
@@ -231,7 +231,7 @@ export function ProjectExportBatchList({
 }) {
   if (batches.length === 0) {
     return (
-      <p className="mt-3 text-sm text-slate-500">
+      <p className="mt-3 text-sm text-slate-600">
         No exports yet. Exports require current instructor approval and send
         approved totals to the linked LMS assignment.
       </p>

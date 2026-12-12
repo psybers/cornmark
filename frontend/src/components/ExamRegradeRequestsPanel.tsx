@@ -70,19 +70,19 @@ function RequestDetail({
   return (
     <div className="mt-3 space-y-3 border-t border-slate-100 pt-3 text-sm">
       <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
           Student dispute
         </p>
         <p className="mt-1 whitespace-pre-wrap text-slate-800">{detail.reason}</p>
         {detail.previous_request_id !== null ? (
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Re-dispute of request #{detail.previous_request_id}.
           </p>
         ) : null}
       </div>
 
       <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
           Grading view
         </p>
         <Link
@@ -98,7 +98,7 @@ function RequestDetail({
       </div>
 
       <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
           Current grading state
         </p>
         <p className="mt-1 text-slate-700">
@@ -119,7 +119,7 @@ function RequestDetail({
 
       {detail.events.length > 0 ? (
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
             History
           </p>
           <ul className="mt-1 space-y-1 text-xs text-slate-600">
@@ -224,17 +224,17 @@ export function ExamRegradeRequestsPanel({
                   {r.question.title} · attempt {r.version.attempt}
                 </span>
                 {r.previous_request_id !== null ? (
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-slate-600">
                     re-dispute of #{r.previous_request_id}
                   </span>
                 ) : null}
-                <span className="ml-auto text-xs text-slate-500">
+                <span className="ml-auto text-xs text-slate-600">
                   {formatDateTimeInTimeZone(r.created_at, timeZone)}
                 </span>
               </button>
               <Link
                 to={`/courses/${courseId}/assignments/${assignmentId}/grading/${r.version.id}?question=${r.question.id}&regrade_request=${r.id}`}
-                className="shrink-0 rounded border border-sky-600 px-2 py-1 text-xs font-medium text-sky-700 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                className="shrink-0 rounded border border-sky-700 px-2 py-1 text-xs font-medium text-sky-700 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-600"
               >
                 Open grading view
               </Link>

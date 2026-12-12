@@ -61,13 +61,13 @@ export function RegradeRequestContext({
           Regrade request #{request.id}
         </h2>
         <RegradeStatusChip status={request.status} />
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-600">
           {request.student_label} · {itemLabel} · filed{" "}
           {formatDateTimeInTimeZone(request.created_at, timeZone)}
         </span>
       </div>
       <div className="mt-3">
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
           Student dispute
         </p>
         <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800">

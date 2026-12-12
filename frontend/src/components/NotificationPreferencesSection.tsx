@@ -178,7 +178,7 @@ export function NotificationPreferencesSection() {
             />
             <span>
               <span className="font-medium">{field.label}</span>
-              <span className="block text-slate-500">{field.hint}</span>
+              <span className="block text-slate-600">{field.hint}</span>
             </span>
           </label>
           <FieldErrors

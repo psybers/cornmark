@@ -145,7 +145,7 @@ function StatCard({ label, value, hint }: { label: string; value: string; hint?:
     <div className="rounded-lg border border-slate-200 bg-white p-4">
       <p className="text-sm text-slate-600">{label}</p>
       <p className="mt-1 text-2xl font-bold">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
+      {hint ? <p className="mt-1 text-xs text-slate-600">{hint}</p> : null}
     </div>
   );
 }
@@ -406,7 +406,7 @@ export function CourseOverviewPage() {
             LMS sync
           </h2>
           {!course.has_lms ? (
-            <p className="text-sm text-slate-500">Not linked to an LMS</p>
+            <p className="text-sm text-slate-600">Not linked to an LMS</p>
           ) : null}
         </div>
         <div className="grid gap-4 lg:grid-cols-2">
@@ -613,7 +613,7 @@ export function CourseOverviewPage() {
                         ) : mapping === "quiz" ? (
                           <span className="text-teal-700">Quiz</span>
                         ) : (
-                          <span className="text-slate-500">Unmapped</span>
+                          <span className="text-slate-600">Unmapped</span>
                         )}
                       </td>
                       <td className="px-4 py-3">
@@ -723,7 +723,7 @@ export function CourseOverviewPage() {
               </Link>
             </div>
             {invite.active === false ? (
-              <p className="mt-2 text-xs text-slate-500">
+              <p className="mt-2 text-xs text-slate-600">
                 This code is disabled and will not accept join requests until
                 re-enabled.
               </p>

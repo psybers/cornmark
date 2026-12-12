@@ -15,7 +15,7 @@ export function PhaseLink({
   if (!enabled) {
     return (
       <span
-        className="cursor-not-allowed text-slate-400"
+        className="cursor-not-allowed text-slate-600"
         title={hint}
         aria-disabled="true"
       >

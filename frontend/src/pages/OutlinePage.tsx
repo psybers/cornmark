@@ -209,7 +209,7 @@ function QuestionRow({
           <button
             type="button"
             aria-label={`Drag to reorder ${q.title}`}
-            className="cursor-grab rounded px-1 text-slate-400 hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-sky-600"
+            className="cursor-grab rounded px-1 text-slate-600 hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-sky-600"
             {...attributes}
             {...listeners}
           >
@@ -255,7 +255,7 @@ function QuestionRow({
               type="button"
               onClick={() => void commit()}
               disabled={busy || !title.trim()}
-              className="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
+              className="rounded bg-sky-700 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
             >
               Save
             </button>
@@ -270,7 +270,7 @@ function QuestionRow({
         ) : (
           <>
             <span className="text-sm font-medium text-slate-800">{q.title}</span>
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-slate-600">
               {isLeaf
                 ? q.points
                   ? `${q.points} ${pointsLabel(q.points)}`
@@ -479,7 +479,7 @@ function DropZone({
       className={`rounded ${empty ? "min-h-2" : ""} ${isOver ? "bg-sky-50 ring-1 ring-sky-300" : ""}`}
     >
       {children}
-      {label ? <div className="px-2 py-1 text-center text-xs text-slate-400">{label}</div> : null}
+      {label ? <div className="px-2 py-1 text-center text-xs text-slate-600">{label}</div> : null}
     </div>
   );
 }
@@ -741,7 +741,7 @@ export function OutlinePage({
           {isInstructor && (chrome ? chrome.templateTo != null : true) ? (
             <Link
               to={chrome?.templateTo ?? `/courses/${courseId}/assignments/${aid}/exam-template`}
-              className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700"
+              className="rounded bg-sky-700 px-3 py-1.5 text-sm text-white hover:bg-sky-800"
             >
               Template →
             </Link>
@@ -813,14 +813,14 @@ export function OutlinePage({
                   createOutlineQuestion(courseId!, aid, { title: "New question" }),
                 )
               }
-              className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+              className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
             >
               + Add question
             </button>
           ) : null}
           {published ? (
             gradingStarted ? (
-              <span className="text-sm text-slate-500">
+              <span className="text-sm text-slate-600">
                 Grading has begun — setup is locked.
               </span>
             ) : (

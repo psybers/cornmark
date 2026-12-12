@@ -178,7 +178,7 @@ export function QuizGradeEditor({
         <span className="font-medium">Grade:</span>
         <span>{quizGradeSummary(grade)}</span>
         {grade?.source === "manual" ? (
-          <span className="text-xs text-slate-500">(staff override — autosave will not change it)</span>
+          <span className="text-xs text-slate-600">(staff override — autosave will not change it)</span>
         ) : null}
       </div>
       <div className="flex flex-wrap items-end gap-3">
@@ -232,7 +232,7 @@ export function QuizGradeEditor({
           Exclude
         </label>
         {excluded ? (
-          <span className="w-full text-xs text-slate-500">
+          <span className="w-full text-xs text-slate-600">
             Excluding clears the score; re-including requires re-entering points.
           </span>
         ) : null}
