@@ -3,8 +3,21 @@ import type { FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
 import { ApiError, getAppConfig, login } from "../api/client";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "../components/formErrors";
 import { HelpLink } from "../components/HelpLink";
 import { usePageTitle } from "../lib/usePageTitle";
+
+const LOGIN_FIELD_TARGETS = {
+  email: { id: "email", label: "Email address" },
+  password: { id: "password", label: "Password" },
+} satisfies FieldErrorTargets;
 
 function internalPath(value: string | null | undefined): string | null {
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return null;
@@ -24,7 +37,14 @@ export function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const {
+    fieldErrors,
+    formError,
+    setFieldErrors,
+    setFormError,
+    clearFieldError,
+    clearErrors,
+  } = useFormErrors("Login failed. Please try again.");
   const [submitting, setSubmitting] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
 
@@ -44,13 +64,26 @@ export function LoginPage() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    clearErrors();
+    const localErrors: Record<string, string[]> = {};
+    if (!email.trim()) {
+      localErrors.email = ["Enter your email address."];
+    } else if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      localErrors.email = ["Enter a valid email address."];
+    }
+    if (!password) {
+      localErrors.password = ["Enter your password."];
+    }
+    if (Object.keys(localErrors).length > 0) {
+      setFieldErrors(localErrors);
+      return;
+    }
     setSubmitting(true);
-    setError(null);
     try {
-      await login(email, password);
+      await login(email.trim(), password);
       navigate(from, { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Login failed. Please try again.");
+      setFormError(err instanceof ApiError ? err.message : "Login failed. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -94,7 +127,10 @@ export function LoginPage() {
           Your session expired — please sign in again.
         </p>
       ) : null}
-      <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate={false}>
+      {/* noValidate: validation errors render through the shared field-error
+          wiring (summary + per-field messages) instead of native bubbles. */}
+      <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
+        <FieldErrorSummary errors={fieldErrors} targets={LOGIN_FIELD_TARGETS} />
         <div>
           <label htmlFor="email" className="block text-sm font-medium text-slate-700">
             Email address
@@ -106,9 +142,14 @@ export function LoginPage() {
             autoComplete="email"
             required
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              clearFieldError("email");
+            }}
+            {...fieldErrorProps("email", fieldErrors.email)}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
+          <FieldErrors id="email" messages={fieldErrors.email} />
         </div>
         <div>
           <label htmlFor="password" className="block text-sm font-medium text-slate-700">
@@ -121,15 +162,16 @@ export function LoginPage() {
             autoComplete="current-password"
             required
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              clearFieldError("password");
+            }}
+            {...fieldErrorProps("password", fieldErrors.password)}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
+          <FieldErrors id="password" messages={fieldErrors.password} />
         </div>
-        {error ? (
-          <p role="alert" className="rounded bg-red-50 px-3 py-2 text-sm text-red-800">
-            {error}
-          </p>
-        ) : null}
+        <FormError message={formError} />
         <button
           type="submit"
           disabled={submitting}
