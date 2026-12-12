@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -202,6 +202,11 @@ function renderManual(
 
 afterEach(() => vi.unstubAllGlobals());
 
+async function flushEffects() {
+  await act(async () => {});
+}
+
+
 describe("CodeProjectGradingPage", () => {
   it("renders automated and manual matrix cells with focused grading links", async () => {
     stubFetch();
@@ -291,6 +296,7 @@ describe("ProjectManualGradePage", () => {
     renderManual("/courses/1/code-projects/2/grading/criteria/style/attempts/7");
 
     expect(await screen.findByText(/Ada Learner/)).toBeInTheDocument();
+    await flushEffects();
     fireEvent.keyDown(window, { key: "z" });
     expect(await screen.findByText(/Grace Learner/)).toBeInTheDocument();
 
