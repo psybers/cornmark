@@ -487,7 +487,9 @@ class SubmissionVersion(models.Model):
     provider_submission_id = models.CharField(max_length=255, null=True, blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
     # ADR 0118: staff on-behalf uploads record the acting user and mark
-    # the version; ``late_penalty_exempt`` waives the ADR 0117 penalty
+    # the version; ordinary learner uploads also record the uploader here
+    # so group submissions can attribute each attempt to the member who
+    # uploaded it. ``late_penalty_exempt`` waives the ADR 0117 penalty
     # for this version while keeping the receipt timestamp truthful.
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
