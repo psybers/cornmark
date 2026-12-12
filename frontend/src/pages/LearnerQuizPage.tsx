@@ -216,8 +216,13 @@ function ReleasedQuestionGrade({
   );
 }
 
-function answerIsComplete(node: LearnerQuizQuestionNode, draft: Draft | undefined): boolean {
-  if (!draft) return false;
+function answerIsComplete(
+  node: LearnerQuizQuestionNode,
+  draft: Draft | undefined,
+  hasSavedResponse: boolean,
+  touched: boolean,
+): boolean {
+  if (!draft || (!hasSavedResponse && !touched)) return false;
   const payload = payloadFromDraft(node, draft);
   if (payload === null) return false;
   if (
@@ -261,7 +266,9 @@ export function LearnerQuizPage() {
   // questions overlap, and each PUT returns a whole-attempt snapshot, so
   // saves are serialized per question and snapshots merged by revision.
   const inFlight = useRef<Record<number, Promise<unknown>>>({});
+  const fileInFlight = useRef<Record<number, Promise<boolean>>>({});
   const editGeneration = useRef<Record<number, number>>({});
+  const submitLock = useRef(false);
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(qid)) {
@@ -403,7 +410,13 @@ export function LearnerQuizPage() {
     (node: LearnerQuizQuestionNode, draft: Draft) => {
       setDrafts((prev) => ({ ...prev, [node.id]: draft }));
       latest.current.drafts = { ...latest.current.drafts, [node.id]: draft };
-      if (!latest.current.attempt?.writable || node.question_type === "file_upload") return;
+      if (
+        submitLock.current ||
+        !latest.current.attempt?.writable ||
+        node.question_type === "file_upload"
+      ) {
+        return;
+      }
       editGeneration.current[node.id] = (editGeneration.current[node.id] ?? 0) + 1;
       setStatus(node.id, "not_saved");
       const existing = timers.current[node.id];
@@ -416,32 +429,44 @@ export function LearnerQuizPage() {
   );
 
   const onFile = useCallback(
-    async (node: LearnerQuizQuestionNode, file: File | null) => {
+    (node: LearnerQuizQuestionNode, file: File | null): Promise<boolean> => {
+      if (submitLock.current) return Promise.resolve(false);
       setFileBusy((p) => ({ ...p, [node.id]: true }));
       setFileStatuses((p) => ({ ...p, [node.id]: "saving" }));
-      try {
-        if (file) {
-          await uploadLearnerQuizResponseFile(cid, qid, node.id, file);
-        } else {
-          await deleteLearnerQuizResponseFile(cid, qid, node.id);
+      const job = (async () => {
+        try {
+          if (file) {
+            await uploadLearnerQuizResponseFile(cid, qid, node.id, file);
+          } else {
+            await deleteLearnerQuizResponseFile(cid, qid, node.id);
+          }
+          const att = await getLearnerQuizAttempt(cid, qid);
+          if (att.attempt) setAttempt(att.attempt);
+          setFileStatuses((p) => ({ ...p, [node.id]: "saved" }));
+          setFileErrors((p) => {
+            const next = { ...p };
+            delete next[node.id];
+            return next;
+          });
+          return true;
+        } catch (e) {
+          setFileStatuses((p) => ({ ...p, [node.id]: "error" }));
+          setFileErrors((p) => ({
+            ...p,
+            [node.id]: fileErrorDetail(e),
+          }));
+          return false;
+        } finally {
+          setFileBusy((p) => ({ ...p, [node.id]: false }));
         }
-        const att = await getLearnerQuizAttempt(cid, qid);
-        if (att.attempt) setAttempt(att.attempt);
-        setFileStatuses((p) => ({ ...p, [node.id]: "saved" }));
-        setFileErrors((p) => {
-          const next = { ...p };
-          delete next[node.id];
-          return next;
-        });
-      } catch (e) {
-        setFileStatuses((p) => ({ ...p, [node.id]: "error" }));
-        setFileErrors((p) => ({
-          ...p,
-          [node.id]: fileErrorDetail(e),
-        }));
-      } finally {
-        setFileBusy((p) => ({ ...p, [node.id]: false }));
-      }
+      })();
+      fileInFlight.current[node.id] = job;
+      void job.then(() => {
+        if (fileInFlight.current[node.id] === job) {
+          delete fileInFlight.current[node.id];
+        }
+      });
+      return job;
     },
     [cid, qid],
   );
@@ -489,36 +514,43 @@ export function LearnerQuizPage() {
   // captured before the attempt freezes. Shared by the manual submit
   // button and the time-limit auto-submit.
   const performSubmit = useCallback(async () => {
-    const flushResults: unknown[] = [];
-    for (const [key, t] of Object.entries(timers.current)) {
-      clearTimeout(t);
-      delete timers.current[Number(key)];
-      const node = detail?.questions.find((n) => n.id === Number(key));
-      if (node) flushResults.push(await saveNow(node));
-    }
-    flushResults.push(...(await Promise.allSettled(Object.values(inFlight.current))).map((r) =>
-      r.status === "fulfilled" ? r.value : false,
-    ));
-    if (flushResults.some((r) => r === false)) {
-      throw new Error("Some answers could not be saved; the quiz was not submitted.");
-    }
-    const res = await submitLearnerQuizAttempt(cid, qid);
-    if (res.attempt) {
-      setAttempt(res.attempt);
-      latest.current.attempt = res.attempt;
+    if (submitLock.current) return;
+    submitLock.current = true;
+    setSubmitBusy(true);
+    try {
+      const fileJobs = Object.values(fileInFlight.current);
+      const flushResults: unknown[] = [];
+      for (const [key, t] of Object.entries(timers.current)) {
+        clearTimeout(t);
+        delete timers.current[Number(key)];
+        const node = detail?.questions.find((n) => n.id === Number(key));
+        if (node) flushResults.push(await saveNow(node));
+      }
+      flushResults.push(...(await Promise.allSettled(Object.values(inFlight.current))).map((r) =>
+        r.status === "fulfilled" ? r.value : false,
+      ));
+      flushResults.push(...(await Promise.all(fileJobs)));
+      if (flushResults.some((r) => r === false)) {
+        throw new Error("Some answers or files could not be saved; the quiz was not submitted.");
+      }
+      const res = await submitLearnerQuizAttempt(cid, qid);
+      if (res.attempt) {
+        setAttempt(res.attempt);
+        latest.current.attempt = res.attempt;
+      }
+    } finally {
+      submitLock.current = false;
+      setSubmitBusy(false);
     }
   }, [cid, detail, qid, saveNow]);
 
   const onSubmit = useCallback(async () => {
-    setSubmitBusy(true);
     try {
       await performSubmit();
       setConfirmSubmit(false);
       setError(null);
     } catch (e) {
       setError(errorDetail(e, "Could not submit the quiz."));
-    } finally {
-      setSubmitBusy(false);
     }
   }, [performSubmit]);
 
@@ -619,7 +651,12 @@ export function LearnerQuizPage() {
   const unansweredCount = leaves.filter((node) =>
     node.question_type === "file_upload"
       ? attempt?.responses[String(node.id)]?.has_file !== true
-      : !answerIsComplete(node, drafts[node.id]),
+      : !answerIsComplete(
+        node,
+        drafts[node.id],
+        attempt?.responses[String(node.id)] !== undefined,
+        (editGeneration.current[node.id] ?? 0) > 0,
+      ),
   ).length;
   const unsavedCount = leaves.filter((node) => {
     const textState = statuses[node.id] ?? "idle";
@@ -628,6 +665,9 @@ export function LearnerQuizPage() {
       ["not_saved", "saving", "error", "conflict", "incomplete"].includes(state),
     );
   }).length;
+  const failedFileCount = leaves.filter((node) =>
+    node.question_type === "file_upload" && fileStatuses[node.id] === "error",
+  ).length;
   const remainingMs = autoSubmitAt !== null ? autoSubmitAt - nowMs : null;
 
   // Post-release auto-graded leaves show right/wrong marks instead of
@@ -656,7 +696,7 @@ export function LearnerQuizPage() {
         node={node}
         titleId={titleId}
         saved={attempt?.responses[String(node.id)]}
-        writable={writable}
+        writable={writable && !submitBusy}
         status={statuses[node.id] ?? "idle"}
         draft={drafts[node.id] ?? initialAnswerDraft(node)}
         onDraft={(d) => onDraft(node, d)}
@@ -879,8 +919,14 @@ export function LearnerQuizPage() {
                     <li>
                       {unsavedCount === 0
                         ? "All entered answers are saved."
-                        : `${unsavedCount} question${unsavedCount === 1 ? " has" : "s have"} unsaved, incomplete, or failed saves.`}
+                        : `${unsavedCount} question${unsavedCount === 1 ? " has" : "s have"} unsaved, incomplete, conflicted, or failed saves.`}
                     </li>
+                    {failedFileCount > 0 ? (
+                      <li>
+                        Failed file uploads are not retried automatically — choose
+                        the file again or submit without it.
+                      </li>
+                    ) : null}
                   </ul>
                 </div>
                 <div className="flex gap-3">
@@ -894,8 +940,9 @@ export function LearnerQuizPage() {
                   </button>
                   <button
                     type="button"
+                    disabled={submitBusy}
                     onClick={() => setConfirmSubmit(false)}
-                    className="rounded border border-slate-300 px-4 py-2 text-sm"
+                    className="rounded border border-slate-300 px-4 py-2 text-sm disabled:opacity-50"
                   >
                     Keep editing
                   </button>
