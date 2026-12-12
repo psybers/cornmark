@@ -91,7 +91,9 @@ function availabilityFor(
 
 function itemDetails(item: CourseworkItem, now: number): ReactNode[] {
   const parts: ReactNode[] = [];
-  if (item.dueAt) {
+  // Exams have no learner-meaningful due date (grading is staff-paced),
+  // so neither the list nor the exam detail page shows one.
+  if (item.dueAt && item.kind !== "exam") {
     parts.push(`Due ${formatDateTimeInTimeZone(item.dueAt, item.timeZone)}`);
   } else if (item.kind !== "exam") {
     parts.push("No due date");
