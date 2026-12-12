@@ -1337,8 +1337,12 @@ describe("GradingPage", () => {
     await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("2"));
     fireEvent.keyDown(window, { key: "." });
     await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("3"));
+    fireEvent.keyDown(window, { key: "." });
+    expect(screen.getByLabelText("Question")).toHaveValue("3");
     fireEvent.keyDown(window, { key: "," });
     await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("2"));
+    fireEvent.keyDown(window, { key: "," });
+    expect(screen.getByLabelText("Question")).toHaveValue("2");
     void user;
   });
 
