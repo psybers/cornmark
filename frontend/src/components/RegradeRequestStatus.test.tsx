@@ -3,7 +3,17 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "../api/client";
 import { RegradeDisputeForm, RegradeRequestStatus } from "./RegradeRequestStatus";
+
+function apiValidationError(fieldErrors: Record<string, string[]>): ApiError {
+  return new ApiError(400, {
+    detail: "Validation failed.",
+    code: "invalid",
+    request_id: "req-test",
+    field_errors: fieldErrors,
+  } as never);
+}
 
 describe("RegradeRequestStatus", () => {
   it("renders nothing when there is no history or dispute action", () => {
@@ -133,5 +143,41 @@ describe("RegradeDisputeForm", () => {
     await userEvent.keyboard("{Escape}");
 
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("associates API field errors with the reason textarea", () => {
+    render(
+      <RegradeDisputeForm
+        itemLabel="Question 1"
+        busy={false}
+        error={apiValidationError({ reason: ["This field may not be blank."] })}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    const textarea = screen.getByRole("textbox");
+    expect(textarea).toHaveAttribute("aria-invalid", "true");
+    const describedBy = textarea.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    const errorEl = document.getElementById(describedBy!.split(" ")[0]);
+    expect(errorEl).toHaveTextContent("This field may not be blank.");
+    expect(screen.getByRole("link", { name: /Regrade request reason/ })).toBeInTheDocument();
+  });
+
+  it("keeps non-field API errors at the form level", () => {
+    render(
+      <RegradeDisputeForm
+        itemLabel="Question 1"
+        busy={false}
+        error={apiValidationError({ non_field_errors: ["The request window has closed."] })}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    const textarea = screen.getByRole("textbox");
+    expect(textarea).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByText(/The request window has closed/)).toBeInTheDocument();
   });
 });

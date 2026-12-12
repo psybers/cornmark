@@ -2,6 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, type StaffGroupsDocument, type StaffStudent } from "../api/client";
 import { LoadingState } from "./states";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  useFormErrors,
+} from "./formErrors";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -45,6 +51,12 @@ export function GroupsPanel({
 }) {
   const [doc, setDoc] = useState<StaffGroupsDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const {
+    fieldErrors: memberErrors,
+    formError: memberFormError,
+    clearErrors: clearMemberErrors,
+    applyApiError: applyMemberApiError,
+  } = useFormErrors("Failed to save group.");
   const [busy, setBusy] = useState(false);
   const [editingGroupId, setEditingGroupId] = useState<number | "new" | null>(null);
   const [draftIds, setDraftIds] = useState<Set<number>>(new Set());
@@ -85,6 +97,7 @@ export function GroupsPanel({
     if (editingGroupId === null) return;
     setBusy(true);
     setError(null);
+    clearMemberErrors();
     try {
       const ids = [...draftIds];
       if (editingGroupId === "new") {
@@ -96,7 +109,7 @@ export function GroupsPanel({
       await load();
       onChanged();
     } catch (e) {
-      setError(errorDetail(e, "Failed to save group."));
+      applyMemberApiError(e, { member_enrollment_ids: { id: "group-member-picker", label: "Group members" } }, "Failed to save group.");
     } finally {
       setBusy(false);
     }
@@ -114,6 +127,7 @@ export function GroupsPanel({
     if (!group) return;
     setBusy(true);
     setError(null);
+    clearMemberErrors();
     try {
       await api.setMembers(groupId, [
         ...group.members.map((m) => m.enrollment_id),
@@ -122,7 +136,7 @@ export function GroupsPanel({
       await load();
       onChanged();
     } catch (e) {
-      setError(errorDetail(e, "Failed to add student to group."));
+      applyMemberApiError(e, { member_enrollment_ids: { id: "group-member-picker", label: "Group members" } }, "Failed to add student to group.");
     } finally {
       setBusy(false);
     }
@@ -160,6 +174,11 @@ export function GroupsPanel({
 
   return (
     <div className="mt-3 space-y-3">
+      <FieldErrorSummary
+        errors={memberErrors}
+        targets={{ member_enrollment_ids: { id: "group-member-picker", label: "Group members" } }}
+      />
+      <FormError message={memberFormError} className="text-sm text-red-700" />
       {error ? (
         <p role="alert" className="text-sm text-red-700">
           {error}
@@ -233,6 +252,7 @@ export function GroupsPanel({
                   onSave={() => void save()}
                   onCancel={() => setEditingGroupId(null)}
                   busy={busy}
+                  errors={memberErrors.member_enrollment_ids}
                 />
               ) : null}
             </li>
@@ -249,6 +269,7 @@ export function GroupsPanel({
             onSave={() => void save()}
             onCancel={() => setEditingGroupId(null)}
             busy={busy}
+            errors={memberErrors.member_enrollment_ids}
           />
         </div>
       ) : (
@@ -333,6 +354,7 @@ function MemberPicker({
   onSave,
   onCancel,
   busy,
+  errors = undefined,
 }: {
   students: { enrollment_id: number; name: string; group_id: number | null }[];
   currentGroupId?: number | null;
@@ -342,10 +364,16 @@ function MemberPicker({
   onSave: () => void;
   onCancel: () => void;
   busy: boolean;
+  errors?: string[];
 }) {
   const overLimit = maxSize !== null && selected.size > maxSize;
   return (
-    <div className="mt-2 space-y-2">
+    <fieldset
+      id="group-member-picker"
+      aria-describedby={errors?.length ? "group-member-picker-errors" : undefined}
+      className="mt-2 space-y-2"
+    >
+      <legend className="sr-only">Group members</legend>
       {students.length === 0 ? (
         <p className="text-xs text-slate-500">No eligible students.</p>
       ) : (
@@ -400,6 +428,7 @@ function MemberPicker({
         </button>
         <span className="text-xs text-slate-500">{selected.size} selected</span>
       </div>
-    </div>
+      <FieldErrors id="group-member-picker" messages={errors} />
+    </fieldset>
   );
 }

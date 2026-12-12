@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { formatInTimeZone, parseInTimeZone } from "../lib/timezone";
+import { FieldErrors, fieldErrorProps } from "./formErrors";
 
 const inputClass = "mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm";
 const labelClass = "block text-sm font-medium";
@@ -199,10 +200,14 @@ export function LateSubmissionSettings({
   idPrefix,
   value,
   onChange,
+  cutoffErrors,
+  penaltyErrors,
 }: {
   idPrefix: string;
   value: LateSubmissionFormValue;
   onChange: (next: LateSubmissionFormValue) => void;
+  cutoffErrors?: string[];
+  penaltyErrors?: string[];
 }) {
   const { custom } = value;
   const [newThreshold, setNewThreshold] = useState({ afterHours: "", amount: "" });
@@ -244,8 +249,10 @@ export function LateSubmissionSettings({
               type="datetime-local"
               value={value.cutoff}
               onChange={(e) => onChange({ ...value, cutoff: e.target.value })}
+              {...fieldErrorProps(`${idPrefix}-late-cutoff`, cutoffErrors)}
               className={inputClass}
             />
+            <FieldErrors id={`${idPrefix}-late-cutoff`} messages={cutoffErrors} />
             <p className={helpClass}>
               Leave blank to accept late work with no cutoff. When set, it must be
               later than the due date.
@@ -264,6 +271,7 @@ export function LateSubmissionSettings({
                   penaltyPreset: e.target.value as LatePenaltyPreset,
                 })
               }
+              {...fieldErrorProps(`${idPrefix}-late-penalty`, penaltyErrors)}
               className={inputClass}
             >
               {PRESET_OPTIONS.map((o) => (
@@ -272,6 +280,7 @@ export function LateSubmissionSettings({
                 </option>
               ))}
             </select>
+            <FieldErrors id={`${idPrefix}-late-penalty`} messages={penaltyErrors} />
             <p className={helpClass}>
               {PRESET_OPTIONS.find((o) => o.value === value.penaltyPreset)?.hint}
             </p>

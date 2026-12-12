@@ -216,3 +216,16 @@
 .help-body th {
   background: #f8fafc;
 }
+
+/* A11Y-12: consistent visual required-field indicator. The native
+   `required` attribute already exposes the constraint to assistive
+   technology; this adds the matching visible marker without needing
+   per-form markup. Covers both wrapping labels and htmlFor labels that
+   immediately precede their control. The "/" alternate-text form keeps
+   the marker out of the accessibility tree where supported so screen
+   readers do not announce it twice. */
+label:has(> input:required, > select:required, > textarea:required)::before,
+label:has(+ input:required, + select:required, + textarea:required)::before {
+  content: "* " / "";
+  color: #b91c1c;
+}

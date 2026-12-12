@@ -3,7 +3,6 @@ import type { FormEvent } from "react";
 import { useParams } from "react-router";
 
 import {
-  ApiError,
   getCourse,
   getCourseSettings,
   updateCourseSettings,
@@ -18,6 +17,14 @@ import {
   windowModeFromCourse,
   type RegradeWindowMode,
 } from "../components/RegradeWindowFields";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "../components/formErrors";
 import { ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -41,21 +48,46 @@ function rubricModeLabel(mode: RubricScoringMode): string {
   return RUBRIC_SCORING_MODES.find((m) => m.value === mode)?.label ?? mode;
 }
 
-function errorDetail(err: unknown): string {
-  if (err instanceof ApiError) {
-    const fieldMessages = Object.values(err.fieldErrors ?? {})
-      .flat()
-      .join(" ");
-    return fieldMessages || err.message;
-  }
-  return err instanceof Error ? err.message : "Something went wrong.";
-}
-
 function lmsDefaultLabel(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === "") return "not provided";
   const text = String(value);
   return text.length > 140 ? `${text.slice(0, 140)}…` : text;
 }
+
+
+const COURSE_DETAIL_FIELD_TARGETS = {
+  name: { id: "course-settings-name", label: "Course name" },
+  description: { id: "course-settings-description", label: "Description" },
+  term: { id: "course-settings-term", label: "Term" },
+  year: { id: "course-settings-year", label: "Year" },
+} satisfies FieldErrorTargets;
+
+const GRADING_FIELD_TARGETS = {
+  anonymous_grading: { id: "course-anonymous-grading", label: "Anonymous grading" },
+  regrade_request_window_days: {
+    id: "course-regrade-window-days",
+    label: "Days after grade release",
+  },
+  regrade_request_window_unlimited: {
+    id: "course-regrade-window-mode",
+    label: "Regrade request window",
+  },
+} satisfies FieldErrorTargets;
+
+const RUBRIC_DEFAULT_FIELD_TARGETS = {
+  rubric_default_scoring_mode: {
+    id: "rubric-default-scoring-mode",
+    label: "Scoring method",
+  },
+  rubric_default_allow_negative: {
+    id: "rubric-default-allow-negative",
+    label: "Allow negative",
+  },
+  rubric_default_allow_over_max: {
+    id: "rubric-default-allow-over-max",
+    label: "Allow over max",
+  },
+} satisfies FieldErrorTargets;
 
 export function CourseSettingsPage() {
   usePageTitle("Course settings");
@@ -79,9 +111,29 @@ export function CourseSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [savingGrading, setSavingGrading] = useState(false);
   const [savingRubricDefaults, setSavingRubricDefaults] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [gradingFormError, setGradingFormError] = useState<string | null>(null);
-  const [rubricFormError, setRubricFormError] = useState<string | null>(null);
+  const {
+    fieldErrors: detailFieldErrors,
+    formError,
+    setLocalFieldError: setDetailFieldError,
+    clearFieldError: clearDetailFieldError,
+    clearErrors: clearDetailErrors,
+    applyApiError: applyDetailApiError,
+  } = useFormErrors("Failed to save course settings.");
+  const {
+    fieldErrors: gradingFieldErrors,
+    formError: gradingFormError,
+    setLocalFieldError: setGradingFieldError,
+    clearFieldError: clearGradingFieldError,
+    clearErrors: clearGradingErrors,
+    applyApiError: applyGradingApiError,
+  } = useFormErrors("Failed to save grading settings.");
+  const {
+    fieldErrors: rubricFieldErrors,
+    formError: rubricFormError,
+    clearFieldError: clearRubricFieldError,
+    clearErrors: clearRubricErrors,
+    applyApiError: applyRubricApiError,
+  } = useFormErrors("Failed to save rubric defaults.");
   const [saved, setSaved] = useState(false);
   const [gradingSaved, setGradingSaved] = useState(false);
   const [rubricSaved, setRubricSaved] = useState(false);
@@ -134,9 +186,9 @@ export function CourseSettingsPage() {
     setRubricScoringMode("additive");
     setRubricAllowNegative(false);
     setRubricAllowOverMax(false);
-    setFormError(null);
-    setGradingFormError(null);
-    setRubricFormError(null);
+    clearDetailErrors();
+    clearGradingErrors();
+    clearRubricErrors();
     setSaved(false);
     setGradingSaved(false);
     setRubricSaved(false);
@@ -158,11 +210,11 @@ export function CourseSettingsPage() {
   async function handleSave(event: FormEvent) {
     event.preventDefault();
     if (!courseId || !isInstructor || saving) return;
-    setFormError(null);
+    clearDetailErrors();
     setSaved(false);
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setFormError("Course name is required.");
+      setDetailFieldError("name", "Enter a course name.");
       return;
     }
     const trimmedYear = year.trim();
@@ -170,7 +222,7 @@ export function CourseSettingsPage() {
     if (trimmedYear) {
       parsedYear = Number.parseInt(trimmedYear, 10);
       if (!Number.isInteger(parsedYear) || String(parsedYear) !== trimmedYear) {
-        setFormError("Year must be a whole number.");
+        setDetailFieldError("year", "Enter a whole-number year.");
         return;
       }
     }
@@ -197,7 +249,7 @@ export function CourseSettingsPage() {
       notifyCourseRenamed(courseId, updated.name);
       setSaved(true);
     } catch (e) {
-      setFormError(errorDetail(e));
+      applyDetailApiError(e, COURSE_DETAIL_FIELD_TARGETS, "Failed to save course settings.");
     } finally {
       setSaving(false);
     }
@@ -206,15 +258,16 @@ export function CourseSettingsPage() {
   async function handleSaveGrading(event: FormEvent) {
     event.preventDefault();
     if (!courseId || !isInstructor || savingGrading) return;
-    setGradingFormError(null);
+    clearGradingErrors();
     setGradingSaved(false);
     const regradeWindow = courseWindowPayload(
       regradeWindowMode === "unlimited" ? "unlimited" : "days",
       regradeWindowDays,
     );
     if (regradeWindow === null) {
-      setGradingFormError(
-        "Regrade request window must be a whole number of days (0 or more).",
+      setGradingFieldError(
+        "regrade_request_window_days",
+        "Enter a whole number of days (0 or more).",
       );
       return;
     }
@@ -231,7 +284,7 @@ export function CourseSettingsPage() {
       setRegradeWindowDays(String(updated.regrade_request_window_days));
       setGradingSaved(true);
     } catch (e) {
-      setGradingFormError(errorDetail(e));
+      applyGradingApiError(e, GRADING_FIELD_TARGETS, "Failed to save grading settings.");
     } finally {
       setSavingGrading(false);
     }
@@ -240,7 +293,7 @@ export function CourseSettingsPage() {
   async function handleSaveRubricDefaults(event: FormEvent) {
     event.preventDefault();
     if (!courseId || !isInstructor || savingRubricDefaults) return;
-    setRubricFormError(null);
+    clearRubricErrors();
     setRubricSaved(false);
     const payload: CourseSettingsUpdate = {
       rubric_default_scoring_mode: rubricScoringMode,
@@ -256,7 +309,7 @@ export function CourseSettingsPage() {
       setRubricAllowOverMax(updated.rubric_default_allow_over_max);
       setRubricSaved(true);
     } catch (e) {
-      setRubricFormError(errorDetail(e));
+      applyRubricApiError(e, RUBRIC_DEFAULT_FIELD_TARGETS, "Failed to save rubric defaults.");
     } finally {
       setSavingRubricDefaults(false);
     }
@@ -264,7 +317,7 @@ export function CourseSettingsPage() {
 
   async function handleResetToLmsDefaults() {
     if (!courseId || !isInstructor || saving) return;
-    setFormError(null);
+    clearDetailErrors();
     setSaved(false);
     setSaving(true);
     try {
@@ -289,7 +342,7 @@ export function CourseSettingsPage() {
       setSaved(true);
       setConfirmingReset(false);
     } catch (e) {
-      setFormError(errorDetail(e));
+      applyDetailApiError(e, COURSE_DETAIL_FIELD_TARGETS, "Failed to reset course settings.");
     } finally {
       setSaving(false);
     }
@@ -333,19 +386,25 @@ export function CourseSettingsPage() {
             className="max-w-2xl space-y-4 rounded-lg border border-slate-200 bg-white p-4"
             onSubmit={(event) => void handleSave(event)}
           >
+            <FieldErrorSummary errors={detailFieldErrors} targets={COURSE_DETAIL_FIELD_TARGETS} />
             <div>
               <label className="block text-sm">
                 <span className="mb-1 block text-slate-600">Course name</span>
                 <input
+                  id="course-settings-name"
                   type="text"
                   maxLength={255}
+                  required
                   value={name}
                   onChange={(e) => {
                     setName(e.target.value);
                     setSaved(false);
+                    clearDetailFieldError("name");
                   }}
+                  {...fieldErrorProps("course-settings-name", detailFieldErrors.name)}
                   className="w-full rounded border border-slate-300 px-3 py-2"
                 />
+                <FieldErrors id="course-settings-name" messages={detailFieldErrors.name} />
               </label>
               <span className="mt-1 block text-xs text-slate-500">
                 {lmsHint("name", settings.lms_name)}
@@ -356,14 +415,18 @@ export function CourseSettingsPage() {
               <label className="block text-sm">
                 <span className="mb-1 block text-slate-600">Description</span>
                 <textarea
+                  id="course-settings-description"
                   value={description}
                   onChange={(e) => {
                     setDescription(e.target.value);
                     setSaved(false);
+                    clearDetailFieldError("description");
                   }}
+                  {...fieldErrorProps("course-settings-description", detailFieldErrors.description)}
                   rows={4}
                   className="w-full rounded border border-slate-300 px-3 py-2"
                 />
+                <FieldErrors id="course-settings-description" messages={detailFieldErrors.description} />
               </label>
               <span className="mt-1 block text-xs text-slate-500">
                 {lmsHint("description", settings.lms_description)}
@@ -375,11 +438,14 @@ export function CourseSettingsPage() {
                 <label className="text-sm">
                   <span className="mb-1 block text-slate-600">Term</span>
                   <select
+                    id="course-settings-term"
                     value={term}
                     onChange={(e) => {
                       setTerm(e.target.value as TermValue | "");
                       setSaved(false);
+                      clearDetailFieldError("term");
                     }}
+                    {...fieldErrorProps("course-settings-term", detailFieldErrors.term)}
                     className="rounded border border-slate-300 px-3 py-2"
                   >
                     <option value="">
@@ -391,6 +457,7 @@ export function CourseSettingsPage() {
                       </option>
                     ))}
                   </select>
+                  <FieldErrors id="course-settings-term" messages={detailFieldErrors.term} />
                 </label>
                 <span className="mt-1 block text-xs text-slate-500">
                   {lmsHint("term", settings.lms_term)}
@@ -401,6 +468,7 @@ export function CourseSettingsPage() {
                 <label className="text-sm">
                   <span className="mb-1 block text-slate-600">Year</span>
                   <input
+                    id="course-settings-year"
                     type="number"
                     min={1900}
                     max={2100}
@@ -409,9 +477,12 @@ export function CourseSettingsPage() {
                     onChange={(e) => {
                       setYear(e.target.value);
                       setSaved(false);
+                      clearDetailFieldError("year");
                     }}
+                    {...fieldErrorProps("course-settings-year", detailFieldErrors.year)}
                     className="w-28 rounded border border-slate-300 px-3 py-2"
                   />
+                  <FieldErrors id="course-settings-year" messages={detailFieldErrors.year} />
                 </label>
                 <span className="mt-1 block text-xs text-slate-500">
                   {lmsHint("year", settings.lms_year)}
@@ -462,11 +533,7 @@ export function CourseSettingsPage() {
                 </p>
               ) : null}
             </div>
-            {formError ? (
-              <p role="alert" className="text-sm font-medium text-red-700">
-                {formError}
-              </p>
-            ) : null}
+            <FormError message={formError} className="text-sm font-medium text-red-700" />
           </form>
         ) : (
           <dl className="max-w-2xl space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">
@@ -519,14 +586,18 @@ export function CourseSettingsPage() {
             className="max-w-2xl space-y-4 rounded-lg border border-slate-200 bg-white p-4"
             onSubmit={(event) => void handleSaveGrading(event)}
           >
+            <FieldErrorSummary errors={gradingFieldErrors} targets={GRADING_FIELD_TARGETS} />
             <label className="flex items-start gap-2 text-sm">
               <input
+                id="course-anonymous-grading"
                 type="checkbox"
                 checked={anonymousGrading}
                 onChange={(e) => {
                   setAnonymousGrading(e.target.checked);
                   setGradingSaved(false);
+                  clearGradingFieldError("anonymous_grading");
                 }}
+                {...fieldErrorProps("course-anonymous-grading", gradingFieldErrors.anonymous_grading)}
                 className="mt-0.5"
               />
               <span>
@@ -537,6 +608,7 @@ export function CourseSettingsPage() {
                 </span>
               </span>
             </label>
+            <FieldErrors id="course-anonymous-grading" messages={gradingFieldErrors.anonymous_grading} />
 
             <RegradeWindowFields
               idPrefix="course-regrade-window"
@@ -547,11 +619,15 @@ export function CourseSettingsPage() {
               onModeChange={(mode) => {
                 setRegradeWindowMode(mode === "inherit" ? "days" : mode);
                 setGradingSaved(false);
+                clearGradingFieldError("regrade_request_window_unlimited");
               }}
               onDaysChange={(value) => {
                 setRegradeWindowDays(value);
                 setGradingSaved(false);
+                clearGradingFieldError("regrade_request_window_days");
               }}
+              modeErrors={gradingFieldErrors.regrade_request_window_unlimited}
+              daysErrors={gradingFieldErrors.regrade_request_window_days}
             />
 
             <div className="flex items-center gap-3">
@@ -568,11 +644,7 @@ export function CourseSettingsPage() {
                 </p>
               ) : null}
             </div>
-            {gradingFormError ? (
-              <p role="alert" className="text-sm font-medium text-red-700">
-                {gradingFormError}
-              </p>
-            ) : null}
+            <FormError message={gradingFormError} className="text-sm font-medium text-red-700" />
           </form>
         ) : (
           <dl className="max-w-2xl space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">
@@ -616,15 +688,19 @@ export function CourseSettingsPage() {
             className="max-w-2xl space-y-4 rounded-lg border border-slate-200 bg-white p-4"
             onSubmit={(event) => void handleSaveRubricDefaults(event)}
           >
+            <FieldErrorSummary errors={rubricFieldErrors} targets={RUBRIC_DEFAULT_FIELD_TARGETS} />
             <div>
               <label className="block text-sm">
                 <span className="mb-1 block text-slate-600">Scoring method</span>
                 <select
+                  id="rubric-default-scoring-mode"
                   value={rubricScoringMode}
                   onChange={(e) => {
                     setRubricScoringMode(e.target.value as RubricScoringMode);
                     setRubricSaved(false);
+                    clearRubricFieldError("rubric_default_scoring_mode");
                   }}
+                  {...fieldErrorProps("rubric-default-scoring-mode", rubricFieldErrors.rubric_default_scoring_mode)}
                   className="rounded border border-slate-300 px-3 py-2"
                 >
                   {RUBRIC_SCORING_MODES.map((mode) => (
@@ -633,6 +709,7 @@ export function CourseSettingsPage() {
                     </option>
                   ))}
                 </select>
+                <FieldErrors id="rubric-default-scoring-mode" messages={rubricFieldErrors.rubric_default_scoring_mode} />
               </label>
               <span className="mt-1 block text-xs text-slate-500">
                 Manual leaves still need a base score on the question before
@@ -643,12 +720,15 @@ export function CourseSettingsPage() {
             <div className="flex flex-wrap gap-4">
               <label className="flex items-start gap-2 text-sm">
                 <input
+                  id="rubric-default-allow-negative"
                   type="checkbox"
                   checked={rubricAllowNegative}
                   onChange={(e) => {
                     setRubricAllowNegative(e.target.checked);
                     setRubricSaved(false);
+                    clearRubricFieldError("rubric_default_allow_negative");
                   }}
+                  {...fieldErrorProps("rubric-default-allow-negative", rubricFieldErrors.rubric_default_allow_negative)}
                   className="mt-0.5"
                 />
                 <span>
@@ -660,12 +740,15 @@ export function CourseSettingsPage() {
               </label>
               <label className="flex items-start gap-2 text-sm">
                 <input
+                  id="rubric-default-allow-over-max"
                   type="checkbox"
                   checked={rubricAllowOverMax}
                   onChange={(e) => {
                     setRubricAllowOverMax(e.target.checked);
                     setRubricSaved(false);
+                    clearRubricFieldError("rubric_default_allow_over_max");
                   }}
+                  {...fieldErrorProps("rubric-default-allow-over-max", rubricFieldErrors.rubric_default_allow_over_max)}
                   className="mt-0.5"
                 />
                 <span>
@@ -676,6 +759,8 @@ export function CourseSettingsPage() {
                 </span>
               </label>
             </div>
+            <FieldErrors id="rubric-default-allow-negative" messages={rubricFieldErrors.rubric_default_allow_negative} />
+            <FieldErrors id="rubric-default-allow-over-max" messages={rubricFieldErrors.rubric_default_allow_over_max} />
 
             <div className="flex items-center gap-3">
               <button
@@ -691,11 +776,7 @@ export function CourseSettingsPage() {
                 </p>
               ) : null}
             </div>
-            {rubricFormError ? (
-              <p role="alert" className="text-sm font-medium text-red-700">
-                {rubricFormError}
-              </p>
-            ) : null}
+            <FormError message={rubricFormError} className="text-sm font-medium text-red-700" />
           </form>
         ) : (
           <dl className="max-w-2xl space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">

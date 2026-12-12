@@ -10,6 +10,14 @@ import {
   type CodeProject,
   type CodeProjectListItem,
 } from "../api/client";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "./formErrors";
 
 type CourseRow = {
   id: string;
@@ -28,6 +36,12 @@ function errorDetail(e: unknown, fallback: string): string {
   }
   return e instanceof Error ? e.message : fallback;
 }
+
+
+const DUPLICATE_PROJECT_FIELD_TARGETS = {
+  source_project_id: { id: "dup-source-project", label: "Code project to copy" },
+  assignment_id: { id: "dup-target-assignment", label: "LMS assignment" },
+} satisfies FieldErrorTargets;
 
 interface DuplicateProjectDialogProps {
   /** Course whose page the dialog was opened from; preselected as both
@@ -53,7 +67,14 @@ export function DuplicateProjectDialog({
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
   const [assignmentId, setAssignmentId] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    fieldErrors,
+    formError,
+    setFormError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Failed to duplicate.");
 
   useEffect(() => {
     let cancelled = false;
@@ -68,12 +89,12 @@ export function DuplicateProjectDialog({
         }
       })
       .catch((e) => {
-        if (!cancelled) setError(errorDetail(e, "Failed to load courses."));
+        if (!cancelled) setFormError(errorDetail(e, "Failed to load courses."));
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setFormError]);
 
   useEffect(() => {
     if (!sourceCourseId) return;
@@ -83,12 +104,12 @@ export function DuplicateProjectDialog({
         if (!cancelled) setSourceProjects(rows);
       })
       .catch((e) => {
-        if (!cancelled) setError(errorDetail(e, "Failed to load code projects."));
+        if (!cancelled) setFormError(errorDetail(e, "Failed to load code projects."));
       });
     return () => {
       cancelled = true;
     };
-  }, [sourceCourseId]);
+  }, [sourceCourseId, setFormError]);
 
   useEffect(() => {
     if (!targetCourseId) return;
@@ -98,18 +119,18 @@ export function DuplicateProjectDialog({
         if (!cancelled) setAssignments(rows);
       })
       .catch((e) => {
-        if (!cancelled) setError(errorDetail(e, "Failed to load assignments."));
+        if (!cancelled) setFormError(errorDetail(e, "Failed to load assignments."));
       });
     return () => {
       cancelled = true;
     };
-  }, [targetCourseId]);
+  }, [targetCourseId, setFormError]);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!sourceProjectId || !assignmentId || !targetCourseId) return;
     setSubmitting(true);
-    setError(null);
+    clearErrors();
     try {
       const project = await duplicateCodeProject(targetCourseId, {
         source_project_id: Number(sourceProjectId),
@@ -117,7 +138,7 @@ export function DuplicateProjectDialog({
       });
       onDuplicated(project, targetCourseId);
     } catch (e) {
-      setError(errorDetail(e, "Failed to duplicate project."));
+      applyApiError(e, DUPLICATE_PROJECT_FIELD_TARGETS, "Failed to duplicate project.");
       setSubmitting(false);
     }
   }
@@ -142,11 +163,8 @@ export function DuplicateProjectDialog({
           project. Submissions, grades, and version history are never copied.
         </p>
       </div>
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary errors={fieldErrors} targets={DUPLICATE_PROJECT_FIELD_TARGETS} />
+      <FormError message={formError} className="text-sm text-red-700" />
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="dup-source-course" className="block text-sm font-medium">
@@ -180,7 +198,11 @@ export function DuplicateProjectDialog({
             id="dup-source-project"
             required
             value={sourceProjectId}
-            onChange={(e) => setSourceProjectId(e.target.value)}
+            onChange={(e) => {
+              setSourceProjectId(e.target.value);
+              clearFieldError("source_project_id");
+            }}
+            {...fieldErrorProps("dup-source-project", fieldErrors.source_project_id)}
             disabled={sourceProjects === null}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50"
           >
@@ -194,6 +216,7 @@ export function DuplicateProjectDialog({
               </option>
             ))}
           </select>
+          <FieldErrors id="dup-source-project" messages={fieldErrors.source_project_id} />
           {sourceProjects !== null && sourceProjects.length === 0 ? (
             <p className="mt-1 text-xs text-slate-500">
               This course has no code projects to copy.
@@ -232,7 +255,11 @@ export function DuplicateProjectDialog({
             id="dup-target-assignment"
             required
             value={assignmentId}
-            onChange={(e) => setAssignmentId(e.target.value)}
+            onChange={(e) => {
+              setAssignmentId(e.target.value);
+              clearFieldError("assignment_id");
+            }}
+            {...fieldErrorProps("dup-target-assignment", fieldErrors.assignment_id)}
             disabled={assignments === null}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50"
           >
@@ -260,6 +287,7 @@ export function DuplicateProjectDialog({
               );
             })}
           </select>
+          <FieldErrors id="dup-target-assignment" messages={fieldErrors.assignment_id} />
           <p className="mt-1 text-xs text-slate-500">
             The new project links to an existing LMS assignment; CornMark never creates
             assignments. Copied points must be rebalanced to match the assignment before

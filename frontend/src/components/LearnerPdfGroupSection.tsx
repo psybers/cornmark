@@ -7,6 +7,14 @@ import {
   removeLearnerPdfGroupMember,
   type LearnerPdfGroupDocument,
 } from "../api/client";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "./formErrors";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -44,18 +52,28 @@ export function LearnerPdfGroupSection({
   const [candidateId, setCandidateId] = useState("");
   const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const fieldTargets: FieldErrorTargets = {
+    enrollment_id: { id: "pdf-group-candidate", label: "Add a classmate" },
+  };
+  const {
+    fieldErrors,
+    formError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Group update failed.");
 
   const load = useCallback(async () => {
     try {
       setDoc(await getLearnerPdfGroup(courseId, pdfId));
-      setError(null);
+      setLoadError(null);
     } catch (e) {
       // A 404 means the caller lost eligibility — hide the section.
       if (e instanceof ApiError && e.status === 404) {
         setDoc(null);
       } else {
-        setError(errorDetail(e, "Failed to load group."));
+        setLoadError(errorDetail(e, "Failed to load group."));
       }
     }
   }, [courseId, pdfId]);
@@ -70,13 +88,13 @@ export function LearnerPdfGroupSection({
     const enrollmentId = Number(candidateId);
     if (!Number.isInteger(enrollmentId)) return;
     setBusy(true);
-    setError(null);
+    clearErrors();
     try {
       setDoc(await addLearnerPdfGroupMember(courseId, pdfId, enrollmentId));
       setCandidateId("");
       onChanged?.();
     } catch (e) {
-      setError(errorDetail(e, "Failed to add member."));
+      applyApiError(e, fieldTargets, "Failed to add member.");
       void load();
     } finally {
       setBusy(false);
@@ -85,13 +103,13 @@ export function LearnerPdfGroupSection({
 
   async function handleRemove(enrollmentId: number) {
     setBusy(true);
-    setError(null);
+    clearErrors();
     try {
       setDoc(await removeLearnerPdfGroupMember(courseId, pdfId, enrollmentId));
       setConfirmRemoveId(null);
       onChanged?.();
     } catch (e) {
-      setError(errorDetail(e, "Failed to remove member."));
+      applyApiError(e, fieldTargets, "Failed to remove member.");
       setConfirmRemoveId(null);
       void load();
     } finally {
@@ -182,7 +200,11 @@ export function LearnerPdfGroupSection({
             <select
               id="pdf-group-candidate"
               value={candidateId}
-              onChange={(e) => setCandidateId(e.target.value)}
+              onChange={(e) => {
+                setCandidateId(e.target.value);
+                clearFieldError("enrollment_id");
+              }}
+              {...fieldErrorProps("pdf-group-candidate", fieldErrors.enrollment_id)}
               disabled={busy || groupAtMax}
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50"
             >
@@ -193,6 +215,7 @@ export function LearnerPdfGroupSection({
                 </option>
               ))}
             </select>
+            <FieldErrors id="pdf-group-candidate" messages={fieldErrors.enrollment_id} />
           </div>
           <button
             type="button"
@@ -209,11 +232,8 @@ export function LearnerPdfGroupSection({
           This group is full ({doc.group?.members.length ?? 0}/{doc.group_max_size}).
         </p>
       ) : null}
-      {error ? (
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary errors={fieldErrors} targets={fieldTargets} />
+      <FormError message={formError ?? loadError} className="mt-2 text-sm text-red-700" />
     </section>
   );
 }

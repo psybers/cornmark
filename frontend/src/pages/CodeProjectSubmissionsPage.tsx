@@ -53,7 +53,7 @@ export function CodeProjectSubmissionsPage() {
   const [error, setError] = useState<string | null>(null);
   const [behalfOpen, setBehalfOpen] = useState(false);
   const [behalfBusy, setBehalfBusy] = useState(false);
-  const [behalfError, setBehalfError] = useState<string | null>(null);
+  const [behalfError, setBehalfError] = useState<unknown>(null);
 
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid)) return;
@@ -113,7 +113,7 @@ export function CodeProjectSubmissionsPage() {
       );
       navigate(`/courses/${courseId}/code-projects/${pid}/submissions/${attempt.id}`);
     } catch (e) {
-      setBehalfError(errorDetail(e, "Submission failed."));
+      setBehalfError(e);
     } finally {
       setBehalfBusy(false);
     }

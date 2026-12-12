@@ -241,8 +241,11 @@ describe("CodeProjectPage", () => {
     await screen.findByRole("heading", { name: "Settings", level: 1 });
     fireEvent.submit(document.getElementById("ps-description")!.closest("form")!);
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Group max size is required",
+      "Enter a whole-number maximum group size of at least 2.",
     );
+    const maxGroupSize = screen.getByLabelText("Max group size");
+    expect(maxGroupSize).toHaveAttribute("aria-invalid", "true");
+    expect(maxGroupSize).toHaveAccessibleDescription(/maximum group size/);
     expect(
       requests.some((r) => r.method === "PATCH"),
     ).toBe(false);

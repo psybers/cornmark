@@ -17,7 +17,7 @@ import {
 } from "../api/client";
 import {
   isNewLocalAssignment,
-  localAssignmentError,
+  localAssignmentFieldErrors,
   localAssignmentPayload,
   LocalAssignmentFields,
   NEW_LOCAL_ASSIGNMENT,
@@ -26,6 +26,14 @@ import { DuplicateProjectDialog } from "../components/DuplicateProjectDialog";
 import { StatusBadge } from "../components/StatusBadge";
 import { SubmissionProgress } from "../components/SubmissionProgress";
 import { SyncPromptsPanel } from "../components/SyncPromptsPanel";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "../components/formErrors";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { getLanguageUi } from "../lib/languages";
@@ -279,6 +287,23 @@ interface CreateProjectFormProps {
   onCreated: (project: { id: number }) => void;
 }
 
+
+const CREATE_PROJECT_FIELD_TARGETS = {
+  assignment_id: { id: "cp-assignment", label: "Assignment" },
+  name: { id: "cp-new-assignment-name", label: "Assignment name" },
+  points_possible: { id: "cp-new-assignment-points", label: "Points possible" },
+  language: { id: "cp-language", label: "Language" },
+  open_at: { id: "cp-open-at", label: "Opens at" },
+  due_at: { id: "cp-due-at", label: "Due at" },
+  attempt_limit: { id: "cp-attempt-limit", label: "Attempt limit" },
+  cooldown: { id: "cp-cooldown", label: "Cooldown between attempts" },
+  required_packages: { id: "cp-packages", label: "Required packages" },
+  allow_student_dependencies: {
+    id: "cp-allow-student-dependencies",
+    label: "Allow students to add dependencies",
+  },
+} satisfies FieldErrorTargets;
+
 function CreateProjectForm({
   courseId,
   assignments,
@@ -319,28 +344,41 @@ function CreateProjectForm({
   const [newName, setNewName] = useState("");
   const [newPoints, setNewPoints] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    fieldErrors,
+    formError,
+    setFieldErrors,
+    setLocalFieldError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Failed to create project.");
   const packagesPlaceholder = languages.find((l) => l.name === language)
     ?.required_packages_placeholder;
   const supportsDependencies = getLanguageUi(language).supportsDependencies;
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    clearErrors();
     setSubmitting(true);
-    setError(null);
     const limit = attemptLimit.trim() === "" ? null : Number(attemptLimit);
     const cooldown = cooldownSeconds.trim() === "" ? null : Number(cooldownSeconds);
-    if ((limit !== null && !Number.isFinite(limit)) || (cooldown !== null && !Number.isFinite(cooldown))) {
-      setError("Attempt limit and cooldown must be numbers.");
+    if (limit !== null && (!Number.isFinite(limit) || !Number.isInteger(limit) || limit < 1)) {
+      setLocalFieldError("attempt_limit", "Enter a positive whole-number attempt limit.");
+      setSubmitting(false);
+      return;
+    }
+    if (cooldown !== null && (!Number.isFinite(cooldown) || !Number.isInteger(cooldown) || cooldown < 1)) {
+      setLocalFieldError("cooldown", "Enter a positive whole-number cooldown in seconds.");
       setSubmitting(false);
       return;
     }
     try {
       let resolvedAssignmentId = assignmentId;
       if (isNewLocalAssignment(assignmentId)) {
-        const fieldError = localAssignmentError(newName, newPoints);
-        if (fieldError) {
-          setError(fieldError);
+        const localErrors = localAssignmentFieldErrors(newName, newPoints);
+        if (Object.keys(localErrors).length > 0) {
+          setFieldErrors(localErrors);
           setSubmitting(false);
           return;
         }
@@ -368,7 +406,7 @@ function CreateProjectForm({
       });
       onCreated(project);
     } catch (e) {
-      setError(errorDetail(e, "Failed to create project."));
+      applyApiError(e, CREATE_PROJECT_FIELD_TARGETS, "Failed to create project.");
       setSubmitting(false);
     }
   }
@@ -380,11 +418,8 @@ function CreateProjectForm({
       aria-label="New code project"
     >
       <h2 className="text-lg font-semibold">New code project</h2>
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary errors={fieldErrors} targets={CREATE_PROJECT_FIELD_TARGETS} />
+      <FormError message={formError} className="text-sm text-red-700" />
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="cp-language" className="block text-sm font-medium">
@@ -394,7 +429,11 @@ function CreateProjectForm({
             id="cp-language"
             required
             value={language}
-            onChange={(e) => setLanguage(e.target.value)}
+            onChange={(e) => {
+              setLanguage(e.target.value);
+              clearFieldError("language");
+            }}
+            {...fieldErrorProps("cp-language", fieldErrors.language)}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
             <option value="" disabled>
@@ -406,6 +445,7 @@ function CreateProjectForm({
               </option>
             ))}
           </select>
+          <FieldErrors id="cp-language" messages={fieldErrors.language} />
           <p className="mt-1 text-xs text-slate-500">
             Can be changed later until the project has submissions.
           </p>
@@ -425,6 +465,7 @@ function CreateProjectForm({
             value={assignmentId}
             onChange={(e) => {
               setAssignmentId(e.target.value);
+              clearFieldError("assignment_id");
               const selected = assignments.find((a) => a.id === e.target.value);
               // Prefill the project window from the LMS assignment's
               // availability dates, shown in the course timezone like
@@ -432,6 +473,7 @@ function CreateProjectForm({
               if (selected?.unlock_at) setOpenAt(formatInTimeZone(selected.unlock_at, timeZone));
               if (selected?.due_at) setDueAt(formatInTimeZone(selected.due_at, timeZone));
             }}
+            {...fieldErrorProps("cp-assignment", fieldErrors.assignment_id)}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
             <option value="">Select an assignment…</option>
@@ -461,6 +503,7 @@ function CreateProjectForm({
               );
             })}
           </select>
+          <FieldErrors id="cp-assignment" messages={fieldErrors.assignment_id} />
           <p className="mt-1 text-xs text-slate-500">
             {hasLms
               ? canCreateLocal
@@ -474,8 +517,16 @@ function CreateProjectForm({
                 idPrefix="cp-new-assignment"
                 name={newName}
                 points={newPoints}
-                onNameChange={setNewName}
-                onPointsChange={setNewPoints}
+                onNameChange={(value) => {
+                  setNewName(value);
+                  clearFieldError("name");
+                }}
+                onPointsChange={(value) => {
+                  setNewPoints(value);
+                  clearFieldError("points_possible");
+                }}
+                nameErrors={fieldErrors.name}
+                pointsErrors={fieldErrors.points_possible}
               />
             </div>
           ) : null}
@@ -488,9 +539,14 @@ function CreateProjectForm({
             id="cp-open-at"
             type="datetime-local"
             value={openAt}
-            onChange={(e) => setOpenAt(e.target.value)}
+            onChange={(e) => {
+              setOpenAt(e.target.value);
+              clearFieldError("open_at");
+            }}
+            {...fieldErrorProps("cp-open-at", fieldErrors.open_at)}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
+          <FieldErrors id="cp-open-at" messages={fieldErrors.open_at} />
         </div>
         <div>
           <label htmlFor="cp-due-at" className="block text-sm font-medium">
@@ -500,9 +556,14 @@ function CreateProjectForm({
             id="cp-due-at"
             type="datetime-local"
             value={dueAt}
-            onChange={(e) => setDueAt(e.target.value)}
+            onChange={(e) => {
+              setDueAt(e.target.value);
+              clearFieldError("due_at");
+            }}
+            {...fieldErrorProps("cp-due-at", fieldErrors.due_at)}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
+          <FieldErrors id="cp-due-at" messages={fieldErrors.due_at} />
         </div>
         <div>
           <label htmlFor="cp-attempt-limit" className="block text-sm font-medium">
@@ -512,11 +573,17 @@ function CreateProjectForm({
             id="cp-attempt-limit"
             type="number"
             min={1}
+            step={1}
             value={attemptLimit}
-            onChange={(e) => setAttemptLimit(e.target.value)}
+            onChange={(e) => {
+              setAttemptLimit(e.target.value);
+              clearFieldError("attempt_limit");
+            }}
+            {...fieldErrorProps("cp-attempt-limit", fieldErrors.attempt_limit)}
             placeholder="Unlimited"
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
+          <FieldErrors id="cp-attempt-limit" messages={fieldErrors.attempt_limit} />
         </div>
         <div>
           <label htmlFor="cp-cooldown" className="block text-sm font-medium">
@@ -526,11 +593,17 @@ function CreateProjectForm({
             id="cp-cooldown"
             type="number"
             min={1}
+            step={1}
             value={cooldownSeconds}
-            onChange={(e) => setCooldownSeconds(e.target.value)}
+            onChange={(e) => {
+              setCooldownSeconds(e.target.value);
+              clearFieldError("cooldown");
+            }}
+            {...fieldErrorProps("cp-cooldown", fieldErrors.cooldown)}
             placeholder="None"
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
+          <FieldErrors id="cp-cooldown" messages={fieldErrors.cooldown} />
         </div>
         {supportsDependencies ? (
           <div className="space-y-2">
@@ -541,11 +614,16 @@ function CreateProjectForm({
               <textarea
                 id="cp-packages"
                 value={packages}
-                onChange={(e) => setPackages(e.target.value)}
+                onChange={(e) => {
+                  setPackages(e.target.value);
+                  clearFieldError("required_packages");
+                }}
+                {...fieldErrorProps("cp-packages", fieldErrors.required_packages)}
                 rows={3}
                 placeholder={packagesPlaceholder}
                 className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 font-mono text-sm"
               />
+              <FieldErrors id="cp-packages" messages={fieldErrors.required_packages} />
               <p className="mt-1 text-xs text-slate-500">
                 Instructor-mandated packages every submission must satisfy; student requirements may
                 only add to these.
@@ -553,12 +631,18 @@ function CreateProjectForm({
             </div>
             <label className="flex items-center gap-2 text-sm font-medium">
               <input
+                id="cp-allow-student-dependencies"
                 type="checkbox"
                 checked={allowStudentDeps}
-                onChange={(e) => setAllowStudentDeps(e.target.checked)}
+                onChange={(e) => {
+                  setAllowStudentDeps(e.target.checked);
+                  clearFieldError("allow_student_dependencies");
+                }}
+                {...fieldErrorProps("cp-allow-student-dependencies", fieldErrors.allow_student_dependencies)}
               />
               Allow students to add dependencies
             </label>
+            <FieldErrors id="cp-allow-student-dependencies" messages={fieldErrors.allow_student_dependencies} />
           </div>
         ) : null}
       </div>

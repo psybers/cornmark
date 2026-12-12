@@ -18,6 +18,14 @@ import {
   type RubricEntry,
 } from "../api/client";
 import { LoadingState } from "./states";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "./formErrors";
 import { pointsLabel } from "../lib/points";
 
 interface Props {
@@ -92,7 +100,13 @@ export function RubricPanel({
   const [rubric, setRubric] = useState<Rubric | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const {
+    fieldErrors,
+    formError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("The change was rejected.");
   const [busy, setBusy] = useState(false);
 
   // Config draft stays null until the user edits, so failed saves and
@@ -145,21 +159,44 @@ export function RubricPanel({
   }, [load]);
 
   const run = useCallback(
-    async (fn: () => Promise<Rubric>) => {
+    async (
+      fn: () => Promise<Rubric>,
+      targets: FieldErrorTargets = {},
+      message = "The change was rejected.",
+    ) => {
       setBusy(true);
-      setActionError(null);
+      clearErrors();
       try {
         setRubric(await fn());
         return true;
       } catch (e) {
-        setActionError(errorMessage(e, "The change was rejected."));
+        applyApiError(e, targets, message);
         return false;
       } finally {
         setBusy(false);
       }
     },
-    [],
+    [applyApiError, clearErrors],
   );
+
+  const configTargets: FieldErrorTargets = {
+    scoring_mode: { id: "rubric-scoring-mode", label: "Scoring mode" },
+    manual_base: { id: "rubric-manual-base", label: "Base score" },
+  };
+  const editEntryTargets: FieldErrorTargets = {
+    title: { id: "rubric-edit-title", label: "Title" },
+    points: { id: "rubric-edit-points", label: "Points" },
+    description: { id: "rubric-edit-description", label: "Description" },
+  };
+  const addEntryTargets: FieldErrorTargets = {
+    title: { id: "rubric-add-title", label: "New entry title" },
+    points: { id: "rubric-add-points", label: "New item points" },
+  };
+  const copyTargets: FieldErrorTargets = {
+    source_course_id: { id: "rubric-copy-course", label: "Course" },
+    source_assignment_id: { id: "rubric-copy-assignment", label: "Assignment" },
+    source_question_id: { id: "rubric-copy-question", label: "Question" },
+  };
 
   const saveConfig = () => {
     if (!config) return;
@@ -171,7 +208,11 @@ export function RubricPanel({
     if (config.scoring_mode === "manual") {
       body.manual_base = config.manual_base.trim() === "" ? null : config.manual_base.trim();
     }
-    void run(() => updateRubricConfig(courseId, assignmentId, questionId, body)).then(
+    void run(
+      () => updateRubricConfig(courseId, assignmentId, questionId, body),
+      configTargets,
+      "The rubric settings were rejected.",
+    ).then(
       (ok) => {
         if (ok) setDraft(null);
       },
@@ -191,6 +232,7 @@ export function RubricPanel({
   };
 
   const startAdd = (kind: "item" | "group", parentId: number | null = null) => {
+    clearErrors();
     if (amend) {
       setPendingAdd({ kind, parentId });
       setAddTitle("");
@@ -204,14 +246,17 @@ export function RubricPanel({
     if (!pendingAdd || !addTitle.trim()) return;
     const isItem = pendingAdd.kind === "item";
     if (isItem && addPoints.trim() === "") return;
-    void run(() =>
-      createRubricEntry(courseId, assignmentId, questionId, {
-        kind: pendingAdd.kind,
-        title: addTitle.trim(),
-        description: "",
-        points: isItem ? addPoints.trim() : null,
-        parent_id: pendingAdd.parentId,
-      }),
+    void run(
+      () =>
+        createRubricEntry(courseId, assignmentId, questionId, {
+          kind: pendingAdd.kind,
+          title: addTitle.trim(),
+          description: "",
+          points: isItem ? addPoints.trim() : null,
+          parent_id: pendingAdd.parentId,
+        }),
+      addEntryTargets,
+      "The rubric entry was rejected.",
     ).then((ok) => {
       if (ok) setPendingAdd(null);
     });
@@ -264,7 +309,13 @@ export function RubricPanel({
       setEditingEntry(null);
       return;
     }
-    if (await run(() => updateRubricEntry(courseId, assignmentId, questionId, entry.id, patch))) {
+    if (
+      await run(
+        () => updateRubricEntry(courseId, assignmentId, questionId, entry.id, patch),
+        editEntryTargets,
+        "The rubric entry was rejected.",
+      )
+    ) {
       setEditingEntry(null);
     }
   };
@@ -278,6 +329,7 @@ export function RubricPanel({
   };
 
   const openPicker = async () => {
+    clearErrors();
     setShowPicker(true);
     setPickerError(null);
     setPickerLoading(true);
@@ -336,12 +388,15 @@ export function RubricPanel({
 
   const doCopy = () => {
     if (!srcCourseId || srcAssignmentId === null || srcQuestionId === null) return;
-    void run(() =>
-      copyRubric(courseId, assignmentId, questionId, {
-        source_course_id: Number(srcCourseId),
-        source_assignment_id: srcAssignmentId,
-        source_question_id: srcQuestionId,
-      }),
+    void run(
+      () =>
+        copyRubric(courseId, assignmentId, questionId, {
+          source_course_id: Number(srcCourseId),
+          source_assignment_id: srcAssignmentId,
+          source_question_id: srcQuestionId,
+        }),
+      copyTargets,
+      "The rubric copy was rejected.",
     ).then((ok) => {
       if (ok) {
         setShowPicker(false);
@@ -372,33 +427,47 @@ export function RubricPanel({
         {isEditing ? (
           <div className="flex flex-wrap items-center gap-2">
             <input
+              id="rubric-edit-title"
               aria-label={`Title for ${entry.title}`}
               value={editingEntry!.title}
-              onChange={(e) =>
-                setEditingEntry({ ...editingEntry!, title: e.target.value })
-              }
+              onChange={(e) => {
+                setEditingEntry({ ...editingEntry!, title: e.target.value });
+                clearFieldError("title");
+              }}
+              {...fieldErrorProps("rubric-edit-title", fieldErrors.title)}
               className="w-48 rounded border border-slate-300 px-2 py-1 text-sm"
             />
+            <FieldErrors id="rubric-edit-title" messages={fieldErrors.title} />
             {entry.kind === "item" ? (
               <input
+                id="rubric-edit-points"
                 aria-label={`Points for ${entry.title}`}
                 value={editingEntry!.points}
                 disabled={amend}
-                onChange={(e) =>
-                  setEditingEntry({ ...editingEntry!, points: e.target.value })
-                }
+                onChange={(e) => {
+                  setEditingEntry({ ...editingEntry!, points: e.target.value });
+                  clearFieldError("points");
+                }}
+                {...fieldErrorProps("rubric-edit-points", fieldErrors.points)}
                 className="w-24 rounded border border-slate-300 px-2 py-1 text-sm disabled:bg-slate-100"
               />
             ) : null}
+            {entry.kind === "item" ? (
+              <FieldErrors id="rubric-edit-points" messages={fieldErrors.points} />
+            ) : null}
             <input
+              id="rubric-edit-description"
               aria-label={`Description for ${entry.title}`}
               value={editingEntry!.description}
-              onChange={(e) =>
-                setEditingEntry({ ...editingEntry!, description: e.target.value })
-              }
+              onChange={(e) => {
+                setEditingEntry({ ...editingEntry!, description: e.target.value });
+                clearFieldError("description");
+              }}
+              {...fieldErrorProps("rubric-edit-description", fieldErrors.description)}
               placeholder="description (optional)"
               className="w-56 rounded border border-slate-300 px-2 py-1 text-sm"
             />
+            <FieldErrors id="rubric-edit-description" messages={fieldErrors.description} />
             <button
               type="button"
               onClick={() => void commitEntry(entry)}
@@ -481,14 +550,15 @@ export function RubricPanel({
                   type="button"
                   aria-label={`Edit ${entry.title}`}
                   disabled={busy}
-                  onClick={() =>
+                  onClick={() => {
+                    clearErrors();
                     setEditingEntry({
                       id: entry.id,
                       title: entry.title,
                       points: entry.points ?? "",
                       description: entry.description,
-                    })
-                  }
+                    });
+                  }}
                   className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
                 >
                   Edit
@@ -579,6 +649,11 @@ export function RubricPanel({
   if (!rubric || !config) return null;
 
   const isManual = rubric.scoring_mode === "manual";
+  const activeErrorTargets: FieldErrorTargets = {
+    ...configTargets,
+    ...(pendingAdd ? addEntryTargets : editEntryTargets),
+    ...copyTargets,
+  };
 
   return (
     <div
@@ -607,33 +682,43 @@ export function RubricPanel({
         <label className="flex flex-col gap-1 text-xs text-slate-600">
           Scoring mode
           <select
+            id="rubric-scoring-mode"
             aria-label="Scoring mode"
             value={config.scoring_mode}
             disabled={!canEdit || busy}
-            onChange={(e) =>
+            onChange={(e) => {
               setDraft({
                 ...config,
                 scoring_mode: e.target.value as ConfigDraft["scoring_mode"],
-              })
-            }
+              });
+              clearFieldError("scoring_mode");
+            }}
+            {...fieldErrorProps("rubric-scoring-mode", fieldErrors.scoring_mode)}
             className="rounded border border-slate-300 px-2 py-1 text-sm"
           >
             <option value="additive">Additive (start at 0, awards ≥ 0)</option>
             <option value="deductive">Deductive (start at max, penalties ≤ 0)</option>
             <option value="manual">Manual (instructor enters base score)</option>
           </select>
+          <FieldErrors id="rubric-scoring-mode" messages={fieldErrors.scoring_mode} />
         </label>
         {config.scoring_mode === "manual" ? (
           <label className="flex flex-col gap-1 text-xs text-slate-600">
             Base score
             <input
+              id="rubric-manual-base"
               aria-label="Manual base score"
               value={config.manual_base}
               disabled={!canEdit || busy}
-              onChange={(e) => setDraft({ ...config, manual_base: e.target.value })}
+              onChange={(e) => {
+                setDraft({ ...config, manual_base: e.target.value });
+                clearFieldError("manual_base");
+              }}
+              {...fieldErrorProps("rubric-manual-base", fieldErrors.manual_base)}
               placeholder="0.00"
               className="w-24 rounded border border-slate-300 px-2 py-1 text-sm"
             />
+            <FieldErrors id="rubric-manual-base" messages={fieldErrors.manual_base} />
           </label>
         ) : null}
         <label className="flex items-center gap-1 text-xs text-slate-600">
@@ -668,11 +753,11 @@ export function RubricPanel({
         ) : null}
       </div>
 
-      {actionError ? (
-        <p role="alert" className="mt-2 rounded border border-red-200 bg-red-50 p-2 text-sm text-red-800">
-          {actionError}
-        </p>
-      ) : null}
+      <FieldErrorSummary
+        errors={fieldErrors}
+        targets={activeErrorTargets}
+      />
+      <FormError message={formError} className="mt-2 rounded border border-red-200 bg-red-50 p-2 text-sm text-red-800" />
 
       {isManual ? (
         <p className="mt-3 text-sm text-slate-600">
@@ -697,20 +782,34 @@ export function RubricPanel({
                   : ""}
               </span>
               <input
+                id="rubric-add-title"
                 aria-label="New rubric entry title"
                 value={addTitle}
-                onChange={(e) => setAddTitle(e.target.value)}
+                onChange={(e) => {
+                  setAddTitle(e.target.value);
+                  clearFieldError("title");
+                }}
+                {...fieldErrorProps("rubric-add-title", fieldErrors.title)}
                 placeholder="Title"
                 className="w-44 rounded border border-slate-300 px-2 py-1 text-sm"
               />
+              <FieldErrors id="rubric-add-title" messages={fieldErrors.title} />
               {pendingAdd.kind === "item" ? (
                 <input
+                  id="rubric-add-points"
                   aria-label="New rubric item points"
                   value={addPoints}
-                  onChange={(e) => setAddPoints(e.target.value)}
+                  onChange={(e) => {
+                    setAddPoints(e.target.value);
+                    clearFieldError("points");
+                  }}
+                  {...fieldErrorProps("rubric-add-points", fieldErrors.points)}
                   placeholder="Points"
                   className="w-24 rounded border border-slate-300 px-2 py-1 text-sm"
                 />
+              ) : null}
+              {pendingAdd.kind === "item" ? (
+                <FieldErrors id="rubric-add-points" messages={fieldErrors.points} />
               ) : null}
               <button
                 type="button"
@@ -779,10 +878,15 @@ export function RubricPanel({
                 <label className="flex flex-col gap-0.5 text-xs text-slate-600">
                   Course
                   <select
+                    id="rubric-copy-course"
                     aria-label="Source course"
                     value={srcCourseId}
                     disabled={pickerLoading || busy}
-                    onChange={(e) => void pickCourse(e.target.value)}
+                    onChange={(e) => {
+                      clearFieldError("source_course_id");
+                      void pickCourse(e.target.value);
+                    }}
+                    {...fieldErrorProps("rubric-copy-course", fieldErrors.source_course_id)}
                     className="rounded border border-slate-300 px-2 py-1 text-sm"
                   >
                     <option value="">Select…</option>
@@ -792,16 +896,20 @@ export function RubricPanel({
                       </option>
                     ))}
                   </select>
+                  <FieldErrors id="rubric-copy-course" messages={fieldErrors.source_course_id} />
                 </label>
                 <label className="flex flex-col gap-0.5 text-xs text-slate-600">
                   Assignment
                   <select
+                    id="rubric-copy-assignment"
                     aria-label="Source assignment"
                     value={srcAssignmentId ?? ""}
                     disabled={pickerLoading || busy || !srcCourseId}
-                    onChange={(e) =>
-                      void pickAssignment(e.target.value === "" ? null : Number(e.target.value))
-                    }
+                    onChange={(e) => {
+                      clearFieldError("source_assignment_id");
+                      void pickAssignment(e.target.value === "" ? null : Number(e.target.value));
+                    }}
+                    {...fieldErrorProps("rubric-copy-assignment", fieldErrors.source_assignment_id)}
                     className="rounded border border-slate-300 px-2 py-1 text-sm"
                   >
                     <option value="">Select…</option>
@@ -811,16 +919,20 @@ export function RubricPanel({
                       </option>
                     ))}
                   </select>
+                  <FieldErrors id="rubric-copy-assignment" messages={fieldErrors.source_assignment_id} />
                 </label>
                 <label className="flex flex-col gap-0.5 text-xs text-slate-600">
                   Question
                   <select
+                    id="rubric-copy-question"
                     aria-label="Source question"
                     value={srcQuestionId ?? ""}
                     disabled={pickerLoading || busy || srcAssignmentId === null}
-                    onChange={(e) =>
-                      setSrcQuestionId(e.target.value === "" ? null : Number(e.target.value))
-                    }
+                    onChange={(e) => {
+                      setSrcQuestionId(e.target.value === "" ? null : Number(e.target.value));
+                      clearFieldError("source_question_id");
+                    }}
+                    {...fieldErrorProps("rubric-copy-question", fieldErrors.source_question_id)}
                     className="rounded border border-slate-300 px-2 py-1 text-sm"
                   >
                     <option value="">Select…</option>
@@ -830,6 +942,7 @@ export function RubricPanel({
                       </option>
                     ))}
                   </select>
+                  <FieldErrors id="rubric-copy-question" messages={fieldErrors.source_question_id} />
                 </label>
                 <button
                   type="button"

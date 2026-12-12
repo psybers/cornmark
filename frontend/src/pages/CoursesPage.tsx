@@ -13,6 +13,15 @@ import {
   type Course,
   type Job,
 } from "../api/client";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorMap,
+  type FieldErrorTargets,
+} from "../components/formErrors";
 import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 
@@ -109,12 +118,24 @@ function CourseGrid({ courses }: { courses: Course[] }) {
 
 const TERMS = ["spring", "summer", "fall", "winter"] as const;
 
+
+const CREATE_COURSE_FIELD_TARGETS = {
+  name: { id: "create-course-name", label: "Name" },
+  description: { id: "create-course-description", label: "Description" },
+  term: { id: "create-course-term", label: "Term" },
+  year: { id: "create-course-year", label: "Year" },
+} satisfies FieldErrorTargets;
+
 function CreateCourseForm({
   pending,
+  fieldErrors,
+  onClearFieldError,
   onCancel,
   onSubmit,
 }: {
   pending: boolean;
+  fieldErrors: FieldErrorMap;
+  onClearFieldError: (field: string) => void;
   onCancel: () => void;
   onSubmit: (data: {
     name: string;
@@ -155,18 +176,29 @@ function CreateCourseForm({
         <label className="text-sm font-medium text-slate-900">
           Name
           <input
+            id="create-course-name"
             type="text"
             required
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              onClearFieldError("name");
+            }}
+            {...fieldErrorProps("create-course-name", fieldErrors.name)}
             className="mt-1 block w-64 rounded border border-slate-300 px-3 py-2 text-sm"
           />
+          <FieldErrors id="create-course-name" messages={fieldErrors.name} />
         </label>
         <label className="text-sm font-medium text-slate-900">
           Term
           <select
+            id="create-course-term"
             value={term}
-            onChange={(e) => setTerm(e.target.value)}
+            onChange={(e) => {
+              setTerm(e.target.value);
+              onClearFieldError("term");
+            }}
+            {...fieldErrorProps("create-course-term", fieldErrors.term)}
             className="mt-1 block rounded border border-slate-300 px-3 py-2 text-sm"
           >
             <option value="">—</option>
@@ -176,33 +208,52 @@ function CreateCourseForm({
               </option>
             ))}
           </select>
+          <FieldErrors id="create-course-term" messages={fieldErrors.term} />
         </label>
         <label className="text-sm font-medium text-slate-900">
           Year
           <input
+            id="create-course-year"
             type="text"
             inputMode="numeric"
             value={year}
-            onChange={(e) => setYear(e.target.value)}
-            aria-invalid={yearInvalid}
+            onChange={(e) => {
+              setYear(e.target.value);
+              onClearFieldError("year");
+            }}
+            {...fieldErrorProps(
+              "create-course-year",
+              yearInvalid
+                ? ["Enter a whole-number year between 1900 and 2100."]
+                : fieldErrors.year,
+            )}
             className="mt-1 block w-28 rounded border border-slate-300 px-3 py-2 text-sm"
+          />
+          <FieldErrors
+            id="create-course-year"
+            messages={
+              yearInvalid
+                ? ["Enter a whole-number year between 1900 and 2100."]
+                : fieldErrors.year
+            }
           />
         </label>
       </div>
       <label className="block text-sm font-medium text-slate-900">
         Description
         <textarea
+          id="create-course-description"
           value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          onChange={(e) => {
+            setDescription(e.target.value);
+            onClearFieldError("description");
+          }}
+          {...fieldErrorProps("create-course-description", fieldErrors.description)}
           rows={2}
           className="mt-1 block w-full max-w-2xl rounded border border-slate-300 px-3 py-2 text-sm"
         />
+        <FieldErrors id="create-course-description" messages={fieldErrors.description} />
       </label>
-      {yearInvalid ? (
-        <p role="alert" className="text-sm text-red-700">
-          Year must be a whole number between 1900 and 2100.
-        </p>
-      ) : null}
       <div className="flex gap-2">
         <button
           type="submit"
@@ -233,7 +284,13 @@ export function CoursesPage() {
   const [syncing, setSyncing] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createPending, setCreatePending] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
+  const {
+    fieldErrors: createFieldErrors,
+    formError: createFormError,
+    clearFieldError: clearCreateFieldError,
+    clearErrors: clearCreateErrors,
+    applyApiError: applyCreateApiError,
+  } = useFormErrors("Failed to create the course.");
   const loadingRef = useRef(false);
 
   const refreshConnectionJobs = useCallback(async (connList: Connection[]) => {
@@ -311,14 +368,12 @@ export function CoursesPage() {
     year: number | null;
   }) {
     setCreatePending(true);
-    setCreateError(null);
+    clearCreateErrors();
     try {
       const course = await createCourse(data);
       navigate(`/courses/${course.id}`);
     } catch (e) {
-      setCreateError(
-        e instanceof Error ? e.message : "Failed to create the course.",
-      );
+      applyCreateApiError(e, CREATE_COURSE_FIELD_TARGETS, "Failed to create the course.");
       setCreatePending(false);
     }
   }
@@ -373,7 +428,7 @@ export function CoursesPage() {
             type="button"
             onClick={() => {
               setCreating((v) => !v);
-              setCreateError(null);
+              clearCreateErrors();
             }}
             className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
           >
@@ -386,14 +441,13 @@ export function CoursesPage() {
         <div className="space-y-2">
           <CreateCourseForm
             pending={createPending}
+            fieldErrors={createFieldErrors}
+            onClearFieldError={clearCreateFieldError}
             onCancel={() => setCreating(false)}
             onSubmit={(data) => void handleCreateCourse(data)}
           />
-          {createError ? (
-            <p role="alert" className="text-sm text-red-700">
-              {createError}
-            </p>
-          ) : null}
+          <FieldErrorSummary errors={createFieldErrors} targets={CREATE_COURSE_FIELD_TARGETS} />
+          <FormError message={createFormError} className="text-sm text-red-700" />
         </div>
       ) : null}
 

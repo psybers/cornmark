@@ -2,22 +2,19 @@ import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import {
-  ApiError,
   getNotificationPreferences,
   updateNotificationPreferences,
   type NotificationPreferences,
 } from "../api/client";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "./formErrors";
 import { LoadingState } from "./states";
-
-function errorDetail(err: unknown): string {
-  if (err instanceof ApiError) {
-    const fieldMessages = Object.values(err.fieldErrors ?? {})
-      .flat()
-      .join(" ");
-    return fieldMessages || err.message;
-  }
-  return err instanceof Error ? err.message : "Something went wrong.";
-}
 
 /** The six writable toggles, without the read-only audience flags. */
 type PreferenceValues = Pick<
@@ -30,6 +27,15 @@ type PreferenceValues = Pick<
   | "learner_regrade_request"
 >;
 type PreferenceKey = keyof PreferenceValues;
+
+const NOTIFICATION_FIELD_TARGETS: FieldErrorTargets = {
+  staff_join_request: { id: "pref-staff-join-request", label: "Student access requests" },
+  staff_regrade_request: { id: "pref-staff-regrade-request", label: "New regrade requests" },
+  staff_grade_release: { id: "pref-staff-grade-release", label: "Grade releases" },
+  learner_assignment_open: { id: "pref-learner-assignment-open", label: "New work opens" },
+  learner_grade_release: { id: "pref-learner-grade-release", label: "Grades released" },
+  learner_regrade_request: { id: "pref-learner-regrade-request", label: "Regrade requests resolved" },
+};
 
 const STAFF_FIELDS: { key: PreferenceKey; label: string; hint: string }[] = [
   {
@@ -92,7 +98,13 @@ export function NotificationPreferencesSection() {
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    fieldErrors,
+    formError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Could not save notification preferences.");
 
   const load = useCallback(() => {
     getNotificationPreferences()
@@ -112,20 +124,21 @@ export function NotificationPreferencesSection() {
   function toggle(key: PreferenceKey, value: boolean) {
     setPrefs((current) => (current === null ? current : { ...current, [key]: value }));
     setSaved(false);
+    clearFieldError(key);
   }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (prefs === null) return;
     setSaving(true);
-    setError(null);
+    clearErrors();
     setSaved(false);
     try {
       const updated = await updateNotificationPreferences(preferenceValues(prefs));
       setPrefs(updated);
       setSaved(true);
     } catch (err) {
-      setError(errorDetail(err));
+      applyApiError(err, NOTIFICATION_FIELD_TARGETS, "Could not save notification preferences.");
     } finally {
       setSaving(false);
     }
@@ -150,18 +163,29 @@ export function NotificationPreferencesSection() {
       <legend className="text-sm font-semibold text-slate-700">{legend}</legend>
       <div className="space-y-2">
         {fields.map((field) => (
-          <label key={field.key} className="flex items-start gap-2 text-sm">
+          <div key={field.key}>
+          <label className="flex items-start gap-2 text-sm">
             <input
+              id={NOTIFICATION_FIELD_TARGETS[field.key].id}
               type="checkbox"
               className="mt-1"
               checked={prefs[field.key] === true}
               onChange={(e) => toggle(field.key, e.target.checked)}
+              {...fieldErrorProps(
+                NOTIFICATION_FIELD_TARGETS[field.key].id,
+                fieldErrors[field.key],
+              )}
             />
             <span>
               <span className="font-medium">{field.label}</span>
               <span className="block text-slate-500">{field.hint}</span>
             </span>
           </label>
+          <FieldErrors
+            id={NOTIFICATION_FIELD_TARGETS[field.key].id}
+            messages={fieldErrors[field.key]}
+          />
+          </div>
         ))}
       </div>
     </fieldset>
@@ -176,6 +200,7 @@ export function NotificationPreferencesSection() {
         Choose which events email you. All notifications are on by default.
       </p>
       <form className="max-w-2xl space-y-6" onSubmit={(event) => void handleSubmit(event)}>
+        <FieldErrorSummary errors={fieldErrors} targets={NOTIFICATION_FIELD_TARGETS} />
         {isStaff ? renderGroup("As course staff", STAFF_FIELDS) : null}
         {isLearner ? renderGroup("As a learner", LEARNER_FIELDS) : null}
         <div className="flex items-center gap-3">
@@ -192,11 +217,7 @@ export function NotificationPreferencesSection() {
             </p>
           ) : null}
         </div>
-        {error ? (
-          <p role="alert" className="text-sm font-medium text-red-700">
-            {error}
-          </p>
-        ) : null}
+        <FormError message={formError} className="text-sm font-medium text-red-700" />
       </form>
     </section>
   );
