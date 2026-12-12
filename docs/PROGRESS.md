@@ -4922,3 +4922,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 ### Not applicable / not run
 
 - Backend lint/type/tests and API drift checks were not run because the change is frontend-only and does not touch API serializers, views, URLs, or generated contract artifacts.
+
+### Learner course-timezone timestamps (branch `devin/learner-timezones`)
+
+- **Change** — user request: fix high-priority UX-plan issue 2 in a separate PR. Learner regrade request and resolution timestamps in the shared learner `RegradeRequestStatus` component now accept the assessment's course timezone and use the existing course-timezone-aware `formatDateTimeInTimeZone` formatter instead of browser-local `toLocaleString`. Exam, quiz, PDF-assignment, and code-project released-grade surfaces pass their course timezone through. Learner exam grade-release metadata now renders the release instant as course-timezone date-time rather than a browser-local date-only string, matching adjacent regrade deadline precision.
+- **Tests** — `RegradeRequestStatus.test.tsx` covers requested/resolved timestamp conversion in `America/Chicago`; `LearnerExamPage.test.tsx` covers the date-time release label. A scan of learner-facing pages/components found no remaining browser-local `toLocaleString`/`toLocaleDateString` use for these status/deadline timestamps.
+- **Verification** — focused `pnpm exec vitest run src/components/RegradeRequestStatus.test.tsx src/pages/LearnerExamPage.test.tsx src/pages/LearnerQuizPage.test.tsx src/pages/LearnerCodeProjectPage.test.tsx src/components/LearnerPdfGradesSection.test.tsx` → 4 files / 81 tests passed. `pnpm typecheck` clean; `pnpm lint` clean; full `pnpm test` → 97 files / 899 tests passed; `git diff --check` clean.
+- **Not run** — backend checks/API drift/e2e: frontend-only presentation change with no API, backend, or workflow behavior change. `pnpm build` clean (existing large-chunk warning only).
+- **Not done / next** — run build, land through review/CI, merge, redeploy, and clean up the worktree.

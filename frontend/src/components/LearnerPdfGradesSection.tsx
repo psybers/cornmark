@@ -37,6 +37,7 @@ function PdfGradeQuestionResult({
   pdfId,
   requestsEnabled,
   onRequestFiled,
+  timeZone,
 }: {
   question: LearnerPdfGradeQuestion;
   courseId: string;
@@ -46,6 +47,7 @@ function PdfGradeQuestionResult({
     questionId: number,
     summary: LearnerPdfRegradeRequestSummary,
   ) => void;
+  timeZone: string | null;
 }) {
   const result = question.result;
   const summaries = question.regrade_requests ?? [];
@@ -183,6 +185,7 @@ function PdfGradeQuestionResult({
           summaries={summaries}
           canDispute={canDispute}
           onDispute={() => setDisputing(true)}
+          timeZone={timeZone}
         />
       )}
     </div>
@@ -301,6 +304,7 @@ export function LearnerPdfGradesSection({
                 pdfId={pdfId}
                 requestsEnabled={grades.regrade_requests_enabled}
                 onRequestFiled={onRequestFiled}
+                timeZone={grades.time_zone}
               />
             </li>
           ))}

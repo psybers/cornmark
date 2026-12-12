@@ -277,6 +277,14 @@ describe("LearnerExamPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("formats the release instant as course-timezone date-time", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByRole("heading", { name: "Midterm" });
+
+    expect(screen.getByText(/Grades released Jan 31, 2026, 6:00 PM/)).toBeInTheDocument();
+  });
+
   it("shows the resolution note and re-dispute after a resolution", async () => {
     const resolved = {
       ...EXAM_DETAIL,

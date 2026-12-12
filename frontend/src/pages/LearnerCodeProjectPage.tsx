@@ -312,6 +312,7 @@ function AttemptResults({
       <RegradeRequestStatus
         summaries={summaries}
         canDispute={canDispute()}
+        timeZone={results.time_zone}
         onDispute={() => {
           setDisputeError(null);
           setDisputing(key);
