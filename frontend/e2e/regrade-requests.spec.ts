@@ -152,7 +152,9 @@ test.describe("exam regrade request workflow", () => {
     await expect(
       page.getByRole("heading", { name: "Exam 2 - Written" }),
     ).toBeVisible();
-    await expect(page.getByText("Grade adjusted")).toBeVisible();
+    await expect(
+      page.getByText("Adjusted", { exact: true }).first(),
+    ).toBeVisible();
     await expect(
       page.getByText(/Applied the additional setup rubric credit/),
     ).toBeVisible();
