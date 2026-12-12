@@ -652,7 +652,8 @@ export function GradingPage() {
         applicableIds == null || applicableIds.includes(id);
       let idx = leafQuestions.findIndex((q) => q.id === questionId);
       for (let step = 0; step < leafQuestions.length; step += 1) {
-        idx = (idx + delta + leafQuestions.length) % leafQuestions.length;
+        idx += delta;
+        if (idx < 0 || idx >= leafQuestions.length) return;
         const next = leafQuestions[idx];
         if (next && next.id !== questionId && isApplicable(next.id)) {
           pendingAnnounceRef.current = { label: `Question: ${next.title}`, questionId: next.id };
@@ -1109,22 +1110,16 @@ export function GradingPage() {
         >
           ?
         </button>
-        <span className="ml-auto flex gap-4">
-          {questionId !== null && supportsAnswerGroups ? (
+        {questionId !== null && supportsAnswerGroups ? (
+          <span className="ml-auto flex gap-4">
             <Link
               to={`/courses/${courseId}/assignments/${aid}/answer-groups?question=${questionId}`}
               className="text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
             >
               Answer groups
             </Link>
-          ) : null}
-          <Link
-            to={`/courses/${courseId}/assignments/${aid}/grading-matrix`}
-            className="text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
-          >
-            Back to grading matrix
-          </Link>
-        </span>
+          </span>
+        ) : null}
       </header>
 
       {/* Screen-reader announcements for shortcut actions (P07-04). */}

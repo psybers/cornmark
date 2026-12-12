@@ -15,6 +15,14 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
+/** Whether the event originated inside a dialog that owns keyboard focus. */
+export function isDialogTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    target.closest('[role="dialog"], [aria-modal="true"]') !== null
+  );
+}
+
 export function isModifiedKeyEvent(e: KeyboardEvent): boolean {
   return e.metaKey || e.ctrlKey || e.altKey || e.shiftKey;
 }
