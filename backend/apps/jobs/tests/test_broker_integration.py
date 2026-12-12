@@ -35,7 +35,8 @@ from django.conf import settings
 from django.db import connections, transaction
 from django.utils import timezone
 
-from apps.accounts.models import User
+from apps.accounts import services as account_services
+from apps.accounts.models import PasswordResetRequest, User
 from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
 from apps.exams import matching as exam_matching
@@ -368,6 +369,42 @@ def _seed_roster_enrollments(course: Course, connection: LmsConnection) -> None:
 
 
 class TestBrokerLifecycle:
+    def test_password_reset_delivery_traverses_real_broker(self, broker: _Broker) -> None:
+        """A reset request publishes post-commit and reaches a real worker.
+
+        The task message carries only the PasswordResetRequest ID; the worker
+        resolves current account state and marks the durable intent processed.
+        Console mail is the debug backend, so successful processing does not
+        require an external SMTP server.
+        """
+        user = User.objects.create_user(
+            email=f"reset-{uuid.uuid4().hex[:8]}@example.com", password="old-pass"
+        )
+        account_services.queue_password_reset(email=user.email, app_origin="http://testserver")
+        reset_request = PasswordResetRequest.objects.get(user=user)
+
+        _wait_for(
+            lambda: PasswordResetRequest.objects.filter(
+                pk=reset_request.pk,
+                processed_at__isnull=False,
+                dispatch_pending=False,
+            ).exists()
+        )
+
+    def test_password_reset_unknown_email_still_processes_intent(self, broker: _Broker) -> None:
+        """Unknown addresses create identical dispatch work without storing email."""
+        email = f"missing-{uuid.uuid4().hex[:8]}@example.com"
+        account_services.queue_password_reset(email=email, app_origin="http://testserver")
+        reset_request = PasswordResetRequest.objects.get(user__isnull=True)
+
+        _wait_for(
+            lambda: PasswordResetRequest.objects.filter(
+                pk=reset_request.pk,
+                processed_at__isnull=False,
+                dispatch_pending=False,
+            ).exists()
+        )
+
     def test_post_commit_dispatch_runs_job_to_success(self, broker: _Broker) -> None:
         """A committed job row is visible to the worker and completes."""
         course = _course()

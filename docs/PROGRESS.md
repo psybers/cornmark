@@ -5007,27 +5007,29 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 ### Completed
 
-- Added signed-out password recovery: `POST /api/v1/auth/password-reset/` accepts an email behind explicit CSRF and per-IP throttling, always returns the same success body whether the address is unknown, inactive, or attached to an active account, and sends mail only for active accounts. Mail delivery failures are logged without the reset URL and do not change the public response.
-- Reset mail contains a `/reset-password/<uid>/<token>` link using Django's signed password-reset token generator. Links are time-limited, single-use in practice because the password hash is token state, invalid for inactive/unknown accounts, and use configured `CORNMARK_APP_ORIGIN` when present (falling back to the request origin for local development).
+- Added signed-out password recovery: `POST /api/v1/auth/password-reset/` accepts an email behind explicit CSRF and per-IP throttling and always returns the same success body whether the address is unknown, inactive, or attached to an active account.
+- PR review correctly identified that synchronous SMTP delivery would still expose account existence through response timing. The implementation now persists a `PasswordResetRequest` intent for known and unknown addresses alike, stores no email/user link for unknown addresses, publishes only the intent ID through Celery/RabbitMQ, and generates/sends the reset email in the worker after rechecking that the linked account is still active. `dispatch_pending` is the recoverable post-commit publication intent; `accounts.sweep_password_reset_dispatches` runs in beat to republish after broker/publication failure. SMTP delivery remains best-effort and failures are logged without the reset URL.
+- Reset mail contains a `/reset-password/<uid>/<token>` link using Django's signed password-reset token generator. Links are time-limited, single-use in practice because the password hash is token state, invalid for inactive/unknown accounts, and use configured `CORNMARK_APP_ORIGIN` when present (falling back to the request origin captured on the intent row for local development).
 - Added `POST /api/v1/auth/password-reset/confirm/` with CSRF/throttling, password-validator enforcement, confirmation matching, uniform invalid/expired-link errors, session invalidation through the credential hash change, and synchronization of open learner-registration password hashes.
-- Added `/forgot-password` and `/reset-password/:uid/:token` React pages, a login-page forgot-password link, generated API types/client helpers, OpenAPI artifacts, authorization-audit public-route coverage, operator/help documentation, `DJANGO_PASSWORD_RESET_THROTTLE_RATE`, and Compose passthrough for the new reset throttle/app-origin settings.
+- Added `/forgot-password` and `/reset-password/:uid/:token` React pages, a login-page forgot-password link, generated API types/client helpers, OpenAPI artifacts, authorization-audit public-route coverage, operator/help/architecture documentation, migration `accounts.0008`, `DJANGO_PASSWORD_RESET_THROTTLE_RATE`, and Compose passthrough for the new reset throttle/app-origin settings.
 
 ### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-password-reset`)
 
-- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q apps/accounts/tests/test_auth_api.py` — **41 passed** (uniform unknown/known responses, no email for inactive/unknown accounts, configured/fallback link origins, CSRF, mail failure non-disclosure, successful reset/login, single-use and invalid token rejection, validation failures, session invalidation, registration-hash sync, throttling).
-- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q tests/test_api_authorization_audit.py apps/accounts/tests/test_auth_api.py -n auto --dist loadfile` — **44 passed**.
+- `set -a; . ./.env; set +a; cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q apps/accounts/tests/test_auth_api.py` — **44 passed** (uniform unknown/known responses, no email for inactive/unknown accounts, configured/fallback link origins, CSRF, mail failure non-disclosure, successful reset/login, single-use and invalid token rejection, validation failures, session invalidation, registration-hash sync, throttling, publication-failure intent, sweeper republication, duplicate-delivery idempotence).
+- `. .env && cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q -n auto --dist loadfile apps/accounts/tests apps/courses/tests tests` — **1092 passed, 33 skipped**; warnings only (existing staticfiles/pagination/thread warnings).
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q apps/jobs/tests/test_broker_integration.py -k 'password_reset' --dist no -n 0` — **2 skipped** because the configured RabbitMQ broker is not reachable from this host; the real-broker delivery tests were added but remain unverified locally.
 - `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run ruff check .` — clean.
-- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run ruff format --check .` — clean (443 files).
-- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — clean (443 files).
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run ruff format --check .` — clean (444 files).
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — clean (444 files).
 - `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run python manage.py check` — clean.
-- `. .env && cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q -n auto --dist loadfile apps/accounts/tests apps/courses/tests tests` — **1089 passed, 33 skipped**; warnings only (existing staticfiles/pagination/thread warnings).
+- `. .env && cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run python manage.py makemigrations --check --dry-run` — no changes detected.
 - `cd frontend && pnpm exec vitest run src/pages/ForgotPasswordPage.test.tsx src/pages/ResetPasswordPage.test.tsx src/pages/LoginPage.test.tsx` — **14 passed**.
 - `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — TypeScript and ESLint clean; **963 passed** across 102 test files; production build succeeded. Vite reported only the existing large-chunk warning; jsdom reported known non-fatal navigation messages.
 - `docker compose config --quiet` — clean.
 - `git diff --check` — clean.
-- `./scripts/check-api-drift.sh` — regenerated the intentional contract changes; the script correctly reported uncommitted artifacts as drift before commit. It must be rerun after commit for the clean tree check.
+- `./scripts/check-api-drift.sh` after the initial commit — API contract artifacts up to date (existing drf-spectacular warnings only).
 
 ### Not run / next
 
 - Live browser/e2e verification was not run locally because the worktree backend is not yet deployed; backend API and component tests cover the reset request/confirm flow, while CI smoke/workflow specs run after merge.
-- Next: commit, push, open/review/CI/merge the PR, rerun API drift on the clean tree as applicable, redeploy `main`, and clean up the worktree.
+- Next: amend the PR with the asynchronous delivery fix, rerun review, wait for CI (including broker coverage where available), merge, redeploy `main`, and clean up the worktree.
