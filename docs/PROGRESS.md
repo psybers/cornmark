@@ -4944,9 +4944,9 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 ### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-a11y-quizgroups`)
 
-- `cd frontend && pnpm test src/components/QuizQuestionAnswer.test.tsx src/components/QuizAutoGradedResponse.test.tsx src/pages/LearnerQuizPage.test.tsx src/pages/QuizPreviewPage.test.tsx` — **59 passed** across 4 files.
+- `cd frontend && pnpm test src/components/QuizQuestionAnswer.test.tsx src/components/QuizAutoGradedResponse.test.tsx src/pages/LearnerQuizPage.test.tsx src/pages/QuizPreviewPage.test.tsx` — **60 passed** across 4 files.
 - `cd frontend && pnpm typecheck && pnpm lint` — TypeScript and ESLint clean.
-- `cd frontend && pnpm test` — **922 passed** across 98 test files; jsdom reported only its known non-fatal “navigation to another Document” messages.
+- `cd frontend && pnpm test` — **923 passed** across 98 test files; jsdom reported only its known non-fatal “navigation to another Document” messages.
 - `cd frontend && pnpm build` — production build succeeded; Vite reported only the existing large-chunk warning.
 - `cd frontend && pnpm test:e2e` — **3 passed, 41 skipped** (backend-independent smoke specs ran; live/backend workflow specs skipped in this environment).
 - `git diff --check` — clean.

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 
@@ -229,6 +229,34 @@ describe("QuizQuestionAnswer accessibility semantics", () => {
     expect(within(group).getByText("Because the rate doubles.")).toBeInTheDocument();
     expect(document.getElementById(`${TITLE_ID}-body`)).toHaveTextContent(
       "Explain your reasoning.",
+    );
+  });
+
+  it("renders preview file validation messages referenced by the input", () => {
+    const question = node({
+      title: "Question 1",
+      body: "Upload your completed worksheet.",
+      question_type: "file_upload",
+      allowed_file_types: ["pdf"],
+      options: [],
+    });
+    renderAnswer(question, {
+      draft: { text: "" },
+      fileStatus: "error",
+      fileError: "Preview attachment failed.",
+      preview: true,
+    });
+
+    const input = screen.getByLabelText("Choose file for Question 1");
+    fireEvent.change(input, {
+      target: { files: [new File(["png"], "diagram.png", { type: "image/png" })] },
+    });
+
+    expect(screen.getByText(/diagram\.png isn't an accepted file type/)).toBeInTheDocument();
+    expect(screen.getByText("Preview attachment failed.")).toBeInTheDocument();
+    expect(input).toHaveAttribute(
+      "aria-describedby",
+      `${TITLE_ID}-body ${TITLE_ID}-file-types ${TITLE_ID}-file-rejection ${TITLE_ID}-upload-error`,
     );
   });
 

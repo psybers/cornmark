@@ -508,6 +508,17 @@ export function QuizQuestionAnswer({
       ]
         .filter(Boolean)
         .join(" ");
+      const rejectionMessage = rejectedFile ? (
+        <p id={fileRejectionId} className="text-sm text-red-700">
+          {rejectedFile} isn't an accepted file type — allowed:{" "}
+          {fileTypeSummary(node.allowed_file_types)}.
+        </p>
+      ) : null;
+      const uploadErrorMessage = fileStatus === "error" ? (
+        <p id={uploadErrorId} className="text-sm text-red-700">
+          {fileError ?? "Upload failed — try again."}
+        </p>
+      ) : null;
       if (preview) {
         control = (
           <QuestionFieldset
@@ -540,6 +551,8 @@ export function QuizQuestionAnswer({
               <p id={fileTypesId} className="text-xs text-slate-500">
                 Accepted files: {fileTypeSummary(node.allowed_file_types)}
               </p>
+              {rejectionMessage}
+              {uploadErrorMessage}
               <p className="text-xs text-slate-500">Preview only — files are not uploaded.</p>
             </div>
           </QuestionFieldset>
@@ -595,19 +608,10 @@ export function QuizQuestionAnswer({
                 <p id={fileTypesId} className="text-xs text-slate-500">
                   Accepted files: {fileTypeSummary(node.allowed_file_types)}
                 </p>
-                {rejectedFile ? (
-                  <p id={fileRejectionId} className="text-sm text-red-700">
-                    {rejectedFile} isn't an accepted file type — allowed:{" "}
-                    {fileTypeSummary(node.allowed_file_types)}.
-                  </p>
-                ) : null}
+                {rejectionMessage}
               </div>
             )}
-            {fileStatus === "error" && (
-              <p id={uploadErrorId} className="text-sm text-red-700">
-                {fileError ?? "Upload failed — try again."}
-              </p>
-            )}
+            {uploadErrorMessage}
           </div>
         </QuestionFieldset>
       );
