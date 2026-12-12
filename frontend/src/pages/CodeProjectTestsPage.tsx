@@ -21,6 +21,7 @@ import {
 import { ManualCriteriaEditor } from "../components/ManualCriteriaEditor";
 import { ProjectPublishControls } from "../components/ProjectPublishControls";
 import { ProjectTestForm } from "../components/ProjectTestForm";
+import { useFormErrors, type FieldErrorTargets } from "../components/formErrors";
 import { ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 import type { TestPayload } from "../lib/caseForms";
@@ -51,10 +52,34 @@ export function CodeProjectTestsPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editingTest, setEditingTest] = useState<CodeProjectTest | "new" | null>(null);
-  const [testError, setTestError] = useState<string | null>(null);
+  const testTargets: FieldErrorTargets = {
+    name: { id: "pt-name", label: "Name" },
+    kind: { id: "pt-kind", label: "Kind" },
+    points: { id: "pt-points", label: "Points" },
+    visibility: { id: "pt-visibility", label: "Visibility to students" },
+    timeout_seconds: { id: "pt-timeout", label: "Timeout" },
+    source: { id: "pt-source", label: "Unit-test source" },
+    cases: { id: "case-0-name", label: "Cases" },
+    target_function: { id: "pt-target", label: "Target function" },
+  };
+  const {
+    fieldErrors: testFieldErrors,
+    formError: testFormError,
+    clearErrors: clearTestErrors,
+    applyApiError: applyTestApiError,
+  } = useFormErrors("Failed to save test.");
   const [testBusy, setTestBusy] = useState(false);
   const [confirmDeleteTestId, setConfirmDeleteTestId] = useState<number | null>(null);
-  const [criteriaError, setCriteriaError] = useState<string | null>(null);
+  const criteriaTargets: FieldErrorTargets = {
+    name: { id: "mc-new-name", label: "Name" },
+    max_points: { id: "mc-new-max", label: "Max points" },
+  };
+  const {
+    fieldErrors: criteriaFieldErrors,
+    formError: criteriaFormError,
+    clearErrors: clearCriteriaErrors,
+    applyApiError: applyCriteriaApiError,
+  } = useFormErrors("Criterion update failed.");
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(pid)) return;
@@ -92,7 +117,7 @@ export function CodeProjectTestsPage() {
 
   async function handleTestSubmit(payload: TestPayload) {
     setTestBusy(true);
-    setTestError(null);
+    clearTestErrors();
     try {
       const doc =
         editingTest && editingTest !== "new"
@@ -101,7 +126,7 @@ export function CodeProjectTestsPage() {
       setProject(doc);
       setEditingTest(null);
     } catch (e) {
-      setTestError(errorDetail(e, "Failed to save test."));
+      applyTestApiError(e, testTargets, "Failed to save test.");
     } finally {
       setTestBusy(false);
     }
@@ -109,12 +134,12 @@ export function CodeProjectTestsPage() {
 
   async function handleDeleteTest(test: CodeProjectTest) {
     setBusy(true);
-    setTestError(null);
+    clearTestErrors();
     try {
       setProject(await deleteProjectTest(courseId, pid, test.id, revision));
       setConfirmDeleteTestId(null);
     } catch (e) {
-      setTestError(errorDetail(e, "Failed to delete test."));
+      applyTestApiError(e, testTargets, "Failed to delete test.");
     } finally {
       setBusy(false);
     }
@@ -127,18 +152,18 @@ export function CodeProjectTestsPage() {
     if (from < 0 || to < 0 || to >= ids.length) return;
     [ids[from], ids[to]] = [ids[to], ids[from]];
     setBusy(true);
-    setTestError(null);
+    clearTestErrors();
     try {
       setProject(await reorderProjectTests(courseId, pid, ids, revision));
     } catch (e) {
-      setTestError(errorDetail(e, "Failed to reorder tests."));
+      applyTestApiError(e, testTargets, "Failed to reorder tests.");
     } finally {
       setBusy(false);
     }
   }
 
   async function handleCriterionCreate(name: string, maxPoints: string) {
-    setCriteriaError(null);
+    clearCriteriaErrors();
     try {
       setProject(await createManualCriterion(courseId, pid, {
         name,
@@ -147,7 +172,7 @@ export function CodeProjectTestsPage() {
       }));
       return true;
     } catch (e) {
-      setCriteriaError(errorDetail(e, "Failed to add criterion."));
+      applyCriteriaApiError(e, criteriaTargets, "Failed to add criterion.");
       return false;
     }
   }
@@ -157,7 +182,7 @@ export function CodeProjectTestsPage() {
     name: string,
     maxPoints: string,
   ) {
-    setCriteriaError(null);
+    clearCriteriaErrors();
     try {
       setProject(await updateManualCriterion(courseId, pid, criterion.id, {
         name,
@@ -166,18 +191,18 @@ export function CodeProjectTestsPage() {
       }));
       return true;
     } catch (e) {
-      setCriteriaError(errorDetail(e, "Failed to update criterion."));
+      applyCriteriaApiError(e, criteriaTargets, "Failed to update criterion.");
       return false;
     }
   }
 
   async function handleCriterionDelete(criterion: ManualCriterion) {
-    setCriteriaError(null);
+    clearCriteriaErrors();
     try {
       setProject(await deleteManualCriterion(courseId, pid, criterion.id, revision));
       return true;
     } catch (e) {
-      setCriteriaError(errorDetail(e, "Failed to delete criterion."));
+      applyCriteriaApiError(e, criteriaTargets, "Failed to delete criterion.");
       return false;
     }
   }
@@ -188,12 +213,12 @@ export function CodeProjectTestsPage() {
     const to = from + direction;
     if (from < 0 || to < 0 || to >= ids.length) return false;
     [ids[from], ids[to]] = [ids[to], ids[from]];
-    setCriteriaError(null);
+    clearCriteriaErrors();
     try {
       setProject(await reorderManualCriteria(courseId, pid, ids, revision));
       return true;
     } catch (e) {
-      setCriteriaError(errorDetail(e, "Failed to reorder criteria."));
+      applyCriteriaApiError(e, criteriaTargets, "Failed to reorder criteria.");
       return false;
     }
   }
@@ -225,7 +250,7 @@ export function CodeProjectTestsPage() {
             <button
               type="button"
               onClick={() => {
-                setTestError(null);
+                clearTestErrors();
                 setEditingTest("new");
               }}
               className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800"
@@ -234,11 +259,6 @@ export function CodeProjectTestsPage() {
             </button>
           ) : null}
         </div>
-        {testError ? (
-          <p role="alert" className="text-sm text-red-700">
-            {testError}
-          </p>
-        ) : null}
         {editingTest !== null ? (
           <ProjectTestForm
             test={editingTest === "new" ? null : editingTest}
@@ -246,9 +266,14 @@ export function CodeProjectTestsPage() {
             language={project.language}
             revision={revision}
             submitting={testBusy}
-            error={testError}
+            fieldErrors={testFieldErrors}
+            formError={testFormError}
+            fieldTargets={testTargets}
             onSubmit={(payload) => void handleTestSubmit(payload)}
-            onCancel={() => setEditingTest(null)}
+            onCancel={() => {
+              clearTestErrors();
+              setEditingTest(null);
+            }}
           />
         ) : null}
         {project.tests.length === 0 && editingTest === null ? (
@@ -289,7 +314,7 @@ export function CodeProjectTestsPage() {
                   type="button"
                   disabled={busy}
                   onClick={() => {
-                    setTestError(null);
+                    clearTestErrors();
                     setEditingTest(test);
                   }}
                   className="text-sm text-sky-700 hover:underline disabled:opacity-50"
@@ -334,7 +359,9 @@ export function CodeProjectTestsPage() {
       <ManualCriteriaEditor
         criteria={project.manual_criteria}
         busy={busy}
-        error={criteriaError}
+        fieldErrors={criteriaFieldErrors}
+        formError={criteriaFormError}
+        clearErrors={clearCriteriaErrors}
         onCreate={handleCriterionCreate}
         onUpdate={handleCriterionUpdate}
         onDelete={handleCriterionDelete}

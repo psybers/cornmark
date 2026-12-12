@@ -1,6 +1,13 @@
 import { useState, type FormEvent } from "react";
 
 import type { ManualCriterion } from "../api/client";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  type FieldErrorMap,
+} from "./formErrors";
 
 const inputClass =
   "rounded border border-slate-300 px-2 py-1 text-sm";
@@ -9,7 +16,9 @@ export interface ManualCriteriaEditorProps {
   criteria: ManualCriterion[];
   revision?: number;
   busy: boolean;
-  error: string | null;
+  fieldErrors: FieldErrorMap;
+  formError: string | null;
+  clearErrors: () => void;
   /** Handlers resolve true on success so local input is preserved on error. */
   onCreate: (name: string, maxPoints: string, revision?: number) => Promise<boolean>;
   onUpdate: (
@@ -29,7 +38,9 @@ export interface ManualCriteriaEditorProps {
 export function ManualCriteriaEditor({
   criteria,
   busy,
-  error,
+  fieldErrors,
+  formError,
+  clearErrors,
   onCreate,
   onUpdate,
   onDelete,
@@ -53,6 +64,7 @@ export function ManualCriteriaEditor({
   }
 
   function startEdit(criterion: ManualCriterion) {
+    clearErrors();
     setEditingId(criterion.id);
     setEditName(criterion.name);
     setEditMax(criterion.max_points);
@@ -75,11 +87,20 @@ export function ManualCriteriaEditor({
         greater than zero; its identity is stable across edits so manual scores carry
         forward on republish.
       </p>
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary
+        errors={fieldErrors}
+        targets={{
+          name: {
+            id: editingId === null ? "mc-new-name" : `mc-name-${editingId}`,
+            label: "Criterion name",
+          },
+          max_points: {
+            id: editingId === null ? "mc-new-max" : `mc-max-${editingId}`,
+            label: "Max points",
+          },
+        }}
+      />
+      <FormError message={formError} className="text-sm text-red-700" />
 
       {criteria.length === 0 ? (
         <p className="text-sm text-slate-500">No manual criteria yet.</p>
@@ -96,8 +117,10 @@ export function ManualCriteriaEditor({
                     id={`mc-name-${criterion.id}`}
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
+                    {...fieldErrorProps(`mc-name-${criterion.id}`, editingId === criterion.id ? fieldErrors.name : undefined)}
                     className={`${inputClass} flex-1`}
                   />
+                  <FieldErrors id={`mc-name-${criterion.id}`} messages={editingId === criterion.id ? fieldErrors.name : undefined} />
                   <label htmlFor={`mc-max-${criterion.id}`} className="sr-only">
                     Max points
                   </label>
@@ -106,8 +129,10 @@ export function ManualCriteriaEditor({
                     inputMode="decimal"
                     value={editMax}
                     onChange={(e) => setEditMax(e.target.value)}
+                    {...fieldErrorProps(`mc-max-${criterion.id}`, editingId === criterion.id ? fieldErrors.max_points : undefined)}
                     className={`${inputClass} w-24`}
                   />
+                  <FieldErrors id={`mc-max-${criterion.id}`} messages={editingId === criterion.id ? fieldErrors.max_points : undefined} />
                   <button
                     type="button"
                     disabled={busy}
@@ -118,7 +143,10 @@ export function ManualCriteriaEditor({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setEditingId(null)}
+                    onClick={() => {
+                      clearErrors();
+                      setEditingId(null);
+                    }}
                     className="text-sm text-slate-600 hover:underline"
                   >
                     Cancel
@@ -210,9 +238,11 @@ export function ManualCriteriaEditor({
             required
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
+            {...fieldErrorProps("mc-new-name", editingId === null ? fieldErrors.name : undefined)}
             className={inputClass}
             placeholder="e.g. Code style"
           />
+          <FieldErrors id="mc-new-name" messages={editingId === null ? fieldErrors.name : undefined} />
         </div>
         <div>
           <label htmlFor="mc-new-max" className="block text-xs font-medium">
@@ -224,9 +254,11 @@ export function ManualCriteriaEditor({
             inputMode="decimal"
             value={newMax}
             onChange={(e) => setNewMax(e.target.value)}
+            {...fieldErrorProps("mc-new-max", editingId === null ? fieldErrors.max_points : undefined)}
             className={`${inputClass} w-28`}
             placeholder="5.00"
           />
+          <FieldErrors id="mc-new-max" messages={editingId === null ? fieldErrors.max_points : undefined} />
         </div>
         <button
           type="submit"
