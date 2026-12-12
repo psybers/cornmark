@@ -61,14 +61,20 @@ export function CourseContextChip() {
   // Ignore a name resolved for a different course while this one loads.
   const name = resolved?.key === key ? resolved.name : null;
 
+  // The action is visible text — not tooltip-only — because this chip is
+  // the always-present way back from learner detail pages. The course name
+  // truncates first so "Back to" stays visible in a narrow header.
+  const destination = name ?? (context.learner ? "coursework" : "course overview");
   return (
     <Link
       to={context.target}
-      title={context.learner ? "Back to coursework" : "Back to course overview"}
+      aria-label={`Back to ${destination}`}
+      title={`Back to ${destination}`}
       className="inline-flex max-w-56 items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-sm font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900"
     >
       <span aria-hidden="true">‹</span>
-      <span className="truncate">{name ?? "Course"}</span>
+      <span className="shrink-0">Back to</span>
+      <span className="truncate">{destination}</span>
     </Link>
   );
 }

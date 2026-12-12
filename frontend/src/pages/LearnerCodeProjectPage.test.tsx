@@ -258,6 +258,7 @@ describe("LearnerCodeProjectPage", () => {
     renderPage();
 
     expect(await screen.findByRole("heading", { name: "Build a parser" })).toBeInTheDocument();
+    expect(document.title).toBe("CornMark — Build a parser — Project");
     expect(screen.getByText(/Submissions open /)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Submit" })).not.toBeInTheDocument();
   });

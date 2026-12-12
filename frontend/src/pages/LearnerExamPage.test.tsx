@@ -188,6 +188,7 @@ describe("LearnerExamPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Midterm" }),
     ).toBeInTheDocument();
+    expect(document.title).toBe("CornMark — Midterm — Exam grades");
     expect(screen.getByText(/Partial score:/)).toHaveTextContent("13.00");
     expect(screen.getByText(/not all questions graded/)).toBeInTheDocument();
 

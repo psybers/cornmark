@@ -327,6 +327,14 @@ describe("LearnerQuizPage", () => {
     expect(await screen.findByText("Saved")).toBeInTheDocument();
   });
 
+  it("titles the document with the quiz name", async () => {
+    stubFetch({ attempt: null });
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Quiz 1" })).toBeInTheDocument();
+    expect(document.title).toBe("CornMark — Quiz 1 — Quiz");
+  });
+
   it("formats quiz dates in the course timezone", async () => {
     stubFetch({ attempt: null });
     renderPage();

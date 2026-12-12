@@ -137,6 +137,13 @@ describe("HomePage signed-in routing", () => {
     expect(screen.getByText("Biology 101")).toBeInTheDocument();
     // The staff LMS empty state must not appear for learners.
     expect(screen.queryByText("Connect an LMS account")).not.toBeInTheDocument();
+    // Learner-first framing: no staff grading copy above the course list.
+    expect(
+      screen.getByRole("heading", { name: /Welcome back/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Grade PDF exam submissions/),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the staff course list for non-learner users", async () => {

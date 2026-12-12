@@ -238,12 +238,12 @@ function answerIsComplete(
 // --- page --------------------------------------------------------------------
 
 export function LearnerQuizPage() {
-  usePageTitle("Quiz");
   const { courseId, quizId } = useParams<{ courseId: string; quizId: string }>();
   const qid = Number(quizId);
   const cid = courseId ?? "";
 
   const [detail, setDetail] = useState<LearnerQuizDetail | null>(null);
+  usePageTitle(detail ? `${detail.title} — Quiz` : "Quiz");
   const [attempt, setAttempt] = useState<LearnerQuizAttemptView | null>(null);
   const [attemptLoaded, setAttemptLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);

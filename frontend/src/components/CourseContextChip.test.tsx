@@ -55,9 +55,9 @@ describe("CourseContextChip", () => {
       ),
     );
     renderAt("/learner/courses/c1/pdf-assignments/p1");
-    const link = await screen.findByRole("link", { name: "CS 201" });
+    const link = await screen.findByRole("link", { name: "Back to CS 201" });
     expect(link).toHaveAttribute("href", "/?course=c1");
-    expect(link).toHaveAttribute("title", "Back to coursework");
+    expect(link).toHaveAttribute("title", "Back to CS 201");
   });
 
   it("is hidden on staff course pages", () => {
@@ -79,7 +79,7 @@ describe("CourseContextChip", () => {
       vi.fn().mockResolvedValue(jsonResponse({ detail: "nope" }, 500)),
     );
     renderAt("/learner/courses/c1/pdf-assignments/p1");
-    const link = await screen.findByRole("link", { name: "Course" });
+    const link = await screen.findByRole("link", { name: "Back to coursework" });
     expect(link).toHaveAttribute("href", "/?course=c1");
   });
 

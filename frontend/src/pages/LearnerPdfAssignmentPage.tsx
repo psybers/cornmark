@@ -51,7 +51,6 @@ function asSubmissionDetail(raw: unknown): LearnerPdfSubmission | null {
 }
 
 export function LearnerPdfAssignmentPage() {
-  usePageTitle("PDF assignment");
   const { courseId = "", pdfId = "" } = useParams<{
     courseId: string;
     pdfId: string;
@@ -59,6 +58,7 @@ export function LearnerPdfAssignmentPage() {
   const pid = Number(pdfId);
 
   const [pdf, setPdf] = useState<LearnerPdfAssignmentDetail | null>(null);
+  usePageTitle(pdf ? `${pdf.name} — Assignment` : "PDF assignment");
   const [error, setError] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState("");

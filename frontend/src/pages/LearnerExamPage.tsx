@@ -178,7 +178,6 @@ function QuestionResult({
 }
 
 export function LearnerExamPage() {
-  usePageTitle("Exam grades");
   const { courseId, assignmentId } = useParams<{
     courseId: string;
     assignmentId: string;
@@ -188,6 +187,7 @@ export function LearnerExamPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [exam, setExam] = useState<LearnerExamDetail | null>(null);
+  usePageTitle(exam ? `${exam.name} — Exam grades` : "Exam grades");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
