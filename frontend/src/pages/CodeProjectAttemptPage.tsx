@@ -134,7 +134,7 @@ function ManualScoreRow({
 
   return (
     <tr className="border-t border-slate-100 align-top">
-      <td className="px-3 py-2">
+      <th scope="row" className="px-3 py-2 text-left font-normal">
         <div className="font-medium">{criterion.name}</div>
         <div className="text-xs text-slate-500">
           max {criterion.max_points}
@@ -161,7 +161,7 @@ function ManualScoreRow({
           </p>
         ) : null}
         {saved ? <p className="mt-1 text-xs text-emerald-700">Saved.</p> : null}
-      </td>
+      </th>
       <td className="px-3 py-2">
         <input
           type="text"
@@ -1498,10 +1498,12 @@ export function CodeProjectAttemptPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                 <tr>
-                  <th className="px-3 py-2">Criterion</th>
-                  <th className="px-3 py-2">Score</th>
-                  <th className="px-3 py-2">Comment</th>
-                  <th className="px-3 py-2" />
+                  <th scope="col" className="px-3 py-2">Criterion</th>
+                  <th scope="col" className="px-3 py-2">Score</th>
+                  <th scope="col" className="px-3 py-2">Comment</th>
+                  <th scope="col" className="px-3 py-2">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>

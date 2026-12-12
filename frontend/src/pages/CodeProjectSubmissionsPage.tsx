@@ -187,25 +187,26 @@ export function CodeProjectSubmissionsPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                 <tr>
-                  <th className="px-3 py-2">#</th>
-                  <th className="px-3 py-2">Student</th>
-                  <th className="px-3 py-2">State</th>
-                  <th className="px-3 py-2">Version</th>
-                  <th className="px-3 py-2">Submitted</th>
-                  <th className="px-3 py-2">Finished</th>
+                  <th scope="col" className="px-3 py-2">#</th>
+                  <th scope="col" className="px-3 py-2">Student</th>
+                  <th scope="col" className="px-3 py-2">State</th>
+                  <th scope="col" className="px-3 py-2">Version</th>
+                  <th scope="col" className="px-3 py-2">Submitted</th>
+                  <th scope="col" className="px-3 py-2">Finished</th>
                 </tr>
               </thead>
               <tbody>
                 {attempts.map((a) => (
                   <tr key={a.id} className="border-b border-slate-100">
-                    <td className="px-3 py-2">
+                    <th scope="row" className="px-3 py-2 text-left font-normal">
                       <Link
                         to={`/courses/${courseId}/code-projects/${pid}/submissions/${a.id}`}
                         className="font-medium text-sky-700 hover:underline"
+                        aria-label={`Attempt ${a.attempt_number} for ${a.student_name}`}
                       >
                         {a.attempt_number}
                       </Link>
-                    </td>
+                    </th>
                     <td className="px-3 py-2">
                       {a.student_name}
                       {a.submitted_by_email ? (

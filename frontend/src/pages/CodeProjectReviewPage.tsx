@@ -84,22 +84,22 @@ function ItemStatistics({
         <table className="w-full text-left text-sm">
           <thead className="text-xs text-slate-500">
             <tr>
-              <th className="px-4 py-2">Item</th>
-              <th className="px-4 py-2">Count</th>
-              <th className="px-4 py-2">Mean</th>
-              <th className="px-4 py-2">Median</th>
-              <th className="px-4 py-2">Std dev</th>
-              <th className="px-4 py-2">Min</th>
-              <th className="px-4 py-2">Max</th>
+              <th scope="col" className="px-4 py-2">Item</th>
+              <th scope="col" className="px-4 py-2">Count</th>
+              <th scope="col" className="px-4 py-2">Mean</th>
+              <th scope="col" className="px-4 py-2">Median</th>
+              <th scope="col" className="px-4 py-2">Std dev</th>
+              <th scope="col" className="px-4 py-2">Min</th>
+              <th scope="col" className="px-4 py-2">Max</th>
             </tr>
           </thead>
           <tbody>
             {items.map((item) => (
               <tr key={item.key} className="border-t border-slate-100">
-                <td className="px-4 py-2">
+                <th scope="row" className="px-4 py-2 text-left font-normal">
                   <span className="font-medium text-slate-800">{item.name}</span>
                   <span className="ml-2 text-xs text-slate-500">/ {item.max_points}</span>
-                </td>
+                </th>
                 <td className="px-4 py-2 tabular-nums">{item.count}</td>
                 <td className="px-4 py-2 tabular-nums">{item.mean ?? "—"}</td>
                 <td className="px-4 py-2 tabular-nums">{item.median ?? "—"}</td>
@@ -467,18 +467,18 @@ export function CodeProjectReviewPage() {
           <table className="w-full text-left text-sm">
             <thead className="text-xs text-slate-500">
               <tr>
-                <th className="px-4 py-2">Student</th>
-                <th className="px-4 py-2">State</th>
-                <th className="px-4 py-2">Automated</th>
-                <th className="px-4 py-2">Manual</th>
-                <th className="px-4 py-2">Adjusted total</th>
-                <th className="px-4 py-2">Export</th>
+                <th scope="col" className="px-4 py-2">Student</th>
+                <th scope="col" className="px-4 py-2">State</th>
+                <th scope="col" className="px-4 py-2">Automated</th>
+                <th scope="col" className="px-4 py-2">Manual</th>
+                <th scope="col" className="px-4 py-2">Adjusted total</th>
+                <th scope="col" className="px-4 py-2">Export</th>
               </tr>
             </thead>
             <tbody>
               {review.students.map((student) => (
                 <tr key={student.enrollment_id} className="border-t border-slate-100">
-                  <td className="px-4 py-2">
+                  <th scope="row" className="px-4 py-2 text-left font-normal">
                     {student.selected_attempt_id ? (
                       <Link
                         to={`/courses/${courseId}/code-projects/${pid}/submissions/${student.selected_attempt_id}`}
@@ -489,7 +489,7 @@ export function CodeProjectReviewPage() {
                     ) : (
                       student.student_name
                     )}
-                  </td>
+                  </th>
                   <td className="px-4 py-2">{student.state.replaceAll("_", " ")}</td>
                   <td className="px-4 py-2 tabular-nums">{student.automated_total ?? "—"}</td>
                   <td className="px-4 py-2 tabular-nums">{student.manual_total ?? "—"}</td>

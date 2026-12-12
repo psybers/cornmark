@@ -271,6 +271,9 @@ export function GradingMatrixPage() {
                 <th scope="col" className="px-3 py-2 font-semibold">
                   Student
                 </th>
+                <th scope="col" className="px-3 py-2 font-semibold">
+                  Status
+                </th>
                 {matrix.questions.map((q) => {
                   const pq = progressByQuestion.get(q.id);
                   const pct =
@@ -405,7 +408,7 @@ function MatrixRowView({
 
   return (
     <tr className="border-b border-slate-100 last:border-0 align-top">
-      <td className="px-3 py-2">
+      <th scope="row" className="px-3 py-2 text-left font-normal">
         <div className="font-medium">
           {row.gradable && row.version_id !== null ? (
             <Link
@@ -423,6 +426,8 @@ function MatrixRowView({
             row.student_name
           )}
         </div>
+      </th>
+      <td className="px-3 py-2">
         {rowPct !== null ? (
           <span className="mt-1 flex items-center gap-1">
             <span
@@ -514,6 +519,7 @@ function MatrixRowView({
               linked ? (
                 <Link
                   to={gradingHref(courseId, aid, row, q.id)}
+                  aria-label={`Grade ${row.student_name}, ${q.title} — currently ${CELL_LABELS[cell ?? "ungraded"] ?? cell}`}
                   className={`inline-block rounded px-2 py-0.5 text-xs font-medium hover:underline ${tint || "text-sky-800"}`}
                   data-cell-status={cell}
                 >

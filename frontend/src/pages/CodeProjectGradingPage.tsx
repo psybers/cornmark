@@ -269,7 +269,7 @@ export function CodeProjectGradingPage() {
                   : null;
                 return (
                   <tr key={row.enrollment_id} className="border-b border-slate-100 align-top last:border-0">
-                    <td className="px-3 py-2">
+                    <th scope="row" className="px-3 py-2 text-left font-normal">
                       {wholeProject ? (
                         <Link
                           to={wholeProject}
@@ -285,7 +285,7 @@ export function CodeProjectGradingPage() {
                         {row.group_id !== null ? ` · group #${row.group_id}` : ""}
                         {row.attempt_number ? ` · attempt ${row.attempt_number}` : ""}
                       </div>
-                    </td>
+                    </th>
                     <td className="px-3 py-2 tabular-nums">
                       {row.automated_total ?? "—"}
                     </td>
@@ -298,7 +298,7 @@ export function CodeProjectGradingPage() {
                             <Link
                               to={wholeProject}
                               className={`inline-block rounded px-2 py-0.5 text-xs font-medium hover:underline ${testCellClass(cell)}`}
-                              title={`${row.student_name} — ${test.name}: ${label}`}
+                              aria-label={`Grade ${row.student_name}, ${test.name} — currently ${label}`}
                             >
                               {label}
                             </Link>
@@ -320,7 +320,7 @@ export function CodeProjectGradingPage() {
                             <Link
                               to={manualHref(courseId, pid, row, criterion.criterion_key)}
                               className={`inline-block rounded px-2 py-0.5 text-xs font-medium hover:underline ${manualCellClass(cell)}`}
-                              title={`${row.student_name} — ${criterion.name}: ${label}`}
+                              aria-label={`Grade ${row.student_name}, ${criterion.name} — currently ${label}`}
                             >
                               {label}
                             </Link>

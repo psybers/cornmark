@@ -193,14 +193,14 @@ export function PdfAssignmentSubmissionsPage() {
             <tbody>
               {submissions.map((s) => (
                 <tr key={s.id} className="border-b border-slate-100 last:border-0">
-                  <td className="px-4 py-3">
+                  <th scope="row" className="px-4 py-3 text-left font-normal">
                     <Link
                       to={`/courses/${courseId}/pdf-assignments/${pdf.id}/submissions/${s.id}`}
                       className="text-sky-700 hover:underline"
                     >
                       {s.display_name}
                     </Link>
-                  </td>
+                  </th>
                   <td className="px-4 py-3 text-slate-600">{subjectKind(s.subject)}</td>
                   <td className="px-4 py-3 text-slate-600">{s.state}</td>
                   <td className="px-4 py-3">{s.attempt_count}</td>

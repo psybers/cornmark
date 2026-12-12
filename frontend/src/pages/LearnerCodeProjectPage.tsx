@@ -524,8 +524,7 @@ function AttemptResults({
               </li>
             );
           })}
-        </ul>
-      ) : null}
+        </ul>      ) : null}
       {results.released ? (
         <p className="text-xs text-slate-500">
           {results.regrade_requests_enabled && results.regrade_request_deadline
