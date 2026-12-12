@@ -150,6 +150,7 @@ function ReleasedQuestionGrade({
   summaries,
   requestsEnabled,
   onFiled,
+  timeZone,
 }: {
   courseId: string;
   quizId: number;
@@ -160,6 +161,7 @@ function ReleasedQuestionGrade({
   summaries: LearnerQuizRegradeSummary[] | undefined;
   requestsEnabled: boolean;
   onFiled: (questionId: number, summary: LearnerQuizRegradeSummary) => void;
+  timeZone: string | null;
 }) {
   // A dispute needs a decided grade to contest (graded or excluded) and
   // an open request window; the status component offers re-dispute
@@ -206,6 +208,7 @@ function ReleasedQuestionGrade({
           summaries={summaries}
           canDispute={canDispute}
           onDispute={() => setDisputing(true)}
+          timeZone={timeZone}
         />
       )}
     </div>
@@ -654,6 +657,7 @@ export function LearnerQuizPage() {
               summaries={attempt.regrade_requests?.[String(node.id)]}
               requestsEnabled={attempt.regrade_requests_enabled}
               onFiled={onRegradeFiled}
+              timeZone={attempt.time_zone}
             />
           </>
         ) : null}
