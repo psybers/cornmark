@@ -32,6 +32,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { SyncPromptsPanel } from "../components/SyncPromptsPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
+import { formatLocalDateTime } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
@@ -136,7 +137,7 @@ function latestJobForKind(jobs: Job[], kind: string): Job | undefined {
 }
 
 function formatSyncTime(value: string | null): string {
-  return value ? new Date(value).toLocaleString() : "Never";
+  return value ? formatLocalDateTime(value) : "Never";
 }
 
 function StatCard({ label, value, hint }: { label: string; value: string; hint?: string }) {

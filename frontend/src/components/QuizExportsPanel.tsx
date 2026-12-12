@@ -15,6 +15,7 @@ import {
 } from "../api/client";
 import { ConfirmAction } from "./ConfirmAction";
 import { LoadingState } from "./states";
+import { formatLocalDateTime } from "../lib/timezone";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -132,7 +133,7 @@ function ExportBatchRow({
           ) : null}
         </span>
         <span className="text-xs text-slate-500">
-          {new Date(batch.created_at).toLocaleString()} ·{" "}
+          {formatLocalDateTime(batch.created_at)} ·{" "}
           {Object.entries(batch.outcome_counts)
             .map(([k, v]) => `${k}: ${v}`)
             .join(", ") || "no items"}

@@ -22,6 +22,7 @@ import { ConfirmAction } from "../components/ConfirmAction";
 import { ProjectExportBatchList } from "../components/ProjectExportBatchList";
 import { ProjectRegradeRequestsPanel } from "../components/ProjectRegradeRequestsPanel";
 import { ErrorState, LoadingState } from "../components/states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -128,6 +129,7 @@ export function CodeProjectReviewPage() {
   const [release, setRelease] = useState<ReleaseState | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
   const [isStaff, setIsStaff] = useState(false);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -144,6 +146,7 @@ export function CodeProjectReviewPage() {
       setExports(ex);
       setIsInstructor(course.role === "instructor");
       setIsStaff(course.role === "instructor" || course.role === "ta");
+      setTimeZone(course.lms_time_zone ?? null);
       try {
         setRelease(await getProjectRelease(courseId, pid));
       } catch {
@@ -230,7 +233,7 @@ export function CodeProjectReviewPage() {
             <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800">
               Grades released to learners
             </span>{" "}
-            {release.released_at ? `on ${new Date(release.released_at).toLocaleString()}` : ""}
+            {release.released_at ? `on ${formatDateTimeInTimeZone(release.released_at, timeZone)}` : ""}
             {release.released_by_email ? ` by ${release.released_by_email}` : ""}.
             Grades cannot be un-released.
           </p>
@@ -392,7 +395,7 @@ export function CodeProjectReviewPage() {
           </button>
         </div>
         <div className="px-4 py-3">
-          <ProjectRegradeRequestsPanel courseId={courseId} projectId={pid} />
+          <ProjectRegradeRequestsPanel courseId={courseId} projectId={pid} timeZone={timeZone} />
         </div>
       </section>
 

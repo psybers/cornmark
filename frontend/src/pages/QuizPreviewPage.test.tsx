@@ -58,6 +58,7 @@ const PREVIEW = {
   points_possible: "20.00",
   opens_at: null,
   due_at: "2026-03-01T06:59:00Z",
+  time_zone: "America/Denver",
   time_limit_minutes: null,
   questions: [SHORT_ANSWER, FILE_UPLOAD],
 };
@@ -150,6 +151,14 @@ describe("QuizPreviewPage", () => {
     });
     expect(calls.some((c) => c.url.includes("/attempt"))).toBe(false);
     expect(calls.every((c) => c.method === "GET" || c.url === "/api/v1/auth/csrf/")).toBe(true);
+  });
+
+  it("renders availability in the course timezone", async () => {
+    stubFetch();
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Student preview" })).toBeInTheDocument();
+    expect(screen.getByText(/Due Feb 28, 2026, 11:59 PM/)).toBeInTheDocument();
   });
 
   it("links back to the quiz outline", async () => {

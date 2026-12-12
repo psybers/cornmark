@@ -40,6 +40,7 @@ import { PdfRegradeRequestsPanel } from "../components/PdfRegradeRequestsPanel";
 import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -104,6 +105,7 @@ export function ReviewPage() {
   const [preview, setPreview] = useState<ExportPreview | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
   const [isStaff, setIsStaff] = useState(false);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [approveBusy, setApproveBusy] = useState(false);
   const [approveError, setApproveError] = useState<string | null>(null);
   const [exports, setExports] = useState<GradeExportBatch[]>([]);
@@ -187,6 +189,7 @@ export function ReviewPage() {
         setPreview(p);
         setIsInstructor(c.role === "instructor");
         setIsStaff(c.role === "instructor" || c.role === "ta");
+        setTimeZone(c.lms_time_zone ?? null);
         setRelease(r);
         setIsPdfAssignment(r.pdf_id != null);
       })
@@ -438,7 +441,7 @@ export function ReviewPage() {
                 Grades released to learners
               </span>{" "}
               {release.released_at
-                ? `on ${new Date(release.released_at).toLocaleString()}`
+                ? `on ${formatDateTimeInTimeZone(release.released_at, timeZone)}`
                 : ""}
               {release.released_by_email
                 ? ` by ${release.released_by_email}`
@@ -692,7 +695,7 @@ export function ReviewPage() {
                           {outcomeSummary(b.outcome_counts)}
                         </span>
                         <span className="text-xs text-slate-500">
-                          {new Date(b.created_at).toLocaleString()}
+                          {formatLocalDateTime(b.created_at)}
                           {b.requested_by_email
                             ? ` · ${b.requested_by_email}`
                             : ""}
@@ -839,9 +842,10 @@ export function ReviewPage() {
               courseId={courseId}
               pdfId={release.pdf_id}
               assignmentId={aid}
+              timeZone={timeZone}
             />
           ) : (
-            <ExamRegradeRequestsPanel courseId={courseId} assignmentId={aid} />
+            <ExamRegradeRequestsPanel courseId={courseId} assignmentId={aid} timeZone={timeZone} />
           )
         ) : null}
       </section>

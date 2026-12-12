@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import {
   FieldErrorSummary,
   FieldErrors,
@@ -97,6 +98,8 @@ interface GradingControlsProps {
   /** Bump to force a reload of rubric/result/comments from the server
    * (e.g. after an external "adjusted" regrade resolution). */
   reloadToken?: number;
+  /** Course/LMS timezone for grading audit timestamps. */
+  timeZone?: string | null;
   /** Suppresses the 1–9 rubric-item shortcuts (modal dialogs open). */
   suppressShortcuts?: boolean;
 }
@@ -111,6 +114,7 @@ export function GradingControls({
   registerFlush,
   onSaved,
   reloadToken = 0,
+  timeZone = null,
   suppressShortcuts = false,
 }: GradingControlsProps) {
   const [rubric, setRubric] = useState<Rubric | null>(null);
@@ -850,7 +854,7 @@ export function GradingControls({
                       {" · "}
                       {entry.actor_email ?? "unknown"}
                       {" · "}
-                      {new Date(entry.created_at).toLocaleString()}
+                      {formatDateTimeInTimeZone(entry.created_at, timeZone)}
                       {entry.after && (
                         <span className="text-slate-500">
                           {" — "}
@@ -1125,7 +1129,7 @@ export function GradingControls({
                     ? ` · last saved by ${serverResult.last_grader_email}`
                     : ""}
                   {serverResult.updated_at
-                    ? ` · ${new Date(serverResult.updated_at).toLocaleString()}`
+                    ? ` · ${formatDateTimeInTimeZone(serverResult.updated_at, timeZone)}`
                     : ""}
                 </p>
                 <table className="mt-2 w-full text-left text-xs">

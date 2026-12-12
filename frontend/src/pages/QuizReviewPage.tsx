@@ -39,6 +39,7 @@ export function QuizReviewPage() {
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [isStaff, setIsStaff] = useState(false);
   const [isInstructor, setIsInstructor] = useState(false);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [release, setRelease] = useState<QuizReleaseState | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,6 +54,7 @@ export function QuizReviewPage() {
       setQuiz(q);
       setIsStaff(c.role === "instructor" || c.role === "ta");
       setIsInstructor(c.role === "instructor");
+      setTimeZone(c.lms_time_zone ?? null);
       setRelease(rel);
       setError(null);
     } catch (e) {
@@ -97,6 +99,7 @@ export function QuizReviewPage() {
             courseId={courseId}
             quizId={quiz.id}
             release={release}
+            timeZone={timeZone}
             onChange={setRelease}
           />
         ) : null}
@@ -116,7 +119,7 @@ export function QuizReviewPage() {
           <h2 id="quiz-regrade-heading" className="text-lg font-semibold">
             Regrade requests
           </h2>
-          <QuizRegradeRequestsPanel courseId={courseId} quizId={quiz.id} />
+          <QuizRegradeRequestsPanel courseId={courseId} quizId={quiz.id} timeZone={timeZone} />
         </section>
       ) : null}
 

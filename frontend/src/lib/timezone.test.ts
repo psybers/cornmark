@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { formatInTimeZone, parseInTimeZone } from "./timezone";
+import {
+  formatDateTimeInTimeZone,
+  formatInTimeZone,
+  formatLocalDateTime,
+  formatLocalTime,
+  parseInTimeZone,
+} from "./timezone";
 
 describe("formatInTimeZone", () => {
   it("renders the wall time in the given zone", () => {
@@ -20,6 +26,33 @@ describe("formatInTimeZone", () => {
 
   it("returns empty string for invalid input", () => {
     expect(formatInTimeZone("not-a-date", "America/Denver")).toBe("");
+  });
+});
+
+
+describe("formatDateTimeInTimeZone", () => {
+  it("renders display timestamps in the course zone", () => {
+    // 2026-11-26T07:24Z is 00:24 in America/Denver (MST, UTC-7).
+    expect(formatDateTimeInTimeZone("2026-11-26T07:24:00Z", "America/Denver")).toBe(
+      "Nov 26, 2026, 12:24 AM",
+    );
+  });
+
+  it("returns empty string for invalid input", () => {
+    expect(formatDateTimeInTimeZone("not-a-date", "America/Denver")).toBe("");
+  });
+});
+
+describe("operational local-time labels", () => {
+  it("labels browser-local operational timestamps as local", () => {
+    const iso = "2026-11-26T07:24:00Z";
+    expect(formatLocalDateTime(iso)).toBe(`${new Date(iso).toLocaleString()} local`);
+    expect(formatLocalTime(iso)).toBe(`${new Date(iso).toLocaleTimeString()} local`);
+  });
+
+  it("returns empty string for invalid input", () => {
+    expect(formatLocalDateTime("not-a-date")).toBe("");
+    expect(formatLocalTime("not-a-date")).toBe("");
   });
 });
 

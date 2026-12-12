@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import {
   ApiError,
   getAttemptResults,
+  getCourse,
   getProjectGradingMatrix,
   upsertManualScore,
   type ProjectGradingMatrix,
@@ -16,6 +17,7 @@ import {
   useGradingWorkspaceShortcuts,
 } from "../components/GradingWorkspaceShortcuts";
 import { ErrorState, LoadingState } from "../components/states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -65,6 +67,7 @@ export function ProjectManualGradePage() {
   const navigate = useNavigate();
 
   const [matrix, setMatrix] = useState<ProjectGradingMatrix | null>(null);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [results, setResults] = useState<StaffAttemptResults | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -81,12 +84,14 @@ export function ProjectManualGradePage() {
     if (!courseId || Number.isNaN(pid) || Number.isNaN(aid)) return;
     const version = ++loadVersion.current;
     try {
-      const [m, r] = await Promise.all([
+      const [m, r, course] = await Promise.all([
         getProjectGradingMatrix(courseId, pid),
         getAttemptResults(courseId, pid, aid),
+        getCourse(courseId).catch(() => null),
       ]);
       if (version !== loadVersion.current || r.attempt_id !== aid) return;
       setMatrix(m);
+      setTimeZone(course?.lms_time_zone ?? null);
       setResults(r);
       setError(null);
     } catch (e) {
@@ -288,7 +293,7 @@ export function ProjectManualGradePage() {
             <p className="mt-2">
               Last graded by {criterion.graded_by_name ?? criterion.graded_by_email}
               {criterion.graded_at
-                ? ` · ${new Date(criterion.graded_at).toLocaleString()}`
+                ? ` · ${formatDateTimeInTimeZone(criterion.graded_at, timeZone)}`
                 : ""}
             </p>
           ) : null}

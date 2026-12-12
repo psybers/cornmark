@@ -21,6 +21,7 @@ import {
   type ExamRegradeRequestSummary,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "./states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { ExamRegradeResolveControls } from "./ExamRegradeResolve";
 import { RegradeStatusChip } from "./RegradeRequestContext";
 
@@ -33,11 +34,13 @@ function RequestDetail({
   courseId,
   assignmentId,
   requestId,
+  timeZone = null,
   onResolved,
 }: {
   courseId: string;
   assignmentId: number;
   requestId: number;
+  timeZone?: string | null;
   onResolved: () => void;
 }) {
   const [detail, setDetail] = useState<ExamRegradeRequestDetail | null>(null);
@@ -122,7 +125,7 @@ function RequestDetail({
           <ul className="mt-1 space-y-1 text-xs text-slate-600">
             {detail.events.map((event) => (
               <li key={event.id}>
-                {new Date(event.created_at).toLocaleString()} · {event.kind}
+                {formatDateTimeInTimeZone(event.created_at, timeZone)} · {event.kind}
                 {event.kind === "resolved" &&
                 typeof event.payload?.outcome === "string"
                   ? ` — ${event.payload.outcome}`
@@ -155,9 +158,11 @@ function RequestDetail({
 export function ExamRegradeRequestsPanel({
   courseId,
   assignmentId,
+  timeZone = null,
 }: {
   courseId: string;
   assignmentId: number;
+  timeZone?: string | null;
 }) {
   const [requests, setRequests] = useState<ExamRegradeRequestSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -224,7 +229,7 @@ export function ExamRegradeRequestsPanel({
                   </span>
                 ) : null}
                 <span className="ml-auto text-xs text-slate-500">
-                  {new Date(r.created_at).toLocaleString()}
+                  {formatDateTimeInTimeZone(r.created_at, timeZone)}
                 </span>
               </button>
               <Link
@@ -239,6 +244,7 @@ export function ExamRegradeRequestsPanel({
                 courseId={courseId}
                 assignmentId={assignmentId}
                 requestId={r.id}
+                timeZone={timeZone}
                 onResolved={() => setReloadKey((k) => k + 1)}
               />
             ) : null}
