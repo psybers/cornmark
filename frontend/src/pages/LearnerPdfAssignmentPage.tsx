@@ -19,6 +19,7 @@ import { LearnerPdfGroupSection } from "../components/LearnerPdfGroupSection";
 import { LearnerPdfSelectionsSection } from "../components/LearnerPdfSelectionsSection";
 import { NewTabLink } from "../components/NewTabLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { pdfSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -42,26 +43,6 @@ function asSubmissionDetail(raw: unknown): LearnerPdfSubmission | null {
   return Array.isArray(doc.versions) ? doc : null;
 }
 
-function uploadClosedReason(pdf: LearnerPdfAssignmentDetail): string | null {
-  const now = Date.now();
-  const timeZone = pdf.time_zone ?? null;
-  if (pdf.grade_released) {
-    return "Grades have been released; submissions are closed.";
-  }
-  if (pdf.effective_open_at && Date.parse(pdf.effective_open_at) > now) {
-    return `Opens ${formatDateTimeInTimeZone(pdf.effective_open_at, timeZone)}.`;
-  }
-  const acceptanceDeadline = pdf.late_acceptance_deadline ?? pdf.effective_due_at;
-  if (acceptanceDeadline && Date.parse(acceptanceDeadline) < now) {
-    return `The deadline passed ${formatDateTimeInTimeZone(acceptanceDeadline, timeZone)}.`;
-  }
-  const sub = asSubmissionDetail(pdf.submission_detail);
-  if (sub?.state === "excluded") {
-    return "This submission was excluded by the course staff.";
-  }
-  return "Uploads are currently closed.";
-}
-
 export function LearnerPdfAssignmentPage() {
   usePageTitle("PDF assignment");
   const { courseId = "", pdfId = "" } = useParams<{
@@ -76,6 +57,7 @@ export function LearnerPdfAssignmentPage() {
   const [fileName, setFileName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [now] = useState(() => Date.now());
 
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid)) return;
@@ -120,6 +102,7 @@ export function LearnerPdfAssignmentPage() {
   const submission = asSubmissionDetail(pdf.submission_detail);
   const versions: SubmissionVersion[] = submission?.versions ?? [];
   const timeZone = pdf.time_zone ?? null;
+  const availability = pdfSubmissionAvailability(pdf, now);
 
   return (
     <div className="space-y-6">
@@ -200,7 +183,7 @@ export function LearnerPdfAssignmentPage() {
         <h2 id="pdf-submit-heading" className="text-lg font-semibold">
           Submit your work
         </h2>
-        {pdf.can_upload ? (
+        {availability.canSubmit ? (
           <>
             <p className="mt-1 text-sm text-slate-600">
               Upload a single PDF.
@@ -239,7 +222,7 @@ export function LearnerPdfAssignmentPage() {
           </>
         ) : (
           <p className="mt-1 text-sm text-slate-600">
-            {uploadClosedReason(pdf)}
+            {availability.reason ?? "Uploads are currently closed."}
           </p>
         )}
       </section>
@@ -267,7 +250,7 @@ export function LearnerPdfAssignmentPage() {
                     Attempt {v.attempt}
                     {v.id === versions[0]?.id && submission?.state !== "excluded" ? (
                       <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-medium text-emerald-800">
-                        latest — graded
+                        Selected for grade
                       </span>
                     ) : null}
                     {v.submitted_on_behalf ? (

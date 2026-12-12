@@ -449,6 +449,58 @@ describe("LearnerCoursework", () => {
     }
   });
 
+  it("keeps late-accepted work open after its nominal due date", async () => {
+    stubFetch({
+      projects: [{
+        ...PROJECT,
+        due_at: "2020-01-01T00:00:00Z",
+        late_acceptance_deadline: "2099-01-01T00:00:00Z",
+      }],
+      pdfs: [{
+        ...PDF_ASSIGNMENT,
+        effective_due_at: "2020-01-01T00:00:00Z",
+        late_acceptance_deadline: "2099-01-01T00:00:00Z",
+      }],
+      quizzes: {
+        quizzes: [{
+          id: 61,
+          title: "Late quiz",
+          description: "",
+          state: "published",
+          points_possible: "10.00",
+          opens_at: null,
+          due_at: "2020-01-01T00:00:00Z",
+          allow_late_submissions: true,
+          late_acceptance_deadline: "2099-01-01T00:00:00Z",
+          attempt_state: null,
+          released: false,
+          grade_released: false,
+          time_zone: "America/Chicago",
+        }],
+      },
+    });
+    renderCoursework();
+    const open = (await screen.findByRole("heading", { name: "Currently open" })).closest("section") as HTMLElement;
+    for (const title of ["Build a parser", "Lab report", "Late quiz"]) {
+      expect(within(open).getByRole("heading", { name: title })).toBeInTheDocument();
+    }
+  });
+
+  it("moves exhausted projects out of Currently open and labels cooldowns", async () => {
+    stubFetch({
+      projects: [
+        { ...PROJECT, id: 71, assignment_name: "Exhausted project", attempts_remaining: 0 },
+        { ...PROJECT, id: 72, assignment_name: "Cooldown project", cooldown_until: "2099-01-01T00:00:00Z" },
+      ],
+    });
+    renderCoursework();
+    const pending = (await screen.findByRole("heading", { name: "Grades pending" })).closest("section") as HTMLElement;
+    expect(within(pending).getByRole("heading", { name: "Exhausted project" })).toBeInTheDocument();
+    const open = screen.getByRole("heading", { name: "Currently open" }).closest("section") as HTMLElement;
+    const cooldownCard = within(open).getByRole("heading", { name: "Cooldown project" }).closest("li") as HTMLElement;
+    expect(cooldownCard).toHaveTextContent("On cooldown");
+  });
+
   it("labels past open dates as opened and keeps the action", async () => {
     const past = "2020-01-01T00:00:00Z";
     stubFetch({

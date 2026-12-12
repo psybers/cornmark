@@ -47,6 +47,8 @@ class LearnerQuizSummarySerializer(serializers.Serializer[dict[str, Any]]):
     points_possible = serializers.CharField(read_only=True)
     opens_at = serializers.DateTimeField(read_only=True, allow_null=True)
     due_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    allow_late_submissions = serializers.BooleanField(read_only=True)
+    late_acceptance_deadline = serializers.DateTimeField(read_only=True, allow_null=True)
     attempt_state = serializers.CharField(read_only=True, allow_null=True)
     released = serializers.BooleanField(read_only=True)
     grade_released = serializers.BooleanField(read_only=True)
@@ -245,6 +247,8 @@ class LearnerQuizListView(APIView):
                     "points_possible": str(quiz.assignment.points_possible),
                     "opens_at": open_at,
                     "due_at": due_at,
+                    "allow_late_submissions": quiz.allow_late_submissions,
+                    "late_acceptance_deadline": attempts._acceptance_deadline(quiz, due_at),
                     "attempt_state": attempt.state if attempt else None,
                     # Mirrors learner_attempt_document: scores are visible
                     # only for a submitted attempt after grade release.
