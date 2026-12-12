@@ -34,6 +34,7 @@ import {
   RegradeRequestStatus,
 } from "../components/RegradeRequestStatus";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { quizSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { buildQuizSections } from "../lib/quizSections";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -542,6 +543,16 @@ export function LearnerQuizPage() {
       });
   }, [autoSubmitAt, performSubmit, refreshAttempt]);
 
+  // Before an attempt exists there is no timed-attempt countdown, but the
+  // start action still has time-dependent availability. Tick while waiting
+  // so an upcoming quiz becomes startable and an open quiz closes without
+  // requiring a manual reload.
+  useEffect(() => {
+    if (attempt !== null) return;
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [attempt]);
+
   // The countdown ticks once a second and also drives the auto-submit
   // check — no giant setTimeout, which overflows for very long limits.
   // Every 30 s the attempt document is refetched so a staff-granted
@@ -572,6 +583,7 @@ export function LearnerQuizPage() {
   }
 
   const writable = attempt?.writable === true;
+  const startAvailability = quizSubmissionAvailability(detail, nowMs);
   const leaves = (detail.questions ?? []).filter((n) => n.kind === "leaf");
   const remainingMs = autoSubmitAt !== null ? autoSubmitAt - nowMs : null;
 
@@ -738,18 +750,10 @@ export function LearnerQuizPage() {
       ) : null}
 
       {attempt === null ? (
-        detail.grade_released ? (
+        !startAvailability.canSubmit ? (
           <div className="rounded-lg border border-slate-200 bg-white p-5">
             <p className="text-sm text-slate-600">
-              Grades have been released; this quiz can no longer be started.
-            </p>
-          </div>
-        ) : (detail.late_acceptance_deadline ?? detail.due_at) &&
-          Date.parse(detail.late_acceptance_deadline ?? detail.due_at ?? "") <=
-            Date.now() ? (
-          <div className="rounded-lg border border-slate-200 bg-white p-5">
-            <p className="text-sm text-slate-600">
-              The due time for this quiz has passed; it can no longer be started.
+              {startAvailability.reason ?? "This quiz is not currently accepting attempts."}
             </p>
           </div>
         ) : (

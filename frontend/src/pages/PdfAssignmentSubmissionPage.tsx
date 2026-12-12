@@ -118,7 +118,7 @@ export function PdfAssignmentSubmissionPage() {
                     {v.attempt === submission.versions[0]?.attempt &&
                     submission.state !== "excluded" ? (
                       <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-medium text-emerald-800">
-                        latest — graded
+                        Selected for grade
                       </span>
                     ) : null}
                   </h2>
