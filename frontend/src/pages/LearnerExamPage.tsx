@@ -27,6 +27,7 @@ import {
   RegradeRequestStatus,
 } from "../components/RegradeRequestStatus";
 import { InkToggle } from "../components/InkToggle";
+import { InstructorComment } from "../components/feedback";
 import {
   MAX_ZOOM as PDF_MAX_ZOOM,
   MIN_ZOOM as PDF_MIN_ZOOM,
@@ -143,14 +144,7 @@ function QuestionResult({
             </ul>
           ) : null}
           {result.comment ? (
-            <div className="rounded border border-slate-200 px-3 py-2">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                Instructor comment
-              </p>
-              <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800">
-                {result.comment}
-              </p>
-            </div>
+            <InstructorComment comment={result.comment} />
           ) : null}
         </>
       )}
