@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import type { SelectionItem } from "../api/client";
 import { ApiError } from "../api/client";
@@ -22,6 +22,14 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
+function fieldErrorText(e: unknown): string[] {
+  if (e instanceof ApiError && e.fieldErrors) {
+    const msgs = Object.values(e.fieldErrors).flat();
+    if (msgs.length > 0) return msgs;
+  }
+  return [];
+}
+
 interface QuestionPickerProps {
   item: SelectionItem;
   pageCount: number;
@@ -33,6 +41,9 @@ function QuestionPicker({ item, pageCount, editable, onSave }: QuestionPickerPro
   const [pages, setPages] = useState<number[]>(item.pages);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pageErrors, setPageErrors] = useState<string[]>([]);
+  const groupId = useId();
+  const pagesErrorId = `${groupId}-pages-error`;
   const [savedFlash, setSavedFlash] = useState(false);
   const [prevSavedPages, setPrevSavedPages] = useState(item.pages);
 
@@ -61,7 +72,9 @@ function QuestionPicker({ item, pageCount, editable, onSave }: QuestionPickerPro
       await onSave(item.question_id, pages);
       setSavedFlash(true);
     } catch (e) {
-      setError(errorDetail(e, "Could not save page selection."));
+      const fieldMsgs = fieldErrorText(e);
+      setPageErrors(fieldMsgs);
+      setError(fieldMsgs.length > 0 ? null : errorDetail(e, "Could not save page selection."));
     } finally {
       setSaving(false);
     }
@@ -93,6 +106,8 @@ function QuestionPicker({ item, pageCount, editable, onSave }: QuestionPickerPro
         <div
           role="group"
           aria-label={`Pages for ${item.title}`}
+          aria-invalid={pageErrors.length > 0 || undefined}
+          aria-describedby={pageErrors.length > 0 ? pagesErrorId : undefined}
           className="flex flex-wrap gap-x-3 gap-y-1"
         >
           {Array.from({ length: pageCount }, (_, i) => i + 1).map((page) => (
@@ -123,6 +138,11 @@ function QuestionPicker({ item, pageCount, editable, onSave }: QuestionPickerPro
           {error ? (
             <span role="alert" className="text-xs text-red-700">
               {error}
+            </span>
+          ) : null}
+          {pageErrors.length > 0 ? (
+            <span id={pagesErrorId} role="alert" className="text-xs text-red-700">
+              {pageErrors.join(" ")}
             </span>
           ) : null}
         </div>
