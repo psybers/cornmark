@@ -8,6 +8,7 @@ import {
   type PageSelectionsDocument,
 } from "../api/client";
 import { PageSelectionThumbEditor } from "./PageSelectionThumbEditor";
+import { ErrorState } from "./states";
 
 interface LearnerPdfSelectionsSectionProps {
   courseId: string;
@@ -61,16 +62,9 @@ export function LearnerPdfSelectionsSection({
         <h2 id="pdf-selections-heading" className="text-lg font-semibold">
           Page selections
         </h2>
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          {loadError}
-        </p>
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="mt-2 rounded border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-        >
-          Retry
-        </button>
+        <div className="mt-2">
+          <ErrorState detail={loadError} onRetry={() => void load()} />
+        </div>
       </section>
     );
   }
