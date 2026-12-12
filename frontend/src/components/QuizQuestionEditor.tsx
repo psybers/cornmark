@@ -23,6 +23,15 @@ import {
   type QuizQuestionUpdateBody,
 } from "../api/client";
 import { MarkdownField } from "./MarkdownField";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorMap,
+  type FieldErrorTargets,
+} from "./formErrors";
 import { EmptyState } from "./states";
 import {
   ALL_QUIZ_FILE_TYPE_TOKENS,
@@ -46,6 +55,19 @@ const QUESTION_TYPES: { value: string; label: string }[] = [
 ];
 
 const TYPE_LABELS = new Map(QUESTION_TYPES.map((t) => [t.value, t.label]));
+
+const QUESTION_FIELD_TARGETS: FieldErrorTargets = {
+  title: { id: "quiz-question-title", label: "Title" },
+  body: { id: "quiz-question-body", label: "Question text" },
+  question_type: { id: "quiz-question-kind", label: "Kind" },
+  points: { id: "quiz-question-points", label: "Points" },
+  selection_mode: { id: "quiz-selection-mode-single", label: "Selection mode" },
+  randomize_options: { id: "quiz-randomize-options", label: "Randomize option order" },
+  expected: { id: "quiz-question-expected", label: "Expected answer" },
+  options: { id: "quiz-question-options", label: "Options" },
+  match_items: { id: "quiz-question-match-items", label: "Matching pairs" },
+  allowed_file_types: { id: "quiz-question-allowed-file-types", label: "Allowed file types" },
+};
 
 /** Types that never take expected answers. */
 const MANUAL_TYPES = new Set(["essay", "file_upload"]);
@@ -129,9 +151,11 @@ function patternToLiteral(pattern: string): string {
 function ShortAnswerExpected({
   value,
   onChange,
+  error,
 }: {
   value: ExpectedState | null;
   onChange: (v: ExpectedState | null) => void;
+  error?: string[];
 }) {
   const [auto, setAuto] = useState(value !== null);
   const accepted = Array.isArray(value?.accepted) ? (value.accepted as string[]) : [];
@@ -185,6 +209,7 @@ function ShortAnswerExpected({
               {regexEnabled ? "Answer patterns (one per line)" : "Accepted answers (one per line)"}
             </label>
             <textarea
+              id="quiz-question-expected"
               aria-label={regexEnabled ? "Answer patterns" : "Accepted answers"}
               rows={3}
               value={answers}
@@ -193,10 +218,12 @@ function ShortAnswerExpected({
                 emit({ answers: e.target.value });
               }}
               placeholder={regexEnabled ? "^mito(chondria)?$" : undefined}
+              {...fieldErrorProps("quiz-question-expected", error)}
               className={`mt-1 w-full rounded border border-slate-300 px-2 py-1 text-sm ${
                 regexEnabled ? "font-mono" : ""
               }`}
             />
+            <FieldErrors id="quiz-question-expected" messages={error} />
           </div>
           <div className="flex flex-wrap items-center gap-4 text-sm">
             <label className="flex items-center gap-1.5">
@@ -257,9 +284,11 @@ function ShortAnswerExpected({
 function NumericExpected({
   value,
   onChange,
+  error,
 }: {
   value: ExpectedState | null;
   onChange: (v: ExpectedState | null) => void;
+  error?: string[];
 }) {
   const [auto, setAuto] = useState(value !== null);
   const [num, setNum] = useState(typeof value?.value === "string" ? value.value : "");
@@ -289,14 +318,17 @@ function NumericExpected({
           <label className="text-xs font-medium text-slate-600">
             Value
             <input
+              id="quiz-question-expected"
               aria-label="Expected value"
               value={num}
               onChange={(e) => {
                 setNum(e.target.value);
                 emit(e.target.value, tol);
               }}
+              {...fieldErrorProps("quiz-question-expected", error)}
               className="mt-1 block w-28 rounded border border-slate-300 px-2 py-1 text-sm"
             />
+            <FieldErrors id="quiz-question-expected" messages={error} />
           </label>
           <label className="text-xs font-medium text-slate-600">
             Tolerance (±, optional)
@@ -321,26 +353,31 @@ function NumericExpected({
 function TrueFalseExpected({
   value,
   onChange,
+  error,
 }: {
   value: ExpectedState | null;
   onChange: (v: ExpectedState | null) => void;
+  error?: string[];
 }) {
   return (
     <div className="rounded border border-slate-200 bg-slate-50 p-3">
       <label className="block text-xs font-medium text-slate-600">
         Correct answer
         <select
+          id="quiz-question-expected"
           aria-label="Correct answer"
           value={value?.answer === true ? "true" : value?.answer === false ? "false" : ""}
           onChange={(e) =>
             onChange(e.target.value === "" ? null : { answer: e.target.value === "true" })
           }
+          {...fieldErrorProps("quiz-question-expected", error)}
           className="mt-1 block rounded border border-slate-300 px-2 py-1 text-sm"
         >
           <option value="">—</option>
           <option value="true">True</option>
           <option value="false">False</option>
         </select>
+        <FieldErrors id="quiz-question-expected" messages={error} />
       </label>
     </div>
   );
@@ -361,10 +398,12 @@ function OptionsEditor({
   options,
   selectionMode,
   onChange,
+  error,
 }: {
   options: OptionDraft[];
   selectionMode: string | null;
   onChange: (opts: OptionDraft[]) => void;
+  error?: string[];
 }) {
   const multi = selectionMode === "multi";
   const ordering = selectionMode === null;
@@ -436,11 +475,13 @@ function OptionsEditor({
             />
           )}
           <input
+            id={i === 0 ? "quiz-question-options" : undefined}
             aria-label={`Option ${i + 1} text`}
             value={opt.text}
             onChange={(e) =>
               onChange(options.map((o, j) => (j === i ? { ...o, text: e.target.value } : o)))
             }
+            {...(i === 0 ? fieldErrorProps("quiz-question-options", error) : {})}
             className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
           />
           <button
@@ -453,9 +494,12 @@ function OptionsEditor({
           </button>
         </div>
       ))}
+      <FieldErrors id="quiz-question-options" messages={error} />
       <button
+        id={options.length === 0 ? "quiz-question-options" : undefined}
         type="button"
         onClick={() => onChange([...options, { text: "", is_correct: false }])}
+        aria-describedby={options.length === 0 && error?.length ? "quiz-question-options-error" : undefined}
         className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600"
       >
         + Option
@@ -467,9 +511,11 @@ function OptionsEditor({
 function MatchItemsEditor({
   items,
   onChange,
+  error,
 }: {
   items: MatchDraft[];
   onChange: (items: MatchDraft[]) => void;
+  error?: string[];
 }) {
   return (
     <div className="space-y-1.5 rounded border border-slate-200 bg-slate-50 p-3">
@@ -479,12 +525,14 @@ function MatchItemsEditor({
       {items.map((item, i) => (
         <div key={i} className="flex items-center gap-2">
           <input
+            id={i === 0 ? "quiz-question-match-items" : undefined}
             aria-label={`Pair ${i + 1} left`}
             value={item.left}
             onChange={(e) =>
               onChange(items.map((m, j) => (j === i ? { ...m, left: e.target.value } : m)))
             }
             placeholder="Left"
+            {...(i === 0 ? fieldErrorProps("quiz-question-match-items", error) : {})}
             className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
           />
           <span className="text-slate-400">↔</span>
@@ -507,9 +555,12 @@ function MatchItemsEditor({
           </button>
         </div>
       ))}
+      <FieldErrors id="quiz-question-match-items" messages={error} />
       <button
+        id={items.length === 0 ? "quiz-question-match-items" : undefined}
         type="button"
         onClick={() => onChange([...items, { left: "", right: "" }])}
+        aria-describedby={items.length === 0 && error?.length ? "quiz-question-match-items-error" : undefined}
         className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600"
       >
         + Pair
@@ -523,9 +574,11 @@ function MatchItemsEditor({
 function AllowedFileTypesEditor({
   value,
   onChange,
+  error,
 }: {
   value: string[];
   onChange: (tokens: string[]) => void;
+  error?: string[];
 }) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -689,6 +742,7 @@ function AllowedFileTypesEditor({
           );
         })}
         <input
+          id="quiz-question-allowed-file-types"
           aria-label="Add file type"
           list={listId}
           value={query}
@@ -698,6 +752,7 @@ function AllowedFileTypesEditor({
             add(e.target.value);
           }}
           placeholder={value.length === 0 ? "Add a type…" : "Filter types…"}
+          {...fieldErrorProps("quiz-question-allowed-file-types", error)}
           className="min-w-32 flex-1 bg-transparent px-1 py-0.5 text-sm outline-none"
         />
         <datalist id={listId}>
@@ -706,6 +761,7 @@ function AllowedFileTypesEditor({
           ))}
         </datalist>
       </div>
+      <FieldErrors id="quiz-question-allowed-file-types" messages={error} />
       {value.length === 0 ? (
         <p className="mt-1 text-xs text-red-700">
           At least one file type is required.
@@ -725,6 +781,8 @@ function QuestionEditForm({
   onSave,
   onCancel,
   onInsertImage,
+  fieldErrors,
+  clearFieldError,
 }: {
   node: TreeNode;
   busy: boolean;
@@ -734,6 +792,8 @@ function QuestionEditForm({
   onSave: (patch: QuizQuestionUpdateBody) => Promise<boolean>;
   onCancel: () => void;
   onInsertImage: (file: File) => Promise<string | null>;
+  fieldErrors: FieldErrorMap;
+  clearFieldError: (field: string) => void;
 }) {
   const q = node.q;
   const isGroup = q.kind === "group";
@@ -817,6 +877,7 @@ function QuestionEditForm({
 
   return (
     <div className="mt-2 space-y-3 rounded border border-sky-200 bg-sky-50/40 p-3">
+      <FieldErrorSummary errors={fieldErrors} targets={QUESTION_FIELD_TARGETS} />
       {/* fieldset[disabled] freezes every nested control (inputs, selects,
           MarkdownField toolbar, options/match editors) in one shot. */}
       <fieldset disabled={readOnly} className="contents">
@@ -824,15 +885,22 @@ function QuestionEditForm({
         <label className="block text-xs font-medium text-slate-600">
           Title
           <input
+            id="quiz-question-title"
             aria-label="Question title"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              clearFieldError("title");
+            }}
+            {...fieldErrorProps("quiz-question-title", fieldErrors.title)}
             className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 text-sm"
           />
+          <FieldErrors id="quiz-question-title" messages={fieldErrors.title} />
         </label>
         <label className="block text-xs font-medium text-slate-600">
           Kind
           <select
+            id="quiz-question-kind"
             aria-label="Question kind"
             value={kind}
             onChange={(e) => {
@@ -840,7 +908,9 @@ function QuestionEditForm({
               // Expected-answer shapes differ per type; reset so a stale
               // document from the previous type is never submitted.
               setExpected(null);
+              clearFieldError("question_type");
             }}
+            {...fieldErrorProps("quiz-question-kind", fieldErrors.question_type)}
             className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 text-sm"
           >
             <option value="group">Group (no question)</option>
@@ -850,18 +920,25 @@ function QuestionEditForm({
               </option>
             ))}
           </select>
+          <FieldErrors id="quiz-question-kind" messages={fieldErrors.question_type} />
         </label>
         {kind !== "group" ? (
           <>
             <label className="block text-xs font-medium text-slate-600">
               Points
               <input
+                id="quiz-question-points"
                 aria-label="Points"
                 value={points}
-                onChange={(e) => setPoints(e.target.value)}
+                onChange={(e) => {
+                  setPoints(e.target.value);
+                  clearFieldError("points");
+                }}
+                {...fieldErrorProps("quiz-question-points", fieldErrors.points)}
                 placeholder="e.g. 2.50"
                 className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 text-sm"
               />
+              <FieldErrors id="quiz-question-points" messages={fieldErrors.points} />
             </label>
             {kind === "multiple_choice" ? (
               <>
@@ -870,11 +947,16 @@ function QuestionEditForm({
                   <div className="flex items-center gap-4">
                     <label className="flex items-center gap-1.5 font-normal">
                       <input
+                        id="quiz-selection-mode-single"
                         type="radio"
                         name={`selection-mode-${q.id}`}
                         aria-label="Select one"
                         checked={selectionMode === "single"}
-                        onChange={() => setSelectionMode("single")}
+                        onChange={() => {
+                          setSelectionMode("single");
+                          clearFieldError("selection_mode");
+                        }}
+                        {...fieldErrorProps("quiz-selection-mode-single", fieldErrors.selection_mode)}
                       />
                       Select one
                     </label>
@@ -889,15 +971,22 @@ function QuestionEditForm({
                       Select many
                     </label>
                   </div>
+                  <FieldErrors id="quiz-selection-mode-single" messages={fieldErrors.selection_mode} />
                 </fieldset>
                 <label className="flex items-center gap-2 self-end pb-1 text-xs font-medium text-slate-600">
                   <input
+                    id="quiz-randomize-options"
                     type="checkbox"
                     aria-label="Randomize option order"
                     checked={randomize}
-                    onChange={(e) => setRandomize(e.target.checked)}
+                    onChange={(e) => {
+                      setRandomize(e.target.checked);
+                      clearFieldError("randomize_options");
+                    }}
+                    {...fieldErrorProps("quiz-randomize-options", fieldErrors.randomize_options)}
                   />
                   Randomize option order for learners
+                  <FieldErrors id="quiz-randomize-options" messages={fieldErrors.randomize_options} />
                 </label>
               </>
             ) : null}
@@ -907,7 +996,7 @@ function QuestionEditForm({
 
       <div>
         <div className="mb-1 flex items-center justify-between">
-          <label htmlFor={`q-body-${q.id}`} className="text-xs font-medium text-slate-600">
+          <label htmlFor="quiz-question-body" className="text-xs font-medium text-slate-600">
             {kind === "group" ? "Group notes (Markdown)" : "Question (Markdown)"}
           </label>
           <button
@@ -930,29 +1019,80 @@ function QuestionEditForm({
           />
         </div>
         <MarkdownField
-          id={`q-body-${q.id}`}
+          id="quiz-question-body"
           value={body}
-          onChange={setBody}
+          onChange={(value) => {
+            setBody(value);
+            clearFieldError("body");
+          }}
+          ariaInvalid={Boolean(fieldErrors.body)}
+          ariaDescribedby={fieldErrors.body ? "quiz-question-body-error" : undefined}
           rows={kind === "group" ? 2 : 4}
           preview={false}
         />
+        <FieldErrors id="quiz-question-body" messages={fieldErrors.body} />
       </div>
 
       {kind === "short_answer" ? (
-        <ShortAnswerExpected value={expected} onChange={setExpected} />
+        <ShortAnswerExpected
+          value={expected}
+          onChange={(value) => {
+            setExpected(value);
+            clearFieldError("expected");
+          }}
+          error={fieldErrors.expected}
+        />
       ) : null}
-      {kind === "numeric" ? <NumericExpected value={expected} onChange={setExpected} /> : null}
-      {kind === "true_false" ? <TrueFalseExpected value={expected} onChange={setExpected} /> : null}
+      {kind === "numeric" ? (
+        <NumericExpected
+          value={expected}
+          onChange={(value) => {
+            setExpected(value);
+            clearFieldError("expected");
+          }}
+          error={fieldErrors.expected}
+        />
+      ) : null}
+      {kind === "true_false" ? (
+        <TrueFalseExpected
+          value={expected}
+          onChange={(value) => {
+            setExpected(value);
+            clearFieldError("expected");
+          }}
+          error={fieldErrors.expected}
+        />
+      ) : null}
       {needsOptions ? (
         <OptionsEditor
           options={options}
           selectionMode={kind === "ordering" ? null : selectionMode}
-          onChange={setOptions}
+          onChange={(value) => {
+            setOptions(value);
+            clearFieldError("options");
+          }}
+          error={fieldErrors.options}
         />
       ) : null}
-      {needsMatch ? <MatchItemsEditor items={matchItems} onChange={setMatchItems} /> : null}
+      {needsMatch ? (
+        <MatchItemsEditor
+          items={matchItems}
+          onChange={(value) => {
+            setMatchItems(value);
+            clearFieldError("match_items");
+          }}
+          error={fieldErrors.match_items}
+        />
+      ) : null}
       {kind === "file_upload" ? (
-        <AllowedFileTypesEditor value={allowedTypes} onChange={setAllowedTypes} />
+        <AllowedFileTypesEditor
+          value={allowedTypes}
+          onChange={(value) => {
+            setAllowedTypes(value);
+            clearFieldError("allowed_file_types");
+          }}
+          error={fieldErrors.allowed_file_types}
+        />
       ) : null}
       {MANUAL_TYPES.has(kind) ? (
         <p className="text-xs text-slate-500">This question type is always manually graded.</p>
@@ -1004,6 +1144,9 @@ function QuestionEditForm({
 // --- tree ---------------------------------------------------------------------
 
 interface NodeHandlers {
+  questionErrors: FieldErrorMap;
+  questionFormError: string | null;
+  clearQuestionFieldError: (field: string) => void;
   onMove: (q: QuizQuestionNode, dir: -1 | 1) => void;
   onIndent: (q: QuizQuestionNode) => void;
   onOutdent: (q: QuizQuestionNode) => void;
@@ -1184,6 +1327,8 @@ function QuestionNodeView({
           onInsertImage={handlers.onInsertImage}
           onSave={(patch) => handlers.onSave(q, patch)}
           onCancel={() => handlers.onToggleEdit(q.id)}
+          fieldErrors={handlers.questionErrors}
+          clearFieldError={handlers.clearQuestionFieldError}
         />
       ) : null}
       {node.children.length > 0 ? (
@@ -1224,6 +1369,13 @@ export function QuizQuestionEditor({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const {
+    fieldErrors: questionFieldErrors,
+    formError: questionFormError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("The change was rejected.");
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -1252,9 +1404,14 @@ export function QuizQuestionEditor({
   // CAS counter, so every result is mirrored back to the parent quiz to keep
   // settings saves/deletes from going stale.
   const run = useCallback(
-    async (fn: () => Promise<QuestionsDocument | Quiz>): Promise<boolean> => {
+    async (
+      fn: () => Promise<QuestionsDocument | Quiz>,
+      targets: FieldErrorTargets = {},
+      message = "The change was rejected.",
+    ): Promise<boolean> => {
       setBusy(true);
       setActionError(null);
+      clearErrors();
       try {
         const result = await fn();
         if ("questions" in result) {
@@ -1268,13 +1425,13 @@ export function QuizQuestionEditor({
         }
         return true;
       } catch (e) {
-        setActionError(errorMessage(e, "The change was rejected."));
+        applyApiError(e, targets, message);
         return false;
       } finally {
         setBusy(false);
       }
     },
-    [onQuizChange, quiz],
+    [applyApiError, clearErrors, onQuizChange, quiz],
   );
 
   const tree = useMemo(() => buildTree(doc?.questions ?? []), [doc]);
@@ -1297,6 +1454,9 @@ export function QuizQuestionEditor({
   const revision = doc === null ? undefined : Math.max(doc.revision, quiz.revision);
 
   const handlers: NodeHandlers = {
+    questionErrors: questionFieldErrors,
+    questionFormError: questionFormError,
+    clearQuestionFieldError: clearFieldError,
     onMove: (q, dir) => {
       if (revision === undefined) return;
       const p = idx.parentOf.get(q.id) ?? null;
@@ -1347,11 +1507,17 @@ export function QuizQuestionEditor({
         }),
       );
     },
-    onToggleEdit: (id) => setEditingId((cur) => (cur === id ? null : id)),
+    onToggleEdit: (id) => {
+      clearErrors();
+      setEditingId((cur) => (cur === id ? null : id));
+    },
     onSave: async (q, patch) => {
       if (revision === undefined) return false;
-      const ok = await run(() =>
-        updateQuizQuestion(courseId, quizId, q.id, { ...patch, expected_revision: revision }),
+      const ok = await run(
+        () =>
+          updateQuizQuestion(courseId, quizId, q.id, { ...patch, expected_revision: revision }),
+        QUESTION_FIELD_TARGETS,
+        "The question was rejected.",
       );
       if (ok) setEditingId(null);
       return ok;
@@ -1474,14 +1640,10 @@ export function QuizQuestionEditor({
         ) : null}
       </div>
 
-      {actionError ? (
-        <p
-          role="alert"
-          className="rounded border border-red-200 bg-red-50 p-2 text-sm text-red-800"
-        >
-          {actionError}
-        </p>
-      ) : null}
+      <FormError
+        message={questionFormError ?? actionError}
+        className="rounded border border-red-200 bg-red-50 p-2 text-sm text-red-800"
+      />
 
       {doc.questions.length === 0 ? (
         <EmptyState
