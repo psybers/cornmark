@@ -243,7 +243,7 @@ export function CodeProjectsPage() {
                   <td className="px-4 py-3">
                     <Link
                       to={`/courses/${courseId}/code-projects/${p.id}`}
-                      className="text-sky-700 hover:underline"
+                      className="text-sky-700 underline underline-offset-2"
                     >
                       {p.assignment_name}
                     </Link>

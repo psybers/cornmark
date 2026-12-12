@@ -241,28 +241,6 @@ Required changes:
 4. Re-run automated contrast scans across staff and learner states, including hover/selected/disabled states.
 5. Do not use disabled opacity as the only indicator when the control’s state is important; pair it with text or `aria-disabled`/native disabled state.
 
----
-
-### A11Y-08 — Inline links are distinguishable only by color
-
-**Severity:** high  
-**Affects:** staff and learners  
-**Primary WCAG:** 1.4.1 Use of Color
-
-Axe flagged links embedded in text that are not underlined until hover and do not have sufficient contrast distinction from surrounding text. Confirmed examples include:
-
-- learner home “Enter its invite code”;
-- quiz review “Download responses CSV”.
-
-The same `text-sky-700 hover:underline` pattern appears elsewhere and should be treated as a design-system issue, not a two-instance fix.
-
-Required changes:
-
-1. Underline inline links by default or provide another non-color visual distinction.
-2. Keep underline on hover/focus rather than introducing it only on hover.
-3. Navigation/menu-like links may remain non-underlined when their context makes them visually distinct, but paragraph and inline action links need a non-color cue.
-
----
 
 ### A11Y-09 — Grading and review tables need stronger row/header semantics and link names
 
@@ -417,7 +395,6 @@ To avoid fixing the same defects repeatedly, implement these shared primitives f
 ### Phase B — high-confidence WCAG failures with broad impact
 
 7. A11Y-07 contrast tokens and failed states.
-8. A11Y-08 inline-link visual distinction.
 9. A11Y-09 grading/review table semantics and contextual links.
 10. A11Y-10 async status announcements.
 

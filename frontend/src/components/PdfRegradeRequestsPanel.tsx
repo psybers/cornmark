@@ -96,7 +96,7 @@ function RequestDetail({
           to={`/courses/${courseId}/assignments/${assignmentId}/grading/${
             detail.target.version_id ?? detail.version.id
           }?question=${detail.question.id}`}
-          className="mt-1 inline-block text-sm font-medium text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
+          className="mt-1 inline-block text-sm font-medium text-sky-700 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           {detail.target.version_id !== null
             ? "Open current grading view"

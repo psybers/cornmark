@@ -99,11 +99,11 @@ export function RegisterPage() {
           request.
         </p>
         <p className="mt-4 text-sm text-slate-600">
-          <Link to="/join" className="text-sky-700 hover:underline">
+          <Link to="/join" className="text-sky-700 underline underline-offset-2">
             Enter an invite code
           </Link>{" "}
           to request course access. Already approved?{" "}
-          <Link to="/login" className="text-sky-700 hover:underline">
+          <Link to="/login" className="text-sky-700 underline underline-offset-2">
             Log in
           </Link>
           .
@@ -261,11 +261,11 @@ export function RegisterPage() {
       </form>
       <p className="mt-4 text-sm text-slate-600">
         Already approved in another course?{" "}
-        <Link to="/login" className="text-sky-700 hover:underline">
+        <Link to="/login" className="text-sky-700 underline underline-offset-2">
           Log in
         </Link>
         . Have an invite code from your instructor?{" "}
-        <Link to="/join" className="text-sky-700 hover:underline">
+        <Link to="/join" className="text-sky-700 underline underline-offset-2">
           Enter it
         </Link>
         .

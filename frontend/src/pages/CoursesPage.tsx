@@ -84,7 +84,7 @@ function CourseCard({ course }: { course: Course }) {
       <div className="flex items-start justify-between gap-2">
         <Link
           to={`/courses/${course.id}`}
-          className="font-semibold text-sky-800 hover:underline"
+          className="font-semibold text-sky-800 underline underline-offset-2"
         >
           {course.name}
         </Link>

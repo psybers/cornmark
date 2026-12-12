@@ -308,7 +308,7 @@ export function QuizExportsPanel({
             {" "}
             <a
               href={quizResponsesCsvUrl(courseId, quiz.id)}
-              className="text-sky-700 hover:underline"
+              className="text-sky-700 underline underline-offset-2"
               download
             >
               Download responses CSV

@@ -201,7 +201,7 @@ export function CodeProjectSubmissionsPage() {
                     <td className="px-3 py-2">
                       <Link
                         to={`/courses/${courseId}/code-projects/${pid}/submissions/${a.id}`}
-                        className="font-medium text-sky-700 hover:underline"
+                        className="font-medium text-sky-700 underline underline-offset-2"
                       >
                         {a.attempt_number}
                       </Link>

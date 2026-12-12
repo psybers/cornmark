@@ -195,7 +195,7 @@ export function CourseDetailPage() {
                   <td className="px-4 py-3">
                     <Link
                       to={currentExamPath(courseId ?? "", a, isInstructor)}
-                      className="text-sky-700 hover:underline"
+                      className="text-sky-700 underline underline-offset-2"
                     >
                       {a.name}
                     </Link>{" "}

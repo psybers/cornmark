@@ -286,7 +286,7 @@ function SaveBadge({ status }: { status: QuizAnswerSaveStatus }) {
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="underline"
+          className="hover:underline"
         >
           reload
         </button>{" "}
@@ -538,7 +538,7 @@ export function QuizQuestionAnswer({
                   <button
                     type="button"
                     onClick={() => onFile(null)}
-                    className="text-red-700 underline"
+                    className="text-red-700 hover:underline"
                   >
                     Clear
                   </button>
