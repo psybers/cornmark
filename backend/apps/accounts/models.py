@@ -41,7 +41,7 @@ class User(AbstractUser):
 
 
 class StudentRegistration(models.Model):
-    """Self-registered code-project student account request (M5, ADR 0038).
+    """Self-registered student account request for course access (M5, ADR 0038).
 
     Created by the unauthenticated, CSRF-protected, throttled registration
     endpoint. The registrant's password is stored only as a Django password
@@ -123,7 +123,7 @@ class StudentRegistration(models.Model):
 
 
 class CourseJoinRequest(models.Model):
-    """A student's request to join one course's code projects.
+    """A student's request to join one course's coursework.
 
     Per-course access decisions hang off the identity claim
     (``StudentRegistration``): instructors of each course approve, reject,

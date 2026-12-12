@@ -249,8 +249,9 @@ export function CourseInvitePanel({
           {invite.approval_mode === "auto" ? (
             <p className="rounded bg-sky-50 px-3 py-2 text-xs text-sky-900">
               Auto-approve links a join request only when exactly one active
-              roster enrollment matches the claimed email via login ID or SIS
-              ID. Anything else stays in your manual queue.
+              roster enrollment has a login ID or SIS ID equal to either the
+              claimed email or the claimed student ID. Zero, multiple, or
+              conflicting matches stay in your manual queue.
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">

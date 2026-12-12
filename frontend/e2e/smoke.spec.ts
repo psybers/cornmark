@@ -8,7 +8,7 @@ test("app shell renders with accessible landmarks", async ({ page }) => {
   await expect(
     page
       .getByRole("heading", {
-        name: "Grade exams and code projects without the spreadsheet gymnastics",
+        name: "Grade exams, quizzes, and code projects without the spreadsheet gymnastics",
       })
       .or(page.getByRole("heading", { name: "Welcome to CornMark" }))
   ).toBeVisible();
