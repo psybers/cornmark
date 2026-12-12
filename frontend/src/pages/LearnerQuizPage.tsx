@@ -553,8 +553,10 @@ export function LearnerQuizPage() {
     }
   }, [cid, detail, qid, saveNow]);
 
+  const manualSubmitRef = useRef(false);
   const onSubmit = useCallback(async () => {
     try {
+      manualSubmitRef.current = true;
       await performSubmit();
       setConfirmSubmit(false);
       setError(null);
@@ -684,7 +686,11 @@ export function LearnerQuizPage() {
       prevRemainingRef.current = remaining;
     }
 
-    if (Date.now() >= autoSubmitAt) expiredRef.current = true;
+    if (Date.now() >= autoSubmitAt) {
+      expiredRef.current = true;
+    } else {
+      expiredRef.current = false;
+    }
     setNowMs(Date.now());
     fireAutoSubmit();
     checkMilestones(Date.now());
@@ -713,6 +719,12 @@ export function LearnerQuizPage() {
   useEffect(() => {
     prevDeadlineRef.current = null;
     prevAttemptStateRef.current = null;
+    expiredRef.current = false;
+    manualSubmitRef.current = false;
+    autoSubmitFiredFor.current = null;
+    autoSubmitRetryAt.current = 0;
+    announcedMilestonesRef.current = new Set();
+    prevRemainingRef.current = null;
   }, [cid, qid]);
 
   useEffect(() => {
@@ -744,11 +756,18 @@ export function LearnerQuizPage() {
       // before the deadline needs no extra live message because focus
       // already moves to the status line as a direct result of the
       // learner's own action.
-      if (expiredRef.current) {
+      if (manualSubmitRef.current) {
+        // The learner's own action; focus movement is sufficient feedback.
+        manualSubmitRef.current = false;
+      } else if (expiredRef.current) {
         announceTime(
           "Time expired — the quiz was submitted automatically and answers are now locked.",
         );
         expiredRef.current = false;
+      } else {
+        // Submission observed without a local cause: server sweep or
+        // another tab closed the attempt.
+        announceTime("The quiz was submitted and answers are now locked.");
       }
     }
     prevAttemptStateRef.current = state;
@@ -900,7 +919,7 @@ export function LearnerQuizPage() {
           {detail.allow_late_submissions ? " · late submissions accepted" : ""}
         </p>
         {attempt ? (
-          <p ref={statusRef} tabIndex={-1} className="mt-1 text-sm text-slate-600 focus-visible:outline-2 focus-visible:outline-sky-600">
+          <p ref={statusRef} tabIndex={-1} className="mt-1 text-sm text-slate-600 focus:outline-2 focus:outline-sky-600">
             {attempt.state === "submitted"
               ? `Submitted ${attempt.submitted_at ? fmtDateTime(attempt.submitted_at, detail.time_zone) : ""}`
               : writable

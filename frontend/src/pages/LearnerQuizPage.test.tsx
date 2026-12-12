@@ -1119,18 +1119,34 @@ describe("LearnerQuizPage", () => {
     renderPage();
     await screen.findByRole("timer");
 
-    await screen.findByText(
-      /1 minute remaining — the quiz submits automatically/,
-      undefined,
-      { timeout: 5000 },
-    );
-    // Let several more countdown ticks elapse: the milestone must not repeat.
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-    const notices = screen.getAllByText(
-      /1 minute remaining — the quiz submits automatically/,
-    );
-    expect(notices).toHaveLength(1);
-    expect(notices[0].closest('[aria-live="polite"]')).not.toBeNull();
+    const region = document.querySelector('[aria-live="polite"]')!;
+    expect(region).not.toBeNull();
+    let emissions = 0;
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        for (const node of Array.from(m.addedNodes)) {
+          if (
+            node.textContent?.includes(
+              "1 minute remaining — the quiz submits automatically",
+            )
+          )
+            emissions += 1;
+        }
+      }
+    });
+    observer.observe(region, { childList: true, subtree: true });
+    try {
+      await screen.findByText(
+        /1 minute remaining — the quiz submits automatically/,
+        undefined,
+        { timeout: 5000 },
+      );
+      // Let several more countdown ticks elapse: the milestone must not repeat.
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      expect(emissions).toBe(1);
+    } finally {
+      observer.disconnect();
+    }
   }, 10_000);
 
   it("does not announce milestones already passed when the timer appears", async () => {
