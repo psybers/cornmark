@@ -9,6 +9,7 @@ import {
   type CourseJoinRequest,
   type RosterEnrollment,
 } from "../api/client";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { EmptyState, ErrorState, LoadingState } from "./states";
 
 function describeError(err: unknown): string {
@@ -36,6 +37,8 @@ interface StudentRegistrationQueueProps {
   courseId: string;
   /** Cached roster enrollments the instructor may link an approval to. */
   enrollments: RosterEnrollment[];
+  /** Course/LMS timezone for registration workflow timestamps. */
+  timeZone?: string | null;
   /** Whether the course has an LMS connection. Disconnected courses have
    * no roster, so approval creates a CornMark-native enrollment instead
    * of requiring an enrollment pick (ADR 0109). */
@@ -58,6 +61,7 @@ interface StudentRegistrationQueueProps {
 export function StudentRegistrationQueue({
   courseId,
   enrollments,
+  timeZone = null,
   hasLms,
   onChanged,
 }: StudentRegistrationQueueProps) {
@@ -224,7 +228,7 @@ export function StudentRegistrationQueue({
                         <td className="px-4 py-3">{r.email}</td>
                         <td className="px-4 py-3">{r.student_id || "—"}</td>
                         <td className="px-4 py-3">
-                          {new Date(r.created_at).toLocaleString()}
+                          {formatDateTimeInTimeZone(r.created_at, timeZone)}
                         </td>
                         <td className="px-4 py-3">
                           {!hasLms ? (
@@ -377,7 +381,7 @@ export function StudentRegistrationQueue({
                         </td>
                         <td className="px-4 py-3 text-slate-600">
                           {r.decided_at
-                            ? `${new Date(r.decided_at).toLocaleString()}${
+                            ? `${formatDateTimeInTimeZone(r.decided_at, timeZone)}${
                                 r.decided_by_email ? ` by ${r.decided_by_email}` : ""
                               }`
                             : "—"}

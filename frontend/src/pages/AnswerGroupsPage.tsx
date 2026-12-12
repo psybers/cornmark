@@ -54,6 +54,7 @@ import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { applyRangeToggle } from "../lib/rangeSelection";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatLocalDateTime } from "../lib/timezone";
 
 function errorMessage(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
@@ -869,7 +870,7 @@ export function AnswerGroupsPage() {
               {runs.map((r) => (
                 <option key={r.id} value={r.id}>
                   Run {r.id} — {r.status}
-                  {r.stale ? " (stale)" : ""} — {new Date(r.created_at).toLocaleString()}
+                  {r.stale ? " (stale)" : ""} — {formatLocalDateTime(r.created_at)}
                 </option>
               ))}
             </select>

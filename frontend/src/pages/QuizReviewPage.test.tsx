@@ -17,7 +17,7 @@ const COURSE = {
   role: "instructor",
   has_lms: true,
   lms_connection: null,
-  lms_time_zone: null,
+  lms_time_zone: "America/Denver",
   last_sync_at: null,
   last_sync_error: "",
   last_roster_sync_at: null,
@@ -73,7 +73,7 @@ function stubFetch(role: string = "instructor", quiz: unknown = QUIZ) {
       return Promise.resolve(
         jsonResponse({
           released: (quiz as typeof QUIZ).export.released,
-          released_at: null,
+          released_at: (quiz as typeof QUIZ).export.released ? "2026-11-20T10:00:00Z" : null,
           released_by: null,
         }),
       );
@@ -114,6 +114,15 @@ describe("QuizReviewPage", () => {
     expect(
       screen.getByRole("link", { name: "Download responses CSV" }),
     ).toHaveAttribute("href", "/api/v1/courses/1/quizzes/7/responses.csv");
+  });
+
+  it("renders release time in the course timezone", async () => {
+    stubFetch("instructor", QUIZ_RELEASED);
+    renderPage();
+
+    expect(
+      await screen.findByText(/on Nov 20, 2026, 3:00 AM/),
+    ).toBeInTheDocument();
   });
 
   it("enables the LMS export action once grades are released", async () => {
