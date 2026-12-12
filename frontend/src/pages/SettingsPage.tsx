@@ -20,6 +20,14 @@ import {
   type CurrentUser,
   type Job,
 } from "../api/client";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "../components/formErrors";
 import { HelpLink } from "../components/HelpLink";
 import { NotificationPreferencesSection } from "../components/NotificationPreferencesSection";
 import { PasswordChangeForm } from "../components/PasswordChangeForm";
@@ -56,6 +64,23 @@ function providerLabel(spec: LmsProviderInfo | undefined, key: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+
+const PROFILE_FIELD_TARGETS = {
+  first_name: { id: "profile-first-name", label: "First name" },
+  last_name: { id: "profile-last-name", label: "Last name" },
+} satisfies FieldErrorTargets;
+
+const CONNECTION_FIELD_TARGETS = {
+  provider: { id: "connection-provider", label: "Provider" },
+  base_url: { id: "connection-base-url", label: "Base URL" },
+  token: { id: "connection-token", label: "API token" },
+} satisfies FieldErrorTargets;
+
+const RECONNECT_FIELD_TARGETS = {
+  base_url: { id: "reconnect-base-url", label: "New base URL" },
+  token: { id: "reconnect-token", label: "New API token" },
+} satisfies FieldErrorTargets;
+
 export function SettingsPage() {
   usePageTitle("Settings");
   const [connections, setConnections] = useState<Connection[] | null>(null);
@@ -72,7 +97,14 @@ export function SettingsPage() {
   const [provider, setProvider] = useState<string | null>(null);
   const [baseUrl, setBaseUrl] = useState("");
   const [token, setToken] = useState("");
-  const [formError, setFormError] = useState<string | null>(null);
+  const {
+    fieldErrors: connectionFieldErrors,
+    formError: connectionFormError,
+    setLocalFieldError: setConnectionFieldError,
+    clearFieldError: clearConnectionFieldError,
+    clearErrors: clearConnectionErrors,
+    applyApiError: applyConnectionApiError,
+  } = useFormErrors("Could not create the connection.");
   const [saving, setSaving] = useState(false);
 
   const [syncing, setSyncing] = useState<string | null>(null);
@@ -88,8 +120,21 @@ export function SettingsPage() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [profileSaving, setProfileSaving] = useState(false);
-  const [profileError, setProfileError] = useState<string | null>(null);
+  const {
+    fieldErrors: profileFieldErrors,
+    formError: profileFormError,
+    clearFieldError: clearProfileFieldError,
+    clearErrors: clearProfileErrors,
+    applyApiError: applyProfileApiError,
+  } = useFormErrors("Could not save your name.");
   const [profileSaved, setProfileSaved] = useState(false);
+  const {
+    fieldErrors: reconnectFieldErrors,
+    formError: reconnectFormError,
+    clearFieldError: clearReconnectFieldError,
+    clearErrors: clearReconnectErrors,
+    applyApiError: applyReconnectApiError,
+  } = useFormErrors("Could not update the connection.");
   // One-shot banner for the OAuth redirect-back (?lms_oauth_connected /
   // ?lms_oauth_error set by the backend callback view). Read once at
   // mount; the effect below scrubs the query string so refreshes don't
@@ -227,9 +272,12 @@ export function SettingsPage() {
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
-    setFormError(null);
+    clearConnectionErrors();
     if (needsToken && !token.trim()) {
-      setFormError(`A ${providerSpec?.name ?? "provider"} API token is required.`);
+      setConnectionFieldError(
+        "token",
+        `Enter a ${providerSpec?.name ?? "provider"} API token.`,
+      );
       return;
     }
     setSaving(true);
@@ -251,7 +299,7 @@ export function SettingsPage() {
       }
       await load();
     } catch (err) {
-      setFormError(errorDetail(err));
+      applyConnectionApiError(err, CONNECTION_FIELD_TARGETS, "Could not create the connection.");
     } finally {
       setSaving(false);
     }
@@ -282,6 +330,7 @@ export function SettingsPage() {
 
   async function handleReconnect(conn: Connection) {
     setActionError(null);
+    clearReconnectErrors();
     if (specFor(conn.provider)?.credential === "oauth2") {
       // OAuth connections re-authorize in the browser rather than
       // accepting pasted credentials.
@@ -298,7 +347,7 @@ export function SettingsPage() {
       setReconnectBaseUrl("");
       await load();
     } catch (err) {
-      setActionError(errorDetail(err));
+      applyReconnectApiError(err, RECONNECT_FIELD_TARGETS, "Could not update the connection.");
     }
   }
 
@@ -315,7 +364,7 @@ export function SettingsPage() {
 
   async function handleSaveProfile(event: FormEvent) {
     event.preventDefault();
-    setProfileError(null);
+    clearProfileErrors();
     setProfileSaved(false);
     setProfileSaving(true);
     try {
@@ -326,7 +375,7 @@ export function SettingsPage() {
       setMe(updated);
       setProfileSaved(true);
     } catch (err) {
-      setProfileError(errorDetail(err));
+      applyProfileApiError(err, PROFILE_FIELD_TARGETS, "Could not save your name.");
     } finally {
       setProfileSaving(false);
     }
@@ -365,31 +414,42 @@ export function SettingsPage() {
             className="flex max-w-2xl flex-wrap items-end gap-3"
             onSubmit={(event) => void handleSaveProfile(event)}
           >
+            <div className="w-full">
+              <FieldErrorSummary errors={profileFieldErrors} targets={PROFILE_FIELD_TARGETS} />
+            </div>
             <label className="grow text-sm">
               <span className="mb-1 block text-slate-600">First name</span>
               <input
+                id="profile-first-name"
                 type="text"
                 autoComplete="given-name"
                 value={firstName}
                 onChange={(e) => {
                   setFirstName(e.target.value);
                   setProfileSaved(false);
+                  clearProfileFieldError("first_name");
                 }}
+                {...fieldErrorProps("profile-first-name", profileFieldErrors.first_name)}
                 className="w-full rounded border border-slate-300 px-3 py-2"
               />
+              <FieldErrors id="profile-first-name" messages={profileFieldErrors.first_name} />
             </label>
             <label className="grow text-sm">
               <span className="mb-1 block text-slate-600">Last name</span>
               <input
+                id="profile-last-name"
                 type="text"
                 autoComplete="family-name"
                 value={lastName}
                 onChange={(e) => {
                   setLastName(e.target.value);
                   setProfileSaved(false);
+                  clearProfileFieldError("last_name");
                 }}
+                {...fieldErrorProps("profile-last-name", profileFieldErrors.last_name)}
                 className="w-full rounded border border-slate-300 px-3 py-2"
               />
+              <FieldErrors id="profile-last-name" messages={profileFieldErrors.last_name} />
             </label>
             <button
               type="submit"
@@ -404,11 +464,7 @@ export function SettingsPage() {
               Name saved.
             </p>
           ) : null}
-          {profileError ? (
-            <p role="alert" className="text-sm font-medium text-red-700">
-              {profileError}
-            </p>
-          ) : null}
+          <FormError message={profileFormError} className="text-sm font-medium text-red-700" />
         </section>
       ) : null}
 
@@ -508,6 +564,7 @@ export function SettingsPage() {
                           setReconnectId(reconnectId === conn.id ? null : conn.id);
                           setReconnectToken("");
                           setReconnectBaseUrl("");
+                          clearReconnectErrors();
                         }}
                         className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
                       >
@@ -552,18 +609,28 @@ export function SettingsPage() {
                         void handleReconnect(conn);
                       }}
                     >
+                      <div className="w-full">
+                        <FieldErrorSummary errors={reconnectFieldErrors} targets={RECONNECT_FIELD_TARGETS} />
+                        <FormError message={reconnectFormError} className="mt-2 text-sm font-medium text-red-700" />
+                      </div>
                       {specFor(conn.provider)?.credential === "token" ? (
                         <label className="text-sm">
                           <span className="mb-1 block text-slate-600">
                             New API token (optional)
                           </span>
                           <input
+                            id="reconnect-token"
                             type="password"
                             autoComplete="off"
                             value={reconnectToken}
-                            onChange={(e) => setReconnectToken(e.target.value)}
+                            onChange={(e) => {
+                              setReconnectToken(e.target.value);
+                              clearReconnectFieldError("token");
+                            }}
+                            {...fieldErrorProps("reconnect-token", reconnectFieldErrors.token)}
                             className="w-64 rounded border border-slate-300 px-3 py-2"
                           />
+                          <FieldErrors id="reconnect-token" messages={reconnectFieldErrors.token} />
                         </label>
                       ) : null}
                       <label className="text-sm">
@@ -571,12 +638,18 @@ export function SettingsPage() {
                           New base URL (optional)
                         </span>
                         <input
+                          id="reconnect-base-url"
                           type="url"
                           value={reconnectBaseUrl}
-                          onChange={(e) => setReconnectBaseUrl(e.target.value)}
+                          onChange={(e) => {
+                            setReconnectBaseUrl(e.target.value);
+                            clearReconnectFieldError("base_url");
+                          }}
+                          {...fieldErrorProps("reconnect-base-url", reconnectFieldErrors.base_url)}
                           placeholder={conn.base_url}
                           className="w-64 rounded border border-slate-300 px-3 py-2"
                         />
+                        <FieldErrors id="reconnect-base-url" messages={reconnectFieldErrors.base_url} />
                       </label>
                       <button
                         type="submit"
@@ -607,9 +680,13 @@ export function SettingsPage() {
           className="flex max-w-2xl flex-wrap items-end gap-3"
           onSubmit={(event) => void handleCreate(event)}
         >
+          <div className="w-full">
+            <FieldErrorSummary errors={connectionFieldErrors} targets={CONNECTION_FIELD_TARGETS} />
+          </div>
           <label className="text-sm">
             <span className="mb-1 block text-slate-600">Provider</span>
             <select
+              id="connection-provider"
               value={selectedProvider}
               onChange={(e) => {
                 // Provider-specific fields don't carry across providers:
@@ -618,8 +695,9 @@ export function SettingsPage() {
                 setProvider(e.target.value);
                 setBaseUrl("");
                 setToken("");
-                setFormError(null);
+                clearConnectionErrors();
               }}
+              {...fieldErrorProps("connection-provider", connectionFieldErrors.provider)}
               className="rounded border border-slate-300 px-3 py-2"
             >
               {providers.map((p) => (
@@ -628,28 +706,41 @@ export function SettingsPage() {
                 </option>
               ))}
             </select>
+            <FieldErrors id="connection-provider" messages={connectionFieldErrors.provider} />
           </label>
           <label className="grow text-sm">
             <span className="mb-1 block text-slate-600">Base URL</span>
             <input
+              id="connection-base-url"
               type="url"
               required={needsToken || needsOAuth}
               value={baseUrl}
-              onChange={(e) => setBaseUrl(e.target.value)}
+              onChange={(e) => {
+                setBaseUrl(e.target.value);
+                clearConnectionFieldError("base_url");
+              }}
+              {...fieldErrorProps("connection-base-url", connectionFieldErrors.base_url)}
               placeholder={providerSpec?.default_base_url ?? "https://…"}
               className="w-full rounded border border-slate-300 px-3 py-2"
             />
+            <FieldErrors id="connection-base-url" messages={connectionFieldErrors.base_url} />
           </label>
           {needsToken ? (
             <label className="grow text-sm">
               <span className="mb-1 block text-slate-600">API token</span>
               <input
+                id="connection-token"
                 type="password"
                 autoComplete="off"
                 value={token}
-                onChange={(e) => setToken(e.target.value)}
+                onChange={(e) => {
+                  setToken(e.target.value);
+                  clearConnectionFieldError("token");
+                }}
+                {...fieldErrorProps("connection-token", connectionFieldErrors.token)}
                 className="w-full rounded border border-slate-300 px-3 py-2"
               />
+              <FieldErrors id="connection-token" messages={connectionFieldErrors.token} />
             </label>
           ) : null}
           <button
@@ -664,11 +755,7 @@ export function SettingsPage() {
                 : "Connect"}
           </button>
         </form>
-        {formError ? (
-          <p role="alert" className="text-sm font-medium text-red-700">
-            {formError}
-          </p>
-        ) : null}
+        <FormError message={connectionFormError} className="text-sm font-medium text-red-700" />
         {needsToken ? (
           <p className="text-sm text-slate-500">
             {selectedProvider === "canvas"
