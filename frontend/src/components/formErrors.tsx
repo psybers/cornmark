@@ -161,11 +161,14 @@ export function FieldErrorSummary({
   targets,
   title = "There is a problem with this form",
   className = "rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900",
+  autoFocus = true,
 }: {
   errors: FieldErrorMap;
   targets: FieldErrorTargets;
   title?: ReactNode;
   className?: string;
+  /** Set false for autosaving forms where focus must remain in the editor. */
+  autoFocus?: boolean;
 }) {
   const summaryRef = useRef<HTMLDivElement | null>(null);
   const entries = Object.entries(errors).filter(
@@ -176,8 +179,8 @@ export function FieldErrorSummary({
     .join("|");
 
   useEffect(() => {
-    if (signature) summaryRef.current?.focus();
-  }, [signature]);
+    if (autoFocus && signature) summaryRef.current?.focus();
+  }, [autoFocus, signature]);
 
   if (entries.length === 0) return null;
 
