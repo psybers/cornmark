@@ -19,6 +19,26 @@ describe("RegradeRequestStatus", () => {
   });
 });
 
+  it("formats request timestamps in the supplied course timezone", () => {
+    render(
+      <RegradeRequestStatus
+        summaries={[{
+          id: 1,
+          reason: "Please review.",
+          status: "upheld",
+          resolution_note: "Reviewed.",
+          created_at: "2026-01-03T00:00:00Z",
+          resolved_at: "2026-01-04T00:00:00Z",
+        }]}
+        canDispute={false}
+        onDispute={vi.fn()}
+        timeZone="America/Chicago"
+      />,
+    );
+
+    expect(screen.getByText(/Requested Jan 2, 2026, 6:00 PM/)).toBeInTheDocument();
+    expect(screen.getByText(/resolved Jan 3, 2026, 6:00 PM/)).toBeInTheDocument();
+  });
 describe("RegradeDisputeForm", () => {
   it("focuses the reason editor when the request box opens", async () => {
     function Harness() {

@@ -314,7 +314,7 @@ describe("LearnerPdfAssignmentPage", () => {
     expect(screen.getByText("Sam Roe")).toBeInTheDocument();
     // Attempt history with the file download link.
     expect(screen.getByText("Attempt 1")).toBeInTheDocument();
-    expect(screen.getByText("latest — graded")).toBeInTheDocument();
+    expect(screen.getByText("Selected for grade")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "report.pdf opens in a new tab" }),
     ).toHaveAttribute(
@@ -363,6 +363,7 @@ describe("LearnerPdfAssignmentPage", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Upload PDF" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Your group" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Selected for grade")).not.toBeInTheDocument();
   });
 
   it("explains that grade release closed uploads", async () => {
@@ -444,22 +445,17 @@ describe("LearnerPdfAssignmentPage", () => {
     );
   });
 
-  it("explains a passed deadline and drops the graded badge when excluded", async () => {
+  it("explains a passed acceptance deadline", async () => {
     stubFetch({
       detail: {
         ...DETAIL,
         can_upload: false,
         effective_due_at: "2020-01-01T00:00:00Z",
-        submission_detail: {
-          ...(DETAIL.submission_detail as object),
-          state: "excluded",
-        },
       },
       group: { enabled: false, group_max_size: null, enrollment_id: 51, group: null, candidates: [] },
     });
     renderPage();
     expect(await screen.findByText(/deadline passed/)).toBeInTheDocument();
-    expect(screen.queryByText("latest — graded")).not.toBeInTheDocument();
   });
 
   it("renders page thumbnails and saves a leaf question's pages", async () => {

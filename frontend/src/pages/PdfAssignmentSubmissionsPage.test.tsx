@@ -429,7 +429,7 @@ describe("PdfAssignmentSubmissionsPage", () => {
 });
 
 describe("PdfAssignmentSubmissionPage", () => {
-  it("shows attempt history with the newest attempt marked as graded", async () => {
+  it("shows attempt history with the newest attempt marked as selected for grade", async () => {
     stubFetch();
     render(
       <MemoryRouter
@@ -446,7 +446,7 @@ describe("PdfAssignmentSubmissionPage", () => {
     expect(await screen.findByText("Alex Doe")).toBeInTheDocument();
     expect(screen.getByText("Attempt 2")).toBeInTheDocument();
     expect(screen.getByText("Attempt 1")).toBeInTheDocument();
-    expect(screen.getByText("latest — graded")).toBeInTheDocument();
+    expect(screen.getByText("Selected for grade")).toBeInTheDocument();
     expect(screen.getByText("report.pdf")).toBeInTheDocument();
     expect(screen.getByText("draft.pdf")).toBeInTheDocument();
     // File names open the authenticated PDF viewer (dialog not opened here).

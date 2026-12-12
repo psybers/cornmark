@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 
 import type {
@@ -298,9 +299,21 @@ function learnerOption(id: string, text: string) {
   return { id, text };
 }
 
+const LEARNER_TITLE_ID = "learner-question-title";
+
+function renderLearnerWithHeading(ui: ReactElement) {
+  return render(
+    <>
+      <h3 id={LEARNER_TITLE_ID}>Question</h3>
+      {ui}
+    </>,
+  );
+}
+
 describe("QuizLearnerAutoGradedResponse", () => {
   it("marks multiple-choice options by public_id without a key block", () => {
     const q = learnerNode({
+      body: "Use the diagram.",
       options: [
         learnerOption("opt-a", "Alpha"),
         learnerOption("opt-b", "Beta"),
@@ -319,8 +332,9 @@ describe("QuizLearnerAutoGradedResponse", () => {
         ],
       },
     };
-    render(
+    renderLearnerWithHeading(
       <QuizLearnerAutoGradedResponse
+        titleId={LEARNER_TITLE_ID}
         node={q}
         saved={{
           question_id: 1,
@@ -333,6 +347,11 @@ describe("QuizLearnerAutoGradedResponse", () => {
       />,
     );
 
+    const group = screen.getByRole("group", { name: "Question Graded answer" });
+    expect(group).toHaveAttribute("aria-describedby", `${LEARNER_TITLE_ID}-body`);
+    expect(document.getElementById(`${LEARNER_TITLE_ID}-body`)).toHaveTextContent(
+      "Use the diagram.",
+    );
     expect(screen.getByText("Incorrect")).toBeInTheDocument();
     expect(screen.getByText("correct option not selected")).toBeInTheDocument();
     expect(screen.getByText("selected incorrect option")).toBeInTheDocument();
@@ -361,8 +380,9 @@ describe("QuizLearnerAutoGradedResponse", () => {
         correct_ids: ["opt-1", "opt-2", "opt-3"],
       },
     };
-    render(
+    renderLearnerWithHeading(
       <QuizLearnerAutoGradedResponse
+        titleId={LEARNER_TITLE_ID}
         node={q}
         saved={{
           question_id: 1,
@@ -412,8 +432,9 @@ describe("QuizLearnerAutoGradedResponse", () => {
         ],
       },
     };
-    render(
+    renderLearnerWithHeading(
       <QuizLearnerAutoGradedResponse
+        titleId={LEARNER_TITLE_ID}
         node={q}
         saved={{
           question_id: 1,
@@ -439,8 +460,9 @@ describe("QuizLearnerAutoGradedResponse", () => {
       answered: false,
       details: { answer: true },
     };
-    render(
+    renderLearnerWithHeading(
       <QuizLearnerAutoGradedResponse
+        titleId={LEARNER_TITLE_ID}
         node={learnerNode({ question_type: "true_false", selection_mode: null })}
         saved={undefined}
         feedback={feedback}

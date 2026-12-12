@@ -11,6 +11,8 @@
 
 import { useId, useState, type FormEvent } from "react";
 
+import { formatDateTimeInTimeZone } from "../lib/timezone";
+
 export interface RegradeRequestSummaryLike {
   id: number;
   reason: string;
@@ -50,7 +52,13 @@ export function hasRegradeRequestContent(
   );
 }
 
-function RegradeRequestEntry({ summary }: { summary: RegradeRequestSummaryLike }) {
+function RegradeRequestEntry({
+  summary,
+  timeZone,
+}: {
+  summary: RegradeRequestSummaryLike;
+  timeZone: string | null;
+}) {
   return (
     <div className="space-y-1">
       <span
@@ -70,9 +78,9 @@ function RegradeRequestEntry({ summary }: { summary: RegradeRequestSummaryLike }
         </p>
       ) : null}
       <p className="text-xs text-slate-400">
-        Requested {new Date(summary.created_at).toLocaleString()}
+        Requested {formatDateTimeInTimeZone(summary.created_at, timeZone)}
         {summary.resolved_at
-          ? ` · resolved ${new Date(summary.resolved_at).toLocaleString()}`
+          ? ` · resolved ${formatDateTimeInTimeZone(summary.resolved_at, timeZone)}`
           : ""}
       </p>
     </div>
@@ -83,11 +91,14 @@ export function RegradeRequestStatus({
   summaries,
   canDispute,
   onDispute,
+  timeZone = null,
 }: {
   /** Full request history for the item, oldest first. */
   summaries: RegradeRequestSummaryLike[] | null | undefined;
   canDispute: boolean;
   onDispute: () => void;
+  /** Course timezone used for learner-visible request timestamps. */
+  timeZone?: string | null;
 }) {
   const history = summaries ?? [];
   const latest = history.length > 0 ? history[history.length - 1] : null;
@@ -103,7 +114,7 @@ export function RegradeRequestStatus({
             </p>
           ) : null}
           {history.map((summary) => (
-            <RegradeRequestEntry key={summary.id} summary={summary} />
+            <RegradeRequestEntry key={summary.id} summary={summary} timeZone={timeZone} />
           ))}
         </div>
       ) : null}

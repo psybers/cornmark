@@ -6738,6 +6738,9 @@ export interface components {
             readonly opens_at: string | null;
             /** Format: date-time */
             readonly due_at: string | null;
+            readonly allow_late_submissions: boolean;
+            /** Format: date-time */
+            readonly late_acceptance_deadline: string | null;
             readonly attempt_state: string | null;
             readonly released: boolean;
             readonly grade_released: boolean;
