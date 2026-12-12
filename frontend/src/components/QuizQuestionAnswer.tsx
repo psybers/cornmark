@@ -203,8 +203,59 @@ function MatchingEditor({
   );
 }
 
+function QuestionFieldset({
+  titleId,
+  instruction,
+  descriptionId,
+  children,
+}: {
+  titleId: string;
+  instruction: string;
+  descriptionId?: string;
+  children: ReactNode;
+}) {
+  const instructionId = `${titleId}-instruction`;
+  return (
+    <fieldset
+      aria-labelledby={`${titleId} ${instructionId}`}
+      aria-describedby={descriptionId}
+      className="min-w-0"
+    >
+      <legend id={instructionId} className="sr-only">
+        {instruction}
+      </legend>
+      {children}
+    </fieldset>
+  );
+}
+
+function ReadOnlyAnswer({
+  titleId,
+  descriptionId,
+  children,
+}: {
+  titleId: string;
+  descriptionId?: string;
+  children: ReactNode;
+}) {
+  const answerLabelId = `${titleId}-answer-label`;
+  return (
+    <div
+      role="group"
+      aria-labelledby={`${titleId} ${answerLabelId}`}
+      aria-describedby={descriptionId}
+    >
+      <span id={answerLabelId} className="sr-only">
+        Answer
+      </span>
+      {children}
+    </div>
+  );
+}
+
 export interface QuizQuestionAnswerProps {
   node: LearnerQuizQuestionNode;
+  titleId: string;
   saved: LearnerQuizSavedResponse | undefined;
   writable: boolean;
   status: QuizAnswerSaveStatus;
@@ -255,6 +306,7 @@ function SaveBadge({ status }: { status: QuizAnswerSaveStatus }) {
 
 export function QuizQuestionAnswer({
   node,
+  titleId,
   saved,
   writable,
   status,
@@ -269,7 +321,12 @@ export function QuizQuestionAnswer({
   preview = false,
 }: QuizQuestionAnswerProps) {
   const disabled = !writable || status === "conflict";
-  const body = node.body ? <AnnotationMarkdown text={node.body} /> : null;
+  const bodyId = node.body ? `${titleId}-body` : undefined;
+  const body = node.body ? (
+    <div id={bodyId}>
+      <AnnotationMarkdown text={node.body} />
+    </div>
+  ) : null;
   const [rejectedFile, setRejectedFile] = useState<string | null>(null);
 
   const pickFile = (files: File[], allowed: string[] | null | undefined) => {
@@ -289,10 +346,13 @@ export function QuizQuestionAnswer({
     case "short_answer": {
       const d = draft as { text: string };
       control = disabled ? (
-        <p className="whitespace-pre-wrap">{d.text || "—"}</p>
+        <ReadOnlyAnswer titleId={titleId} descriptionId={bodyId}>
+          <p className="whitespace-pre-wrap">{d.text || "—"}</p>
+        </ReadOnlyAnswer>
       ) : (
         <textarea
-          aria-label={node.title}
+          aria-labelledby={titleId}
+          aria-describedby={bodyId}
           value={d.text}
           onChange={(e) => onDraft({ text: e.target.value })}
           rows={2}
@@ -304,15 +364,18 @@ export function QuizQuestionAnswer({
     case "essay": {
       const d = draft as { text: string };
       control = disabled ? (
-        d.text ? (
-          <AnnotationMarkdown text={d.text} />
-        ) : (
-          <p className="text-sm text-slate-500">—</p>
-        )
+        <ReadOnlyAnswer titleId={titleId} descriptionId={bodyId}>
+          {d.text ? (
+            <AnnotationMarkdown text={d.text} />
+          ) : (
+            <p className="text-sm text-slate-500">—</p>
+          )}
+        </ReadOnlyAnswer>
       ) : (
         <MarkdownField
           id={`essay-${node.id}`}
-          ariaLabel={node.title}
+          ariaLabelledby={titleId}
+          ariaDescribedby={bodyId}
           value={d.text}
           onChange={(text) => onDraft({ text })}
           rows={8}
@@ -324,10 +387,13 @@ export function QuizQuestionAnswer({
     case "numeric": {
       const d = draft as { value: string };
       control = disabled ? (
-        <p>{d.value || "—"}</p>
+        <ReadOnlyAnswer titleId={titleId} descriptionId={bodyId}>
+          <p>{d.value || "—"}</p>
+        </ReadOnlyAnswer>
       ) : (
         <input
-          aria-label={node.title}
+          aria-labelledby={titleId}
+          aria-describedby={bodyId}
           value={d.value}
           onChange={(e) => onDraft({ value: e.target.value })}
           inputMode="decimal"
@@ -339,21 +405,29 @@ export function QuizQuestionAnswer({
     case "true_false": {
       const d = draft as { answer: boolean | null };
       control = disabled ? (
-        <p>{d.answer === null ? "—" : d.answer ? "True" : "False"}</p>
+        <ReadOnlyAnswer titleId={titleId} descriptionId={bodyId}>
+          <p>{d.answer === null ? "—" : d.answer ? "True" : "False"}</p>
+        </ReadOnlyAnswer>
       ) : (
-        <div className="flex gap-4" role="radiogroup" aria-label={node.title}>
-          {[true, false].map((v) => (
-            <label key={String(v)} className="flex items-center gap-1">
-              <input
-                type="radio"
-                name={`tf-${node.id}`}
-                checked={d.answer === v}
-                onChange={() => onDraft({ answer: v })}
-              />
-              {v ? "True" : "False"}
-            </label>
-          ))}
-        </div>
+        <QuestionFieldset
+          titleId={titleId}
+          instruction="Select true or false."
+          descriptionId={bodyId}
+        >
+          <div className="flex gap-4">
+            {[true, false].map((v) => (
+              <label key={String(v)} className="flex items-center gap-1">
+                <input
+                  type="radio"
+                  name={`tf-${node.id}`}
+                  checked={d.answer === v}
+                  onChange={() => onDraft({ answer: v })}
+                />
+                {v ? "True" : "False"}
+              </label>
+            ))}
+          </div>
+        </QuestionFieldset>
       );
       break;
     }
@@ -371,117 +445,175 @@ export function QuizQuestionAnswer({
         });
       };
       control = (
-        <div className="space-y-1" role="group" aria-label={node.title}>
-          {node.options.map((opt) => (
-            <label key={opt.id} className="flex items-center gap-2">
-              <input
-                type={node.selection_mode === "single" ? "radio" : "checkbox"}
-                name={`mc-${node.id}`}
-                checked={d.optionIds.includes(opt.id)}
-                disabled={disabled}
-                onChange={() => toggle(opt.id)}
-              />
-              {opt.text}
-            </label>
-          ))}
-        </div>
+        <QuestionFieldset
+          titleId={titleId}
+          instruction={
+            node.selection_mode === "single"
+              ? "Select one answer."
+              : "Select all answers that apply."
+          }
+          descriptionId={bodyId}
+        >
+          <div className="space-y-1">
+            {node.options.map((opt) => (
+              <label key={opt.id} className="flex items-center gap-2">
+                <input
+                  type={node.selection_mode === "single" ? "radio" : "checkbox"}
+                  name={`mc-${node.id}`}
+                  checked={d.optionIds.includes(opt.id)}
+                  disabled={disabled}
+                  onChange={() => toggle(opt.id)}
+                />
+                {opt.text}
+              </label>
+            ))}
+          </div>
+        </QuestionFieldset>
       );
       break;
     }
     case "ordering":
-      control = <OrderingEditor node={node} draft={draft} onDraft={onDraft} disabled={disabled} />;
+      control = (
+        <QuestionFieldset
+          titleId={titleId}
+          instruction="Arrange the items in order."
+          descriptionId={bodyId}
+        >
+          <OrderingEditor node={node} draft={draft} onDraft={onDraft} disabled={disabled} />
+        </QuestionFieldset>
+      );
       break;
     case "matching":
-      control = <MatchingEditor node={node} draft={draft} onDraft={onDraft} disabled={disabled} />;
+      control = (
+        <QuestionFieldset
+          titleId={titleId}
+          instruction="Choose a match for each item."
+          descriptionId={bodyId}
+        >
+          <MatchingEditor node={node} draft={draft} onDraft={onDraft} disabled={disabled} />
+        </QuestionFieldset>
+      );
       break;
     case "file_upload": {
       const hasFile = saved?.has_file ?? false;
+      const pickerLabel = hasFile ? "Replace file" : "Choose file";
+      const fileTypesId = `${titleId}-file-types`;
+      const fileRejectionId = `${titleId}-file-rejection`;
+      const uploadErrorId = `${titleId}-upload-error`;
+      const fileDescription = [
+        bodyId,
+        fileTypesId,
+        rejectedFile ? fileRejectionId : null,
+        fileStatus === "error" ? uploadErrorId : null,
+      ]
+        .filter(Boolean)
+        .join(" ");
+      const rejectionMessage = rejectedFile ? (
+        <p id={fileRejectionId} className="text-sm text-red-700">
+          {rejectedFile} isn't an accepted file type — allowed:{" "}
+          {fileTypeSummary(node.allowed_file_types)}.
+        </p>
+      ) : null;
+      const uploadErrorMessage = fileStatus === "error" ? (
+        <p id={uploadErrorId} className="text-sm text-red-700">
+          {fileError ?? "Upload failed — try again."}
+        </p>
+      ) : null;
       if (preview) {
         control = (
-          <div className="space-y-2">
-            {hasFile ? (
-              <p className="text-sm">
-                Uploaded: {saved?.file_filename ?? "file"}{" "}
-                <span className="text-xs text-slate-500">(preview only)</span>{" "}
-                <button
-                  type="button"
-                  onClick={() => onFile(null)}
-                  className="text-red-700 underline"
-                >
-                  Clear
-                </button>
+          <QuestionFieldset
+            titleId={titleId}
+            instruction="Upload a file."
+            descriptionId={bodyId}
+          >
+            <div className="space-y-2">
+              {hasFile ? (
+                <p className="text-sm">
+                  Uploaded: {saved?.file_filename ?? "file"}{" "}
+                  <span className="text-xs text-slate-500">(preview only)</span>{" "}
+                  <button
+                    type="button"
+                    onClick={() => onFile(null)}
+                    className="text-red-700 underline"
+                  >
+                    Clear
+                  </button>
+                </p>
+              ) : null}
+              <FilePicker
+                accept={fileTypeAccept(node.allowed_file_types)}
+                ariaLabel={`${pickerLabel} for ${node.title}`}
+                ariaDescribedby={fileDescription}
+                label={pickerLabel}
+                disabled={fileBusy}
+                onChange={(files) => pickFile(files, node.allowed_file_types)}
+              />
+              <p id={fileTypesId} className="text-xs text-slate-500">
+                Accepted files: {fileTypeSummary(node.allowed_file_types)}
               </p>
-            ) : null}
-            <FilePicker
-              accept={fileTypeAccept(node.allowed_file_types)}
-              ariaLabel={`Upload file for ${node.title}`}
-              label={hasFile ? "Replace file" : "Choose file"}
-              disabled={fileBusy}
-              onChange={(files) => pickFile(files, node.allowed_file_types)}
-            />
-            <p className="text-xs text-slate-500">
-              Accepted files: {fileTypeSummary(node.allowed_file_types)}
-            </p>
-            <p className="text-xs text-slate-500">Preview only — files are not uploaded.</p>
-          </div>
+              {rejectionMessage}
+              {uploadErrorMessage}
+              <p className="text-xs text-slate-500">Preview only — files are not uploaded.</p>
+            </div>
+          </QuestionFieldset>
         );
         break;
       }
       control = (
-        <div className="space-y-2">
-          {hasFile ? (
-            <p className="text-sm">
-              Uploaded: {saved?.file_filename ?? "file"}{" "}
-              {saved?.file_filename ? (
-                <a
-                  className="text-sky-700 underline"
-                  href={learnerQuizResponseFileUrl(courseId, quizId, node.id)}
-                >
-                  Download
-                </a>
-              ) : null}
-              {!disabled ? (
-                <>
-                  {" "}
-                  <button
-                    type="button"
-                    disabled={fileBusy}
-                    onClick={() => onFile(null)}
-                    className="text-red-700 underline disabled:opacity-50"
+        <QuestionFieldset
+          titleId={titleId}
+          instruction="Upload a file."
+          descriptionId={bodyId}
+        >
+          <div className="space-y-2">
+            {hasFile ? (
+              <p className="text-sm">
+                Uploaded: {saved?.file_filename ?? "file"}{" "}
+                {saved?.file_filename ? (
+                  <a
+                    className="text-sky-700 underline"
+                    href={learnerQuizResponseFileUrl(courseId, quizId, node.id)}
                   >
-                    Remove
-                  </button>
-                </>
-              ) : null}
-            </p>
-          ) : null}
-          {!disabled && (
-            <div className="space-y-1">
-              <div className="flex items-center gap-3">
-                <FilePicker
-                  accept={fileTypeAccept(node.allowed_file_types)}
-                  ariaLabel={`Upload file for ${node.title}`}
-                  label={hasFile ? "Replace file" : "Choose file"}
-                  disabled={fileBusy}
-                  onChange={(files) => pickFile(files, node.allowed_file_types)}
-                />
-                {fileBusy ? <span className="text-sm text-slate-500">Uploading…</span> : null}
-              </div>
-              <p className="text-xs text-slate-500">
-                Accepted files: {fileTypeSummary(node.allowed_file_types)}
+                    Download
+                  </a>
+                ) : null}
+                {!disabled ? (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      disabled={fileBusy}
+                      onClick={() => onFile(null)}
+                      className="text-red-700 underline disabled:opacity-50"
+                    >
+                      Remove
+                    </button>
+                  </>
+                ) : null}
               </p>
-              {rejectedFile ? (
-                <p className="text-sm text-red-700">
-                  {rejectedFile} isn't an accepted file type — allowed:{" "}
-                  {fileTypeSummary(node.allowed_file_types)}.
+            ) : null}
+            {!disabled && (
+              <div className="space-y-1">
+                <div className="flex items-center gap-3">
+                  <FilePicker
+                    accept={fileTypeAccept(node.allowed_file_types)}
+                    ariaLabel={`${pickerLabel} for ${node.title}`}
+                    ariaDescribedby={fileDescription}
+                    label={pickerLabel}
+                    disabled={fileBusy}
+                    onChange={(files) => pickFile(files, node.allowed_file_types)}
+                  />
+                  {fileBusy ? <span className="text-sm text-slate-500">Uploading…</span> : null}
+                </div>
+                <p id={fileTypesId} className="text-xs text-slate-500">
+                  Accepted files: {fileTypeSummary(node.allowed_file_types)}
                 </p>
-              ) : null}
-            </div>
-          )}
-          {fileStatus === "error" && (
-            <p className="text-sm text-red-700">{fileError ?? "Upload failed — try again."}</p>
-          )}
-        </div>
+                {rejectionMessage}
+              </div>
+            )}
+            {uploadErrorMessage}
+          </div>
+        </QuestionFieldset>
       );
       break;
     }

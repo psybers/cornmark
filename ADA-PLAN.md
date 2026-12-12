@@ -362,25 +362,6 @@ Required changes:
 
 ---
 
-### A11Y-13 — Quiz question grouping semantics are inconsistent
-
-**Severity:** medium  
-**Affects:** learners  
-**Primary WCAG:** 1.3.1 Info and Relationships, 4.1.2 Name/Role/Value
-
-Some quiz controls are labeled individually, but question grouping is inconsistent. In particular, single-select multiple-choice uses a generic `role="group"` even though radios constitute a radio group, and question text/title relationships vary by question type. True/false uses `role="radiogroup"`; matching selects use individual labels; ordering uses buttons. The result is usable in places but semantically uneven.
-
-Relevant code: `frontend/src/components/QuizQuestionAnswer.tsx`.
-
-Required changes:
-
-1. Wrap each question input set in `fieldset`/`legend`, or use correct `radiogroup` semantics for single-select questions.
-2. Programmatically connect the question title and body/instructions to the answer control(s).
-3. Give ordering and matching editors group labels that explain the task, not only individual control labels.
-4. Ensure disabled/read-only review states preserve the same question-answer relationship rather than becoming disconnected text.
-
----
-
 ### A11Y-14 — Section/page changes in paginated quizzes need focus and announcement review
 
 **Severity:** medium  
@@ -484,7 +465,6 @@ To avoid fixing the same defects repeatedly, implement these shared primitives f
 
 ### Phase C — robustness, usability, and verification
 
-13. A11Y-13 quiz grouping semantics.
 14. A11Y-14 paginated-quiz focus/announcement behavior.
 15. A11Y-15 alternative-text/content audit.
 17. A11Y-17 target-size improvements.
