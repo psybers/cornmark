@@ -286,6 +286,7 @@ describe("LearnerQuizPage", () => {
 
     const box = await screen.findByRole("textbox", { name: "Define osmosis" });
     await userEvent.type(box, "water");
+    expect(screen.getByText("Not saved — autosave pending")).toBeInTheDocument();
 
     await waitFor(
       () => {
@@ -378,6 +379,8 @@ describe("LearnerQuizPage", () => {
     renderPage();
 
     await userEvent.click(await screen.findByRole("button", { name: "Submit quiz" }));
+    expect(screen.getByText("2 of 2 questions are unanswered or incomplete.")).toBeInTheDocument();
+    expect(screen.getByText("All entered answers are saved.")).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: "Yes, submit" }));
 
     await waitFor(() => {
@@ -778,7 +781,8 @@ describe("LearnerQuizPage", () => {
 
     const input = await screen.findByLabelText("Upload file for Upload your diagram");
     expect(input).toHaveAttribute("accept", ".pdf");
-    expect(screen.getByText("Accepted files: PDF (.pdf)")).toBeInTheDocument();
+    expect(screen.getByText(/Accepted files: PDF \(\.pdf\)/)).toBeInTheDocument();
+    expect(screen.getByText(/uploads immediately when selected/)).toBeInTheDocument();
 
     // A disallowed type is rejected client-side — no upload request fires.
     fireEvent.change(input, {

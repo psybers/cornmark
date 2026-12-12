@@ -4914,3 +4914,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 ### Not applicable / not run
 
 - Backend lint/type/tests and API drift checks were not run because the change is frontend-only and does not touch API serializers, views, URLs, or generated contract artifacts.
+
+### Learner persistence expectations (branch `devin/persistence-copy`)
+
+- **Change** — user request: fix high-priority UX-plan issue 3 in a separate PR. Quiz text-answer edits now show **Not saved — autosave pending** as soon as they diverge, then transition through the existing Saving/Saved/conflict states. Quiz file questions state that choosing a file uploads it immediately. PDF-assignment and code-project submission forms state that choosing files does not upload them and name the explicit Upload/Submit action. PDF page-selection editors now explicitly label dirty selections as not saved alongside Save/Discard controls. The final quiz confirmation explains that pending answer edits are saved before freezing and summarizes how many questions are unanswered/incomplete plus how many have unsaved, incomplete, conflicted, or failed saves.
+- **Tests** — quiz tests cover the initial not-yet-saved autosave state, immediate-upload copy, and pre-submit summary; page-selection tests cover the explicit dirty-selection warning. Existing learner PDF/project regression suites cover the integrated forms.
+- **Verification** — focused `pnpm exec vitest run src/components/PageSelectionThumbEditor.test.tsx src/pages/LearnerQuizPage.test.tsx src/pages/LearnerPdfAssignmentPage.test.tsx src/pages/LearnerCodeProjectPage.test.tsx` → 4 files / 95 tests passed. Before the final page-selection copy addition, full `pnpm test` → 97 files / 897 tests passed; the final addition was then covered by the focused suites above. `pnpm typecheck`, `pnpm lint`, `pnpm build` (existing large-chunk warning only), and `git diff --check` clean.
+- **Not run** — backend checks/API drift/e2e: frontend-only copy/state presentation change with no API, backend, or workflow behavior change.
+- **Not done / next** — land through review/CI, merge, redeploy, and clean up the worktree.

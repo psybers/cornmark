@@ -203,7 +203,8 @@ export function LearnerPdfAssignmentPage() {
         {pdf.can_upload ? (
           <>
             <p className="mt-1 text-sm text-slate-600">
-              Upload a single PDF.
+              Upload a single PDF. Choosing a file does not upload it — use Upload
+              PDF to save it as your latest submission.
               {pdf.submission_format === "fixed"
                 ? " It must match the template exactly — same page count and page sizes. "
                 : " "}

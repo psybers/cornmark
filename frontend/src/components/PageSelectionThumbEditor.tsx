@@ -456,6 +456,11 @@ export function PageSelectionThumbEditor({
                 {saving ? "Saving…" : "Save selections"}
               </button>
               {dirty ? (
+                <span className="text-sm text-amber-700">
+                  Not saved — use Save selections.
+                </span>
+              ) : null}
+              {dirty ? (
                 <button
                   type="button"
                   onClick={discard}

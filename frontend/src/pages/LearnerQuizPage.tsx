@@ -212,6 +212,20 @@ function ReleasedQuestionGrade({
   );
 }
 
+function answerIsComplete(node: LearnerQuizQuestionNode, draft: Draft | undefined): boolean {
+  if (!draft) return false;
+  const payload = payloadFromDraft(node, draft);
+  if (payload === null) return false;
+  if (
+    (node.question_type === "short_answer" || node.question_type === "essay") &&
+    typeof payload.text === "string" &&
+    payload.text.trim() === ""
+  ) {
+    return false;
+  }
+  return true;
+}
+
 // --- page --------------------------------------------------------------------
 
 export function LearnerQuizPage() {
@@ -242,7 +256,8 @@ export function LearnerQuizPage() {
   // Per-question in-flight save chains — debounced timers for different
   // questions overlap, and each PUT returns a whole-attempt snapshot, so
   // saves are serialized per question and snapshots merged by revision.
-  const inFlight = useRef<Record<number, Promise<void>>>({});
+  const inFlight = useRef<Record<number, Promise<unknown>>>({});
+  const editGeneration = useRef<Record<number, number>>({});
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(qid)) {
@@ -321,21 +336,22 @@ export function LearnerQuizPage() {
   const doSave = useCallback(
     async (node: LearnerQuizQuestionNode) => {
       const { attempt: att, drafts: currentDrafts } = latest.current;
-      if (!att || !att.writable) return;
+      if (!att || !att.writable) return false;
       const draft = currentDrafts[node.id];
-      if (!draft) return;
+      if (!draft) return false;
       const payload = payloadFromDraft(node, draft);
+      const generation = editGeneration.current[node.id] ?? 0;
       const saved = att.responses[String(node.id)];
       if (payload === null) {
         // Incomplete drafts cannot be cleared server-side — keep the
         // last saved answer and say so instead of silently diverging.
         setStatus(node.id, saved ? "incomplete" : "idle");
-        return;
+        return false;
       }
       // Skip no-op saves (payload identical to last saved).
       if (saved && JSON.stringify(saved.payload) === JSON.stringify(payload)) {
         setStatus(node.id, "saved");
-        return;
+        return true;
       }
       setStatus(node.id, "saving");
       try {
@@ -353,9 +369,13 @@ export function LearnerQuizPage() {
           setAttempt(merged);
           latest.current.attempt = merged;
         }
-        setStatus(node.id, "saved");
+        if ((editGeneration.current[node.id] ?? 0) === generation) {
+          setStatus(node.id, "saved");
+        }
+        return true;
       } catch (e) {
         setStatus(node.id, e instanceof ApiError && e.status === 409 ? "conflict" : "error");
+        return false;
       }
     },
     [cid, qid, setStatus],
@@ -365,7 +385,7 @@ export function LearnerQuizPage() {
   // snapshot, so overlapping saves for the same question could send a
   // stale CAS revision.
   const saveNow = useCallback(
-    (node: LearnerQuizQuestionNode): Promise<void> => {
+    (node: LearnerQuizQuestionNode): Promise<boolean> => {
       const job = (inFlight.current[node.id] ?? Promise.resolve()).then(() =>
         doSave(node),
       );
@@ -380,13 +400,15 @@ export function LearnerQuizPage() {
       setDrafts((prev) => ({ ...prev, [node.id]: draft }));
       latest.current.drafts = { ...latest.current.drafts, [node.id]: draft };
       if (!latest.current.attempt?.writable || node.question_type === "file_upload") return;
+      editGeneration.current[node.id] = (editGeneration.current[node.id] ?? 0) + 1;
+      setStatus(node.id, "not_saved");
       const existing = timers.current[node.id];
       if (existing) clearTimeout(existing);
       timers.current[node.id] = setTimeout(() => {
         void saveNow(node);
       }, AUTOSAVE_DELAY_MS);
     },
-    [saveNow],
+    [saveNow, setStatus],
   );
 
   const onFile = useCallback(
@@ -463,13 +485,19 @@ export function LearnerQuizPage() {
   // captured before the attempt freezes. Shared by the manual submit
   // button and the time-limit auto-submit.
   const performSubmit = useCallback(async () => {
+    const flushResults: unknown[] = [];
     for (const [key, t] of Object.entries(timers.current)) {
       clearTimeout(t);
       delete timers.current[Number(key)];
       const node = detail?.questions.find((n) => n.id === Number(key));
-      if (node) await saveNow(node);
+      if (node) flushResults.push(await saveNow(node));
     }
-    await Promise.allSettled(Object.values(inFlight.current));
+    flushResults.push(...(await Promise.allSettled(Object.values(inFlight.current))).map((r) =>
+      r.status === "fulfilled" ? r.value : false,
+    ));
+    if (flushResults.some((r) => r === false)) {
+      throw new Error("Some answers could not be saved; the quiz was not submitted.");
+    }
     const res = await submitLearnerQuizAttempt(cid, qid);
     if (res.attempt) {
       setAttempt(res.attempt);
@@ -573,6 +601,18 @@ export function LearnerQuizPage() {
 
   const writable = attempt?.writable === true;
   const leaves = (detail.questions ?? []).filter((n) => n.kind === "leaf");
+  const unansweredCount = leaves.filter((node) =>
+    node.question_type === "file_upload"
+      ? attempt?.responses[String(node.id)]?.has_file !== true
+      : !answerIsComplete(node, drafts[node.id]),
+  ).length;
+  const unsavedCount = leaves.filter((node) => {
+    const textState = statuses[node.id] ?? "idle";
+    const fileState = fileStatuses[node.id] ?? "idle";
+    return [textState, fileState].some((state) =>
+      ["not_saved", "saving", "error", "conflict", "incomplete"].includes(state),
+    );
+  }).length;
   const remainingMs = autoSubmitAt !== null ? autoSubmitAt - nowMs : null;
 
   // Post-release auto-graded leaves show right/wrong marks instead of
@@ -812,9 +852,24 @@ export function LearnerQuizPage() {
           {attempt.state === "in_progress" && writable ? (
             confirmSubmit ? (
               <div className="rounded-lg border border-amber-300 bg-amber-50 p-4">
-                <p className="mb-3 text-sm">
-                  Submit your quiz? You will not be able to change answers afterwards.
-                </p>
+                <div className="mb-3 space-y-2 text-sm">
+                  <p>
+                    Submit your quiz? Pending answer edits are saved first; you will
+                    not be able to change answers afterwards.
+                  </p>
+                  <ul className="list-disc pl-5 text-slate-700">
+                    <li>
+                      {unansweredCount === 0
+                        ? `All ${leaves.length} questions have answers.`
+                        : `${unansweredCount} of ${leaves.length} questions are unanswered or incomplete.`}
+                    </li>
+                    <li>
+                      {unsavedCount === 0
+                        ? "All entered answers are saved."
+                        : `${unsavedCount} question${unsavedCount === 1 ? " has" : "s have"} unsaved, incomplete, or failed saves.`}
+                    </li>
+                  </ul>
+                </div>
                 <div className="flex gap-3">
                   <button
                     type="button"
