@@ -54591,6 +54591,10 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "submitted_by_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "page_count": {
                         "type": "integer",
                         "readOnly": true,
@@ -54620,6 +54624,7 @@
                     "selections",
                     "submitted_at",
                     "submitted_by_email",
+                    "submitted_by_name",
                     "submitted_on_behalf"
                 ]
             },

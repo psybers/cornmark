@@ -177,6 +177,7 @@ export function LearnerPdfGroupSection({
                     type="button"
                     disabled={busy}
                     onClick={() => setConfirmRemoveId(m.enrollment_id)}
+                    aria-label={`Remove ${m.name}`}
                     className="text-xs text-red-600 hover:underline disabled:opacity-50"
                   >
                     Remove

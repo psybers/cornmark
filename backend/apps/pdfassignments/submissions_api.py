@@ -127,6 +127,7 @@ class SubmissionVersionSerializer(serializers.Serializer[dict[str, Any]]):
     submitted_on_behalf = serializers.BooleanField(read_only=True)
     late_penalty_exempt = serializers.BooleanField(read_only=True)
     submitted_by_email = serializers.CharField(read_only=True, allow_null=True)
+    submitted_by_name = serializers.CharField(read_only=True)
     page_count = serializers.IntegerField(allow_null=True, read_only=True)
     files = SubmissionVersionFileSerializer(many=True, read_only=True)
     selections = SelectionItemSerializer(many=True, read_only=True)
@@ -306,6 +307,7 @@ class LearnerPdfSubmissionView(APIView):
             enrollment=enrollment,
             data=data,
             filename=getattr(upload, "name", "") or "submission.pdf",
+            actor=cast(User, request.user),
         )
         submission = version.submission
         submission = Submission.objects.prefetch_related("versions__files").get(pk=submission.pk)
