@@ -204,7 +204,7 @@ export function QuizPreviewPage() {
             {STATE_LABELS[preview.state] ?? preview.state}
           </span>
           <Link
-            to={`/courses/${courseId}/quizzes/${qid}/rubric`}
+            to={`/courses/${courseId}/quizzes/${qid}/outline`}
             className="ml-auto rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800"
           >
             Back

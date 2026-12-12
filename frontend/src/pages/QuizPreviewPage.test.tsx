@@ -158,7 +158,7 @@ describe("QuizPreviewPage", () => {
     await screen.findByRole("heading", { name: "Student preview" });
     expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute(
       "href",
-      "/courses/1/quizzes/7/rubric",
+      "/courses/1/quizzes/7/outline",
     );
   });
 
