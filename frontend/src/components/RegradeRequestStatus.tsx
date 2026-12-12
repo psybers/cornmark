@@ -88,7 +88,7 @@ function RegradeRequestEntry({
           {summary.resolution_note}
         </p>
       ) : null}
-      <p className="text-xs text-slate-400">
+      <p className="text-xs text-slate-600">
         Requested {formatDateTimeInTimeZone(summary.created_at, timeZone)}
         {summary.resolved_at
           ? ` · resolved ${formatDateTimeInTimeZone(summary.resolved_at, timeZone)}`
@@ -120,7 +120,7 @@ export function RegradeRequestStatus({
       {history.length > 0 ? (
         <div className="space-y-2">
           {history.length > 1 ? (
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
               Regrade history
             </p>
           ) : null}
@@ -198,7 +198,7 @@ export function RegradeDisputeForm({
         onClick={onCancel}
         disabled={busy}
         aria-label="Cancel regrade request"
-        className="absolute right-1.5 top-1.5 rounded px-1.5 py-0.5 text-sm leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+        className="absolute right-1.5 top-1.5 rounded px-1.5 py-0.5 text-sm leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
       >
         ×
       </button>

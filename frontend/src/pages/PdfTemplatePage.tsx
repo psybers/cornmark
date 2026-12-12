@@ -541,7 +541,7 @@ function TemplateEditor({
         </div>
       </div>
       {canEdit ? (
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-600">
           Drag on the page to mark a region for{" "}
           {questionTitle(regionQuestionId ?? undefined)}; drag a region's
           edges or corners to resize it. Pinch or Ctrl/⌘-scroll to zoom
@@ -557,7 +557,7 @@ function TemplateEditor({
               <span className="rounded bg-slate-100 px-2 py-0.5">
                 {questionTitle(r.question_id)} · page {r.page + 1}
               </span>
-              <span className="text-slate-500">
+              <span className="text-slate-600">
                 x={r.rect[0].toFixed(3)} y={r.rect[1].toFixed(3)} w=
                 {r.rect[2].toFixed(3)} h={r.rect[3].toFixed(3)}
               </span>
@@ -574,7 +574,7 @@ function TemplateEditor({
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-slate-500">No regions marked yet.</p>
+        <p className="text-sm text-slate-600">No regions marked yet.</p>
       )}
 
       {canEdit ? (

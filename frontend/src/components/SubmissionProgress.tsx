@@ -18,7 +18,7 @@ export function SubmissionProgress({
         className="inline-block h-1.5 w-20 overflow-hidden rounded bg-slate-200"
       >
         <span
-          className="block h-full rounded bg-sky-600"
+          className="block h-full rounded bg-sky-700"
           style={{ width: `${pct ?? 0}%` }}
         />
       </span>

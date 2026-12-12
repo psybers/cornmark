@@ -104,7 +104,7 @@ export function QuizReviewPage() {
           />
         ) : null}
         {!release.released ? (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-600">
             Learners see no scores until grades are released. Release is
             permanent.
           </p>

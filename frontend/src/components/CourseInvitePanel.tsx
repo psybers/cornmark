@@ -203,7 +203,7 @@ export function CourseInvitePanel({
                 />
               </div>
               {invite.active === false ? (
-                <p className="mt-2 text-xs text-slate-500">
+                <p className="mt-2 text-xs text-slate-600">
                   This code is disabled and will not accept join requests
                   until re-enabled.
                 </p>
@@ -222,7 +222,7 @@ export function CourseInvitePanel({
                 {invite.active ? (
                   <span className="text-emerald-800">Active</span>
                 ) : (
-                  <span className="text-slate-500">Disabled</span>
+                  <span className="text-slate-600">Disabled</span>
                 )}
               </dd>
             </div>

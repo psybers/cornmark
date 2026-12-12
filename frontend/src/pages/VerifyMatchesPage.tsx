@@ -204,7 +204,7 @@ export function VerifyMatchesPage() {
           {verification && verification.confirmed > 0 ? (
             <Link
               to={`/courses/${courseId}/assignments/${aid}/grading-matrix`}
-              className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700"
+              className="rounded bg-sky-700 px-3 py-1.5 text-sm text-white hover:bg-sky-800"
             >
               Grading →
             </Link>
@@ -262,7 +262,7 @@ export function VerifyMatchesPage() {
               onClick={() => changeFilter(f.value, q)}
               className={`rounded px-3 py-1 text-sm ${
                 status === f.value
-                  ? "bg-sky-600 text-white"
+                  ? "bg-sky-700 text-white"
                   : "bg-slate-100 text-slate-700 hover:bg-slate-200"
               }`}
             >
@@ -293,7 +293,7 @@ export function VerifyMatchesPage() {
             </option>
           ))}
         </select>
-        <span className="text-sm text-slate-500">{count} packets</span>
+        <span className="text-sm text-slate-600">{count} packets</span>
         <InkToggle value={ink} onChange={setInk} />
       </div>
 
@@ -329,7 +329,7 @@ export function VerifyMatchesPage() {
                   })),
                 );
               }}
-              className="rounded bg-emerald-600 px-3 py-1 text-white disabled:opacity-50"
+              className="rounded bg-emerald-700 px-3 py-1 text-white disabled:opacity-50"
             >
               Confirm {suggestedPicks.length} suggestion
               {suggestedPicks.length === 1 ? "" : "s"}
@@ -340,7 +340,7 @@ export function VerifyMatchesPage() {
                 setBulkMode("confirm");
                 setBulkResult(null);
               }}
-              className="rounded bg-sky-600 px-3 py-1 text-white"
+              className="rounded bg-sky-700 px-3 py-1 text-white"
             >
               Confirm selected…
             </button>
@@ -374,7 +374,7 @@ export function VerifyMatchesPage() {
                     >
                       <p className="font-medium">
                         Packet {p.packet_index + 1}
-                        <span className="ml-2 text-xs font-normal text-slate-500">
+                        <span className="ml-2 text-xs font-normal text-slate-600">
                           batch {p.batch_id}
                           {p.version_label ? ` · v${p.version_label}` : ""}
                           {p.status !== "candidate"
@@ -430,12 +430,12 @@ export function VerifyMatchesPage() {
                     })),
                   );
                 }}
-                className="rounded bg-sky-600 px-3 py-1 text-white disabled:opacity-50"
+                className="rounded bg-sky-700 px-3 py-1 text-white disabled:opacity-50"
               >
                 Confirm {selectedPackets.length} packet{selectedPackets.length === 1 ? "" : "s"}
               </button>
               {bulkPicks.size !== selectedPackets.length ? (
-                <span className="ml-2 text-xs text-slate-500">
+                <span className="ml-2 text-xs text-slate-600">
                   Assign a student to every selected packet to confirm.
                 </span>
               ) : null}
@@ -588,7 +588,7 @@ function RosterPicker({
             >
               <span>
                 {r.student_name}
-                <span className="ml-1 text-xs text-slate-500">
+                <span className="ml-1 text-xs text-slate-600">
                   {r.provider_user_id}
                 </span>
               </span>
@@ -596,7 +596,7 @@ function RosterPicker({
                 type="button"
                 disabled={disabled}
                 onClick={() => onPick(r)}
-                className="rounded bg-sky-600 px-2 py-0.5 text-xs text-white disabled:opacity-50"
+                className="rounded bg-sky-700 px-2 py-0.5 text-xs text-white disabled:opacity-50"
               >
                 {actionLabel}
               </button>
@@ -718,7 +718,7 @@ function PacketCard({
           />
           <h2 className="font-medium">
             Packet {packet.packet_index + 1}
-            <span className="ml-2 text-xs font-normal text-slate-500">
+            <span className="ml-2 text-xs font-normal text-slate-600">
               batch {packet.batch_id}
               {packet.version_label ? ` · v${packet.version_label}` : ""} · pages{" "}
               {formatPageRanges(packet.page_map)}
@@ -734,10 +734,10 @@ function PacketCard({
 
       {packet.status === "confirmed" && packet.student_name ? (
         <p className="mt-1 text-sm">
-          <span className="text-slate-500">Matched to:</span>{" "}
+          <span className="text-slate-600">Matched to:</span>{" "}
           <strong>{packet.student_name}</strong>
           {canEdit ? (
-            <span className="ml-1 text-xs text-slate-500">(override below)</span>
+            <span className="ml-1 text-xs text-slate-600">(override below)</span>
           ) : null}
         </p>
       ) : null}
@@ -819,7 +819,7 @@ function PacketCard({
           {ocrDetail ? (
             <ul className="mt-1 space-y-1 text-xs">
               {ocrDetail.reads.length === 0 ? (
-                <li className="text-slate-500">No identity reads recorded.</li>
+                <li className="text-slate-600">No identity reads recorded.</li>
               ) : (
                 ocrDetail.reads.map((r) => (
                   <li key={r.id}>
@@ -845,9 +845,9 @@ function PacketCard({
 
       <div className="mt-2">
         {crops === null ? (
-          <p className="text-xs text-slate-500">Loading identity crops…</p>
+          <p className="text-xs text-slate-600">Loading identity crops…</p>
         ) : crops.length === 0 ? (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-600">
             No identity regions on this template revision.
           </p>
         ) : (
@@ -859,7 +859,7 @@ function PacketCard({
                   alt={`${c.kind} crop, page ${c.page + 1}`}
                   className="w-full rounded border border-slate-200"
                 />
-                <figcaption className="text-xs text-slate-500">
+                <figcaption className="text-xs text-slate-600">
                   {c.kind}
                 </figcaption>
               </figure>
@@ -904,7 +904,7 @@ function PacketCard({
             />
           ))}
           {packet.page_map.length > 4 ? (
-            <span className="self-center text-xs text-slate-500">
+            <span className="self-center text-xs text-slate-600">
               +{packet.page_map.length - 4} more
             </span>
           ) : null}
@@ -945,7 +945,7 @@ function PacketCard({
                   type="button"
                   disabled={busy}
                   onClick={() => void unconfirm()}
-                  className="rounded bg-amber-600 px-2 py-1 text-xs text-white hover:bg-amber-700 disabled:opacity-50"
+                  className="rounded bg-amber-700 px-2 py-1 text-xs text-white hover:bg-amber-800 disabled:opacity-50"
                 >
                   {busy ? "Working…" : "Unconfirm"}
                 </button>

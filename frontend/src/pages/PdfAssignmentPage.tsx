@@ -149,7 +149,7 @@ export function PdfAssignmentPage() {
       <div>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">Settings</h1>
-          <span className="text-sm text-slate-500">{pdf.points_possible} pts</span>
+          <span className="text-sm text-slate-600">{pdf.points_possible} pts</span>
           <span
             className={`rounded px-2 py-0.5 text-xs font-medium ${
               pdf.state === "published"
@@ -354,7 +354,7 @@ function FixedTemplateSection({
           configured.
         </p>
       ) : (
-        <p className="text-sm text-slate-500">Loading template status…</p>
+        <p className="text-sm text-slate-600">Loading template status…</p>
       )}
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <Link
@@ -580,7 +580,7 @@ function PdfAssignmentSettingsForm({
             Group submissions
           </label>
           <FieldErrors id="pdfs-group-submissions" messages={fieldErrors.group_submissions} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Students can form groups of up to the max size; a group submits one
             shared PDF and every member receives the group grade.
           </p>

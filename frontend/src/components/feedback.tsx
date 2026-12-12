@@ -10,7 +10,7 @@
 export function InstructorComment({ comment }: { comment: string }) {
   return (
     <div className="rounded border border-slate-200 px-3 py-2">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+      <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
         Instructor comment
       </p>
       <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800">{comment}</p>
