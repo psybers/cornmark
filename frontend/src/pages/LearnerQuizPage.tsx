@@ -641,7 +641,7 @@ export function LearnerQuizPage() {
         }
         setError(errorDetail(e, "Could not auto-submit the quiz."));
       });
-  }, [autoSubmitAt, performSubmit, refreshAttempt, announceTime]);
+  }, [autoSubmitAt, performSubmit, refreshAttempt]);
 
   // Before an attempt exists there is no timed-attempt countdown, but the
   // start action still has time-dependent availability. Tick while waiting
