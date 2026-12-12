@@ -332,7 +332,9 @@ describe("LearnerQuizPage", () => {
     renderPage();
 
     expect(await screen.findByRole("heading", { name: "Quiz 1" })).toBeInTheDocument();
-    expect(document.title).toBe("CornMark — Quiz 1 — Quiz");
+    await waitFor(() =>
+      expect(document.title).toBe("CornMark — Quiz 1 — Quiz")
+    );
   });
 
   it("formats quiz dates in the course timezone", async () => {
@@ -871,7 +873,13 @@ describe("LearnerQuizPage", () => {
     expect(remove).toBeInTheDocument();
     expect(screen.getByText("Replace file")).toBeInTheDocument();
 
+    // Removal is reversible-before-submit but destructive of uploaded
+    // work, so it asks for a lightweight inline confirmation first.
     await userEvent.click(remove);
+    expect(
+      calls.some((c) => c.method === "DELETE"),
+    ).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => {
       expect(
         calls.some((c) => c.method === "DELETE" && c.url.includes("/responses/13/file/")),

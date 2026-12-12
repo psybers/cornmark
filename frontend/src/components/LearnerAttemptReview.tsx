@@ -8,7 +8,7 @@ import {
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
 import { AnnotatedSourceView, describeCharRange } from "./AnnotatedSourceView";
 import { FileTree } from "./FileTree";
-import { EmptyState, LoadingState } from "./states";
+import { EmptyState, ErrorState, LoadingState } from "./states";
 
 function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
@@ -35,6 +35,7 @@ export function LearnerAttemptReview({
 }: LearnerAttemptReviewProps) {
   const [files, setFiles] = useState<SourceFilesDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<number | null>(null);
   const [pendingJump, setPendingJump] = useState<{
@@ -62,7 +63,7 @@ export function LearnerAttemptReview({
     return () => {
       cancelled = true;
     };
-  }, [courseId, projectId, attemptId]);
+  }, [courseId, projectId, attemptId, reloadKey]);
 
   const fileByPath = useMemo(
     () => new Map((files?.files ?? []).map((f) => [f.path, f])),
@@ -123,7 +124,11 @@ export function LearnerAttemptReview({
   }, [selectedAnnotationId]);
 
   if (error) {
-    return <p className="mt-3 text-sm text-red-700">{error}</p>;
+    return (
+      <div className="mt-3">
+        <ErrorState detail={error} onRetry={() => setReloadKey((k) => k + 1)} />
+      </div>
+    );
   }
   if (!files) {
     return <LoadingState label="Loading source files…" />;
@@ -183,6 +188,10 @@ export function LearnerAttemptReview({
                   ? describeCharRange(fileText, a.start_offset, a.end_offset)
                   : `chars ${a.start_offset}–${a.end_offset}`;
               const isSelected = selectedAnnotationId === a.id;
+              // Mouse users can click anywhere on the card; keyboard users
+              // activate the location button, whose native click bubbles to
+              // the same single handler. Link clicks inside the body are
+              // stopped so following a reference does not also jump.
               return (
                 <li
                   key={a.id}
@@ -192,10 +201,15 @@ export function LearnerAttemptReview({
                   }`}
                   onClick={() => jumpToAnnotation(a)}
                 >
-                  <p className="font-mono text-xs text-slate-500">
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    aria-label={`Jump to annotation at ${a.file_path} ${location}`}
+                    className="rounded font-mono text-xs text-slate-500 focus-visible:outline-2 focus-visible:outline-violet-600"
+                  >
                     {a.file_path} · {location}
-                  </p>
-                  <div className="mt-0.5">
+                  </button>
+                  <div className="mt-0.5" onClick={(e) => e.stopPropagation()}>
                     <AnnotationMarkdown text={a.body} />
                   </div>
                 </li>

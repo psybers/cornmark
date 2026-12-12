@@ -9323,6 +9323,7 @@ export interface components {
             readonly submitted_on_behalf: boolean;
             readonly late_penalty_exempt: boolean;
             readonly submitted_by_email: string | null;
+            readonly submitted_by_name: string;
             readonly page_count: number | null;
             readonly files: components["schemas"]["SubmissionVersionFile"][];
             readonly selections: components["schemas"]["SelectionItem"][];

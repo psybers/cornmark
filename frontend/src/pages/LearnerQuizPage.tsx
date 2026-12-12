@@ -935,7 +935,7 @@ export function LearnerQuizPage() {
                     type="button"
                     disabled={submitBusy}
                     onClick={() => void onSubmit()}
-                    className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+                    className="rounded border border-amber-600 bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50"
                   >
                     {submitBusy ? "Submitting…" : "Yes, submit" }
                   </button>
