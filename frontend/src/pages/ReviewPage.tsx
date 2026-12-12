@@ -948,7 +948,7 @@ export function ReviewPage() {
                           ? `?question=${s.first_ungraded_question_id}`
                           : ""
                       }`}
-                      className="text-sky-800 hover:underline"
+                      className="text-sky-800 underline underline-offset-2"
                     >
                       {s.student_name}
                     </Link>

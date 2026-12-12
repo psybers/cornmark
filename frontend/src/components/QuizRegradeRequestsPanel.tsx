@@ -95,7 +95,7 @@ function RequestDetail({
         </p>
         <Link
           to={`/courses/${courseId}/quizzes/${quizId}/grading/${detail.question.id}?attempt=${detail.attempt.id}&regrade_request=${detail.id}`}
-          className="mt-1 inline-block text-sm font-medium text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
+          className="mt-1 inline-block text-sm font-medium text-sky-700 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           Open question grading view
         </Link>

@@ -344,7 +344,7 @@ export function ExtensionsPage() {
                     <td className="px-4 py-3">
                       <Link
                         to={`/courses/${courseId}/code-projects/${extension.project_id}`}
-                        className="text-sky-700 hover:underline"
+                        className="text-sky-700 underline underline-offset-2"
                       >
                         {extension.project_name}
                       </Link>
@@ -586,7 +586,7 @@ function DueExtensionSection({
                   <td className="px-4 py-3">
                     <Link
                       to={`/courses/${courseId}/${config.linkBase}/${row.assignmentId}`}
-                      className="text-sky-700 hover:underline"
+                      className="text-sky-700 underline underline-offset-2"
                     >
                       {row.assignmentName}
                     </Link>

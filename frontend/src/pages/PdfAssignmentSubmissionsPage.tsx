@@ -196,7 +196,7 @@ export function PdfAssignmentSubmissionsPage() {
                   <td className="px-4 py-3">
                     <Link
                       to={`/courses/${courseId}/pdf-assignments/${pdf.id}/submissions/${s.id}`}
-                      className="text-sky-700 hover:underline"
+                      className="text-sky-700 underline underline-offset-2"
                     >
                       {s.display_name}
                     </Link>
