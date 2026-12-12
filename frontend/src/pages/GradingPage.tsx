@@ -652,7 +652,8 @@ export function GradingPage() {
         applicableIds == null || applicableIds.includes(id);
       let idx = leafQuestions.findIndex((q) => q.id === questionId);
       for (let step = 0; step < leafQuestions.length; step += 1) {
-        idx = (idx + delta + leafQuestions.length) % leafQuestions.length;
+        idx += delta;
+        if (idx < 0 || idx >= leafQuestions.length) return;
         const next = leafQuestions[idx];
         if (next && next.id !== questionId && isApplicable(next.id)) {
           pendingAnnounceRef.current = { label: `Question: ${next.title}`, questionId: next.id };
