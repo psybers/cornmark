@@ -196,7 +196,7 @@ describe("RegisterPage", () => {
     expect(await screen.findByText("This password is too common.")).toBeInTheDocument();
     expect(passwordInput).toHaveAttribute("aria-invalid", "true");
     expect(passwordInput).toHaveAccessibleDescription(
-      "This password is too common.",
+      "At least 8 characters. This password is too common.",
     );
   });
 

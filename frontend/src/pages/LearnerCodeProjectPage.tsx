@@ -39,6 +39,7 @@ import { HelpLink } from "../components/HelpLink";
 import { learnerCourseworkPath } from "../lib/coursePaths";
 import { getLanguageUi } from "../lib/languages";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { InstructorComment } from "../components/feedback";
 import { buildSubmissionArchive } from "../lib/submissionArchive";
 import { projectSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
@@ -61,6 +62,13 @@ const ATTEMPT_STATE_CLASS: Record<string, string> = {
   completed: "bg-emerald-100 text-emerald-800",
   failed: "bg-red-100 text-red-800",
   cancelled: "bg-slate-200 text-slate-700",
+};
+
+const ATTEMPT_STATE_LABEL: Record<string, string> = {
+  pending: "Pending",
+  completed: "Completed",
+  failed: "Failed",
+  cancelled: "Cancelled",
 };
 
 const FAILURE_COPY: Record<string, string> = {
@@ -417,7 +425,7 @@ function AttemptResults({
                           : "bg-red-100 text-red-800"
                       }`}
                     >
-                      {t.passed ? "passed" : "failed"}
+                      {t.passed ? "Passed" : "Failed"}
                     </span>
                     {t.score}
                     {t.points ? ` / ${t.points}` : ""}
@@ -485,41 +493,38 @@ function AttemptResults({
         </ul>
       ) : null}
       {results.manual.length > 0 ? (
-        <div className="overflow-x-auto rounded border border-slate-200">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-3 py-2">Criterion</th>
-                <th className="px-3 py-2">Score</th>
-                <th className="px-3 py-2">Comment</th>
-                <th className="px-3 py-2">Regrade</th>
-              </tr>
-            </thead>
-            <tbody>
-              {results.manual.map((m) => {
-                const requestSummaries = (m.regrade_requests ??
-                  []) as LearnerProjectRegradeRequestSummary[];
-                return (
-                  <tr key={m.stable_key} className="border-t border-slate-100">
-                    <td className="px-3 py-2">{m.name}</td>
-                    <td className="px-3 py-2">
-                      {m.score ?? "—"} / {m.max_points}
-                    </td>
-                    <td className="px-3 py-2 text-slate-600">{m.comment}</td>
-                    <td className="px-3 py-2">
-                      {disputeControls(
-                        "criterion",
-                        m.stable_key,
-                        m.name,
-                        requestSummaries,
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <ul className="space-y-2">
+          {results.manual.map((m) => {
+            const requestSummaries = (m.regrade_requests ??
+              []) as LearnerProjectRegradeRequestSummary[];
+            return (
+              <li
+                key={m.stable_key}
+                className="space-y-2 rounded border border-slate-200 px-3 py-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="font-medium">{m.name}</span>
+                  <span className="text-xs text-slate-600">
+                    <span className="font-semibold text-slate-900">
+                      {m.score ?? "—"}
+                    </span>
+                    {" / "}
+                    {m.max_points} pts
+                  </span>
+                </div>
+                {m.comment ? (
+                  <InstructorComment comment={m.comment} />
+                ) : null}
+                {disputeControls(
+                  "criterion",
+                  m.stable_key,
+                  m.name,
+                  requestSummaries,
+                )}
+              </li>
+            );
+          })}
+        </ul>
       ) : null}
       {results.released ? (
         <p className="text-xs text-slate-500">
@@ -1120,7 +1125,7 @@ export function LearnerCodeProjectPage() {
                       ) : null}
                       {a.submitted_on_behalf ? (
                         <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800">
-                          submitted by course staff
+                          Submitted by course staff
                         </span>
                       ) : null}
                       {a.selected_for_grade ? (
@@ -1137,7 +1142,7 @@ export function LearnerCodeProjectPage() {
                   <span
                     className={`rounded px-2 py-0.5 text-xs font-medium ${ATTEMPT_STATE_CLASS[a.state] ?? "bg-slate-200 text-slate-700"}`}
                   >
-                    {a.state}
+                    {ATTEMPT_STATE_LABEL[a.state] ?? a.state}
                     {a.state === "failed" && a.failure_kind
                       ? ` (${a.failure_kind.replaceAll("_", " ")})`
                       : ""}

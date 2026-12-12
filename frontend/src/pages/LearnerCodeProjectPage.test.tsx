@@ -1150,7 +1150,7 @@ describe("LearnerCodeProjectPage", () => {
       ).toBe(true),
     );
     expect(
-      await screen.findByText("Regrade requested — under review"),
+      await screen.findByText("Pending"),
     ).toBeInTheDocument();
     // The filed request's own text shows in the history entry.
     expect(
@@ -1187,7 +1187,7 @@ describe("LearnerCodeProjectPage", () => {
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
 
-    expect(await screen.findByText("Regrade request upheld")).toBeInTheDocument();
+    expect(await screen.findByText("Upheld")).toBeInTheDocument();
     expect(screen.getByText(/Rubric applied as written/)).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Request another regrade" }),
@@ -1220,12 +1220,14 @@ describe("LearnerCodeProjectPage", () => {
 
     const note = await screen.findByText("Regrade requests are closed");
     const testButton = screen.getByRole("button", { name: /unit suite/ });
-    const manualTable = screen.getByRole("table");
+    const manualCard = screen.getByText("style").closest("li");
+    expect(manualCard).not.toBeNull();
     expect(
       testButton.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      manualTable.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING,
+      (manualCard as HTMLElement).compareDocumentPosition(note) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
