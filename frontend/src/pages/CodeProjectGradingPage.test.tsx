@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -122,6 +122,22 @@ function stubFetch() {
     if (url === "/api/v1/courses/1/code-projects/2/attempts/8/results/") {
       return Promise.resolve(jsonResponse(RESULTS));
     }
+    if (url === "/api/v1/courses/1/code-projects/2/attempts/7/results/") {
+      return Promise.resolve(
+        jsonResponse({
+          ...RESULTS,
+          attempt_id: 7,
+          manual_criteria: [
+            {
+              ...RESULTS.manual_criteria[0],
+              score: "4.00",
+              comment: "already graded",
+              score_revision: 2,
+            },
+          ],
+        }),
+      );
+    }
     if (url === "/api/v1/courses/1/code-projects/2/attempts/8/scores/style/" && method === "PUT") {
       return Promise.resolve(jsonResponse({ criterion_key: "style", score: "4.50", comment: "clear", revision: 1 }));
     }
@@ -166,10 +182,12 @@ function ManualNavigationHarness() {
   );
 }
 
-function renderManual() {
+function renderManual(
+  path = "/courses/1/code-projects/2/grading/criteria/style/attempts/8",
+) {
   return render(
     <MemoryRouter
-      initialEntries={["/courses/1/code-projects/2/grading/criteria/style/attempts/8"]}
+      initialEntries={[path]}
     >
       <Routes>
         <Route
@@ -241,6 +259,44 @@ describe("ProjectManualGradePage", () => {
       });
     });
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
+  });
+
+  it("removes the matrix return and exposes save shortcuts plus shortcut help", async () => {
+    const requests = stubFetch();
+    renderManual();
+
+    expect(await screen.findByRole("heading", { name: "Style" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Back to matrix/i })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }));
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    expect(dialog).toHaveTextContent("Previous / next student");
+    expect(dialog).toHaveTextContent("Save and go to next ungraded student");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    const score = screen.getByLabelText("Score for Style");
+    await userEvent.type(score, "4.50");
+    await userEvent.type(screen.getByLabelText("Comment for Style"), "clear");
+    const before = requests.filter((r) => r.method === "PUT").length;
+    fireEvent.keyDown(score, { key: "s", ctrlKey: true });
+
+    await waitFor(() => {
+      expect(requests.filter((r) => r.method === "PUT").length).toBe(before + 1);
+    });
+  });
+
+  it("navigates students with arrow and next-ungraded shortcuts", async () => {
+    stubFetch();
+    renderManual("/courses/1/code-projects/2/grading/criteria/style/attempts/7");
+
+    expect(await screen.findByText(/Ada Learner/)).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "z" });
+    expect(await screen.findByText(/Grace Learner/)).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(await screen.findByText(/Ada Learner/)).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(await screen.findByText(/Grace Learner/)).toBeInTheDocument();
   });
 
   it("ignores stale attempt responses during fast manual-entry navigation", async () => {

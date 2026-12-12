@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -22,6 +22,11 @@ import { QuizRegradeResolveControls } from "../components/QuizRegradeResolve";
 import { RegradeRequestContext } from "../components/RegradeRequestContext";
 import { QuizResponseValue } from "../components/QuizResponseValue";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
+import {
+  GradingShortcutHelpButton,
+  GradingShortcutHelpDialog,
+  useGradingWorkspaceShortcuts,
+} from "../components/GradingWorkspaceShortcuts";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -60,6 +65,7 @@ export function QuizQuestionGradePage() {
   const qid = Number(quizId ?? "");
   const questionNum = Number(questionId ?? "");
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const regradeRequestParam = searchParams.get("regrade_request");
   const regradeRequestId =
     regradeRequestParam !== null && /^\d+$/.test(regradeRequestParam)
@@ -80,6 +86,8 @@ export function QuizQuestionGradePage() {
   const [regradeRequestError, setRegradeRequestError] = useState<string | null>(
     null,
   );
+  const [expandedAttemptId, setExpandedAttemptId] = useState<number | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(qid) || Number.isNaN(questionNum)) return;
@@ -167,6 +175,82 @@ export function QuizQuestionGradePage() {
     };
   }, [courseId, qid, questionNum, regradeRequestId, attemptParamId]);
 
+  const members = doc?.groups.flatMap((g) => g.members) ?? [];
+  const leafQuestionsForNav = (questionsDoc?.questions ?? []).filter(
+    (q) => q.kind === "leaf",
+  );
+  const questionIndexForNav = doc
+    ? leafQuestionsForNav.findIndex((q) => q.id === doc.question.id)
+    : -1;
+  const prevQuestionForNav =
+    questionIndexForNav > 0 ? leafQuestionsForNav[questionIndexForNav - 1] : null;
+  const nextQuestionForNav =
+    questionIndexForNav >= 0 && questionIndexForNav < leafQuestionsForNav.length - 1
+      ? leafQuestionsForNav[questionIndexForNav + 1]
+      : null;
+  const navQueryForShortcuts = searchParams.toString();
+  const gradingHrefForShortcuts = (id: number) =>
+    `/courses/${courseId}/quizzes/${qid}/grading/${id}${navQueryForShortcuts ? `?${navQueryForShortcuts}` : ""}`;
+  const visibleFocusAttemptId =
+    regradeRequest !== null &&
+    regradeRequestId !== null &&
+    regradeRequest.id === regradeRequestId &&
+    doc !== null &&
+    regradeRequest.question.id === doc.question.id
+      ? regradeRequest.attempt.id
+      : null;
+  const autoFocusedAttemptRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (visibleFocusAttemptId === null) {
+      autoFocusedAttemptRef.current = null;
+      return;
+    }
+    if (autoFocusedAttemptRef.current === visibleFocusAttemptId) return;
+    void Promise.resolve().then(() => {
+      autoFocusedAttemptRef.current = visibleFocusAttemptId;
+      setExpandedAttemptId(visibleFocusAttemptId);
+    });
+  }, [visibleFocusAttemptId]);
+
+  useEffect(() => {
+    if (expandedAttemptId === null) return;
+    document
+      .getElementById(`quiz-grading-attempt-${expandedAttemptId}`)
+      ?.scrollIntoView?.({ block: "nearest" });
+  }, [expandedAttemptId]);
+
+  const ungradedAfter = (currentAttemptId: number | null): QuizGroupMember | null => {
+    if (members.length === 0) return null;
+    const currentIndex =
+      currentAttemptId === null
+        ? -1
+        : members.findIndex((m) => m.attempt_id === currentAttemptId);
+    for (let offset = 1; offset <= members.length; offset += 1) {
+      const member = members[(currentIndex + offset) % members.length];
+      if (member.attempt_id === currentAttemptId) continue;
+      if (!member.grade || (member.grade.state !== "graded" && member.grade.state !== "excluded")) {
+        return member;
+      }
+    }
+    return null;
+  };
+  const nextUngradedMember = ungradedAfter(expandedAttemptId);
+  const openHelp = useCallback(() => setHelpOpen(true), []);
+  useGradingWorkspaceShortcuts({
+    enabled: !helpOpen,
+    onPrevious: prevQuestionForNav
+      ? () => navigate(gradingHrefForShortcuts(prevQuestionForNav.id))
+      : undefined,
+    onNext: nextQuestionForNav
+      ? () => navigate(gradingHrefForShortcuts(nextQuestionForNav.id))
+      : undefined,
+    onNextUngraded: nextUngradedMember
+      ? () => setExpandedAttemptId(nextUngradedMember.attempt_id)
+      : undefined,
+    onOpenHelp: openHelp,
+  });
+
   if (error && !doc) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
@@ -175,16 +259,10 @@ export function QuizQuestionGradePage() {
   }
 
   const question = doc.question;
-  const leafQuestions = questionsDoc.questions.filter(
-    (q) => q.kind === "leaf",
-  );
-  const questionIndex = leafQuestions.findIndex((q) => q.id === question.id);
-  const prevQuestion =
-    questionIndex > 0 ? leafQuestions[questionIndex - 1] : null;
-  const nextQuestion =
-    questionIndex >= 0 && questionIndex < leafQuestions.length - 1
-      ? leafQuestions[questionIndex + 1]
-      : null;
+  const leafQuestions = leafQuestionsForNav;
+  const questionIndex = questionIndexForNav;
+  const prevQuestion = prevQuestionForNav;
+  const nextQuestion = nextQuestionForNav;
   const navQuery = searchParams.toString();
   const gradingHref = (id: number) =>
     `/courses/${courseId}/quizzes/${quiz.id}/grading/${id}${navQuery ? `?${navQuery}` : ""}`;
@@ -203,7 +281,7 @@ export function QuizQuestionGradePage() {
 
   return (
     <div className="space-y-4">
-      {questionIndex >= 0 && leafQuestions.length > 1 ? (
+      {questionIndex >= 0 ? (
         <nav
           aria-label="Question navigation"
           className="flex items-center justify-between gap-3 text-sm"
@@ -221,16 +299,29 @@ export function QuizQuestionGradePage() {
           <span className="text-slate-500">
             Question {questionIndex + 1} of {leafQuestions.length}
           </span>
-          {nextQuestion ? (
-            <Link
-              to={gradingHref(nextQuestion.id)}
-              className="max-w-56 truncate text-sky-700 hover:underline"
-            >
-              {nextQuestion.title} →
-            </Link>
-          ) : (
-            <span />
-          )}
+          <span className="flex items-center gap-2">
+            {nextUngradedMember ? (
+              <button
+                type="button"
+                onClick={() => setExpandedAttemptId(nextUngradedMember.attempt_id)}
+                title="Next ungraded student (z)"
+                className="text-amber-800 hover:underline"
+              >
+                Next ungraded
+              </button>
+            ) : null}
+            {nextQuestion ? (
+              <Link
+                to={gradingHref(nextQuestion.id)}
+                className="max-w-56 truncate text-sky-700 hover:underline"
+              >
+                {nextQuestion.title} →
+              </Link>
+            ) : (
+              <span />
+            )}
+            <GradingShortcutHelpButton onOpen={openHelp} />
+          </span>
         </nav>
       ) : null}
       <div>
@@ -316,6 +407,9 @@ export function QuizQuestionGradePage() {
               question={question}
               group={group}
               focusAttemptId={visibleRegradeRequest?.attempt.id ?? null}
+              expandedAttemptId={expandedAttemptId}
+              onExpandAttempt={setExpandedAttemptId}
+              nextUngradedAfter={ungradedAfter}
               onChanged={() => {
                 void load();
                 refreshRegradeRequest();
@@ -324,6 +418,17 @@ export function QuizQuestionGradePage() {
           ))}
         </div>
       )}
+      <GradingShortcutHelpDialog
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        entries={[
+          { keys: "← / →", description: "Previous / next question" },
+          { keys: "z", description: "Next ungraded student" },
+          { keys: "Ctrl/⌘+S", description: "Save the open grade editor" },
+          { keys: "Ctrl/⌘+Enter", description: "Save and edit the next ungraded student" },
+          { keys: "?", description: "This help" },
+        ]}
+      />
     </div>
   );
 }
@@ -335,6 +440,9 @@ function AnswerGroupCard({
   question,
   group,
   focusAttemptId,
+  expandedAttemptId,
+  onExpandAttempt,
+  nextUngradedAfter,
   onChanged,
 }: {
   courseId: string;
@@ -343,6 +451,9 @@ function AnswerGroupCard({
   question: QuizQuestionGradeGroups["question"];
   group: QuizAnswerGroup;
   focusAttemptId: number | null;
+  expandedAttemptId: number | null;
+  onExpandAttempt: (attemptId: number | null) => void;
+  nextUngradedAfter: (currentAttemptId: number | null) => QuizGroupMember | null;
   onChanged: () => void;
 }) {
   const isShared = group.key !== null && !group.key.startsWith("file:");
@@ -355,26 +466,6 @@ function AnswerGroupCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<number | null>(() =>
-    focusAttemptId !== null && group.members.some((m) => m.attempt_id === focusAttemptId)
-      ? focusAttemptId
-      : null,
-  );
-
-  const autoFocusedRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (focusAttemptId === null || autoFocusedRef.current === focusAttemptId) {
-      return;
-    }
-    void Promise.resolve().then(() => {
-      if (group.members.some((m) => m.attempt_id === focusAttemptId)) {
-        autoFocusedRef.current = focusAttemptId;
-        setExpanded(focusAttemptId);
-      }
-    });
-  }, [focusAttemptId, group.members]);
-
   const toggle = (attemptId: number) => {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -514,13 +605,21 @@ function AnswerGroupCard({
               showResponse={!isShared}
               question={question}
               checked={selected.has(member.attempt_id)}
-              expanded={expanded === member.attempt_id}
+              expanded={expandedAttemptId === member.attempt_id}
               disputed={member.attempt_id === focusAttemptId}
               onToggle={() => toggle(member.attempt_id)}
               onExpand={() =>
-                setExpanded((prev) =>
-                  prev === member.attempt_id ? null : member.attempt_id,
+                onExpandAttempt(
+                  expandedAttemptId === member.attempt_id ? null : member.attempt_id,
                 )
+              }
+              onSaveAndNext={
+                nextUngradedAfter(member.attempt_id)
+                  ? () => {
+                      const target = nextUngradedAfter(member.attempt_id);
+                      if (target) onExpandAttempt(target.attempt_id);
+                    }
+                  : undefined
               }
               courseId={courseId}
               quizId={quizId}
@@ -549,6 +648,7 @@ function GroupMemberRow({
   questionId,
   maxPoints,
   onSaved,
+  onSaveAndNext,
 }: {
   member: QuizGroupMember;
   showResponse: boolean;
@@ -563,10 +663,11 @@ function GroupMemberRow({
   questionId: number;
   maxPoints: string | null;
   onSaved: () => void;
+  onSaveAndNext?: () => void;
 }) {
   const name = member.student_name || `Learner #${member.enrollment_id}`;
   return (
-    <li className="py-2">
+    <li id={`quiz-grading-attempt-${member.attempt_id}`} className="py-2">
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <input
           type="checkbox"
@@ -611,6 +712,8 @@ function GroupMemberRow({
           maxPoints={maxPoints}
           grade={member.grade ?? undefined}
           onSaved={onSaved}
+          onSaveAndNext={onSaveAndNext}
+          enableSaveShortcut
         />
       ) : null}
     </li>
