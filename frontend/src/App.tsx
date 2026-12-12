@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router";
+import { Navigate, Route, Routes, useParams } from "react-router";
 
 import { CodeProjectAttemptPage } from "./pages/CodeProjectAttemptPage";
 import { CodeProjectGradingPage } from "./pages/CodeProjectGradingPage";
@@ -54,6 +54,16 @@ import { RegisterPage } from "./pages/RegisterPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
+function LegacyQuizRubricRedirect() {
+  const { courseId, quizId } = useParams<{ courseId: string; quizId: string }>();
+  return (
+    <Navigate
+      to={`/courses/${courseId}/quizzes/${quizId}/outline`}
+      replace
+    />
+  );
+}
+
 export const appRoutes = (
   <Route element={<AppShell />}>
     <Route index element={<HomePage />} />
@@ -67,8 +77,12 @@ export const appRoutes = (
       element={<QuizPreviewPage />}
     />
     <Route
-      path="courses/:courseId/quizzes/:quizId/rubric"
+      path="courses/:courseId/quizzes/:quizId/outline"
       element={<QuizRubricPage />}
+    />
+    <Route
+      path="courses/:courseId/quizzes/:quizId/rubric"
+      element={<LegacyQuizRubricRedirect />}
     />
     <Route
       path="courses/:courseId/quizzes/:quizId/submissions"
@@ -162,6 +176,10 @@ export const appRoutes = (
     <Route
       path="courses/:courseId/assignments/:assignmentId/setup"
       element={<AssignmentSetupPage />}
+    />
+    <Route
+      path="courses/:courseId/assignments/:assignmentId/settings"
+      element={<AssignmentSetupPage variant="settings" />}
     />
     <Route
       path="courses/:courseId/assignments/:assignmentId/exam-template"

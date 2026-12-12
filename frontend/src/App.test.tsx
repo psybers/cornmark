@@ -1,8 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import {
+  createMemoryRouter,
+  createRoutesFromElements,
+  MemoryRouter,
+  RouterProvider,
+} from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import App from "./App";
+import App, { appRoutes } from "./App";
 import { EmptyState, ErrorState, LoadingState } from "./components/states";
 
 function renderAt(path: string) {
@@ -79,6 +84,17 @@ describe("AppShell", () => {
       await screen.findByRole("heading", { name: "Log in" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/session expired/)).toBeInTheDocument();
+  });
+
+  it("redirects the legacy quiz rubric path to the outline path", async () => {
+    const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
+      initialEntries: ["/courses/1/quizzes/7/rubric"],
+    });
+    render(<RouterProvider router={router} />);
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/courses/1/quizzes/7/outline"),
+    );
   });
 
   it("renders the not-found page for unknown deep links", () => {

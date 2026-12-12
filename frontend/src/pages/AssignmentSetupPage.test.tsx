@@ -162,6 +162,35 @@ describe("AssignmentSetupPage", () => {
     expect(screen.getByRole("link", { name: "Set up project" })).toBeInTheDocument();
   });
 
+  it("renders the exam settings variant without setup cards", async () => {
+    stubApi();
+    renderApp("/courses/c1/assignments/13/settings");
+
+    expect(
+      await screen.findByRole("heading", { name: /^Settings/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Regrade request window" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save regrade window" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set up exam" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set up assignment" })).not.toBeInTheDocument();
+  });
+
+  it("shows the regrade window read-only to TAs on exam settings", async () => {
+    stubApi({ "/api/v1/courses/c1/": { ...COURSE, role: "ta" } });
+    renderApp("/courses/c1/assignments/13/settings");
+
+    expect(
+      await screen.findByRole("heading", { name: "Regrade request window" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Effective now: 14 days after grade release/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Only course instructors can change the regrade request window."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save regrade window" })).not.toBeInTheDocument();
+  });
+
   it("shows an empty state when the assignment is not synced", async () => {
     stubApi({
       "/api/v1/courses/c1/assignments/": {
