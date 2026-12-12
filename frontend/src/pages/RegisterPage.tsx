@@ -150,8 +150,8 @@ export function RegisterPage() {
         <HelpLink slug="code-projects-learner" />
       </div>
       <p className="mt-2 text-sm text-slate-600">
-        One registration supports access to multiple courses, but registering
-        does not grant course access by itself. After registering, use the invite
+        You can use one registration to request access to multiple courses,
+        but registering does not grant course access by itself. Use the invite
         code from each course&apos;s instructor to request access.
       </p>
       {/* noValidate: let the API return every field error at once instead of

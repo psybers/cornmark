@@ -1824,8 +1824,8 @@ export type CourseInviteWithToken = components["schemas"]["CourseInviteToken"];
 
 /**
  * Public student-account self-registration for course access. The 201
- * response is uniform whether the email is new or already registered — the UI must not infer
- * account existence from it (ADR 0038).
+ * response is uniform whether the email is new or already registered — the UI
+ * must not infer account existence from it (ADR 0038).
  */
 export function submitStudentRegistration(
   body: StudentRegistrationCreate,
