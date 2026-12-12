@@ -236,7 +236,11 @@ def submit_pdf(
             source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD,
             provider_submission_id=f"cm-upload-{upload_id}",
             submitted_at=timezone.now(),
-            submitted_by=actor if staff_override else None,
+            # The uploading user is recorded for learner uploads too —
+            # group members see which of them uploaded each attempt
+            # (``submitted_on_behalf`` still distinguishes the staff
+            # override path, ADR 0118).
+            submitted_by=actor,
             submitted_on_behalf=staff_override,
             late_penalty_exempt=staff_override and late_penalty_exempt,
             template_revision=template_revision,
@@ -268,6 +272,23 @@ def submit_pdf(
 # --- Read documents -------------------------------------------------------
 
 
+def _uploader_name(version: SubmissionVersion) -> str:
+    """Roster display name of the learner user who uploaded ``version``."""
+    if version.submitted_by_id is None or version.submitted_on_behalf:
+        return ""
+    from apps.courses import services as course_services
+
+    uploader = version.submitted_by
+    if uploader is None:
+        return ""
+    enrollment = course_services.learner_enrollment_for(
+        uploader, version.submission.assignment.course
+    )
+    if enrollment is None:
+        return ""
+    return enrollment.student.name
+
+
 def _version_document(
     version: SubmissionVersion, selection_state: list[dict[str, Any]] | None = None
 ) -> dict[str, Any]:
@@ -293,6 +314,15 @@ def _version_document(
             if version.submitted_by is not None
             and not version.submission.assignment.course.anonymous_grading
             else None
+        ),
+        # Roster name of the group member who uploaded this attempt.
+        # Empty for LMS imports, staff on-behalf submissions (ADR 0118 —
+        # learners never see which staff account acted), and in
+        # anonymous-grading courses (student identity stays hidden).
+        "submitted_by_name": (
+            ""
+            if version.submission.assignment.course.anonymous_grading
+            else _uploader_name(version)
         ),
         "page_count": files[0]["page_count"] if files else None,
         "files": files,
