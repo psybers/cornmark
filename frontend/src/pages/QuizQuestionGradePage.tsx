@@ -88,6 +88,7 @@ export function QuizQuestionGradePage() {
   );
   const [expandedAttemptId, setExpandedAttemptId] = useState<number | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const dirtyEditors = useRef<Set<number>>(new Set());
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(qid) || Number.isNaN(questionNum)) return;
@@ -200,6 +201,30 @@ export function QuizQuestionGradePage() {
       ? regradeRequest.attempt.id
       : null;
   const autoFocusedAttemptRef = useRef<number | null>(null);
+  const confirmDiscardIfDirty = () =>
+    dirtyEditors.current.size === 0 ||
+    window.confirm("Discard unsaved grade edits?");
+  const requestExpandAttempt = (attemptId: number | null) => {
+    if (
+      attemptId !== expandedAttemptId &&
+      dirtyEditors.current.size > 0 &&
+      !confirmDiscardIfDirty()
+    ) {
+      return;
+    }
+    if (attemptId !== expandedAttemptId) dirtyEditors.current.clear();
+    setExpandedAttemptId(attemptId);
+  };
+  const handleEditorDirty = (attemptId: number, dirty: boolean) => {
+    if (dirty) dirtyEditors.current.add(attemptId);
+    else dirtyEditors.current.delete(attemptId);
+  };
+  const navigateToQuestion = (id: number) => {
+    if (confirmDiscardIfDirty()) {
+      dirtyEditors.current.clear();
+      navigate(gradingHrefForShortcuts(id));
+    }
+  };
 
   useEffect(() => {
     if (visibleFocusAttemptId === null) {
@@ -236,17 +261,33 @@ export function QuizQuestionGradePage() {
     return null;
   };
   const nextUngradedMember = ungradedAfter(expandedAttemptId);
+  const stepMember = (delta: 1 | -1) => {
+    if (members.length === 0) return;
+    const currentIndex =
+      expandedAttemptId === null
+        ? -1
+        : members.findIndex((m) => m.attempt_id === expandedAttemptId);
+    const nextIndex =
+      delta === 1
+        ? (currentIndex + 1) % members.length
+        : currentIndex <= 0
+          ? members.length - 1
+          : currentIndex - 1;
+    requestExpandAttempt(members[nextIndex].attempt_id);
+  };
   const openHelp = useCallback(() => setHelpOpen(true), []);
   useGradingWorkspaceShortcuts({
     enabled: !helpOpen,
-    onPrevious: prevQuestionForNav
-      ? () => navigate(gradingHrefForShortcuts(prevQuestionForNav.id))
+    onPrevious: members.length > 0 ? () => stepMember(-1) : undefined,
+    onNext: members.length > 0 ? () => stepMember(1) : undefined,
+    onPreviousContext: prevQuestionForNav
+      ? () => navigateToQuestion(prevQuestionForNav.id)
       : undefined,
-    onNext: nextQuestionForNav
-      ? () => navigate(gradingHrefForShortcuts(nextQuestionForNav.id))
+    onNextContext: nextQuestionForNav
+      ? () => navigateToQuestion(nextQuestionForNav.id)
       : undefined,
     onNextUngraded: nextUngradedMember
-      ? () => setExpandedAttemptId(nextUngradedMember.attempt_id)
+      ? () => requestExpandAttempt(nextUngradedMember.attempt_id)
       : undefined,
     onOpenHelp: openHelp,
   });
@@ -289,6 +330,9 @@ export function QuizQuestionGradePage() {
           {prevQuestion ? (
             <Link
               to={gradingHref(prevQuestion.id)}
+              onClick={(e) => {
+                if (!confirmDiscardIfDirty()) e.preventDefault();
+              }}
               className="max-w-56 truncate text-sky-700 hover:underline"
             >
               ← {prevQuestion.title}
@@ -303,7 +347,7 @@ export function QuizQuestionGradePage() {
             {nextUngradedMember ? (
               <button
                 type="button"
-                onClick={() => setExpandedAttemptId(nextUngradedMember.attempt_id)}
+                onClick={() => requestExpandAttempt(nextUngradedMember.attempt_id)}
                 title="Next ungraded student (z)"
                 className="text-amber-800 hover:underline"
               >
@@ -313,6 +357,9 @@ export function QuizQuestionGradePage() {
             {nextQuestion ? (
               <Link
                 to={gradingHref(nextQuestion.id)}
+                onClick={(e) => {
+                  if (!confirmDiscardIfDirty()) e.preventDefault();
+                }}
                 className="max-w-56 truncate text-sky-700 hover:underline"
               >
                 {nextQuestion.title} →
@@ -408,8 +455,9 @@ export function QuizQuestionGradePage() {
               group={group}
               focusAttemptId={visibleRegradeRequest?.attempt.id ?? null}
               expandedAttemptId={expandedAttemptId}
-              onExpandAttempt={setExpandedAttemptId}
+              onExpandAttempt={requestExpandAttempt}
               nextUngradedAfter={ungradedAfter}
+              onEditorDirty={handleEditorDirty}
               onChanged={() => {
                 void load();
                 refreshRegradeRequest();
@@ -422,7 +470,8 @@ export function QuizQuestionGradePage() {
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
         entries={[
-          { keys: "← / →", description: "Previous / next question" },
+          { keys: "← / →", description: "Previous / next student" },
+          { keys: ", / .", description: "Previous / next question" },
           { keys: "z", description: "Next ungraded student" },
           { keys: "Ctrl/⌘+S", description: "Save the open grade editor" },
           { keys: "Ctrl/⌘+Enter", description: "Save and edit the next ungraded student" },
@@ -443,6 +492,7 @@ function AnswerGroupCard({
   expandedAttemptId,
   onExpandAttempt,
   nextUngradedAfter,
+  onEditorDirty,
   onChanged,
 }: {
   courseId: string;
@@ -454,6 +504,7 @@ function AnswerGroupCard({
   expandedAttemptId: number | null;
   onExpandAttempt: (attemptId: number | null) => void;
   nextUngradedAfter: (currentAttemptId: number | null) => QuizGroupMember | null;
+  onEditorDirty: (attemptId: number, dirty: boolean) => void;
   onChanged: () => void;
 }) {
   const isShared = group.key !== null && !group.key.startsWith("file:");
@@ -613,6 +664,7 @@ function AnswerGroupCard({
                   expandedAttemptId === member.attempt_id ? null : member.attempt_id,
                 )
               }
+              onEditorDirty={onEditorDirty}
               onSaveAndNext={
                 nextUngradedAfter(member.attempt_id)
                   ? () => {
@@ -649,6 +701,7 @@ function GroupMemberRow({
   maxPoints,
   onSaved,
   onSaveAndNext,
+  onEditorDirty,
 }: {
   member: QuizGroupMember;
   showResponse: boolean;
@@ -664,6 +717,7 @@ function GroupMemberRow({
   maxPoints: string | null;
   onSaved: () => void;
   onSaveAndNext?: () => void;
+  onEditorDirty: (attemptId: number, dirty: boolean) => void;
 }) {
   const name = member.student_name || `Learner #${member.enrollment_id}`;
   return (
@@ -713,6 +767,7 @@ function GroupMemberRow({
           grade={member.grade ?? undefined}
           onSaved={onSaved}
           onSaveAndNext={onSaveAndNext}
+          onDirtyChange={(dirty) => onEditorDirty(member.attempt_id, dirty)}
           enableSaveShortcut
         />
       ) : null}
