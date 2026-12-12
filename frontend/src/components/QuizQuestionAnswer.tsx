@@ -331,6 +331,7 @@ export function QuizQuestionAnswer({
     </div>
   ) : null;
   const [rejectedFile, setRejectedFile] = useState<string | null>(null);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
 
   const pickFile = (files: File[], allowed: string[] | null | undefined) => {
     const file = files[0];
@@ -581,17 +582,41 @@ export function QuizQuestionAnswer({
                   </a>
                 ) : null}
                 {!disabled ? (
-                  <>
-                    {" "}
-                    <button
-                      type="button"
-                      disabled={fileBusy}
-                      onClick={() => onFile(null)}
-                      className="text-red-700 underline disabled:opacity-50"
-                    >
-                      Remove
-                    </button>
-                  </>
+                  confirmingRemove ? (
+                    <span className="inline-flex items-center gap-2 text-xs">
+                      <span className="text-slate-700">Remove this file?</span>
+                      <button
+                        type="button"
+                        disabled={fileBusy}
+                        onClick={() => {
+                          setConfirmingRemove(false);
+                          onFile(null);
+                        }}
+                        className="font-medium text-red-700 hover:underline disabled:opacity-50"
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingRemove(false)}
+                        className="text-slate-600 hover:underline"
+                      >
+                        Keep
+                      </button>
+                    </span>
+                  ) : (
+                    <>
+                      {" "}
+                      <button
+                        type="button"
+                        disabled={fileBusy}
+                        onClick={() => setConfirmingRemove(true)}
+                        className="text-red-700 underline disabled:opacity-50"
+                      >
+                        Remove
+                      </button>
+                    </>
+                  )
                 ) : null}
               </p>
             ) : null}
