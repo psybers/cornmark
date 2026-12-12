@@ -5002,3 +5002,17 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Screenshots** — regeneration was attempted with `CORNMARK_API_ORIGIN=http://localhost:8000 pnpm screenshots -- --filter …`, but the current shared demo database references private exam objects missing from the running Docker volume, so recaptured images contained broken template/packet renders. Because `reset_demo` is forbidden against shared dev state, those binary screenshot changes were reverted; no screenshot image changes are included. The manifest route correction is included so future legitimate captures use `/outline`.
 - **Not applicable / not run** — backend lint/type/tests and API drift checks: no backend/API contract change. Live browser workflow specs were not run locally because they reset shared demo state; CI covers the updated quiz workflow path.
 - **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
+
+### Learner privacy follow-up: uploader email exposure and review fixes (branch `devin/ux-privacy-fix`)
+
+- **Change** — post-merge review follow-up for PR #528 (learner UX batch 3):
+  - **Privacy fix**: the learner PDF assignment-detail endpoint embedded the raw staff-shaped submission document, exposing group members' (and ADR 0118 staff actors') login emails in `submitted_by_email`. The detail endpoint now uses the same learner-sanitized document as the dedicated submission endpoint; learner documents never carry login emails.
+  - **ADR 0065 correction**: `submitted_by_name` was suppressed for everyone in anonymous-grading courses, but the ADR only hides real names from *staff* — learner-facing views keep them. Serialization is now audience-aware (`submission_document(for_learner=…)`): staff views suppress names in anonymous courses, learner views always show roster names.
+  - `LearnerAttemptReview` source-file retry now clears the error on successful refetch (previously the error panel persisted even when the retry succeeded).
+  - Quiz file-removal confirmation now mirrors `ConfirmAction`'s keyboard contract: focus moves to Confirm on expansion, returns to Remove on cancellation, Escape dismisses, and the trigger exposes `aria-expanded`.
+  - Exam grade layout adds an lg minimum height so wide-but-short viewports no longer squeeze panes (CSS `min-height` overrides the fixed viewport height).
+  - Annotation-card body clicks jump again unless the click lands on a link (previously the whole body swallowed clicks).
+  - Stale provenance comments updated: `submitted_by` records ordinary learner uploaders as well as the ADR 0118 staff actor.
+- **Tests** — new regression coverage in `test_pdf_groups.py`: detail endpoint never leaks login emails (`test_group_upload_detail_endpoint_never_leaks_login_emails`) and anonymous-grading courses still name the uploader for learners (`test_anonymous_grading_course_still_names_uploader_for_learners`). New vitest case: source-files retry recovers and clears the error panel.
+- **Verification** — `pytest apps/pdfassignments` → 169 passed; ruff check/format clean; mypy clean (443 files); frontend `tsc`/`eslint` clean; focused vitest suites green.
+- **Not run locally** — live browser workflow specs (reset shared demo state); CI covers them.
