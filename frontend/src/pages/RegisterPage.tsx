@@ -33,6 +33,7 @@ export function RegisterPage() {
   const {
     fieldErrors,
     formError,
+    setFieldErrors,
     setLocalFieldError,
     clearFieldError,
     clearErrors,
@@ -44,6 +45,20 @@ export function RegisterPage() {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     clearErrors();
+    const localErrors: Record<string, string[]> = {};
+    if (!email.trim()) {
+      localErrors.email = ["Enter your email address."];
+    } else if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      localErrors.email = ["Enter a valid email address."];
+    }
+    if (!name.trim()) localErrors.name = ["Enter your name."];
+    if (password.length < 8) {
+      localErrors.password = ["Password must be at least 8 characters."];
+    }
+    if (Object.keys(localErrors).length > 0) {
+      setFieldErrors(localErrors);
+      return;
+    }
     if (password !== confirmPassword) {
       setLocalFieldError("confirm-password", "Passwords do not match.");
       return;
@@ -200,9 +215,12 @@ export function RegisterPage() {
               setPassword(e.target.value);
               clearFieldError("password");
             }}
-            {...fieldErrorProps("password", fieldErrors.password)}
+            {...fieldErrorProps("password", fieldErrors.password, "password-hint")}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
+          <p id="password-hint" className="mt-1 text-xs text-slate-500">
+            At least 8 characters.
+          </p>
           <FieldErrors id="password" messages={fieldErrors.password} />
         </div>
         <div>

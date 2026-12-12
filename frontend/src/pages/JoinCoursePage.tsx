@@ -150,6 +150,10 @@ export function JoinCoursePage() {
       setLocalFieldError("student_id", "Enter your student ID.");
       return;
     }
+    if (password.length < 8) {
+      setLocalFieldError("password", "Password must be at least 8 characters.");
+      return;
+    }
     if (password !== confirmPassword) {
       setLocalFieldError(
         "confirm_password",
@@ -433,9 +437,12 @@ export function JoinCoursePage() {
                 setPassword(e.target.value);
                 clearFieldError("password");
               }}
-              {...fieldErrorProps("join-password", fieldErrors.password)}
+              {...fieldErrorProps("join-password", fieldErrors.password, "join-password-hint")}
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
+            <p id="join-password-hint" className="mt-1 text-xs text-slate-500">
+              At least 8 characters.
+            </p>
             <FieldErrors id="join-password" messages={fieldErrors.password} />
           </div>
           <div>

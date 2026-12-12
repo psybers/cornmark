@@ -43,6 +43,10 @@ export function PasswordChangeForm() {
     event.preventDefault();
     clearErrors();
     setSaved(false);
+    if (newPassword.length < 8) {
+      setLocalFieldError("new_password", "Password must be at least 8 characters.");
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setLocalFieldError(
         "new_password_confirm",
@@ -126,9 +130,12 @@ export function PasswordChangeForm() {
               setSaved(false);
               clearFieldError("new_password");
             }}
-            {...fieldErrorProps("password-new", fieldErrors.new_password)}
+            {...fieldErrorProps("password-new", fieldErrors.new_password, "password-new-hint")}
             className="w-full rounded border border-slate-300 px-3 py-2"
           />
+          <p id="password-new-hint" className="mt-1 text-xs text-slate-500">
+            At least 8 characters.
+          </p>
           <FieldErrors id="password-new" messages={fieldErrors.new_password} />
         </label>
         <label className="grow text-sm">
