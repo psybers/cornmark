@@ -30,6 +30,14 @@ import {
   type QuizListItem,
   type RosterEnrollment,
 } from "../api/client";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "../components/formErrors";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -692,23 +700,41 @@ function DueExtensionForm({
   const [studentId, setStudentId] = useState("");
   const [extendedDueAt, setExtendedDueAt] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    fieldErrors,
+    formError,
+    setLocalFieldError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Failed to create extension.");
+  const fieldTargets: FieldErrorTargets = kind === "pdf"
+    ? {
+        pdf_assignment_id: { id: `due-ext-${kind}-assignment`, label: "PDF assignment" },
+        target_id: { id: `due-ext-${kind}-student`, label: "Student" },
+        extended_due_at: { id: `due-ext-${kind}-due`, label: "Extended due date/time" },
+      }
+    : {
+        quiz_id: { id: `due-ext-${kind}-assignment`, label: "Quiz" },
+        target_id: { id: `due-ext-${kind}-student`, label: "Student" },
+        extended_due_at: { id: `due-ext-${kind}-due`, label: "Extended due date/time" },
+      };
 
   const studentOptions = roster.filter((r) => r.state === "active");
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!studentId) {
-      setError("Choose a student.");
+      setLocalFieldError("target_id", "Choose a student.");
       return;
     }
     const dueAt = parseInTimeZone(extendedDueAt, timeZone);
     if (extendedDueAt === "" || dueAt === null) {
-      setError("Enter a valid extended due date.");
+      setLocalFieldError("extended_due_at", "Enter a valid extended due date.");
       return;
     }
     setSubmitting(true);
-    setError(null);
+    clearErrors();
     try {
       if (kind === "pdf") {
         await createPdfAssignmentExtension(courseId, {
@@ -727,7 +753,7 @@ function DueExtensionForm({
       }
       await onSaved();
     } catch (e) {
-      setError(errorDetail(e, "Failed to create extension."));
+      applyApiError(e, fieldTargets, "Failed to create extension.");
       setSubmitting(false);
     }
   }
@@ -739,11 +765,8 @@ function DueExtensionForm({
       aria-label={`New ${config.noun} extension`}
     >
       <h3 className="text-base font-semibold">New {config.noun} extension</h3>
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary errors={fieldErrors} targets={fieldTargets} />
+      <FormError message={formError} className="text-sm text-red-700" />
       <div className="grid gap-4 sm:grid-cols-3">
         <div>
           <label htmlFor={`due-ext-${kind}-assignment`} className="block text-sm font-medium">
@@ -756,7 +779,12 @@ function DueExtensionForm({
             onChange={(e) => {
               setAssignmentId(e.target.value);
               setStudentId("");
+              clearFieldError(kind === "pdf" ? "pdf_assignment_id" : "quiz_id");
             }}
+            {...fieldErrorProps(
+              `due-ext-${kind}-assignment`,
+              kind === "pdf" ? fieldErrors.pdf_assignment_id : fieldErrors.quiz_id,
+            )}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
             <option value="">Select…</option>
@@ -766,6 +794,10 @@ function DueExtensionForm({
               </option>
             ))}
           </select>
+          <FieldErrors
+            id={`due-ext-${kind}-assignment`}
+            messages={kind === "pdf" ? fieldErrors.pdf_assignment_id : fieldErrors.quiz_id}
+          />
         </div>
         <div>
           <label htmlFor={`due-ext-${kind}-student`} className="block text-sm font-medium">
@@ -775,7 +807,11 @@ function DueExtensionForm({
             id={`due-ext-${kind}-student`}
             required
             value={studentId}
-            onChange={(e) => setStudentId(e.target.value)}
+            onChange={(e) => {
+              setStudentId(e.target.value);
+              clearFieldError("target_id");
+            }}
+            {...fieldErrorProps(`due-ext-${kind}-student`, fieldErrors.target_id)}
             disabled={!assignmentId}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
@@ -786,6 +822,7 @@ function DueExtensionForm({
               </option>
             ))}
           </select>
+          <FieldErrors id={`due-ext-${kind}-student`} messages={fieldErrors.target_id} />
           {kind === "pdf" ? (
             <p className="mt-1 text-xs text-slate-500">
               If this student belongs to a submission group, the extension applies to the
@@ -802,9 +839,14 @@ function DueExtensionForm({
             type="datetime-local"
             required
             value={extendedDueAt}
-            onChange={(e) => setExtendedDueAt(e.target.value)}
+            onChange={(e) => {
+              setExtendedDueAt(e.target.value);
+              clearFieldError("extended_due_at");
+            }}
+            {...fieldErrorProps(`due-ext-${kind}-due`, fieldErrors.extended_due_at)}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
+          <FieldErrors id={`due-ext-${kind}-due`} messages={fieldErrors.extended_due_at} />
           <p className="mt-1 text-xs text-slate-500">
             Absolute deadline for this student{kind === "pdf" ? "/group" : ""}; must be
             later than the {config.noun} due date.
@@ -852,17 +894,28 @@ function DueExtensionEditForm({
 }: DueExtensionEditFormProps) {
   const [dueAt, setDueAt] = useState(formatInTimeZone(extendedDueAt, timeZone));
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const editInputId = `due-ext-edit-${kind}-${extensionId}`;
+  const fieldTargets: FieldErrorTargets = {
+    extended_due_at: { id: editInputId, label: "Extended due date" },
+  };
+  const {
+    fieldErrors,
+    formError,
+    setLocalFieldError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Failed to update extension.");
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     const parsed = parseInTimeZone(dueAt, timeZone);
     if (parsed === null) {
-      setError("Enter a valid extended due date.");
+      setLocalFieldError("extended_due_at", "Enter a valid extended due date.");
       return;
     }
     setSubmitting(true);
-    setError(null);
+    clearErrors();
     try {
       if (kind === "pdf") {
         await updatePdfAssignmentExtension(courseId, extensionId, {
@@ -873,26 +926,29 @@ function DueExtensionEditForm({
       }
       await onSaved();
     } catch (e) {
-      setError(errorDetail(e, "Failed to update extension."));
+      applyApiError(e, fieldTargets, "Failed to update extension.");
       setSubmitting(false);
     }
   }
 
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="mt-2 space-y-2">
-      {error ? (
-        <p role="alert" className="text-xs text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary errors={fieldErrors} targets={fieldTargets} />
+      <FormError message={formError} className="text-xs text-red-700" />
       <input
+        id={editInputId}
         aria-label="Extended due date"
         type="datetime-local"
         required
         value={dueAt}
-        onChange={(e) => setDueAt(e.target.value)}
+        onChange={(e) => {
+          setDueAt(e.target.value);
+          clearFieldError("extended_due_at");
+        }}
+        {...fieldErrorProps(editInputId, fieldErrors.extended_due_at)}
         className="rounded border border-slate-300 px-2 py-1 text-xs"
       />
+      <FieldErrors id={editInputId} messages={fieldErrors.extended_due_at} />
       <div className="flex items-center gap-2">
         <button
           type="submit"
@@ -935,7 +991,21 @@ function ExtensionForm({
   const [extraAttempts, setExtraAttempts] = useState("");
   const [extendedDueAt, setExtendedDueAt] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const fieldTargets: FieldErrorTargets = {
+    project_id: { id: "ext-project", label: "Code project" },
+    target_id: { id: "ext-student", label: "Student" },
+    extra_attempts: { id: "ext-attempts", label: "Extra attempts" },
+    extended_due_at: { id: "ext-due-at", label: "Extended due date/time" },
+  };
+  const {
+    fieldErrors,
+    formError,
+    setFormError,
+    setLocalFieldError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Failed to create extension.");
 
   const attempts = parseAttempts(extraAttempts);
   const attemptsInvalid = extraAttempts.trim() !== "" && attempts === null;
@@ -944,21 +1014,22 @@ function ExtensionForm({
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    clearErrors();
     if (attemptsInvalid) {
-      setError("Enter a positive whole number of extra attempts.");
+      setLocalFieldError("extra_attempts", "Enter a positive whole number of extra attempts.");
       return;
     }
     if (!studentId) {
-      setError("Choose a student.");
+      setLocalFieldError("target_id", "Choose a student.");
       return;
     }
     if (!hasGrant) {
-      setError("Provide extra attempts and/or an extended due date.");
+      setFormError("Provide extra attempts and/or an extended due date.");
       return;
     }
     const dueAt = parseInTimeZone(extendedDueAt, timeZone);
     if (extendedDueAt !== "" && dueAt === null) {
-      setError("Enter a valid extended due date.");
+      setLocalFieldError("extended_due_at", "Enter a valid extended due date.");
       return;
     }
     const body: ProjectExtensionCreateBody = {
@@ -969,12 +1040,12 @@ function ExtensionForm({
       extended_due_at: dueAt,
     };
     setSubmitting(true);
-    setError(null);
+    clearErrors();
     try {
       await createProjectExtension(courseId, body);
       await onSaved();
     } catch (e) {
-      setError(errorDetail(e, "Failed to create extension."));
+      applyApiError(e, fieldTargets, "Failed to create extension.");
       setSubmitting(false);
     }
   }
@@ -986,11 +1057,8 @@ function ExtensionForm({
       aria-label="New extension"
     >
       <h2 className="text-lg font-semibold">New project extension</h2>
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary errors={fieldErrors} targets={fieldTargets} />
+      <FormError message={formError} className="text-sm text-red-700" />
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="ext-project" className="block text-sm font-medium">
@@ -1003,7 +1071,9 @@ function ExtensionForm({
             onChange={(e) => {
               setProjectId(e.target.value);
               setStudentId("");
+              clearFieldError("project_id");
             }}
+            {...fieldErrorProps("ext-project", fieldErrors.project_id)}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
             <option value="">Select a project…</option>
@@ -1013,6 +1083,7 @@ function ExtensionForm({
               </option>
             ))}
           </select>
+          <FieldErrors id="ext-project" messages={fieldErrors.project_id} />
         </div>
         <div>
           <label htmlFor="ext-student" className="block text-sm font-medium">
@@ -1022,7 +1093,11 @@ function ExtensionForm({
             id="ext-student"
             required
             value={studentId}
-            onChange={(e) => setStudentId(e.target.value)}
+            onChange={(e) => {
+              setStudentId(e.target.value);
+              clearFieldError("target_id");
+            }}
+            {...fieldErrorProps("ext-student", fieldErrors.target_id)}
             disabled={!projectId}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
@@ -1033,6 +1108,7 @@ function ExtensionForm({
               </option>
             ))}
           </select>
+          <FieldErrors id="ext-student" messages={fieldErrors.target_id} />
           <p className="mt-1 text-xs text-slate-500">
             If this student belongs to a project group, the extension applies to the whole
             group; otherwise it applies to just this student.
@@ -1046,11 +1122,17 @@ function ExtensionForm({
             id="ext-attempts"
             type="number"
             min={1}
+            step={1}
             value={extraAttempts}
-            onChange={(e) => setExtraAttempts(e.target.value)}
+            onChange={(e) => {
+              setExtraAttempts(e.target.value);
+              clearFieldError("extra_attempts");
+            }}
+            {...fieldErrorProps("ext-attempts", fieldErrors.extra_attempts)}
             placeholder="None"
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
+          <FieldErrors id="ext-attempts" messages={fieldErrors.extra_attempts} />
           <p className="mt-1 text-xs text-slate-500">
             Added to the project attempt limit for this student/group only.
           </p>
@@ -1063,9 +1145,14 @@ function ExtensionForm({
             id="ext-due-at"
             type="datetime-local"
             value={extendedDueAt}
-            onChange={(e) => setExtendedDueAt(e.target.value)}
+            onChange={(e) => {
+              setExtendedDueAt(e.target.value);
+              clearFieldError("extended_due_at");
+            }}
+            {...fieldErrorProps("ext-due-at", fieldErrors.extended_due_at)}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
+          <FieldErrors id="ext-due-at" messages={fieldErrors.extended_due_at} />
           <p className="mt-1 text-xs text-slate-500">
             Absolute deadline for this student/group; must be later than the project due date.
           </p>
@@ -1113,7 +1200,21 @@ function ExtensionEditForm({
     extension.extended_due_at ? formatInTimeZone(extension.extended_due_at, timeZone) : "",
   );
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const attemptsInputId = `project-ext-edit-attempts-${extension.id}`;
+  const dueInputId = `project-ext-edit-due-${extension.id}`;
+  const fieldTargets: FieldErrorTargets = {
+    extra_attempts: { id: attemptsInputId, label: "Extra attempts" },
+    extended_due_at: { id: dueInputId, label: "Extended due date" },
+  };
+  const {
+    fieldErrors,
+    formError,
+    setFormError,
+    setLocalFieldError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Failed to update extension.");
 
   const attempts = parseAttempts(extraAttempts);
   const attemptsInvalid = extraAttempts.trim() !== "" && attempts === null;
@@ -1121,17 +1222,18 @@ function ExtensionEditForm({
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    clearErrors();
     if (attemptsInvalid) {
-      setError("Enter a positive whole number of extra attempts.");
+      setLocalFieldError("extra_attempts", "Enter a positive whole number of extra attempts.");
       return;
     }
     if (!hasGrant) {
-      setError("Provide extra attempts and/or an extended due date.");
+      setFormError("Provide extra attempts and/or an extended due date.");
       return;
     }
     const dueAt = parseInTimeZone(extendedDueAt, timeZone);
     if (extendedDueAt !== "" && dueAt === null) {
-      setError("Enter a valid extended due date.");
+      setLocalFieldError("extended_due_at", "Enter a valid extended due date.");
       return;
     }
     const body: ProjectExtensionUpdateBody = {
@@ -1139,40 +1241,54 @@ function ExtensionEditForm({
       extended_due_at: dueAt,
     };
     setSubmitting(true);
-    setError(null);
+    clearErrors();
     try {
       await updateProjectExtension(courseId, extension.id, body);
       await onSaved();
     } catch (e) {
-      setError(errorDetail(e, "Failed to update extension."));
+      applyApiError(e, fieldTargets, "Failed to update extension.");
       setSubmitting(false);
     }
   }
 
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="mt-2 space-y-2">
-      {error ? (
-        <p role="alert" className="text-xs text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary errors={fieldErrors} targets={fieldTargets} />
+      <FormError message={formError} className="text-xs text-red-700" />
       <div className="grid gap-2 sm:grid-cols-2">
-        <input
-          aria-label="Extra attempts"
-          type="number"
-          min={1}
-          value={extraAttempts}
-          onChange={(e) => setExtraAttempts(e.target.value)}
-          placeholder="Extra attempts"
-          className="rounded border border-slate-300 px-2 py-1 text-xs"
-        />
-        <input
-          aria-label="Extended due date"
-          type="datetime-local"
-          value={extendedDueAt}
-          onChange={(e) => setExtendedDueAt(e.target.value)}
-          className="rounded border border-slate-300 px-2 py-1 text-xs"
-        />
+        <div>
+          <input
+            id={attemptsInputId}
+            aria-label="Extra attempts"
+            type="number"
+            min={1}
+            step={1}
+            value={extraAttempts}
+            onChange={(e) => {
+              setExtraAttempts(e.target.value);
+              clearFieldError("extra_attempts");
+            }}
+            {...fieldErrorProps(attemptsInputId, fieldErrors.extra_attempts)}
+            placeholder="Extra attempts"
+            className="rounded border border-slate-300 px-2 py-1 text-xs"
+          />
+          <FieldErrors id={attemptsInputId} messages={fieldErrors.extra_attempts} />
+        </div>
+        <div>
+          <input
+            id={dueInputId}
+            aria-label="Extended due date"
+            type="datetime-local"
+            value={extendedDueAt}
+            onChange={(e) => {
+              setExtendedDueAt(e.target.value);
+              clearFieldError("extended_due_at");
+            }}
+            {...fieldErrorProps(dueInputId, fieldErrors.extended_due_at)}
+            className="rounded border border-slate-300 px-2 py-1 text-xs"
+          />
+          <FieldErrors id={dueInputId} messages={fieldErrors.extended_due_at} />
+        </div>
       </div>
       <div className="flex items-center gap-2">
         <button

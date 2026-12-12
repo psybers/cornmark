@@ -96,7 +96,7 @@ describe("JoinCoursePage", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Student ID is required.",
+      "Enter your student ID.",
     );
     expect(joinPostCount(fetchMock)).toBe(0);
   });
@@ -110,7 +110,7 @@ describe("JoinCoursePage", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Student ID is required.",
+      "Enter your student ID.",
     );
     expect(joinPostCount(fetchMock)).toBe(0);
   });

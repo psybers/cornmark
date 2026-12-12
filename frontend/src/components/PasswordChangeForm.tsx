@@ -2,17 +2,22 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 
 import { ApiError, changePassword } from "../api/client";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "./formErrors";
 import { HelpLink } from "./HelpLink";
 
-function errorDetail(err: unknown): string {
-  if (err instanceof ApiError) {
-    const fieldMessages = Object.values(err.fieldErrors ?? {})
-      .flat()
-      .join(" ");
-    return fieldMessages || err.message;
-  }
-  return err instanceof Error ? err.message : "Something went wrong.";
-}
+
+const PASSWORD_FIELD_TARGETS = {
+  current_password: { id: "password-current", label: "Current password" },
+  new_password: { id: "password-new", label: "New password" },
+  new_password_confirm: { id: "password-confirm", label: "Confirm new password" },
+} satisfies FieldErrorTargets;
 
 /**
  * Change-password form shared by the staff settings page and the
@@ -24,15 +29,25 @@ export function PasswordChangeForm() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    fieldErrors,
+    formError,
+    setLocalFieldError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Password change failed. Please try again.");
   const [saved, setSaved] = useState(false);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    setError(null);
+    clearErrors();
     setSaved(false);
     if (newPassword !== confirmPassword) {
-      setError("The new passwords do not match.");
+      setLocalFieldError(
+        "new_password_confirm",
+        "Re-enter the same new password in both fields.",
+      );
       return;
     }
     setSaving(true);
@@ -54,7 +69,7 @@ export function PasswordChangeForm() {
         window.dispatchEvent(new CustomEvent("cornmark:unauthenticated"));
         return;
       }
-      setError(errorDetail(err));
+      applyApiError(err, PASSWORD_FIELD_TARGETS, "Password change failed. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -76,9 +91,13 @@ export function PasswordChangeForm() {
         className="flex max-w-2xl flex-wrap items-end gap-3"
         onSubmit={(event) => void handleSubmit(event)}
       >
+        <div className="w-full">
+          <FieldErrorSummary errors={fieldErrors} targets={PASSWORD_FIELD_TARGETS} />
+        </div>
         <label className="grow text-sm">
           <span className="mb-1 block text-slate-600">Current password</span>
           <input
+            id="password-current"
             type="password"
             autoComplete="current-password"
             required
@@ -86,37 +105,50 @@ export function PasswordChangeForm() {
             onChange={(e) => {
               setCurrentPassword(e.target.value);
               setSaved(false);
+              clearFieldError("current_password");
             }}
+            {...fieldErrorProps("password-current", fieldErrors.current_password)}
             className="w-full rounded border border-slate-300 px-3 py-2"
           />
+          <FieldErrors id="password-current" messages={fieldErrors.current_password} />
         </label>
         <label className="grow text-sm">
           <span className="mb-1 block text-slate-600">New password</span>
           <input
+            id="password-new"
             type="password"
             autoComplete="new-password"
             required
+            minLength={8}
             value={newPassword}
             onChange={(e) => {
               setNewPassword(e.target.value);
               setSaved(false);
+              clearFieldError("new_password");
             }}
+            {...fieldErrorProps("password-new", fieldErrors.new_password)}
             className="w-full rounded border border-slate-300 px-3 py-2"
           />
+          <FieldErrors id="password-new" messages={fieldErrors.new_password} />
         </label>
         <label className="grow text-sm">
           <span className="mb-1 block text-slate-600">Confirm new password</span>
           <input
+            id="password-confirm"
             type="password"
             autoComplete="new-password"
             required
+            minLength={8}
             value={confirmPassword}
             onChange={(e) => {
               setConfirmPassword(e.target.value);
               setSaved(false);
+              clearFieldError("new_password_confirm");
             }}
+            {...fieldErrorProps("password-confirm", fieldErrors.new_password_confirm)}
             className="w-full rounded border border-slate-300 px-3 py-2"
           />
+          <FieldErrors id="password-confirm" messages={fieldErrors.new_password_confirm} />
         </label>
         <button
           type="submit"
@@ -131,11 +163,7 @@ export function PasswordChangeForm() {
           Password changed.
         </p>
       ) : null}
-      {error ? (
-        <p role="alert" className="text-sm font-medium text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FormError message={formError} className="text-sm font-medium text-red-700" />
     </section>
   );
 }

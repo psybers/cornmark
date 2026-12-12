@@ -1,6 +1,14 @@
 import { useState, type FormEvent } from "react";
 
 import type { CodeProjectTest } from "../api/client";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  type FieldErrorMap,
+  type FieldErrorTargets,
+} from "./formErrors";
 import { getLanguageUi, type LanguageUi } from "../lib/languages";
 import {
   convertCaseForm,
@@ -28,7 +36,9 @@ export interface ProjectTestFormProps {
   language?: string | null;
   revision?: number;
   submitting: boolean;
-  error: string | null;
+  fieldErrors: FieldErrorMap;
+  formError: string | null;
+  fieldTargets: FieldErrorTargets;
   onSubmit: (payload: ReturnType<typeof formToPayload>) => void;
   onCancel: () => void;
 }
@@ -44,7 +54,9 @@ export function ProjectTestForm({
   language,
   revision,
   submitting,
-  error,
+  fieldErrors,
+  formError,
+  fieldTargets,
   onSubmit,
   onCancel,
 }: ProjectTestFormProps) {
@@ -93,11 +105,8 @@ export function ProjectTestForm({
       className="space-y-4 rounded-lg border border-slate-200 bg-white p-4"
       aria-label={test ? `Edit test ${test.name}` : "New test"}
     >
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary errors={fieldErrors} targets={fieldTargets} />
+      <FormError message={formError} className="text-sm text-red-700" />
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="sm:col-span-1">
           <label htmlFor="pt-name" className={labelClass}>
@@ -108,8 +117,10 @@ export function ProjectTestForm({
             required
             value={form.name}
             onChange={(e) => patch({ name: e.target.value })}
+            {...fieldErrorProps("pt-name", fieldErrors.name)}
             className={inputClass}
           />
+          <FieldErrors id="pt-name" messages={fieldErrors.name} />
         </div>
         <div>
           <label htmlFor="pt-kind" className={labelClass}>
@@ -119,12 +130,14 @@ export function ProjectTestForm({
             id="pt-kind"
             value={form.kind}
             onChange={(e) => changeKind(e.target.value as TestKind)}
+            {...fieldErrorProps("pt-kind", fieldErrors.kind)}
             className={inputClass}
           >
             <option value="unit_test">Unit test ({lang.unitTestRunner} source)</option>
             <option value="cli">CLI (argv/stdin → stdout/exit)</option>
             <option value="function">Function (typed args → result)</option>
           </select>
+          <FieldErrors id="pt-kind" messages={fieldErrors.kind} />
         </div>
         <div>
           <label htmlFor="pt-points" className={labelClass}>
@@ -136,9 +149,11 @@ export function ProjectTestForm({
             inputMode="decimal"
             value={form.points}
             onChange={(e) => patch({ points: e.target.value })}
+            {...fieldErrorProps("pt-points", fieldErrors.points)}
             placeholder="0.00"
             className={inputClass}
           />
+          <FieldErrors id="pt-points" messages={fieldErrors.points} />
         </div>
         <div>
           <label htmlFor="pt-visibility" className={labelClass}>
@@ -150,6 +165,7 @@ export function ProjectTestForm({
             onChange={(e) =>
               patch({ visibility: e.target.value as TestFormState["visibility"] })
             }
+            {...fieldErrorProps("pt-visibility", fieldErrors.visibility)}
             className={inputClass}
           >
             <option value="visible">
@@ -159,6 +175,7 @@ export function ProjectTestForm({
               Hidden — shown as "Hidden N" with points + pass/fail only
             </option>
           </select>
+          <FieldErrors id="pt-visibility" messages={fieldErrors.visibility} />
           <p className="mt-1 text-xs text-slate-500">
             Applies while students are still working (before results release) and
             persists after release.
@@ -175,8 +192,10 @@ export function ProjectTestForm({
             min={1}
             value={form.timeoutSeconds}
             onChange={(e) => patch({ timeoutSeconds: e.target.value })}
+            {...fieldErrorProps("pt-timeout", fieldErrors.timeout_seconds)}
             className={inputClass}
           />
+          <FieldErrors id="pt-timeout" messages={fieldErrors.timeout_seconds} />
           <p className="mt-1 text-xs text-slate-500">Default 60; operator caps apply.</p>
         </div>
       </div>
@@ -191,11 +210,13 @@ export function ProjectTestForm({
             required
             value={form.source}
             onChange={(e) => patch({ source: e.target.value })}
+            {...fieldErrorProps("pt-source", fieldErrors.source)}
             rows={8}
             spellCheck={false}
             className={`${inputClass} font-mono`}
             placeholder={lang.unitTestSourcePlaceholder}
           />
+          <FieldErrors id="pt-source" messages={fieldErrors.source} />
           <p className="mt-1 text-xs text-slate-500">{lang.unitTestSourceHint}</p>
         </div>
       ) : null}
@@ -241,9 +262,11 @@ export function ProjectTestForm({
               required
               value={form.targetFunction}
               onChange={(e) => patch({ targetFunction: e.target.value })}
+              {...fieldErrorProps("pt-target", fieldErrors.target_function)}
               placeholder={lang.targetFunctionPlaceholder ?? "e.g. add"}
               className={inputClass}
             />
+            <FieldErrors id="pt-target" messages={fieldErrors.target_function} />
             <p className="mt-1 text-xs text-slate-500">
               Discovered across submitted {lang.label} files at run time: exactly one matching
               file is used
@@ -264,6 +287,7 @@ export function ProjectTestForm({
           <legend className="text-sm font-medium">
             {form.kind === "cli" ? "CLI cases" : "Function cases"}
           </legend>
+          <FieldErrors id="case-0-name" messages={fieldErrors.cases} />
           {form.cases.map((caseForm, index) => (
             <CaseEditor
               key={index}

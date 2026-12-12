@@ -15,11 +15,19 @@ import {
 } from "../api/client";
 import {
   isNewLocalAssignment,
-  localAssignmentError,
+  localAssignmentFieldErrors,
   localAssignmentPayload,
   LocalAssignmentFields,
   NEW_LOCAL_ASSIGNMENT,
 } from "../components/LocalAssignmentFields";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "../components/formErrors";
 import { QuizSyncPromptsPanel } from "../components/QuizSyncPromptsPanel";
 import { SubmissionProgress } from "../components/SubmissionProgress";
 import { StatusBadge } from "../components/StatusBadge";
@@ -120,12 +128,6 @@ export function QuizzesPage() {
           </button>
         ) : null}
       </div>
-
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
 
       {isStaff && syncPrompts.length > 0 && courseId ? (
         <QuizSyncPromptsPanel
@@ -254,6 +256,16 @@ function assignmentUnavailableReason(a: Assignment, linked: boolean): string | n
   return null;
 }
 
+
+const CREATE_QUIZ_FIELD_TARGETS = {
+  assignment_id: { id: "quiz-assignment", label: "Assignment" },
+  name: { id: "quiz-new-assignment-name", label: "Assignment name" },
+  points_possible: { id: "quiz-new-assignment-points", label: "Points possible" },
+  open_at: { id: "quiz-open-at", label: "Opens at" },
+  due_at: { id: "quiz-due-at", label: "Due at" },
+  description: { id: "quiz-description", label: "Description" },
+} satisfies FieldErrorTargets;
+
 function CreateQuizForm({
   courseId,
   assignments,
@@ -287,18 +299,25 @@ function CreateQuizForm({
   const [newName, setNewName] = useState("");
   const [newPoints, setNewPoints] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    fieldErrors,
+    formError,
+    setFieldErrors,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Failed to create quiz.");
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    clearErrors();
     setSubmitting(true);
-    setError(null);
     try {
       let resolvedAssignmentId = assignmentId;
       if (isNewLocalAssignment(assignmentId)) {
-        const fieldError = localAssignmentError(newName, newPoints);
-        if (fieldError) {
-          setError(fieldError);
+        const localErrors = localAssignmentFieldErrors(newName, newPoints);
+        if (Object.keys(localErrors).length > 0) {
+          setFieldErrors(localErrors);
           setSubmitting(false);
           return;
         }
@@ -316,7 +335,7 @@ function CreateQuizForm({
       });
       onCreated(quiz);
     } catch (e) {
-      setError(errorDetail(e, "Failed to create quiz."));
+      applyApiError(e, CREATE_QUIZ_FIELD_TARGETS, "Failed to create quiz.");
       setSubmitting(false);
     }
   }
@@ -328,11 +347,8 @@ function CreateQuizForm({
       aria-label="New quiz"
     >
       <h2 className="text-lg font-semibold">New quiz</h2>
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary errors={fieldErrors} targets={CREATE_QUIZ_FIELD_TARGETS} />
+      <FormError message={formError} className="text-sm text-red-700" />
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <label htmlFor="quiz-assignment" className="block text-sm font-medium">
@@ -344,6 +360,7 @@ function CreateQuizForm({
             value={assignmentId}
             onChange={(e) => {
               setAssignmentId(e.target.value);
+              clearFieldError("assignment_id");
               const selected = assignments.find((a) => a.id === e.target.value);
               // Prefill the quiz window from the LMS assignment's
               // availability dates, shown in the course timezone like
@@ -351,6 +368,7 @@ function CreateQuizForm({
               if (selected?.unlock_at) setOpenAt(formatInTimeZone(selected.unlock_at, timeZone));
               if (selected?.due_at) setDueAt(formatInTimeZone(selected.due_at, timeZone));
             }}
+            {...fieldErrorProps("quiz-assignment", fieldErrors.assignment_id)}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
             <option value="">Select an assignment…</option>
@@ -371,6 +389,7 @@ function CreateQuizForm({
               );
             })}
           </select>
+          <FieldErrors id="quiz-assignment" messages={fieldErrors.assignment_id} />
           <p className="mt-1 text-xs text-slate-500">
             {hasLms
               ? canCreateLocal
@@ -384,8 +403,16 @@ function CreateQuizForm({
                 idPrefix="quiz-new-assignment"
                 name={newName}
                 points={newPoints}
-                onNameChange={setNewName}
-                onPointsChange={setNewPoints}
+                onNameChange={(value) => {
+                  setNewName(value);
+                  clearFieldError("name");
+                }}
+                onPointsChange={(value) => {
+                  setNewPoints(value);
+                  clearFieldError("points_possible");
+                }}
+                nameErrors={fieldErrors.name}
+                pointsErrors={fieldErrors.points_possible}
               />
             </div>
           ) : null}
@@ -398,9 +425,14 @@ function CreateQuizForm({
             id="quiz-open-at"
             type="datetime-local"
             value={openAt}
-            onChange={(e) => setOpenAt(e.target.value)}
+            onChange={(e) => {
+              setOpenAt(e.target.value);
+              clearFieldError("open_at");
+            }}
+            {...fieldErrorProps("quiz-open-at", fieldErrors.open_at)}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
+          <FieldErrors id="quiz-open-at" messages={fieldErrors.open_at} />
         </div>
         <div>
           <label htmlFor="quiz-due-at" className="block text-sm font-medium">
@@ -410,9 +442,14 @@ function CreateQuizForm({
             id="quiz-due-at"
             type="datetime-local"
             value={dueAt}
-            onChange={(e) => setDueAt(e.target.value)}
+            onChange={(e) => {
+              setDueAt(e.target.value);
+              clearFieldError("due_at");
+            }}
+            {...fieldErrorProps("quiz-due-at", fieldErrors.due_at)}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
+          <FieldErrors id="quiz-due-at" messages={fieldErrors.due_at} />
         </div>
         <div className="sm:col-span-2">
           <label htmlFor="quiz-description" className="block text-sm font-medium">
@@ -421,10 +458,15 @@ function CreateQuizForm({
           <textarea
             id="quiz-description"
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={(e) => {
+              setDescription(e.target.value);
+              clearFieldError("description");
+            }}
+            {...fieldErrorProps("quiz-description", fieldErrors.description)}
             rows={4}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
+          <FieldErrors id="quiz-description" messages={fieldErrors.description} />
         </div>
       </div>
       <div className="flex gap-2">

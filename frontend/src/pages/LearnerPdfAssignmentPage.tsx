@@ -13,6 +13,13 @@ import {
 } from "../api/client";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { FilePicker } from "../components/FilePicker";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "../components/formErrors";
 import { HelpLink } from "../components/HelpLink";
 import { LearnerPdfGradesSection } from "../components/LearnerPdfGradesSection";
 import { LearnerPdfGroupSection } from "../components/LearnerPdfGroupSection";
@@ -56,7 +63,16 @@ export function LearnerPdfAssignmentPage() {
   const [file, setFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const fieldTargets: FieldErrorTargets = {
+    file: { id: "pdf-submission-file", label: "PDF file" },
+  };
+  const {
+    fieldErrors,
+    formError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Upload failed.");
   const [now] = useState(() => Date.now());
 
   const load = useCallback(async () => {
@@ -77,7 +93,7 @@ export function LearnerPdfAssignmentPage() {
     event.preventDefault();
     if (!file || !courseId || !Number.isInteger(pid)) return;
     setSubmitting(true);
-    setSubmitError(null);
+    clearErrors();
     try {
       await uploadLearnerPdfSubmission(courseId, pid, file);
       // Clear the picker only on success — a failed upload keeps the
@@ -86,7 +102,7 @@ export function LearnerPdfAssignmentPage() {
       setFileName("");
       await load();
     } catch (e) {
-      setSubmitError(errorDetail(e, "Upload failed."));
+      applyApiError(e, fieldTargets, "Upload failed.");
     } finally {
       setSubmitting(false);
     }
@@ -196,6 +212,8 @@ export function LearnerPdfAssignmentPage() {
               attempt is kept in your history.
             </p>
             <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
+              <FieldErrorSummary errors={fieldErrors} targets={fieldTargets} />
+              <FormError message={formError} className="text-sm text-red-700" />
               <FilePicker
                 accept=".pdf,application/pdf"
                 ariaLabel="Choose PDF file"
@@ -205,13 +223,12 @@ export function LearnerPdfAssignmentPage() {
                 onChange={(files) => {
                   setFile(files[0] ?? null);
                   setFileName(files[0]?.name ?? "");
+                  clearFieldError("file");
                 }}
+                ariaDescribedby={fieldErrors.file ? "pdf-submission-file-error" : undefined}
+                ariaInvalid={Boolean(fieldErrors.file)}
               />
-              {submitError ? (
-                <p role="alert" className="text-sm text-red-700">
-                  {submitError}
-                </p>
-              ) : null}
+              <FieldErrors id="pdf-submission-file" messages={fieldErrors.file} />
               <button
                 type="submit"
                 disabled={submitting || !file}

@@ -9,20 +9,23 @@
  * surfaces the server's conflict message via ``onStale``.
  */
 
-import { useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 
 import {
-  ApiError,
   resolveQuizRegradeRequest,
   type QuizRegradeRequestDetail,
   type QuizRegradeRequestResolveBody,
   type QuizRegradeResolutionOutcome,
 } from "../api/client";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "./formErrors";
 
-function errorMessage(e: unknown, fallback: string): string {
-  if (e instanceof ApiError) return e.message;
-  return fallback;
-}
 
 function ResolveForm({
   detail,
@@ -33,7 +36,7 @@ function ResolveForm({
 }: {
   detail: QuizRegradeRequestDetail;
   busy: boolean;
-  error: string | null;
+  error: unknown;
   onSubmit: (body: QuizRegradeRequestResolveBody) => void;
   onCancel: () => void;
 }) {
@@ -44,6 +47,38 @@ function ResolveForm({
   const [excluded, setExcluded] = useState<boolean | null>(null);
   const grade = detail.target.grade;
   const expectedRevision = grade?.revision ?? 0;
+
+  const uid = useId();
+  const ids = useMemo(
+    () => ({
+      outcome: `${uid}-outcome`,
+      points: `${uid}-points`,
+      comment: `${uid}-comment`,
+      note: `${uid}-note`,
+    }),
+    [uid],
+  );
+  const fieldTargets = useMemo<FieldErrorTargets>(
+    () => ({
+      outcome: { id: ids.outcome, label: "Outcome" },
+      points: { id: ids.points, label: "Points" },
+      comment: { id: ids.comment, label: "Student comment" },
+      note: { id: ids.note, label: "Resolution note" },
+    }),
+    [ids],
+  );
+  const {
+    fieldErrors,
+    formError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Resolution failed.");
+
+  useEffect(() => {
+    if (error) applyApiError(error, fieldTargets, "Resolution failed.");
+    else clearErrors();
+  }, [error, fieldTargets, applyApiError, clearErrors]);
   // The checkbox shows the effective state (untouched = current grade);
   // only an actual change is sent so absent still preserves server-side.
   const initialExcluded = grade?.state === "excluded";
@@ -85,6 +120,7 @@ function ResolveForm({
         <label className="text-xs font-medium text-slate-700">
           Outcome{" "}
           <select
+            id={ids.outcome}
             value={outcome}
             onChange={(e) => setOutcome(e.target.value as QuizRegradeResolutionOutcome)}
             className="rounded border border-slate-300 px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-sky-600"
@@ -102,20 +138,32 @@ function ResolveForm({
             <input
               type="text"
               inputMode="decimal"
+              id={ids.points}
               value={points}
-              onChange={(e) => setPoints(e.target.value)}
+              onChange={(e) => {
+                setPoints(e.target.value);
+                clearFieldError("points");
+              }}
+              {...fieldErrorProps(ids.points, fieldErrors.points)}
               placeholder={grade?.points ?? "keep current"}
               className="w-24 rounded border border-slate-300 px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-sky-600"
             />
+            <FieldErrors id={ids.points} messages={fieldErrors.points} className="mt-1 space-y-0.5 text-xs text-red-700" />
           </label>
           <label className="min-w-48 flex-1 text-xs font-medium text-slate-700">
             Student comment{" "}
             <input
               type="text"
+              id={ids.comment}
               value={comment}
-              onChange={(e) => setComment(e.target.value)}
+              onChange={(e) => {
+                setComment(e.target.value);
+                clearFieldError("comment");
+              }}
+              {...fieldErrorProps(ids.comment, fieldErrors.comment)}
               className="w-full rounded border border-slate-300 px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-sky-600"
             />
+            <FieldErrors id={ids.comment} messages={fieldErrors.comment} className="mt-1 space-y-0.5 text-xs text-red-700" />
           </label>
           <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
             <input
@@ -130,19 +178,22 @@ function ResolveForm({
       <label className="block text-xs font-medium text-slate-700">
         Resolution note (required — visible to the student)
         <textarea
+          id={ids.note}
           value={note}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={(e) => {
+            setNote(e.target.value);
+            clearFieldError("note");
+          }}
+          {...fieldErrorProps(ids.note, fieldErrors.note)}
           rows={2}
           maxLength={4000}
           required
           className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-sky-600"
         />
+        <FieldErrors id={ids.note} messages={fieldErrors.note} className="mt-1 space-y-0.5 text-xs text-red-700" />
       </label>
-      {error ? (
-        <p role="alert" className="text-xs text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary errors={fieldErrors} targets={fieldTargets} />
+      <FormError message={formError} className="text-xs text-red-700" />
       {adjustedMissingInput ? (
         <p className="text-xs text-amber-700">{adjustedMissingInput}</p>
       ) : null}
@@ -191,7 +242,7 @@ export function QuizRegradeResolveControls({
   showResolutionNote?: boolean;
 }) {
   const [resolving, setResolving] = useState(false);
-  const [resolveError, setResolveError] = useState<string | null>(null);
+  const [resolveError, setResolveError] = useState<unknown>(null);
   const [showResolve, setShowResolve] = useState(false);
 
   async function submitResolve(body: QuizRegradeRequestResolveBody) {
@@ -207,7 +258,7 @@ export function QuizRegradeResolveControls({
       setShowResolve(false);
       onResolved(updated);
     } catch (e) {
-      setResolveError(errorMessage(e, "Resolution failed."));
+      setResolveError(e);
       onStale?.();
     } finally {
       setResolving(false);

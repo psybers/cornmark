@@ -526,7 +526,7 @@ describe("QuizQuestionGradePage", () => {
     expect(screen.getByText(/Current score 0\.00 \/ 5\.00/)).toBeInTheDocument();
     expect(screen.getByText("regrade request")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Hide grade editor" }),
+      await screen.findByRole("button", { name: "Hide grade editor" }),
     ).toBeInTheDocument();
   });
 

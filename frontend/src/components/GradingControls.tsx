@@ -17,6 +17,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  partitionFieldErrors,
+  useFormErrors,
+  type FieldErrorMap,
+  type FieldErrorTargets,
+} from "./formErrors";
+import {
   ApiError,
   applyGroupGrade,
   createGradingResult,
@@ -54,6 +64,13 @@ function errorMessage(e: unknown, fallback: string): string {
 type SaveState = "clean" | "dirty" | "saving" | "saved" | "failed" | "conflict";
 
 const AUTOSAVE_DELAY_MS = 1500;
+
+const GRADING_FIELD_TARGETS: FieldErrorTargets = {
+  selected_item_ids: { id: "grading-rubric-items", label: "Rubric items" },
+  manual_score: { id: "grading-manual-score", label: "Manual score" },
+  adjustment: { id: "grading-adjustment", label: "Adjustment" },
+  comment: { id: "grading-comment", label: "Comment" },
+};
 
 // Compact one-line summary of an audit entry's post-save snapshot.
 function historySummary(after: Record<string, unknown>): string {
@@ -109,6 +126,14 @@ export function GradingControls({
   const [preview, setPreview] = useState<ScorePreview | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("clean");
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const {
+    fieldErrors,
+    formError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+    setFieldErrors,
+  } = useFormErrors("Save failed; your inputs are kept.");
   // On a 409 the current authorized server result is fetched so the
   // grader can compare their preserved edits against it and choose an
   // explicit reload or reapply — never a silent overwrite (P08-02).
@@ -183,6 +208,7 @@ export function GradingControls({
       if (cancelled) return;
       setLoadError(null);
       setSaveMessage(null);
+      clearErrors();
       setPreview(null);
       setSaveState("clean");
       dirtyRef.current = false;
@@ -339,11 +365,13 @@ export function GradingControls({
       }
     } catch (e) {
       if (!mountedRef.current) return;
-      setGroupMessage(
-        e instanceof ApiError && e.status === 409
-          ? `Group grade conflict: ${errorMessage(e, "the group or a member result changed")}. Reload the group preview and retry — nothing was written.`
-          : errorMessage(e, "Group grade failed; nothing was written."),
-      );
+      if (e instanceof ApiError && e.status === 409) {
+        setGroupMessage(
+          `Group grade conflict: ${errorMessage(e, "the group or a member result changed")}. Reload the group preview and retry — nothing was written.`,
+        );
+      } else {
+        applyApiError(e, GRADING_FIELD_TARGETS, "Group grade failed; nothing was written.");
+      }
     } finally {
       setGroupBusy(false);
     }
@@ -361,6 +389,7 @@ export function GradingControls({
     isManual,
     setDirty,
     onSaved,
+    applyApiError,
   ]);
 
   // Load the append-only history whenever the result identity or its
@@ -436,9 +465,10 @@ export function GradingControls({
         else next.add(id);
         return next;
       });
+      clearFieldError("selected_item_ids");
       markDirty();
     },
-    [markDirty],
+    [clearFieldError, markDirty],
   );
 
   // 1–9 toggles the corresponding *item* (groups are not numbered targets).
@@ -543,6 +573,7 @@ export function GradingControls({
         if (!mountedRef.current) return true;
         setResult(saved as unknown as VersionResult);
         onSaved?.(saved as unknown as VersionResult);
+        clearErrors();
         const l = latestRef.current;
         const unchanged =
           l.manualScore === sentInputs.manualScore &&
@@ -577,7 +608,22 @@ export function GradingControls({
           );
         } else {
           setSaveState("failed");
-          setSaveMessage(errorMessage(e, "Save failed; your inputs are kept."));
+          if (e instanceof ApiError) {
+            const { known, unknown } = partitionFieldErrors(
+              (e.fieldErrors ?? {}) as FieldErrorMap,
+              GRADING_FIELD_TARGETS,
+            );
+            setFieldErrors(known);
+            const unknownText = unknown.length ? ` (${unknown.join("; ")})` : "";
+            setSaveMessage(
+              Object.keys(known).length > 0
+                ? `Save failed; your inputs are kept — correct the highlighted fields.${unknownText}`
+                : `Save failed: ${e.message || "unexpected error"}. Your inputs are kept.${unknownText}`,
+            );
+          } else {
+            // Network/abort failures carry no field-level detail.
+            setSaveMessage("Save failed; your inputs are kept.");
+          }
         }
         return false;
       } finally {
@@ -597,6 +643,8 @@ export function GradingControls({
       setDirty,
       onSaved,
       loadServerResult,
+      setFieldErrors,
+      clearErrors,
     ],
   );
 
@@ -823,9 +871,19 @@ export function GradingControls({
             {loadError}
           </div>
         )}
+        <FieldErrorSummary
+          errors={fieldErrors}
+          targets={GRADING_FIELD_TARGETS}
+          autoFocus={false}
+        />
+        <FormError message={formError} />
 
         {rubric && rubric.entries.length > 0 && !isManual && (
-          <fieldset>
+          <fieldset
+            id="grading-rubric-items"
+            tabIndex={-1}
+            aria-describedby={fieldErrors.selected_item_ids?.length ? "grading-rubric-items-error" : undefined}
+          >
             <legend className="text-sm font-medium text-slate-700">Rubric</legend>
             <div className="mt-1 space-y-1">
               {rubric.entries.map((entry) =>
@@ -864,6 +922,7 @@ export function GradingControls({
                 ),
               )}
             </div>
+            <FieldErrors id="grading-rubric-items" messages={fieldErrors.selected_item_ids} />
           </fieldset>
         )}
         {rubric && isManual && (
@@ -877,30 +936,38 @@ export function GradingControls({
           <label className="block text-sm">
             <span className="font-medium text-slate-700">Manual score</span>
             <input
+              id="grading-manual-score"
               type="text"
               inputMode="decimal"
               value={manualScore}
               onChange={(e) => {
                 setManualScore(e.target.value);
+                clearFieldError("manual_score");
                 markDirty();
               }}
+              {...fieldErrorProps("grading-manual-score", fieldErrors.manual_score)}
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1 focus-visible:outline-2 focus-visible:outline-sky-600"
             />
+            <FieldErrors id="grading-manual-score" messages={fieldErrors.manual_score} />
           </label>
         )}
 
         <label className="block text-sm">
           <span className="font-medium text-slate-700">Adjustment</span>
           <input
+            id="grading-adjustment"
             type="text"
             inputMode="decimal"
             value={adjustment}
             onChange={(e) => {
               setAdjustment(e.target.value);
+              clearFieldError("adjustment");
               markDirty();
             }}
+            {...fieldErrorProps("grading-adjustment", fieldErrors.adjustment)}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1 focus-visible:outline-2 focus-visible:outline-sky-600"
           />
+          <FieldErrors id="grading-adjustment" messages={fieldErrors.adjustment} />
         </label>
 
         <div className="text-sm">
@@ -912,11 +979,14 @@ export function GradingControls({
             value={comment}
             onChange={(e) => {
               setComment(e.target.value);
+              clearFieldError("comment");
               markDirty();
             }}
+            {...fieldErrorProps("grading-comment", fieldErrors.comment)}
             rows={3}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1 focus-visible:outline-2 focus-visible:outline-sky-600"
           />
+          <FieldErrors id="grading-comment" messages={fieldErrors.comment} />
           {suggestions.length > 0 && (
             <div className="mt-2">
               <p className="text-xs font-medium text-slate-500">Recent comments</p>

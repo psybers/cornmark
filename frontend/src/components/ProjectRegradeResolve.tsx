@@ -10,19 +10,22 @@
  * settles it.
  */
 
-import { useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 
 import {
-  ApiError,
   resolveProjectRegradeRequest,
   type ProjectRegradeRequestDetail,
   type ProjectRegradeRequestResolveBody,
 } from "../api/client";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "./formErrors";
 
-function errorMessage(e: unknown, fallback: string): string {
-  if (e instanceof ApiError) return e.message;
-  return fallback;
-}
 
 export interface CriterionScoreContext {
   id?: number;
@@ -48,7 +51,7 @@ function ResolveForm({
 }: {
   detail: ProjectRegradeRequestDetail;
   busy: boolean;
-  error: string | null;
+  error: unknown;
   onSubmit: (body: ProjectRegradeRequestResolveBody) => void;
   onCancel: () => void;
 }) {
@@ -62,6 +65,38 @@ function ResolveForm({
 
   const scoreContext = detail.target.score as CriterionScoreContext | null;
   const expectedRevision = scoreContext?.revision ?? 0;
+
+  const uid = useId();
+  const ids = useMemo(
+    () => ({
+      outcome: `${uid}-outcome`,
+      score: `${uid}-score`,
+      comment: `${uid}-comment`,
+      note: `${uid}-note`,
+    }),
+    [uid],
+  );
+  const fieldTargets = useMemo<FieldErrorTargets>(
+    () => ({
+      outcome: { id: ids.outcome, label: "Outcome" },
+      score: { id: ids.score, label: "Score" },
+      comment: { id: ids.comment, label: "Comment" },
+      note: { id: ids.note, label: "Resolution note" },
+    }),
+    [ids],
+  );
+  const {
+    fieldErrors,
+    formError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Resolution failed.");
+
+  useEffect(() => {
+    if (error) applyApiError(error, fieldTargets, "Resolution failed.");
+    else clearErrors();
+  }, [error, fieldTargets, applyApiError, clearErrors]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -89,6 +124,7 @@ function ResolveForm({
         <label className="text-xs font-medium text-slate-700">
           Outcome{" "}
           <select
+            id={ids.outcome}
             value={outcome}
             onChange={(e) =>
               setOutcome(
@@ -128,40 +164,55 @@ function ResolveForm({
             <input
               type="text"
               inputMode="decimal"
+              id={ids.score}
               value={score}
-              onChange={(e) => setScore(e.target.value)}
+              onChange={(e) => {
+                setScore(e.target.value);
+                clearFieldError("score");
+              }}
+              {...fieldErrorProps(ids.score, fieldErrors.score)}
               required
               className="w-28 rounded border border-slate-300 px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-sky-600"
             />
+            <FieldErrors id={ids.score} messages={fieldErrors.score} className="mt-1 space-y-0.5 text-xs text-red-700" />
           </label>
           <label className="min-w-48 flex-1 text-xs font-medium text-slate-700">
             Comment{" "}
             <input
               type="text"
+              id={ids.comment}
               value={comment}
-              onChange={(e) => setComment(e.target.value)}
+              onChange={(e) => {
+                setComment(e.target.value);
+                clearFieldError("comment");
+              }}
+              {...fieldErrorProps(ids.comment, fieldErrors.comment)}
               placeholder="keep current comment"
               className="w-full rounded border border-slate-300 px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-sky-600"
             />
+            <FieldErrors id={ids.comment} messages={fieldErrors.comment} className="mt-1 space-y-0.5 text-xs text-red-700" />
           </label>
         </div>
       ) : null}
       <label className="block text-xs font-medium text-slate-700">
         Resolution note (required — visible to the student)
         <textarea
+          id={ids.note}
           value={note}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={(e) => {
+            setNote(e.target.value);
+            clearFieldError("note");
+          }}
+          {...fieldErrorProps(ids.note, fieldErrors.note)}
           rows={2}
           maxLength={4000}
           required
           className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-sky-600"
         />
+        <FieldErrors id={ids.note} messages={fieldErrors.note} className="mt-1 space-y-0.5 text-xs text-red-700" />
       </label>
-      {error ? (
-        <p role="alert" className="text-xs text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary errors={fieldErrors} targets={fieldTargets} />
+      <FormError message={formError} className="text-xs text-red-700" />
       <div className="flex gap-2">
         <button
           type="submit"
@@ -207,7 +258,7 @@ export function ProjectRegradeResolveControls({
   showResolutionNote?: boolean;
 }) {
   const [resolving, setResolving] = useState(false);
-  const [resolveError, setResolveError] = useState<string | null>(null);
+  const [resolveError, setResolveError] = useState<unknown>(null);
   const [showResolve, setShowResolve] = useState(false);
 
   async function submitResolve(body: ProjectRegradeRequestResolveBody) {
@@ -223,7 +274,7 @@ export function ProjectRegradeResolveControls({
       setShowResolve(false);
       onResolved(updated);
     } catch (e) {
-      setResolveError(errorMessage(e, "Resolution failed."));
+      setResolveError(e);
       onStale?.();
     } finally {
       setResolving(false);

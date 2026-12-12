@@ -355,8 +355,11 @@ describe("PdfAssignmentsPage", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Group submissions" }));
     fireEvent.click(screen.getByRole("button", { name: "Create assignment" }));
     expect(
-      await screen.findByText(/Group max size is required/),
+      await screen.findByText(/whole-number maximum group size/),
     ).toBeInTheDocument();
+    const maxGroupSize = screen.getByLabelText("Max group size");
+    expect(maxGroupSize).toHaveAttribute("aria-invalid", "true");
+    expect(maxGroupSize).toHaveAccessibleDescription(/whole-number maximum group size/);
     expect(
       requests.some((r) => r.url.endsWith("/pdf-assignments/") && r.method === "POST"),
     ).toBe(false);

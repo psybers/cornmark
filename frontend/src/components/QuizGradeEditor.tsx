@@ -5,18 +5,15 @@ import {
   saveQuizAttemptGrade,
   type QuizStaffGrade,
 } from "../api/client";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "./formErrors";
 
-function errorDetail(e: unknown, fallback: string): string {
-  if (e instanceof ApiError) {
-    const fieldErrors = e.fieldErrors
-      ? Object.entries(e.fieldErrors)
-          .map(([field, msgs]) => `${field}: ${msgs.join(" ")}`)
-          .join("; ")
-      : "";
-    return fieldErrors ? `${e.message} (${fieldErrors})` : e.message;
-  }
-  return e instanceof Error ? e.message : fallback;
-}
 
 export function quizGradeSummary(grade: QuizStaffGrade | undefined | null): string {
   if (!grade || grade.state === "ungraded") return "Ungraded";
@@ -55,7 +52,19 @@ export function QuizGradeEditor({
   const [comment, setComment] = useState(grade?.comment ?? "");
   const [excluded, setExcluded] = useState(grade?.state === "excluded");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const pointsId = `quiz-grade-points-${questionId}`;
+  const commentId = `quiz-grade-comment-${questionId}`;
+  const fieldTargets: FieldErrorTargets = {
+    points: { id: pointsId, label: "Points" },
+    comment: { id: commentId, label: "Comment" },
+  };
+  const {
+    fieldErrors,
+    formError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Could not save the grade.");
   const [savedNote, setSavedNote] = useState(false);
   // Latest known grade revision — updated from each PUT response so
   // rapid successive saves don't send a stale CAS token.
@@ -63,7 +72,7 @@ export function QuizGradeEditor({
 
   const save = async (advance = false) => {
     setBusy(true);
-    setError(null);
+    clearErrors();
     setSavedNote(false);
     try {
       const trimmed = points.trim();
@@ -97,7 +106,7 @@ export function QuizGradeEditor({
         // Stale CAS token — resync from the server so the next save works.
         onSaved();
       }
-      setError(errorDetail(e, "Could not save the grade."));
+      applyApiError(e, fieldTargets, "Could not save the grade.");
     } finally {
       setBusy(false);
     }
@@ -120,6 +129,8 @@ export function QuizGradeEditor({
       className="mt-2 space-y-2 rounded border border-slate-200 bg-slate-50 p-3"
       onKeyDown={onKeyDown}
     >
+      <FieldErrorSummary errors={fieldErrors} targets={fieldTargets} />
+      <FormError message={formError} className="text-sm text-red-700" />
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <span className="font-medium">Grade:</span>
         <span>{quizGradeSummary(grade)}</span>
@@ -135,22 +146,34 @@ export function QuizGradeEditor({
           <input
             type="text"
             inputMode="decimal"
+            id={pointsId}
             value={points}
             disabled={excluded}
-            onChange={(e) => setPoints(e.target.value)}
+            onChange={(e) => {
+              setPoints(e.target.value);
+              clearFieldError("points");
+            }}
+            {...fieldErrorProps(pointsId, fieldErrors.points)}
             className="w-24 rounded border border-slate-300 px-2 py-1 disabled:bg-slate-100"
             aria-label={`Points for question ${questionId}`}
           />
+          <FieldErrors id={pointsId} messages={fieldErrors.points} />
         </label>
         <label className="min-w-48 flex-1 text-sm">
           <span className="mb-1 block text-slate-600">Comment</span>
           <input
             type="text"
+            id={commentId}
             value={comment}
-            onChange={(e) => setComment(e.target.value)}
+            onChange={(e) => {
+              setComment(e.target.value);
+              clearFieldError("comment");
+            }}
+            {...fieldErrorProps(commentId, fieldErrors.comment)}
             className="w-full rounded border border-slate-300 px-2 py-1"
             aria-label={`Grade comment for question ${questionId}`}
           />
+          <FieldErrors id={commentId} messages={fieldErrors.comment} />
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input
@@ -186,11 +209,6 @@ export function QuizGradeEditor({
           </button>
         ) : null}
       </div>
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
       {savedNote ? <p className="text-xs text-green-700">Grade saved.</p> : null}
     </div>
   );

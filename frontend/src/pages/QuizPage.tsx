@@ -23,6 +23,14 @@ import {
   latePayloadFromForm,
   type LateSubmissionFormValue,
 } from "../components/LateSubmissionSettings";
+import {
+  FieldErrorSummary,
+  FieldErrors,
+  FormError,
+  fieldErrorProps,
+  useFormErrors,
+  type FieldErrorTargets,
+} from "../components/formErrors";
 import { ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -131,12 +139,6 @@ export function QuizPage() {
         </p>
       </div>
 
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
-
       {isStaff ? (
         <QuizSettingsForm
           courseId={courseId}
@@ -187,6 +189,26 @@ export function QuizPage() {
   );
 }
 
+
+const QUIZ_SETTINGS_FIELD_TARGETS = {
+  open_at: { id: "quiz-settings-open", label: "Opens at" },
+  due_at: { id: "quiz-settings-due", label: "Due at" },
+  description: { id: "quiz-settings-description", label: "Description" },
+  time_limit_minutes: { id: "quiz-settings-time-limit", label: "Time limit" },
+  paginate_by_group: { id: "quiz-settings-paginate", label: "Paginate by outline group" },
+  shuffle_questions: { id: "quiz-settings-shuffle", label: "Shuffle top-level questions" },
+  regrade_request_window_days: {
+    id: "quiz-regrade-window-days",
+    label: "Days after grade release",
+  },
+  regrade_request_window_unlimited: {
+    id: "quiz-regrade-window-mode",
+    label: "Regrade request window",
+  },
+  late_cutoff_at: { id: "quiz-late-late-cutoff", label: "Late submission cutoff" },
+  late_penalty: { id: "quiz-late-late-penalty", label: "Late submission penalty" },
+} satisfies FieldErrorTargets;
+
 function QuizSettingsForm({
   courseId,
   quiz,
@@ -225,7 +247,14 @@ function QuizSettingsForm({
     lateFormFromDocument(quiz, timeZone),
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    fieldErrors,
+    formError,
+    setLocalFieldError,
+    clearFieldError,
+    clearErrors,
+    applyApiError,
+  } = useFormErrors("Failed to save quiz settings.");
   const [savedTick, setSavedTick] = useState(false);
 
   // Fields initialize from the loaded document and stay local afterwards:
@@ -234,17 +263,23 @@ function QuizSettingsForm({
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    setError(null);
+    clearErrors();
     const trimmed = timeLimit.trim();
     const parsedLimit = trimmed === "" ? null : Number(trimmed);
     if (parsedLimit !== null && (!Number.isInteger(parsedLimit) || parsedLimit < 1)) {
-      setError("Time limit must be a positive whole number of minutes.");
+      setLocalFieldError(
+        "time_limit_minutes",
+        "Enter a positive whole number of minutes.",
+      );
       setBusy(false);
       return;
     }
     const windowPayload = assessmentWindowPayload(windowMode, windowDays);
     if (windowPayload === null) {
-      setError("Regrade window must be a whole number of days (0 or more).");
+      setLocalFieldError(
+        "regrade_request_window_days",
+        "Enter a whole number of days (0 or more).",
+      );
       setBusy(false);
       return;
     }
@@ -263,7 +298,7 @@ function QuizSettingsForm({
       onSaved(updated);
       setSavedTick(true);
     } catch (e) {
-      setError(errorDetail(e, "Failed to save quiz settings."));
+      applyApiError(e, QUIZ_SETTINGS_FIELD_TARGETS, "Failed to save quiz settings.");
     } finally {
       setBusy(false);
     }
@@ -276,11 +311,8 @@ function QuizSettingsForm({
       aria-label="Quiz settings"
     >
       <h2 className="text-lg font-semibold">Settings</h2>
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
+      <FieldErrorSummary errors={fieldErrors} targets={QUIZ_SETTINGS_FIELD_TARGETS} />
+      <FormError message={formError} className="text-sm text-red-700" />
       {savedTick ? (
         <p role="status" className="text-sm text-green-700">
           Settings saved.
@@ -295,9 +327,11 @@ function QuizSettingsForm({
             id="quiz-settings-open"
             type="datetime-local"
             value={openAt}
-            onChange={(e) => { setSavedTick(false); setOpenAt(e.target.value); }}
+            onChange={(e) => { setSavedTick(false); setOpenAt(e.target.value); clearFieldError("open_at"); }}
+            {...fieldErrorProps("quiz-settings-open", fieldErrors.open_at)}
             className={inputClass}
           />
+          <FieldErrors id="quiz-settings-open" messages={fieldErrors.open_at} />
         </div>
         <div>
           <label htmlFor="quiz-settings-due" className={labelClass}>
@@ -307,9 +341,11 @@ function QuizSettingsForm({
             id="quiz-settings-due"
             type="datetime-local"
             value={dueAt}
-            onChange={(e) => { setSavedTick(false); setDueAt(e.target.value); }}
+            onChange={(e) => { setSavedTick(false); setDueAt(e.target.value); clearFieldError("due_at"); }}
+            {...fieldErrorProps("quiz-settings-due", fieldErrors.due_at)}
             className={inputClass}
           />
+          <FieldErrors id="quiz-settings-due" messages={fieldErrors.due_at} />
         </div>
         <div>
           <label htmlFor="quiz-settings-time-limit" className={labelClass}>
@@ -321,9 +357,11 @@ function QuizSettingsForm({
             min={1}
             step={1}
             value={timeLimit}
-            onChange={(e) => { setSavedTick(false); setTimeLimit(e.target.value); }}
+            onChange={(e) => { setSavedTick(false); setTimeLimit(e.target.value); clearFieldError("time_limit_minutes"); }}
+            {...fieldErrorProps("quiz-settings-time-limit", fieldErrors.time_limit_minutes)}
             className={inputClass}
           />
+          <FieldErrors id="quiz-settings-time-limit" messages={fieldErrors.time_limit_minutes} />
           <p className="mt-1 text-xs text-slate-500">
             When set, each attempt auto-submits this many minutes after the
             learner starts the quiz — never past the due date, so a late
@@ -337,16 +375,21 @@ function QuizSettingsForm({
           <MarkdownField
             id="quiz-settings-description"
             value={description}
-            onChange={(v) => { setSavedTick(false); setDescription(v); }}
+            onChange={(v) => { setSavedTick(false); setDescription(v); clearFieldError("description"); }}
+            ariaInvalid={Boolean(fieldErrors.description?.length)}
+            ariaDescribedby={fieldErrors.description?.length ? "quiz-settings-description-error" : undefined}
             rows={5}
           />
+          <FieldErrors id="quiz-settings-description" messages={fieldErrors.description} />
         </div>
         <div className="sm:col-span-2">
           <label className="flex items-start gap-2 text-sm">
             <input
+              id="quiz-settings-shuffle"
               type="checkbox"
               checked={shuffleQuestions}
-              onChange={(e) => { setSavedTick(false); setShuffleQuestions(e.target.checked); }}
+              onChange={(e) => { setSavedTick(false); setShuffleQuestions(e.target.checked); clearFieldError("shuffle_questions"); }}
+              {...fieldErrorProps("quiz-settings-shuffle", fieldErrors.shuffle_questions)}
               className="mt-0.5"
             />
             <span>
@@ -358,13 +401,16 @@ function QuizSettingsForm({
               </span>
             </span>
           </label>
+          <FieldErrors id="quiz-settings-shuffle" messages={fieldErrors.shuffle_questions} />
         </div>
         <div className="sm:col-span-2">
           <label className="flex items-start gap-2 text-sm">
             <input
+              id="quiz-settings-paginate"
               type="checkbox"
               checked={paginateByGroup}
-              onChange={(e) => { setSavedTick(false); setPaginateByGroup(e.target.checked); }}
+              onChange={(e) => { setSavedTick(false); setPaginateByGroup(e.target.checked); clearFieldError("paginate_by_group"); }}
+              {...fieldErrorProps("quiz-settings-paginate", fieldErrors.paginate_by_group)}
               className="mt-0.5"
             />
             <span>
@@ -377,6 +423,7 @@ function QuizSettingsForm({
               </span>
             </span>
           </label>
+          <FieldErrors id="quiz-settings-paginate" messages={fieldErrors.paginate_by_group} />
         </div>
         <RegradeWindowFields
           idPrefix="quiz-regrade-window"
@@ -385,11 +432,15 @@ function QuizSettingsForm({
           onModeChange={(mode) => {
             setWindowMode(mode);
             setSavedTick(false);
+            clearFieldError("regrade_request_window_unlimited");
           }}
           onDaysChange={(value) => {
             setWindowDays(value);
             setSavedTick(false);
+            clearFieldError("regrade_request_window_days");
           }}
+          modeErrors={fieldErrors.regrade_request_window_unlimited}
+          daysErrors={fieldErrors.regrade_request_window_days}
         />
         {dueAt || quiz.effective_due_at ? (
           <div className="sm:col-span-2">
@@ -399,8 +450,12 @@ function QuizSettingsForm({
               onChange={(next) => {
                 setLate(next);
                 setSavedTick(false);
+                clearFieldError("late_cutoff_at");
+                clearFieldError("late_penalty");
               }}
-                          />
+              cutoffErrors={fieldErrors.late_cutoff_at}
+              penaltyErrors={fieldErrors.late_penalty}
+            />
           </div>
         ) : null}
       </div>

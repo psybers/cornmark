@@ -243,8 +243,11 @@ describe("SettingsPage", () => {
     await user.click(screen.getByRole("button", { name: "Connect" }));
 
     expect(
-      await screen.findByText("A Canvas API token is required."),
+      await screen.findByText("Enter a Canvas API token."),
     ).toBeInTheDocument();
+    const tokenInput = screen.getByLabelText(/API token/);
+    expect(tokenInput).toHaveAttribute("aria-invalid", "true");
+    expect(tokenInput).toHaveAccessibleDescription("Enter a Canvas API token.");
     expect(calls.some((c) => c.method === "POST" && c.url === "/api/v1/lms/connections/")).toBe(
       false,
     );

@@ -49,7 +49,7 @@ export function PdfAssignmentSubmissionsPage() {
   const [error, setError] = useState<string | null>(null);
   const [behalfOpen, setBehalfOpen] = useState(false);
   const [behalfBusy, setBehalfBusy] = useState(false);
-  const [behalfError, setBehalfError] = useState<string | null>(null);
+  const [behalfError, setBehalfError] = useState<unknown>(null);
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(pid)) return;
@@ -92,7 +92,7 @@ export function PdfAssignmentSubmissionsPage() {
         `/courses/${courseId}/pdf-assignments/${pid}/submissions/${doc.id}`,
       );
     } catch (e) {
-      setBehalfError(errorDetail(e, "Submission failed."));
+      setBehalfError(e);
     } finally {
       setBehalfBusy(false);
     }
