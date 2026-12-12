@@ -8,6 +8,7 @@ import type {
   QuizStaffAnswerFeedback,
   QuizStaffResponse,
 } from "../api/client";
+import { AnnotationMarkdown } from "./AnnotationMarkdown";
 import { QuizResponseValue } from "./QuizResponseValue";
 
 /** Option identifiers are DB ids for staff and ``public_id`` UUIDs for learners. */
@@ -324,27 +325,46 @@ export function QuizAutoGradedResponse({
  */
 export function QuizLearnerAutoGradedResponse({
   node,
+  titleId,
   saved,
   feedback,
 }: {
   node: LearnerQuizQuestionNode;
+  titleId: string;
   saved: LearnerQuizSavedResponse | undefined;
   feedback: LearnerQuizAnswerFeedback;
 }) {
+  const bodyId = node.body ? `${titleId}-body` : undefined;
+  const answerLabelId = `${titleId}-graded-answer-label`;
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge status={feedback.status} />
-        <AnsweredBadge answered={feedback.answered} />
-      </div>
-      {feedback.answered ? (
-        <MarkedAnswerBody
-          feedback={feedback}
-          node={node}
-          payload={saved?.payload ?? {}}
-          showCorrectOrder={false}
-        />
+      {node.body ? (
+        <div id={bodyId}>
+          <AnnotationMarkdown text={node.body} />
+        </div>
       ) : null}
+      <div
+        role="group"
+        aria-labelledby={`${titleId} ${answerLabelId}`}
+        aria-describedby={bodyId}
+        className="space-y-2"
+      >
+        <span id={answerLabelId} className="sr-only">
+          Graded answer
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge status={feedback.status} />
+          <AnsweredBadge answered={feedback.answered} />
+        </div>
+        {feedback.answered ? (
+          <MarkedAnswerBody
+            feedback={feedback}
+            node={node}
+            payload={saved?.payload ?? {}}
+            showCorrectOrder={false}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }
