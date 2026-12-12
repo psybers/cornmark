@@ -232,10 +232,10 @@ export function QuizQuestionGradePage() {
       return;
     }
     if (autoFocusedAttemptRef.current === visibleFocusAttemptId) return;
-    void Promise.resolve().then(() => {
-      autoFocusedAttemptRef.current = visibleFocusAttemptId;
-      setExpandedAttemptId(visibleFocusAttemptId);
-    });
+    autoFocusedAttemptRef.current = visibleFocusAttemptId;
+    // The disputed attempt must be expanded deterministically when its
+    // asynchronous request and grading-group document have both arrived.
+    setExpandedAttemptId(visibleFocusAttemptId);
   }, [visibleFocusAttemptId]);
 
   useEffect(() => {
