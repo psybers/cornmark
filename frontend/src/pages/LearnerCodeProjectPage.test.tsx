@@ -106,6 +106,8 @@ interface StubOptions {
   projects?: unknown[];
   files?: unknown;
   groupDoc?: unknown;
+  /** When set, the first files fetch fails with this status; retries succeed. */
+  filesFailFirst?: number;
 }
 
 function stubFetch(opts: StubOptions = {}) {
@@ -113,6 +115,7 @@ function stubFetch(opts: StubOptions = {}) {
   const project = opts.project ?? PROJECT;
   const projects = opts.projects ?? [project];
   const files = opts.files ?? FILES;
+  let filesCalls = 0;
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     if (url === "/api/v1/auth/csrf/") {
@@ -151,6 +154,10 @@ function stubFetch(opts: StubOptions = {}) {
       );
     }
     if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/42/files/") {
+      filesCalls += 1;
+      if (opts.filesFailFirst !== undefined && filesCalls === 1) {
+        return Promise.resolve(jsonResponse({ detail: "boom" }, opts.filesFailFirst));
+      }
       return Promise.resolve(jsonResponse(files));
     }
     if (
@@ -298,6 +305,20 @@ describe("LearnerCodeProjectPage", () => {
         ),
       ).toHaveLength(2),
     );
+  });
+
+  it("recovers from a source-files load failure on retry", async () => {
+    stubFetch({ filesFailFirst: 500 });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
+    expect(await screen.findByText("boom")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    // The retry must both refetch and clear the error panel so the
+    // recovered source view is actually visible.
+    expect(await screen.findByText("Source & annotations")).toBeInTheDocument();
+    expect(screen.queryByText("boom")).not.toBeInTheDocument();
   });
 
   it("renders project, attempts, and loads released results on selection", async () => {
