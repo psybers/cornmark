@@ -64,6 +64,13 @@ const ATTEMPT_STATE_CLASS: Record<string, string> = {
   cancelled: "bg-slate-200 text-slate-700",
 };
 
+const ATTEMPT_STATE_LABEL: Record<string, string> = {
+  pending: "Pending",
+  completed: "Completed",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+
 const FAILURE_COPY: Record<string, string> = {
   invalid_source: "The submitted archive could not be read as source code.",
   dependency_resolution:
@@ -418,7 +425,7 @@ function AttemptResults({
                           : "bg-red-100 text-red-800"
                       }`}
                     >
-                      {t.passed ? "passed" : "failed"}
+                      {t.passed ? "Passed" : "Failed"}
                     </span>
                     {t.score}
                     {t.points ? ` / ${t.points}` : ""}
@@ -1118,7 +1125,7 @@ export function LearnerCodeProjectPage() {
                       ) : null}
                       {a.submitted_on_behalf ? (
                         <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800">
-                          submitted by course staff
+                          Submitted by course staff
                         </span>
                       ) : null}
                       {a.selected_for_grade ? (
@@ -1135,7 +1142,7 @@ export function LearnerCodeProjectPage() {
                   <span
                     className={`rounded px-2 py-0.5 text-xs font-medium ${ATTEMPT_STATE_CLASS[a.state] ?? "bg-slate-200 text-slate-700"}`}
                   >
-                    {a.state}
+                    {ATTEMPT_STATE_LABEL[a.state] ?? a.state}
                     {a.state === "failed" && a.failure_kind
                       ? ` (${a.failure_kind.replaceAll("_", " ")})`
                       : ""}

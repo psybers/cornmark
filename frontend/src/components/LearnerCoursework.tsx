@@ -134,7 +134,9 @@ function itemDetails(item: CourseworkItem, now: number): ReactNode[] {
         ? ((p.submission as { attempt_count?: number }).attempt_count ?? 0)
         : null;
     parts.push(
-      attemptCount === null ? "No submission yet" : `${attemptCount} attempt(s) submitted`,
+      attemptCount === null
+        ? "No submission yet"
+        : `${attemptCount} attempt${attemptCount === 1 ? "" : "s"} submitted`,
     );
   }
   if (item.quiz) {

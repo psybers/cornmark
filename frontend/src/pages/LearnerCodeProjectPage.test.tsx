@@ -1149,7 +1149,7 @@ describe("LearnerCodeProjectPage", () => {
       ).toBe(true),
     );
     expect(
-      await screen.findByText("Regrade requested — under review"),
+      await screen.findByText("Pending"),
     ).toBeInTheDocument();
     // The filed request's own text shows in the history entry.
     expect(
@@ -1186,7 +1186,7 @@ describe("LearnerCodeProjectPage", () => {
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
 
-    expect(await screen.findByText("Regrade request upheld")).toBeInTheDocument();
+    expect(await screen.findByText("Upheld")).toBeInTheDocument();
     expect(screen.getByText(/Rubric applied as written/)).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Request another regrade" }),

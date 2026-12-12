@@ -256,7 +256,7 @@ describe("LearnerCoursework", () => {
     ) as HTMLElement;
     expect(within(card).getByText("Assignment")).toBeInTheDocument();
     expect(within(card).getByText(/25\.00 pts/)).toBeInTheDocument();
-    expect(within(card).getByText(/2 attempt\(s\) submitted/)).toBeInTheDocument();
+    expect(within(card).getByText(/2 attempts submitted/)).toBeInTheDocument();
     expect(
       within(card).getByRole("link", { name: "View" }),
     ).toHaveAttribute("href", "/learner/courses/1/pdf-assignments/21");
