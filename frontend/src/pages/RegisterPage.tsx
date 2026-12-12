@@ -124,7 +124,7 @@ export function RegisterPage() {
           role="status"
           className="mt-4 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900"
         >
-          Your student account registration was received. It does not grant
+          Your student registration was received. It does not grant
           course access by itself. Use the invite code or link from your course
           instructor to request access; you can log in after they approve that
           request.
@@ -146,12 +146,12 @@ export function RegisterPage() {
   return (
     <div className="mx-auto max-w-sm">
       <div className="flex items-center gap-2">
-        <h1 className="text-2xl font-bold">Create a student account</h1>
+        <h1 className="text-2xl font-bold">Register as a student</h1>
         <HelpLink slug="code-projects-learner" />
       </div>
       <p className="mt-2 text-sm text-slate-600">
-        One student account can be reused across courses, but registering does
-        not grant course access by itself. After registering, use the invite
+        One registration supports access to multiple courses, but registering
+        does not grant course access by itself. After registering, use the invite
         code from each course&apos;s instructor to request access.
       </p>
       {/* noValidate: let the API return every field error at once instead of
@@ -224,7 +224,8 @@ export function RegisterPage() {
           />
           <p className="mt-1 text-xs text-slate-500">
             Optional here, but required when you request to join a course.
-            Providing it now pre-fills course join forms.
+            After you use it on a join request, it can prefill future
+            signed-in join forms.
           </p>
           <FieldErrors id="student_id" messages={fieldErrors.student_id} />
         </div>

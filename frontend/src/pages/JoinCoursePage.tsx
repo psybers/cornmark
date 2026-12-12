@@ -256,7 +256,7 @@ export function JoinCoursePage() {
       </p>
       <p className="mt-1 text-sm text-slate-600">
         {invite.approval_mode === "auto"
-          ? "This course auto-approves when your email and student ID together produce exactly one active roster-student match. Zero, multiple, or conflicting matches are reviewed by an instructor."
+          ? "This course auto-approves when exactly one active roster student is matched by either your email or your student ID. Zero, multiple, or conflicting matches are reviewed by an instructor."
           : "An instructor reviews each join request before access is granted."}
       </p>
 
@@ -277,6 +277,7 @@ export function JoinCoursePage() {
             }
             void submitJoin();
           }}
+          noValidate
           className="mt-6 space-y-4"
         >
           <p className="text-sm text-slate-600">

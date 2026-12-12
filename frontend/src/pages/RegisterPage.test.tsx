@@ -66,16 +66,19 @@ afterEach(() => {
 });
 
 describe("RegisterPage", () => {
-  it("frames registration as reusable student account access, not code-project-only access", () => {
+  it("frames registration as reusable course access, not code-project-only access", () => {
     stubRegistrationFetch();
     renderRegister();
 
     expect(
-      screen.getByRole("heading", { name: "Create a student account" }),
+      screen.getByRole("heading", { name: "Register as a student" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/reused across courses/)).toBeInTheDocument();
+    expect(screen.getByText(/access to multiple courses/)).toBeInTheDocument();
     expect(
       screen.getByText(/required when you request to join a course/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/prefill future signed-in join forms/),
     ).toBeInTheDocument();
   });
 

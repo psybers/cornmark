@@ -283,7 +283,7 @@ function SignedOutLanding() {
             to="/register"
             className="rounded-lg border border-indigo-200 px-6 py-3 text-sm font-semibold text-white hover:bg-white/10"
           >
-            Create a student account
+            Register as a student
           </Link>
         </div>
         <p className="mt-4 text-sm text-indigo-200">

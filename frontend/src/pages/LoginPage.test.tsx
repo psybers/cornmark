@@ -57,7 +57,7 @@ describe("LoginPage", () => {
       screen.getByText(/Instructor and TA accounts are created by your administrator/),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Create a student account" }),
+      screen.getByRole("link", { name: "Register as a student" }),
     ).toHaveAttribute("href", "/register");
     expect(
       screen.queryByRole("link", { name: "Register for code projects" }),

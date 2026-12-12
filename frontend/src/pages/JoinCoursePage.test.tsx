@@ -24,34 +24,50 @@ function renderInvite(token = "invite-token") {
 function stubInviteFetch({
   approvalMode = "auto",
   joinStatus = "approved",
+  authenticated = false,
 }: {
   approvalMode?: "auto" | "manual";
   joinStatus?: "approved" | "pending";
+  authenticated?: boolean;
 } = {}) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-      if (url === "/api/v1/invites/invite-token/") {
-        return Promise.resolve(
-          jsonResponse({ course_name: "Biology 101", approval_mode: approvalMode }),
-        );
-      }
-      if (url === "/api/v1/auth/me/") {
-        return Promise.resolve(
-          jsonResponse({ code: "not_authenticated", detail: "Not signed in.", request_id: "" }, 401),
-        );
-      }
-      if (url === "/api/v1/auth/csrf/") {
-        return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
-      }
-      if (url === "/api/v1/invites/invite-token/join/" && init?.method === "POST") {
-        return Promise.resolve(jsonResponse({ status: joinStatus }, 201));
-      }
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    if (url === "/api/v1/invites/invite-token/") {
       return Promise.resolve(
-        jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404),
+        jsonResponse({ course_name: "Biology 101", approval_mode: approvalMode }),
       );
-    }),
-  );
+    }
+    if (url === "/api/v1/auth/me/") {
+      return Promise.resolve(
+        authenticated
+          ? jsonResponse({ email: "student@example.com" })
+          : jsonResponse(
+              { code: "not_authenticated", detail: "Not signed in.", request_id: "" },
+              401,
+            ),
+      );
+    }
+    if (url === "/api/v1/learner/registration/") {
+      return Promise.resolve(jsonResponse({ student_id: "" }));
+    }
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    if (url === "/api/v1/invites/invite-token/join/" && init?.method === "POST") {
+      return Promise.resolve(jsonResponse({ status: joinStatus }, 201));
+    }
+    return Promise.resolve(
+      jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404),
+    );
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+function joinPostCount(fetchMock: ReturnType<typeof vi.fn>): number {
+  return fetchMock.mock.calls.filter((call) => {
+    const [url, init] = call as [string, RequestInit?];
+    return url === "/api/v1/invites/invite-token/join/" && init?.method === "POST";
+  }).length;
 }
 
 afterEach(() => {
@@ -71,6 +87,33 @@ describe("JoinCoursePage", () => {
     expect(screen.getByLabelText("Invite code or link")).toHaveFocus();
   });
 
+  it("requires a student ID before anonymous join submission", async () => {
+    const fetchMock = stubInviteFetch();
+    renderInvite();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Submit join request" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Student ID is required.",
+    );
+    expect(joinPostCount(fetchMock)).toBe(0);
+  });
+
+  it("requires a student ID before authenticated join submission", async () => {
+    const fetchMock = stubInviteFetch({ authenticated: true });
+    renderInvite();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Request to join" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Student ID is required.",
+    );
+    expect(joinPostCount(fetchMock)).toBe(0);
+  });
 
   it("explains required student ID and the email-or-ID auto-approve rule", async () => {
     stubInviteFetch({ approvalMode: "auto" });
@@ -82,7 +125,9 @@ describe("JoinCoursePage", () => {
     expect(
       screen.getByText("Student ID is required on every join request."),
     ).toBeInTheDocument();
-    expect(screen.getByText(/email and student ID together produce exactly one/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/matched by either your email or your student ID/),
+    ).toBeInTheDocument();
   });
 
   it("describes approved access as coursework rather than only code projects", async () => {
@@ -106,11 +151,11 @@ describe("JoinCoursePage", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Submit join request" }));
 
-    expect(await screen.findByText(/access this course's coursework/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/access this course's coursework/),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/code projects/)).not.toBeInTheDocument();
   });
-
-
 
   it("explains how an existing pending registration attaches to a new invite", async () => {
     stubInviteFetch();
@@ -124,5 +169,4 @@ describe("JoinCoursePage", () => {
       screen.getByRole("button", { name: "Submit join request" }),
     ).toBeInTheDocument();
   });
-
 });

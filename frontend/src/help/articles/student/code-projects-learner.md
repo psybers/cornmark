@@ -9,7 +9,7 @@ order: 21
 
 1. Register with your email on the register page — one account per email, reusable across courses — or sign in if you already have one. Registering does not grant course access by itself.
 2. Enter your course's **invite code** (or open the instructor's invite link) and provide your institutional student ID. A student ID is required on every join request, even if you did not provide one when registering. If you already registered but do not yet have course access, use the same email and password on the invite form so the request attaches to that existing registration.
-3. If the invite uses **auto-approve on roster match**, your request is approved immediately only when your account email and student ID together produce exactly one active roster-student match across login IDs or SIS IDs. Zero, multiple, or conflicting matches remain pending for instructor review before the course's coursework appears for you.
+3. If the invite uses **auto-approve on roster match**, your request is approved immediately only when exactly one active roster student is matched by either your account email or the student ID you entered, compared against roster login IDs and SIS IDs. Zero, multiple, or conflicting matches remain pending for instructor review before the course's coursework appears for you.
 
 ## Coursework list
 
