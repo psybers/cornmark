@@ -412,6 +412,22 @@ describe("LearnerQuizPage", () => {
     expect(await screen.findByText(/Submitted/)).toBeInTheDocument();
   });
 
+  it("does not submit when flushing a pending autosave fails", async () => {
+    const calls = stubFetch({ attempt: attemptDoc(), putStatus: 500 });
+    renderPage();
+
+    const box = await screen.findByRole("textbox", { name: "Define osmosis" });
+    await userEvent.type(box, "salt");
+    await userEvent.click(await screen.findByRole("button", { name: "Submit quiz" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Yes, submit" }));
+
+    expect(
+      await screen.findByText("Some answers could not be saved; the quiz was not submitted."),
+    ).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "PUT" && c.url.includes("/responses/11/"))).toBe(true);
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/attempt/submit/"))).toBe(false);
+  });
+
   it("shows a conflict notice with reload when a save hits 409", async () => {
     stubFetch({ attempt: attemptDoc(), putStatus: 409 });
     renderPage();

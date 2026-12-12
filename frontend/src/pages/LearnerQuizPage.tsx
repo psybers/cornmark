@@ -350,7 +350,7 @@ export function LearnerQuizPage() {
         // Incomplete drafts cannot be cleared server-side — keep the
         // last saved answer and say so instead of silently diverging.
         setStatus(node.id, saved ? "incomplete" : "idle");
-        return false;
+        return true;
       }
       // Skip no-op saves (payload identical to last saved).
       if (saved && JSON.stringify(saved.payload) === JSON.stringify(payload)) {
