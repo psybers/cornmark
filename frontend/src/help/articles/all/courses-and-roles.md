@@ -34,11 +34,11 @@ When a roster sync detects a changed name, institutional ID, enrollment state, o
 
 Students self-register for course access with one reusable account per email:
 
-1. Register with an email address, or sign in if you already have an account.
-2. Open the course's **invite code** link or enter the code on the join page.
+1. Register with an email address, or sign in if you already have an account. Registering does not grant course access by itself.
+2. Open the course's **invite code** link or enter the code on the join page, then provide your institutional student ID. A student ID is required on every join request. A student who registered before receiving the invite reuses the same email and password so the request attaches to the existing registration.
 3. The invite controls approval:
    - **Manual approval** sends the request to the instructor, who links it to an active roster enrollment (or, on a disconnected course with no LMS roster, approves the learner directly) or rejects it.
-   - **Auto-approve on roster match** approves the request immediately only when the claimed email matches exactly one active roster student's login ID or SIS ID; anything else stays in the manual queue. This mode needs an LMS-linked course — disconnected courses always use manual approval.
+   - **Auto-approve on roster match** approves the request immediately only when exactly one active roster student has a login ID or SIS ID equal to either the claimed email or the claimed student ID; zero, multiple, or conflicting matches stay in the manual queue. This mode needs an LMS-linked course — disconnected courses always use manual approval.
 
 An instructor may revoke approved access later. Access is never inferred from a claimed email or name alone except under the exact auto-approve rule above.
 

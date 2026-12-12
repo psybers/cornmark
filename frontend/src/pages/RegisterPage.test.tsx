@@ -66,6 +66,36 @@ afterEach(() => {
 });
 
 describe("RegisterPage", () => {
+  it("frames registration as reusable course access, not code-project-only access", () => {
+    stubRegistrationFetch();
+    renderRegister();
+
+    expect(
+      screen.getByRole("heading", { name: "Register as a student" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/access to multiple courses/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/required when you request to join a course/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/prefill future signed-in join forms/),
+    ).toBeInTheDocument();
+  });
+
+  it("directs a completed registration to enter a course invite", async () => {
+    stubRegistrationFetch();
+    renderRegister();
+    fillForm();
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Registration received" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Enter an invite code" }),
+    ).toHaveAttribute("href", "/join");
+  });
+
   it("submits registration and shows the uniform pending state", async () => {
     const fetchMock = stubRegistrationFetch();
     renderRegister();
@@ -76,7 +106,7 @@ describe("RegisterPage", () => {
       await screen.findByRole("heading", { name: "Registration received" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/pending instructor approval/i),
+      screen.getByText(/does not grant course access by itself/i),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute(
       "href",

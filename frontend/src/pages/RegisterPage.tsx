@@ -124,16 +124,20 @@ export function RegisterPage() {
           role="status"
           className="mt-4 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900"
         >
-          Your registration is pending instructor approval. You will be able to
-          log in once a course instructor approves it — no further action is
-          needed here.
+          Your student registration was received. It does not grant
+          course access by itself. Use the invite code or link from your course
+          instructor to request access; you can log in after they approve that
+          request.
         </p>
         <p className="mt-4 text-sm text-slate-600">
-          Already approved?{" "}
+          <Link to="/join" className="text-sky-700 hover:underline">
+            Enter an invite code
+          </Link>{" "}
+          to request course access. Already approved?{" "}
           <Link to="/login" className="text-sky-700 hover:underline">
             Log in
           </Link>
-          . If you believe this is a mistake, contact your course instructor.
+          .
         </p>
       </div>
     );
@@ -142,12 +146,13 @@ export function RegisterPage() {
   return (
     <div className="mx-auto max-w-sm">
       <div className="flex items-center gap-2">
-        <h1 className="text-2xl font-bold">Register for code projects</h1>
+        <h1 className="text-2xl font-bold">Register as a student</h1>
         <HelpLink slug="code-projects-learner" />
       </div>
       <p className="mt-2 text-sm text-slate-600">
-        Student accounts are approved by a course instructor before they can be
-        used. Registering does not grant access by itself.
+        You can use one registration to request access to multiple courses,
+        but registering does not grant course access by itself. Use the invite
+        code from each course&apos;s instructor to request access.
       </p>
       {/* noValidate: let the API return every field error at once instead of
           the browser blocking submit on the first invalid field. */}
@@ -218,8 +223,9 @@ export function RegisterPage() {
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
           <p className="mt-1 text-xs text-slate-500">
-            Your institutional student ID — it pre-fills the join form when
-            you enter a course invite code.
+            Optional here, but required when you request to join a course.
+            After you use it on a join request, it can prefill future
+            signed-in join forms.
           </p>
           <FieldErrors id="student_id" messages={fieldErrors.student_id} />
         </div>
@@ -285,7 +291,7 @@ export function RegisterPage() {
         </button>
       </form>
       <p className="mt-4 text-sm text-slate-600">
-        Already have an account?{" "}
+        Already approved in another course?{" "}
         <Link to="/login" className="text-sky-700 hover:underline">
           Log in
         </Link>

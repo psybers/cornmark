@@ -63,7 +63,8 @@ export function LoginPage() {
         <HelpLink slug="welcome" />
       </div>
       <p className="mt-2 text-sm text-slate-600">
-        Accounts are created by your administrator. Contact them if you need access.
+        Instructor and TA accounts are created by your administrator. Students
+        can self-register, then request course access with an invite code.
       </p>
       {demoMode ? (
         <div className="mt-3 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
@@ -140,7 +141,7 @@ export function LoginPage() {
       <p className="mt-4 text-sm text-slate-600">
         New student?{" "}
         <Link to="/register" className="text-sky-700 hover:underline">
-          Register for code projects
+          Register as a student
         </Link>
       </p>
     </div>

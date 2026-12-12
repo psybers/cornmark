@@ -112,6 +112,9 @@ describe("HomePage signed-out landing", () => {
       expect(img.getAttribute("src")).not.toBe("");
     }
     expect(screen.getAllByText(/Haskell/).length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("link", { name: "Register as a student" }),
+    ).toHaveAttribute("href", "/register");
   });
 });
 
