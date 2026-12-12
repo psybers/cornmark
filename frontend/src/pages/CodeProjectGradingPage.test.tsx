@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -108,7 +108,7 @@ const RESULTS = {
   },
 };
 
-function stubFetch() {
+function stubFetch(saveResponder?: () => Promise<Response>) {
   const requests: { url: string; method: string; body?: string }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     if (url === "/api/v1/auth/csrf/") {
@@ -122,7 +122,24 @@ function stubFetch() {
     if (url === "/api/v1/courses/1/code-projects/2/attempts/8/results/") {
       return Promise.resolve(jsonResponse(RESULTS));
     }
+    if (url === "/api/v1/courses/1/code-projects/2/attempts/7/results/") {
+      return Promise.resolve(
+        jsonResponse({
+          ...RESULTS,
+          attempt_id: 7,
+          manual_criteria: [
+            {
+              ...RESULTS.manual_criteria[0],
+              score: "4.00",
+              comment: "already graded",
+              score_revision: 2,
+            },
+          ],
+        }),
+      );
+    }
     if (url === "/api/v1/courses/1/code-projects/2/attempts/8/scores/style/" && method === "PUT") {
+      if (saveResponder) return saveResponder();
       return Promise.resolve(jsonResponse({ criterion_key: "style", score: "4.50", comment: "clear", revision: 1 }));
     }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
@@ -166,10 +183,12 @@ function ManualNavigationHarness() {
   );
 }
 
-function renderManual() {
+function renderManual(
+  path = "/courses/1/code-projects/2/grading/criteria/style/attempts/8",
+) {
   return render(
     <MemoryRouter
-      initialEntries={["/courses/1/code-projects/2/grading/criteria/style/attempts/8"]}
+      initialEntries={[path]}
     >
       <Routes>
         <Route
@@ -182,6 +201,11 @@ function renderManual() {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+async function flushEffects() {
+  await act(async () => {});
+}
+
 
 describe("CodeProjectGradingPage", () => {
   it("renders automated and manual matrix cells with focused grading links", async () => {
@@ -241,6 +265,89 @@ describe("ProjectManualGradePage", () => {
       });
     });
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
+  });
+
+  it("removes the matrix return and exposes save shortcuts plus shortcut help", async () => {
+    const requests = stubFetch();
+    renderManual();
+
+    expect(await screen.findByRole("heading", { name: "Style" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Back to matrix/i })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }));
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    expect(dialog).toHaveTextContent("Previous / next student");
+    expect(dialog).toHaveTextContent("Save and go to next ungraded student");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    const score = screen.getByLabelText("Score for Style");
+    await userEvent.type(score, "4.50");
+    await userEvent.type(screen.getByLabelText("Comment for Style"), "clear");
+    const before = requests.filter((r) => r.method === "PUT").length;
+    fireEvent.keyDown(score, { key: "s", ctrlKey: true });
+
+    await waitFor(() => {
+      expect(requests.filter((r) => r.method === "PUT").length).toBe(before + 1);
+    });
+  });
+
+  it("navigates students with arrow and next-ungraded shortcuts", async () => {
+    stubFetch();
+    renderManual("/courses/1/code-projects/2/grading/criteria/style/attempts/7");
+
+    expect(await screen.findByText(/Ada Learner/)).toBeInTheDocument();
+    await flushEffects();
+    fireEvent.keyDown(window, { key: "z" });
+    expect(await screen.findByText(/Grace Learner/)).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(await screen.findByText(/Ada Learner/)).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(await screen.findByText(/Grace Learner/)).toBeInTheDocument();
+  });
+
+  it("confirms before discarding unsaved manual grading edits", async () => {
+    stubFetch();
+    renderManual();
+
+    expect(await screen.findByText(/Grace Learner/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Score for Style"), "4");
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    await userEvent.click(screen.getByRole("link", { name: "View entire project" }));
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(confirmSpy).toHaveBeenCalledWith("Discard unsaved manual grading changes?");
+    expect(screen.getByText(/Grace Learner/)).toBeInTheDocument();
+
+    confirmSpy.mockReturnValue(true);
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(await screen.findByText(/Ada Learner/)).toBeInTheDocument();
+    confirmSpy.mockRestore();
+  });
+
+  it("does not advance past edits made while save-and-next is in flight", async () => {
+    let resolveSave!: (response: Response) => void;
+    const saveResponse = new Promise<Response>((resolve) => {
+      resolveSave = resolve;
+    });
+    const requests = stubFetch(() => saveResponse);
+    renderManual();
+
+    expect(await screen.findByText(/Grace Learner/)).toBeInTheDocument();
+    const score = screen.getByLabelText("Score for Style");
+    await userEvent.type(score, "4");
+    await userEvent.click(screen.getByRole("button", { name: "Save & next ungraded" }));
+    await waitFor(() => {
+      expect(requests.some((r) => r.method === "PUT")).toBe(true);
+    });
+
+    await userEvent.type(score, "5");
+    resolveSave(jsonResponse({ criterion_key: "style", score: "4", comment: "", revision: 1 }));
+
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(screen.getByText(/Grace Learner/)).toBeInTheDocument();
+    expect(screen.queryByText(/Ada Learner/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Score for Style")).toHaveValue("45");
   });
 
   it("ignores stale attempt responses during fast manual-entry navigation", async () => {
