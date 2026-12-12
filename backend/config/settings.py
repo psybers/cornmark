@@ -66,6 +66,13 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+# Public application origin used in externally visible links (password reset
+# emails). Empty falls back to the current request origin, which is suitable
+# for local development but should be explicit behind production proxies.
+APP_ORIGIN = _env_str("CORNMARK_APP_ORIGIN", "").rstrip("/")
+if APP_ORIGIN and not APP_ORIGIN.startswith(("http://", "https://")):
+    raise ImproperlyConfigured("CORNMARK_APP_ORIGIN must be an http(s) origin.")
+
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
     for origin in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",")
@@ -319,6 +326,7 @@ REST_FRAMEWORK = {
         "login": _env_str("DJANGO_LOGIN_THROTTLE_RATE", "10/min"),
         "registration": _env_str("DJANGO_REGISTRATION_THROTTLE_RATE", "10/min"),
         "password_change": _env_str("DJANGO_PASSWORD_CHANGE_THROTTLE_RATE", "10/min"),
+        "password_reset": _env_str("DJANGO_PASSWORD_RESET_THROTTLE_RATE", "5/min"),
     },
     # Decimal points serialize as strings in JSON (PLAN.md API contract).
     "COERCE_DECIMAL_TO_STRING": True,

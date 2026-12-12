@@ -5002,3 +5002,32 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Screenshots** — regeneration was attempted with `CORNMARK_API_ORIGIN=http://localhost:8000 pnpm screenshots -- --filter …`, but the current shared demo database references private exam objects missing from the running Docker volume, so recaptured images contained broken template/packet renders. Because `reset_demo` is forbidden against shared dev state, those binary screenshot changes were reverted; no screenshot image changes are included. The manifest route correction is included so future legitimate captures use `/outline`.
 - **Not applicable / not run** — backend lint/type/tests and API drift checks: no backend/API contract change. Live browser workflow specs were not run locally because they reset shared demo state; CI covers the updated quiz workflow path.
 - **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
+
+## Enumeration-safe password reset (branch `devin/password-reset`, 2026-12-12)
+
+### Completed
+
+- Added signed-out password recovery: `POST /api/v1/auth/password-reset/` accepts an email behind explicit CSRF and per-IP throttling, always returns the same success body whether the address is unknown, inactive, or attached to an active account, and sends mail only for active accounts. Mail delivery failures are logged without the reset URL and do not change the public response.
+- Reset mail contains a `/reset-password/<uid>/<token>` link using Django's signed password-reset token generator. Links are time-limited, single-use in practice because the password hash is token state, invalid for inactive/unknown accounts, and use configured `CORNMARK_APP_ORIGIN` when present (falling back to the request origin for local development).
+- Added `POST /api/v1/auth/password-reset/confirm/` with CSRF/throttling, password-validator enforcement, confirmation matching, uniform invalid/expired-link errors, session invalidation through the credential hash change, and synchronization of open learner-registration password hashes.
+- Added `/forgot-password` and `/reset-password/:uid/:token` React pages, a login-page forgot-password link, generated API types/client helpers, OpenAPI artifacts, authorization-audit public-route coverage, operator/help documentation, `DJANGO_PASSWORD_RESET_THROTTLE_RATE`, and Compose passthrough for the new reset throttle/app-origin settings.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-password-reset`)
+
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q apps/accounts/tests/test_auth_api.py` — **41 passed** (uniform unknown/known responses, no email for inactive/unknown accounts, configured/fallback link origins, CSRF, mail failure non-disclosure, successful reset/login, single-use and invalid token rejection, validation failures, session invalidation, registration-hash sync, throttling).
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q tests/test_api_authorization_audit.py apps/accounts/tests/test_auth_api.py -n auto --dist loadfile` — **44 passed**.
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run ruff check .` — clean.
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run ruff format --check .` — clean (443 files).
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — clean (443 files).
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run python manage.py check` — clean.
+- `. .env && cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q -n auto --dist loadfile apps/accounts/tests apps/courses/tests tests` — **1089 passed, 33 skipped**; warnings only (existing staticfiles/pagination/thread warnings).
+- `cd frontend && pnpm exec vitest run src/pages/ForgotPasswordPage.test.tsx src/pages/ResetPasswordPage.test.tsx src/pages/LoginPage.test.tsx` — **14 passed**.
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — TypeScript and ESLint clean; **963 passed** across 102 test files; production build succeeded. Vite reported only the existing large-chunk warning; jsdom reported known non-fatal navigation messages.
+- `docker compose config --quiet` — clean.
+- `git diff --check` — clean.
+- `./scripts/check-api-drift.sh` — regenerated the intentional contract changes; the script correctly reported uncommitted artifacts as drift before commit. It must be rerun after commit for the clean tree check.
+
+### Not run / next
+
+- Live browser/e2e verification was not run locally because the worktree backend is not yet deployed; backend API and component tests cover the reset request/confirm flow, while CI smoke/workflow specs run after merge.
+- Next: commit, push, open/review/CI/merge the PR, rerun API drift on the clean tree as applicable, redeploy `main`, and clean up the worktree.

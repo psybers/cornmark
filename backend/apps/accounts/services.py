@@ -1,4 +1,4 @@
-"""Student-registration and course-join domain rules (M5, ADR 0038).
+"""Student-registration, course-join, and credential domain rules.
 
 All registration/join lifecycle mutations go through these services so the
 public endpoint, the instructor approval API, invite auto-approval, and
@@ -9,12 +9,19 @@ only approved join requests can be revoked, and every transition is
 serialized on the relevant row and audited.
 """
 
+import logging
+from collections.abc import Callable
+
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
+from django.contrib.auth.tokens import default_token_generator
+from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import Http404
 from django.utils import timezone
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework import exceptions
 
 from apps.accounts.managers import normalize_email_address
@@ -27,6 +34,8 @@ from apps.accounts.models import (
 from apps.courses.models import Course, CourseInvite
 from apps.lms.models import Enrollment, Student
 from config.exceptions import ConflictError
+
+logger = logging.getLogger(__name__)
 
 
 def _open_registration(email: str) -> StudentRegistration | None:
@@ -672,6 +681,67 @@ def sync_open_registration_password_hashes(user: User, *, actor: User | None) ->
                 actor=actor,
                 detail="password changed",
             )
+
+
+def send_password_reset_email(*, email: str, reset_url_builder: Callable[[str, str], str]) -> bool:
+    """Send a password-reset link for an active account if one exists.
+
+    Returns whether a message was attempted for an account, but API callers
+    intentionally ignore this value so the response cannot disclose which
+    email addresses have accounts. Mail failures are logged without message
+    content and likewise never alter the public response.
+    """
+    normalized = normalize_email_address(email)
+    user = User.objects.filter(email=normalized, is_active=True).first()
+    if user is None:
+        return False
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    reset_url = reset_url_builder(uid, token)
+    body = (
+        "A password reset was requested for this CornMark account.\n\n"
+        f"Reset your password: {reset_url}\n\n"
+        "This link expires after a limited time and can be used once. "
+        "If you did not request a password reset, you can ignore this email."
+    )
+    try:
+        send_mail(
+            "Reset your CornMark password",
+            body,
+            settings.DEFAULT_FROM_EMAIL,
+            [user.email],
+        )
+    except Exception:
+        logger.exception("password reset email failed (user_id=%s)", user.pk)
+    return True
+
+
+def user_for_password_reset(uid: str) -> User | None:
+    """Resolve the active account encoded in a password-reset link."""
+    try:
+        user_pk = force_str(urlsafe_base64_decode(uid))
+    except (TypeError, ValueError, OverflowError, UnicodeDecodeError):
+        return None
+    return User.objects.filter(pk=user_pk, is_active=True).first()
+
+
+def reset_password_with_token(*, uid: str, token: str, new_password: str) -> User:
+    """Reset an account password when its signed one-time token is valid.
+
+    The credential write shares the registration-hash invariant with the
+    authenticated password-change path. Changing the hash invalidates all
+    existing Django sessions for the account.
+    """
+    user = user_for_password_reset(uid)
+    if user is None or not default_token_generator.check_token(user, token):
+        raise exceptions.ValidationError(
+            "This password reset link is invalid or expired. Request a new one."
+        )
+    with transaction.atomic():
+        user.set_password(new_password)
+        user.save(update_fields=["password"])
+        sync_open_registration_password_hashes(user, actor=None)
+    return user
 
 
 def change_password(*, user: User, current_password: str, new_password: str) -> None:

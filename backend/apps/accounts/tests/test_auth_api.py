@@ -542,3 +542,230 @@ def test_authenticated_login_attempts_are_throttled(
         assert _json(response)["code"] == "throttled"
     finally:
         cache.clear()
+
+
+PASSWORD_RESET_URL = "/api/v1/auth/password-reset/"
+PASSWORD_RESET_CONFIRM_URL = "/api/v1/auth/password-reset/confirm/"
+
+
+def _request_reset(client: Client, email: str) -> Any:
+    return _post_json(
+        client,
+        PASSWORD_RESET_URL,
+        {"email": email},
+        csrf_token=_csrf_token(client),
+    )
+
+
+@pytest.mark.django_db
+def test_password_reset_request_is_uniform_for_unknown_and_known_email(
+    csrf_client: Client, user: User
+) -> None:
+    from django.core import mail
+
+    unknown = _request_reset(csrf_client, "missing@example.com")
+    assert unknown.status_code == 200
+    assert len(mail.outbox) == 0
+
+    known = _request_reset(csrf_client, "  INSTRUCTOR@Example.COM ")
+    assert known.status_code == 200
+    assert _json(known) == _json(unknown)
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == [user.email]
+    assert "/reset-password/" in mail.outbox[0].body
+    assert "http://testserver/reset-password/" in mail.outbox[0].body
+
+
+@pytest.mark.django_db
+def test_password_reset_email_uses_configured_app_origin(
+    csrf_client: Client, user: User, settings: Any
+) -> None:
+    from django.core import mail
+
+    settings.APP_ORIGIN = "https://cornmark.example.test"
+    response = _request_reset(csrf_client, user.email)
+    assert response.status_code == 200
+    assert len(mail.outbox) == 1
+    assert "https://cornmark.example.test/reset-password/" in mail.outbox[0].body
+
+
+@pytest.mark.django_db
+def test_password_reset_request_does_not_email_inactive_or_missing_accounts(
+    csrf_client: Client, user: User
+) -> None:
+    from django.core import mail
+
+    user.is_active = False
+    user.save(update_fields=["is_active"])
+    response = _request_reset(csrf_client, user.email)
+    assert response.status_code == 200
+    assert len(mail.outbox) == 0
+
+
+@pytest.mark.django_db
+def test_password_reset_request_requires_csrf(csrf_client: Client, user: User) -> None:
+    csrf_client.get(CSRF_URL)
+    response = _post_json(csrf_client, PASSWORD_RESET_URL, {"email": user.email})
+    assert response.status_code == 403
+    assert _json(response)["code"] == "csrf_failed"
+
+
+@pytest.mark.django_db
+def test_password_reset_request_survives_mail_failure_without_disclosure(
+    csrf_client: Client, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(
+        "apps.accounts.services.send_mail", Mock(side_effect=RuntimeError("smtp unavailable"))
+    )
+    response = _request_reset(csrf_client, user.email)
+    assert response.status_code == 200
+    assert "If an account exists" in _json(response)["detail"]
+
+
+def _reset_token(user: User) -> tuple[str, str]:
+    from django.contrib.auth.tokens import default_token_generator
+    from django.utils.encoding import force_bytes
+    from django.utils.http import urlsafe_base64_encode
+
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    return uid, default_token_generator.make_token(user)
+
+
+def _confirm_reset(
+    client: Client,
+    uid: str,
+    token: str,
+    password: str = "a-reset-passphrase",
+    confirm: str | None = None,
+) -> Any:
+    return _post_json(
+        client,
+        PASSWORD_RESET_CONFIRM_URL,
+        {
+            "uid": uid,
+            "token": token,
+            "new_password": password,
+            "new_password_confirm": password if confirm is None else confirm,
+        },
+        csrf_token=_csrf_token(client),
+    )
+
+
+@pytest.mark.django_db
+def test_password_reset_confirm_changes_password_and_allows_login(
+    csrf_client: Client, user: User
+) -> None:
+    uid, token = _reset_token(user)
+    response = _confirm_reset(csrf_client, uid, token)
+    assert response.status_code == 204
+    user.refresh_from_db()
+    assert user.check_password("a-reset-passphrase")
+    assert _login(csrf_client, password="correct-horse").status_code == 401
+    assert _login(csrf_client, password="a-reset-passphrase").status_code == 200
+
+
+@pytest.mark.django_db
+def test_password_reset_invalidates_existing_sessions(csrf_client: Client, user: User) -> None:
+    other = Client(enforce_csrf_checks=True)
+    other.force_login(user)
+    assert other.get(ME_URL).status_code == 200
+
+    uid, token = _reset_token(user)
+    assert _confirm_reset(csrf_client, uid, token).status_code == 204
+    assert other.get(ME_URL).status_code == 401
+
+
+@pytest.mark.django_db
+def test_password_reset_token_is_single_use(csrf_client: Client, user: User) -> None:
+    uid, token = _reset_token(user)
+    assert _confirm_reset(csrf_client, uid, token).status_code == 204
+    response = _confirm_reset(csrf_client, uid, token, password="another-reset-passphrase")
+    assert response.status_code == 400
+    user.refresh_from_db()
+    assert user.check_password("a-reset-passphrase")
+
+
+@pytest.mark.django_db
+def test_password_reset_confirm_rejects_invalid_uid_and_token_uniformly(
+    csrf_client: Client, user: User
+) -> None:
+    uid, token = _reset_token(user)
+    invalid_uid = _confirm_reset(csrf_client, "not-a-uid", token)
+    invalid_token = _confirm_reset(csrf_client, uid, "not-a-token")
+    assert invalid_uid.status_code == 400
+    assert invalid_token.status_code == 400
+    assert _json(invalid_uid)["detail"] == _json(invalid_token)["detail"]
+    assert "invalid or expired" in _json(invalid_token)["detail"]
+
+
+@pytest.mark.django_db
+def test_password_reset_confirm_validates_password_and_confirmation(
+    csrf_client: Client, user: User
+) -> None:
+    uid, token = _reset_token(user)
+    mismatch = _confirm_reset(csrf_client, uid, token, confirm="different-passphrase")
+    assert mismatch.status_code == 400
+    assert "new_password_confirm" in _json(mismatch)["field_errors"]
+
+    weak = _confirm_reset(csrf_client, uid, token, password="12345678")
+    assert weak.status_code == 400
+    assert "new_password" in _json(weak)["field_errors"]
+    user.refresh_from_db()
+    assert user.check_password("correct-horse")
+
+
+@pytest.mark.django_db
+def test_password_reset_confirm_syncs_open_registration_hash(
+    csrf_client: Client, user: User
+) -> None:
+    registration = StudentRegistration.objects.create(
+        email=user.email,
+        name="Learner",
+        password_hash=make_password("correct-horse"),
+        status=StudentRegistration.Status.APPROVED,
+        user=user,
+    )
+    uid, token = _reset_token(user)
+    assert _confirm_reset(csrf_client, uid, token).status_code == 204
+    registration.refresh_from_db()
+    assert check_password("a-reset-passphrase", registration.password_hash)
+
+
+@pytest.mark.django_db
+def test_password_reset_confirm_requires_csrf(csrf_client: Client, user: User) -> None:
+    uid, token = _reset_token(user)
+    csrf_client.get(CSRF_URL)
+    response = _post_json(
+        csrf_client,
+        PASSWORD_RESET_CONFIRM_URL,
+        {
+            "uid": uid,
+            "token": token,
+            "new_password": "a-reset-passphrase",
+            "new_password_confirm": "a-reset-passphrase",
+        },
+    )
+    assert response.status_code == 403
+    assert _json(response)["code"] == "csrf_failed"
+
+
+@pytest.mark.django_db
+def test_password_reset_requests_are_throttled_per_ip(
+    csrf_client: Client, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from django.core.cache import cache
+
+    from apps.accounts.api import PasswordResetRateThrottle
+
+    cache.clear()
+    monkeypatch.setattr(PasswordResetRateThrottle, "THROTTLE_RATES", {"password_reset": "2/min"})
+    try:
+        assert _request_reset(csrf_client, user.email).status_code == 200
+        assert _request_reset(csrf_client, "missing@example.com").status_code == 200
+        response = _request_reset(csrf_client, user.email)
+        assert response.status_code == 429
+        assert _json(response)["code"] == "throttled"
+    finally:
+        cache.clear()

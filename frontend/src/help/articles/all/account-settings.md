@@ -15,6 +15,8 @@ The **Settings** page lets staff update their display name (first/last name); le
 
 Everyone can change their password from Settings: enter your current password, then type the new one twice. Changing your password signs out your other sessions; this session stays signed in.
 
+If you cannot log in, use **Forgot your password?** on the login page and enter your account email. CornMark always shows the same response whether or not that address has an account, so the form cannot be used to discover registered emails. When an account exists, the email contains a time-limited single-use reset link. Resetting the password signs out existing sessions.
+
 Staff also use Settings to add and manage LMS connections — Canvas, D2L Brightspace, Moodle, or the offline fake provider. Canvas and Moodle take an API token plus the instance base URL; D2L Brightspace signs in through its OAuth consent screen. Connections also cover course syncs, reconnects, and deletion. Credentials are stored encrypted and are never shown again. Learners do not manage LMS connections.
 
 ![Account settings page](images/account-settings.png)

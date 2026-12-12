@@ -9,6 +9,7 @@ the check for authenticated requests.
 
 from typing import Any, ClassVar, cast
 
+from django.conf import settings
 from django.contrib.auth import (
     authenticate,
     login,
@@ -34,6 +35,35 @@ from apps.accounts import services as registration_services
 from apps.accounts.managers import normalize_email_address
 from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
 from apps.courses.models import CourseInvite, CourseMember
+
+
+class PasswordResetRequestSerializer(serializers.Serializer[Any]):
+    email = serializers.EmailField()
+
+
+class PasswordResetRequestResponseSerializer(serializers.Serializer[Any]):
+    detail = serializers.CharField()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer[Any]):
+    uid = serializers.CharField()
+    token = serializers.CharField(trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password_confirm = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_new_password(self, value: str) -> str:
+        try:
+            password_validation.validate_password(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(list(exc.messages)) from exc
+        return value
+
+    def validate(self, attrs: dict[str, str]) -> dict[str, str]:
+        if attrs["new_password"] != attrs["new_password_confirm"]:
+            raise serializers.ValidationError(
+                {"new_password_confirm": "The new passwords do not match."}
+            )
+        return attrs
 
 
 class LoginSerializer(serializers.Serializer[Any]):
@@ -128,6 +158,69 @@ class LoginView(APIView):
             raise exceptions.AuthenticationFailed("Invalid email or password.")
         login(request._request, user)
         return Response(CurrentUserSerializer(user).data)
+
+
+class PasswordResetRateThrottle(AnonRateThrottle):
+    """Per-IP throttle on password-reset requests and confirmations."""
+
+    scope = "password_reset"
+
+    def get_cache_key(self, request: Request, view: object) -> str | None:
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
+
+
+class PasswordResetRequestView(APIView):
+    """Request a reset link without disclosing whether the account exists."""
+
+    permission_classes = (AllowAny,)
+    throttle_classes = (PasswordResetRateThrottle,)
+    serializer_class = PasswordResetRequestSerializer
+
+    @extend_schema(
+        request=PasswordResetRequestSerializer,
+        responses={200: PasswordResetRequestResponseSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        SessionAuthentication().enforce_csrf(request)
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        def reset_url_builder(uid: str, token: str) -> str:
+            base_url = settings.APP_ORIGIN or request._request.build_absolute_uri("/").rstrip("/")
+            return f"{base_url}/reset-password/{uid}/{token}"
+
+        registration_services.send_password_reset_email(
+            email=serializer.validated_data["email"],
+            reset_url_builder=reset_url_builder,
+        )
+        return Response(
+            {
+                "detail": (
+                    "If an account exists for that email address, "
+                    "a password reset link has been sent."
+                )
+            }
+        )
+
+
+class PasswordResetConfirmView(APIView):
+    """Set a new password using the signed one-time link token."""
+
+    permission_classes = (AllowAny,)
+    throttle_classes = (PasswordResetRateThrottle,)
+    serializer_class = PasswordResetConfirmSerializer
+
+    @extend_schema(request=PasswordResetConfirmSerializer, responses={204: None})
+    def post(self, request: Request) -> Response:
+        SessionAuthentication().enforce_csrf(request)
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        registration_services.reset_password_with_token(
+            uid=serializer.validated_data["uid"],
+            token=serializer.validated_data["token"],
+            new_password=serializer.validated_data["new_password"],
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class LogoutView(APIView):
