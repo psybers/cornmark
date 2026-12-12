@@ -18,11 +18,11 @@ Hidden tests and their details are never exposed to students — before or after
 - Submissions run through a sandboxed harness; per-test automated results honor visibility rules. Some infrastructure or dependency failures do not count against attempt limits.
 - The **Grading** matrix has one row per student and columns for automated tests and manual entries. Select a student or test cell to open the whole project; select a manual-entry cell to grade that entry one student at a time with previous/next navigation.
 - Grade attempts with manual criterion scores and comments, and annotate source ranges in a read-only viewer. Manual saves use revision checks; missing work is never converted to zero.
-- **Release results** on the **Review & export** tab publishes results course-wide so students see outcomes, automated totals, and released feedback. Release is permanent, idempotent, and available to course staff including TAs.
+- **Release grades to learners** on the **Review & export** tab publishes grades course-wide so students see outcomes, automated totals, and released feedback. The action requires inline confirmation. Release is permanent, idempotent, and available to course staff including TAs.
 
 ## Regrade requests
 
-The **Review & export** tab lists learner disputes once results are released:
+The **Review & export** tab lists learner disputes once grades are released:
 
 - **Criterion disputes** — uphold or deny directly, or adjust by re-saving the manual score with a revision check.
 - **Test disputes** — deny as ineligible, or trigger a forced whole-attempt re-execution under the current version; the request resolves automatically once the new run lands.

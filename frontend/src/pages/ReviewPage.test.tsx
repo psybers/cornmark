@@ -530,9 +530,10 @@ describe("ReviewPage", () => {
     renderApp();
 
     const button = await screen.findByRole("button", {
-      name: "Export approved totals",
+      name: "Export grades to LMS",
     });
     fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "Yes, export grades" }));
 
     await waitFor(() =>
       expect(
@@ -560,7 +561,7 @@ describe("ReviewPage", () => {
 
     expect(await screen.findByText("Succeeded")).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Export approved totals" }),
+      screen.queryByRole("button", { name: "Export grades to LMS" }),
     ).not.toBeInTheDocument();
   });
 
@@ -677,6 +678,7 @@ describe("ReviewPage", () => {
       name: "Release grades to learners",
     });
     fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "Yes, release grades" }));
 
     await waitFor(() =>
       expect(
@@ -687,7 +689,7 @@ describe("ReviewPage", () => {
         ),
       ).toBe(true),
     );
-    expect(await screen.findByText("Released to learners")).toBeInTheDocument();
+    expect(await screen.findByText("Grades released to learners")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Release grades to learners" }),
     ).not.toBeInTheDocument();
@@ -704,6 +706,7 @@ describe("ReviewPage", () => {
       name: "Release grades to learners",
     });
     fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "Yes, release grades" }));
 
     await waitFor(() =>
       expect(
@@ -714,7 +717,7 @@ describe("ReviewPage", () => {
         ),
       ).toBe(true),
     );
-    expect(await screen.findByText("Released to learners")).toBeInTheDocument();
+    expect(await screen.findByText("Grades released to learners")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Approve current review" }),
     ).not.toBeInTheDocument();
@@ -730,7 +733,7 @@ describe("ReviewPage", () => {
     });
     renderApp();
 
-    expect(await screen.findByText("Released to learners")).toBeInTheDocument();
+    expect(await screen.findByText("Grades released to learners")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Release grades to learners" }),
     ).not.toBeInTheDocument();
@@ -769,9 +772,10 @@ describe("ReviewPage", () => {
     renderApp();
 
     const button = await screen.findByRole("button", {
-      name: "Re-export changed scores only",
+      name: "Re-export 2 changed grades",
     });
     fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "Yes, re-export grades" }));
 
     await waitFor(() =>
       expect(
@@ -791,7 +795,7 @@ describe("ReviewPage", () => {
     renderApp();
     expect(await screen.findByText("Succeeded")).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Re-export changed scores only" }),
+      screen.queryByRole("button", { name: /Re-export .*changed grades/ }),
     ).not.toBeInTheDocument();
   });
 
