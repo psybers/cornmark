@@ -5,9 +5,11 @@ category: Exam grading
 order: 10
 ---
 
-Grading an uploaded exam in CornMark follows the assignment's pipeline links: **Outline**, **Template**, **Batches**, **Matches**, **Grading**, and **Review**. The Exams tab lists assignments with exam grading setup or results, including LMS-imported submissions; instructors use **New exam** to choose an unmapped assignment — or create a new CornMark assignment inline on LTI-linked and disconnected courses — and continue to setup. Later steps unlock as earlier requirements are met.
+Grading an uploaded exam in CornMark follows the assignment's section links: **Settings**, **Outline**, **Exam template**, **Scan batches**, **Verify matches**, **Grading**, and **Review & export**. The Exams tab lists assignments with exam grading setup or results, including LMS-imported submissions; instructors use **New exam** to choose an unmapped assignment — or create a new CornMark assignment inline on LTI-linked and disconnected courses — and continue to setup. Later steps unlock as earlier requirements are met.
 
 The **Duplicate** button copies an existing exam's outline (questions, points, and rubrics) and its exam template — every version's current layout, marked regions, and applicable-question sets — onto an unmapped LMS assignment in any course you instruct, as an unpublished draft. Scan batches, packet matches, grades, and history are never copied; the target course's roster must already be synced, and the copy still needs publication and its own scan uploads.
+
+The **Settings** tab configures assignment-level exam settings, including the regrade-request window. Availability and points still come from the assignment itself.
 
 ## 1. Outline
 
@@ -15,15 +17,15 @@ Build the exam's nested question structure down to **leaf questions**, each with
 
 The leaf total must match the LMS assignment maximum before **Publish grading setup** is allowed. Once published, the outline is locked; after grading begins, instructors can still add rubric items and edit titles, descriptions, and ordering, but points, grouping, deletion, and outline changes stay locked.
 
-## 2. Template
+## 2. Exam template
 
 Upload the blank exam PDF and configure the physical layout used to split scans and frame answer regions: page versions, name/ID regions, version markers, applicable questions, and crop alignment. See [Exam templates and outlines](exam-template-outline.md).
 
-## 3. Batches
+## 3. Scan batches
 
 Upload scanned exam PDFs and split them into packets using the template's page count. CornMark preserves batch/page provenance, supports multiple template versions, and tracks queued/processing/failed batches. LMS-imported submissions skip this scan pipeline entirely.
 
-## 4. Matches
+## 4. Verify matches
 
 OCR suggests which roster student each packet belongs to — it never confirms identity. Instructors verify every match, can override suggestions, resolve unmatched packets, and correct packet page order or batch version before packets exist. Only **confirmed** packets are gradable; unconfirmed candidates are ignored and don't block review or export.
 
@@ -33,7 +35,7 @@ Open submissions from the grading matrix and grade leaf-by-leaf in the workspace
 
 ![Grading workspace](images/grading-workspace.png)
 
-## 6. Review
+## 6. Review & export
 
 **Review totals** summarizes the current results revision. An instructor approves that exact revision before LMS export; any later score or identity change invalidates the approval, and unresolved match issues block it.
 

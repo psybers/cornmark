@@ -526,7 +526,7 @@
      ]
     }
    },
-   "url": "/courses/{course.id}/quizzes/{quiz.id}/rubric",
+   "url": "/courses/{course.id}/quizzes/{quiz.id}/outline",
    "waitFor": {
     "selector": "main"
    },

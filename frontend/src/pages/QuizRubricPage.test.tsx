@@ -64,10 +64,10 @@ function stubFetch(courseRole = "instructor") {
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={["/courses/1/quizzes/7/rubric"]}>
+    <MemoryRouter initialEntries={["/courses/1/quizzes/7/outline"]}>
       <Routes>
         <Route
-          path="/courses/:courseId/quizzes/:quizId/rubric"
+          path="/courses/:courseId/quizzes/:quizId/outline"
           element={<QuizRubricPage />}
         />
       </Routes>
