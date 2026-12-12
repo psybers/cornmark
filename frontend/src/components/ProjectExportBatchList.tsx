@@ -175,12 +175,12 @@ function ExportBatchRow({
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600">
                   <tr>
-                    <th className="px-3 py-2">Student</th>
-                    <th className="px-3 py-2">Provider user</th>
-                    <th className="px-3 py-2">Total</th>
-                    <th className="px-3 py-2">Status</th>
-                    <th className="px-3 py-2">Attempts</th>
-                    <th className="px-3 py-2">Error</th>
+                    <th scope="col" className="px-3 py-2">Student</th>
+                    <th scope="col" className="px-3 py-2">Provider user</th>
+                    <th scope="col" className="px-3 py-2">Total</th>
+                    <th scope="col" className="px-3 py-2">Status</th>
+                    <th scope="col" className="px-3 py-2">Attempts</th>
+                    <th scope="col" className="px-3 py-2">Error</th>
                   </tr>
                 </thead>
                 <tbody>

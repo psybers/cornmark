@@ -289,6 +289,22 @@ describe("GradingMatrixPage", () => {
     expect(screen.getAllByLabelText("Not applicable").length).toBe(2);
   });
 
+  it("exposes student rows as row headers with contextual cell link names", async () => {
+    stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+
+    const rowHeaders = screen.getAllByRole("rowheader");
+    expect(rowHeaders.length).toBeGreaterThan(0);
+    expect(rowHeaders[0]).toHaveTextContent("Amy First");
+    // Matrix cell links announce student, question, and current state.
+    expect(
+      screen.getAllByRole("link", {
+        name: /^Grade Amy First, .+ — currently (graded|ungraded)$/i,
+      }).length,
+    ).toBeGreaterThan(0);
+  });
+
   it("renders question columns in the API's outline order", async () => {
     stubApi({
       matrix: {

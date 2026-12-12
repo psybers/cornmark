@@ -252,7 +252,7 @@ function MatrixRow({
   const name = row.student_name || `Learner #${row.enrollment_id}`;
   return (
     <tr className="border-b border-slate-100 last:border-0 align-top">
-      <td className="px-3 py-2">
+      <th scope="row" className="px-3 py-2 text-left font-normal">
         <Link
           to={`/courses/${courseId}/quizzes/${quizId}/submissions`}
           className="font-medium text-sky-800 hover:underline"
@@ -265,7 +265,7 @@ function MatrixRow({
             ? " · grading incomplete"
             : ""}
         </div>
-      </td>
+      </th>
       {questions.map((q) => {
         const grade = row.grades[String(q.id)];
         const summary = quizGradeSummary(grade);
@@ -281,7 +281,7 @@ function MatrixRow({
                     ? "bg-red-100 text-red-900"
                     : "text-sky-800"
               }`}
-              title={`${name} — ${q.title}: ${summary}`}
+              aria-label={`Grade ${name}, ${q.title} — currently ${summary}`}
             >
               {summary}
             </Link>
