@@ -85,10 +85,9 @@ function fileErrorDetail(e: unknown): string {
   return errorDetail(e, "Upload failed — try again.");
 }
 
-function fmtDateTime(value: string | null): string {
+function fmtDateTime(value: string | null, timeZone: string | null): string {
   if (!value) return "";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleString();
+  return formatDateTimeInTimeZone(value, timeZone) || value;
 }
 
 /** Countdown display for the quiz time limit (mm:ss, or h:mm:ss). */
@@ -675,14 +674,14 @@ export function LearnerQuizPage() {
         ) : null}
         <p className="mt-1 text-sm text-slate-600">
           {detail.points_possible} points
-          {detail.opens_at ? ` · Opens ${fmtDateTime(detail.opens_at)}` : ""}
-          {detail.due_at ? ` · Due ${fmtDateTime(detail.due_at)}` : ""}
+          {detail.opens_at ? ` · Opens ${fmtDateTime(detail.opens_at, detail.time_zone)}` : ""}
+          {detail.due_at ? ` · Due ${fmtDateTime(detail.due_at, detail.time_zone)}` : ""}
           {detail.allow_late_submissions ? " · late submissions accepted" : ""}
         </p>
         {attempt ? (
           <p className="mt-1 text-sm text-slate-600">
             {attempt.state === "submitted"
-              ? `Submitted ${attempt.submitted_at ? fmtDateTime(attempt.submitted_at) : ""}`
+              ? `Submitted ${attempt.submitted_at ? fmtDateTime(attempt.submitted_at, detail.time_zone) : ""}`
               : writable
                 ? "In progress — answers save automatically."
                 : detail.grade_released

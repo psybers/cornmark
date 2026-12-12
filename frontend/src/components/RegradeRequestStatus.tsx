@@ -9,7 +9,7 @@
  * allows it (no open request; any resolved request may be re-disputed).
  */
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 export interface RegradeRequestSummaryLike {
   id: number;
@@ -134,6 +134,7 @@ export function RegradeDisputeForm({
   onCancel: () => void;
 }) {
   const [reason, setReason] = useState("");
+  const reasonId = useId();
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -163,12 +164,12 @@ export function RegradeDisputeForm({
       >
         ×
       </button>
-      <label htmlFor="regrade-reason" className="block pr-6 text-xs font-medium text-slate-700">
+      <label htmlFor={reasonId} className="block pr-6 text-xs font-medium text-slate-700">
         Why should this grade be reviewed? (required — visible to staff)
       </label>
       <textarea
         autoFocus
-        id="regrade-reason"
+        id={reasonId}
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         rows={3}
