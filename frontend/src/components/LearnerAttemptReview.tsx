@@ -48,6 +48,9 @@ export function LearnerAttemptReview({
     getLearnerAttemptFiles(courseId, projectId, attemptId)
       .then((doc) => {
         if (cancelled) return;
+        // Clear any prior load failure so a successful retry actually
+        // leaves the error panel.
+        setError(null);
         setFiles(doc);
         setSelectedPath(
           (cur) =>
@@ -190,8 +193,8 @@ export function LearnerAttemptReview({
               const isSelected = selectedAnnotationId === a.id;
               // Mouse users can click anywhere on the card; keyboard users
               // activate the location button, whose native click bubbles to
-              // the same single handler. Link clicks inside the body are
-              // stopped so following a reference does not also jump.
+              // the same single handler. Only link clicks inside the body
+              // are stopped, so following a reference does not also jump.
               return (
                 <li
                   key={a.id}
@@ -209,7 +212,12 @@ export function LearnerAttemptReview({
                   >
                     {a.file_path} · {location}
                   </button>
-                  <div className="mt-0.5" onClick={(e) => e.stopPropagation()}>
+                  <div
+                    className="mt-0.5"
+                    onClick={(e) => {
+                      if ((e.target as Element).closest("a")) e.stopPropagation();
+                    }}
+                  >
                     <AnnotationMarkdown text={a.body} />
                   </div>
                 </li>
