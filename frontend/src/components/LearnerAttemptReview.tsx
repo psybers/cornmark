@@ -183,6 +183,10 @@ export function LearnerAttemptReview({
                   ? describeCharRange(fileText, a.start_offset, a.end_offset)
                   : `chars ${a.start_offset}–${a.end_offset}`;
               const isSelected = selectedAnnotationId === a.id;
+              // Mouse users can click anywhere on the card; keyboard users
+              // activate the location button, whose native click bubbles to
+              // the same single handler. Link clicks inside the body are
+              // stopped so following a reference does not also jump.
               return (
                 <li
                   key={a.id}
@@ -192,10 +196,15 @@ export function LearnerAttemptReview({
                   }`}
                   onClick={() => jumpToAnnotation(a)}
                 >
-                  <p className="font-mono text-xs text-slate-500">
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    aria-label={`Jump to annotation at ${a.file_path} ${location}`}
+                    className="rounded font-mono text-xs text-slate-500 focus-visible:outline-2 focus-visible:outline-violet-600"
+                  >
                     {a.file_path} · {location}
-                  </p>
-                  <div className="mt-0.5">
+                  </button>
+                  <div className="mt-0.5" onClick={(e) => e.stopPropagation()}>
                     <AnnotationMarkdown text={a.body} />
                   </div>
                 </li>
