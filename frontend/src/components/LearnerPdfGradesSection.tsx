@@ -24,6 +24,7 @@ import {
   RegradeRequestStatus,
 } from "./RegradeRequestStatus";
 import { EmptyState, ErrorState, LoadingState } from "./states";
+import { InstructorComment } from "./feedback";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 
 function errorMessage(e: unknown, fallback: string): string {
@@ -156,14 +157,7 @@ function PdfGradeQuestionResult({
             </ul>
           ) : null}
           {result.comment ? (
-            <div className="rounded border border-slate-200 px-3 py-2">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                Instructor comment
-              </p>
-              <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800">
-                {result.comment}
-              </p>
-            </div>
+            <InstructorComment comment={result.comment} />
           ) : null}
         </>
       )}

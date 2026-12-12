@@ -1219,12 +1219,14 @@ describe("LearnerCodeProjectPage", () => {
 
     const note = await screen.findByText("Regrade requests are closed");
     const testButton = screen.getByRole("button", { name: /unit suite/ });
-    const manualTable = screen.getByRole("table");
+    const manualCard = screen.getByText("style").closest("li");
+    expect(manualCard).not.toBeNull();
     expect(
       testButton.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      manualTable.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING,
+      (manualCard as HTMLElement).compareDocumentPosition(note) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
