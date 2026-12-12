@@ -451,8 +451,11 @@ export function LearnerExamPage() {
     return <ErrorState detail={error ?? "Failed to load the exam."} />;
   }
 
+  // The fixed viewport-height split only applies at lg: on narrow or
+  // short viewports the panes flow vertically in normal document order
+  // so nothing is squeezed below its usable height.
   return (
-    <div className="flex h-[calc(100vh-4rem)] min-h-0 flex-col gap-3 p-4">
+    <div className="flex min-h-0 flex-col gap-3 p-4 lg:h-[calc(100vh-4rem)]">
       <header className="flex flex-wrap items-center gap-3">
         <div>
           <h1 className="text-lg font-semibold text-slate-900">{exam.name}</h1>
