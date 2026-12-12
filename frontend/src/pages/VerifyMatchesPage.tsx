@@ -25,6 +25,7 @@ import {
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
+import { NewTabLink } from "../components/NewTabLink";
 import { PdfPageThumb } from "../components/PdfPageThumb";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { EmptyState, LoadingState } from "../components/states";
@@ -867,14 +868,12 @@ function PacketCard({
         )}
       </div>
       <p className="mt-1 text-xs">
-        <a
+        <NewTabLink
           href={examPacketFileUrl(courseId, aid, packet.id)}
-          target="_blank"
-          rel="noreferrer"
           className="text-sky-700 hover:underline"
         >
-          Full packet PDF ↗
-        </a>
+          Full packet PDF
+        </NewTabLink>
         {" · "}
         <button
           type="button"

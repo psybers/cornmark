@@ -667,7 +667,9 @@ describe("LearnerCodeProjectPage", () => {
     const heading = screen.getByRole("heading", { name: "Brief" });
     expect(heading.tagName).toBe("H1");
     expect(screen.getByText("fizzbuzz").tagName).toBe("CODE");
-    const link = screen.getByRole("link", { name: "docs" });
+    const link = screen.getByRole("link", {
+      name: "docs opens in a new tab",
+    });
     expect(link).toHaveAttribute("href", "https://example.com");
     expect(link).toHaveAttribute("target", "_blank");
   });

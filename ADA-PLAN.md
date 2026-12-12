@@ -417,22 +417,6 @@ Required changes:
 
 ---
 
-### A11Y-16 — Opening links in new tabs/windows is not consistently disclosed
-
-**Severity:** medium/low  
-**Affects:** staff and learners  
-**Primary WCAG:** 3.2.5 Change on Request (best-practice interpretation), consistent with predictable behavior requirements
-
-Some file/download/external links open in a new tab or window without warning in the accessible name or surrounding text. Examples include learner PDF attempt files and the footer GitHub link.
-
-Required changes:
-
-1. Prefer same-tab navigation unless a new context is necessary to preserve unsaved work.
-2. When a new tab is necessary, include “opens in a new tab” visually or in a visually hidden accessible name.
-3. Apply consistently to PDF/file/external links.
-
----
-
 ### A11Y-17 — Target size and dense-control spacing should be improved
 
 **Severity:** medium usability risk; WCAG 2.2 AA item, not part of the WCAG 2.1 Title II baseline  
@@ -503,7 +487,6 @@ To avoid fixing the same defects repeatedly, implement these shared primitives f
 13. A11Y-13 quiz grouping semantics.
 14. A11Y-14 paginated-quiz focus/announcement behavior.
 15. A11Y-15 alternative-text/content audit.
-16. A11Y-16 new-tab disclosure.
 17. A11Y-17 target-size improvements.
 18. A11Y-18 zoom/reflow/text-spacing verification and regression coverage.
 

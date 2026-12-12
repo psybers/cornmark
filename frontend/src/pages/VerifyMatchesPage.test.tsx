@@ -136,6 +136,11 @@ describe("VerifyMatchesPage grading link", () => {
     expect(
       screen.queryByRole("link", { name: "Grading →" }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: "Full packet PDF opens in a new tab",
+      }),
+    ).toHaveAttribute("target", "_blank");
   });
 });
 

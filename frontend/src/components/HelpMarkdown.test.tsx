@@ -37,14 +37,15 @@ describe("HelpMarkdown links", () => {
     renderMd(
       "[ext](https://example.com/spec.md) [proto](//cdn.example.com/x.md)",
     );
-    const ext = screen.getByRole("link", { name: "ext" });
+    const ext = screen.getByRole("link", {
+      name: "ext opens in a new tab",
+    });
     expect(ext).toHaveAttribute("href", "https://example.com/spec.md");
     expect(ext).toHaveAttribute("target", "_blank");
     expect(ext).toHaveAttribute("rel", "noopener noreferrer");
-    expect(screen.getByRole("link", { name: "proto" })).toHaveAttribute(
-      "href",
-      "//cdn.example.com/x.md",
-    );
+    expect(
+      screen.getByRole("link", { name: "proto opens in a new tab" }),
+    ).toHaveAttribute("href", "//cdn.example.com/x.md");
   });
 
   it("routes other internal /… links via the SPA router", () => {

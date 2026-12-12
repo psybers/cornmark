@@ -44,6 +44,9 @@ describe("AppShell", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "CornMark" })).toBeInTheDocument();
     expect(screen.getByRole("main")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "GitHub opens in a new tab" }),
+    ).toHaveAttribute("target", "_blank");
   });
 
   it("shows a static overview instead of course errors when logged out", async () => {
