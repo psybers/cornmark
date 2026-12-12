@@ -21,7 +21,9 @@ import {
   FieldErrors,
   FormError,
   fieldErrorProps,
+  partitionFieldErrors,
   useFormErrors,
+  type FieldErrorMap,
   type FieldErrorTargets,
 } from "./formErrors";
 import {
@@ -130,6 +132,7 @@ export function GradingControls({
     clearFieldError,
     clearErrors,
     applyApiError,
+    setFieldErrors,
   } = useFormErrors("Save failed; your inputs are kept.");
   // On a 409 the current authorized server result is fetched so the
   // grader can compare their preserved edits against it and choose an
@@ -605,7 +608,22 @@ export function GradingControls({
           );
         } else {
           setSaveState("failed");
-          applyApiError(e, GRADING_FIELD_TARGETS, "Save failed; your inputs are kept.");
+          if (e instanceof ApiError) {
+            const { known, unknown } = partitionFieldErrors(
+              (e.fieldErrors ?? {}) as FieldErrorMap,
+              GRADING_FIELD_TARGETS,
+            );
+            setFieldErrors(known);
+            const unknownText = unknown.length ? ` (${unknown.join("; ")})` : "";
+            setSaveMessage(
+              Object.keys(known).length > 0
+                ? `Save failed; your inputs are kept — correct the highlighted fields.${unknownText}`
+                : `Save failed: ${e.message || "unexpected error"}. Your inputs are kept.${unknownText}`,
+            );
+          } else {
+            // Network/abort failures carry no field-level detail.
+            setSaveMessage("Save failed; your inputs are kept.");
+          }
         }
         return false;
       } finally {
@@ -625,7 +643,7 @@ export function GradingControls({
       setDirty,
       onSaved,
       loadServerResult,
-      applyApiError,
+      setFieldErrors,
       clearErrors,
     ],
   );
