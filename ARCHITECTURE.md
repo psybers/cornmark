@@ -60,6 +60,7 @@ Code execution (P16-01, per [ADR 0039](docs/decisions/0039-code-runner-isolation
 
 - One origin serves React at `/`, JSON at `/api/v1/`, and authenticated private-file endpoints. Vite proxies backend paths in development. Production SPA fallback must preserve API/file errors.
 - Use Django database-backed sessions, HttpOnly session cookies, DRF session authentication, and explicit Django CSRF protection, including unauthenticated login. No browser-stored bearer tokens.
+- Password recovery is enumeration-safe: signed-out reset requests have uniform responses, persist ID-referenced dispatch intent for known/unknown addresses alike without storing unknown emails, and deliver asynchronously through Celery so SMTP timing cannot reveal account existence. Signed expiring tokens confirm resets; changing the credential invalidates existing sessions.
 - Use snake_case JSON, opaque string IDs, UTC ISO-8601 timestamps, decimal strings, integer revisions, and documented pagination/filter ordering.
 - Errors follow `{code, detail, field_errors?, request_id}`. Grading writes carry `expected_revision`; stale edits return HTTP 409 with the current authorized result/revision.
 - Generate an OpenAPI schema using drf-spectacular and TypeScript types from that schema with openapi-typescript (ADR 0012). Commit both artifacts and detect drift in CI.

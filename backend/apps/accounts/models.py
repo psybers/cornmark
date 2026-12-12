@@ -40,6 +40,44 @@ class User(AbstractUser):
         return self.email
 
 
+class PasswordResetRequest(models.Model):
+    """Recoverable intent to deliver one password-reset email.
+
+    The public endpoint creates this row for known and unknown addresses
+    alike, so response timing does not depend on SMTP delivery or account
+    existence. Unknown addresses store no email and no user link; existing
+    accounts are re-resolved and rechecked as active inside the worker. The
+    Celery message carries only this row's ID (ADR 0009), while the row
+    retains the public app origin needed to build the externally visible
+    reset link. ``dispatch_pending`` is the recoverable publication intent
+    swept after broker/publication failures.
+    """
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="password_reset_requests",
+    )
+    app_origin = models.CharField(max_length=300)
+    dispatch_pending = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        indexes = (
+            models.Index(
+                fields=("dispatch_pending", "processed_at", "created_at"),
+                name="acct_pwreset_dispatch_idx",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"password reset request {self.pk}"
+
+
 class StudentRegistration(models.Model):
     """Self-registered student account request for course access (M5, ADR 0038).
 

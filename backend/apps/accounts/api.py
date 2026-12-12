@@ -185,13 +185,9 @@ class PasswordResetRequestView(APIView):
         serializer = PasswordResetRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        def reset_url_builder(uid: str, token: str) -> str:
-            base_url = settings.APP_ORIGIN or request._request.build_absolute_uri("/").rstrip("/")
-            return f"{base_url}/reset-password/{uid}/{token}"
-
-        registration_services.send_password_reset_email(
+        registration_services.queue_password_reset(
             email=serializer.validated_data["email"],
-            reset_url_builder=reset_url_builder,
+            app_origin=settings.APP_ORIGIN or request.build_absolute_uri("/").rstrip("/"),
         )
         return Response(
             {

@@ -298,6 +298,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "notifications.sweep_open_windows",
         "schedule": 60.0,
     },
+    # Recover password-reset email dispatch intents after broker/publication
+    # failure; task messages carry only PasswordResetRequest IDs.
+    "accounts-sweep-password-reset-dispatches": {
+        "task": "accounts.sweep_password_reset_dispatches",
+        "schedule": 30.0,
+    },
     # Auto-submit quiz attempts whose optional time limit has elapsed,
     # including learners who navigated away (lazy expiry covers reads).
     "quizzes-submit-expired-attempts": {

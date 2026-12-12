@@ -10,7 +10,7 @@ serialized on the relevant row and audited.
 """
 
 import logging
-from collections.abc import Callable
+from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
@@ -27,6 +27,7 @@ from rest_framework import exceptions
 from apps.accounts.managers import normalize_email_address
 from apps.accounts.models import (
     CourseJoinRequest,
+    PasswordResetRequest,
     StudentRegistration,
     StudentRegistrationEvent,
     User,
@@ -683,37 +684,84 @@ def sync_open_registration_password_hashes(user: User, *, actor: User | None) ->
             )
 
 
-def send_password_reset_email(*, email: str, reset_url_builder: Callable[[str, str], str]) -> bool:
-    """Send a password-reset link for an active account if one exists.
+def dispatch_password_reset(reset_request_id: int) -> None:
+    """Publish one reset-delivery task; publication failure is recoverable."""
+    from apps.accounts.tasks import send_password_reset
 
-    Returns whether a message was attempted for an account, but API callers
-    intentionally ignore this value so the response cannot disclose which
-    email addresses have accounts. Mail failures are logged without message
-    content and likewise never alter the public response.
+    try:
+        send_password_reset.delay(reset_request_id)
+    except Exception:
+        # The row's dispatch_pending flag is the authoritative intent; the
+        # beat sweeper republishes it after broker/transport recovery.
+        logger.exception("password reset dispatch failed (request_id=%s)", reset_request_id)
+
+
+def queue_password_reset(*, email: str, app_origin: str) -> None:
+    """Record reset-delivery intent without exposing account existence.
+
+    A row is created for known and unknown addresses alike. Unknown
+    addresses have no user link and store no email; worker-side delivery
+    rechecks that the linked account is still active before sending.
     """
     normalized = normalize_email_address(email)
     user = User.objects.filter(email=normalized, is_active=True).first()
-    if user is None:
-        return False
-    uid = urlsafe_base64_encode(force_bytes(user.pk))
-    token = default_token_generator.make_token(user)
-    reset_url = reset_url_builder(uid, token)
-    body = (
-        "A password reset was requested for this CornMark account.\n\n"
-        f"Reset your password: {reset_url}\n\n"
-        "This link expires after a limited time and can be used once. "
-        "If you did not request a password reset, you can ignore this email."
+    with transaction.atomic():
+        reset_request = PasswordResetRequest.objects.create(user=user, app_origin=app_origin)
+        transaction.on_commit(lambda: dispatch_password_reset(reset_request.pk))
+
+
+def process_password_reset_request(reset_request_id: int) -> bool:
+    """Deliver one persisted reset request. Safe under duplicate delivery.
+
+    SMTP delivery is best-effort, but processing is at-least-once: the row
+    is marked processed only after the mail attempt, so worker loss before
+    acknowledgment can redeliver and retry. A duplicate delivery after
+    successful processing is a no-op.
+    """
+    reset_request = (
+        PasswordResetRequest.objects.select_related("user").filter(pk=reset_request_id).first()
     )
-    try:
-        send_mail(
-            "Reset your CornMark password",
-            body,
-            settings.DEFAULT_FROM_EMAIL,
-            [user.email],
+    if reset_request is None or reset_request.processed_at is not None:
+        return False
+    user = reset_request.user
+    if user is not None and user.is_active:
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+        reset_url = f"{reset_request.app_origin}/reset-password/{uid}/{token}"
+        body = (
+            "A password reset was requested for this CornMark account.\n\n"
+            f"Reset your password: {reset_url}\n\n"
+            "This link expires after a limited time and can be used once. "
+            "If you did not request a password reset, you can ignore this email."
         )
-    except Exception:
-        logger.exception("password reset email failed (user_id=%s)", user.pk)
+        try:
+            send_mail(
+                "Reset your CornMark password",
+                body,
+                settings.DEFAULT_FROM_EMAIL,
+                [user.email],
+            )
+        except Exception:
+            logger.exception("password reset email failed (user_id=%s)", user.pk)
+    reset_request.processed_at = timezone.now()
+    reset_request.dispatch_pending = False
+    reset_request.save(update_fields=["processed_at", "dispatch_pending"])
     return True
+
+
+def sweep_password_reset_dispatches() -> int:
+    """Republish reset deliveries whose post-commit publication was lost."""
+    cutoff = timezone.now() - timedelta(seconds=60)
+    request_ids = list(
+        PasswordResetRequest.objects.filter(
+            dispatch_pending=True,
+            processed_at__isnull=True,
+            created_at__lt=cutoff,
+        ).values_list("pk", flat=True)[:100]
+    )
+    for request_id in request_ids:
+        dispatch_password_reset(request_id)
+    return len(request_ids)
 
 
 def user_for_password_reset(uid: str) -> User | None:

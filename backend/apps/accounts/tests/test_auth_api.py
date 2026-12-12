@@ -7,11 +7,12 @@ from typing import Any, cast
 import pytest
 from django.contrib.auth.hashers import check_password, identify_hasher, make_password
 from django.contrib.sessions.models import Session
-from django.test import Client
+from django.test import Client, TestCase
 from django.utils import timezone
 
 from apps.accounts.models import (
     CourseJoinRequest,
+    PasswordResetRequest,
     StudentRegistration,
     StudentRegistrationEvent,
     User,
@@ -549,12 +550,17 @@ PASSWORD_RESET_CONFIRM_URL = "/api/v1/auth/password-reset/confirm/"
 
 
 def _request_reset(client: Client, email: str) -> Any:
-    return _post_json(
-        client,
-        PASSWORD_RESET_URL,
-        {"email": email},
-        csrf_token=_csrf_token(client),
-    )
+    # Tests run inside an outer transaction, so execute the post-commit
+    # publication callback the way autocommit production requests do. Under
+    # eager Celery the delivery task then runs synchronously; production
+    # publishes it to RabbitMQ for asynchronous worker delivery.
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        return _post_json(
+            client,
+            PASSWORD_RESET_URL,
+            {"email": email},
+            csrf_token=_csrf_token(client),
+        )
 
 
 @pytest.mark.django_db
@@ -566,6 +572,9 @@ def test_password_reset_request_is_uniform_for_unknown_and_known_email(
     unknown = _request_reset(csrf_client, "missing@example.com")
     assert unknown.status_code == 200
     assert len(mail.outbox) == 0
+    unknown_request = PasswordResetRequest.objects.get(user__isnull=True)
+    assert unknown_request.processed_at is not None
+    assert unknown_request.dispatch_pending is False
 
     known = _request_reset(csrf_client, "  INSTRUCTOR@Example.COM ")
     assert known.status_code == 200
@@ -574,6 +583,9 @@ def test_password_reset_request_is_uniform_for_unknown_and_known_email(
     assert mail.outbox[0].to == [user.email]
     assert "/reset-password/" in mail.outbox[0].body
     assert "http://testserver/reset-password/" in mail.outbox[0].body
+    known_request = PasswordResetRequest.objects.get(user=user)
+    assert known_request.processed_at is not None
+    assert known_request.dispatch_pending is False
 
 
 @pytest.mark.django_db
@@ -769,3 +781,57 @@ def test_password_reset_requests_are_throttled_per_ip(
         assert _json(response)["code"] == "throttled"
     finally:
         cache.clear()
+
+
+@pytest.mark.django_db
+def test_password_reset_publication_failure_leaves_recoverable_intent(
+    csrf_client: Client, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+
+    from django.core import mail
+
+    monkeypatch.setattr(
+        "apps.accounts.tasks.send_password_reset.delay",
+        Mock(side_effect=RuntimeError("broker unavailable")),
+    )
+    response = _request_reset(csrf_client, user.email)
+    assert response.status_code == 200
+    reset_request = PasswordResetRequest.objects.get(user=user)
+    assert reset_request.dispatch_pending is True
+    assert reset_request.processed_at is None
+    assert len(mail.outbox) == 0
+
+
+@pytest.mark.django_db
+def test_password_reset_sweep_republishes_stale_intents(
+    user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+
+    from apps.accounts import services as account_services
+
+    reset_request = PasswordResetRequest.objects.create(user=user, app_origin="http://testserver")
+    PasswordResetRequest.objects.filter(pk=reset_request.pk).update(
+        created_at=timezone.now() - timedelta(minutes=2)
+    )
+    dispatch = Mock()
+    monkeypatch.setattr(account_services, "dispatch_password_reset", dispatch)
+
+    assert account_services.sweep_password_reset_dispatches() == 1
+    dispatch.assert_called_once_with(reset_request.pk)
+
+
+@pytest.mark.django_db
+def test_password_reset_duplicate_delivery_is_idempotent_after_processing(
+    csrf_client: Client, user: User
+) -> None:
+    from django.core import mail
+
+    from apps.accounts import services as account_services
+
+    assert _request_reset(csrf_client, user.email).status_code == 200
+    reset_request = PasswordResetRequest.objects.get(user=user)
+    assert len(mail.outbox) == 1
+    assert account_services.process_password_reset_request(reset_request.pk) is False
+    assert len(mail.outbox) == 1
