@@ -5,6 +5,7 @@ import logoUrl from "../assets/logo.svg";
 import { AccountMenu } from "./AccountMenu";
 import { CourseContextChip } from "./CourseContextChip";
 import { CourseNav } from "./CourseNav";
+import { NewTabLink } from "./NewTabLink";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 export function AppShell() {
@@ -95,14 +96,12 @@ export function AppShell() {
       </main>
       <footer className="border-t border-slate-200 bg-white px-4 py-4 text-center text-sm text-slate-500">
         CornMark — exam &amp; code project grading ·{" "}
-        <a
+        <NewTabLink
           href="https://github.com/psybers/cornmark"
-          target="_blank"
-          rel="noopener noreferrer"
           className="underline hover:text-slate-700"
         >
           GitHub
-        </a>
+        </NewTabLink>
       </footer>
     </div>
   );

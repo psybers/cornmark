@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import { Link } from "react-router";
 
 import { HELP_IMAGES } from "../lib/help";
+import { NewTabLink } from "./NewTabLink";
 import { ZoomableImage } from "./ScreenshotLightbox";
 
 /** Render help-article Markdown. Internal `/…` links use SPA navigation. */
@@ -47,7 +48,7 @@ function HelpLink(props: ComponentProps<"a"> & { node?: unknown }) {
   const href = mdMatch
     ? `/help/${mdMatch[0].split(/[?#]/)[0].split("/").pop()!.replace(/\.md$/, "")}`
     : rawHref;
-  if (href?.startsWith("/")) {
+  if (href?.startsWith("/") && !href.startsWith("//")) {
     return (
       <Link to={href} {...anchorProps}>
         {children}
@@ -62,8 +63,8 @@ function HelpLink(props: ComponentProps<"a"> & { node?: unknown }) {
     );
   }
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" {...anchorProps}>
+    <NewTabLink href={href} {...anchorProps}>
       {children}
-    </a>
+    </NewTabLink>
   );
 }

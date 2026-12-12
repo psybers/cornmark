@@ -11,6 +11,7 @@ import {
   highlightCode,
   type HighlightSegment,
 } from "../lib/codeHighlight";
+import { NewTabLink } from "./NewTabLink";
 
 /** Render an annotation body as Markdown with compact list styling. */
 export function AnnotationMarkdown({ text }: { text: string }) {
@@ -27,7 +28,7 @@ export function AnnotationMarkdown({ text }: { text: string }) {
 function MarkdownLink(props: ComponentProps<"a"> & { node?: unknown }) {
   const rest = { ...props };
   delete rest.node;
-  return <a {...rest} target="_blank" rel="noopener noreferrer" />;
+  return <NewTabLink {...rest} />;
 }
 
 /** Highlighted fenced code block; falls back to plain text while loading or unsupported. */

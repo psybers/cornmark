@@ -36,7 +36,9 @@ describe("AnnotationMarkdown", () => {
 
   it("opens links in a new tab", async () => {
     render(<AnnotationMarkdown text={"see [docs](https://example.com/x)"} />);
-    const link = await screen.findByRole("link", { name: "docs" });
+    const link = await screen.findByRole("link", {
+      name: "docs opens in a new tab",
+    });
     expect(link).toHaveAttribute("href", "https://example.com/x");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
