@@ -289,6 +289,28 @@ describe("GradingMatrixPage", () => {
     expect(screen.getAllByLabelText("Not applicable").length).toBe(2);
   });
 
+  it("exposes student rows as row headers with contextual cell link names", async () => {
+    stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+
+    const rowHeaders = screen.getAllByRole("rowheader");
+    expect(rowHeaders.length).toBeGreaterThan(0);
+    expect(rowHeaders[0]).toHaveTextContent("Amy First");
+    // The row header's accessible name is the student alone — progress,
+    // badges, and actions live in the Status data cell, not the header.
+    expect(
+      screen.getByRole("rowheader", { name: "Amy First" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Status" })).toBeInTheDocument();
+    // Matrix cell links announce student, question, and current state.
+    expect(
+      screen.getAllByRole("link", {
+        name: /^Grade Amy First, .+ — currently (graded|ungraded)$/i,
+      }).length,
+    ).toBeGreaterThan(0);
+  });
+
   it("renders question columns in the API's outline order", async () => {
     stubApi({
       matrix: {
@@ -309,7 +331,7 @@ describe("GradingMatrixPage", () => {
         (h) =>
           h.querySelector("button")?.textContent ?? h.textContent ?? "",
       );
-    expect(headers.slice(0, 3)).toEqual(["Student", "Part B", "Part A"]);
+    expect(headers.slice(0, 4)).toEqual(["Student", "Status", "Part B", "Part A"]);
   });
 
   it("hides the answer-groups links when the assignment does not support them", async () => {

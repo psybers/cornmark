@@ -179,18 +179,18 @@ function ExportBatchRow({
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600">
                   <tr>
-                    <th className="px-3 py-2">Student</th>
-                    <th className="px-3 py-2">Provider user</th>
-                    <th className="px-3 py-2">Total</th>
-                    <th className="px-3 py-2">Status</th>
-                    <th className="px-3 py-2">Attempts</th>
-                    <th className="px-3 py-2">Error</th>
+                    <th scope="col" className="px-3 py-2">Student</th>
+                    <th scope="col" className="px-3 py-2">Provider user</th>
+                    <th scope="col" className="px-3 py-2">Total</th>
+                    <th scope="col" className="px-3 py-2">Status</th>
+                    <th scope="col" className="px-3 py-2">Attempts</th>
+                    <th scope="col" className="px-3 py-2">Error</th>
                   </tr>
                 </thead>
                 <tbody>
                   {detail.items.map((item: QuizExportItem) => (
                     <tr key={item.id} className="border-t border-slate-100">
-                      <td className="px-3 py-2">{item.student_name}</td>
+                      <th scope="row" className="px-3 py-2 text-left font-normal">{item.student_name}</th>
                       <td className="px-3 py-2">{item.provider_user_id}</td>
                       <td className="px-3 py-2">{item.intended_total}</td>
                       <td className="px-3 py-2">

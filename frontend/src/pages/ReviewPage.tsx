@@ -772,12 +772,12 @@ export function ReviewPage() {
                             <table className="w-full text-xs">
                               <thead className="text-left uppercase tracking-wide text-slate-500">
                                 <tr>
-                                  <th className="py-1 pr-2">Student</th>
-                                  <th className="py-1 pr-2 text-right">
+                                  <th scope="col" className="py-1 pr-2">Student</th>
+                                  <th scope="col" className="py-1 pr-2 text-right">
                                     Total
                                   </th>
-                                  <th className="py-1 pr-2">Outcome</th>
-                                  <th className="py-1">Detail</th>
+                                  <th scope="col" className="py-1 pr-2">Outcome</th>
+                                  <th scope="col" className="py-1">Detail</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -786,9 +786,9 @@ export function ReviewPage() {
                                     key={item.id}
                                     className="border-t border-slate-200"
                                   >
-                                    <td className="py-1 pr-2">
+                                    <th scope="row" className="py-1 pr-2 text-left font-normal">
                                       {item.student_name}
-                                    </td>
+                                    </th>
                                     <td className="py-1 pr-2 text-right font-medium">
                                       {item.intended_total}
                                     </td>
@@ -897,20 +897,20 @@ export function ReviewPage() {
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
               <tr>
-                <th className="px-3 py-2">Question</th>
-                <th className="px-3 py-2">Points</th>
-                <th className="px-3 py-2">n</th>
-                <th className="px-3 py-2">Mean</th>
-                <th className="px-3 py-2">Median</th>
-                <th className="px-3 py-2">Std dev</th>
-                <th className="px-3 py-2">Min</th>
-                <th className="px-3 py-2">Max</th>
+                <th scope="col" className="px-3 py-2">Question</th>
+                <th scope="col" className="px-3 py-2">Points</th>
+                <th scope="col" className="px-3 py-2">n</th>
+                <th scope="col" className="px-3 py-2">Mean</th>
+                <th scope="col" className="px-3 py-2">Median</th>
+                <th scope="col" className="px-3 py-2">Std dev</th>
+                <th scope="col" className="px-3 py-2">Min</th>
+                <th scope="col" className="px-3 py-2">Max</th>
               </tr>
             </thead>
             <tbody>
               {per_question.map((q) => (
                 <tr key={q.question_id} className="border-t border-slate-100">
-                  <td className="px-3 py-2">{q.title}</td>
+                  <th scope="row" className="px-3 py-2 text-left font-normal">{q.title}</th>
                   <td className="px-3 py-2">{q.points ?? "—"}</td>
                   <td className="px-3 py-2">{q.count}</td>
                   <td className="px-3 py-2">{q.mean ?? "—"}</td>
@@ -933,15 +933,15 @@ export function ReviewPage() {
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
               <tr>
-                <th className="px-3 py-2">Student</th>
-                <th className="px-3 py-2">State</th>
-                <th className="px-3 py-2 text-right">Total</th>
+                <th scope="col" className="px-3 py-2">Student</th>
+                <th scope="col" className="px-3 py-2">State</th>
+                <th scope="col" className="px-3 py-2 text-right">Total</th>
               </tr>
             </thead>
             <tbody>
               {students.map((s) => (
                 <tr key={s.submission_id} className="border-t border-slate-100">
-                  <td className="px-3 py-2">
+                  <th scope="row" className="px-3 py-2 text-left font-normal">
                     <Link
                       to={`/courses/${courseId}/assignments/${aid}/grading/${s.version_id}${
                         s.first_ungraded_question_id !== null
@@ -952,7 +952,7 @@ export function ReviewPage() {
                     >
                       {s.student_name}
                     </Link>
-                  </td>
+                  </th>
                   <td className="px-3 py-2">
                     <span
                       className={

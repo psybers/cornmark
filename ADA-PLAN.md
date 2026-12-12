@@ -262,33 +262,6 @@ Required changes:
 2. Keep underline on hover/focus rather than introducing it only on hover.
 3. Navigation/menu-like links may remain non-underlined when their context makes them visually distinct, but paragraph and inline action links need a non-color cue.
 
----
-
-### A11Y-09 — Grading and review tables need stronger row/header semantics and link names
-
-**Severity:** high  
-**Affects:** staff  
-**Primary WCAG:** 1.3.1 Info and Relationships, 2.4.4 Link Purpose (In Context), 4.1.2 Name/Role/Value
-
-Complex grading matrices use columns for students, tests/criteria/questions, and totals, but the first cell in each body row is usually a `<td>` rather than `<th scope="row">`. Cell links often have only text such as “0/10”, “ungraded”, or a short state. Repeated links therefore do not expose the student and question/criterion context when a screen-reader user navigates by links or Tab. Some review/detail tables use bare `<th>` cells without scope and empty action headers.
-
-Relevant examples:
-
-- `frontend/src/pages/GradingMatrixPage.tsx`
-- `frontend/src/pages/CodeProjectGradingPage.tsx` around lines 385-455
-- `frontend/src/pages/QuizGradingPage.tsx` around lines 717-756
-- `frontend/src/pages/ReviewPage.tsx`
-- `frontend/src/pages/CodeProjectAttemptPage.tsx` manual-criteria table
-
-Required changes:
-
-1. Make student/subject cells row headers with `<th scope="row">` where the row represents a student/submission.
-2. Give repetitive matrix-cell links explicit accessible names, e.g. “Grade Blake Student, Question 2 — currently ungraded”.
-3. Add `scope="col"` consistently and provide visually hidden text for empty action columns.
-4. For very wide matrices, consider sticky row headers and visible keyboard focus so users do not lose row context while horizontally scrolling.
-5. Verify table navigation with a screen reader, not only automated markup checks.
-
----
 
 ### A11Y-10 — Important asynchronous state changes are not consistently announced
 
@@ -418,7 +391,6 @@ To avoid fixing the same defects repeatedly, implement these shared primitives f
 
 7. A11Y-07 contrast tokens and failed states.
 8. A11Y-08 inline-link visual distinction.
-9. A11Y-09 grading/review table semantics and contextual links.
 10. A11Y-10 async status announcements.
 
 ### Phase C — robustness, usability, and verification
