@@ -1043,7 +1043,7 @@ export function LearnerCodeProjectPage() {
                     setFiles(chosen);
                     clearSubmissionError("file");
                   }}
-                  ariaDescribedby={submissionErrors.file ? "project-submission-files-errors" : undefined}
+                  ariaDescribedby={submissionErrors.file ? "project-submission-files-error" : undefined}
                   ariaInvalid={Boolean(submissionErrors.file)}
                   className="mt-1"
                 />

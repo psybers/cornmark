@@ -11,6 +11,12 @@ import {
   type FieldErrorTargets,
 } from "./formErrors";
 
+const ON_BEHALF_FIELD_TARGETS: FieldErrorTargets = {
+  enrollment_id: { id: "on-behalf-student", label: "Student" },
+  file: { id: "on-behalf-file", label: "File" },
+  requirements: { id: "on-behalf-requirements", label: "Additional requirements" },
+};
+
 export interface OnBehalfSubmitValues {
   file: File;
   enrollmentId: number;
@@ -53,11 +59,6 @@ export function OnBehalfSubmitDialog({
   const [file, setFile] = useState<File | null>(null);
   const [applyLatePenalty, setApplyLatePenalty] = useState(true);
   const [requirements, setRequirements] = useState("");
-  const fieldTargets: FieldErrorTargets = {
-    enrollment_id: { id: "on-behalf-student", label: "Student" },
-    file: { id: "on-behalf-file", label: "File" },
-    requirements: { id: "on-behalf-requirements", label: "Additional requirements" },
-  };
   const {
     fieldErrors,
     formError,
@@ -66,7 +67,7 @@ export function OnBehalfSubmitDialog({
   } = useFormErrors("Submission failed.");
 
   useEffect(() => {
-    if (error) applyApiError(error, fieldTargets, "Submission failed.");
+    if (error) applyApiError(error, ON_BEHALF_FIELD_TARGETS, "Submission failed.");
     else clearErrors();
   }, [error, applyApiError, clearErrors]);
 
@@ -130,7 +131,7 @@ export function OnBehalfSubmitDialog({
           <p className="mt-1 text-sm text-slate-600">{helpText}</p>
         </div>
 
-        <FieldErrorSummary errors={fieldErrors} targets={fieldTargets} />
+        <FieldErrorSummary errors={fieldErrors} targets={ON_BEHALF_FIELD_TARGETS} />
         <FormError message={formError} className="text-sm text-red-700" />
 
         {rosterError ? (
@@ -170,7 +171,7 @@ export function OnBehalfSubmitDialog({
               label="Choose file"
               fileName={file?.name ?? null}
               onChange={(files) => setFile(files[0] ?? null)}
-              ariaDescribedby={fieldErrors.file ? "on-behalf-file-errors" : undefined}
+              ariaDescribedby={fieldErrors.file ? "on-behalf-file-error" : undefined}
               ariaInvalid={Boolean(fieldErrors.file)}
             />
             <FieldErrors id="on-behalf-file" messages={fieldErrors.file} />

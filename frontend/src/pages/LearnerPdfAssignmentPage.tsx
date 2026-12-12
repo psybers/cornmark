@@ -224,7 +224,7 @@ export function LearnerPdfAssignmentPage() {
                   setFileName(files[0]?.name ?? "");
                   clearFieldError("file");
                 }}
-                ariaDescribedby={fieldErrors.file ? "pdf-submission-file-errors" : undefined}
+                ariaDescribedby={fieldErrors.file ? "pdf-submission-file-error" : undefined}
                 ariaInvalid={Boolean(fieldErrors.file)}
               />
               <FieldErrors id="pdf-submission-file" messages={fieldErrors.file} />
