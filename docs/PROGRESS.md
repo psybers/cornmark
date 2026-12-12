@@ -4970,7 +4970,7 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - `cd frontend && pnpm typecheck && pnpm lint` — TypeScript and ESLint clean.
 - Focused vitest suites at each migration slice — green (formErrors primitives, registration, assessment forms, extensions, learner pages, quiz grading, project tests, rubrics, on-behalf dialogs, quiz question editor, grading controls, regrade forms).
-- `cd frontend && pnpm test` — **929 passed** across 99 test files; jsdom reported only its known non-fatal messages.
+- `cd frontend && pnpm test` — **930 passed** across 99 test files; jsdom reported only its known non-fatal messages. (Includes the review-fix regression test: the error summary no longer steals focus back while a user corrects one field with other errors remaining.)
 - `cd frontend && pnpm build` — production build succeeded; Vite reported only the existing large-chunk warning.
 - `git diff --check` — clean.
 

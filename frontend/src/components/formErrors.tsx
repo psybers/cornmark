@@ -131,8 +131,8 @@ export function FieldErrors({
   if (!messages?.length) return null;
   return (
     <ul id={`${id}-error`} role="alert" className={className}>
-      {messages.map((message) => (
-        <li key={message}>{message}</li>
+      {messages.map((message, index) => (
+        <li key={`${index}:${message}`}>{message}</li>
       ))}
     </ul>
   );
@@ -178,8 +178,16 @@ export function FieldErrorSummary({
     .map(([field, messages]) => `${field}:${messages.join("\n")}`)
     .join("|");
 
+  // Focus the summary only when it first appears (empty → non-empty).
+  // Refocusing on every signature change would steal focus back from a
+  // user who is mid-correction in a field while other errors remain.
+  const wasEmptyRef = useRef(true);
   useEffect(() => {
-    if (autoFocus && signature) summaryRef.current?.focus();
+    const isEmpty = !signature;
+    if (autoFocus && !isEmpty && wasEmptyRef.current) {
+      summaryRef.current?.focus();
+    }
+    wasEmptyRef.current = isEmpty;
   }, [autoFocus, signature]);
 
   if (entries.length === 0) return null;

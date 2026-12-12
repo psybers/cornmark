@@ -63,4 +63,38 @@ describe("form error primitives", () => {
     await user.click(screen.getByRole("link", { name: "Course name" }));
     expect(screen.getByLabelText("Course name")).toHaveFocus();
   });
+
+  it("does not steal focus back when errors update mid-correction", () => {
+    function Harness({ errors }: { errors: Record<string, string[]> }) {
+      return (
+        <div>
+          <FieldErrorSummary
+            errors={errors}
+            targets={{
+              name: { id: "course-name", label: "Course name" },
+              code: { id: "course-code", label: "Course code" },
+            }}
+          />
+          <label htmlFor="course-name">Course name</label>
+          <input id="course-name" />
+          <label htmlFor="course-code">Course code</label>
+          <input id="course-code" />
+        </div>
+      );
+    }
+
+    const both = { name: ["Enter a name."], code: ["Enter a code."] };
+    const { rerender } = render(<Harness errors={both} />);
+    const summary = screen.getByText("There is a problem with this form").parentElement;
+    expect(summary).toHaveFocus();
+
+    // The user tabs into the name field and fixes it; the code error remains.
+    const input = document.getElementById("course-name")!;
+    input.focus();
+    expect(input).toHaveFocus();
+    rerender(<Harness errors={{ code: ["Enter a code."] }} />);
+
+    expect(input).toHaveFocus();
+    expect(summary).not.toHaveFocus();
+  });
 });
