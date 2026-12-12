@@ -115,6 +115,21 @@ def test_learner_quiz_list_only_published(course: Course, members: None, quiz: Q
     assert [q["id"] for q in resp.json()["quizzes"]] == [quiz.pk]
 
 
+def test_learner_quiz_payloads_include_course_timezone(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    course.lms_time_zone = "America/Chicago"
+    course.save(update_fields=["lms_time_zone"])
+    _publish(quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+
+    row = client.get(f"/api/v1/learner/courses/{course.pk}/quizzes/").json()["quizzes"][0]
+    assert row["time_zone"] == "America/Chicago"
+    detail = client.get(_quiz_url(course, quiz)).json()
+    assert detail["time_zone"] == "America/Chicago"
+
+
 def test_learner_quiz_list_reports_release(course: Course, members: None, quiz: Quiz) -> None:
     """``released`` is true only for a submitted attempt after grade release;
     ``grade_released`` reports the course-wide closure independently."""

@@ -6741,6 +6741,7 @@ export interface components {
             readonly attempt_state: string | null;
             readonly released: boolean;
             readonly grade_released: boolean;
+            readonly time_zone: string | null;
         };
         /**
          * @description The caller's own registration record for status display (ADR 0038).
@@ -8365,6 +8366,7 @@ export interface components {
             readonly time_limit_minutes: number | null;
             readonly paginate_by_group: boolean;
             readonly grade_released: boolean;
+            readonly time_zone: string | null;
             readonly questions: {
                 [key: string]: unknown;
             }[];

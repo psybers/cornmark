@@ -541,6 +541,10 @@ export function LearnerCodeProjectPage() {
     items: StudentAnnotation[];
   } | null>(null);
   const [loadingAttempt, setLoadingAttempt] = useState<number | null>(null);
+  const [resultsError, setResultsError] = useState<{
+    attemptId: number;
+    detail: string;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -659,6 +663,9 @@ export function LearnerCodeProjectPage() {
     (attemptId: number) => {
       if (!courseId || !Number.isInteger(pid)) return;
       setLoadingAttempt(attemptId);
+      setResultsError((current) =>
+        current?.attemptId === attemptId ? null : current,
+      );
       Promise.all([
         getLearnerAttemptResults(courseId, pid, attemptId),
         listLearnerAttemptAnnotations(courseId, pid, attemptId).catch(
@@ -670,7 +677,10 @@ export function LearnerCodeProjectPage() {
           setAnnotations({ attemptId, items: ann });
         })
         .catch((e) => {
-          setError(errorDetail(e, "Failed to load results."));
+          setResultsError({
+            attemptId,
+            detail: errorDetail(e, "Failed to load results."),
+          });
         })
         .finally(() => {
           setLoadingAttempt((cur) => (cur === attemptId ? null : cur));
@@ -793,10 +803,15 @@ export function LearnerCodeProjectPage() {
   const deadlinePassed =
     acceptanceDeadline !== null &&
     new Date(acceptanceDeadline).getTime() < currentTime;
+  const opensAtTime = project.open_at ? new Date(project.open_at).getTime() : null;
+  const notYetOpen = opensAtTime !== null && opensAtTime > currentTime;
+  const attemptsExhausted = project.attempts_remaining === 0;
   const canSubmit =
     project.published &&
     project.state === "published" &&
+    !notYetOpen &&
     !deadlinePassed &&
+    !attemptsExhausted &&
     !project.grade_released;
   const cooldownUntil = project.cooldown_until
     ? new Date(project.cooldown_until)
@@ -818,6 +833,28 @@ export function LearnerCodeProjectPage() {
     groupDoc?.group != null &&
     groupDoc.group_max_size !== null &&
     groupDoc.group.members.length >= groupDoc.group_max_size;
+  const submissionUnavailableReason = (() => {
+    if (project.grade_released) {
+      return "Grades have been released; submissions are closed.";
+    }
+    if (!project.published || project.state !== "published") {
+      return "This project is not currently accepting submissions.";
+    }
+    if (notYetOpen && project.open_at) {
+      return `Submissions open ${formatDateTimeInTimeZone(project.open_at, tz)}.`;
+    }
+    if (deadlinePassed) {
+      return acceptanceDeadline
+        ? `The submission deadline passed on ${formatDateTimeInTimeZone(acceptanceDeadline, tz)}.`
+        : "The submission deadline has passed.";
+    }
+    if (attemptsExhausted) {
+      return project.attempt_limit === 1
+        ? "Your attempt has been used."
+        : `All ${project.attempt_limit ?? ""} attempts have been used.`;
+    }
+    return "This project is not currently accepting submissions.";
+  })();
 
   return (
     <div className="space-y-8">
@@ -974,79 +1011,73 @@ export function LearnerCodeProjectPage() {
         </section>
       ) : null}
 
-      {project.grade_released ? (
-        <section
-          aria-labelledby="submit-heading"
-          className="rounded-lg border border-slate-200 bg-white p-6"
-        >
-          <h2 id="submit-heading" className="text-lg font-semibold">
-            Submit your work
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Grades have been released; submissions are closed.
-          </p>
-        </section>
-      ) : canSubmit ? (
-        <section
-          aria-labelledby="submit-heading"
-          className="rounded-lg border border-slate-200 bg-white p-6"
-        >
-          <h2 id="submit-heading" className="text-lg font-semibold">
-            Submit your work
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Upload your project files or a zip archive. Multiple files are bundled
-            automatically. Results appear below after grading completes and your
-            instructor releases them.
-          </p>
-          <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
-            <div>
-              <span className="block text-sm font-medium">Source files</span>
-              <FilePicker
-                multiple
-                ariaLabel="Source files or zip archive"
-                label="Choose files or zip archive"
-                fileName={
-                  files.length === 1
-                    ? files[0].name
-                    : files.length > 1
-                      ? `${files.length} files selected`
-                      : null
-                }
-                onChange={setFiles}
-                className="mt-1"
-              />
-            </div>
-            {lang.supportsDependencies && project.allow_student_dependencies ? (
+      <section
+        aria-labelledby="submit-heading"
+        className="rounded-lg border border-slate-200 bg-white p-6"
+      >
+        <h2 id="submit-heading" className="text-lg font-semibold">
+          Submit your work
+        </h2>
+        {canSubmit ? (
+          <>
+            <p className="mt-1 text-sm text-slate-600">
+              Upload your project files or a zip archive. Multiple files are bundled
+              automatically. Results appear below after grading completes and your
+              instructor releases them.
+            </p>
+            <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
               <div>
-                <label htmlFor="project-requirements" className="block text-sm font-medium">
-                  Additional {lang.dependencyLabel} (optional)
-                </label>
-                <textarea
-                  id="project-requirements"
-                  value={requirements}
-                  onChange={(e) => setRequirements(e.target.value)}
-                  rows={3}
-                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-                  placeholder={lang.requirementsPlaceholder}
+                <span className="block text-sm font-medium">Source files</span>
+                <FilePicker
+                  multiple
+                  ariaLabel="Source files or zip archive"
+                  label="Choose files or zip archive"
+                  fileName={
+                    files.length === 1
+                      ? files[0].name
+                      : files.length > 1
+                        ? `${files.length} files selected`
+                        : null
+                  }
+                  onChange={setFiles}
+                  className="mt-1"
                 />
               </div>
-            ) : null}
-            {submitError ? (
-              <p role="alert" className="text-sm text-red-700">
-                {submitError}
-              </p>
-            ) : null}
-            <button
-              type="submit"
-              disabled={files.length === 0 || submitting || onCooldown}
-              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
-            >
-              {submitting ? "Submitting…" : "Submit"}
-            </button>
-          </form>
-        </section>
-      ) : null}
+              {lang.supportsDependencies && project.allow_student_dependencies ? (
+                <div>
+                  <label htmlFor="project-requirements" className="block text-sm font-medium">
+                    Additional {lang.dependencyLabel} (optional)
+                  </label>
+                  <textarea
+                    id="project-requirements"
+                    value={requirements}
+                    onChange={(e) => setRequirements(e.target.value)}
+                    rows={3}
+                    className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                    placeholder={lang.requirementsPlaceholder}
+                  />
+                </div>
+              ) : null}
+              {submitError ? (
+                <p role="alert" className="text-sm text-red-700">
+                  {submitError}
+                </p>
+              ) : null}
+              <button
+                type="submit"
+                disabled={files.length === 0 || submitting || onCooldown}
+                className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                {submitting ? "Submitting…" : "Submit"}
+              </button>
+            </form>
+          </>
+        ) : (
+          <p className="mt-1 text-sm text-slate-600">
+            {submissionUnavailableReason}
+          </p>
+        )}
+      </section>
 
       <section aria-labelledby="attempts-heading" className="space-y-4">
         <h2 id="attempts-heading" className="text-lg font-semibold">
@@ -1056,11 +1087,9 @@ export function LearnerCodeProjectPage() {
           <EmptyState
             title="No submissions yet"
             description={
-              project.grade_released
-                ? "Grades have been released; submissions are closed."
-                : deadlinePassed
-                  ? "The submission deadline has passed."
-                  : "Submit your source files above to get started."
+              canSubmit
+                ? "Submit your source files above to get started."
+                : submissionUnavailableReason
             }
           />
         ) : (
@@ -1122,6 +1151,15 @@ export function LearnerCodeProjectPage() {
                             {a.failure_detail}
                           </pre>
                         ) : null}
+                      </div>
+                    ) : null}
+                    {resultsError?.attemptId === a.id ? (
+                      <div className="mb-3">
+                        <ErrorState
+                          title="Could not load results"
+                          detail={resultsError.detail}
+                          onRetry={() => loadAttemptDetails(a.id)}
+                        />
                       </div>
                     ) : null}
                     {results?.attemptId === a.id ? (

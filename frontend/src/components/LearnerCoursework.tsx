@@ -297,7 +297,7 @@ export function LearnerCoursework({ courseId }: { courseId: string }) {
             title: q.title,
             dueAt: q.due_at,
             opensAt: q.opens_at,
-            timeZone: null,
+            timeZone: q.time_zone,
             released: q.grade_released === true,
             quiz: q,
           }),

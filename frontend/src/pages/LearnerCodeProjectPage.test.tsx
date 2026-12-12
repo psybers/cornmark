@@ -247,6 +247,56 @@ describe("LearnerCodeProjectPage", () => {
     ).toHaveAttribute("href", "/?course=1");
   });
 
+  it("does not offer submission before the open date", async () => {
+    stubFetch({
+      project: {
+        ...PROJECT,
+        open_at: "2099-01-01T00:00:00Z",
+        time_zone: "America/Chicago",
+      },
+    });
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Build a parser" })).toBeInTheDocument();
+    expect(screen.getByText(/Submissions open /)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Submit" })).not.toBeInTheDocument();
+  });
+
+  it("explains when all attempts have been used", async () => {
+    stubFetch({
+      project: {
+        ...PROJECT,
+        attempt_limit: 1,
+        attempts_used: 1,
+        attempts_remaining: 0,
+      },
+    });
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Build a parser" })).toBeInTheDocument();
+    expect(screen.getByText("Your attempt has been used.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Submit" })).not.toBeInTheDocument();
+  });
+
+  it("shows a retryable error when attempt results fail to load", async () => {
+    const requests = stubFetch({ resultsStatus: 404 });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
+    expect(await screen.findByText("Could not load results")).toBeInTheDocument();
+    expect(screen.getByText("not released")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(
+        requests.filter(
+          (request) =>
+            request.url === "/api/v1/learner/courses/1/code-projects/7/submissions/42/results/",
+        ),
+      ).toHaveLength(2),
+    );
+  });
+
   it("renders project, attempts, and loads released results on selection", async () => {
     stubFetch();
     renderPage();
@@ -735,7 +785,7 @@ describe("LearnerCodeProjectPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("hides the submit area after the deadline passes", async () => {
+  it("shows the closed reason after the deadline passes", async () => {
     stubFetch({
       project: {
         ...PROJECT,
@@ -748,12 +798,12 @@ describe("LearnerCodeProjectPage", () => {
       await screen.findByRole("heading", { name: "Build a parser" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "Submit your work" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("heading", { name: "Submit your work" }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByLabelText("Source files or zip archive"),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("The submission deadline has passed.")).toBeInTheDocument();
+    expect(screen.getAllByText(/The submission deadline passed on /).length).toBeGreaterThan(0);
   });
 
   it("shows release closure instead of the submit form", async () => {
@@ -783,11 +833,12 @@ describe("LearnerCodeProjectPage", () => {
       await screen.findByRole("button", { name: /Attempt 1/ }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "Submit your work" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("heading", { name: "Submit your work" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/The submission deadline passed on /)).toBeInTheDocument();
   });
 
-  it("hides the submit area when the deadline passes while the page is open", async () => {
+  it("closes the submit form when the deadline passes while the page is open", async () => {
     stubFetch({
       project: {
         ...PROJECT,
@@ -800,9 +851,12 @@ describe("LearnerCodeProjectPage", () => {
     ).toBeInTheDocument();
     await waitFor(() => {
       expect(
-        screen.queryByRole("heading", { name: "Submit your work" }),
+        screen.queryByLabelText("Source files or zip archive"),
       ).not.toBeInTheDocument();
     });
+    expect(
+      screen.getByRole("heading", { name: "Submit your work" }),
+    ).toBeInTheDocument();
   });
 
   it("submits a source archive and refreshes the attempt list", async () => {

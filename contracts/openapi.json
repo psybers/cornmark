@@ -45466,6 +45466,11 @@
                     "grade_released": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "time_zone": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -45478,6 +45483,7 @@
                     "points_possible",
                     "released",
                     "state",
+                    "time_zone",
                     "title"
                 ]
             },
@@ -51126,6 +51132,11 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "time_zone": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "questions": {
                         "type": "array",
                         "items": {
@@ -51148,6 +51159,7 @@
                     "questions",
                     "state",
                     "time_limit_minutes",
+                    "time_zone",
                     "title"
                 ]
             },
