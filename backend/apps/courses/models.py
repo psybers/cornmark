@@ -195,9 +195,10 @@ class CourseInvite(models.Model):
     (ADR 0059). ``active=False`` disables the code without deleting it,
     and ``approval_mode`` selects whether presenting the code queues a
     manual instructor decision or attempts the roster auto-match (ADR
-    0038 amendment: auto-approve requires exactly one active roster
-    enrollment whose ``login_id``/``sis_user_id`` equals the claimed
-    email, otherwise the request falls back to the manual queue).
+    0038 amendment/ADR 0110: auto-approve requires exactly one active
+    roster enrollment whose ``login_id``/``sis_user_id`` equals either
+    the claimed email or the claimed student ID, otherwise the request
+    falls back to the manual queue).
     """
 
     class ApprovalMode(models.TextChoices):

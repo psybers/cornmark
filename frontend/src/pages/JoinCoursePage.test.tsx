@@ -126,7 +126,7 @@ describe("JoinCoursePage", () => {
       screen.getByText("Student ID is required on every join request."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/matched by either your email or your student ID/),
+      screen.getByText(/equal to either your email or your student ID/),
     ).toBeInTheDocument();
   });
 
