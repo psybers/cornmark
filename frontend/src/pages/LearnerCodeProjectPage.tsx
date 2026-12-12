@@ -1022,7 +1022,8 @@ export function LearnerCodeProjectPage() {
           <>
             <p className="mt-1 text-sm text-slate-600">
               Upload your project files or a zip archive. Multiple files are bundled
-              automatically. Results appear below after grading completes and your
+              automatically. Choosing files does not upload them — use Submit to
+              save the attempt. Results appear below after grading completes and your
               instructor releases them.
             </p>
             <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">

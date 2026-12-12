@@ -117,7 +117,11 @@ function QuestionPicker({ item, pageCount, editable, onSave }: QuestionPickerPro
           >
             {saving ? "Saving…" : "Save selection"}
           </button>
-          {savedFlash && !dirty ? (
+          {dirty ? (
+            <span className="text-xs text-amber-700">
+              Not saved — use Save selection.
+            </span>
+          ) : savedFlash ? (
             <span className="text-xs text-emerald-700">Saved.</span>
           ) : null}
           {error ? (

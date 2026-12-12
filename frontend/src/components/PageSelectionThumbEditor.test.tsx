@@ -90,6 +90,7 @@ describe("PageSelectionThumbEditor", () => {
     await user.click(page2);
     // Now pages 1 and 3 stay selected for Q1; page 2 is excluded.
     expect(page2).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("Not saved — use Save selections.")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /^Page 1 —/ }),
     ).toHaveAttribute("aria-pressed", "true");
