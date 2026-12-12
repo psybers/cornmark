@@ -10,6 +10,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "./formErrors";
+import { InlineError } from "./states";
 
 const ON_BEHALF_FIELD_TARGETS: FieldErrorTargets = {
   enrollment_id: { id: "on-behalf-student", label: "Student" },
@@ -135,9 +136,7 @@ export function OnBehalfSubmitDialog({
         <FormError message={formError} className="text-sm text-red-700" />
 
         {rosterError ? (
-          <p role="alert" className="text-sm text-red-700">
-            {rosterError}
-          </p>
+          <InlineError>{rosterError}</InlineError>
         ) : null}
 
         <label className="block text-sm font-medium text-slate-700">

@@ -14,6 +14,7 @@ import {
   setHelpViewCookie,
   useHelpView,
 } from "../lib/helpView";
+import { LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function isHelpView(value: string | null): value is HelpView {
@@ -49,7 +50,7 @@ export function HelpArticlePage() {
   usePageTitle(article?.title ?? "Help");
 
   if (!ready) {
-    return <p className="mx-auto max-w-3xl text-sm text-slate-500">Loading…</p>;
+    return <div className="mx-auto max-w-3xl"><LoadingState /></div>;
   }
 
   if (!article) {

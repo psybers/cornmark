@@ -32,7 +32,7 @@ import {
   GradingShortcutHelpDialog,
   useGradingWorkspaceShortcuts,
 } from "../components/GradingWorkspaceShortcuts";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -454,15 +454,11 @@ export function QuizQuestionGradePage() {
           </div>
         </RegradeRequestContext>
       ) : regradeRequestError ? (
-        <p role="alert" className="text-sm text-red-700">
-          {regradeRequestError}
-        </p>
+        <InlineError>{regradeRequestError}</InlineError>
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       {doc.groups.length === 0 ? (
@@ -670,9 +666,7 @@ function AnswerGroupCard({
             </button>
           </div>
           {error ? (
-            <p role="alert" className="mt-2 text-sm text-red-700">
-              {error}
-            </p>
+            <InlineError className="mt-2">{error}</InlineError>
           ) : null}
           {notice ? (
             <p role="status" className="mt-2 text-sm text-green-700">

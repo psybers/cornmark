@@ -25,7 +25,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
-import { ErrorState, LoadingState } from "../components/states";
+import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 const TERMS = [
@@ -363,9 +363,7 @@ export function CourseSettingsPage() {
     <div className="space-y-6">
 
       {error ? (
-        <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError panel>{error}</InlineError>
       ) : null}
 
       <section aria-labelledby="course-settings-heading" className="space-y-4">

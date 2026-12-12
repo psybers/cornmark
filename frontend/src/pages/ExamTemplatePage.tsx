@@ -44,7 +44,7 @@ import {
 } from "../components/templateRegionEditor";
 import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 type RegionDraft = ExamRegion & { id: number };
@@ -127,9 +127,7 @@ export function ExamTemplatePage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       {missing ? (
@@ -202,9 +200,7 @@ function UploadPanel({
             {busy ? "Uploading…" : "Upload template"}
           </button>
           {error ? (
-            <p role="alert" className="text-sm text-red-700">
-              {error}
-            </p>
+            <InlineError>{error}</InlineError>
           ) : null}
         </>
       ) : (
@@ -540,9 +536,7 @@ function VersionMetaPanel({
         </fieldset>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
     </div>
   );
@@ -833,9 +827,7 @@ function NewVersionDialog({
             </ul>
           ) : null}
           {error ? (
-            <p role="alert" className="text-sm text-red-700">
-              {error}
-            </p>
+            <InlineError>{error}</InlineError>
           ) : null}
           <div className="flex justify-end gap-2 pt-1">
             <button
@@ -1281,9 +1273,7 @@ function VersionEditor({
         </div>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       <section className="max-w-xl space-y-3 rounded-lg border border-slate-200 bg-white p-4">

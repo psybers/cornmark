@@ -28,7 +28,8 @@ import { InkToggle } from "../components/InkToggle";
 import { NewTabLink } from "../components/NewTabLink";
 import { PdfPageThumb } from "../components/PdfPageThumb";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
-import { EmptyState, LoadingState } from "../components/states";
+import { StatusBadge } from "../components/StatusBadge";
+import { EmptyState, InlineError, LoadingState } from "../components/states";
 import { formatPageRanges } from "../lib/pageRanges";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -298,9 +299,7 @@ export function VerifyMatchesPage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
       {loading ? <LoadingState /> : null}
       {!loading && packets.length === 0 && !error ? (
@@ -575,9 +574,7 @@ function RosterPicker({
         </button>
       </div>
       {error ? (
-        <p role="alert" className="text-xs text-red-700">
-          {error}
-        </p>
+        <InlineError size="xs">{error}</InlineError>
       ) : null}
       {results.length > 0 ? (
         <ul className="max-h-40 overflow-y-auto rounded border border-slate-200 text-sm">
@@ -701,11 +698,6 @@ function PacketCard({
     }
   };
 
-  const statusBadge =
-    packet.status === "confirmed"
-      ? "bg-emerald-100 text-emerald-800"
-      : "bg-amber-100 text-amber-800";
-
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-3">
       <header className="flex items-center justify-between">
@@ -725,11 +717,12 @@ function PacketCard({
             </span>
           </h2>
         </div>
-        <span
-          className={`rounded px-2 py-0.5 text-xs font-medium ${statusBadge}`}
+        <StatusBadge
+          state={packet.status}
+          tone={packet.status === "confirmed" ? "success" : "warning"}
         >
           {packet.status}
-        </span>
+        </StatusBadge>
       </header>
 
       {packet.status === "confirmed" && packet.student_name ? (
@@ -912,9 +905,7 @@ function PacketCard({
       ) : null}
 
       {error ? (
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError className="mt-2">{error}</InlineError>
       ) : null}
 
       {viewerPage !== null ? (

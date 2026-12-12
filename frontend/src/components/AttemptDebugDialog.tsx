@@ -6,7 +6,7 @@ import {
   type AttemptDebug,
   type AttemptDebugContainer,
 } from "../api/client";
-import { LoadingState } from "./states";
+import { InlineError, LoadingState } from "./states";
 
 interface InspectInfo {
   runtime?: string | null;
@@ -499,9 +499,7 @@ export function AttemptDebugDialog({
         </div>
 
         {error ? (
-          <p role="alert" className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-            {error}
-          </p>
+          <InlineError panel className="mt-4">{error}</InlineError>
         ) : null}
         {notFound ? (
           <p className="mt-4 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">

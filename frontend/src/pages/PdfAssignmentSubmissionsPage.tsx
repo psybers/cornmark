@@ -12,7 +12,7 @@ import {
 } from "../api/client";
 import { OnBehalfSubmitDialog } from "../components/OnBehalfSubmitDialog";
 import { PdfAssignmentGroupsPanel } from "../components/PdfAssignmentGroupsPanel";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -137,9 +137,7 @@ export function PdfAssignmentSubmissionsPage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       {isStaff && pdf.group_submissions ? (

@@ -20,10 +20,10 @@ import {
   type ExamRegradeRequestDetail,
   type ExamRegradeRequestSummary,
 } from "../api/client";
-import { EmptyState, ErrorState, LoadingState } from "./states";
+import { RegradeStatusBadge } from "./StatusBadge";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { ExamRegradeResolveControls } from "./ExamRegradeResolve";
-import { RegradeStatusChip } from "./RegradeRequestContext";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -57,11 +57,7 @@ function RequestDetail({
   }, [load]);
 
   if (error) {
-    return (
-      <p role="alert" className="mt-2 text-xs text-red-700">
-        {error}
-      </p>
-    );
+    return <InlineError size="xs" className="mt-2">{error}</InlineError>;
   }
   if (!detail) {
     return <LoadingState label="Loading request…" />;
@@ -218,7 +214,7 @@ export function ExamRegradeRequestsPanel({
                 aria-expanded={open}
                 className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-left"
               >
-                <RegradeStatusChip status={r.status} />
+                <RegradeStatusBadge status={r.status} />
                 <span className="font-medium text-slate-800">{r.student_label}</span>
                 <span className="text-slate-600">
                   {r.question.title} · attempt {r.version.attempt}

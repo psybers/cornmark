@@ -38,6 +38,7 @@ import {
 import { HelpLink } from "../components/HelpLink";
 import { learnerCourseworkPath } from "../lib/coursePaths";
 import { getLanguageUi } from "../lib/languages";
+import { AttemptStateBadge } from "../components/StatusBadge";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { InstructorComment } from "../components/feedback";
 import { buildSubmissionArchive } from "../lib/submissionArchive";
@@ -57,12 +58,6 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
-const ATTEMPT_STATE_CLASS: Record<string, string> = {
-  pending: "bg-amber-100 text-amber-800",
-  completed: "bg-emerald-100 text-emerald-800",
-  failed: "bg-red-100 text-red-800",
-  cancelled: "bg-slate-200 text-slate-700",
-};
 
 const ATTEMPT_STATE_LABEL: Record<string, string> = {
   pending: "Pending",
@@ -1123,14 +1118,12 @@ export function LearnerCodeProjectPage() {
                       <AttemptHeaderTotals attempt={a} />
                     </span>
                   </span>
-                  <span
-                    className={`rounded px-2 py-0.5 text-xs font-medium ${ATTEMPT_STATE_CLASS[a.state] ?? "bg-slate-200 text-slate-700"}`}
-                  >
+                  <AttemptStateBadge state={a.state}>
                     {ATTEMPT_STATE_LABEL[a.state] ?? a.state}
                     {a.state === "failed" && a.failure_kind
                       ? ` (${a.failure_kind.replaceAll("_", " ")})`
                       : ""}
-                  </span>
+                  </AttemptStateBadge>
                 </button>
                 {selectedAttempt === a.id ? (
                   <div className="border-t border-slate-100 px-4 py-4">

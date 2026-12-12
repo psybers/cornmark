@@ -30,7 +30,7 @@ import {
 import { CopyIconButton } from "../components/CopyIconButton";
 import { StatusBadge } from "../components/StatusBadge";
 import { SyncPromptsPanel } from "../components/SyncPromptsPanel";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { formatLocalDateTime } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -202,10 +202,10 @@ function SyncPanel({
           </p>
         ) : null}
         {job?.status === "failed" ? (
-          <p role="alert" className="text-red-700">
+          <InlineError>
             Last {noun} sync failed
             {job.error ? `: ${job.error}` : "."}
-          </p>
+          </InlineError>
         ) : null}
         {job?.status === "cancelled" ? (
           <p role="status" className="text-slate-600">
@@ -213,9 +213,7 @@ function SyncPanel({
           </p>
         ) : null}
         {reportedError ? (
-          <p role="alert" className="text-red-700">
-            Sync reported issues: {reportedError}
-          </p>
+          <InlineError>Sync reported issues: {reportedError}</InlineError>
         ) : null}
         {stale ? (
           <p role="status" className="text-amber-700">
@@ -395,9 +393,7 @@ export function CourseOverviewPage() {
     <div className="space-y-6">
 
       {actionError ? (
-        <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {actionError}
-        </p>
+        <InlineError panel>{actionError}</InlineError>
       ) : null}
 
       <section aria-labelledby="course-sync-heading" className="space-y-3">

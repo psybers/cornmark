@@ -12,7 +12,7 @@ import {
 import { QuizAutoGradedResponse } from "./QuizAutoGradedResponse";
 import { QuizGradeEditor } from "./QuizGradeEditor";
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
-import { EmptyState, ErrorState, LoadingState } from "./states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -91,9 +91,7 @@ function ExtraTimeControl({
         {busy ? "Saving…" : Number(minutes) < 0 ? "Revoke" : "Grant extra time"}
       </button>
       {error ? (
-        <span role="alert" className="text-red-700">
-          {error}
-        </span>
+        <InlineError size="xs">{error}</InlineError>
       ) : null}
     </div>
   );

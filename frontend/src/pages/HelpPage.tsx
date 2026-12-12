@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
+import { InlineLoading } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 import {
   groupHelpArticles,
@@ -80,7 +81,7 @@ export function HelpPage() {
 
       <p aria-live="polite" className="mt-6 text-sm text-slate-500">
         {!ready
-          ? "Loading…"
+          ? <InlineLoading />
           : total === 0
             ? query
               ? `No articles match “${query}”.`

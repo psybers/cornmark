@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { apiFetch, ApiError } from "../api/client";
+import { InlineError, InlineLoading } from "../components/states";
 
 type CourseOption = { id: number; name: string };
 type AssignmentOption = { id: number; name: string; points_possible: string };
@@ -116,17 +117,13 @@ export function LtiDeepLinkPage() {
             : "Choose which CornMark course to link in your LMS."}
       </p>
       {error && (
-        <p role="alert" className="mt-4 rounded bg-red-50 px-3 py-2 text-sm text-red-800">
-          {error}
-        </p>
+        <InlineError panel className="mt-4">{error}</InlineError>
       )}
       {!state && !error && (
-        <p role="alert" className="mt-4 rounded bg-red-50 px-3 py-2 text-sm text-red-800">
-          Missing deep-link state.
-        </p>
+        <InlineError panel className="mt-4">Missing deep-link state.</InlineError>
       )}
       {mode === null && !error && state && (
-        <p className="mt-6 text-sm text-slate-600">Loading…</p>
+        <p className="mt-6"><InlineLoading /></p>
       )}
       {mode === "course" && courses.length === 0 && (
         <p className="mt-6 text-sm text-slate-600">

@@ -15,6 +15,69 @@ function StatePanel({ children, className = "" }: StatePanelProps) {
   );
 }
 
+type InlineTone = "error" | "warning";
+
+const INLINE_TONE_CLASS: Record<InlineTone, string> = {
+  error: "text-red-700",
+  warning: "text-amber-800",
+};
+
+const INLINE_PANEL_TONE_CLASS: Record<InlineTone, string> = {
+  error: "border-red-200 bg-red-50 text-red-800",
+  warning: "border-amber-200 bg-amber-50 text-amber-800",
+};
+
+interface InlineAlertProps {
+  children: ReactNode;
+  tone: InlineTone;
+  size?: "xs" | "sm";
+  panel?: boolean;
+  className?: string;
+}
+
+export function InlineAlert({
+  children,
+  tone,
+  size = "sm",
+  panel = false,
+  className = "",
+}: InlineAlertProps) {
+  const sizing = size === "xs" ? "text-xs" : "text-sm";
+  const colors = panel ? INLINE_PANEL_TONE_CLASS[tone] : INLINE_TONE_CLASS[tone];
+  const box = panel ? "rounded border px-3 py-2" : "";
+  const classes = [box, sizing, colors, className].filter(Boolean).join(" ");
+  return (
+    <p role="alert" className={classes}>
+      {children}
+    </p>
+  );
+}
+
+export function InlineError(props: Omit<InlineAlertProps, "tone">) {
+  return <InlineAlert {...props} tone="error" />;
+}
+
+export function InlineWarning(props: Omit<InlineAlertProps, "tone">) {
+  return <InlineAlert {...props} tone="warning" />;
+}
+
+export function InlineLoading({
+  label = "Loading…",
+  className = "",
+}: {
+  label?: string;
+  className?: string;
+}) {
+  return (
+    <span
+      role="status"
+      className={["text-sm text-slate-500", className].filter(Boolean).join(" ")}
+    >
+      {label}
+    </span>
+  );
+}
+
 export function LoadingState({ label = "Loading…" }: { label?: string }) {
   return (
     <StatePanel>

@@ -17,7 +17,7 @@ import {
   type Rubric,
   type RubricEntry,
 } from "../api/client";
-import { LoadingState } from "./states";
+import { InlineError, LoadingState } from "./states";
 import {
   FieldErrorSummary,
   FieldErrors,
@@ -642,9 +642,7 @@ export function RubricPanel({
   if (loading) return <LoadingState label="Loading rubric…" />;
   if (error)
     return (
-      <p role="alert" className="rounded border border-red-200 bg-red-50 p-2 text-sm text-red-800">
-        {error}
-      </p>
+      <InlineError panel>{error}</InlineError>
     );
   if (!rubric || !config) return null;
 
@@ -870,9 +868,7 @@ export function RubricPanel({
                 source's; bounds flags and manual base are copied.
               </p>
               {pickerError ? (
-                <p role="alert" className="mt-1 text-xs text-red-700">
-                  {pickerError}
-                </p>
+                <InlineError size="xs" className="mt-1">{pickerError}</InlineError>
               ) : null}
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <label className="flex flex-col gap-0.5 text-xs text-slate-600">

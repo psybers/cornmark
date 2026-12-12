@@ -12,6 +12,7 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 
 import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { RegradeStatusBadge } from "./StatusBadge";
 import {
   FieldErrorSummary,
   FieldErrors,
@@ -28,27 +29,6 @@ export interface RegradeRequestSummaryLike {
   resolution_note: string;
   created_at: string;
   resolved_at: string | null;
-}
-
-// Short title-case pills, consistent with the access-state and
-// submission-state badges; the surrounding "Your request" / resolution
-// rows supply the regrade context.
-const STATUS_LABEL: Record<string, string> = {
-  pending: "Pending",
-  upheld: "Upheld",
-  adjusted: "Adjusted",
-  denied: "Denied",
-};
-
-const STATUS_CLASS: Record<string, string> = {
-  pending: "border-amber-300 bg-amber-50 text-amber-800",
-  upheld: "border-emerald-300 bg-emerald-50 text-emerald-800",
-  adjusted: "border-emerald-300 bg-emerald-50 text-emerald-800",
-  denied: "border-slate-300 bg-slate-100 text-slate-600",
-};
-
-export function regradeStatusLabel(status: string): string {
-  return STATUS_LABEL[status] ?? status;
 }
 
 export function hasRegradeRequestContent(
@@ -72,13 +52,7 @@ function RegradeRequestEntry({
 }) {
   return (
     <div className="space-y-1">
-      <span
-        className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${
-          STATUS_CLASS[summary.status] ?? "border-slate-300 bg-slate-100 text-slate-600"
-        }`}
-      >
-        {regradeStatusLabel(summary.status)}
-      </span>
+      <RegradeStatusBadge status={summary.status} />
       <p className="text-xs text-slate-600">
         <span className="font-medium">Your request:</span> {summary.reason}
       </p>

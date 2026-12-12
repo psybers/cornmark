@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import { InlineError } from "./states";
+
 /**
  * Two-step inline confirmation for consequential staff actions such as
  * learner grade release and LMS export. The first click explains the
@@ -129,9 +131,7 @@ function ConfirmActionInner({
         </div>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
     </div>
   );
