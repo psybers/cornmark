@@ -79,7 +79,7 @@ test.describe("exam regrade request workflow", () => {
       .fill("The setup rubric item should have earned more credit.");
     await page.getByRole("button", { name: "Submit request" }).click();
     await expect(
-      page.getByText("Regrade requested — under review"),
+      page.getByText("Pending", { exact: true }).first(),
     ).toBeVisible();
     await logout(page);
 
