@@ -557,10 +557,16 @@ export function LearnerQuizPage() {
   const onSubmit = useCallback(async () => {
     try {
       manualSubmitRef.current = true;
-      await performSubmit();
+      const submitted = await performSubmit();
+      if (!submitted) {
+        // The lock was already held (auto-submit in flight) — the expiry
+        // path owns attribution, not this click.
+        manualSubmitRef.current = false;
+      }
       setConfirmSubmit(false);
       setError(null);
     } catch (e) {
+      manualSubmitRef.current = false;
       setError(errorDetail(e, "Could not submit the quiz."));
     }
   }, [performSubmit]);
