@@ -4894,6 +4894,14 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Browser verification** — non-mutating `CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/smoke.spec.ts --workers=1` → 3 passed. Full live workflow specs were not run locally because they reset shared demo state; no multi-step workflow behavior changed. Screenshots were not regenerated because the screenshot manifest has no login/register/join images.
 - **Not done / next** — finish PR review/CI, merge or push to `main`, redeploy, and clean up the worktree.
 
+### Shared learner submission availability (branch `devin/submission-availability`)
+
+- **Change** — user request: fix high-priority UX-plan issue 1 in a separate PR. Added the shared frontend `submissionAvailability` model with explicit upcoming/open/closed/attempts-exhausted/cooldown/released/excluded/unavailable states and per-state learner explanations. Code-project, PDF-assignment, and quiz learner pages now consume that model instead of independently deriving submission availability. Code projects keep submission forms visible during cooldowns while preserving the disabled state and cooldown explanation; quizzes now block not-yet-open starts explicitly and use the late-acceptance deadline rather than only the nominal due instant; PDF uploads continue to honor the server's authoritative `can_upload` while deriving exclusions, release closure, upcoming windows, and acceptance deadlines consistently. The learner coursework hub uses the same model for grouping and compact status labels, so late-accepted work remains open after its nominal due date while closed, excluded, unavailable, and exhausted work no longer appears as currently actionable. The misleading PDF attempt badge **latest — graded** is now **Selected for grade** on learner and staff submission history surfaces.
+- **Backend/contract** — learner quiz list payloads now include the existing quiz late-submission policy (`allow_late_submissions`) and effective `late_acceptance_deadline`, matching the detail data needed by the shared client model. No backend availability rule changed. OpenAPI and generated TypeScript types were regenerated.
+- **Tests/assets** — focused unit tests cover boundary ordering, inclusive acceptance-deadline instants, cooldown precedence, exhausted attempts, released/excluded states, quiz upcoming/late-window start behavior, live start-action time transitions, stale fetch-time PDF snapshots, and coursework grouping/labels. Existing learner page and staff submission tests were updated. The live PDF workflow expectations now use the corrected badge terminology. Regenerated `frontend/src/help/images/learner-pdf-assignment.png`; the captured viewport does not include the lower attempt-history badge but confirms the learner page still renders correctly.
+- **Verification** — focused frontend suites passed before final integration; full `pnpm test` → 97 files / 909 tests passed. `pnpm typecheck` clean; `pnpm lint` clean; `pnpm build` clean (existing large-chunk warning only). PR-review findings about frozen quiz start availability and stale PDF `can_upload` snapshots were corrected before merge. Backend quiz leg `uv run pytest -q -n auto --dist loadfile apps/quizzes/tests` with the worktree `.env` sourced → 239 passed. Backend Ruff check/format clean; strict mypy clean (443 files); Django system check clean. `git diff --check` clean. Screenshot command `CORNMARK_API_ORIGIN=http://localhost:8000 pnpm screenshots -- --filter learner-pdf-assignment` captured 1/1 image.
+- **Not run** — full backend matrix and live browser/e2e locally: CI runs those legs, and live workflow specs reset shared demo state. `./scripts/check-api-drift.sh` must be run after committing because it compares regenerated artifacts with the committed tree.
+- **Not done / next** — land through review/CI, merge, redeploy, and clean up the worktree.
 ## Accessibility remediation — A11Y-16 new-tab disclosure (2026-12-11)
 
 ### Completed
@@ -4922,3 +4930,35 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — focused `pnpm exec vitest run src/components/PageSelectionThumbEditor.test.tsx src/pages/LearnerQuizPage.test.tsx src/pages/LearnerPdfAssignmentPage.test.tsx src/pages/LearnerCodeProjectPage.test.tsx` → 4 files / 95 tests passed. Before the final page-selection copy addition, full `pnpm test` → 97 files / 897 tests passed; the final addition was then covered by the focused suites above. `pnpm typecheck`, `pnpm lint`, `pnpm build` (existing large-chunk warning only), and `git diff --check` clean.
 - **Not run** — backend checks/API drift/e2e: frontend-only copy/state presentation change with no API, backend, or workflow behavior change.
 - **Not done / next** — land through review/CI, merge, redeploy, and clean up the worktree.
+### Learner course-timezone timestamps (branch `devin/learner-timezones`)
+
+- **Change** — user request: fix high-priority UX-plan issue 2 in a separate PR. Learner regrade request and resolution timestamps in the shared learner `RegradeRequestStatus` component now accept the assessment's course timezone and use the existing course-timezone-aware `formatDateTimeInTimeZone` formatter instead of browser-local `toLocaleString`. Exam, quiz, PDF-assignment, and code-project released-grade surfaces pass their course timezone through. Learner exam grade-release metadata now renders the release instant as course-timezone date-time rather than a browser-local date-only string, matching adjacent regrade deadline precision.
+- **Tests** — `RegradeRequestStatus.test.tsx` covers requested/resolved timestamp conversion in `America/Chicago`; `LearnerExamPage.test.tsx` covers the date-time release label. A scan of learner-facing pages/components found no remaining browser-local `toLocaleString`/`toLocaleDateString` use for these status/deadline timestamps.
+- **Verification** — focused `pnpm exec vitest run src/components/RegradeRequestStatus.test.tsx src/pages/LearnerExamPage.test.tsx src/pages/LearnerQuizPage.test.tsx src/pages/LearnerCodeProjectPage.test.tsx src/components/LearnerPdfGradesSection.test.tsx` → 4 files / 81 tests passed. `pnpm typecheck` clean; `pnpm lint` clean; full `pnpm test` → 97 files / 899 tests passed; `git diff --check` clean.
+- **Not run** — backend checks/API drift/e2e: frontend-only presentation change with no API, backend, or workflow behavior change. `pnpm build` clean (existing large-chunk warning only).
+- **Not done / next** — run build, land through review/CI, merge, redeploy, and clean up the worktree.
+
+## Accessibility remediation — A11Y-13 quiz question grouping (2026-12-12)
+
+### Completed
+
+- Quiz answer controls now use explicit relationships with the visible question heading: scalar text/numeric/essay controls use `aria-labelledby`, while true/false, multiple-choice, ordering, matching, and file-upload input sets use native `fieldset`/`legend` grouping.
+- Group legends now include concise task instructions such as “Select one answer.”, “Select all answers that apply.”, “Arrange the items in order.”, and “Choose a match for each item.”, so ordering and matching expose the task rather than only individual control labels.
+- Question body/instruction text now has stable IDs and is connected to editable controls/groups with `aria-describedby`. File-upload inputs also reference accepted-file-type constraints and active client/server upload error text.
+- Disabled/read-only scalar answers and post-release auto-graded answers are grouped with the visible question title instead of becoming disconnected text. The post-release learner auto-graded view again renders the question body before the graded answer.
+- File-picker accessible names now begin with the visible “Choose file”/“Replace file” label while retaining question context, preserving label-in-name behavior.
+- Removed completed issue A11Y-13 from `ADA-PLAN.md`; the remaining audit items are unchanged.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-a11y-quizgroups`)
+
+- `cd frontend && pnpm test src/components/QuizQuestionAnswer.test.tsx src/components/QuizAutoGradedResponse.test.tsx src/pages/LearnerQuizPage.test.tsx src/pages/QuizPreviewPage.test.tsx` — **60 passed** across 4 files.
+- `cd frontend && pnpm typecheck && pnpm lint` — TypeScript and ESLint clean.
+- `cd frontend && pnpm test` — **923 passed** across 98 test files; jsdom reported only its known non-fatal “navigation to another Document” messages.
+- `cd frontend && pnpm build` — production build succeeded; Vite reported only the existing large-chunk warning.
+- `cd frontend && pnpm test:e2e` — **3 passed, 41 skipped** (backend-independent smoke specs ran; live/backend workflow specs skipped in this environment).
+- `git diff --check` — clean.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only and does not touch API serializers, views, URLs, or generated contract artifacts.
+- Live workflow Playwright specs were not run locally because they reset shared demo state; quiz workflow coverage remains in CI.

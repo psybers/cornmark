@@ -45454,6 +45454,16 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "allow_late_submissions": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "late_acceptance_deadline": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "attempt_state": {
                         "type": "string",
                         "readOnly": true,
@@ -45474,11 +45484,13 @@
                     }
                 },
                 "required": [
+                    "allow_late_submissions",
                     "attempt_state",
                     "description",
                     "due_at",
                     "grade_released",
                     "id",
+                    "late_acceptance_deadline",
                     "opens_at",
                     "points_possible",
                     "released",

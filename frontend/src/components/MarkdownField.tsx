@@ -18,6 +18,8 @@ export function MarkdownField({
   disabled = false,
   preview = true,
   ariaLabel,
+  ariaLabelledby,
+  ariaDescribedby,
 }: {
   id: string;
   value: string;
@@ -28,6 +30,8 @@ export function MarkdownField({
   /** Show a Write/Preview toggle rendering the Markdown. */
   preview?: boolean;
   ariaLabel?: string;
+  ariaLabelledby?: string;
+  ariaDescribedby?: string;
 }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showPreview, setShowPreview] = useState(false);
@@ -77,6 +81,8 @@ export function MarkdownField({
           id={id}
           ref={inputRef}
           aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledby}
+          aria-describedby={ariaDescribedby}
           rows={rows}
           value={value}
           disabled={disabled}

@@ -130,6 +130,24 @@ def test_learner_quiz_payloads_include_course_timezone(
     assert detail["time_zone"] == "America/Chicago"
 
 
+def test_learner_quiz_list_includes_late_acceptance_window(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    """Coursework grouping needs the same acceptance window as the detail page."""
+    _publish(quiz)
+    quiz.due_at = timezone.now() + timedelta(days=1)
+    quiz.allow_late_submissions = True
+    quiz.late_cutoff_at = timezone.now() + timedelta(days=2)
+    quiz.save()
+    user, _e = _learner(course)
+    client = _client(user)
+
+    row = client.get(f"/api/v1/learner/courses/{course.pk}/quizzes/").json()["quizzes"][0]
+    assert row["allow_late_submissions"] is True
+    actual = datetime.fromisoformat(row["late_acceptance_deadline"].replace("Z", "+00:00"))
+    assert actual == quiz.late_cutoff_at
+
+
 def test_learner_quiz_list_reports_release(course: Course, members: None, quiz: Quiz) -> None:
     """``released`` is true only for a submitted attempt after grade release;
     ``grade_released`` reports the course-wide closure independently."""
