@@ -11,6 +11,7 @@ import {
   type QuizQuestionNode,
   type QuizStaffAttemptView,
 } from "../api/client";
+import { MatrixPagination, MATRIX_PAGE_SIZE, totalMatrixPages } from "../components/MatrixPagination";
 import { quizGradeSummary } from "../components/QuizGradeEditor";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -28,9 +29,16 @@ function errorDetail(e: unknown, fallback: string): string {
 }
 
 const STATE_FILTERS = [
-  { value: "all", label: "All attempts" },
+  { value: "all", label: "All submissions" },
   { value: "submitted", label: "Submitted" },
   { value: "in_progress", label: "In progress" },
+];
+
+const RESULT_FILTERS = [
+  { value: "all", label: "Any grading state" },
+  { value: "ungraded", label: "Has ungraded work" },
+  { value: "graded", label: "Has graded" },
+  { value: "complete", label: "Fully graded" },
 ];
 
 const GRADED_STATES = new Set(["graded", "excluded"]);
@@ -49,6 +57,8 @@ export function QuizGradingPage() {
   const qid = Number(quizId ?? "");
   const [searchParams, setSearchParams] = useSearchParams();
   const state = searchParams.get("state") ?? "all";
+  const resultStatus = searchParams.get("result_status") ?? "all";
+  const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [attempts, setAttempts] = useState<QuizStaffAttemptView[] | null>(null);
@@ -83,14 +93,28 @@ export function QuizGradingPage() {
 
   const rows = useMemo(() => {
     const all = attempts ?? [];
-    const filtered =
+    const stateFiltered =
       state === "all" ? all : all.filter((a) => a.state === state);
-    return [...filtered].sort((a, b) =>
+    const gradingFiltered = stateFiltered.filter((row) => {
+      if (resultStatus === "ungraded") return (row.grade_totals?.ungraded ?? 0) > 0;
+      if (resultStatus === "graded") {
+        return Object.values(row.grades).some((grade) => GRADED_STATES.has(grade.state));
+      }
+      if (resultStatus === "complete") return row.grade_totals?.complete === true;
+      return true;
+    });
+    return [...gradingFiltered].sort((a, b) =>
       (a.student_name || `#${a.enrollment_id}`).localeCompare(
         b.student_name || `#${b.enrollment_id}`,
       ),
     );
-  }, [attempts, state]);
+  }, [attempts, state, resultStatus]);
+
+  const currentPage = Math.min(page, totalMatrixPages(rows.length));
+  const pageRows = rows.slice(
+    (currentPage - 1) * MATRIX_PAGE_SIZE,
+    currentPage * MATRIX_PAGE_SIZE,
+  );
 
   // Per-question graded progress over the visible attempts.
   const progressByQuestion = useMemo(() => {
@@ -114,10 +138,12 @@ export function QuizGradingPage() {
     return <LoadingState label="Loading grading matrix…" />;
   }
 
-  const updateState = (value: string) => {
+  const updateParams = (patch: Record<string, string>) => {
     const next = new URLSearchParams(searchParams);
-    if (value === "all") next.delete("state");
-    else next.set("state", value);
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === "all" || value === "1") next.delete(key);
+      else next.set(key, value);
+    }
     setSearchParams(next);
   };
 
@@ -144,13 +170,27 @@ export function QuizGradingPage() {
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm">
-          <span className="font-medium text-slate-700">Attempt state</span>
+          <span className="font-medium text-slate-700">Submission state</span>
           <select
             className="mt-1 block rounded border border-slate-300 px-2 py-1"
             value={state}
-            onChange={(e) => updateState(e.target.value)}
+            onChange={(e) => updateParams({ state: e.target.value, page: "1" })}
           >
             {STATE_FILTERS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm">
+          <span className="font-medium text-slate-700">Grading state</span>
+          <select
+            className="mt-1 block rounded border border-slate-300 px-2 py-1"
+            value={resultStatus}
+            onChange={(e) => updateParams({ result_status: e.target.value, page: "1" })}
+          >
+            {RESULT_FILTERS.map((f) => (
               <option key={f.value} value={f.value}>
                 {f.label}
               </option>
@@ -219,7 +259,7 @@ export function QuizGradingPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {pageRows.map((row) => (
                 <MatrixRow
                   key={row.id}
                   row={row}
@@ -232,6 +272,13 @@ export function QuizGradingPage() {
           </table>
         </div>
       )}
+
+      <MatrixPagination
+        page={currentPage}
+        count={rows.length}
+        itemLabel="submissions"
+        onPageChange={(nextPage) => updateParams({ page: String(nextPage) })}
+      />
     </div>
   );
 }
