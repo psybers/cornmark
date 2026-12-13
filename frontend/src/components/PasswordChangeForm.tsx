@@ -92,7 +92,7 @@ export function PasswordChangeForm() {
         sessions are signed out when the password changes.
       </p>
       <form
-        className="flex max-w-2xl flex-wrap items-end gap-3"
+        className="flex max-w-2xl flex-wrap items-start gap-3"
         onSubmit={(event) => void handleSubmit(event)}
       >
         <div className="w-full">
@@ -160,7 +160,7 @@ export function PasswordChangeForm() {
         <button
           type="submit"
           disabled={saving}
-          className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+          className="mt-6 rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
         >
           {saving ? "Changing…" : "Change password"}
         </button>
