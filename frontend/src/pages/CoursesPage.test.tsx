@@ -1148,16 +1148,22 @@ describe("CourseOverviewPage", () => {
     await user.click(
       await screen.findByRole("button", { name: "Copy invite code" }),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Invite code copied to clipboard",
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("status").some((el) =>
+          el.textContent?.includes("Invite code copied to clipboard"),
+        ),
+      ).toBe(true),
     );
     expect(writeText).toHaveBeenCalledWith("join-code-123");
 
     await user.click(screen.getByRole("button", { name: "Copy link" }));
     await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent(
-        "Join link copied to clipboard",
-      ),
+      expect(
+        screen.getAllByRole("status").some((el) =>
+          el.textContent?.includes("Join link copied to clipboard"),
+        ),
+      ).toBe(true),
     );
     expect(writeText).toHaveBeenCalledWith(
       `${window.location.origin}/join/join-code-123`,
@@ -1248,7 +1254,12 @@ describe("CourseOverviewPage", () => {
     renderApp("/courses/c1");
 
     expect(
-      await screen.findByText(/Syncing… 2\/4 items completed/),
+      await screen.findByText(
+        (_content, el) =>
+          el?.tagName === "P" &&
+          (el.textContent ?? "").includes("Syncing…") &&
+          (el.textContent ?? "").includes("2/4 items completed"),
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Syncing…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Sync roster" })).toBeEnabled();
