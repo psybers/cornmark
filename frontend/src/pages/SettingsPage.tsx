@@ -773,7 +773,7 @@ export function SettingsPage() {
         {needsOAuth ? (
           <p className="text-sm text-slate-600">
             You will be redirected to {providerSpec?.name ?? "the provider"} to
-            sign in and grant access. The connection is verified when the
+            log in and grant access. The connection is verified when the
             authorization completes.
           </p>
         ) : null}

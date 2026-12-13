@@ -326,7 +326,7 @@ export function ReviewPage() {
 
   if (loading) return <LoadingState label="Loading review totals…" />;
   if (error) return <ErrorState title="Could not load review totals" detail={error} />;
-  if (!data) return <EmptyState title="No review data." />;
+  if (!data) return <EmptyState title="No review data" />;
 
   const { counts, totals, per_question, histogram, students } = data;
   const maxBucket = histogram.reduce((m, b) => Math.max(m, b.count), 0);
