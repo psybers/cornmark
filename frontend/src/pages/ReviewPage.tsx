@@ -77,7 +77,6 @@ function outcomeSummary(counts: Record<string, unknown>): string {
 }
 
 export function ReviewPage() {
-  usePageTitle("Review totals");
   const { courseId, assignmentId } = useParams<{
     courseId: string;
     assignmentId: string;
@@ -106,6 +105,7 @@ export function ReviewPage() {
   const [reexportBusy, setReexportBusy] = useState(false);
   const [release, setRelease] = useState<GradeRelease | null>(null);
   const [isPdfAssignment, setIsPdfAssignment] = useState(false);
+  usePageTitle(isPdfAssignment ? "PDF assignment review & export" : "Exam review & export");
   const [releaseBusy, setReleaseBusy] = useState(false);
   const [releaseError, setReleaseError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -352,7 +352,7 @@ export function ReviewPage() {
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-semibold text-slate-900">
-              Review totals
+              Review &amp; export
             </h1>
             {isPdfAssignment ? null : (
               <HelpLink slug="grading-review-export" />
