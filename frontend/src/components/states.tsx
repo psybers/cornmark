@@ -62,20 +62,31 @@ export function InlineWarning(props: Omit<InlineAlertProps, "tone">) {
   return <InlineAlert {...props} tone="warning" />;
 }
 
+interface InlineLoadingProps {
+  label?: string;
+  className?: string;
+  /** Compact sizing without stacking conflicting Tailwind text-size utilities. */
+  size?: "xs" | "sm";
+  /** Use a paragraph for standalone loading copy; keep the default span inside
+   * paragraphs, list items, and other phrasing-content contexts. */
+  as?: "span" | "p";
+}
+
+/** Inline loading is initial or disclosure content, so it stays visual-only.
+ * Use StatusText for a deliberate user-triggered asynchronous transition. */
 export function InlineLoading({
   label = "Loading…",
   className = "",
-}: {
-  label?: string;
-  className?: string;
-}) {
+  size = "sm",
+  as: Component = "span",
+}: InlineLoadingProps) {
+  const sizing = size === "xs" ? "text-xs" : "text-sm";
   return (
-    <span
-      role="status"
-      className={["text-sm text-slate-600", className].filter(Boolean).join(" ")}
+    <Component
+      className={[sizing, "text-slate-600", className].filter(Boolean).join(" ")}
     >
       {label}
-    </span>
+    </Component>
   );
 }
 

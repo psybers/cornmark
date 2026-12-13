@@ -215,7 +215,7 @@ export function QuizzesPage() {
                       {displayStateLabel(ds)}
                     </StatusBadge>
                   </td>
-                  <td className="px-3 py-2">{q.points_possible}</td>
+                  <td className="px-3 py-2">{formatPoints(q.points_possible)}</td>
                   <td className="px-3 py-2 text-slate-600">
                     {`${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`}
                   </td>

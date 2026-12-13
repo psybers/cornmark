@@ -301,7 +301,7 @@ describe("CodeProjectsPage", () => {
     expect(
       screen.queryByRole("columnheader", { name: "Configured / LMS max" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("10.00")).toBeInTheDocument();
+    expect(screen.getByText("10.00 pts")).toBeInTheDocument();
     expect(screen.getByText("2 / 5")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Submissions progress" })).toHaveAttribute(
       "aria-valuenow",

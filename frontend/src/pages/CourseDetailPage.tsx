@@ -213,7 +213,7 @@ export function CourseDetailPage() {
                       {ds === "draft" ? "Unpublished" : displayStateLabel(ds)}
                     </StatusBadge>
                   </td>
-                  <td className="px-3 py-2">{a.points_possible}</td>
+                  <td className="px-3 py-2">{formatPoints(a.points_possible)}</td>
                   <td className="px-3 py-2">
                     <span className="flex gap-3">
                       <PhaseLink

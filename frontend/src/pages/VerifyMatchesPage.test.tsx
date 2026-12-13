@@ -78,7 +78,7 @@ const VERIFICATION = {
   complete: false,
 };
 
-function stubApi() {
+function stubApi(opts: { deferCrops?: boolean } = {}) {
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
@@ -98,6 +98,9 @@ function stubApi() {
         return Promise.resolve(jsonResponse(VERIFICATION));
       }
       if (url.includes("/crops/")) {
+        if (opts.deferCrops) {
+          return new Promise<Response>(() => {});
+        }
         return Promise.resolve(jsonResponse({ crops: [] }));
       }
       if (url.includes("/exam-packets/")) {
@@ -128,6 +131,17 @@ function renderApp() {
 }
 
 describe("VerifyMatchesPage grading link", () => {
+  it("renders identity-crop loading as compact non-live block copy", async () => {
+    stubApi({ deferCrops: true });
+    renderApp();
+
+    const loading = await screen.findByText("Loading identity crops…");
+    expect(loading.tagName).toBe("P");
+    expect(loading).not.toHaveAttribute("role");
+    expect(loading).toHaveClass("text-xs");
+    expect(loading).not.toHaveClass("text-sm");
+  });
+
   it("hides the Grading link when no packets are confirmed", async () => {
     stubApi();
     renderApp();

@@ -839,7 +839,7 @@ function PacketCard({
 
       <div className="mt-2">
         {crops === null ? (
-          <InlineLoading label="Loading identity crops…" className="text-xs" />
+          <InlineLoading as="p" size="xs" label="Loading identity crops…" />
         ) : crops.length === 0 ? (
           <p className="text-xs text-slate-600">
             No identity regions on this template revision.

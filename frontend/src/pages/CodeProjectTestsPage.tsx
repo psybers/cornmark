@@ -358,13 +358,13 @@ export function CodeProjectTestsPage() {
         </h2>
         <dl className="grid max-w-md grid-cols-2 gap-x-6 gap-y-1 rounded-lg border border-slate-200 bg-white p-4 text-sm">
           <dt className="text-slate-600">Test points</dt>
-          <dd className="text-right font-medium">{totals.test_total}</dd>
+          <dd className="text-right font-medium">{formatPoints(totals.test_total)}</dd>
           <dt className="text-slate-600">Manual criteria max</dt>
-          <dd className="text-right font-medium">{totals.criteria_total}</dd>
+          <dd className="text-right font-medium">{formatPoints(totals.criteria_total)}</dd>
           <dt className="text-slate-600">Combined</dt>
-          <dd className="text-right font-medium">{totals.combined_total}</dd>
+          <dd className="text-right font-medium">{formatPoints(totals.combined_total)}</dd>
           <dt className="text-slate-600">LMS assignment max</dt>
-          <dd className="text-right font-medium">{totals.points_possible}</dd>
+          <dd className="text-right font-medium">{formatPoints(totals.points_possible)}</dd>
         </dl>
         {totals.points_match ? (
           <p className="text-sm text-emerald-700">Combined total matches the LMS maximum.</p>

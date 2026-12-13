@@ -27,9 +27,21 @@ describe("inline state primitives", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Sync is stale");
   });
 
-  it("renders compact loading with status semantics", () => {
-    render(<InlineLoading label="Loading attempts…" />);
+  it("renders compact loading without live-region semantics by default", () => {
+    render(<InlineLoading size="xs" label="Loading attempts…" />);
 
-    expect(screen.getByRole("status")).toHaveTextContent("Loading attempts…");
+    const loading = screen.getByText("Loading attempts…");
+    expect(loading).not.toHaveAttribute("role");
+    expect(loading).toHaveClass("text-xs");
+    expect(loading).not.toHaveClass("text-sm");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("supports standalone block loading copy", () => {
+    render(<InlineLoading as="p" label="Loading questions…" />);
+
+    const loading = screen.getByText("Loading questions…");
+    expect(loading.tagName).toBe("P");
+    expect(loading).not.toHaveAttribute("role");
   });
 });

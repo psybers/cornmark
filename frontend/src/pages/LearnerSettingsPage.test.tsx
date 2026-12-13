@@ -98,6 +98,15 @@ afterEach(() => {
 });
 
 describe("LearnerSettingsPage", () => {
+  it("uses normalized ellipsis copy while loading settings", async () => {
+    renderLearnerSettings();
+
+    expect(screen.getByText("Loading settings…")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Change password" }),
+    ).toBeInTheDocument();
+  });
+
   it("shows notification preferences and the password change form", async () => {
     renderLearnerSettings();
     expect(

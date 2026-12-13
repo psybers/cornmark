@@ -1527,7 +1527,7 @@ export function QuizQuestionEditor({
   };
 
   if (loading) {
-    return <InlineLoading label="Loading questions…" />;
+    return <InlineLoading as="p" label="Loading questions…" />;
   }
   if (error) {
     return (
@@ -1542,7 +1542,7 @@ export function QuizQuestionEditor({
         <div>
           <h2 className="text-sm font-semibold text-slate-800">Questions</h2>
           <p className="mt-0.5 text-xs text-slate-600">
-            Leaf total <strong>{leafTotal}</strong> / maximum <strong>{quiz.points_possible}</strong>{" "}
+            Leaf total <strong>{formatPoints(leafTotal)}</strong> / maximum <strong>{formatPoints(quiz.points_possible)}</strong>{" "}
             {pointsMatch ? "— totals match" : "— totals differ"}
             {canEdit
               ? " (draft — publish from Settings when ready)"

@@ -219,6 +219,9 @@ export function ProjectManualGradePage() {
   }
 
   const wholeProject = `/courses/${courseId}/code-projects/${pid}/submissions/${aid}`;
+  const automatedTotal = row.automated_total === null ? "—" : formatPoints(row.automated_total);
+  const projectTotalValue = row.adjusted_total ?? row.combined_total;
+  const projectTotal = projectTotalValue === null ? "—" : formatPoints(projectTotalValue);
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -267,9 +270,7 @@ export function ProjectManualGradePage() {
             {row.attempt_number ?? aid} · max {formatPoints(matrixCriterion.max_points)}
           </p>
           <p className="mt-1 text-xs text-slate-600">
-            Automated total{" "}
-            {row.automated_total ?? "—"}; project total{" "}
-            {row.adjusted_total ?? row.combined_total ?? "—"}.
+            Automated total {automatedTotal}; project total {projectTotal}.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

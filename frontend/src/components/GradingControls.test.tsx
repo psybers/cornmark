@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -154,6 +154,7 @@ function stubApi(
   opts: {
     result?: unknown;
     conflictResult?: unknown;
+    deferConflictResult?: boolean;
     conflict?: boolean;
     saveStatus?: number;
     saveStatuses?: number[];
@@ -195,6 +196,9 @@ function stubApi(
         return Promise.resolve(
           jsonResponse({ detail: "gone", code: "not_found", request_id: "t" }, 404),
         );
+      }
+      if (conflicted && opts.deferConflictResult) {
+        return new Promise<Response>(() => {});
       }
       const doc =
         conflicted && opts.conflictResult !== undefined
@@ -437,6 +441,24 @@ describe("GradingControls", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/conflict/i);
     expect(commentBox).toHaveValue("edited note");
     expect(screen.getByTestId("save-state")).not.toHaveAttribute("data-state", "saved");
+  });
+
+  it("announces conflict-resolution loading with one polite status", async () => {
+    stubApi({ conflict: true, deferConflictResult: true });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+    const commentBox = screen.getByLabelText("Comment");
+    await user.clear(commentBox);
+    await user.type(commentBox, "edited note");
+
+    const panel = await screen.findByTestId("conflict-panel", undefined, {
+      timeout: 4000,
+    });
+    const loading = within(panel).getByRole("status");
+    expect(loading).toHaveTextContent("Loading the current server version…");
+    expect(loading.tagName).toBe("P");
+    expect(within(panel).getAllByRole("status")).toHaveLength(1);
   });
 
   it("compares preserved edits with the server result and adopts it on reload", async () => {

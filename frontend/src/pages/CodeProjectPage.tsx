@@ -277,7 +277,7 @@ export function CodeProjectPage() {
                         {JSON.stringify(versionDetail.snapshot, null, 2)}
                       </pre>
                     ) : (
-                      <InlineLoading label="Loading snapshot…" />
+                      <InlineLoading as="p" label="Loading snapshot…" />
                     )}
                   </div>
                 ) : null}
