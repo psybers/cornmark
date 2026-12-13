@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAttempts, formatCount, formatPoints, formatScoreOutOf, pointsLabel } from "./points";
+import { formatAttempts, formatCount, formatPoints, formatScoreOutOf, pointsLabel, sumPoints } from "./points";
 
 describe("points formatting", () => {
   it("uses pt only for singular positive or negative point values", () => {
@@ -15,6 +15,11 @@ describe("points formatting", () => {
     expect(formatPoints("10.00")).toBe("10.00 pts");
     expect(formatScoreOutOf("0.50", "1.00")).toBe("0.50 / 1.00 pt");
     expect(formatScoreOutOf("8", null)).toBe("8");
+  });
+
+  it("sums decimal strings exactly to two places", () => {
+    expect(sumPoints(["0.10", "0.20"])).toBe("0.30");
+    expect(sumPoints(["15.00", null])).toBe("15.00");
   });
 
   it("formats count nouns and attempts with singular/plural inflection", () => {

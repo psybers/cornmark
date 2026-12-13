@@ -5364,3 +5364,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — `cd frontend && pnpm typecheck && pnpm lint` clean. Focused `pnpm exec vitest run` across 13 affected component/page suites: **165 tests passed**. Full `cd frontend && pnpm test`: **114 files / 1041 tests passed**. `cd frontend && pnpm build` succeeded with only the existing large-chunk warning. `git diff --check` clean.
 - **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation/copy change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
 - **Not done / next** — push the branch for review/CI; do not merge from the implementation worktree.
+
+### Points-formatting final sweep (branch `devin/points-formatting-final`)
+
+- **Change** — post-merge review follow-up to #552. Added exact cent-based `sumPoints` aggregation for client-side quiz leaf totals so fractional decimal inputs cannot produce floating-point artifacts and calculated totals render consistently to two decimals. Project grading-matrix automated/adjusted/combined totals now use compact centralized point units. Compact audit/regrade score numerals remain unitless only where the surrounding column or adjacent maximum supplies the point context.
+- **Tests** — added exact fractional leaf-total regression coverage and matrix-total assertions; `points.test.ts` covers cent-exact aggregation.
+- **Verification** — `cd frontend && pnpm typecheck && pnpm lint` clean; focused points/question-editor/project-matrix suites passed (**3 files / 37 tests**). Full `cd frontend && pnpm test` passed (**114 files / 1043 tests**); `pnpm build` succeeded with only the existing large-chunk warning.
+- **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation/copy change with no API, backend, serializer, URL, or contract artifact change.

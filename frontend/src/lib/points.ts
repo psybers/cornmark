@@ -22,3 +22,12 @@ export function formatCount(count: number, singular: string, plural = `${singula
 export function formatAttempts(count: number): string {
   return formatCount(count, "attempt");
 }
+
+/** Sum two-decimal point values without binary floating-point artifacts. */
+export function sumPoints(values: Array<string | number | null | undefined>): string {
+  const cents = values.reduce<number>((acc, value) => {
+    const n = Number(value ?? 0);
+    return acc + (Number.isFinite(n) ? Math.round(n * 100) : 0);
+  }, 0);
+  return (cents / 100).toFixed(2);
+}

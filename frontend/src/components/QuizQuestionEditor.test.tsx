@@ -125,8 +125,20 @@ describe("QuizQuestionEditor", () => {
     expect(await screen.findByText("Define osmosis")).toBeInTheDocument();
     expect(screen.getByText("Section B")).toBeInTheDocument();
     expect(screen.getByText("Child question")).toBeInTheDocument();
-    expect(screen.getByText(/Leaf total/)).toHaveTextContent("Leaf total 15 pts / maximum 10.00 pts");
+    expect(screen.getByText(/Leaf total/)).toHaveTextContent("Leaf total 15.00 pts / maximum 10.00 pts");
     expect(screen.getByText(/totals differ/)).toBeInTheDocument();
+  });
+
+  it("sums fractional leaf points exactly", async () => {
+    stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/": () =>
+        jsonResponse(doc([
+          { ...LEAF, points: "0.10" },
+          { ...LEAF, id: 14, title: "Second fraction", points: "0.20" },
+        ])),
+    });
+    renderEditor();
+    expect(await screen.findByText(/Leaf total/)).toHaveTextContent("Leaf total 0.30 pts / maximum 10.00 pts");
   });
 
   it("adds a leaf question with the current revision", async () => {
