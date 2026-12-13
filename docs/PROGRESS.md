@@ -5080,3 +5080,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 
 - Manual screen-reader table navigation (plan item 5) requires human verification; the semantic markup enabling it is covered by the regression tests above.
+
+### Staff dialog behavior consistency (branch `devin/dialog-consistency`)
+
+- **Change** — user request: fix medium-priority UX-plan staff issue 7 in a separate PR. Added a shared `ModalDialog` primitive implementing the existing modal contract: overlay, `role="dialog"`, `aria-modal`, initial focus inside the dialog, Tab/Shift-Tab focus containment, Escape close, and opener-focus restoration. `DuplicateExamDialog` and `DuplicateProjectDialog` now use that primitive instead of rendering as inline page panels, with headings wired through `aria-labelledby`; their duplicate-course/project selection behavior is unchanged.
+- **Tests** — `ModalDialog.test.tsx` covers accessible naming/modal semantics, initial focus, Escape close, focus containment, and opener-focus restoration. Existing course-detail and code-project duplication integration tests continue to cover the workflows and now assert that the duplicate forms expose modal dialog semantics.
+- **Verification** — focused `pnpm exec vitest run src/components/ModalDialog.test.tsx src/pages/CourseDetailPage.test.tsx src/pages/CodeProjectsPage.test.tsx` → 3 files / 31 tests passed. `cd frontend && pnpm lint && pnpm typecheck` clean. Full `cd frontend && pnpm test` → **102 files / 975 tests passed**. `cd frontend && pnpm build` succeeded with only the existing large-chunk warning. `git diff --check` clean.
+- **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation/interaction change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
+- **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.

@@ -181,6 +181,10 @@ describe("CourseDetailPage exams", () => {
     renderPage();
     await screen.findByText("Midterm");
     fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    expect(screen.getByRole("dialog", { name: "Duplicate an exam" })).toHaveAttribute(
+      "aria-modal",
+      "true",
+    );
     const sourceSelect = (await screen.findByLabelText(/Exam to copy/)) as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(sourceSelect.options).some((o) => o.value === "5")).toBe(true),
