@@ -196,7 +196,7 @@ export function CodeProjectSubmissionsPage() {
                     <th scope="row" className="px-3 py-2 text-left font-normal">
                       <Link
                         to={`/courses/${courseId}/code-projects/${pid}/submissions/${a.id}`}
-                        className="font-medium text-sky-700 hover:underline"
+                        className="font-medium text-sky-700 underline underline-offset-2"
                         aria-label={`Attempt ${a.attempt_number} for ${a.student_name}`}
                       >
                         {a.attempt_number}
@@ -205,12 +205,12 @@ export function CodeProjectSubmissionsPage() {
                     <td className="px-3 py-2">
                       {a.student_name}
                       {a.submitted_by_email ? (
-                        <span className="ml-1 text-xs text-slate-500">
+                        <span className="ml-1 text-xs text-slate-600">
                           ({a.submitted_by_email})
                         </span>
                       ) : null}
                       {a.group ? (
-                        <span className="block text-xs text-slate-500">
+                        <span className="block text-xs text-slate-600">
                           Group: {a.group.members.map((m) => m.name).join(", ")}
                         </span>
                       ) : null}

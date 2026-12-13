@@ -52,10 +52,10 @@ function CourseLinkCard({ link }: { link: LearnerCourseLink }) {
         </span>
       </div>
       {link.student_name ? (
-        <p className="mt-1 text-sm text-slate-500">{link.student_name}</p>
+        <p className="mt-1 text-sm text-slate-600">{link.student_name}</p>
       ) : null}
       {link.status === "approved" && link.enrollment_state !== "active" ? (
-        <p className="mt-1 text-sm text-slate-500">(roster inactive)</p>
+        <p className="mt-1 text-sm text-slate-600">(roster inactive)</p>
       ) : null}
     </li>
   );
@@ -286,7 +286,7 @@ export function LearnerCourses() {
       </div>
       <p className="text-sm text-slate-600">
         Joining another course?{" "}
-        <Link to="/join" className="text-sky-700 hover:underline">
+        <Link to="/join" className="text-sky-700 underline underline-offset-2">
           Enter its invite code
         </Link>
         .

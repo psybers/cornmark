@@ -472,7 +472,7 @@ export function RubricPanel({
               type="button"
               onClick={() => void commitEntry(entry)}
               disabled={busy || !editingEntry!.title.trim()}
-              className="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
+              className="rounded bg-sky-700 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
             >
               Save
             </button>
@@ -497,12 +497,12 @@ export function RubricPanel({
             </span>
             <span className="text-sm font-medium text-slate-800">{entry.title}</span>
             {entry.kind === "item" ? (
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-600">
                 {entry.points ? `${entry.points} ${pointsLabel(entry.points)}` : "—"}
               </span>
             ) : null}
             {entry.description ? (
-              <span className="text-xs text-slate-500">{entry.description}</span>
+              <span className="text-xs text-slate-600">{entry.description}</span>
             ) : null}
             {entriesEditable ? (
               <span className="ml-auto flex flex-wrap items-center gap-1">
@@ -584,14 +584,14 @@ export function RubricPanel({
                           ),
                         );
                       }}
-                      className="font-semibold underline"
+                      className="font-semibold hover:underline"
                     >
                       Confirm
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteId(null)}
-                      className="underline"
+                      className="hover:underline"
                     >
                       Cancel
                     </button>
@@ -621,7 +621,7 @@ export function RubricPanel({
                 )}
               </ul>
             ) : (
-              <p className="px-1 text-xs text-slate-400">No items in this group.</p>
+              <p className="px-1 text-xs text-slate-600">No items in this group.</p>
             )}
             {entriesEditable ? (
               <button
@@ -663,7 +663,7 @@ export function RubricPanel({
         Rubric — {MODE_LABELS[rubric.scoring_mode] ?? rubric.scoring_mode}
       </h3>
       {amend ? (
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           Grading has begun — you can add items and edit titles, descriptions,
           and order. Points, grouping, and deletion are locked.
         </p>
@@ -744,7 +744,7 @@ export function RubricPanel({
             type="button"
             disabled={busy}
             onClick={saveConfig}
-            className="rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
+            className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
           >
             Save rubric settings
           </button>
@@ -764,7 +764,7 @@ export function RubricPanel({
       ) : (
         <div className="mt-3">
           {tree.length === 0 ? (
-            <p className="text-sm text-slate-500">No rubric items yet.</p>
+            <p className="text-sm text-slate-600">No rubric items yet.</p>
           ) : (
             <ul className="space-y-1">{tree.map((n) => renderEntry(n, tree, 0))}</ul>
           )}
@@ -817,7 +817,7 @@ export function RubricPanel({
                   (pendingAdd.kind === "item" && addPoints.trim() === "")
                 }
                 onClick={submitAdd}
-                className="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
+                className="rounded bg-sky-700 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
               >
                 Add
               </button>
@@ -944,7 +944,7 @@ export function RubricPanel({
                   type="button"
                   disabled={busy || pickerLoading || srcQuestionId === null}
                   onClick={doCopy}
-                  className="rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
+                  className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
                 >
                   Copy rubric
                 </button>

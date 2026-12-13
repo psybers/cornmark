@@ -241,7 +241,7 @@ export function CodeProjectsPage() {
                   <td className="px-4 py-3">
                     <Link
                       to={`/courses/${courseId}/code-projects/${p.id}`}
-                      className="text-sky-700 hover:underline"
+                      className="text-sky-700 underline underline-offset-2"
                     >
                       {p.assignment_name}
                     </Link>
@@ -444,7 +444,7 @@ function CreateProjectForm({
             ))}
           </select>
           <FieldErrors id="cp-language" messages={fieldErrors.language} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Can be changed later until the project has submissions.
           </p>
           {languages.length === 0 ? (
@@ -502,7 +502,7 @@ function CreateProjectForm({
             })}
           </select>
           <FieldErrors id="cp-assignment" messages={fieldErrors.assignment_id} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             {hasLms
               ? canCreateLocal
                 ? "Projects link to an existing LMS assignment or a new CornMark assignment. An assignment worth 0 points cannot be published with scored tests. LMS dates are shown in the course timezone."
@@ -622,7 +622,7 @@ function CreateProjectForm({
                 className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 font-mono text-sm"
               />
               <FieldErrors id="cp-packages" messages={fieldErrors.required_packages} />
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-slate-600">
                 Instructor-mandated packages every submission must satisfy; student requirements may
                 only add to these.
               </p>

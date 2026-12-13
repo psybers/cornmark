@@ -71,7 +71,7 @@ export function InlineLoading({
   return (
     <span
       role="status"
-      className={["text-sm text-slate-500", className].filter(Boolean).join(" ")}
+      className={["text-sm text-slate-600", className].filter(Boolean).join(" ")}
     >
       {label}
     </span>

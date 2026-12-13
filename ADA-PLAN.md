@@ -220,48 +220,6 @@ Acceptance evidence:
 
 ## Other confirmed WCAG issues
 
-### A11Y-07 — Text and button colors fail contrast requirements
-
-**Severity:** high  
-**Affects:** staff and learners  
-**Primary WCAG:** 1.4.3 Contrast (Minimum)
-
-Automated scans found repeated contrast failures:
-
-- white text on `bg-sky-600` measured about 4.06:1, below 4.5:1 for normal-size text. Examples include workflow buttons/tabs on exam outline, template, scan, verify, review, and other pages.
-- `text-slate-400` measured about 2.5-2.6:1 on white/light backgrounds. Examples include “Drop here for top level”, timestamps, checksum text, and list ordinals.
-- `text-slate-500` on selected light-sky question chips measured about 4.46:1 for 12 px text, marginally below 4.5:1.
-- regrade timestamps in the learner exam view use `text-slate-400` at 2.63:1.
-
-Required changes:
-
-1. Replace normal-size white-on-`sky-600` controls with a darker color such as the existing `sky-700`/darker token, or otherwise verify 4.5:1.
-2. Do not use `text-slate-400` for meaningful normal-size text; reserve it for truly decorative content only.
-3. Establish accessible semantic tokens for primary buttons, selected tabs/chips, secondary text, metadata, disabled text, and status text.
-4. Re-run automated contrast scans across staff and learner states, including hover/selected/disabled states.
-5. Do not use disabled opacity as the only indicator when the control’s state is important; pair it with text or `aria-disabled`/native disabled state.
-
----
-
-### A11Y-08 — Inline links are distinguishable only by color
-
-**Severity:** high  
-**Affects:** staff and learners  
-**Primary WCAG:** 1.4.1 Use of Color
-
-Axe flagged links embedded in text that are not underlined until hover and do not have sufficient contrast distinction from surrounding text. Confirmed examples include:
-
-- learner home “Enter its invite code”;
-- quiz review “Download responses CSV”.
-
-The same `text-sky-700 hover:underline` pattern appears elsewhere and should be treated as a design-system issue, not a two-instance fix.
-
-Required changes:
-
-1. Underline inline links by default or provide another non-color visual distinction.
-2. Keep underline on hover/focus rather than introducing it only on hover.
-3. Navigation/menu-like links may remain non-underlined when their context makes them visually distinct, but paragraph and inline action links need a non-color cue.
-
 
 ### A11Y-10 — Important asynchronous state changes are not consistently announced
 
@@ -389,8 +347,6 @@ To avoid fixing the same defects repeatedly, implement these shared primitives f
 
 ### Phase B — high-confidence WCAG failures with broad impact
 
-7. A11Y-07 contrast tokens and failed states.
-8. A11Y-08 inline-link visual distinction.
 10. A11Y-10 async status announcements.
 
 ### Phase C — robustness, usability, and verification

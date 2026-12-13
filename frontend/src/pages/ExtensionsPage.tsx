@@ -340,7 +340,7 @@ export function ExtensionsPage() {
                     <td className="px-4 py-3">
                       <Link
                         to={`/courses/${courseId}/code-projects/${extension.project_id}`}
-                        className="text-sky-700 hover:underline"
+                        className="text-sky-700 underline underline-offset-2"
                       >
                         {extension.project_name}
                       </Link>
@@ -358,7 +358,7 @@ export function ExtensionsPage() {
                     </td>
                     <td className="px-4 py-3 text-slate-600">
                       {extension.created_by_email ?? "—"}
-                      <span className="block text-xs text-slate-500">
+                      <span className="block text-xs text-slate-600">
                         {formatDateTimeInTimeZone(extension.created_at, timeZone)}
                       </span>
                     </td>
@@ -582,7 +582,7 @@ function DueExtensionSection({
                   <td className="px-4 py-3">
                     <Link
                       to={`/courses/${courseId}/${config.linkBase}/${row.assignmentId}`}
-                      className="text-sky-700 hover:underline"
+                      className="text-sky-700 underline underline-offset-2"
                     >
                       {row.assignmentName}
                     </Link>
@@ -598,7 +598,7 @@ function DueExtensionSection({
                   </td>
                   <td className="px-4 py-3 text-slate-600">
                     {row.createdByEmail ?? "—"}
-                    <span className="block text-xs text-slate-500">
+                    <span className="block text-xs text-slate-600">
                       {formatDateTimeInTimeZone(row.createdAt, timeZone)}
                     </span>
                   </td>
@@ -820,7 +820,7 @@ function DueExtensionForm({
           </select>
           <FieldErrors id={`due-ext-${kind}-student`} messages={fieldErrors.target_id} />
           {kind === "pdf" ? (
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               If this student belongs to a submission group, the extension applies to the
               whole group; otherwise it applies to just this student.
             </p>
@@ -843,7 +843,7 @@ function DueExtensionForm({
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
           <FieldErrors id={`due-ext-${kind}-due`} messages={fieldErrors.extended_due_at} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Absolute deadline for this student{kind === "pdf" ? "/group" : ""}; must be
             later than the {config.noun} due date.
           </p>
@@ -1105,7 +1105,7 @@ function ExtensionForm({
             ))}
           </select>
           <FieldErrors id="ext-student" messages={fieldErrors.target_id} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             If this student belongs to a project group, the extension applies to the whole
             group; otherwise it applies to just this student.
           </p>
@@ -1129,7 +1129,7 @@ function ExtensionForm({
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
           <FieldErrors id="ext-attempts" messages={fieldErrors.extra_attempts} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Added to the project attempt limit for this student/group only.
           </p>
         </div>
@@ -1149,7 +1149,7 @@ function ExtensionForm({
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
           <FieldErrors id="ext-due-at" messages={fieldErrors.extended_due_at} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Absolute deadline for this student/group; must be later than the project due date.
           </p>
         </div>

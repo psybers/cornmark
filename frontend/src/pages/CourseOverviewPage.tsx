@@ -145,7 +145,7 @@ function StatCard({ label, value, hint }: { label: string; value: string; hint?:
     <div className="rounded-lg border border-slate-200 bg-white p-4">
       <p className="text-sm text-slate-600">{label}</p>
       <p className="mt-1 text-2xl font-bold">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
+      {hint ? <p className="mt-1 text-xs text-slate-600">{hint}</p> : null}
     </div>
   );
 }
@@ -402,7 +402,7 @@ export function CourseOverviewPage() {
             LMS sync
           </h2>
           {!course.has_lms ? (
-            <p className="text-sm text-slate-500">Not linked to an LMS</p>
+            <p className="text-sm text-slate-600">Not linked to an LMS</p>
           ) : null}
         </div>
         <div className="grid gap-4 lg:grid-cols-2">
@@ -609,7 +609,7 @@ export function CourseOverviewPage() {
                         ) : mapping === "quiz" ? (
                           <span className="text-teal-700">Quiz</span>
                         ) : (
-                          <span className="text-slate-500">Unmapped</span>
+                          <span className="text-slate-600">Unmapped</span>
                         )}
                       </td>
                       <td className="px-4 py-3">
@@ -621,7 +621,7 @@ export function CourseOverviewPage() {
                                   ? `/courses/${courseId}/code-projects/${project.id}`
                                   : `/courses/${courseId}/code-projects`
                               }
-                              className="text-sky-700 hover:underline"
+                              className="text-sky-700 underline underline-offset-2"
                             >
                               View
                             </Link>
@@ -629,7 +629,7 @@ export function CourseOverviewPage() {
                               project.submitted_count > 0 && (
                                 <Link
                                   to={`/courses/${courseId}/code-projects/${project.id}/submissions`}
-                                  className="ml-3 text-sky-700 hover:underline"
+                                  className="ml-3 text-sky-700 underline underline-offset-2"
                                 >
                                   Grade
                                 </Link>
@@ -642,14 +642,14 @@ export function CourseOverviewPage() {
                                 ? `/courses/${courseId}/pdf-assignments/${pdf.id}`
                                 : `/courses/${courseId}/pdf-assignments`
                             }
-                            className="text-sky-700 hover:underline"
+                            className="text-sky-700 underline underline-offset-2"
                           >
                             View
                           </Link>
                         ) : mapping === "exam" && stage ? (
                           <Link
                             to={`/courses/${courseId}/assignments/${a.id}/${stage[1]}`}
-                            className="text-sky-700 hover:underline"
+                            className="text-sky-700 underline underline-offset-2"
                           >
                             {stage[0]}
                           </Link>
@@ -660,14 +660,14 @@ export function CourseOverviewPage() {
                                 ? `/courses/${courseId}/quizzes/${quiz.id}`
                                 : `/courses/${courseId}/quizzes`
                             }
-                            className="text-sky-700 hover:underline"
+                            className="text-sky-700 underline underline-offset-2"
                           >
                             View
                           </Link>
                         ) : (
                           <Link
                             to={`/courses/${courseId}/assignments/${a.id}/setup`}
-                            className="text-sky-700 hover:underline"
+                            className="text-sky-700 underline underline-offset-2"
                           >
                             Set up
                           </Link>
@@ -713,13 +713,13 @@ export function CourseOverviewPage() {
             <div className="mt-3">
               <Link
                 to={`/courses/${courseId}/roster`}
-                className="text-sm text-sky-700 hover:underline"
+                className="text-sm text-sky-700 underline underline-offset-2"
               >
                 Manage invite on Roster →
               </Link>
             </div>
             {invite.active === false ? (
-              <p className="mt-2 text-xs text-slate-500">
+              <p className="mt-2 text-xs text-slate-600">
                 This code is disabled and will not accept join requests until
                 re-enabled.
               </p>
