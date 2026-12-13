@@ -570,6 +570,10 @@ describe("CodeProjectsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    expect(screen.getByRole("dialog", { name: "Duplicate a project" })).toHaveAttribute(
+      "aria-modal",
+      "true",
+    );
     // Source course defaults to the current course; its projects load.
     const sourceSelect = (await screen.findByLabelText(/Code project to copy/)) as HTMLSelectElement;
     await waitFor(() =>
