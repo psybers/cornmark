@@ -1,6 +1,7 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ComponentPropsWithRef } from "react";
+import { twMerge } from "tailwind-merge";
 
-export type ButtonVariant = "primary" | "secondary" | "danger" | "subtle";
+export type ButtonVariant = "primary" | "secondary" | "danger" | "subtle" | "warning";
 export type ButtonSize = "xs" | "sm" | "md" | "lg";
 
 const BASE_CLASS =
@@ -11,16 +12,17 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
   secondary: "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50",
   danger: "bg-red-700 text-white hover:bg-red-800",
   subtle: "text-slate-700 hover:bg-slate-100",
+  warning: "bg-amber-700 text-white hover:bg-amber-800",
 };
 
 const SIZE_CLASS: Record<ButtonSize, string> = {
-  xs: "px-3 py-1 text-xs",
+  xs: "px-2 py-0.5 text-xs",
   sm: "px-3 py-1 text-sm",
   md: "px-3 py-1.5 text-sm",
   lg: "px-4 py-2 text-sm",
 };
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+export interface ButtonProps extends ComponentPropsWithRef<"button"> {
   variant?: ButtonVariant;
   size?: ButtonSize;
 }
@@ -30,15 +32,14 @@ export function Button({
   variant = "primary",
   size = "md",
   type = "button",
-  className = "",
+  className,
   children,
+  ref,
   ...props
 }: ButtonProps) {
-  const classes = [BASE_CLASS, VARIANT_CLASS[variant], SIZE_CLASS[size], className]
-    .filter(Boolean)
-    .join(" ");
+  const classes = twMerge(BASE_CLASS, VARIANT_CLASS[variant], SIZE_CLASS[size], className);
   return (
-    <button type={type} className={classes} {...props}>
+    <button ref={ref} type={type} className={classes} {...props}>
       {children}
     </button>
   );

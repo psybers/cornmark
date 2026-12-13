@@ -69,7 +69,7 @@ export function AccountMenu() {
       <HelpNavLink />
       <Button
         variant="subtle"
-        size="md"
+        size="lg"
         type="button"
         onClick={onLogout}
       >

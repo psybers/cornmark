@@ -338,17 +338,17 @@ export function ProjectManualGradePage() {
         {saved ? <p className="text-sm text-emerald-700">Saved.</p> : null}
 
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="lg"
             disabled={busy}
             onClick={() => void save(false)}
             title="Save (Ctrl/⌘+S)"
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
           >
             Save
-          </button>
+          </Button>
           <Button
-            variant="primary"
+            variant="secondary"
             size="lg"
             type="button"
             disabled={busy}

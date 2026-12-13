@@ -540,22 +540,18 @@ export function SettingsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       {specFor(conn.provider)?.credential === "oauth2" &&
                       conn.status !== "active" ? (
-                        <button
-                          type="button"
-                          onClick={() => void startOAuth(conn)}
-                          className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-                        >
+                        <Button variant="primary" size="lg" onClick={() => void startOAuth(conn)}>
                           Authorize
-                        </button>
+                        </Button>
                       ) : null}
-                      <button
-                        type="button"
+                      <Button
+                        variant="primary"
+                        size="lg"
                         disabled={syncing === conn.id || jobActive}
                         onClick={() => void handleSync(conn)}
-                        className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
                       >
                         {jobActive ? "Syncing…" : "Sync courses"}
-                      </button>
+                      </Button>
                       <Button
                         variant="subtle"
                         size="md"
@@ -595,13 +591,14 @@ export function SettingsPage() {
                           </Button>
                         </>
                       ) : (
-                        <button
-                          type="button"
+                        <Button
+                          variant="subtle"
+                          size="lg"
+                          className="text-red-700 hover:bg-red-50"
                           onClick={() => setConfirmDeleteId(conn.id)}
-                          className="rounded px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
                         >
                           Delete
-                        </button>
+                        </Button>
                       )}
                     </div>
                   </div>

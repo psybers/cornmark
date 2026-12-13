@@ -1,3 +1,4 @@
+import { createRef } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -26,12 +27,25 @@ describe("Button", () => {
     expect(button).toHaveClass("bg-red-700", "px-4", "py-2", "mt-4", "w-full");
   });
 
-  it("passes through native button attributes", () => {
+  it("passes through native button attributes and forwards refs", () => {
+    const ref = createRef<HTMLButtonElement>();
     render(
-      <Button type="submit" disabled aria-label="Save form">
+      <Button ref={ref} type="submit" disabled aria-label="Save form">
         Save
       </Button>,
     );
     expect(screen.getByRole("button", { name: "Save form" })).toBeDisabled();
+    expect(ref.current).toBe(screen.getByRole("button", { name: "Save form" }));
+  });
+
+  it("lets callers override conflicting visual utilities when necessary", () => {
+    render(
+      <Button variant="secondary" size="sm" className="px-1.5 py-0.5 text-red-700">
+        Compact
+      </Button>,
+    );
+    const button = screen.getByRole("button", { name: "Compact" });
+    expect(button).toHaveClass("px-1.5", "py-0.5", "text-red-700");
+    expect(button).not.toHaveClass("px-3", "py-1", "text-slate-700");
   });
 });

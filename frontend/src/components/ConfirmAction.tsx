@@ -63,22 +63,12 @@ function ConfirmActionInner({
     }
   }, [confirming]);
 
-  const palette =
-    tone === "warning"
-      ? {
-          button: "border-amber-700 bg-amber-700 hover:bg-amber-800 focus-visible:outline-amber-700",
-          panel: "border-amber-300 bg-amber-50",
-        }
-      : {
-          button: "border-sky-700 bg-sky-700 hover:bg-sky-800 focus-visible:outline-sky-700",
-          panel: "border-amber-300 bg-amber-50",
-        };
-
   return (
     <div className="space-y-2">
-      <button
+      <Button
         ref={triggerRef}
-        type="button"
+        variant={tone === "warning" ? "warning" : "primary"}
+        size="md"
         disabled={disabled || busy}
         aria-expanded={confirming}
         aria-controls={panelId}
@@ -89,10 +79,9 @@ function ConfirmActionInner({
             setConfirming(true);
           }
         }}
-        className={`rounded border px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50 focus-visible:outline focus-visible:outline-2 ${palette.button}`}
       >
         {busy ? (busyLabel ?? "Working…") : actionLabel}
-      </button>
+      </Button>
       {disabled && disabledReason ? (
         <p className="text-xs text-slate-600">{disabledReason}</p>
       ) : null}
@@ -101,25 +90,25 @@ function ConfirmActionInner({
           id={panelId}
           role="group"
           aria-label={`${actionLabel} confirmation`}
-          className={`max-w-xl rounded border p-3 text-sm text-slate-800 ${palette.panel}`}
+          className="max-w-xl rounded border border-amber-300 bg-amber-50 p-3 text-sm text-slate-800"
           onKeyDown={(event) => {
             if (event.key === "Escape" && !busy) closeConfirmation();
           }}
         >
           <div className="text-sm">{description}</div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button
+            <Button
               ref={confirmRef}
-              type="button"
+              variant={tone === "warning" ? "warning" : "primary"}
+              size="md"
               disabled={busy}
               onClick={() => {
                 closeConfirmation();
                 onConfirm();
               }}
-              className={`rounded border px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50 focus-visible:outline focus-visible:outline-2 ${palette.button}`}
             >
               {busy ? (busyLabel ?? "Working…") : confirmLabel}
-            </button>
+            </Button>
             <Button
               variant="secondary"
               size="md"

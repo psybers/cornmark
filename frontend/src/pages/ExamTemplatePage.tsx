@@ -193,14 +193,14 @@ function UploadPanel({
             fileName={file?.name}
             onChange={(files) => setFile(files[0] ?? null)}
           />
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="lg"
             disabled={!file || busy}
             onClick={() => void submit()}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
           >
             {busy ? "Uploading…" : "Upload template"}
-          </button>
+          </Button>
           {error ? (
             <InlineError>{error}</InlineError>
           ) : null}
@@ -266,13 +266,14 @@ function TemplateEditor({
           </select>
         </label>
         {canEdit && versions.length > 0 ? (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
+            className="border-sky-300 text-sky-800 hover:bg-sky-50"
             onClick={() => setWizardOpen(true)}
-            className="rounded border border-sky-300 px-3 py-1 text-sm text-sky-800 hover:bg-sky-50"
           >
             Add version
-          </button>
+          </Button>
         ) : null}
       </div>
 
@@ -523,14 +524,15 @@ function VersionMetaPanel({
               </label>
             ))}
           </div>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-2"
             disabled={busy}
             onClick={() => void saveQuestions()}
-            className="mt-2 rounded border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50 disabled:opacity-50"
           >
             Save applicable questions
-          </button>
+          </Button>
           {applicable.length !== selected.size ? (
             <span className="ml-2 text-xs text-amber-700">
               Unsaved changes.
@@ -696,14 +698,15 @@ function NewVersionDialog({
       <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg bg-white p-5 shadow-xl">
         <div className="flex items-start justify-between">
           <h2 id="new-version-dialog-title" className="text-lg font-semibold">Add exam version</h2>
-          <button
-            type="button"
+          <Button
+            variant="subtle"
+            size="xs"
             onClick={onClose}
             aria-label="Close"
-            className="rounded px-2 text-xl leading-none text-slate-600 hover:bg-slate-100"
+            className="px-2 text-xl leading-none"
           >
             ×
-          </button>
+          </Button>
         </div>
         <div className="mt-3 space-y-4 text-sm">
           <label className="block">
@@ -1138,27 +1141,27 @@ function VersionEditor({
           </label>
         ) : null}
         <span className="mx-1 h-5 w-px bg-slate-200" aria-hidden="true" />
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           aria-label="Zoom out"
           disabled={zoom <= MIN_ZOOM}
           onClick={() => zoomStep(-ZOOM_STEP)}
-          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           −
-        </button>
+        </Button>
         <span className="w-12 text-center text-slate-600" aria-live="polite">
           {Math.round(zoom * 100)}%
         </span>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           aria-label="Zoom in"
           disabled={zoom >= MAX_ZOOM}
           onClick={() => zoomStep(ZOOM_STEP)}
-          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           +
-        </button>
+        </Button>
       </div>
 
       <div
@@ -1268,14 +1271,14 @@ function VersionEditor({
             fileName={newPdf?.name}
             onChange={(files) => setNewPdf(files[0] ?? null)}
           />
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="lg"
             disabled={busy}
             onClick={() => void save()}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
           >
             {busy ? "Saving…" : "Save as new revision"}
-          </button>
+          </Button>
         </div>
       ) : null}
       {error ? (
@@ -1296,14 +1299,14 @@ function VersionEditor({
           onChange={(files) => setScanFile(files[0] ?? null)}
         />
         <div className="flex items-center gap-3">
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="lg"
             disabled={!scanFile || busy}
             onClick={() => void runPreview()}
-            className="rounded bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
           >
             {busy ? "Working…" : "Preview crops"}
-          </button>
+          </Button>
           {preview ? (
             <InkToggle value={previewInk} onChange={setPreviewInk} />
           ) : null}
