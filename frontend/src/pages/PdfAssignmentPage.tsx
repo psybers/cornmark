@@ -168,7 +168,7 @@ export function PdfAssignmentPage() {
             {pdf.effective_open_at
               ? formatDateTimeInTimeZone(pdf.effective_open_at, lmsTimeZone)
               : "anytime"}
-            {" · due "}
+            {" · Due "}
             {pdf.effective_due_at
               ? formatDateTimeInTimeZone(pdf.effective_due_at, lmsTimeZone)
               : "no deadline"}

@@ -218,7 +218,7 @@ export function CodeProjectsPage() {
           title="No code projects yet"
           description={
             isStaff
-              ? "Create a project to link a LMS assignment to CornMark test authoring."
+              ? "Create a project to link an LMS assignment to CornMark test authoring."
               : "No code projects have been configured for this course."
           }
         />
