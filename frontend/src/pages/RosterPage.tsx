@@ -13,6 +13,7 @@ import {
   type StaffEnrollment,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { PageHeader, PageState } from "../components/PageHeader";
 import { CourseInvitePanel } from "../components/CourseInvitePanel";
 import { StudentRegistrationQueue } from "../components/StudentRegistrationQueue";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -178,10 +179,18 @@ export function RosterPage() {
   );
 
   if (error && (!rows || !learnerRows || !staffRows)) {
-    return <ErrorState detail={error} onRetry={() => void load()} />;
+    return (
+      <PageState title="Course roster">
+        <ErrorState detail={error} onRetry={() => void load()} />
+      </PageState>
+    );
   }
   if (!rows || !learnerRows || !staffRows) {
-    return <LoadingState label="Loading roster…" />;
+    return (
+      <PageState title="Course roster">
+        <LoadingState label="Loading roster…" />
+      </PageState>
+    );
   }
 
   const active = learnerRows.filter((r) => r.state === "active");
@@ -191,22 +200,27 @@ export function RosterPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-slate-600">
-          {active.length} active learners · {inactive.length} inactive · {needsReview.length}{" "}
-          need review · {staffRows.length} staff
-        </p>
-        {isInstructor && needsReview.length > 0 && courseId ? (
-          <button
-            type="button"
-            disabled={reviewPending}
-            onClick={() => void acknowledge({ all_flagged: true })}
-            className="rounded border border-slate-300 px-3 py-1 text-sm disabled:opacity-40"
-          >
-            Mark all reviewed
-          </button>
-        ) : null}
-      </div>
+      <PageHeader
+        title="Course roster"
+        description={
+          <>
+            {active.length} active learners · {inactive.length} inactive · {needsReview.length}{" "}
+            need review · {staffRows.length} staff
+          </>
+        }
+        actions={
+          isInstructor && needsReview.length > 0 && courseId ? (
+            <button
+              type="button"
+              disabled={reviewPending}
+              onClick={() => void acknowledge({ all_flagged: true })}
+              className="rounded border border-slate-300 px-3 py-1 text-sm disabled:opacity-40"
+            >
+              Mark all reviewed
+            </button>
+          ) : null
+        }
+      />
 
       {actionError ? (
         <p

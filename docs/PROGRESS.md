@@ -2,6 +2,27 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## UX consistency — page-specific staff headings (2026-12-12)
+
+### Completed
+
+- Course navigation now always renders the course name — plus the assessment name on assessment-scoped pages — as small context text rather than a level-one heading. The routed page owns the sole page h1, avoiding duplicate/ambiguous heading structure.
+- Added shared `PageHeader` presentation for the page title, supporting description, and trailing actions. Applied it to course overview, exams, PDF assignments, quizzes, code projects, roster, extensions, and course settings; existing workflow descriptions and primary/secondary actions moved into the shared header structure.
+- The PDF-assignment list browser title now explicitly says **PDF assignments** rather than the generic **Assignments**.
+- Regression coverage checks the shared header, course-context semantics, page-specific h1s, loading/error-state headings, and exactly-one-h1 structure on representative full-app course pages.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-page-headings`)
+
+- `cd frontend && pnpm test` — 109 files / 1019 tests passed.
+- `cd frontend && pnpm typecheck` — clean.
+- `cd frontend && pnpm lint` — clean.
+- `cd frontend && pnpm build` — clean (existing chunk-size warning only).
+- `git diff --check` — clean.
+
+### Limitations
+
+- Existing help screenshots were not regenerated; the already-planned stale-screenshot refresh remains separate work.
+
 ## UI fix — required-field marker layout and password-form alignment (2026-12-12)
 
 ### Completed
