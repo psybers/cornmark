@@ -1249,7 +1249,12 @@ describe("CourseOverviewPage", () => {
     renderApp("/courses/c1");
 
     expect(
-      await screen.findByText(/Syncing… 2\/4 items completed/),
+      await screen.findByText(
+        (_content, el) =>
+          el?.tagName === "P" &&
+          (el.textContent ?? "").includes("Syncing…") &&
+          (el.textContent ?? "").includes("2/4 items completed"),
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Syncing…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Sync roster" })).toBeEnabled();
