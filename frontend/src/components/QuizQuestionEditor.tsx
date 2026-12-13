@@ -36,7 +36,7 @@ import {
   QUIZ_FILE_TYPES,
 } from "../lib/quizFileTypes";
 import { Button } from "./Button";
-import { formatPoints } from "../lib/points";
+import { formatPoints, sumPoints } from "../lib/points";
 
 interface TreeNode {
   q: QuizQuestionNode;
@@ -1417,13 +1417,11 @@ export function QuizQuestionEditor({
 
   const leafTotal = useMemo(
     () =>
-      (doc?.questions ?? [])
-        .filter((q) => q.kind === "leaf")
-        .reduce((acc, q) => acc + (q.points === null ? 0 : Number(q.points) || 0), 0),
+      sumPoints((doc?.questions ?? []).filter((q) => q.kind === "leaf").map((q) => q.points)),
     [doc],
   );
   const maxPoints = Number(quiz.points_possible);
-  const pointsMatch = Number.isFinite(maxPoints) && Math.abs(leafTotal - maxPoints) < 0.005;
+  const pointsMatch = Number.isFinite(maxPoints) && Math.abs(Number(leafTotal) - maxPoints) < 0.005;
 
   // Question mutations and quiz-level mutations share Quiz.revision as the
   // CAS counter; the freshest known value is the maximum of the document and
