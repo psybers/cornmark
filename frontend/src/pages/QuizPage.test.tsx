@@ -52,7 +52,7 @@ const QUIZ = {
   can_delete: true,
 };
 
-function stubFetch() {
+function stubFetch(quiz = QUIZ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
@@ -66,10 +66,16 @@ function stubFetch() {
       return Promise.resolve(jsonResponse(COURSE));
     }
     if (url === "/api/v1/courses/1/quizzes/7/" && method === "GET") {
-      return Promise.resolve(jsonResponse(QUIZ));
+      return Promise.resolve(jsonResponse(quiz));
     }
     if (url === "/api/v1/courses/1/quizzes/7/" && method === "PATCH") {
-      return Promise.resolve(jsonResponse({ ...QUIZ, revision: 3, description: "New desc" }));
+      return Promise.resolve(jsonResponse({ ...quiz, revision: 3, description: "New desc" }));
+    }
+    if (url === "/api/v1/courses/1/quizzes/7/publish/" && method === "POST") {
+      return Promise.resolve(jsonResponse({ ...quiz, state: "published", revision: 3 }));
+    }
+    if (url === "/api/v1/courses/1/quizzes/7/unpublish/" && method === "POST") {
+      return Promise.resolve(jsonResponse({ ...quiz, state: "draft", revision: 4 }));
     }
     if (url === "/api/v1/courses/1/quizzes/7/questions/" && method === "GET") {
       return Promise.resolve(jsonResponse({ questions: [], revision: 2 }));
@@ -125,6 +131,38 @@ describe("QuizPage", () => {
       });
     });
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+    // Toolbar edits are programmatic (no DOM change event) but must still
+    // clear stale success feedback through the shared fingerprint hook.
+    fireEvent.click(screen.getByTitle("Bold"));
+    expect(screen.queryByText("Settings saved.")).not.toBeInTheDocument();
+  });
+
+  it("publishes a draft quiz from settings with confirmation and CAS revision", async () => {
+    const requests = stubFetch();
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Publish quiz" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm publish" }));
+    await waitFor(() => {
+      const publish = requests.find(
+        (r) => r.url.endsWith("/publish/") && r.method === "POST",
+      );
+      expect(publish?.body).toEqual({ expected_revision: 2 });
+    });
+    expect(await screen.findByRole("button", { name: "Unpublish" })).toBeInTheDocument();
+  });
+
+  it("unpublishes a published quiz from settings with confirmation and CAS revision", async () => {
+    const requests = stubFetch({ ...QUIZ, state: "published", revision: 3 });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Unpublish" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm unpublish" }));
+    await waitFor(() => {
+      const unpublish = requests.find(
+        (r) => r.url.endsWith("/unpublish/") && r.method === "POST",
+      );
+      expect(unpublish?.body).toEqual({ expected_revision: 3 });
+    });
+    expect(await screen.findByRole("button", { name: "Publish quiz" })).toBeInTheDocument();
   });
 
   it("saves and clears the optional time limit", async () => {

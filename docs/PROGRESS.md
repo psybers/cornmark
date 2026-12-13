@@ -2,6 +2,57 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## UX consistency — page-specific staff headings (2026-12-12)
+
+### Completed
+
+- Course navigation now always renders the course name — plus the assessment name on assessment-scoped pages — as small context text rather than a level-one heading. The routed page owns the sole page h1, avoiding duplicate/ambiguous heading structure.
+- Added shared `PageHeader` presentation for the page title, supporting description, and trailing actions. Applied it to course overview, exams, PDF assignments, quizzes, code projects, roster, extensions, and course settings; existing workflow descriptions and primary/secondary actions moved into the shared header structure.
+- The PDF-assignment list browser title now explicitly says **PDF assignments** rather than the generic **Assignments**.
+- Regression coverage checks the shared header, course-context semantics, page-specific h1s, loading/error-state headings, and exactly-one-h1 structure on representative full-app course pages.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-page-headings`)
+
+- `cd frontend && pnpm test` — 109 files / 1020 tests passed.
+- `cd frontend && pnpm typecheck` — clean.
+- `cd frontend && pnpm lint` — clean.
+- `cd frontend && pnpm build` — clean (existing chunk-size warning only).
+- `git diff --check` — clean.
+
+### Limitations
+
+- Existing help screenshots were not regenerated; the already-planned stale-screenshot refresh remains separate work.
+
+## UX consistency — assessment publication and settings save feedback (2026-12-12)
+
+### Completed
+
+- Publication controls now live on assessment **Settings** pages across quizzes, PDF assignments, and code projects. Quiz publication moved out of the outline editor; code-project publication was removed from the Tests tab, which now directs staff to Settings.
+- New shared `PublishControls` presentation uses the existing two-step `ConfirmAction` contract for publish and unpublish actions, with confirmation copy, Escape/Cancel behavior, focus handling, busy states, disabled reasons, and inline API errors. PDF assignment publication now uses the same confirmation pattern instead of publishing on the first click.
+- New shared `useSavedFeedback` hook fingerprints complete settings-form values. Edits now clear stale success feedback without per-field reset wiring, including programmatic Markdown-toolbar edits that do not emit DOM change events. Course settings, quiz/PDF/project settings, notification preferences, and the password form use the shared mechanism.
+- Updated staff help and the PDF-assignment live workflow spec for the canonical publication locations and confirmation behavior.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-publish-settings`)
+
+- `cd frontend && pnpm exec vitest run src/pages/QuizPage.test.tsx src/pages/PdfAssignmentPage.test.tsx src/pages/CodeProjectPage.test.tsx src/pages/CourseSettingsPage.test.tsx src/components/NotificationPreferencesSection.test.tsx src/pages/LearnerSettingsPage.test.tsx` — 6 files / 49 tests passed.
+- `cd frontend && pnpm test` — 106 files / 1011 tests passed.
+- `cd frontend && pnpm lint` — clean.
+- `cd frontend && pnpm typecheck` — clean.
+- `cd frontend && pnpm build` — clean (existing chunk-size warning only).
+- `git diff --check` — clean.
+## UI accessibility fix — grading shortcut-help dialog behavior (2026-12-12)
+
+### Completed
+
+- The keyboard-shortcut reference used while grading PDF assignments and exams now uses the shared `GradingShortcutHelpDialog` instead of a duplicate page-local implementation. The dialog card itself carries `role="dialog"`, `aria-modal="true"`, and `aria-labelledby`; the backdrop is outside the dialog semantics.
+- The shared dialog now has only a corner × control (accessibly named "Close keyboard shortcuts"), closes on backdrop mouse-down and Escape, and retains the A11Y-05 shared focus contract: initial focus inside, Tab trapping, and opener focus restoration. Quiz and code-project manual-grading uses of the shared dialog receive the same behavior.
+- Regression coverage now checks the single close control, focus trapping/restoration, Escape, backdrop dismissal, and that pressing inside the dialog card does not dismiss it. Existing PDF/exam, quiz, and code-project grading tests were updated for the descriptive close-button name.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-shortcut-dialog`)
+
+- `cd frontend && pnpm exec vitest run src/components/GradingWorkspaceShortcuts.test.tsx src/pages/GradingPage.test.tsx src/pages/QuizQuestionGradePage.test.tsx src/pages/CodeProjectGradingPage.test.tsx` — 4 files, 91 tests passed.
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — typecheck and lint clean; 108 test files / 1019 tests passed; production build completed (existing large-chunk warning only).
+- Backend checks and API drift check not run: frontend-only change with no backend or API contract surface.
 ## UX cleanup — small copy consistency (branch `devin/copy-consistency`, 2026-12-12)
 
 ### Completed
@@ -5218,3 +5269,18 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - Live browser/e2e verification was not run locally because the worktree backend is not yet deployed; backend API, component, and real-broker tests cover the reset request/confirm flow, while CI smoke/workflow specs run after merge.
 - DRF throttling still uses Django's default process-local cache, so the per-IP limit multiplies across web worker processes. That is a pre-existing deployment-wide limitation shared with login/registration; this branch adds per-account cooldown/coalescing so reset-email flooding does not depend on IP throttling alone.
 - The moving-main PR merge conflict was resolved non-destructively; CI passed on the merged branch before the final review-hardening commit. Next: push this final hardening update, complete/re-run review, wait for CI, merge, redeploy `main`, and clean up the worktree.
+## Accessibility remediation — A11Y-14 paginated-quiz focus and announcements (2026-12-13)
+
+### Completed
+
+- Documented and implemented the intended pattern for group-paginated quizzes: the Previous/Next step controls keep focus for convenient repeated navigation while the visible "Page X of N — label" indicator is now a polite `role="status"` live region announcing each page change; direct page-chip jumps move focus to the new section heading (`tabindex="-1"`, programmatic focus) so screen-reader users land at the start of the content they asked for.
+- `QuizSectionNav`'s `onSelect` now reports whether the change came from a step control or a direct jump; both `LearnerQuizPage` and the staff `QuizPreviewPage` implement the pattern.
+- `aria-current="page"` on the jump chips was verified correct throughout navigation.
+- Unsaved answer state is unaffected by page changes (drafts live in one page-level state object; existing autosave-across-pages test already covers this).
+- Removed completed issue A11Y-14 from `ADA-PLAN.md`.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-a11y-quizpages`)
+
+- `cd frontend && pnpm typecheck` — clean; `pnpm lint` — clean.
+- `npx vitest run` — 106/106 files, 1014/1014 tests passing.
+- New regression test in `LearnerQuizPage.test.tsx`: focus stays on Next during repeated step navigation, the page indicator is a live region, direct jumps move focus to the section heading, and `aria-current` tracks the page.

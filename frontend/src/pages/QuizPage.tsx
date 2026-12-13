@@ -6,10 +6,13 @@ import {
   deleteQuiz,
   getCourse,
   getQuiz,
+  publishQuiz,
+  unpublishQuiz,
   updateQuiz,
   type Quiz,
 } from "../api/client";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
+import { PublishControls } from "../components/PublishControls";
 import { MarkdownField } from "../components/MarkdownField";
 import {
   assessmentWindowPayload,
@@ -34,6 +37,7 @@ import {
 import { ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { useSavedFeedback } from "../lib/useSavedFeedback";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -70,6 +74,8 @@ export function QuizPage() {
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [publishBusy, setPublishBusy] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const load = useCallback(async () => {
@@ -92,6 +98,20 @@ export function QuizPage() {
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+
+  async function handlePublication(action: "publish" | "unpublish") {
+    if (!quiz) return;
+    setPublishBusy(true);
+    setPublishError(null);
+    try {
+      const request = action === "publish" ? publishQuiz : unpublishQuiz;
+      setQuiz(await request(courseId, quiz.id, quiz.revision));
+    } catch (e) {
+      setPublishError(errorDetail(e, `Failed to ${action} quiz.`));
+    } finally {
+      setPublishBusy(false);
+    }
+  }
 
   async function handleDelete() {
     if (!quiz) return;
@@ -118,25 +138,39 @@ export function QuizPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold text-slate-900">Settings</h1>
-          <span className="text-sm text-slate-600">{quiz.points_possible} pts</span>
-          <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-            {STATE_LABELS[quiz.state] ?? quiz.state}
-          </span>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-semibold text-slate-900">Settings</h1>
+            <span className="text-sm text-slate-600">{quiz.points_possible} pts</span>
+            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+              {STATE_LABELS[quiz.state] ?? quiz.state}
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-slate-600">
+            Opens{" "}
+            {quiz.effective_open_at
+              ? formatDateTimeInTimeZone(quiz.effective_open_at, lmsTimeZone)
+              : "anytime"}
+            {" · Due "}
+            {quiz.effective_due_at
+              ? formatDateTimeInTimeZone(quiz.effective_due_at, lmsTimeZone)
+              : "no deadline"}
+            {quiz.open_at || quiz.due_at ? " (overrides set)" : ""}
+          </p>
         </div>
-        <p className="mt-1 text-sm text-slate-600">
-          Opens{" "}
-          {quiz.effective_open_at
-            ? formatDateTimeInTimeZone(quiz.effective_open_at, lmsTimeZone)
-            : "anytime"}
-          {" · Due "}
-          {quiz.effective_due_at
-            ? formatDateTimeInTimeZone(quiz.effective_due_at, lmsTimeZone)
-            : "no deadline"}
-          {quiz.open_at || quiz.due_at ? " (overrides set)" : ""}
-        </p>
+        {isStaff ? (
+          <PublishControls
+            published={quiz.state === "published"}
+            publishLabel="Publish quiz"
+            publishDescription="Publish this quiz? Learners can open it when the open date arrives, and the outline is locked while published."
+            unpublishDescription="Unpublish this quiz? Learners lose access and the outline becomes editable. Unpublishing is blocked once attempts exist."
+            busy={publishBusy}
+            error={publishError}
+            onPublish={() => void handlePublication("publish")}
+            onUnpublish={() => void handlePublication("unpublish")}
+          />
+        ) : null}
       </div>
 
       {isStaff ? (
@@ -255,7 +289,18 @@ function QuizSettingsForm({
     clearErrors,
     applyApiError,
   } = useFormErrors("Failed to save quiz settings.");
-  const [savedTick, setSavedTick] = useState(false);
+  const formValues = [
+    openAt,
+    dueAt,
+    description,
+    timeLimit,
+    paginateByGroup,
+    shuffleQuestions,
+    windowMode,
+    windowDays,
+    late,
+  ];
+  const savedFeedback = useSavedFeedback(formValues);
 
   // Fields initialize from the loaded document and stay local afterwards:
   // a stale expected_revision returns 409 with input preserved rather than
@@ -283,6 +328,7 @@ function QuizSettingsForm({
       setBusy(false);
       return;
     }
+    savedFeedback.reset();
     try {
       const updated = await updateQuiz(courseId, quiz.id, {
         open_at: parseInTimeZone(openAt, timeZone),
@@ -296,7 +342,7 @@ function QuizSettingsForm({
         expected_revision: quiz.revision,
       });
       onSaved(updated);
-      setSavedTick(true);
+      savedFeedback.markSaved(formValues);
     } catch (e) {
       applyApiError(e, QUIZ_SETTINGS_FIELD_TARGETS, "Failed to save quiz settings.");
     } finally {
@@ -313,7 +359,7 @@ function QuizSettingsForm({
       <h2 className="text-lg font-semibold">Settings</h2>
       <FieldErrorSummary errors={fieldErrors} targets={QUIZ_SETTINGS_FIELD_TARGETS} />
       <FormError message={formError} className="text-sm text-red-700" />
-      {savedTick ? (
+      {savedFeedback.saved ? (
         <p role="status" className="text-sm text-green-700">
           Settings saved.
         </p>
@@ -327,7 +373,7 @@ function QuizSettingsForm({
             id="quiz-settings-open"
             type="datetime-local"
             value={openAt}
-            onChange={(e) => { setSavedTick(false); setOpenAt(e.target.value); clearFieldError("open_at"); }}
+            onChange={(e) => { setOpenAt(e.target.value); clearFieldError("open_at"); }}
             {...fieldErrorProps("quiz-settings-open", fieldErrors.open_at)}
             className={inputClass}
           />
@@ -341,7 +387,7 @@ function QuizSettingsForm({
             id="quiz-settings-due"
             type="datetime-local"
             value={dueAt}
-            onChange={(e) => { setSavedTick(false); setDueAt(e.target.value); clearFieldError("due_at"); }}
+            onChange={(e) => { setDueAt(e.target.value); clearFieldError("due_at"); }}
             {...fieldErrorProps("quiz-settings-due", fieldErrors.due_at)}
             className={inputClass}
           />
@@ -357,7 +403,7 @@ function QuizSettingsForm({
             min={1}
             step={1}
             value={timeLimit}
-            onChange={(e) => { setSavedTick(false); setTimeLimit(e.target.value); clearFieldError("time_limit_minutes"); }}
+            onChange={(e) => { setTimeLimit(e.target.value); clearFieldError("time_limit_minutes"); }}
             {...fieldErrorProps("quiz-settings-time-limit", fieldErrors.time_limit_minutes)}
             className={inputClass}
           />
@@ -375,7 +421,7 @@ function QuizSettingsForm({
           <MarkdownField
             id="quiz-settings-description"
             value={description}
-            onChange={(v) => { setSavedTick(false); setDescription(v); clearFieldError("description"); }}
+            onChange={(v) => { setDescription(v); clearFieldError("description"); }}
             ariaInvalid={Boolean(fieldErrors.description?.length)}
             ariaDescribedby={fieldErrors.description?.length ? "quiz-settings-description-error" : undefined}
             rows={5}
@@ -388,7 +434,7 @@ function QuizSettingsForm({
               id="quiz-settings-shuffle"
               type="checkbox"
               checked={shuffleQuestions}
-              onChange={(e) => { setSavedTick(false); setShuffleQuestions(e.target.checked); clearFieldError("shuffle_questions"); }}
+              onChange={(e) => { setShuffleQuestions(e.target.checked); clearFieldError("shuffle_questions"); }}
               {...fieldErrorProps("quiz-settings-shuffle", fieldErrors.shuffle_questions)}
               className="mt-0.5"
             />
@@ -409,7 +455,7 @@ function QuizSettingsForm({
               id="quiz-settings-paginate"
               type="checkbox"
               checked={paginateByGroup}
-              onChange={(e) => { setSavedTick(false); setPaginateByGroup(e.target.checked); clearFieldError("paginate_by_group"); }}
+              onChange={(e) => { setPaginateByGroup(e.target.checked); clearFieldError("paginate_by_group"); }}
               {...fieldErrorProps("quiz-settings-paginate", fieldErrors.paginate_by_group)}
               className="mt-0.5"
             />
@@ -431,12 +477,10 @@ function QuizSettingsForm({
           days={windowDays}
           onModeChange={(mode) => {
             setWindowMode(mode);
-            setSavedTick(false);
             clearFieldError("regrade_request_window_unlimited");
           }}
           onDaysChange={(value) => {
             setWindowDays(value);
-            setSavedTick(false);
             clearFieldError("regrade_request_window_days");
           }}
           modeErrors={fieldErrors.regrade_request_window_unlimited}
@@ -449,7 +493,6 @@ function QuizSettingsForm({
               value={late}
               onChange={(next) => {
                 setLate(next);
-                setSavedTick(false);
                 clearFieldError("late_cutoff_at");
                 clearFieldError("late_penalty");
               }}

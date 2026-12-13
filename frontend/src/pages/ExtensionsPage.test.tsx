@@ -227,6 +227,7 @@ describe("ExtensionsPage", () => {
     stubFetch();
     renderPage();
     expect(await screen.findByText("Project 1")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Extensions", level: 1 })).toBeInTheDocument();
     expect(screen.getByText("Ada")).toBeInTheDocument();
     expect(screen.getByText(/\+2 attempts/)).toBeInTheDocument();
     expect(

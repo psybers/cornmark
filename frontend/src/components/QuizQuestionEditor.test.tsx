@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -382,43 +381,6 @@ describe("QuizQuestionEditor", () => {
     });
   });
 
-  it("publishes the quiz and reports validation errors", async () => {
-    const requests = stubFetch({
-      "/api/v1/courses/1/quizzes/7/publish/": () =>
-        jsonResponse({ ...QUIZ, state: "published", revision: 4 }, 200),
-    });
-    const onQuizChange = vi.fn();
-    render(<QuizQuestionEditor courseId="1" quiz={QUIZ} onQuizChange={onQuizChange} />);
-    await screen.findByText("Define osmosis");
-    fireEvent.click(screen.getByRole("button", { name: "Publish quiz" }));
-    await waitFor(() => {
-      const post = requests.find((r) => r.url.endsWith("/publish/"));
-      expect(post?.body).toMatchObject({ expected_revision: 3 });
-    });
-    await waitFor(() => expect(onQuizChange).toHaveBeenCalledWith(
-      expect.objectContaining({ state: "published" }),
-    ));
-  });
-
-  it("shows publish validation errors from the API", async () => {
-    stubFetch({
-      "/api/v1/courses/1/quizzes/7/publish/": () =>
-        jsonResponse(
-          {
-            code: "validation_error",
-            detail: "Publish blocked.",
-            field_errors: { points: ["Leaf total 15.00 does not match 10.00."] },
-            request_id: "",
-          },
-          400,
-        ),
-    });
-    renderEditor();
-    await screen.findByText("Define osmosis");
-    fireEvent.click(screen.getByRole("button", { name: "Publish quiz" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Leaf total 15.00");
-  });
-
   it("deletes a leaf after inline confirm", async () => {
     const requests = stubFetch({
       "/api/v1/courses/1/quizzes/7/questions/11/": () => jsonResponse(doc([GROUP, CHILD], 4), 200),
@@ -440,7 +402,7 @@ describe("QuizQuestionEditor", () => {
     renderEditor({ ...QUIZ, state: "published" });
     await screen.findByText("Define osmosis");
     expect(screen.queryByRole("button", { name: "Publish quiz" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Unpublish" })).toBeInTheDocument();
+    expect(screen.getByText(/use Settings to unpublish/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Edit / })).not.toBeInTheDocument();
   });
 
@@ -538,29 +500,6 @@ describe("QuizQuestionEditor", () => {
     expect(
       screen.getByRole("button", { name: "Add question under Section B" }),
     ).toBeInTheDocument();
-  });
-
-  it("keeps CAS revisions in sync across publish then unpublish", async () => {
-    const requests = stubFetch({
-      "/api/v1/courses/1/quizzes/7/publish/": () =>
-        jsonResponse({ ...QUIZ, state: "published", revision: 4 }, 200),
-      "/api/v1/courses/1/quizzes/7/unpublish/": () =>
-        jsonResponse({ ...QUIZ, state: "draft", revision: 5 }, 200),
-    });
-    // Mirror QuizPage: quiz state lives in the parent and flows back down.
-    function Harness() {
-      const [q, setQ] = useState(QUIZ);
-      return <QuizQuestionEditor courseId="1" quiz={q} onQuizChange={setQ} />;
-    }
-    render(<Harness />);
-    await screen.findByText("Define osmosis");
-    fireEvent.click(screen.getByRole("button", { name: "Publish quiz" }));
-    await screen.findByRole("button", { name: "Unpublish" });
-    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
-    await waitFor(() => {
-      const unpublish = requests.find((r) => r.url.endsWith("/unpublish/"));
-      expect(unpublish?.body).toMatchObject({ expected_revision: 4 });
-    });
   });
 
   it("strips is_correct when converting multiple choice to ordering", async () => {

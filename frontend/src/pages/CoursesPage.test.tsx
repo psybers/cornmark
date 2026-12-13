@@ -491,7 +491,9 @@ describe("CourseExamsPage", () => {
     expect(await screen.findByRole("cell", { name: "Quiz 1 Open" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "10.00" })).toBeInTheDocument();
     expect(screen.getByText("Open")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Exams", level: 1 })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.queryByRole("heading", { name: "Bio 101" })).not.toBeInTheDocument();
     const courseNav = screen.getByRole("navigation", { name: "Course sections" });
     expect(within(courseNav).getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Overview",
@@ -1061,7 +1063,10 @@ describe("CourseOverviewPage", () => {
     });
     renderApp("/courses/c1");
 
-    expect(await screen.findByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
+    expect(await screen.findByText("Synced students")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Course overview", level: 1 })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.queryByRole("heading", { name: "Bio 101" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
       "aria-current",
       "page",

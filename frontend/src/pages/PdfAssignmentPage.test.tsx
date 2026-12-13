@@ -71,9 +71,16 @@ const GROUPS_DOC = {
 function stubFetch(
   pdf: unknown = PDF,
   groups: unknown = GROUPS_DOC,
-  opts: { patchStatus?: number; patchBody?: unknown } = {},
+  opts: {
+    patchStatus?: number;
+    patchBody?: unknown;
+    unpublishStatus?: number;
+    unpublishBody?: unknown;
+    refreshedPdf?: unknown;
+  } = {},
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
+  let unpublishFailed = false;
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const parsed =
@@ -86,7 +93,9 @@ function stubFetch(
       return Promise.resolve(jsonResponse(COURSE));
     }
     if (url === "/api/v1/courses/1/pdf-assignments/7/" && method === "GET") {
-      return Promise.resolve(jsonResponse(pdf));
+      return Promise.resolve(
+        jsonResponse(unpublishFailed ? (opts.refreshedPdf ?? pdf) : pdf),
+      );
     }
     if (url === "/api/v1/courses/1/pdf-assignments/7/" && method === "PATCH") {
       if (opts.patchStatus && opts.patchStatus >= 400) {
@@ -116,6 +125,19 @@ function stubFetch(
       url === "/api/v1/courses/1/pdf-assignments/7/unpublish/" &&
       method === "POST"
     ) {
+      if (opts.unpublishStatus && opts.unpublishStatus >= 400) {
+        unpublishFailed = true;
+        return Promise.resolve(
+          jsonResponse(
+            opts.unpublishBody ?? {
+              code: "conflict",
+              detail: "This assignment has learner submissions and can no longer be unpublished.",
+              request_id: "",
+            },
+            opts.unpublishStatus,
+          ),
+        );
+      }
       return Promise.resolve(
         jsonResponse({ ...(pdf as object), state: "draft", revision: 3 }),
       );
@@ -221,6 +243,10 @@ describe("PdfAssignmentPage", () => {
     // due_at override is parsed in the course timezone (America/Denver, MST = UTC-7).
     expect((patch?.body as { due_at: string }).due_at).toBe("2026-02-13T17:00:00.000Z");
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Due at/), {
+      target: { value: "2026-02-14T10:00" },
+    });
+    expect(screen.queryByText("Settings saved.")).not.toBeInTheDocument();
   });
 
   it("hides the groups panel when group submissions are off", async () => {
@@ -236,6 +262,7 @@ describe("PdfAssignmentPage", () => {
     await screen.findByRole("heading", { name: "Settings", level: 1 });
     expect(screen.getByText("Draft")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Publish assignment" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm publish" }));
     await waitFor(() =>
       expect(
         requests.some(
@@ -253,7 +280,7 @@ describe("PdfAssignmentPage", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm unpublish" }));
     await waitFor(() =>
       expect(
         requests.some(
@@ -266,6 +293,28 @@ describe("PdfAssignmentPage", () => {
     expect(
       await screen.findByRole("button", { name: "Publish assignment" }),
     ).toBeInTheDocument();
+  });
+
+
+  it("keeps the unpublish error visible when a concurrent submission hides the action", async () => {
+    stubFetch(PDF, GROUPS_DOC, {
+      unpublishStatus: 409,
+      refreshedPdf: { ...PDF, can_unpublish: false, can_delete: false },
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm unpublish" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "learner submissions and can no longer be unpublished",
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Unpublish" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "learner submissions and can no longer be unpublished",
+    );
   });
 
   it("hides Unpublish once submission work exists", async () => {
