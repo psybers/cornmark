@@ -30,7 +30,7 @@ import {
   type FieldErrorMap,
   type FieldErrorTargets,
 } from "./formErrors";
-import { EmptyState, InlineError } from "./states";
+import { EmptyState, InlineError, InlineLoading } from "./states";
 import {
   ALL_QUIZ_FILE_TYPE_TOKENS,
   QUIZ_FILE_TYPES,
@@ -1545,7 +1545,7 @@ export function QuizQuestionEditor({
   };
 
   if (loading) {
-    return <p className="text-sm text-slate-600">Loading questions…</p>;
+    return <InlineLoading label="Loading questions…" />;
   }
   if (error) {
     return (
