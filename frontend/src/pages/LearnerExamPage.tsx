@@ -457,11 +457,12 @@ export function LearnerExamPage() {
     );
   }
 
-  // The fixed viewport-height split only applies at lg: on narrow or
-  // short viewports the panes flow vertically in normal document order
-  // so nothing is squeezed below its usable height.
+  // The fixed viewport-height split only applies at lg: narrower
+  // viewports flow vertically in normal document order, and the lg
+  // minimum height (which overrides the fixed height in CSS) keeps even
+  // wide-but-short viewports from squeezing panes below usable size.
   return (
-    <div className="flex min-h-0 flex-col gap-3 p-4 lg:h-[calc(100vh-4rem)]">
+    <div className="flex min-h-0 flex-col gap-3 p-4 lg:h-[calc(100vh-4rem)] lg:min-h-[42rem]">
       <header className="flex flex-wrap items-center gap-3">
         <div>
           <h1 className="text-lg font-semibold text-slate-900">{exam.name}</h1>

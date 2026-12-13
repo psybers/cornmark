@@ -371,6 +371,86 @@ def test_group_upload_identifies_the_uploading_member(
     assert "submitted_by_email" not in version
 
 
+def test_group_upload_detail_endpoint_never_leaks_login_emails(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    pdf: PdfAssignment,
+    connection: LmsConnection,
+) -> None:
+    """The learner assignment-detail response embeds the same sanitized
+    submission document as the dedicated submission endpoint: the
+    uploading member's roster name is visible to their group, but no
+    login email is ever present."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from apps.lms.fixtures import EXAM_PDF_3PAGE
+
+    user_a, _enroll_a = _learner(course, connection, "gd-a", "Ann")
+    user_b, enroll_b = _learner(course, connection, "gd-b", "Bo")
+    client.force_login(user_a)
+    resp = client.post(
+        _learner_group_url(course, pdf) + "members/",
+        {"enrollment_id": enroll_b.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+
+    client.force_login(user_b)
+    upload = SimpleUploadedFile("g.pdf", EXAM_PDF_3PAGE, content_type="application/pdf")
+    submission_url = f"{LEARNER_BASE.format(course=course.pk)}/{pdf.pk}/submission/"
+    resp = client.post(submission_url, {"file": upload})
+    assert resp.status_code == 201, resp.content
+
+    client.force_login(user_a)
+    detail_url = f"{LEARNER_BASE.format(course=course.pk)}/{pdf.pk}/"
+    resp = client.get(detail_url)
+    assert resp.status_code == 200
+    version = resp.json()["submission_detail"]["versions"][0]
+    assert version["submitted_by_name"] == "Bo"
+    assert "submitted_by_email" not in version
+    assert user_b.email not in resp.content.decode()
+
+
+def test_anonymous_grading_course_still_names_uploader_for_learners(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    pdf: PdfAssignment,
+    connection: LmsConnection,
+) -> None:
+    """ADR 0065 hides real names from *staff* in anonymous-grading
+    courses; learner-facing views keep them, so group members still see
+    which member uploaded each attempt."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from apps.lms.fixtures import EXAM_PDF_3PAGE
+
+    course.anonymous_grading = True
+    course.save(update_fields=["anonymous_grading"])
+
+    user_a, _enroll_a = _learner(course, connection, "ag-a", "Ann")
+    user_b, enroll_b = _learner(course, connection, "ag-b", "Bo")
+    client.force_login(user_a)
+    resp = client.post(
+        _learner_group_url(course, pdf) + "members/",
+        {"enrollment_id": enroll_b.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+
+    client.force_login(user_b)
+    upload = SimpleUploadedFile("g.pdf", EXAM_PDF_3PAGE, content_type="application/pdf")
+    submission_url = f"{LEARNER_BASE.format(course=course.pk)}/{pdf.pk}/submission/"
+    resp = client.post(submission_url, {"file": upload})
+    assert resp.status_code == 201, resp.content
+
+    client.force_login(user_a)
+    resp = client.get(submission_url)
+    assert resp.status_code == 200
+    assert resp.json()["versions"][0]["submitted_by_name"] == "Bo"
+
+
 def test_group_api_denies_non_learners_and_staff_on_learner_routes(
     client: Client,
     course: Course,
