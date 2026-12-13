@@ -20,7 +20,13 @@ _PROBE = (
 
 def _run_probe(extra_env: dict[str, str], remove: tuple[str, ...] = ()) -> str:
     env = {k: v for k, v in os.environ.items() if not k.startswith("DJANGO_") and k not in remove}
-    env.update({"DJANGO_SECRET_KEY": "test-secret", **extra_env})
+    env.update(
+        {
+            "DJANGO_SECRET_KEY": "test-secret",
+            "CORNMARK_APP_ORIGIN": "https://cornmark.example.test",
+            **extra_env,
+        }
+    )
     result = subprocess.run(
         [sys.executable, "-c", _PROBE],
         cwd=BACKEND_DIR,
@@ -80,7 +86,13 @@ def _run_url_probe(extra_env: dict[str, str]) -> str:
         and k != "DATABASE_URL"
         and k != "CELERY_BROKER_URL"
     }
-    env.update({"DJANGO_SECRET_KEY": "test-secret", **extra_env})
+    env.update(
+        {
+            "DJANGO_SECRET_KEY": "test-secret",
+            "CORNMARK_APP_ORIGIN": "https://cornmark.example.test",
+            **extra_env,
+        }
+    )
     result = subprocess.run(
         [sys.executable, "-c", _URL_PROBE],
         cwd=BACKEND_DIR,
@@ -134,6 +146,7 @@ def _run_age_probe(value: str | None) -> str:
         if not k.startswith("DJANGO_") and k != "DJANGO_SESSION_COOKIE_AGE"
     }
     env["DJANGO_SECRET_KEY"] = "test-secret"
+    env["CORNMARK_APP_ORIGIN"] = "https://cornmark.example.test"
     if value is not None:
         env["DJANGO_SESSION_COOKIE_AGE"] = value
     result = subprocess.run(
@@ -169,6 +182,7 @@ def _run_rate_probe(value: str | None) -> str:
         if not k.startswith("DJANGO_") and k != "DJANGO_LOGIN_THROTTLE_RATE"
     }
     env["DJANGO_SECRET_KEY"] = "test-secret"
+    env["CORNMARK_APP_ORIGIN"] = "https://cornmark.example.test"
     if value is not None:
         env["DJANGO_LOGIN_THROTTLE_RATE"] = value
     result = subprocess.run(
@@ -190,3 +204,69 @@ def test_blank_login_throttle_rate_falls_back_to_default() -> None:
 
 def test_explicit_login_throttle_rate_is_respected() -> None:
     assert _run_rate_probe("5/min") == "5/min"
+
+
+_ORIGIN_PROBE = "import config.settings as s; print(repr(s.APP_ORIGIN))"
+
+
+def _run_origin_probe(
+    value: str | None, *, debug: bool = False
+) -> subprocess.CompletedProcess[str]:
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("DJANGO_") and not k.startswith("CORNMARK_APP_ORIGIN")
+    }
+    env["DJANGO_SECRET_KEY"] = "test-secret"
+    if debug:
+        env["DJANGO_DEBUG"] = "1"
+    if value is not None:
+        env["CORNMARK_APP_ORIGIN"] = value
+    return subprocess.run(
+        [sys.executable, "-c", _ORIGIN_PROBE],
+        cwd=BACKEND_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_production_requires_explicit_app_origin() -> None:
+    result = _run_origin_probe(None)
+    assert result.returncode != 0
+    assert "CORNMARK_APP_ORIGIN must be set" in result.stderr
+
+
+def test_debug_app_origin_fallback_is_allowed_for_local_development() -> None:
+    result = _run_origin_probe(None, debug=True)
+    assert result.returncode == 0
+    assert result.stdout.strip() == "''"
+
+
+def test_production_app_origin_must_be_https_outside_localhost() -> None:
+    insecure = _run_origin_probe("http://cornmark.example.test")
+    assert insecure.returncode != 0
+    assert "must use https" in insecure.stderr
+
+    secure = _run_origin_probe("https://cornmark.example.test/")
+    assert secure.returncode == 0
+    assert secure.stdout.strip() == "'https://cornmark.example.test'"
+
+    localhost = _run_origin_probe("http://localhost:8000")
+    assert localhost.returncode == 0
+    assert localhost.stdout.strip() == "'http://localhost:8000'"
+
+
+def test_app_origin_rejects_non_origin_components() -> None:
+    for value in (
+        "https://",
+        "https://user@cornmark.example.test",
+        "https://cornmark.example.test/path",
+        "https://cornmark.example.test/?next=evil",
+        "https://cornmark.example.test/#fragment",
+        "not-a-url",
+    ):
+        result = _run_origin_probe(value)
+        assert result.returncode != 0, value
+        assert "valid http(s) origin" in result.stderr

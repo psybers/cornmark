@@ -22,8 +22,14 @@ class Migration(migrations.Migration):
                 ),
                 ("app_origin", models.CharField(max_length=300)),
                 ("dispatch_pending", models.BooleanField(default=True)),
+                ("last_dispatch_at", models.DateTimeField(blank=True, null=True)),
+                ("processing_started_at", models.DateTimeField(blank=True, null=True)),
+                ("send_attempts", models.PositiveIntegerField(default=0)),
+                ("next_retry_at", models.DateTimeField(blank=True, null=True)),
+                ("email_sent_at", models.DateTimeField(blank=True, null=True)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("processed_at", models.DateTimeField(blank=True, null=True)),
+                ("failed_at", models.DateTimeField(blank=True, null=True)),
                 (
                     "user",
                     models.ForeignKey(
@@ -39,9 +45,10 @@ class Migration(migrations.Migration):
                 "ordering": ("created_at", "id"),
                 "indexes": [
                     models.Index(
-                        fields=["dispatch_pending", "processed_at", "created_at"],
+                        fields=["dispatch_pending", "processed_at", "failed_at", "created_at"],
                         name="acct_pwreset_dispatch_idx",
-                    )
+                    ),
+                    models.Index(fields=["user", "email_sent_at"], name="acct_pwreset_sent_idx"),
                 ],
             },
         ),

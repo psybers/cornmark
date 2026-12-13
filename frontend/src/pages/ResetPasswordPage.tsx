@@ -113,7 +113,7 @@ export function ResetPasswordPage() {
             {...fieldErrorProps("new_password", fieldErrors.new_password, "password-hint")}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
-          <p id="password-hint" className="mt-1 text-xs text-slate-500">
+          <p id="password-hint" className="mt-1 text-xs text-slate-600">
             At least 8 characters.
           </p>
           <FieldErrors id="new-password" messages={fieldErrors.new_password} />

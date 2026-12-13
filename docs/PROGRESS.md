@@ -5011,53 +5011,6 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Not applicable / not run** — backend lint/type/tests and API drift checks: no backend/API contract change. Live browser workflow specs were not run locally because they reset shared demo state; CI covers the updated quiz workflow path.
 - **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
 
-## Enumeration-safe password reset (branch `devin/password-reset`, 2026-12-12)
-
-### Completed
-
-- Added signed-out password recovery: `POST /api/v1/auth/password-reset/` accepts an email behind explicit CSRF and per-IP throttling and always returns the same success body whether the address is unknown, inactive, or attached to an active account.
-- PR review correctly identified that synchronous SMTP delivery would still expose account existence through response timing. The implementation now persists a `PasswordResetRequest` intent for known and unknown addresses alike, stores no email/user link for unknown addresses, publishes only the intent ID through Celery/RabbitMQ, and generates/sends the reset email in the worker after rechecking that the linked account is still active. `dispatch_pending` is the recoverable post-commit publication intent; `accounts.sweep_password_reset_dispatches` runs in beat to republish after broker/publication failure. SMTP delivery remains best-effort and failures are logged without the reset URL.
-- Reset mail contains a `/reset-password/<uid>/<token>` link using Django's signed password-reset token generator. Links are time-limited, single-use in practice because the password hash is token state, invalid for inactive/unknown accounts, and use configured `CORNMARK_APP_ORIGIN` when present (falling back to the request origin captured on the intent row for local development).
-- Added `POST /api/v1/auth/password-reset/confirm/` with CSRF/throttling, password-validator enforcement, confirmation matching, uniform invalid/expired-link errors, session invalidation through the credential hash change, and synchronization of open learner-registration password hashes.
-- Added `/forgot-password` and `/reset-password/:uid/:token` React pages, a login-page forgot-password link, generated API types/client helpers, OpenAPI artifacts, authorization-audit public-route coverage, operator/help/architecture documentation, migration `accounts.0008`, `DJANGO_PASSWORD_RESET_THROTTLE_RATE`, and Compose passthrough for the new reset throttle/app-origin settings.
-
-### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-password-reset`)
-
-- `set -a; . ./.env; set +a; cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q apps/accounts/tests/test_auth_api.py` — **44 passed** (uniform unknown/known responses, no email for inactive/unknown accounts, configured/fallback link origins, CSRF, mail failure non-disclosure, successful reset/login, single-use and invalid token rejection, validation failures, session invalidation, registration-hash sync, throttling, publication-failure intent, sweeper republication, duplicate-delivery idempotence).
-- `. .env && cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q -n auto --dist loadfile apps/accounts/tests apps/courses/tests tests` — **1092 passed, 33 skipped**; warnings only (existing staticfiles/pagination/thread warnings).
-- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q apps/jobs/tests/test_broker_integration.py -k 'password_reset' --dist no -n 0` — **2 skipped** because the configured RabbitMQ broker is not reachable from this host; the real-broker delivery tests were added but remain unverified locally.
-- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run ruff check .` — clean.
-- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run ruff format --check .` — clean (444 files).
-- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — clean (444 files).
-- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run python manage.py check` — clean.
-- `. .env && cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run python manage.py makemigrations --check --dry-run` — no changes detected.
-- `cd frontend && pnpm exec vitest run src/pages/ForgotPasswordPage.test.tsx src/pages/ResetPasswordPage.test.tsx src/pages/LoginPage.test.tsx` — **14 passed**.
-- `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — TypeScript and ESLint clean; **963 passed** across 102 test files; production build succeeded. Vite reported only the existing large-chunk warning; jsdom reported known non-fatal navigation messages.
-- `docker compose config --quiet` — clean.
-- `git diff --check` — clean.
-- `./scripts/check-api-drift.sh` after the initial commit — API contract artifacts up to date (existing drf-spectacular warnings only).
-
-### Not run / next
-
-- Live browser/e2e verification was not run locally because the worktree backend is not yet deployed; backend API and component tests cover the reset request/confirm flow, while CI smoke/workflow specs run after merge.
-- Next: amend the PR with the asynchronous delivery fix, rerun review, wait for CI (including broker coverage where available), merge, redeploy `main`, and clean up the worktree.
-
-### Staff timezone-consistent timestamps (branch `devin/staff-timezones`)
-
-- **Change** — user request: fix medium-priority UX-plan staff issue 8. Staff course-workflow timestamps now consistently use the course/LMS timezone through `formatDateTimeInTimeZone`: quiz preview availability, quiz submission/grading rows, regrade request lists/events/context across exams/PDF assignments/quizzes/projects, grade-release metadata, grading history/conflict timestamps, manual-criterion grading times, outline/project publication times, code-project submission times, and learner join-request created/decision times. Course timezone is threaded from existing course detail responses into shared panels and grading workspaces. Technical operational event times remain browser-local but are explicitly labeled with a `local` suffix through new `formatLocalDateTime`/`formatLocalTime` helpers: LMS/course sync times, export batch creation, grading-progress refresh, answer-analysis run creation, and project runner finish times. A scan of staff-facing pages/components found no remaining direct `toLocaleString`/`toLocaleTimeString` calls outside the timezone helpers/tests.
-- **Tests** — timezone helper tests cover course-zone display formatting, invalid input, and explicit local labels. Quiz preview regression coverage verifies a due instant in `America/Denver` rather than UTC/browser time. Quiz regrade panel regression coverage verifies list/event timestamps in the supplied course timezone. Quiz review regression coverage verifies parent propagation of `lms_time_zone` into release metadata.
-- **Verification** — focused `cd frontend && pnpm exec vitest run src/lib/timezone.test.ts src/pages/QuizPreviewPage.test.tsx src/components/QuizRegradeRequestsPanel.test.tsx` → 3 files / 21 tests passed. Affected-surface run across review, grading, roster, submissions, outline, answer-group, course-list, registration-queue, and regrade-panel suites → 15 files / 213 tests passed. Focused grading workspace suite → 55 tests passed. `cd frontend && pnpm typecheck && pnpm lint && pnpm build` — TypeScript/ESLint clean; production build succeeded with only the existing large-chunk warning. First full `pnpm test` attempt had one unrelated flaky learner-exam document-title timing failure; that file passed in isolation (8/8), and the rerun full suite passed: **100 files / 965 tests**. `git diff --check` clean.
-- **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
-- **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
-
-### Staff error/status presentation consistency (branch `devin/status-presentation`)
-
-- **Change** — user request: fix medium-priority UX-plan staff issue 6 in a separate PR. Added shared inline presentation primitives in `frontend/src/components/states.tsx`: `InlineAlert`, `InlineError`, `InlineWarning`, and `InlineLoading`, with consistent alert/status semantics plus compact and panel variants. Expanded `frontend/src/components/StatusBadge.tsx` with tone-based shared badges and domain variants for export items, export batches, code-project attempts, and regrade requests. Consolidated duplicated export, regrade, attempt, packet, answer-analysis, run-state, and publication badge maps across staff review/export, grading, submissions, answer-group, verification, project, and PDF-assignment workflows; the shared learner regrade/attempt presentation uses the same domain badges where it duplicated them. Migrated repeated ad-hoc action/load error markup across staff pages and panels to `InlineError`, preserving field-validation errors in `formErrors.tsx` and retry/actions inside alerts where needed. Replaced bare inline “Loading…” text in help, LTI deep-linking, grading history, and export details with `LoadingState`/`InlineLoading` as appropriate.
-- **Tests** — added `StatusBadge.test.tsx` and `states.test.tsx` covering shared labels, unknown-state fallbacks, caller-provided attempt detail, alert semantics, compact/panel variants, warnings, and compact loading status. Existing affected workflow suites exercise integrated presentation.
-- **Verification** — `cd frontend && pnpm lint && pnpm typecheck` clean. Full `cd frontend && pnpm test` → **102 files / 973 tests passed**. `cd frontend && pnpm build` succeeded with only the existing large-chunk warning. `git diff --check` clean.
-- **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
-- **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
-
 ## Accessibility remediation — A11Y-11 timed-quiz announcements (2026-12-12)
 
 ### Completed
@@ -5119,3 +5072,37 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — focused `pnpm exec vitest run src/components/ModalDialog.test.tsx src/pages/CourseDetailPage.test.tsx src/pages/CodeProjectsPage.test.tsx` → 3 files / 31 tests passed. `cd frontend && pnpm lint && pnpm typecheck` clean. Full `cd frontend && pnpm test` → **102 files / 975 tests passed**. `cd frontend && pnpm build` succeeded with only the existing large-chunk warning. `git diff --check` clean.
 - **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation/interaction change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
 - **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
+
+## Enumeration-safe password reset (branch `devin/password-reset`, 2026-12-12)
+
+### Completed
+
+- Added signed-out password recovery: `POST /api/v1/auth/password-reset/` accepts an email behind explicit CSRF and per-IP throttling and always returns the same success body whether the address is unknown, inactive, or attached to an active account.
+- PR review correctly identified that synchronous SMTP delivery would expose account existence through response timing. The implementation persists a `PasswordResetRequest` intent for known and unknown addresses alike, stores no email/user link for unknown addresses, publishes only the intent ID through Celery/RabbitMQ, and generates/sends the reset email in the worker after rechecking that the linked account is still active.
+- Follow-up review hardening is included: validated `CORNMARK_APP_ORIGIN` is required whenever debug mode is off (HTTPS except the localhost reference deployment), reset links have an explicit one-hour default lifetime (`DJANGO_PASSWORD_RESET_TIMEOUT`), locally observed SMTP failures retry with bounded exponential backoff rather than being marked delivered, worker claims use leases, publication retry is backed off, stale worker recovery is swept, same-account sends are coalesced/cooldown-limited, duplicate deliveries are guarded, and terminal intent rows are purged after 24 hours.
+- Reset mail contains a `/reset-password/<uid>/<token>` link using Django's signed password-reset token generator. Links are single-use in practice because the password hash is token state, invalid for inactive/unknown accounts, and independent of the incoming Host header outside debug mode.
+- Added `POST /api/v1/auth/password-reset/confirm/` with CSRF/throttling, password-validator enforcement, confirmation matching, uniform invalid/expired-link errors, session invalidation through the credential hash change, and synchronization of open learner-registration password hashes.
+- Added `/forgot-password` and `/reset-password/:uid/:token` React pages, a login-page forgot-password link, generated API types/client helpers, OpenAPI artifacts, authorization-audit public-route coverage, operator/help/architecture documentation, migration `accounts.0008`, `DJANGO_PASSWORD_RESET_THROTTLE_RATE`, `DJANGO_PASSWORD_RESET_TIMEOUT`, and Compose passthrough/reference defaults for the reset settings.
+
+### Verified commands (run 2026-12-12/13, macOS, worktree `/tmp/cornmark-password-reset`)
+
+- `set -a; . ./.env; set +a; cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q apps/accounts/tests/test_auth_api.py` — **55 passed** (uniform responses, no stored unknown email/user link, inactive/deleted worker rechecks, configured/fallback debug origins, CSRF, SMTP retry/failure behavior, successful reset/login, single-use and invalid token rejection, validation failures, session invalidation, registration-hash sync, throttling, publication intent, sweeper backoff/recovery/retention, cooldown/coalescing, duplicate-claim idempotence).
+- `set -a; . ./.env; set +a; cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q apps/accounts/tests/test_auth_api.py tests/test_production_settings.py` — **69 passed**.
+- `. .env && cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q -n auto --dist loadfile apps/accounts/tests apps/courses/tests tests` — **1107 passed, 33 skipped**; warnings only (existing staticfiles/pagination/thread warnings).
+- Real-broker verification was initially skipped because Compose RabbitMQ is not published to the host. A temporary local `rabbitmq:3.13-management` container was then started only for the test run and stopped afterward: `set -a; . ./.env; set +a; cd backend && CELERY_BROKER_URL=amqp://guest:guest@localhost:5672// DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q apps/jobs/tests/test_broker_integration.py -k 'password_reset' --dist no -n 0` — **2 passed, 17 deselected** (real broker/worker delivery for known and unknown reset requests).
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run ruff check .` — clean.
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run ruff format --check .` — clean (444 files).
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — clean (444 files).
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run python manage.py check` — clean.
+- `. .env && cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run python manage.py makemigrations --check --dry-run` — no changes detected.
+- `cd frontend && pnpm exec vitest run src/pages/ForgotPasswordPage.test.tsx src/pages/ResetPasswordPage.test.tsx src/pages/LoginPage.test.tsx` — **14 passed**.
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — TypeScript and ESLint clean; **976 passed** across 103 test files; production build succeeded. Vite reported only the existing large-chunk warning; jsdom reported known non-fatal navigation messages.
+- `docker compose config --quiet` — clean.
+- `git diff --check` — clean.
+- `./scripts/check-api-drift.sh` — API contract artifacts up to date (existing drf-spectacular warnings only).
+
+### Not run / next
+
+- Live browser/e2e verification was not run locally because the worktree backend is not yet deployed; backend API, component, and real-broker tests cover the reset request/confirm flow, while CI smoke/workflow specs run after merge.
+- DRF throttling still uses Django's default process-local cache, so the per-IP limit multiplies across web worker processes. That is a pre-existing deployment-wide limitation shared with login/registration; this branch adds per-account cooldown/coalescing so reset-email flooding does not depend on IP throttling alone.
+- Next: resolve the moving-main PR merge conflict, complete review, wait for CI, merge, redeploy `main`, and clean up the worktree.

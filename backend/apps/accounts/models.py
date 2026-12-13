@@ -49,8 +49,10 @@ class PasswordResetRequest(models.Model):
     accounts are re-resolved and rechecked as active inside the worker. The
     Celery message carries only this row's ID (ADR 0009), while the row
     retains the public app origin needed to build the externally visible
-    reset link. ``dispatch_pending`` is the recoverable publication intent
-    swept after broker/publication failures.
+    reset link. ``dispatch_pending`` is the recoverable publication intent;
+    the processing lease, retry backoff, terminal failure/success state,
+    and terminal-row retention timestamps let the sweeper recover crashes
+    and bounded SMTP failures without queue or table amplification.
     """
 
     user = models.ForeignKey(
@@ -62,15 +64,25 @@ class PasswordResetRequest(models.Model):
     )
     app_origin = models.CharField(max_length=300)
     dispatch_pending = models.BooleanField(default=True)
+    last_dispatch_at = models.DateTimeField(null=True, blank=True)
+    processing_started_at = models.DateTimeField(null=True, blank=True)
+    send_attempts = models.PositiveIntegerField(default=0)
+    next_retry_at = models.DateTimeField(null=True, blank=True)
+    email_sent_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     processed_at = models.DateTimeField(null=True, blank=True)
+    failed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ("created_at", "id")
         indexes = (
             models.Index(
-                fields=("dispatch_pending", "processed_at", "created_at"),
+                fields=("dispatch_pending", "processed_at", "failed_at", "created_at"),
                 name="acct_pwreset_dispatch_idx",
+            ),
+            models.Index(
+                fields=("user", "email_sent_at"),
+                name="acct_pwreset_sent_idx",
             ),
         )
 
