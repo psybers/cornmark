@@ -27,6 +27,7 @@ import {
   type FieldErrorTargets,
 } from "./formErrors";
 import { formatPoints } from "../lib/points";
+import { Button } from "./Button";
 
 interface Props {
   courseId: string;
@@ -468,21 +469,23 @@ export function RubricPanel({
               className="w-56 rounded border border-slate-300 px-2 py-1 text-sm"
             />
             <FieldErrors id="rubric-edit-description" messages={fieldErrors.description} />
-            <button
+            <Button
+              variant="primary"
+              size="xs"
               type="button"
               onClick={() => void commitEntry(entry)}
               disabled={busy || !editingEntry!.title.trim()}
-              className="rounded bg-sky-700 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
             >
               Save
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="secondary"
+              size="xs"
               type="button"
               onClick={() => setEditingEntry(null)}
-              className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600"
             >
               Cancel
-            </button>
+            </Button>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
@@ -506,48 +509,39 @@ export function RubricPanel({
             ) : null}
             {entriesEditable ? (
               <span className="ml-auto flex flex-wrap items-center gap-1">
-                <button
-                  type="button"
+                <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
                   aria-label={`Move ${entry.title} up`}
                   disabled={busy || index === 0}
                   onClick={() => moveEntry(node, siblings, -1)}
-                  className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
                 >
                   ↑
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
                   aria-label={`Move ${entry.title} down`}
                   disabled={busy || index === siblings.length - 1}
                   onClick={() => moveEntry(node, siblings, 1)}
-                  className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
                 >
                   ↓
-                </button>
+                </Button>
                 {canEdit && entry.kind === "item" && depth === 0 ? (
-                  <button
-                    type="button"
+                  <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
                     aria-label={`Group ${entry.title} under previous group`}
                     disabled={busy || prev?.entry.kind !== "group"}
                     onClick={() => indentEntry(node, siblings)}
-                    className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
                   >
                     Group
-                  </button>
+                  </Button>
                 ) : null}
                 {canEdit && entry.kind === "item" && entry.parent_id !== null ? (
-                  <button
-                    type="button"
+                  <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
                     aria-label={`Move ${entry.title} out of its group`}
                     disabled={busy}
                     onClick={() => outdentEntry(node, tree)}
-                    className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
                   >
                     Ungroup
-                  </button>
+                  </Button>
                 ) : null}
-                <button
-                  type="button"
+                <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
                   aria-label={`Edit ${entry.title}`}
                   disabled={busy}
                   onClick={() => {
@@ -559,10 +553,9 @@ export function RubricPanel({
                       description: entry.description,
                     });
                   }}
-                  className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
                 >
                   Edit
-                </button>
+                </Button>
                 {canEdit ? (
                   confirming ? (
                   <span className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-800">
@@ -597,15 +590,13 @@ export function RubricPanel({
                     </button>
                   </span>
                   ) : (
-                    <button
-                      type="button"
+                    <Button variant="secondary" size="xs" className="px-1.5 border-red-200 text-red-700"
                       aria-label={`Delete ${entry.title}`}
                       disabled={busy}
                       onClick={() => requestDelete(entry, childCount)}
-                      className="rounded border border-red-200 px-1.5 py-0.5 text-xs text-red-700 disabled:opacity-40"
                     >
                       Delete
-                    </button>
+                    </Button>
                   )
                 ) : null}
               </span>
@@ -624,14 +615,12 @@ export function RubricPanel({
               <p className="px-1 text-xs text-slate-600">No items in this group.</p>
             )}
             {entriesEditable ? (
-              <button
-                type="button"
+              <Button variant="secondary" size="xs" className="mt-1 px-1.5 text-slate-600"
                 disabled={busy}
                 onClick={() => startAdd("item", entry.id)}
-                className="mt-1 rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
               >
                 + Item in group
-              </button>
+              </Button>
             ) : null}
           </div>
         ) : null}
@@ -740,14 +729,15 @@ export function RubricPanel({
           Allow over max
         </label>
         {canEdit ? (
-          <button
+          <Button
+            variant="primary"
+            size="xs"
             type="button"
             disabled={busy}
             onClick={saveConfig}
-            className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
           >
             Save rubric settings
-          </button>
+          </Button>
         ) : null}
       </div>
 
@@ -809,7 +799,9 @@ export function RubricPanel({
               {pendingAdd.kind === "item" ? (
                 <FieldErrors id="rubric-add-points" messages={fieldErrors.points} />
               ) : null}
-              <button
+              <Button
+                variant="primary"
+                size="xs"
                 type="button"
                 disabled={
                   busy ||
@@ -817,46 +809,49 @@ export function RubricPanel({
                   (pendingAdd.kind === "item" && addPoints.trim() === "")
                 }
                 onClick={submitAdd}
-                className="rounded bg-sky-700 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
               >
                 Add
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="secondary"
+                size="xs"
                 type="button"
                 onClick={() => setPendingAdd(null)}
-                className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600"
               >
                 Cancel
-              </button>
+              </Button>
             </div>
           ) : null}
           {entriesEditable ? (
             <div className="mt-2 flex flex-wrap gap-2">
-              <button
+              <Button
+                variant="secondary"
+                size="xs"
                 type="button"
                 disabled={busy}
                 onClick={() => startAdd("item")}
-                className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 disabled:opacity-40"
               >
                 + Add item
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="secondary"
+                size="xs"
                 type="button"
                 disabled={busy}
                 onClick={() => startAdd("group")}
-                className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 disabled:opacity-40"
               >
                 + Add group
-              </button>
+              </Button>
               {canEdit ? (
-                <button
+                <Button
+                  variant="secondary"
+                  size="xs"
                   type="button"
                   disabled={busy}
                   onClick={() => void openPicker()}
-                  className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 disabled:opacity-40"
                 >
                   Copy rubric…
-                </button>
+                </Button>
               ) : null}
             </div>
           ) : null}
@@ -940,21 +935,23 @@ export function RubricPanel({
                   </select>
                   <FieldErrors id="rubric-copy-question" messages={fieldErrors.source_question_id} />
                 </label>
-                <button
+                <Button
+                  variant="primary"
+                  size="xs"
                   type="button"
                   disabled={busy || pickerLoading || srcQuestionId === null}
                   onClick={doCopy}
-                  className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
                 >
                   Copy rubric
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="xs"
                   type="button"
                   onClick={() => setShowPicker(false)}
-                  className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600"
                 >
                   Cancel
-                </button>
+                </Button>
               </div>
             </div>
           ) : null}

@@ -51,6 +51,7 @@ import {
   type ScorePreview,
   type VersionResult,
 } from "../api/client";
+import { Button } from "./Button";
 import { formatPoints, formatScoreOutOf } from "../lib/points";
 
 function errorMessage(e: unknown, fallback: string): string {
@@ -1053,14 +1054,12 @@ export function GradingControls({
               ))}
             </ul>
             {!groupConfirmOpen ? (
-              <button
-                type="button"
+              <Button variant="secondary" size="sm" className="mt-2 border-sky-600 text-sky-800 hover:bg-sky-100"
                 onClick={openGroupGrade}
                 disabled={groupBusy}
-                className="mt-2 rounded border border-sky-600 px-3 py-1 text-sm font-medium text-sky-800 hover:bg-sky-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
               >
                 {groupBusy ? "Loading preview…" : "Grade whole group…"}
-              </button>
+              </Button>
             ) : (
               <div className="mt-2 rounded border border-sky-300 bg-white p-2">
                 <p className="text-xs font-medium text-slate-700">
@@ -1072,25 +1071,27 @@ export function GradingControls({
                   current inputs, then stays individually editable.
                 </p>
                 <div className="mt-2 flex gap-2">
-                  <button
+                  <Button
+                    variant="primary"
+                    size="sm"
                     type="button"
                     onClick={() => void applyGradeToGroup()}
                     disabled={groupBusy}
-                    className="rounded bg-sky-700 px-3 py-1 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
                   >
                     {groupBusy ? "Applying…" : "Apply to group"}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     type="button"
                     onClick={() => {
                       setGroupConfirmOpen(false);
                       setGroupPreview(null);
                     }}
                     disabled={groupBusy}
-                    className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
                   >
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
@@ -1117,13 +1118,11 @@ export function GradingControls({
                 <p className="text-sm text-amber-900">
                   Couldn&apos;t load the current server version.
                 </p>
-                <button
-                  type="button"
+                <Button variant="secondary" size="sm" className="mt-2 border-amber-400 text-amber-900 hover:bg-amber-100"
                   onClick={loadServerResult}
-                  className="mt-2 rounded border border-amber-400 px-3 py-1 text-sm font-medium text-amber-900 hover:bg-amber-100"
                 >
                   Try again
-                </button>
+                </Button>
               </div>
             ) : serverResult ? (
               <>
@@ -1168,27 +1167,21 @@ export function GradingControls({
                   </tbody>
                 </table>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <button
-                    type="button"
+                  <Button variant="secondary" size="md" className="border-amber-500 text-amber-900 hover:bg-amber-100"
                     onClick={adoptServerResult}
-                    className="rounded border border-amber-500 bg-white px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-amber-600"
                   >
                     Use server version
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button variant="warning" size="md"
                     onClick={() => void reapplyEdits()}
-                    className="rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-800 focus-visible:outline-2 focus-visible:outline-amber-600"
                   >
                     Reapply my edits
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button variant="subtle" size="md" className="text-amber-900 hover:bg-amber-100"
                     onClick={keepEditing}
-                    className="rounded px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-amber-600"
                   >
                     Keep editing
-                  </button>
+                  </Button>
                 </div>
               </>
             ) : serverResultMissing ? (
@@ -1199,20 +1192,16 @@ export function GradingControls({
                   you can retry the lookup or keep editing and save again.
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <button
-                    type="button"
+                  <Button variant="secondary" size="sm" className="border-amber-400 text-amber-900 hover:bg-amber-100"
                     onClick={loadServerResult}
-                    className="rounded border border-amber-400 px-3 py-1 text-sm font-medium text-amber-900 hover:bg-amber-100"
                   >
                     Try again
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button variant="subtle" size="sm" className="text-amber-900 hover:bg-amber-100"
                     onClick={keepEditing}
-                    className="rounded px-3 py-1 text-sm font-medium text-amber-900 hover:bg-amber-100"
                   >
                     Keep editing
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : (
@@ -1236,14 +1225,12 @@ export function GradingControls({
         )}
         <div className="flex flex-wrap items-center gap-2">
           {saveState === "failed" ? (
-            <button
-              type="button"
+            <Button variant="primary" size="md" className="px-4"
               onClick={() => void save()}
               disabled={rubric === null}
-              className="rounded bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
             >
               Retry save
-            </button>
+            </Button>
           ) : null}
           <span
             className="text-sm"

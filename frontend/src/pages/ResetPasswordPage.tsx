@@ -12,6 +12,7 @@ import {
   type FieldErrorTargets,
 } from "../components/formErrors";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 const RESET_PASSWORD_FIELD_TARGETS = {
   new_password: { id: "new-password", label: "New password" },
@@ -146,13 +147,15 @@ export function ResetPasswordPage() {
           />
         </div>
         <FormError message={formError} />
-        <button
+        <Button
+          variant="primary"
+          size="lg"
+          className="w-full"
           type="submit"
           disabled={submitting}
-          className="w-full rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-60"
         >
           {submitting ? "Resetting…" : "Reset password"}
-        </button>
+        </Button>
       </form>
       <p className="mt-4 text-sm text-slate-600">
         Need a new link?{" "}

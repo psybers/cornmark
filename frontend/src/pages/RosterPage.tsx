@@ -17,6 +17,7 @@ import { PageHeader, PageState } from "../components/PageHeader";
 import { CourseInvitePanel } from "../components/CourseInvitePanel";
 import { StudentRegistrationQueue } from "../components/StudentRegistrationQueue";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 function missingIds(e: RosterEnrollment): string[] {
   const missing: string[] = [];
@@ -210,14 +211,12 @@ export function RosterPage() {
         }
         actions={
           isInstructor && needsReview.length > 0 && courseId ? (
-            <button
-              type="button"
+            <Button variant="secondary" size="sm"
               disabled={reviewPending}
               onClick={() => void acknowledge({ all_flagged: true })}
-              className="rounded border border-slate-300 px-3 py-1 text-sm disabled:opacity-40"
             >
               Mark all reviewed
-            </button>
+            </Button>
           ) : null
         }
       />
@@ -318,8 +317,7 @@ export function RosterPage() {
                         </span>
                       ) : null}
                       {isInstructor && r.needs_review ? (
-                        <button
-                          type="button"
+                        <Button variant="secondary" size="xs" className="ml-2"
                           disabled={reviewPending}
                           onClick={() =>
                             void acknowledge({
@@ -327,10 +325,9 @@ export function RosterPage() {
                               all_flagged: false,
                             })
                           }
-                          className="ml-2 rounded border border-slate-300 px-2 py-0.5 text-xs disabled:opacity-40"
                         >
                           Mark reviewed
-                        </button>
+                        </Button>
                       ) : null}
                     </td>
                     <td className="px-3 py-2">

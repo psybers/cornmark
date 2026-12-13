@@ -33,6 +33,7 @@ import { StatusText } from "../components/StatusText";
 import { EmptyState, InlineError, InlineLoading, LoadingState } from "../components/states";
 import { formatPageRanges } from "../lib/pageRanges";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 const STATUS_FILTERS = [
   { value: "", label: "All" },
@@ -315,8 +316,7 @@ export function VerifyMatchesPage() {
         <div className="fixed inset-x-4 bottom-3 z-20 mx-auto max-h-[60vh] max-w-6xl space-y-2 overflow-y-auto rounded-lg border border-slate-200 bg-white p-3 text-sm shadow-lg">
           <div className="flex flex-wrap items-center gap-2">
             <span>{selectedPackets.length} selected</span>
-            <button
-              type="button"
+            <Button variant="success" size="sm"
               disabled={bulkBusy || suggestedPicks.length === 0}
               title={
                 suggestedPicks.length === 0
@@ -333,32 +333,27 @@ export function VerifyMatchesPage() {
                   })),
                 );
               }}
-              className="rounded bg-emerald-700 px-3 py-1 text-white disabled:opacity-50"
             >
               Confirm {suggestedPicks.length} suggestion
               {suggestedPicks.length === 1 ? "" : "s"}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="primary" size="sm"
               onClick={() => {
                 setBulkMode("confirm");
                 setBulkResult(null);
               }}
-              className="rounded bg-sky-700 px-3 py-1 text-white"
             >
               Confirm selected…
-            </button>
+            </Button>
             {bulkMode ? (
-              <button
-                type="button"
+              <Button variant="secondary" size="sm"
                 onClick={() => {
                   setBulkMode(null);
                   setBulkPicks(new Map());
                 }}
-                className="rounded border px-3 py-1"
               >
                 Cancel
-              </button>
+              </Button>
             ) : null}
             {bulkResult ? (
               <StatusText
@@ -425,8 +420,7 @@ export function VerifyMatchesPage() {
                     </div>
                   );
                 })}
-              <button
-                type="button"
+              <Button variant="primary" size="sm"
                 disabled={
                   bulkBusy || bulkPicks.size !== selectedPackets.length
                 }
@@ -440,10 +434,9 @@ export function VerifyMatchesPage() {
                     })),
                   );
                 }}
-                className="rounded bg-sky-700 px-3 py-1 text-white disabled:opacity-50"
               >
                 Confirm {selectedPackets.length} packet{selectedPackets.length === 1 ? "" : "s"}
-              </button>
+              </Button>
               {bulkPicks.size !== selectedPackets.length ? (
                 <span className="ml-2 text-xs text-slate-600">
                   Assign a student to every selected packet to confirm.
@@ -511,23 +504,19 @@ export function VerifyMatchesPage() {
 
 
       <div className="flex items-center gap-3 text-sm">
-        <button
-          type="button"
+        <Button variant="secondary" size="sm"
           disabled={!hasPrev}
           onClick={() => setPage((p) => Math.max(1, p - 1))}
-          className="rounded border px-3 py-1 disabled:opacity-40"
         >
           ← Prev
-        </button>
+        </Button>
         <span>Page {page}</span>
-        <button
-          type="button"
+        <Button variant="secondary" size="sm"
           disabled={!hasNext}
           onClick={() => setPage((p) => p + 1)}
-          className="rounded border px-3 py-1 disabled:opacity-40"
         >
           Next →
-        </button>
+        </Button>
       </div>
       {selectedPackets.length > 0 && isInstructor ? <div className="h-40" /> : null}
     </div>
@@ -575,14 +564,12 @@ function RosterPicker({
           className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
           aria-label="Search roster"
         />
-        <button
-          type="button"
+        <Button variant="secondary" size="sm"
           onClick={() => void search()}
           disabled={searching || !query.trim()}
-          className="rounded bg-slate-200 px-3 py-1 text-sm disabled:opacity-50"
         >
           {searching ? "…" : "Search"}
-        </button>
+        </Button>
       </div>
       {error ? (
         <InlineError size="xs">{error}</InlineError>
@@ -600,14 +587,15 @@ function RosterPicker({
                   {r.provider_user_id}
                 </span>
               </span>
-              <button
+              <Button
+                variant="primary"
+                size="xs"
                 type="button"
                 disabled={disabled}
                 onClick={() => onPick(r)}
-                className="rounded bg-sky-700 px-2 py-0.5 text-xs text-white disabled:opacity-50"
               >
                 {actionLabel}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
@@ -945,30 +933,28 @@ function PacketCard({
                 <span className="text-amber-700">
                   Return this packet to unmatched?
                 </span>
-                <button
-                  type="button"
+                <Button variant="warning" size="xs" className="py-1"
                   disabled={busy}
                   onClick={() => void unconfirm()}
-                  className="rounded bg-amber-700 px-2 py-1 text-xs text-white hover:bg-amber-800 disabled:opacity-50"
                 >
                   {busy ? "Working…" : "Unconfirm"}
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  className="py-1"
                   type="button"
                   onClick={() => setConfirmUnconfirm(false)}
-                  className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50"
                 >
                   Cancel
-                </button>
+                </Button>
               </span>
             ) : (
-              <button
-                type="button"
+              <Button variant="secondary" size="xs" className="py-1 border-amber-300 text-amber-700 hover:bg-amber-50"
                 onClick={() => setConfirmUnconfirm(true)}
-                className="rounded border border-amber-300 px-2 py-1 text-xs text-amber-700 hover:bg-amber-50"
               >
                 Unconfirm
-              </button>
+              </Button>
             )
           ) : null}
         </div>

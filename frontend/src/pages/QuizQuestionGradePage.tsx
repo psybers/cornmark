@@ -35,6 +35,7 @@ import {
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 import { formatAttempts, formatPoints, formatScoreOutOf } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -656,16 +657,17 @@ function AnswerGroupCard({
               />
               Exclude
             </label>
-            <button
+            <Button
+              variant="primary"
+              size="md"
               type="button"
               disabled={busy || selected.size === 0}
               onClick={() => void apply()}
-              className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
             >
               {busy
                 ? "Applying…"
                 : `Apply to ${selected.size} selected`}
-            </button>
+            </Button>
           </div>
           {error ? (
             <InlineError className="mt-2">{error}</InlineError>

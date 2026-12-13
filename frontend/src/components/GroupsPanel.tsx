@@ -8,6 +8,7 @@ import {
   FormError,
   useFormErrors,
 } from "./formErrors";
+import { Button } from "./Button";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -269,14 +270,15 @@ export function GroupsPanel({
           />
         </div>
       ) : (
-        <button
+        <Button
+          variant="secondary"
+          size="md"
           type="button"
           disabled={busy}
           onClick={() => startEdit("new", [])}
-          className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           New group
-        </button>
+        </Button>
       )}
       {ungrouped.length > 0 ? (
         <div className="rounded border border-slate-200 px-3 py-2">
@@ -404,14 +406,15 @@ function MemberPicker({
         </ul>
       )}
       <div className="flex items-center gap-2">
-        <button
+        <Button
+          variant="primary"
+          size="xs"
           type="button"
           disabled={busy || overLimit}
           onClick={onSave}
-          className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           Save members
-        </button>
+        </Button>
         <button
           type="button"
           disabled={busy}

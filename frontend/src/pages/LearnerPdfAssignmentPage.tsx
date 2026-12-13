@@ -29,6 +29,7 @@ import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { pdfSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -230,13 +231,14 @@ export function LearnerPdfAssignmentPage() {
                 ariaInvalid={Boolean(fieldErrors.file)}
               />
               <FieldErrors id="pdf-submission-file" messages={fieldErrors.file} />
-              <button
+              <Button
+                variant="primary"
+                size="lg"
                 type="submit"
                 disabled={submitting || !file}
-                className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
               >
                 {submitting ? "Uploading…" : "Upload PDF"}
-              </button>
+              </Button>
             </form>
           </>
         ) : (

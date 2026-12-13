@@ -50,6 +50,7 @@ import { RubricPanel } from "../components/RubricPanel";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 import { formatCount, formatPoints } from "../lib/points";
 
 interface TreeNode {
@@ -251,21 +252,23 @@ function QuestionRow({
             ) : null}
             <FieldErrors id={titleId} messages={saveFieldErrors.title} className="basis-full space-y-0.5 text-xs text-red-700" />
             <FieldErrors id={pointsId} messages={saveFieldErrors.points} className="basis-full space-y-0.5 text-xs text-red-700" />
-            <button
+            <Button
+              variant="primary"
+              size="xs"
               type="button"
               onClick={() => void commit()}
               disabled={busy || !title.trim()}
-              className="rounded bg-sky-700 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
             >
               Save
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="secondary"
+              size="xs"
               type="button"
               onClick={() => setEditing(false)}
-              className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600"
             >
               Cancel
-            </button>
+            </Button>
           </>
         ) : (
           <>
@@ -283,72 +286,64 @@ function QuestionRow({
               </span>
             ) : null}
             {canEdit ? (
-              <button
+              <Button
+                variant="secondary"
+                size="xs"
                 type="button"
                 onClick={startEdit}
-                className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50"
               >
                 Edit
-              </button>
+              </Button>
             ) : null}
             {isLeaf ? (
-              <button
+              <Button
+                variant="secondary"
+                size="xs"
                 type="button"
                 aria-expanded={showRubric}
                 onClick={() => setShowRubric((v) => !v)}
-                className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50"
               >
                 Rubric
-              </button>
+              </Button>
             ) : null}
           </>
         )}
         {canEdit && !editing ? (
           <span className="ml-auto flex flex-wrap items-center gap-1">
-            <button
-              type="button"
+            <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
               aria-label={`Move ${q.title} up`}
               disabled={busy || index === 0}
               onClick={() => handlers.onMove(q, -1)}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
             >
               ↑
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
               aria-label={`Move ${q.title} down`}
               disabled={busy || index === siblings.length - 1}
               onClick={() => handlers.onMove(q, 1)}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
             >
               ↓
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
               aria-label={`Indent ${q.title} under previous sibling`}
               disabled={busy || !prevSibling}
               onClick={() => handlers.onIndent(q)}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
             >
               Indent
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
               aria-label={`Outdent ${q.title}`}
               disabled={busy || !canOutdent}
               onClick={() => handlers.onOutdent(q)}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
             >
               Outdent
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
               onClick={() => handlers.onAddChild(q)}
               disabled={busy}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
             >
               + Child
-            </button>
+            </Button>
             {confirmingDelete === q.id ? (
               <span className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-800">
                 {q.descendant_count > 0
@@ -367,15 +362,13 @@ function QuestionRow({
                 </button>
               </span>
             ) : (
-              <button
-                type="button"
+              <Button variant="secondary" size="xs" className="px-1.5 border-red-200 text-red-700"
                 aria-label={`Delete ${q.title}`}
                 onClick={() => handlers.onRequestDelete(q)}
                 disabled={busy}
-                className="rounded border border-red-200 px-1.5 py-0.5 text-xs text-red-700 disabled:opacity-40"
               >
                 Delete
-              </button>
+              </Button>
             )}
           </span>
         ) : null}
@@ -803,7 +796,9 @@ export function OutlinePage({
       {isInstructor ? (
         <div className="flex flex-wrap items-center gap-2">
           {canEdit ? (
-            <button
+            <Button
+              variant="primary"
+              size="md"
               type="button"
               disabled={busy}
               onClick={() =>
@@ -811,10 +806,9 @@ export function OutlinePage({
                   createOutlineQuestion(courseId!, aid, { title: "New question" }),
                 )
               }
-              className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
             >
               + Add question
-            </button>
+            </Button>
           ) : null}
           {published ? (
             gradingStarted ? (
@@ -822,24 +816,23 @@ export function OutlinePage({
                 Grading has begun — setup is locked.
               </span>
             ) : (
-              <button
+              <Button
+                variant="secondary"
+                size="md"
                 type="button"
                 disabled={busy}
                 onClick={() => void run(() => unpublishOutline(courseId!, aid))}
-                className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-50"
               >
                 Unpublish grading setup
-              </button>
+              </Button>
             )
           ) : (
-            <button
-              type="button"
+            <Button variant="secondary" size="md" className="border-emerald-600 text-emerald-700"
               disabled={busy}
               onClick={() => void run(() => publishOutline(courseId!, aid))}
-              className="rounded border border-emerald-600 px-3 py-1.5 text-sm font-medium text-emerald-700 disabled:opacity-50"
             >
               Publish grading setup
-            </button>
+            </Button>
           )}
         </div>
       ) : null}

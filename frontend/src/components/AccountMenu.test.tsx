@@ -111,6 +111,29 @@ describe("AccountMenu", () => {
     expect(help).not.toHaveClass("bg-slate-100");
   });
 
+  it("aligns the logout button padding with the neighboring nav links", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url === "/api/v1/auth/me/") {
+          return Promise.resolve(jsonResponse(CURRENT_USER));
+        }
+        return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+      }),
+    );
+    render(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <Routes>
+          <Route path="*" element={<AccountMenu />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const logout = await screen.findByRole("button", { name: "Log out" });
+    // Matches the px-3 py-2 padding of the neighboring Settings/Help links.
+    expect(logout).toHaveClass("px-3", "py-2");
+    expect(logout).not.toHaveClass("px-4");
+  });
+
   it("links learners to the learner settings page", async () => {
     vi.stubGlobal(
       "fetch",

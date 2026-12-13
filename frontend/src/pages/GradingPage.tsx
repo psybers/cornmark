@@ -65,6 +65,7 @@ import {
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatLocalDateTime, formatLocalTime } from "../lib/timezone";
+import { Button } from "../components/Button";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -1023,19 +1024,16 @@ export function GradingPage() {
             {progress
               ? "Progress could not be refreshed."
               : "Progress unavailable."}
-            <button
-              type="button"
+            <Button variant="secondary" size="xs" className="px-1.5 border-amber-300 text-amber-800 hover:bg-amber-50"
               onClick={refreshProgress}
-              className="rounded border border-amber-300 px-1.5 py-0.5 font-medium text-amber-800 hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-sky-600"
             >
               Retry
-            </button>
+            </Button>
           </span>
         )}
         {queueVersions.length > 0 && queueIndex >= 0 && (
           <nav aria-label="Submission navigation" className="flex items-center gap-1">
-            <button
-              type="button"
+            <Button variant="secondary" size="sm" className="px-2"
               onClick={() =>
                 prevQueueVersion &&
                 goToVersion(prevQueueVersion.version_id, `Previous submission: ${prevQueueVersion.student_name}`)
@@ -1043,15 +1041,13 @@ export function GradingPage() {
               disabled={!prevQueueVersion}
               aria-label="Previous submission"
               title="Previous submission (←)"
-              className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
             >
               ←
-            </button>
+            </Button>
             <span className="text-xs text-slate-600">
               {queueIndex + 1} / {queueVersions.length}
             </span>
-            <button
-              type="button"
+            <Button variant="secondary" size="sm" className="px-2"
               onClick={() =>
                 nextQueueVersion &&
                 goToVersion(nextQueueVersion.version_id, `Next submission: ${nextQueueVersion.student_name}`)
@@ -1059,30 +1055,28 @@ export function GradingPage() {
               disabled={!nextQueueVersion}
               aria-label="Next submission"
               title="Next submission (→)"
-              className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
             >
               →
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="secondary"
+              size="xs"
               type="button"
               onClick={goToNextUngraded}
               aria-label="Next ungraded submission"
               title="Next ungraded submission (z)"
-              className="rounded border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
             >
               Next ungraded
-            </button>
+            </Button>
           </nav>
         )}
-        <button
-          type="button"
+        <Button variant="secondary" size="sm" className="px-2"
           onClick={() => setHelpOpen(true)}
           aria-label="Keyboard shortcuts"
           title="Keyboard shortcuts (?)"
-          className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           ?
-        </button>
+        </Button>
         {questionId !== null && supportsAnswerGroups ? (
           <span className="ml-auto flex gap-4">
             <Link
@@ -1291,21 +1285,17 @@ export function GradingPage() {
                 innerViewportRef={pdfViewportRef}
                 toolbarActions={
                   <>
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={frameQuestionRegion}
                       disabled={!hasQuestionRegion}
-                      className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
                     >
                       Zoom question
-                    </button>
-                    <button
-                      type="button"
-                      onClick={fitPage}
-                      className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
-                    >
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={fitPage}>
                       Full page
-                    </button>
+                    </Button>
                   </>
                 }
                 toolbarEnd={
@@ -1315,22 +1305,24 @@ export function GradingPage() {
                       <InkToggle value={ink} onChange={setInk} />
                     ) : null}
                     {questionId !== null ? (
-                      <button
+                      <Button
+                        variant="primary"
+                        size="sm"
                         type="button"
                         onClick={() => void saveView()}
-                        className="rounded bg-sky-700 px-3 py-1 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600"
                       >
                         Save view
-                      </button>
+                      </Button>
                     ) : null}
                     {workspacePageSelections.length > 0 ? (
-                      <button
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         type="button"
                         onClick={() => setSelectionsOpen(true)}
-                        className="rounded border border-slate-300 px-3 py-1 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
                       >
                         Page selections
-                      </button>
+                      </Button>
                     ) : null}
                     {savedNote ? (
                       <span className="text-sm text-emerald-700">{savedNote}</span>
@@ -1353,26 +1345,28 @@ export function GradingPage() {
                 Question
               </label>
               <span className="flex gap-1">
-                <button
+                <Button
+                  variant="secondary"
+                  size="xs"
                   type="button"
                   onClick={() => stepQuestion(-1)}
                   disabled={leafQuestions.length < 2}
                   aria-label="Previous question"
                   title="Previous question (,)"
-                  className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
                 >
                   ‹
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="xs"
                   type="button"
                   onClick={() => stepQuestion(1)}
                   disabled={leafQuestions.length < 2}
                   aria-label="Next question"
                   title="Next question (.)"
-                  className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
                 >
                   ›
-                </button>
+                </Button>
               </span>
             </div>
             <select
@@ -1514,13 +1508,11 @@ export function GradingPage() {
               />
             </div>
             <div className="mt-4 flex justify-end">
-              <button
-                type="button"
+              <Button variant="primary" size="md" className="px-4"
                 onClick={() => setSelectionsOpen(false)}
-                className="rounded bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600"
               >
                 Close
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -1576,9 +1568,10 @@ export function GradingPage() {
               <InlineError className="mt-2">{navError}</InlineError>
             )}
             <div className="mt-4 flex flex-col gap-2">
-              <button
+              <Button
+                variant="primary"
+                size="md"
                 type="button"
-                className="rounded bg-sky-700 px-3 py-2 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600"
                 onClick={() => {
                   void (async () => {
                     setNavError(null);
@@ -1592,24 +1585,26 @@ export function GradingPage() {
                 }}
               >
                 Save &amp; leave
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="secondary"
+                size="md"
                 type="button"
-                className="rounded border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
                 onClick={() => blocker.proceed()}
               >
                 Leave without saving
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="subtle"
+                size="md"
                 type="button"
-                className="rounded px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-600"
                 onClick={() => {
                   pendingAnnounceRef.current = null;
                   blocker.reset();
                 }}
               >
                 Stay
-              </button>
+              </Button>
             </div>
           </div>
         </div>

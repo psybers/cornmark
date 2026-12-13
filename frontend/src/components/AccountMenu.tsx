@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router";
 
 import { ApiError, getMe, logout } from "../api/client";
 import type { CurrentUser } from "../api/client";
+import { Button } from "./Button";
 
 /**
  * Shows the signed-in user with a logout control, or a log-in link when the
@@ -66,13 +67,15 @@ export function AccountMenu() {
     <div className="flex items-center gap-3">
       <SettingsNavLink learner={user.is_learner} />
       <HelpNavLink />
-      <button
+      <Button
+        variant="subtle"
+        size="lg"
+        className="px-3"
         type="button"
         onClick={onLogout}
-        className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
       >
         Log out
-      </button>
+      </Button>
     </div>
   );
 }

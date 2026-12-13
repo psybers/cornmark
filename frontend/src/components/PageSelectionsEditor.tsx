@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 
 import type { SelectionItem } from "../api/client";
 import { ApiError } from "../api/client";
+import { Button } from "./Button";
 import { StatusText } from "./StatusText";
 import { formatPoints } from "../lib/points";
 
@@ -126,14 +127,15 @@ function QuestionPicker({ item, pageCount, editable, onSave }: QuestionPickerPro
       </div>
       {editable ? (
         <div className="mt-2 flex items-center gap-2">
-          <button
+          <Button
+            variant="primary"
+            size="xs"
             type="button"
             onClick={() => void save()}
             disabled={!dirty || saving}
-            className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
           >
             {saving ? "Saving…" : "Save selection"}
-          </button>
+          </Button>
           {dirty ? (
             <span className="text-xs text-amber-700">
               Not saved — use Save selection.

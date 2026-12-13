@@ -34,6 +34,7 @@ import { PasswordChangeForm } from "../components/PasswordChangeForm";
 import { StatusText } from "../components/StatusText";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
 
@@ -452,13 +453,14 @@ export function SettingsPage() {
               />
               <FieldErrors id="profile-last-name" messages={profileFieldErrors.last_name} />
             </label>
-            <button
+            <Button
+              variant="primary"
+              size="lg"
               type="submit"
               disabled={profileSaving}
-              className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
             >
               {profileSaving ? "Saving…" : "Save name"}
-            </button>
+            </Button>
           </form>
           {profileSaved ? (
             <p role="status" className="text-sm font-medium text-emerald-700">
@@ -542,23 +544,21 @@ export function SettingsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       {specFor(conn.provider)?.credential === "oauth2" &&
                       conn.status !== "active" ? (
-                        <button
-                          type="button"
-                          onClick={() => void startOAuth(conn)}
-                          className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-                        >
+                        <Button variant="primary" size="lg" onClick={() => void startOAuth(conn)}>
                           Authorize
-                        </button>
+                        </Button>
                       ) : null}
-                      <button
-                        type="button"
+                      <Button
+                        variant="primary"
+                        size="lg"
                         disabled={syncing === conn.id || jobActive}
                         onClick={() => void handleSync(conn)}
-                        className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
                       >
                         {jobActive ? "Syncing…" : "Sync courses"}
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        variant="subtle"
+                        size="lg"
                         type="button"
                         onClick={() => {
                           if (specFor(conn.provider)?.credential === "oauth2") {
@@ -570,37 +570,39 @@ export function SettingsPage() {
                           setReconnectBaseUrl("");
                           clearReconnectErrors();
                         }}
-                        className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
                       >
                         {specFor(conn.provider)?.credential === "oauth2"
                           ? "Re-authorize"
                           : "Reconnect"}
-                      </button>
+                      </Button>
                       {confirmDeleteId === conn.id ? (
                         <>
-                          <button
+                          <Button
+                            variant="danger"
+                            size="lg"
                             type="button"
                             onClick={() => void handleDelete(conn)}
-                            className="rounded bg-red-700 px-3 py-2 text-sm font-medium text-white hover:bg-red-800"
                           >
                             Confirm delete
-                          </button>
-                          <button
+                          </Button>
+                          <Button
+                            variant="subtle"
+                            size="lg"
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
                           >
                             Cancel
-                          </button>
+                          </Button>
                         </>
                       ) : (
-                        <button
-                          type="button"
+                        <Button
+                          variant="subtle"
+                          size="lg"
+                          className="text-red-700 hover:bg-red-50"
                           onClick={() => setConfirmDeleteId(conn.id)}
-                          className="rounded px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
                         >
                           Delete
-                        </button>
+                        </Button>
                       )}
                     </div>
                   </div>
@@ -655,12 +657,13 @@ export function SettingsPage() {
                         />
                         <FieldErrors id="reconnect-base-url" messages={reconnectFieldErrors.base_url} />
                       </label>
-                      <button
+                      <Button
+                        variant="primary"
+                        size="lg"
                         type="submit"
-                        className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
                       >
                         Save
-                      </button>
+                      </Button>
                     </form>
                   ) : null}
                 </li>
@@ -745,17 +748,18 @@ export function SettingsPage() {
               <FieldErrors id="connection-token" messages={connectionFieldErrors.token} />
             </label>
           ) : null}
-          <button
+          <Button
+            variant="primary"
+            size="lg"
             type="submit"
             disabled={saving}
-            className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
           >
             {saving
               ? "Connecting…"
               : needsOAuth
                 ? "Authorize with provider"
                 : "Connect"}
-          </button>
+          </Button>
         </form>
         <FormError message={connectionFormError} className="text-sm font-medium text-red-700" />
         {needsToken ? (

@@ -15,6 +15,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "./formErrors";
+import { Button } from "./Button";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -218,14 +219,15 @@ export function LearnerPdfGroupSection({
             </select>
             <FieldErrors id="pdf-group-candidate" messages={fieldErrors.enrollment_id} />
           </div>
-          <button
+          <Button
+            variant="primary"
+            size="md"
             type="button"
             disabled={busy || candidateId === "" || groupAtMax}
             onClick={() => void handleAdd()}
-            className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
           >
             {doc.group ? "Add" : "Start group"}
-          </button>
+          </Button>
         </div>
       ) : null}
       {groupAtMax ? (

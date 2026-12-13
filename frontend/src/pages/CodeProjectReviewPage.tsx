@@ -25,6 +25,7 @@ import { StatusText } from "../components/StatusText";
 import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 import { formatAttempts, formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -362,7 +363,9 @@ export function CodeProjectReviewPage() {
           </div>
           <div className="flex gap-2">
             {isInstructor ? (
-              <button
+              <Button
+                variant="primary"
+                size="md"
                 type="button"
                 disabled={busy !== null || (!canApprove && !approvalCurrent)}
                 onClick={() =>
@@ -370,10 +373,9 @@ export function CodeProjectReviewPage() {
                     await approveProjectReview(courseId, pid);
                   })
                 }
-                className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
               >
                 {approvalCurrent ? "Reapprove" : "Approve results"}
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>
@@ -396,14 +398,12 @@ export function CodeProjectReviewPage() {
               </StatusText>
             )}
           </div>
-          <button
-            type="button"
+          <Button variant="warning" size="md"
             disabled={busy !== null || review.regrade.pending_attempts === 0 || review.regrade.active}
             onClick={() => void act("regrade", () => triggerProjectRegrade(courseId, pid))}
-            className="rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-800 disabled:opacity-50"
           >
             Re-evaluate selected attempts
-          </button>
+          </Button>
         </div>
         <div className="px-4 py-3">
           <ProjectRegradeRequestsPanel courseId={courseId} projectId={pid} timeZone={timeZone} />

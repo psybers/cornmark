@@ -43,6 +43,7 @@ import { getLanguageUi } from "../lib/languages";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { useSavedFeedback } from "../lib/useSavedFeedback";
+import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -300,14 +301,15 @@ export function CodeProjectPage() {
                 Delete this project and its published versions? This cannot be
                 undone.
               </span>
-              <button
+              <Button
+                variant="danger"
+                size="md"
                 type="button"
                 disabled={busy}
                 onClick={() => void handleDeleteProject()}
-                className="rounded bg-red-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50"
               >
                 Confirm delete
-              </button>
+              </Button>
               <button
                 type="button"
                 onClick={() => setConfirmingDeleteProject(false)}
@@ -317,25 +319,24 @@ export function CodeProjectPage() {
               </button>
             </div>
           ) : (
-            <button
-              type="button"
+            <Button variant="secondary" size="md" className="mt-2 border-red-300 text-red-700 hover:bg-red-100"
               disabled={busy}
               onClick={() => setConfirmingDeleteProject(true)}
-              className="mt-2 rounded border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
             >
               Delete project
-            </button>
+            </Button>
           )
         ) : (
           <div className="mt-2 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="md"
+              className="cursor-not-allowed border-red-300 text-red-300"
               disabled
               title={project.delete_blocker ?? undefined}
-              className="cursor-not-allowed rounded border border-red-300 px-3 py-1.5 text-sm font-medium text-red-300"
             >
               Delete project
-            </button>
+            </Button>
             <span className="text-sm text-slate-700">
               {project.delete_blocker ?? "This project cannot be deleted."}
             </span>
@@ -822,13 +823,14 @@ function ProjectSettingsForm({
           </div>
         ) : null}
         <div className="sm:col-span-2">
-          <button
+          <Button
+            variant="primary"
+            size="lg"
             type="submit"
             disabled={busy}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
           >
             Save settings
-          </button>
+          </Button>
         </div>
       </form>
     </section>

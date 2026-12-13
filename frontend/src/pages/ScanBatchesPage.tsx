@@ -31,6 +31,7 @@ import { StatusText } from "../components/StatusText";
 import { formatPageRanges } from "../lib/pageRanges";
 import { usePageTitle } from "../lib/usePageTitle";
 import { InlineError } from "../components/states";
+import { Button } from "../components/Button";
 
 export function ScanBatchesPage() {
   usePageTitle("Scan batches");
@@ -187,14 +188,15 @@ function ScanBatchesPanel({
               fileName={file?.name}
               onChange={(files) => setFile(files[0] ?? null)}
             />
-            <button
+            <Button
+              variant="primary"
+              size="sm"
               type="button"
               disabled={!file || busy}
               onClick={() => void upload()}
-              className="rounded bg-sky-700 px-3 py-1 text-sm text-white disabled:opacity-50"
             >
               {busy ? "Uploading…" : "Upload batch"}
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
@@ -364,30 +366,28 @@ function BatchDetail({
           confirmDelete ? (
             <span className="flex items-center gap-2 text-sm">
               <span className="text-red-700">Delete this batch and its packets?</span>
-              <button
-                type="button"
+              <Button variant="danger" size="xs" className="py-1"
                 disabled={deleting}
                 onClick={() => void remove()}
-                className="rounded bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-700 disabled:opacity-50"
               >
                 {deleting ? "Deleting…" : "Confirm"}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="secondary"
+                size="xs"
+                className="py-1"
                 type="button"
                 onClick={() => setConfirmDelete(false)}
-                className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50"
               >
                 Cancel
-              </button>
+              </Button>
             </span>
           ) : (
-            <button
-              type="button"
+            <Button variant="secondary" size="xs" className="py-1 border-red-300 text-red-700 hover:bg-red-50"
               onClick={() => setConfirmDelete(true)}
-              className="rounded border border-red-300 px-2 py-1 text-xs text-red-700 hover:bg-red-50"
             >
               Delete batch
-            </button>
+            </Button>
           )
         ) : null}
         <button
@@ -431,14 +431,16 @@ function BatchDetail({
               ))}
             </select>
           </label>
-          <button
+          <Button
+            variant="secondary"
+            size="xs"
+            className="py-1"
             type="button"
             disabled={versionBusy || versionPick === null || versionPick === detail.version}
             onClick={() => void changeVersion()}
-            className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50"
           >
             {versionBusy ? "Saving…" : detail.version_hold ? "Confirm version" : "Change version"}
-          </button>
+          </Button>
           <span className="text-xs text-slate-600">
             {detail.version_hold
               ? "Splitting starts after confirmation."

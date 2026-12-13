@@ -44,6 +44,7 @@ import { EmptyState, ErrorState, InlineError, InlineLoading, LoadingState } from
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
 import { formatPoints } from "../lib/points";
+import { Button } from "../components/Button";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -490,14 +491,12 @@ export function ReviewPage() {
               </StatusText>
             )}
             {isInstructor && approval.blockers.length === 0 && !approval.approval_current && (
-              <button
-                type="button"
+              <Button variant="primary" size="sm"
                 onClick={() => void onApprove()}
                 disabled={approveBusy}
-                className="rounded border border-sky-700 bg-sky-700 px-3 py-1 text-sm text-white hover:bg-sky-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
               >
                 {approveBusy ? "Approving…" : "Approve current review"}
-              </button>
+              </Button>
             )}
           </div>
           {approval.blockers.length > 0 && (
@@ -639,13 +638,11 @@ export function ReviewPage() {
             {exportsError && (
               <InlineError panel className="mt-3 flex flex-wrap items-center gap-2">
                 <span>{exportsError}</span>
-                <button
-                  type="button"
+                <Button variant="secondary" size="xs" className="border-red-400 text-red-800 hover:bg-red-100"
                   onClick={() => void refreshExports()}
-                  className="rounded border border-red-400 px-2 py-0.5 text-xs text-red-800 hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-sky-600"
                 >
                   Retry
-                </button>
+                </Button>
               </InlineError>
             )}
             {exports.length > 0 && (
@@ -721,8 +718,7 @@ export function ReviewPage() {
                           {exportDetailErrors[b.id] ? (
                             <InlineError size="xs" className="flex flex-wrap items-center gap-2">
                               <span>{exportDetailErrors[b.id]}</span>
-                              <button
-                                type="button"
+                              <Button variant="secondary" size="xs" className="border-red-300 text-red-700 hover:bg-red-50"
                                 onClick={() => {
                                   setExportDetailErrors((prev) => {
                                     const next = { ...prev };
@@ -731,10 +727,9 @@ export function ReviewPage() {
                                   });
                                   refreshExportDetail(b.id);
                                 }}
-                                className="rounded border border-red-300 px-2 py-0.5 text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-sky-600"
                               >
                                 Retry
-                              </button>
+                              </Button>
                             </InlineError>
                           ) : !detail ? (
                             <p>

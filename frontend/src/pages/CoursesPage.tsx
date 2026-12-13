@@ -26,6 +26,7 @@ import { HelpLink } from "../components/HelpLink";
 import { StatusText } from "../components/StatusText";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatLocalDateTime } from "../lib/timezone";
+import { Button } from "../components/Button";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
 const POLL_MS = 3000;
@@ -255,20 +256,17 @@ function CreateCourseForm({
         <FieldErrors id="create-course-description" messages={fieldErrors.description} />
       </label>
       <div className="flex gap-2">
-        <button
+        <Button
+          variant="primary"
+          size="lg"
           type="submit"
           disabled={pending || !name.trim() || yearInvalid}
-          className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {pending ? "Creating…" : "Create course"}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:border-slate-500"
-        >
+        </Button>
+        <Button variant="secondary" size="lg" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -424,16 +422,14 @@ export function CoursesPage() {
               LMS.
             </p>
           ) : null}
-          <button
-            type="button"
+          <Button variant="primary" size="lg"
             onClick={() => {
               setCreating((v) => !v);
               clearCreateErrors();
             }}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
           >
             {creating ? "Close" : "New course"}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -480,14 +476,12 @@ export function CoursesPage() {
                       job={job}
                     />
                   </div>
-                  <button
-                    type="button"
+                  <Button variant="primary" size="lg"
                     disabled={syncing || (job !== undefined && isActive(job))}
                     onClick={() => void handleConnectionSync(conn)}
-                    className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
                   >
                     {job && isActive(job) ? "Syncing…" : "Sync courses"}
-                  </button>
+                  </Button>
                 </div>
                 {connCourses.length > 0 ? <CourseGrid courses={connCourses} /> : null}
               </section>
