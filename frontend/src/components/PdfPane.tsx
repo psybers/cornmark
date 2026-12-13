@@ -422,7 +422,9 @@ export function PdfPane({
       if (
         vp &&
         !zoomGesture.current &&
-        (!size || (size.w <= vp.clientWidth && size.h <= vp.clientHeight))
+        size &&
+        size.w <= vp.clientWidth &&
+        size.h <= vp.clientHeight
       ) {
         return;
       }
