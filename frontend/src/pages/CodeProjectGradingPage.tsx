@@ -232,17 +232,17 @@ export function CodeProjectGradingPage() {
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="min-w-44 px-3 py-2 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold min-w-44">
                   Student
                 </th>
-                <th scope="col" className="px-3 py-2 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Automated
                 </th>
                 {matrix.tests.map((test) => (
-                  <th key={test.test_ref} scope="col" className="px-3 py-2 font-semibold">
+                  <th key={test.test_ref} scope="col" className="px-3 py-2 text-left font-semibold">
                     <span className="block max-w-32 truncate" title={test.name}>
                       {test.name}
                     </span>
@@ -260,7 +260,7 @@ export function CodeProjectGradingPage() {
                     <th
                       key={criterion.criterion_key}
                       scope="col"
-                      className="border-l border-slate-200 px-3 py-2 font-semibold"
+                      className="px-3 py-2 text-left font-semibold border-l border-slate-200"
                     >
                       <span className="block max-w-32 truncate" title={criterion.name}>
                         {criterion.name}
@@ -291,7 +291,7 @@ export function CodeProjectGradingPage() {
                     </th>
                   );
                 })}
-                <th scope="col" className="px-3 py-2 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Total
                 </th>
               </tr>
@@ -352,7 +352,7 @@ export function CodeProjectGradingPage() {
                       return (
                         <td
                           key={criterion.criterion_key}
-                          className="border-l border-slate-100 px-3 py-2 align-middle"
+                          className="px-3 py-2 border-l border-slate-100 align-middle"
                         >
                           {row.selected_attempt_id && cell && cell.state !== "missing" ? (
                             <Link

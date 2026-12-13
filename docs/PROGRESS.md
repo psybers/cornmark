@@ -5266,3 +5266,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - `cd frontend && pnpm typecheck` — clean; `pnpm lint` — clean.
 - `npx vitest run` — 106/106 files, 1014/1014 tests passing.
 - New regression test in `LearnerQuizPage.test.tsx`: focus stays on Next during repeated step navigation, the page indicator is a live region, direct jumps move focus to the section heading, and `aria-current` tracks the page.
+
+### Standard table typography and semantics (branch `devin/table-typography`)
+
+- **Change** — user request: implement UX-plan cross-cutting design-system cleanup item 3 in a separate PR. Standardized data tables on one compact `px-3 py-2` cell density and `text-sm`/left-aligned table typography, removing ad-hoc extra-small and spacious variants. Tables now carry inherited `tabular-nums` so point totals, counts, dates, scores, and statistics use stable numeric figures without repeating the utility on every numeric cell. Table headers use the same slate header treatment; column headers are consistently `font-semibold`, row headers remain normal-weight, and all header cells retain explicit `scope` semantics.
+- **Tests** — added `table-typography.test.ts`, a source regression guard covering table typography/density, inherited tabular numbers, required `scope`, and visually distinct column headers.
+- **Verification** — `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build`: TypeScript and ESLint clean; **110 files / 1024 tests passed**; production build succeeded with only the existing large-chunk warning.
+- **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation/semantics change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
+- **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.

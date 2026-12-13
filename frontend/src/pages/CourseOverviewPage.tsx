@@ -566,19 +566,19 @@ export function CourseOverviewPage() {
           />
         ) : (
           <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-            <table className="w-full text-left text-sm">
+            <table className="w-full text-left text-sm tabular-nums">
               <thead className="border-b border-slate-200 bg-slate-50">
                 <tr>
-                  <th scope="col" className="px-4 py-3 font-semibold">
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">
                     Name
                   </th>
-                  <th scope="col" className="px-4 py-3 font-semibold">
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">
                     Points
                   </th>
-                  <th scope="col" className="px-4 py-3 font-semibold">
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">
                     CornMark mapping
                   </th>
-                  <th scope="col" className="px-4 py-3 font-semibold">
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">
                     Action
                   </th>
                 </tr>
@@ -594,7 +594,7 @@ export function CourseOverviewPage() {
                   const chip = assignmentStateChip(a, project, pdf, quiz);
                   return (
                     <tr key={a.id} className="border-b border-slate-100 last:border-0">
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-2">
                         {a.name}{" "}
                         {a.lms_linked === false ? (
                           <span
@@ -608,8 +608,8 @@ export function CourseOverviewPage() {
                           {chip.label}
                         </StatusBadge>
                       </td>
-                      <td className="px-4 py-3">{a.points_possible}</td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-2">{a.points_possible}</td>
+                      <td className="px-3 py-2">
                         {mapping === "code-project" ? (
                           <span className="text-emerald-700">Code project</span>
                         ) : mapping === "pdf-assignment" ? (
@@ -622,7 +622,7 @@ export function CourseOverviewPage() {
                           <span className="text-slate-600">Unmapped</span>
                         )}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-2">
                         {mapping === "code-project" ? (
                           <>
                             <Link

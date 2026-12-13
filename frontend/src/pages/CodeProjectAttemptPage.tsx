@@ -1485,13 +1485,13 @@ export function CodeProjectAttemptPage() {
           </p>
         ) : (
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+            <table className="w-full text-left text-sm tabular-nums">
+              <thead className="border-b border-slate-200 bg-slate-50">
                 <tr>
-                  <th scope="col" className="px-3 py-2">Criterion</th>
-                  <th scope="col" className="px-3 py-2">Score</th>
-                  <th scope="col" className="px-3 py-2">Comment</th>
-                  <th scope="col" className="px-3 py-2">
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">Criterion</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">Score</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">Comment</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>

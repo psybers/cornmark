@@ -168,22 +168,22 @@ export function PdfAssignmentSubmissionsPage() {
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Student / group
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Subject
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   State
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Attempts
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Last attempt
                 </th>
               </tr>
@@ -191,7 +191,7 @@ export function PdfAssignmentSubmissionsPage() {
             <tbody>
               {submissions.map((s) => (
                 <tr key={s.id} className="border-b border-slate-100 last:border-0">
-                  <th scope="row" className="px-4 py-3 text-left font-normal">
+                  <th scope="row" className="px-3 py-2 text-left font-normal">
                     <Link
                       to={`/courses/${courseId}/pdf-assignments/${pdf.id}/submissions/${s.id}`}
                       className="text-sky-700 underline underline-offset-2"
@@ -199,10 +199,10 @@ export function PdfAssignmentSubmissionsPage() {
                       {s.display_name}
                     </Link>
                   </th>
-                  <td className="px-4 py-3 text-slate-600">{subjectKind(s.subject)}</td>
-                  <td className="px-4 py-3 text-slate-600">{s.state}</td>
-                  <td className="px-4 py-3">{s.attempt_count}</td>
-                  <td className="px-4 py-3 text-slate-600">
+                  <td className="px-3 py-2 text-slate-600">{subjectKind(s.subject)}</td>
+                  <td className="px-3 py-2 text-slate-600">{s.state}</td>
+                  <td className="px-3 py-2">{s.attempt_count}</td>
+                  <td className="px-3 py-2 text-slate-600">
                     {s.last_attempt_at
                       ? formatDateTimeInTimeZone(s.last_attempt_at, lmsTimeZone)
                       : "—"}

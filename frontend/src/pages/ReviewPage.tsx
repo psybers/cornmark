@@ -738,15 +738,15 @@ export function ReviewPage() {
                               No students were eligible for this export.
                             </p>
                           ) : (
-                            <table className="w-full text-xs">
-                              <thead className="text-left uppercase tracking-wide text-slate-600">
+                            <table className="w-full text-left text-sm tabular-nums">
+                              <thead className="border-b border-slate-200 bg-slate-50">
                                 <tr>
-                                  <th scope="col" className="py-1 pr-2">Student</th>
-                                  <th scope="col" className="py-1 pr-2 text-right">
+                                  <th scope="col" className="px-3 py-2 text-left font-semibold">Student</th>
+                                  <th scope="col" className="px-3 py-2 font-semibold text-right">
                                     Total
                                   </th>
-                                  <th scope="col" className="py-1 pr-2">Outcome</th>
-                                  <th scope="col" className="py-1">Detail</th>
+                                  <th scope="col" className="px-3 py-2 text-left font-semibold">Outcome</th>
+                                  <th scope="col" className="px-3 py-2 text-left font-semibold">Detail</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -755,13 +755,13 @@ export function ReviewPage() {
                                     key={item.id}
                                     className="border-t border-slate-200"
                                   >
-                                    <th scope="row" className="py-1 pr-2 text-left font-normal">
+                                    <th scope="row" className="px-3 py-2 text-left font-normal">
                                       {item.student_name}
                                     </th>
-                                    <td className="py-1 pr-2 text-right font-medium">
+                                    <td className="px-3 py-2 text-right">
                                       {item.intended_total}
                                     </td>
-                                    <td className="py-1 pr-2">
+                                    <td className="px-3 py-2">
                                       {ITEM_STATUS_LABEL[item.status] ??
                                         item.status}
                                       {item.needs_reexport ? (
@@ -770,7 +770,7 @@ export function ReviewPage() {
                                         </span>
                                       ) : null}
                                     </td>
-                                    <td className="py-1 text-slate-600">
+                                    <td className="px-3 py-2 text-slate-600">
                                       {item.error ?? ""}
                                     </td>
                                   </tr>
@@ -863,17 +863,17 @@ export function ReviewPage() {
           Per-question breakdown
         </h2>
         <div className="overflow-x-auto rounded-lg border border-slate-200">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-600">
+          <table className="w-full text-left text-sm tabular-nums">
+            <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-3 py-2">Question</th>
-                <th scope="col" className="px-3 py-2">Points</th>
-                <th scope="col" className="px-3 py-2">n</th>
-                <th scope="col" className="px-3 py-2">Mean</th>
-                <th scope="col" className="px-3 py-2">Median</th>
-                <th scope="col" className="px-3 py-2">Std dev</th>
-                <th scope="col" className="px-3 py-2">Min</th>
-                <th scope="col" className="px-3 py-2">Max</th>
+                <th scope="col" className="px-3 py-2 text-left font-semibold">Question</th>
+                <th scope="col" className="px-3 py-2 text-left font-semibold">Points</th>
+                <th scope="col" className="px-3 py-2 text-left font-semibold">n</th>
+                <th scope="col" className="px-3 py-2 text-left font-semibold">Mean</th>
+                <th scope="col" className="px-3 py-2 text-left font-semibold">Median</th>
+                <th scope="col" className="px-3 py-2 text-left font-semibold">Std dev</th>
+                <th scope="col" className="px-3 py-2 text-left font-semibold">Min</th>
+                <th scope="col" className="px-3 py-2 text-left font-semibold">Max</th>
               </tr>
             </thead>
             <tbody>
@@ -899,12 +899,12 @@ export function ReviewPage() {
           Student totals
         </h2>
         <div className="overflow-x-auto rounded-lg border border-slate-200">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-600">
+          <table className="w-full text-left text-sm tabular-nums">
+            <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-3 py-2">Student</th>
-                <th scope="col" className="px-3 py-2">State</th>
-                <th scope="col" className="px-3 py-2 text-right">Total</th>
+                <th scope="col" className="px-3 py-2 text-left font-semibold">Student</th>
+                <th scope="col" className="px-3 py-2 text-left font-semibold">State</th>
+                <th scope="col" className="px-3 py-2 font-semibold text-right">Total</th>
               </tr>
             </thead>
             <tbody>
@@ -933,7 +933,7 @@ export function ReviewPage() {
                       {s.state === "complete" ? "Complete" : "Incomplete"}
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-right font-medium">
+                  <td className="px-3 py-2 text-right">
                     {s.total ?? "—"}
                   </td>
                 </tr>

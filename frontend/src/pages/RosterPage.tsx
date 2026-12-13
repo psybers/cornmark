@@ -249,28 +249,28 @@ export function RosterPage() {
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Name
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Role
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Provider ID
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   SIS ID
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Login ID
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Section
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   State
                 </th>
               </tr>
@@ -278,24 +278,24 @@ export function RosterPage() {
             <tbody>
               {staffRows.map((s) => (
                 <tr key={s.key} className="border-b border-slate-100">
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2">
                     {s.name}
                     {s.detail ? (
                       <span className="ml-2 text-xs text-slate-600">{s.detail}</span>
                     ) : null}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2">
                     <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
                       {roleLabel(s.role)}
                     </span>
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs">
+                  <td className="px-3 py-2 font-mono text-xs">
                     {s.providerUserId ?? "—"}
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs">{s.sisUserId ?? "—"}</td>
-                  <td className="px-4 py-3 font-mono text-xs">{s.loginId ?? "—"}</td>
-                  <td className="px-4 py-3 text-slate-600">—</td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2 font-mono text-xs">{s.sisUserId ?? "—"}</td>
+                  <td className="px-3 py-2 font-mono text-xs">{s.loginId ?? "—"}</td>
+                  <td className="px-3 py-2 text-slate-600">—</td>
+                  <td className="px-3 py-2">
                     {s.state === "active" ? (
                       <span className="text-slate-700">Active</span>
                     ) : s.state === "inactive" ? (
@@ -310,7 +310,7 @@ export function RosterPage() {
                 const missing = missingIds(r);
                 return (
                   <tr key={r.id} className="border-b border-slate-100 last:border-0">
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-2">
                       {r.student_name}
                       {r.needs_review ? (
                         <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">
@@ -333,22 +333,22 @@ export function RosterPage() {
                         </button>
                       ) : null}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-2">
                       <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
                         {roleLabel("student")}
                       </span>
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs">{r.provider_user_id}</td>
-                    <td className="px-4 py-3 font-mono text-xs">
+                    <td className="px-3 py-2 font-mono text-xs">{r.provider_user_id}</td>
+                    <td className="px-3 py-2 font-mono text-xs">
                       {r.sis_user_id ?? <span className="text-amber-700">missing</span>}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs">
+                    <td className="px-3 py-2 font-mono text-xs">
                       {r.login_id ?? <span className="text-amber-700">missing</span>}
                     </td>
-                    <td className="px-4 py-3 text-slate-700">
+                    <td className="px-3 py-2 text-slate-700">
                       {r.section || <span className="text-slate-600">—</span>}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-2">
                       {r.state === "active" ? (
                         <span className="text-slate-700">Active</span>
                       ) : (
