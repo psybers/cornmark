@@ -1,4 +1,4 @@
-"""Student-registration and course-join domain rules (M5, ADR 0038).
+"""Student-registration, course-join, and credential domain rules.
 
 All registration/join lifecycle mutations go through these services so the
 public endpoint, the instructor approval API, invite auto-approval, and
@@ -9,17 +9,28 @@ only approved join requests can be revoked, and every transition is
 serialized on the relevant row and audited.
 """
 
+import logging
+import uuid
+from datetime import timedelta
+
 from django.conf import settings
+from django.contrib.auth import password_validation
 from django.contrib.auth.hashers import check_password, make_password
+from django.contrib.auth.tokens import default_token_generator
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import Http404
 from django.utils import timezone
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework import exceptions
 
 from apps.accounts.managers import normalize_email_address
 from apps.accounts.models import (
     CourseJoinRequest,
+    PasswordResetRequest,
     StudentRegistration,
     StudentRegistrationEvent,
     User,
@@ -27,6 +38,8 @@ from apps.accounts.models import (
 from apps.courses.models import Course, CourseInvite
 from apps.lms.models import Enrollment, Student
 from config.exceptions import ConflictError
+
+logger = logging.getLogger(__name__)
 
 
 def _open_registration(email: str) -> StudentRegistration | None:
@@ -672,6 +685,294 @@ def sync_open_registration_password_hashes(user: User, *, actor: User | None) ->
                 actor=actor,
                 detail="password changed",
             )
+
+
+PASSWORD_RESET_RESEND_COOLDOWN = timedelta(minutes=5)
+PASSWORD_RESET_PROCESSING_LEASE = timedelta(minutes=5)
+PASSWORD_RESET_DISPATCH_BACKOFF = timedelta(minutes=5)
+PASSWORD_RESET_MAX_SEND_ATTEMPTS = 5
+PASSWORD_RESET_TERMINAL_RETENTION = timedelta(hours=24)
+
+
+def dispatch_password_reset(reset_request_id: int, *, initial: bool = False) -> None:
+    """Publish one reset-delivery task with atomic publication fencing."""
+    from apps.accounts.tasks import send_password_reset
+
+    now = timezone.now()
+    attempts = PasswordResetRequest.objects.filter(
+        pk=reset_request_id,
+        processed_at__isnull=True,
+        failed_at__isnull=True,
+    )
+    if initial:
+        updated = attempts.update(last_dispatch_at=now)
+    else:
+        dispatch_cutoff = now - PASSWORD_RESET_DISPATCH_BACKOFF
+        retry_due = Q(next_retry_at__isnull=False, next_retry_at__lte=now)
+        publication_due = (
+            Q(last_dispatch_at__isnull=True) | Q(last_dispatch_at__lt=dispatch_cutoff) | retry_due
+        )
+        # Updating the attempt timestamp before publishing fences overlapping
+        # sweeper executions: the loser's conditional update matches zero rows.
+        # A due SMTP retry is consumed by this publication; if the broker
+        # publish/message is lost, normal publication backoff still applies.
+        updated = attempts.filter(publication_due).update(
+            last_dispatch_at=now,
+            next_retry_at=None,
+        )
+    if not updated:
+        return
+    try:
+        send_password_reset.delay(reset_request_id)
+    except Exception:
+        # The row's dispatch_pending flag is the authoritative intent; the
+        # beat sweeper republishes it after broker/transport recovery.
+        logger.exception("password reset dispatch failed (request_id=%s)", reset_request_id)
+
+
+def queue_password_reset(*, email: str, app_origin: str) -> None:
+    """Record reset-delivery intent without exposing account existence.
+
+    A row is created for known and unknown addresses alike. Unknown
+    addresses have no user link and store no email; worker-side delivery
+    rechecks that the linked account is still active before sending.
+    """
+    normalized = normalize_email_address(email)
+    user = User.objects.filter(email=normalized, is_active=True).first()
+    with transaction.atomic():
+        reset_request = PasswordResetRequest.objects.create(user=user, app_origin=app_origin)
+        transaction.on_commit(lambda: dispatch_password_reset(reset_request.pk, initial=True))
+
+
+def _finish_password_reset(reset_request_id: int, *, sent: bool) -> bool:
+    """Mark a claimed reset intent terminally handled."""
+    now = timezone.now()
+    update: dict[str, object] = {
+        "processed_at": now,
+        "dispatch_pending": False,
+        "processing_started_at": None,
+        "processing_task_id": "",
+        "next_retry_at": None,
+    }
+    if sent:
+        update["email_sent_at"] = now
+    PasswordResetRequest.objects.filter(pk=reset_request_id).update(**update)
+    return True
+
+
+def _retry_or_fail_password_reset(reset_request: PasswordResetRequest, attempts: int) -> bool:
+    """Schedule bounded SMTP redelivery or terminally fail the intent."""
+    now = timezone.now()
+    if attempts >= PASSWORD_RESET_MAX_SEND_ATTEMPTS:
+        PasswordResetRequest.objects.filter(pk=reset_request.pk).update(
+            failed_at=now,
+            send_attempts=attempts,
+            dispatch_pending=False,
+            processing_started_at=None,
+            processing_task_id="",
+            next_retry_at=None,
+        )
+        return False
+    retry_seconds = min(60 * (2 ** (attempts - 1)), 1800)
+    PasswordResetRequest.objects.filter(pk=reset_request.pk).update(
+        send_attempts=attempts,
+        next_retry_at=now + timedelta(seconds=retry_seconds),
+        processing_started_at=None,
+        processing_task_id="",
+        dispatch_pending=True,
+    )
+    return False
+
+
+def process_password_reset_request(
+    reset_request_id: int, *, processing_task_id: str | None = None
+) -> bool:
+    """Deliver one persisted reset request with task-fenced lease/retry.
+
+    The atomic claim guards duplicate concurrent deliveries. A broker
+    redelivery retains Celery's original task ID, so it can reclaim a
+    fresh lease abandoned by the worker that died handling that same
+    delivery; a separately published duplicate has a different task ID
+    and remains fenced until the lease expires. Unknown,
+    inactive, coalesced, and cooldown-suppressed requests are terminal
+    no-ops. Locally observed SMTP failure is retried through the sweeper;
+    if the worker dies after SMTP acceptance but before recording success,
+    at-least-once recovery can legitimately send a duplicate email.
+    """
+    now = timezone.now()
+    lease_cutoff = now - PASSWORD_RESET_PROCESSING_LEASE
+    task_id = processing_task_id or f"direct:{uuid.uuid4()}"
+    claimable = (
+        Q(processing_started_at__isnull=True)
+        | Q(processing_started_at__lt=lease_cutoff)
+        | Q(processing_task_id=task_id)
+    )
+    retry_due = Q(next_retry_at__isnull=True) | Q(next_retry_at__lte=now)
+    claimed = (
+        PasswordResetRequest.objects.filter(
+            pk=reset_request_id,
+            processed_at__isnull=True,
+            failed_at__isnull=True,
+        )
+        .filter(claimable)
+        .filter(retry_due)
+        .update(
+            processing_started_at=now,
+            processing_task_id=task_id,
+            dispatch_pending=False,
+        )
+    )
+    if not claimed:
+        return False
+    reset_request = (
+        PasswordResetRequest.objects.select_related("user").filter(pk=reset_request_id).first()
+    )
+    if reset_request is None:
+        return False
+
+    user = reset_request.user
+    should_send = user is not None and user.is_active
+    if should_send:
+        assert user is not None
+        cooldown_cutoff = now - PASSWORD_RESET_RESEND_COOLDOWN
+        recently_sent = (
+            PasswordResetRequest.objects.filter(
+                user=user,
+                email_sent_at__gte=cooldown_cutoff,
+            )
+            .exclude(pk=reset_request.pk)
+            .exists()
+        )
+        older_open = Q(user=user, processed_at__isnull=True, failed_at__isnull=True) & (
+            Q(created_at__lt=reset_request.created_at)
+            | (Q(created_at=reset_request.created_at) & Q(pk__lt=reset_request.pk))
+        )
+        coalesced = PasswordResetRequest.objects.filter(older_open).exists()
+        if coalesced:
+            # Keep this row as a backup rather than consuming it: if the
+            # oldest intent exhausts its SMTP retries, this one can still
+            # deliver; if the oldest succeeds, the cooldown suppresses it.
+            PasswordResetRequest.objects.filter(pk=reset_request.pk).update(
+                next_retry_at=now + PASSWORD_RESET_DISPATCH_BACKOFF,
+                processing_started_at=None,
+                processing_task_id="",
+                dispatch_pending=True,
+            )
+            return False
+        should_send = not recently_sent
+
+    if not should_send:
+        return _finish_password_reset(reset_request.pk, sent=False)
+
+    assert user is not None
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    reset_url = f"{reset_request.app_origin}/reset-password/{uid}/{token}"
+    body = (
+        "A password reset was requested for this CornMark account.\n\n"
+        f"Reset your password: {reset_url}\n\n"
+        "This link expires after a limited time and can be used once. "
+        "If you did not request a password reset, you can ignore this email."
+    )
+    try:
+        send_mail(
+            "Reset your CornMark password",
+            body,
+            settings.DEFAULT_FROM_EMAIL,
+            [user.email],
+        )
+    except Exception:
+        logger.exception("password reset email failed (user_id=%s)", user.pk)
+        return _retry_or_fail_password_reset(reset_request, reset_request.send_attempts + 1)
+    return _finish_password_reset(reset_request.pk, sent=True)
+
+
+def sweep_password_reset_dispatches() -> int:
+    """Republish lost/stalled reset deliveries and purge old terminal rows.
+
+    Publication attempts are fenced and backed off so worker outages can
+    only add queued broker messages at the sweeper's bounded retry rate.
+    Rows claimed by a live worker are left alone; stale claims are
+    republished after the processing lease. Terminal rows
+    are retained briefly for duplicate-delivery idempotence/debugging and
+    then purged so this public endpoint cannot grow the table indefinitely.
+    """
+    now = timezone.now()
+    terminal_cutoff = now - PASSWORD_RESET_TERMINAL_RETENTION
+    PasswordResetRequest.objects.filter(
+        Q(processed_at__lt=terminal_cutoff) | Q(failed_at__lt=terminal_cutoff)
+    ).delete()
+
+    created_cutoff = now - timedelta(seconds=60)
+    dispatch_cutoff = now - PASSWORD_RESET_DISPATCH_BACKOFF
+    lease_cutoff = now - PASSWORD_RESET_PROCESSING_LEASE
+    retry_due = Q(next_retry_at__isnull=True) | Q(next_retry_at__lte=now)
+    active_claim = Q(
+        processing_started_at__isnull=False,
+        processing_started_at__gte=lease_cutoff,
+    )
+    dispatch_stale = (
+        Q(last_dispatch_at__isnull=True)
+        | Q(last_dispatch_at__lt=dispatch_cutoff)
+        | Q(next_retry_at__isnull=False)
+    )
+    publication_due = (
+        Q(dispatch_pending=True, created_at__lt=created_cutoff)
+        & retry_due
+        & dispatch_stale
+        & ~active_claim
+    )
+    stale_processing = Q(processing_started_at__lt=lease_cutoff) & retry_due & dispatch_stale
+    request_ids = list(
+        PasswordResetRequest.objects.filter(
+            processed_at__isnull=True,
+            failed_at__isnull=True,
+        )
+        .filter(publication_due | stale_processing)
+        .values_list("pk", flat=True)[:100]
+    )
+    for request_id in request_ids:
+        dispatch_password_reset(request_id)
+    return len(request_ids)
+
+
+def user_for_password_reset(uid: str) -> User | None:
+    """Resolve the active account encoded in a password-reset link."""
+    try:
+        user_pk = force_str(urlsafe_base64_decode(uid))
+    except (TypeError, ValueError, OverflowError, UnicodeDecodeError):
+        return None
+    if not user_pk.isdigit():
+        return None
+    user_pk_int = int(user_pk)
+    # PostgreSQL bigint range: malformed/oversized numeric input is simply
+    # an invalid link, never a database conversion error.
+    if user_pk_int <= 0 or user_pk_int > 9223372036854775807:
+        return None
+    return User.objects.filter(pk=user_pk_int, is_active=True).first()
+
+
+def reset_password_with_token(*, uid: str, token: str, new_password: str) -> User:
+    """Reset an account password when its signed one-time token is valid.
+
+    The credential write shares the registration-hash invariant with the
+    authenticated password-change path. Changing the hash invalidates all
+    existing Django sessions for the account.
+    """
+    user = user_for_password_reset(uid)
+    if user is None or not default_token_generator.check_token(user, token):
+        raise exceptions.ValidationError(
+            "This password reset link is invalid or expired. Request a new one."
+        )
+    try:
+        password_validation.validate_password(new_password, user=user)
+    except DjangoValidationError as exc:
+        raise exceptions.ValidationError({"new_password": list(exc.messages)}) from exc
+    with transaction.atomic():
+        user.set_password(new_password)
+        user.save(update_fields=["password"])
+        sync_open_registration_password_hashes(user, actor=None)
+    return user
 
 
 def change_password(*, user: User, current_password: str, new_password: str) -> None:

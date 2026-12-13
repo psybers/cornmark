@@ -146,6 +146,17 @@ export type ChangePasswordRequest = NonNullable<
   paths["/api/v1/auth/me/password/"]["post"]["requestBody"]
 >["content"]["application/json"];
 
+export type PasswordResetRequest = NonNullable<
+  paths["/api/v1/auth/password-reset/"]["post"]["requestBody"]
+>["content"]["application/json"];
+
+export type PasswordResetResponse =
+  paths["/api/v1/auth/password-reset/"]["post"]["responses"][200]["content"]["application/json"];
+
+export type PasswordResetConfirmRequest = NonNullable<
+  paths["/api/v1/auth/password-reset/confirm/"]["post"]["requestBody"]
+>["content"]["application/json"];
+
 /** Update the signed-in user's display name (first/last name). */
 export function updateMe(data: UpdateMeRequest): Promise<CurrentUser> {
   return apiFetch<CurrentUser>("/api/v1/auth/me/", {
@@ -156,6 +167,21 @@ export function updateMe(data: UpdateMeRequest): Promise<CurrentUser> {
 
 export function changePassword(data: ChangePasswordRequest): Promise<void> {
   return apiFetch<void>("/api/v1/auth/me/password/", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+/** Request a password-reset email; the response is intentionally uniform. */
+export function requestPasswordReset(data: PasswordResetRequest): Promise<PasswordResetResponse> {
+  return apiFetch<PasswordResetResponse>("/api/v1/auth/password-reset/", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export function confirmPasswordReset(data: PasswordResetConfirmRequest): Promise<void> {
+  return apiFetch<void>("/api/v1/auth/password-reset/confirm/", {
     method: "POST",
     body: JSON.stringify(data),
   });

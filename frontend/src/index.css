@@ -229,6 +229,17 @@ label:has(+ input:required, + select:required, + textarea:required)::before {
   content: "* " / "";
   color: #b91c1c;
 }
+/* When the label text sits in a leading block-level span (the common
+   stacked-label pattern), an inline ::before on the label itself renders
+   on its own line above the span — move the marker inside the span so it
+   shares the line with the label text. */
+label:has(> input:required, > select:required, > textarea:required):has(> span:first-child)::before {
+  content: none;
+}
+label:has(> input:required, > select:required, > textarea:required) > span:first-child::before {
+  content: "* " / "";
+  color: #b91c1c;
+}
 
 /* A11Y-08: links inside rendered Markdown bodies are inline running-text
    links and must not rely on color alone (WCAG 1.4.1). JSX links carry
