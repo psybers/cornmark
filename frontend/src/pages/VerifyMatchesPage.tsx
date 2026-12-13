@@ -76,7 +76,7 @@ export function VerifyMatchesPage() {
     new Map(),
   );
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [bulkResult, setBulkResult] = useState<string | null>(null);
+  const [bulkResult, setBulkResult] = useState<{ text: string; ok: boolean } | null>(null);
   const [ink, setInk] = useState<InkVariant>("");
   const [bulkDetails, setBulkDetails] = useState<
     BulkMatchResponse["results"] | null
@@ -159,7 +159,10 @@ export function VerifyMatchesPage() {
     setBulkDetails(null);
     try {
       const res = await bulkExamMatch(courseId!, aid, items);
-      setBulkResult(`Applied ${res.applied}, failed ${res.failed}.`);
+      setBulkResult({
+        text: `Applied ${res.applied}, failed ${res.failed}.`,
+        ok: res.failed === 0,
+      });
       setBulkDetails(res.results);
       const failedIds = new Set(
         res.results.filter((r) => !r.ok).map((r) => r.packet_id),
@@ -181,9 +184,10 @@ export function VerifyMatchesPage() {
       }
       await load();
     } catch (e) {
-      setBulkResult(
-        e instanceof ApiError ? e.message : "Bulk action failed.",
-      );
+      setBulkResult({
+        text: e instanceof ApiError ? e.message : "Bulk action failed.",
+        ok: false,
+      });
     } finally {
       setBulkBusy(false);
     }
@@ -359,14 +363,10 @@ export function VerifyMatchesPage() {
             {bulkResult ? (
               <StatusText
                 as="span"
-                tone={
-                  bulkResult.startsWith("Applied") && bulkResult.endsWith("failed 0.")
-                    ? "polite"
-                    : "assertive"
-                }
+                tone={bulkResult.ok ? "polite" : "assertive"}
                 className="text-slate-600"
               >
-                {bulkResult}
+                {bulkResult.text}
               </StatusText>
             ) : null}
           </div>

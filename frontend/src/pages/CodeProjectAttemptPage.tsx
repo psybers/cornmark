@@ -1262,12 +1262,12 @@ export function CodeProjectAttemptPage() {
           </div>
         </div>
         {actionError ? (
-          <p
-            role="alert"
+          <StatusText
+            tone="assertive"
             className="mt-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
           >
             {actionError}
-          </p>
+          </StatusText>
         ) : null}
         {attempt.failure_detail ? (
           <StatusText tone="assertive" className="mt-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">

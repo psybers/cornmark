@@ -1332,9 +1332,12 @@ function RunPanel({
         ) : null}
       </div>
       {active ? (
-        <StatusText className="mt-2 text-sky-800">
-          Analysis in progress — {progress}. This view refreshes automatically.
-        </StatusText>
+        <p className="mt-2 text-sky-800">
+          <StatusText as="span" className="inline">
+            Analysis in progress.
+          </StatusText>{" "}
+          {progress} This view refreshes automatically.
+        </p>
       ) : null}
       {run.stale || (run.stale_reasons?.length ?? 0) > 0 ? (
         <StatusText className="mt-2 rounded bg-amber-50 px-2 py-1 text-amber-900">

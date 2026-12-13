@@ -199,9 +199,12 @@ function SyncPanel({
       </div>
       <div className="mt-2 space-y-1 text-sm">
         {activeJob ? (
-          <StatusText className="text-sky-700">
-            Syncing… {job.completed_items}/{job.total_items} items completed.
-          </StatusText>
+          <p className="text-sky-700">
+            <StatusText as="span" className="inline">
+              Syncing…
+            </StatusText>{" "}
+            {job.completed_items}/{job.total_items} items completed.
+          </p>
         ) : null}
         {job?.status === "failed" ? (
           <InlineError>
@@ -218,9 +221,9 @@ function SyncPanel({
           <InlineError>Sync reported issues: {reportedError}</InlineError>
         ) : null}
         {stale ? (
-          <p role="status" className="text-amber-700">
+          <StatusText className="text-amber-700">
             Cached assignment metadata may be stale.
-          </p>
+          </StatusText>
         ) : null}
       </div>
     </div>
