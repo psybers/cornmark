@@ -2,6 +2,26 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## CI reliability — grading keyboard-shortcut test (2026-12-13)
+
+### Completed
+
+- Investigated CI run `49139075644` for `4451e867`: all backend, API-drift, browser, and answer-groups coverage passed; the sole failure was `src/components/GradingControls.test.tsx` → “toggles the first rubric item with key 1 and announces it”.
+- Diagnosis: the test could dispatch the digit shortcut after the loaded rubric DOM appeared but before React had flushed the passive effect that registers the window keydown listener. The failure HTML still had an empty shortcut live region and the original checkbox state, showing that the key event never reached the shortcut handler. This was a pre-existing timing-sensitive test, not a regression from the answer-grouping authorization change.
+- The test now flushes pending React effects once after the asynchronous rubric load before dispatching the shortcut, making the listener-registration ordering deterministic. No product behavior changed.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-ci-flake`)
+
+- Pre-change diagnostic: `cd frontend && for i in $(seq 1 25); do pnpm exec vitest run src/components/GradingControls.test.tsx -t 'toggles the first rubric item' --silent >/tmp/gc-flake.log 2>&1 || exit 1; done` — 25 isolated runs passed, confirming the failure is load/parallelism-dependent rather than deterministic.
+- `cd frontend && pnpm exec vitest run src/components/GradingControls.test.tsx` — 33 passed.
+- `cd frontend && pnpm typecheck && pnpm lint` — clean.
+- `cd frontend && pnpm test && pnpm build` — 116 files / 1064 tests passed; production build completed with the existing large-chunk warning only.
+- `git diff --check` — clean.
+
+### Limitations
+
+- The failure could not be reproduced deterministically in an isolated local run; the fix targets the effect-registration race evident from the CI failure output. Other timing-sensitive browser-event tests were not broadened in this slice.
+
 ## TA permissions — answer-grouping run lifecycle (2026-12-13)
 
 ### Completed
