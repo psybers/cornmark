@@ -50,6 +50,13 @@ describe("MarkdownEditor", () => {
     expect(props.onCancel).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the compact submit button dimensions (px-3 py-1.5 text-xs)", () => {
+    renderEditor({ value: "a comment" });
+    const submit = screen.getByRole("button", { name: "Add annotation" });
+    expect(submit).toHaveClass("px-3", "py-1.5", "text-xs");
+    expect(submit).not.toHaveClass("px-2", "py-0.5");
+  });
+
   it("does not submit on Shift+Enter", () => {
     const props = renderEditor({ value: "a comment" });
     fireEvent.keyDown(ta(), { key: "Enter", shiftKey: true });

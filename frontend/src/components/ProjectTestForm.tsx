@@ -23,6 +23,7 @@ import {
   type TestFormState,
   type TestKind,
 } from "../lib/caseForms";
+import { Button } from "./Button";
 
 const inputClass =
   "mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm";
@@ -302,7 +303,9 @@ export function ProjectTestForm({
               canRemove={form.cases.length > 1}
             />
           ))}
-          <button
+          <Button
+            variant="secondary"
+            size="md"
             type="button"
             onClick={() =>
               patch({
@@ -312,28 +315,29 @@ export function ProjectTestForm({
                 ],
               })
             }
-            className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
           >
             Add case
-          </button>
+          </Button>
         </fieldset>
       ) : null}
 
       <div className="flex gap-2">
-        <button
+        <Button
+          variant="primary"
+          size="lg"
           type="submit"
           disabled={submitting}
-          className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {submitting ? "Saving…" : test ? "Save test" : "Add test"}
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="secondary"
+          size="lg"
           type="button"
           onClick={onCancel}
-          className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -507,13 +511,11 @@ function FunctionCaseFields({
             </button>
           </div>
         ))}
-        <button
-          type="button"
+        <Button variant="secondary" size="xs" className="mt-2 py-1 hover:bg-white"
           onClick={() => patch({ args: [...form.args, ""] })}
-          className="mt-2 rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-white"
         >
           Add argument
-        </button>
+        </Button>
         <p className="mt-1 text-xs text-slate-600">
           {lang.argumentHint}
         </p>

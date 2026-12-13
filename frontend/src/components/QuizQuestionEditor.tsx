@@ -35,6 +35,7 @@ import {
   ALL_QUIZ_FILE_TYPE_TOKENS,
   QUIZ_FILE_TYPES,
 } from "../lib/quizFileTypes";
+import { Button } from "./Button";
 import { formatPoints, sumPoints } from "../lib/points";
 
 interface TreeNode {
@@ -420,8 +421,7 @@ function OptionsEditor({
           {ordering ? (
             <>
               <span className="w-6 text-center text-xs text-slate-600">{i + 1}</span>
-              <button
-                type="button"
+              <Button variant="secondary" size="xs" className="px-1 text-slate-600"
                 aria-label={`Move option ${i + 1} up`}
                 disabled={i === 0}
                 onClick={() =>
@@ -431,12 +431,10 @@ function OptionsEditor({
                     ),
                   )
                 }
-                className="rounded border border-slate-300 px-1 py-0.5 text-xs text-slate-600 disabled:opacity-40"
               >
                 ↑
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button variant="secondary" size="xs" className="px-1 text-slate-600"
                 aria-label={`Move option ${i + 1} down`}
                 disabled={i === options.length - 1}
                 onClick={() =>
@@ -446,10 +444,9 @@ function OptionsEditor({
                     ),
                   )
                 }
-                className="rounded border border-slate-300 px-1 py-0.5 text-xs text-slate-600 disabled:opacity-40"
               >
                 ↓
-              </button>
+              </Button>
             </>
           ) : multi ? (
             <input
@@ -483,26 +480,25 @@ function OptionsEditor({
             {...(i === 0 ? fieldErrorProps("quiz-question-options", error) : {})}
             className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
           />
-          <button
-            type="button"
+          <Button variant="secondary" size="xs" className="px-1.5 text-red-700"
             aria-label={`Remove option ${i + 1}`}
             onClick={() => onChange(options.filter((_, j) => j !== i))}
-            className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-red-700"
           >
             ×
-          </button>
+          </Button>
         </div>
       ))}
       <FieldErrors id="quiz-question-options" messages={error} />
-      <button
+      <Button
+        variant="secondary"
+        size="xs"
         id={options.length === 0 ? "quiz-question-options" : undefined}
         type="button"
         onClick={() => onChange([...options, { text: "", is_correct: false }])}
         aria-describedby={options.length === 0 && error?.length ? "quiz-question-options-error" : undefined}
-        className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600"
       >
         + Option
-      </button>
+      </Button>
     </div>
   );
 }
@@ -544,26 +540,25 @@ function MatchItemsEditor({
             placeholder="Right"
             className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
           />
-          <button
-            type="button"
+          <Button variant="secondary" size="xs" className="px-1.5 text-red-700"
             aria-label={`Remove pair ${i + 1}`}
             onClick={() => onChange(items.filter((_, j) => j !== i))}
-            className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-red-700"
           >
             ×
-          </button>
+          </Button>
         </div>
       ))}
       <FieldErrors id="quiz-question-match-items" messages={error} />
-      <button
+      <Button
+        variant="secondary"
+        size="xs"
         id={items.length === 0 ? "quiz-question-match-items" : undefined}
         type="button"
         onClick={() => onChange([...items, { left: "", right: "" }])}
         aria-describedby={items.length === 0 && error?.length ? "quiz-question-match-items-error" : undefined}
-        className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600"
       >
         + Pair
-      </button>
+      </Button>
     </div>
   );
 }
@@ -998,14 +993,15 @@ function QuestionEditForm({
           <label htmlFor="quiz-question-body" className="text-xs font-medium text-slate-600">
             {kind === "group" ? "Group notes (Markdown)" : "Question (Markdown)"}
           </label>
-          <button
+          <Button
+            variant="secondary"
+            size="xs"
             type="button"
             disabled={busy || uploadingImage}
             onClick={() => fileRef.current?.click()}
-            className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 disabled:opacity-40"
           >
             {uploadingImage ? "Uploading…" : "Insert image"}
-          </button>
+          </Button>
           <input
             ref={fileRef}
             type="file"
@@ -1103,16 +1099,19 @@ function QuestionEditForm({
       ) : null}
       <div className="flex items-center gap-2">
         {readOnly ? (
-          <button
+          <Button
+            variant="secondary"
+            size="md"
             type="button"
             onClick={onCancel}
-            className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-600"
           >
             Close
-          </button>
+          </Button>
         ) : (
           <>
-            <button
+            <Button
+              variant="primary"
+              size="md"
               type="button"
               disabled={
                 busy ||
@@ -1120,17 +1119,17 @@ function QuestionEditForm({
                 (kind === "file_upload" && allowedTypes.length === 0)
               }
               onClick={() => void save()}
-              className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
             >
               {busy ? "Saving…" : "Save question"}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
               type="button"
               onClick={onCancel}
-              className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-600"
             >
               Cancel
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -1203,72 +1202,58 @@ function QuestionNodeView({
         </span>
         {canEdit ? (
           <span className="ml-auto flex flex-wrap items-center gap-1">
-            <button
-              type="button"
+            <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
               aria-label={`Move ${q.title} up`}
               disabled={busy || index === 0}
               onClick={() => handlers.onMove(q, -1)}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
             >
               ↑
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
               aria-label={`Move ${q.title} down`}
               disabled={busy || index === siblings.length - 1}
               onClick={() => handlers.onMove(q, 1)}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
             >
               ↓
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
               aria-label={`Indent ${q.title} under previous sibling`}
               disabled={busy || !prevSibling || prevSibling.q.kind !== "group"}
               onClick={() => handlers.onIndent(q)}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
             >
               Indent
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
               aria-label={`Outdent ${q.title}`}
               disabled={busy || q.parent_id === null}
               onClick={() => handlers.onOutdent(q)}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
             >
               Outdent
-            </button>
+            </Button>
             {q.kind === "group" ? (
               <>
-                <button
-                  type="button"
+                <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
                   aria-label={`Add question under ${q.title}`}
                   onClick={() => handlers.onAddChild(q, "leaf")}
                   disabled={busy}
-                  className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
                 >
                   + Question
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
                   aria-label={`Add group under ${q.title}`}
                   onClick={() => handlers.onAddChild(q, "group")}
                   disabled={busy}
-                  className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
                 >
                   + Group
-                </button>
+                </Button>
               </>
             ) : null}
-            <button
-              type="button"
+            <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
               aria-label={`${editing ? "Close" : "Edit"} ${q.title}`}
               onClick={() => handlers.onToggleEdit(q.id)}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600"
             >
               {editing ? "Close" : "Edit"}
-            </button>
+            </Button>
             {confirmingDelete === q.id ? (
               <span className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-800">
                 {hasChildren ? "Delete the whole subtree?" : "Delete?"}
@@ -1291,27 +1276,23 @@ function QuestionNodeView({
                 </button>
               </span>
             ) : (
-              <button
-                type="button"
+              <Button variant="secondary" size="xs" className="px-1.5 border-red-200 text-red-700"
                 aria-label={`Delete ${q.title}`}
                 onClick={() => handlers.onRequestDelete(q.id)}
                 disabled={busy}
-                className="rounded border border-red-200 px-1.5 py-0.5 text-xs text-red-700 disabled:opacity-40"
               >
                 Delete
-              </button>
+              </Button>
             )}
           </span>
         ) : (
           <span className="ml-auto">
-            <button
-              type="button"
+            <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
               aria-label={`${editing ? "Close" : "View"} ${q.title}`}
               onClick={() => handlers.onToggleEdit(q.id)}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600"
             >
               {editing ? "Close" : "View"}
-            </button>
+            </Button>
           </span>
         )}
       </div>
@@ -1568,7 +1549,9 @@ export function QuizQuestionEditor({
         </div>
         {canEdit ? (
           <div className="flex flex-wrap items-center gap-2">
-            <button
+            <Button
+              variant="primary"
+              size="md"
               type="button"
               disabled={busy}
               onClick={() =>
@@ -1581,11 +1564,12 @@ export function QuizQuestionEditor({
                   }),
                 )
               }
-              className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
             >
               + Question
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
               type="button"
               disabled={busy}
               onClick={() =>
@@ -1596,10 +1580,9 @@ export function QuizQuestionEditor({
                   }),
                 )
               }
-              className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 disabled:opacity-50"
             >
               + Group
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>

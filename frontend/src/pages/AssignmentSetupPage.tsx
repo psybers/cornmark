@@ -24,6 +24,7 @@ import {
 } from "../components/formErrors";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
 
 function isExamMapped(a: Assignment): boolean {
@@ -283,13 +284,14 @@ export function AssignmentSetupPage({
                 </p>
               ) : null}
               <div className="sm:col-span-2">
-                <button
+                <Button
+                  variant="primary"
+                  size="lg"
                   type="submit"
                   disabled={windowSaving}
-                  className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
                 >
                   {windowSaving ? "Saving…" : "Save regrade window"}
-                </button>
+                </Button>
               </div>
             </form>
           ) : null}

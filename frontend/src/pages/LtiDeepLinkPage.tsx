@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 
 import { apiFetch, ApiError } from "../api/client";
 import { InlineError, InlineLoading } from "../components/states";
+import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
 
 type CourseOption = { id: number; name: string };
@@ -199,33 +200,37 @@ export function LtiDeepLinkPage() {
                 className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
               />
               <div className="mt-4 flex gap-2">
-                <button
+                <Button
+                  variant="primary"
+                  size="lg"
                   type="button"
                   disabled={pending !== null}
                   onClick={createAssignment}
-                  className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
                 >
                   {pending === "new-assignment" ? "Linking…" : "Create & link"}
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  className="rounded-lg hover:border-slate-500"
                   type="button"
                   disabled={pending !== null}
                   onClick={() => setCreating(false)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:border-slate-500 disabled:opacity-50"
                 >
                   Cancel
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="lg"
+              className="mt-6 rounded-lg py-3 text-slate-900 hover:border-slate-500"
               disabled={pending !== null}
               onClick={() => setCreating(true)}
-              className="mt-6 rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-medium text-slate-900 hover:border-slate-500 disabled:opacity-50"
             >
               Create a new CornMark assignment
-            </button>
+            </Button>
           )}
         </>
       )}

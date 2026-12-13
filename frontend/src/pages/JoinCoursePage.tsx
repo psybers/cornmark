@@ -21,6 +21,7 @@ import {
 import { HelpLink } from "../components/HelpLink";
 import { LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 
 const JOIN_FIELD_TARGETS = {
@@ -197,12 +198,14 @@ export function JoinCoursePage() {
               placeholder="Paste code or https://…/join/…"
             />
           </div>
-          <button
+          <Button
+            variant="primary"
+            size="lg"
+            className="w-full"
             type="submit"
-            className="w-full rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
           >
             Continue
-          </button>
+          </Button>
         </form>
         <p className="mt-4 text-sm text-slate-600">
           No code?{" "}
@@ -330,13 +333,15 @@ export function JoinCoursePage() {
             </p>
             <FieldErrors id="join-student-id" messages={fieldErrors.student_id} />
           </div>
-          <button
+          <Button
+            variant="primary"
+            size="lg"
+            className="w-full"
             type="submit"
             disabled={submitting}
-            className="w-full rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-60"
           >
             {submitting ? "Submitting…" : "Request to join"}
-          </button>
+          </Button>
         </form>
       ) : (
         <form onSubmit={onRegisterSubmit} noValidate className="mt-6 space-y-4">
@@ -470,13 +475,15 @@ export function JoinCoursePage() {
             />
             <FieldErrors id="join-confirm" messages={fieldErrors.confirm_password} />
           </div>
-          <button
+          <Button
+            variant="primary"
+            size="lg"
+            className="w-full"
             type="submit"
             disabled={submitting}
-            className="w-full rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-60"
           >
             {submitting ? "Submitting…" : "Submit join request"}
-          </button>
+          </Button>
           <p className="text-sm text-slate-600">
             Already registered with this email? Enter the same password above;
             this request will attach to your existing registration. Already

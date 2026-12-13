@@ -16,6 +16,7 @@ import {
 } from "./formErrors";
 import { LoadingState } from "./states";
 import { useSavedFeedback } from "../lib/useSavedFeedback";
+import { Button } from "./Button";
 
 /** The six writable toggles, without the read-only audience flags. */
 type PreferenceValues = Pick<
@@ -208,13 +209,14 @@ export function NotificationPreferencesSection() {
         {isStaff ? renderGroup("As course staff", STAFF_FIELDS) : null}
         {isLearner ? renderGroup("As a learner", LEARNER_FIELDS) : null}
         <div className="flex items-center gap-3">
-          <button
+          <Button
+            variant="primary"
+            size="lg"
             type="submit"
             disabled={saving}
-            className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
           >
             {saving ? "Saving…" : "Save preferences"}
-          </button>
+          </Button>
           {savedFeedback.saved ? (
             <p role="status" className="text-sm font-medium text-emerald-700">
               Preferences saved.

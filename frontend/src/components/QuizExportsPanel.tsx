@@ -17,6 +17,7 @@ import { ConfirmAction } from "./ConfirmAction";
 import { ExportItemStatusBadge } from "./StatusBadge";
 import { InlineError, LoadingState } from "./states";
 import { formatLocalDateTime } from "../lib/timezone";
+import { Button } from "./Button";
 import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -133,28 +134,32 @@ function ExportBatchRow({
           {isInstructor && (hasRetryable || hasUncertain) ? (
             <div className="flex gap-2">
               {hasUncertain ? (
-                <button
+                <Button
+                  variant="primary"
+                  size="md"
+                  className="text-xs"
                   type="button"
                   disabled={busy}
                   onClick={() =>
                     void act(() => reconcileQuizExport(courseId, quizId, batch.id))
                   }
-                  className="rounded bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
                 >
                   Reconcile uncertain
-                </button>
+                </Button>
               ) : null}
               {hasRetryable ? (
-                <button
+                <Button
+                  variant="emphasis"
+                  size="md"
+                  className="text-xs"
                   type="button"
                   disabled={busy}
                   onClick={() =>
                     void act(() => retryQuizExport(courseId, quizId, batch.id))
                   }
-                  className="rounded bg-slate-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
                 >
                   Retry failed items
-                </button>
+                </Button>
               ) : null}
             </div>
           ) : null}

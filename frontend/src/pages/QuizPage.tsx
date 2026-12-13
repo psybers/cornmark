@@ -38,6 +38,7 @@ import { ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { useSavedFeedback } from "../lib/useSavedFeedback";
+import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -193,14 +194,15 @@ export function QuizPage() {
               <span className="text-sm text-red-800">
                 Delete this quiz? Its questions and responses are removed.
               </span>
-              <button
+              <Button
+                variant="danger"
+                size="md"
                 type="button"
                 disabled={busy}
                 onClick={() => void handleDelete()}
-                className="rounded bg-red-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50"
               >
                 Confirm delete
-              </button>
+              </Button>
               <button
                 type="button"
                 onClick={() => setConfirmingDelete(false)}
@@ -210,13 +212,11 @@ export function QuizPage() {
               </button>
             </div>
           ) : (
-            <button
-              type="button"
+            <Button variant="secondary" size="md" className="mt-2 border-red-300 text-red-700 hover:bg-red-100"
               onClick={() => setConfirmingDelete(true)}
-              className="mt-2 rounded border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100"
             >
               Delete quiz
-            </button>
+            </Button>
           )}
         </section>
       ) : null}
@@ -503,13 +503,14 @@ function QuizSettingsForm({
           </div>
         ) : null}
       </div>
-      <button
+      <Button
+        variant="primary"
+        size="lg"
         type="submit"
         disabled={busy}
-        className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
       >
         {busy ? "Saving…" : "Save settings"}
-      </button>
+      </Button>
     </form>
   );
 }

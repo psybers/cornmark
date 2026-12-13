@@ -34,6 +34,7 @@ import { EmptyState, ErrorState, InlineError, LoadingState } from "../components
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -118,13 +119,11 @@ export function PdfAssignmentsPage() {
         description="PDF assignments linked to existing LMS assignments. Students upload a single PDF per attempt; instructors set the outline, rubric, and grading."
         actions={
           isStaff && !showCreate ? (
-            <button
-              type="button"
+            <Button variant="primary" size="lg"
               onClick={() => setShowCreate(true)}
-              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
             >
               New assignment
-            </button>
+            </Button>
           ) : null
         }
       />
@@ -607,20 +606,22 @@ function CreatePdfAssignmentForm({
         </div>
       </div>
       <div className="flex gap-2">
-        <button
+        <Button
+          variant="primary"
+          size="lg"
           type="submit"
           disabled={submitting || !assignmentId}
-          className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {submitting ? "Creating…" : "Create assignment"}
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="secondary"
+          size="lg"
           type="button"
           onClick={onCancel}
-          className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );

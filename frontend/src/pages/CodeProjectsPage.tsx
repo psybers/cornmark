@@ -40,6 +40,7 @@ import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { getLanguageUi } from "../lib/languages";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -148,20 +149,16 @@ export function CodeProjectsPage() {
         actions={
           isStaff && !showCreate && !showDuplicate ? (
             <>
-              <button
-                type="button"
+              <Button variant="primary" size="lg"
                 onClick={() => setShowCreate(true)}
-                className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
               >
                 New project
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button variant="secondary" size="lg" className="border-sky-700 text-sky-700 hover:bg-sky-50"
                 onClick={() => setShowDuplicate(true)}
-                className="rounded border border-sky-700 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50"
               >
                 Duplicate
-              </button>
+              </Button>
             </>
           ) : null
         }
@@ -655,20 +652,22 @@ function CreateProjectForm({
         ) : null}
       </div>
       <div className="flex gap-2">
-        <button
+        <Button
+          variant="primary"
+          size="lg"
           type="submit"
           disabled={submitting || !language || !assignmentId || languages.length === 0}
-          className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {submitting ? "Creating…" : "Create project"}
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="secondary"
+          size="lg"
           type="button"
           onClick={onCancel}
-          className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );

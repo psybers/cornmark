@@ -21,6 +21,7 @@ import { HelpLink } from "../components/HelpLink";
 import { MatrixPagination } from "../components/MatrixPagination";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 function errorMessage(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
@@ -240,13 +241,14 @@ export function GradingMatrixPage() {
             ))}
           </select>
         </label>
-        <button
+        <Button
+          variant="primary"
+          size="md"
           type="button"
           onClick={() => void goNextUngraded()}
-          className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800"
         >
           Next ungraded →
-        </button>
+        </Button>
       </div>
 
       {actionError ? (
@@ -464,24 +466,20 @@ function MatrixRowView({
         (row.pending_replacement || row.state === "excluded") ? (
           <div className="mt-1 flex flex-wrap gap-1">
             {row.pending_replacement ? (
-              <button
-                type="button"
+              <Button variant="secondary" size="xs" className="border-sky-300 text-sky-800 hover:bg-sky-50"
                 disabled={busy}
                 onClick={() => onAction("acknowledge")}
-                className="rounded border border-sky-300 px-2 py-0.5 text-xs text-sky-800 hover:bg-sky-50 disabled:opacity-40"
               >
                 Acknowledge attempt
-              </button>
+              </Button>
             ) : null}
             {row.state === "excluded" ? (
-              <button
-                type="button"
+              <Button variant="secondary" size="xs"
                 disabled={busy}
                 onClick={() => onAction("reinstate")}
-                className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-50 disabled:opacity-40"
               >
                 Reinstate
-              </button>
+              </Button>
             ) : null}
           </div>
         ) : null}

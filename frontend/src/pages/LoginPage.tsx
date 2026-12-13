@@ -13,6 +13,7 @@ import {
 } from "../components/formErrors";
 import { HelpLink } from "../components/HelpLink";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 const LOGIN_FIELD_TARGETS = {
   email: { id: "email", label: "Email address" },
@@ -172,13 +173,15 @@ export function LoginPage() {
           <FieldErrors id="password" messages={fieldErrors.password} />
         </div>
         <FormError message={formError} />
-        <button
+        <Button
+          variant="primary"
+          size="lg"
+          className="w-full"
           type="submit"
           disabled={submitting}
-          className="w-full rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-60"
         >
           {submitting ? "Logging in…" : "Log in"}
-        </button>
+        </Button>
       </form>
       <p className="mt-4 text-sm text-slate-600">
         <Link to="/forgot-password" className="text-sky-700 underline underline-offset-2">

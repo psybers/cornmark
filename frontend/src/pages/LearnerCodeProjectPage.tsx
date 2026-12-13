@@ -46,6 +46,7 @@ import { buildSubmissionArchive } from "../lib/submissionArchive";
 import { projectSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 import { formatAttempts, formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -971,14 +972,15 @@ export function LearnerCodeProjectPage() {
                 </select>
                 <FieldErrors id="group-candidate" messages={groupErrors.enrollment_id} />
               </div>
-              <button
+              <Button
+                variant="primary"
+                size="md"
                 type="button"
                 disabled={groupBusy || candidateId === "" || groupAtMax}
                 onClick={() => void handleGroupAdd()}
-                className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
               >
                 {groupDoc.group ? "Add" : "Start group"}
-              </button>
+              </Button>
             </div>
           ) : null}
           {groupAtMax ? (
@@ -1053,13 +1055,14 @@ export function LearnerCodeProjectPage() {
                   <FieldErrors id="project-requirements" messages={submissionErrors.requirements} />
                 </div>
               ) : null}
-              <button
+              <Button
+                variant="primary"
+                size="lg"
                 type="submit"
                 disabled={files.length === 0 || submitting || onCooldown}
-                className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
               >
                 {submitting ? "Submitting…" : "Submit"}
-              </button>
+              </Button>
             </form>
           </>
         ) : (

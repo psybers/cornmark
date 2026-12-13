@@ -18,6 +18,7 @@ import {
 } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { Button } from "./Button";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -722,8 +723,7 @@ export function PdfPane({
   // only way to pan. A compact directional pad floats over the viewport.
   const panBy = (dx: number, dy: number) =>
     onPanChange({ x: panRef.current.x + dx, y: panRef.current.y + dy });
-  const panPadButton =
-    "rounded border border-slate-300 bg-white/90 px-1.5 py-0.5 text-xs leading-none text-slate-700 shadow-sm hover:bg-white disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600";
+  const panPadClass = "bg-white/90 px-1.5 leading-none shadow-sm hover:bg-white";
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="pdf-pane">
@@ -732,15 +732,15 @@ export function PdfPane({
         role="toolbar"
         aria-label="PDF controls"
       >
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           aria-label="Previous page"
           disabled={disabled || !canPrev}
           onClick={() => onPageChange(page - 1)}
-          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           ‹
-        </button>
+        </Button>
         <label className="flex items-center gap-1">
           <span className="sr-only">Page</span>
           <input
@@ -760,47 +760,47 @@ export function PdfPane({
           />
           {pages !== null && <span className="text-slate-600">/ {pages}</span>}
         </label>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           aria-label="Next page"
           disabled={disabled || !canNext}
           onClick={() => onPageChange(page + 1)}
-          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           ›
-        </button>
+        </Button>
         <span className="mx-1 h-5 w-px bg-slate-200" aria-hidden="true" />
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           aria-label="Zoom out"
           disabled={disabled || viewZoom <= MIN_ZOOM}
           onClick={() => zoomStep(-ZOOM_STEP)}
-          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           −
-        </button>
+        </Button>
         <span className="w-12 text-center text-slate-600" aria-live="polite">
           {Math.round(viewZoom * 100)}%
         </span>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           aria-label="Zoom in"
           disabled={disabled || viewZoom >= MAX_ZOOM}
           onClick={() => zoomStep(ZOOM_STEP)}
-          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           +
-        </button>
+        </Button>
         {toolbarActions}
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           aria-label="Rotate 90 degrees"
           disabled={disabled || rotateDisabled}
           onClick={onRotate}
-          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           Rotate
-        </button>
+        </Button>
         {toolbarEnd ? (
           <div className="ml-auto flex items-center gap-2">{toolbarEnd}</div>
         ) : null}
@@ -927,43 +927,47 @@ export function PdfPane({
             aria-hidden={false}
           >
             <span />
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="xs"
               aria-label="Pan up"
               disabled={disabled}
               onClick={() => panBy(0, PAN_STEP)}
-              className={panPadButton}
+              className={panPadClass}
             >
               ↑
-            </button>
+            </Button>
             <span />
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="xs"
               aria-label="Pan left"
               disabled={disabled}
               onClick={() => panBy(PAN_STEP, 0)}
-              className={panPadButton}
+              className={panPadClass}
             >
               ←
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="secondary"
+              size="xs"
               aria-label="Pan down"
               disabled={disabled}
               onClick={() => panBy(0, -PAN_STEP)}
-              className={panPadButton}
+              className={panPadClass}
             >
               ↓
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="secondary"
+              size="xs"
               aria-label="Pan right"
               disabled={disabled}
               onClick={() => panBy(-PAN_STEP, 0)}
-              className={panPadButton}
+              className={panPadClass}
             >
               →
-            </button>
+            </Button>
           </div>
         )}
         <p className="sr-only">

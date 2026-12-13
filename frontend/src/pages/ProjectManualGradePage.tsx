@@ -20,6 +20,7 @@ import { StatusText } from "../components/StatusText";
 import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -342,24 +343,25 @@ export function ProjectManualGradePage() {
         ) : null}
 
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="lg"
             disabled={busy}
             onClick={() => void save(false)}
             title="Save (Ctrl/⌘+S)"
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
           >
             Save
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="emphasis"
+            size="lg"
             type="button"
             disabled={busy}
             onClick={() => void save(true)}
             title="Save and go to next ungraded student (Ctrl/⌘+Enter)"
-            className="rounded bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900 disabled:opacity-50"
           >
             Save &amp; next ungraded
-          </button>
+          </Button>
         </div>
       </section>
 

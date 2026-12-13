@@ -12,6 +12,7 @@ import {
   type FieldErrorTargets,
 } from "../components/formErrors";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 const FORGOT_PASSWORD_FIELD_TARGETS = {
   email: { id: "email", label: "Email address" },
@@ -102,13 +103,15 @@ export function ForgotPasswordPage() {
               <FieldErrors id="email" messages={fieldErrors.email} />
             </div>
             <FormError message={formError} />
-            <button
+            <Button
+              variant="primary"
+              size="lg"
+              className="w-full"
               type="submit"
               disabled={submitting}
-              className="w-full rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-60"
             >
               {submitting ? "Sending…" : "Send reset link"}
-            </button>
+            </Button>
           </form>
         </>
       )}

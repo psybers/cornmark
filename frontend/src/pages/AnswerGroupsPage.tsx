@@ -58,6 +58,7 @@ import { applyRangeToggle } from "../lib/rangeSelection";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatLocalDateTime } from "../lib/timezone";
+import { Button } from "../components/Button";
 
 function errorMessage(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
@@ -885,14 +886,15 @@ export function AnswerGroupsPage() {
           </label>
         ) : null}
         {canEdit ? (
-          <button
+          <Button
+            variant="primary"
+            size="md"
             type="button"
             disabled={busy}
             onClick={() => void handleStartRun()}
-            className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
           >
             Run analysis
-          </button>
+          </Button>
         ) : null}
         <InkToggle value={ink} onChange={setInk} />
       </div>
@@ -976,14 +978,15 @@ export function AnswerGroupsPage() {
                 aria-label="Merged group label"
                 className="rounded border border-slate-300 px-2 py-1"
               />
-              <button
+              <Button
+                variant="primary"
+                size="sm"
                 type="button"
                 disabled={busy}
                 onClick={handleMerge}
-                className="rounded bg-sky-700 px-3 py-1 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
               >
                 Merge selected
-              </button>
+              </Button>
               <button
                 type="button"
                 onClick={() => setMergeSelection(new Set())}
@@ -1067,14 +1070,15 @@ export function AnswerGroupsPage() {
                     aria-label="New group label"
                     className="rounded border border-slate-300 px-2 py-1 text-sm"
                   />
-                  <button
+                  <Button
+                    variant="primary"
+                    size="sm"
                     type="button"
                     disabled={busy || looseSelection.size === 0 || !groupsEditable}
                     onClick={handleCreateGroup}
-                    className="rounded bg-sky-700 px-3 py-1 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
                   >
                     Create group from {looseSelection.size} selected
-                  </button>
+                  </Button>
                 </div>
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   <BulkMoveSelect
@@ -1129,15 +1133,16 @@ export function AnswerGroupsPage() {
                     aria-label="New group label for selected answers"
                     className="rounded border border-slate-300 px-2 py-1 text-sm"
                   />
-                  <button
+                  <Button
+                    variant="primary"
+                    size="sm"
                     type="button"
                     disabled={busy || otherSelection.size === 0 || !groupsEditable}
                     onClick={handleCreateOtherGroup}
                     aria-label={`Create group from ${otherSelection.size} selected non-comparable answers`}
-                    className="rounded bg-sky-700 px-3 py-1 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
                   >
                     Create group from {otherSelection.size} selected
-                  </button>
+                  </Button>
                 </div>
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   <BulkMoveSelect
@@ -1204,24 +1209,26 @@ export function AnswerGroupsPage() {
               grouping.
             </p>
             <div className="mt-4 flex justify-end gap-2">
-              <button
+              <Button
+                variant="secondary"
+                size="md"
                 type="button"
                 onClick={() => setGradeWarningOpen(false)}
-                className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="primary"
+                size="md"
                 type="button"
                 disabled={gradingNav}
                 onClick={() => {
                   setGradeWarningOpen(false);
                   void proceedToGrading();
                 }}
-                className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
               >
                 Grade anyway
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -1311,24 +1318,23 @@ function RunPanel({
           </span>
         ) : null}
         {isInstructor && active ? (
-          <button
-            type="button"
+          <Button variant="secondary" size="xs" className="py-1 border-red-300 text-red-800 hover:bg-red-50"
             disabled={busy}
             onClick={onCancel}
-            className="rounded border border-red-300 px-2 py-1 text-xs text-red-800 hover:bg-red-50 disabled:opacity-50"
           >
             Cancel run
-          </button>
+          </Button>
         ) : null}
         {isInstructor && (run.status === "failed" || run.status === "cancelled") ? (
-          <button
+          <Button
+            variant="secondary"
+            size="xs"
             type="button"
             disabled={busy}
             onClick={onRetry}
-            className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50"
           >
             Retry as new run
-          </button>
+          </Button>
         ) : null}
       </div>
       {active ? (
@@ -1529,14 +1535,16 @@ function ConfigSection({
         ) : null}
       </div>
       {canEdit ? (
-        <button
+        <Button
+          variant="primary"
+          size="md"
+          className="mt-3"
           type="button"
           disabled={busy}
           onClick={() => onSave(form)}
-          className="mt-3 rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           Save configuration
-        </button>
+        </Button>
       ) : null}
       <p className="mt-2 text-xs text-slate-600">
         Configuration changes mark affected runs stale; runs keep the values
@@ -1661,22 +1669,24 @@ function GroupCard({
               className="w-40 rounded border border-slate-300 px-2 py-1 text-sm"
             />
           </label>
-          <button
+          <Button
+            variant="secondary"
+            size="xs"
             type="button"
             disabled={busy}
             onClick={onSaveLabel}
-            className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50"
           >
             Save label
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="secondary"
+            size="xs"
             type="button"
             disabled={busy}
             onClick={onToggleFinalize}
-            className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50"
           >
             {group.finalized ? "Unfinalize" : "Finalize"}
-          </button>
+          </Button>
           {confirmingDelete ? (
             <span className="flex flex-wrap items-center gap-1 text-xs">
               <span className="text-red-700">
@@ -1684,36 +1694,30 @@ function GroupCard({
                 {group.members.length === 1 ? "" : "s"} move to Other answers; saved scores
                 are kept.
               </span>
-              <button
-                type="button"
+              <Button variant="secondary" size="sm" className="px-2 border-red-300 text-red-700 hover:bg-red-50"
                 disabled={busy}
                 onClick={() => {
                   void onDeleteGroup(group).then((ok) => {
                     if (ok) setConfirmingDelete(false);
                   });
                 }}
-                className="rounded border border-red-300 px-2 py-1 font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
               >
                 Confirm delete
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button variant="secondary" size="sm" className="px-2"
                 onClick={() => setConfirmingDelete(false)}
-                className="rounded border border-slate-300 px-2 py-1 text-slate-700 hover:bg-slate-50"
               >
                 Keep group
-              </button>
+              </Button>
             </span>
           ) : (
-            <button
-              type="button"
+            <Button variant="secondary" size="xs" className="py-1 border-red-300 text-red-700 hover:bg-red-50"
               disabled={busy}
               onClick={() => setConfirmingDelete(true)}
               aria-label={`Delete group ${group.label || group.id}`}
-              className="rounded border border-red-300 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50"
             >
               Delete
-            </button>
+            </Button>
           )}
           {group.members.length > 1 ? (
             <span className="flex items-center gap-1 text-xs text-slate-600">
@@ -1726,15 +1730,15 @@ function GroupCard({
                 aria-label={`Split-off group label for group ${group.label || group.id}`}
                 className="w-32 rounded border border-slate-300 px-2 py-1"
               />
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 disabled={busy || splitSelection.size === 0}
                 onClick={onSplit}
-                className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-50"
               >
                 Split {splitSelection.size > 0 ? `${splitSelection.size} selected` : "selected"}{" "}
                 into new group
-              </button>
+              </Button>
             </span>
           ) : null}
           <BulkMoveSelect

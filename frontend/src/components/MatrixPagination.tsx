@@ -1,3 +1,5 @@
+import { Button } from "./Button";
+
 export const MATRIX_PAGE_SIZE = 50;
 
 export function totalMatrixPages(count: number, pageSize = MATRIX_PAGE_SIZE): number {
@@ -21,25 +23,21 @@ export function MatrixPagination({
   const currentPage = Math.min(Math.max(1, page), totalPages);
   return (
     <div className="flex items-center gap-3 text-sm">
-      <button
-        type="button"
+      <Button variant="secondary" size="sm"
         disabled={currentPage <= 1}
         onClick={() => onPageChange(currentPage - 1)}
-        className="rounded border border-slate-300 px-3 py-1 disabled:opacity-40"
       >
         ← Previous
-      </button>
+      </Button>
       <span>
         Page {currentPage} of {totalPages} ({count} {itemLabel})
       </span>
-      <button
-        type="button"
+      <Button variant="secondary" size="sm"
         disabled={currentPage >= totalPages}
         onClick={() => onPageChange(currentPage + 1)}
-        className="rounded border border-slate-300 px-3 py-1 disabled:opacity-40"
       >
         Next →
-      </button>
+      </Button>
     </div>
   );
 }
