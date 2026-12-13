@@ -34,6 +34,7 @@ import {
   PdfPane,
   rotateRegionRect,
 } from "../components/PdfPane";
+import { QuestionRegionDescription } from "../components/QuestionRegionDescription";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -581,7 +582,13 @@ export function LearnerExamPage() {
               ) : null}
               <div className="min-h-0 flex-1">
                 {fileId !== null && currentFile && pdfUrl ? (
-                  <PdfPane
+                  <>
+                    <QuestionRegionDescription
+                      questionTitle={selectedQuestion?.title ?? "Selected question"}
+                      regions={regionsForQuestion}
+                      rotation={rotation}
+                    />
+                    <PdfPane
                     url={pdfUrl}
                     page={page}
                     onPageChange={goToPage}
@@ -640,6 +647,7 @@ export function LearnerExamPage() {
                       </>
                     }
                   />
+                  </>
                 ) : (
                   <p className="p-4 text-sm text-slate-600">
                     No exam PDF is available for this submission.
