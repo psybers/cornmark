@@ -1006,6 +1006,7 @@ describe("GradingControls", () => {
     const user = userEvent.setup();
     renderControls();
     await screen.findByText("Method");
+    await act(async () => {});
     const box = screen.getByRole("checkbox", { name: /Correct setup/ });
     expect(box).toBeChecked(); // loaded selection includes 502
 
