@@ -151,6 +151,7 @@ describe("CourseDetailPage exams", () => {
     stubFetch();
     renderPage();
     expect(await screen.findByText("Midterm")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Exams", level: 1 })).toBeInTheDocument();
     // Non-exam assignments and code projects are not listed as exams.
     expect(screen.queryByText("Quiz 1")).not.toBeInTheDocument();
     expect(screen.queryByText("Lab report")).not.toBeInTheDocument();

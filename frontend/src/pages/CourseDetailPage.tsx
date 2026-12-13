@@ -21,6 +21,7 @@ import {
   type FieldErrorTargets,
 } from "../components/formErrors";
 import { DuplicateExamDialog } from "../components/DuplicateExamDialog";
+import { PageHeader, PageState } from "../components/PageHeader";
 import { PhaseLink } from "../components/PhaseLink";
 import { StatusBadge } from "../components/StatusBadge";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -88,10 +89,18 @@ export function CourseDetailPage() {
   }, [load]);
 
   if (error && !assignments) {
-    return <ErrorState detail={error} onRetry={() => void load()} />;
+    return (
+      <PageState title="Exams">
+        <ErrorState detail={error} onRetry={() => void load()} />
+      </PageState>
+    );
   }
   if (!assignments) {
-    return <LoadingState label="Loading assignments…" />;
+    return (
+      <PageState title="Exams">
+        <LoadingState label="Loading assignments…" />
+      </PageState>
+    );
   }
 
   // PDF assignments (M7) can carry an outline but are never exams.
@@ -102,32 +111,32 @@ export function CourseDetailPage() {
   return (
     <div className="space-y-6">
 
-      <div className="flex items-center justify-between gap-4">
-        <p className="text-sm text-slate-600">
-          Exams linked to existing LMS assignments. Instructors can configure
-          templates, match scans, grade, review, and export.
-        </p>
-        {isInstructor ? (
-          <span className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setShowDuplicate(true)}
-              className="rounded border border-sky-700 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50"
-            >
-              Duplicate
-            </button>
-            {!showNewExam ? (
+      <PageHeader
+        title="Exams"
+        description="Exams linked to existing LMS assignments. Instructors can configure templates, match scans, grade, review, and export."
+        actions={
+          isInstructor ? (
+            <>
               <button
                 type="button"
-                onClick={() => setShowNewExam(true)}
-                className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+                onClick={() => setShowDuplicate(true)}
+                className="rounded border border-sky-700 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50"
               >
-                New exam
+                Duplicate
               </button>
-            ) : null}
-          </span>
-        ) : null}
-      </div>
+              {!showNewExam ? (
+                <button
+                  type="button"
+                  onClick={() => setShowNewExam(true)}
+                  className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+                >
+                  New exam
+                </button>
+              ) : null}
+            </>
+          ) : null
+        }
+      />
 
       {showDuplicate && courseId ? (
         <DuplicateExamDialog

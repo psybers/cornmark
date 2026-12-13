@@ -114,6 +114,8 @@ describe("CourseSettingsPage", () => {
   it("shows effective values with LMS defaults and a Settings tab", async () => {
     renderApp("/courses/c1/settings");
     expect(await screen.findByLabelText("Course name")).toHaveValue("Bio 101");
+    expect(screen.getByRole("heading", { name: "Course settings", level: 1 })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByLabelText("Description")).toHaveValue(
       "Cells and genetics (from Canvas).",
     );
@@ -264,5 +266,7 @@ describe("CourseSettingsPage", () => {
     });
     renderApp("/courses/c1/settings");
     expect(await screen.findByText("Something went wrong")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Course settings", level: 1 })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 });

@@ -125,7 +125,8 @@ describe("CourseNav", () => {
   it("shows course tabs with the active section on a course page", async () => {
     stubApi();
     renderNav("/courses/1/exams");
-    expect(await screen.findByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
+    expect(await screen.findByText("Bio 101")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Bio 101" })).not.toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Course sections" });
     expect(nav).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Exams" })).toHaveAttribute(
