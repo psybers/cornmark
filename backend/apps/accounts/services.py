@@ -10,6 +10,7 @@ serialized on the relevant row and audited.
 """
 
 import logging
+import uuid
 from datetime import timedelta
 
 from django.conf import settings
@@ -685,34 +686,41 @@ def sync_open_registration_password_hashes(user: User, *, actor: User | None) ->
 
 
 PASSWORD_RESET_RESEND_COOLDOWN = timedelta(minutes=5)
-PASSWORD_RESET_PROCESSING_LEASE = timedelta(minutes=15)
+PASSWORD_RESET_PROCESSING_LEASE = timedelta(minutes=5)
 PASSWORD_RESET_DISPATCH_BACKOFF = timedelta(minutes=5)
 PASSWORD_RESET_MAX_SEND_ATTEMPTS = 5
 PASSWORD_RESET_TERMINAL_RETENTION = timedelta(hours=24)
 
 
-def dispatch_password_reset(reset_request_id: int) -> None:
-    """Publish one reset-delivery task; publication failure is recoverable."""
+def dispatch_password_reset(reset_request_id: int, *, initial: bool = False) -> None:
+    """Publish one reset-delivery task with atomic publication fencing."""
     from apps.accounts.tasks import send_password_reset
 
+    now = timezone.now()
+    attempts = PasswordResetRequest.objects.filter(
+        pk=reset_request_id,
+        processed_at__isnull=True,
+        failed_at__isnull=True,
+    )
+    if initial:
+        updated = attempts.update(last_dispatch_at=now)
+    else:
+        dispatch_cutoff = now - PASSWORD_RESET_DISPATCH_BACKOFF
+        retry_due = Q(next_retry_at__isnull=False, next_retry_at__lte=now)
+        publication_due = (
+            Q(last_dispatch_at__isnull=True) | Q(last_dispatch_at__lt=dispatch_cutoff) | retry_due
+        )
+        # Updating the attempt timestamp before publishing fences overlapping
+        # sweeper executions: the loser's conditional update matches zero rows.
+        updated = attempts.filter(publication_due).update(last_dispatch_at=now)
+    if not updated:
+        return
     try:
         send_password_reset.delay(reset_request_id)
     except Exception:
         # The row's dispatch_pending flag is the authoritative intent; the
         # beat sweeper republishes it after broker/transport recovery.
         logger.exception("password reset dispatch failed (request_id=%s)", reset_request_id)
-    try:
-        # Publication is unconfirmed until a worker claims the row, but the
-        # attempt timestamp backs the sweeper off while a broker/worker is down.
-        PasswordResetRequest.objects.filter(
-            pk=reset_request_id,
-            processed_at__isnull=True,
-            failed_at__isnull=True,
-        ).update(last_dispatch_at=timezone.now())
-    except Exception:
-        logger.exception(
-            "password reset dispatch bookkeeping failed (request_id=%s)", reset_request_id
-        )
 
 
 def queue_password_reset(*, email: str, app_origin: str) -> None:
@@ -726,7 +734,7 @@ def queue_password_reset(*, email: str, app_origin: str) -> None:
     user = User.objects.filter(email=normalized, is_active=True).first()
     with transaction.atomic():
         reset_request = PasswordResetRequest.objects.create(user=user, app_origin=app_origin)
-        transaction.on_commit(lambda: dispatch_password_reset(reset_request.pk))
+        transaction.on_commit(lambda: dispatch_password_reset(reset_request.pk, initial=True))
 
 
 def _finish_password_reset(reset_request_id: int, *, sent: bool) -> bool:
@@ -736,6 +744,7 @@ def _finish_password_reset(reset_request_id: int, *, sent: bool) -> bool:
         "processed_at": now,
         "dispatch_pending": False,
         "processing_started_at": None,
+        "processing_task_id": "",
         "next_retry_at": None,
     }
     if sent:
@@ -753,6 +762,7 @@ def _retry_or_fail_password_reset(reset_request: PasswordResetRequest, attempts:
             send_attempts=attempts,
             dispatch_pending=False,
             processing_started_at=None,
+            processing_task_id="",
             next_retry_at=None,
         )
         return False
@@ -761,15 +771,22 @@ def _retry_or_fail_password_reset(reset_request: PasswordResetRequest, attempts:
         send_attempts=attempts,
         next_retry_at=now + timedelta(seconds=retry_seconds),
         processing_started_at=None,
+        processing_task_id="",
         dispatch_pending=True,
     )
     return False
 
 
-def process_password_reset_request(reset_request_id: int) -> bool:
-    """Deliver one persisted reset request with lease and bounded SMTP retry.
+def process_password_reset_request(
+    reset_request_id: int, *, processing_task_id: str | None = None
+) -> bool:
+    """Deliver one persisted reset request with task-fenced lease/retry.
 
-    The atomic claim guards duplicate concurrent deliveries. Unknown,
+    The atomic claim guards duplicate concurrent deliveries. A broker
+    redelivery retains Celery's original task ID, so it can reclaim a
+    fresh lease abandoned by the worker that died handling that same
+    delivery; a separately published duplicate has a different task ID
+    and remains fenced until the lease expires. Unknown,
     inactive, coalesced, and cooldown-suppressed requests are terminal
     no-ops. Locally observed SMTP failure is retried through the sweeper;
     if the worker dies after SMTP acceptance but before recording success,
@@ -777,7 +794,12 @@ def process_password_reset_request(reset_request_id: int) -> bool:
     """
     now = timezone.now()
     lease_cutoff = now - PASSWORD_RESET_PROCESSING_LEASE
-    claimable = Q(processing_started_at__isnull=True) | Q(processing_started_at__lt=lease_cutoff)
+    task_id = processing_task_id or f"direct:{uuid.uuid4()}"
+    claimable = (
+        Q(processing_started_at__isnull=True)
+        | Q(processing_started_at__lt=lease_cutoff)
+        | Q(processing_task_id=task_id)
+    )
     retry_due = Q(next_retry_at__isnull=True) | Q(next_retry_at__lte=now)
     claimed = (
         PasswordResetRequest.objects.filter(
@@ -787,7 +809,11 @@ def process_password_reset_request(reset_request_id: int) -> bool:
         )
         .filter(claimable)
         .filter(retry_due)
-        .update(processing_started_at=now, dispatch_pending=False)
+        .update(
+            processing_started_at=now,
+            processing_task_id=task_id,
+            dispatch_pending=False,
+        )
     )
     if not claimed:
         return False
@@ -822,6 +848,7 @@ def process_password_reset_request(reset_request_id: int) -> bool:
             PasswordResetRequest.objects.filter(pk=reset_request.pk).update(
                 next_retry_at=now + PASSWORD_RESET_DISPATCH_BACKOFF,
                 processing_started_at=None,
+                processing_task_id="",
                 dispatch_pending=True,
             )
             return False
@@ -856,9 +883,10 @@ def process_password_reset_request(reset_request_id: int) -> bool:
 def sweep_password_reset_dispatches() -> int:
     """Republish lost/stalled reset deliveries and purge old terminal rows.
 
-    Publication attempts are backed off so a worker outage cannot amplify
-    the broker queue. Rows already claimed by a live worker are left alone;
-    stale claims are republished after the processing lease. Terminal rows
+    Publication attempts are fenced and backed off so worker outages can
+    only add queued broker messages at the sweeper's bounded retry rate.
+    Rows claimed by a live worker are left alone; stale claims are
+    republished after the processing lease. Terminal rows
     are retained briefly for duplicate-delivery idempotence/debugging and
     then purged so this public endpoint cannot grow the table indefinitely.
     """

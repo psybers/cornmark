@@ -24,6 +24,7 @@ class Migration(migrations.Migration):
                 ("dispatch_pending", models.BooleanField(default=True)),
                 ("last_dispatch_at", models.DateTimeField(blank=True, null=True)),
                 ("processing_started_at", models.DateTimeField(blank=True, null=True)),
+                ("processing_task_id", models.CharField(blank=True, default="", max_length=128)),
                 ("send_attempts", models.PositiveIntegerField(default=0)),
                 ("next_retry_at", models.DateTimeField(blank=True, null=True)),
                 ("email_sent_at", models.DateTimeField(blank=True, null=True)),

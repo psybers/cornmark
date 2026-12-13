@@ -170,6 +170,35 @@ def test_explicit_session_cookie_age_is_respected() -> None:
     assert _run_age_probe("3600") == "3600"
 
 
+_RESET_TIMEOUT_PROBE = "import config.settings as s; print(s.PASSWORD_RESET_TIMEOUT)"
+
+
+def _run_reset_timeout_probe(value: str | None) -> str:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DJANGO_")}
+    env["DJANGO_SECRET_KEY"] = "test-secret"
+    env["CORNMARK_APP_ORIGIN"] = "https://cornmark.example.test"
+    if value is not None:
+        env["DJANGO_PASSWORD_RESET_TIMEOUT"] = value
+    result = subprocess.run(
+        [sys.executable, "-c", _RESET_TIMEOUT_PROBE],
+        cwd=BACKEND_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return result.stdout.strip()
+
+
+def test_blank_password_reset_timeout_falls_back_to_one_hour() -> None:
+    assert _run_reset_timeout_probe("") == str(60 * 60)
+    assert _run_reset_timeout_probe("   ") == str(60 * 60)
+
+
+def test_explicit_password_reset_timeout_is_respected() -> None:
+    assert _run_reset_timeout_probe("900") == "900"
+
+
 _RATE_PROBE = (
     "import config.settings as s; print(s.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']['login'])"
 )
@@ -266,6 +295,7 @@ def test_app_origin_rejects_non_origin_components() -> None:
         "https://cornmark.example.test/?next=evil",
         "https://cornmark.example.test/#fragment",
         "not-a-url",
+        "https://" + "a" * 290 + ".example.test",
     ):
         result = _run_origin_probe(value)
         assert result.returncode != 0, value
