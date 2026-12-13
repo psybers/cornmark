@@ -264,7 +264,7 @@ test.describe("review and export", () => {
 
     // Review statistics render for the fully graded eligible work.
     await expect(
-      page.getByRole("heading", { name: "Review totals" }),
+      page.getByRole("heading", { name: "Review & export" }),
     ).toBeVisible();
     await expect(page.getByText("Fully graded:")).toBeVisible();
     await expect(page.getByText("missing and incomplete work is never counted as zero")).toBeVisible();

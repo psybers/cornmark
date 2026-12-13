@@ -7,7 +7,7 @@ order: 13
 
 ## Grading matrix and workspace
 
-This pipeline also grades **PDF assignments** — same matrix, workspace, review totals, learner grade release/regrade requests, and LMS export, minus packet matching. See [PDF assignments for staff](pdf-assignments-staff.md).
+This pipeline also grades **PDF assignments** — same matrix, workspace, review results, learner grade release/regrade requests, and LMS export, minus packet matching. See [PDF assignments for staff](pdf-assignments-staff.md).
 
 Open a submission from the grading matrix to grade leaf-by-leaf. The matrix can filter by submission state (submitted, missing, excluded, import-failed, pending replacement, and so on) and grading result, and its cells distinguish graded, draft, ungraded, and not-applicable answers. Instructors can acknowledge pending replacement attempts and reinstate excluded submissions from the matrix.
 
@@ -37,7 +37,7 @@ If groups are still unfinalized, the page warns before opening the grading works
 
 ## Review and learner release
 
-**Review totals** summarizes eligible submissions, complete/incomplete/missing/excluded counts, per-question statistics, and a downloadable CSV. Statistics cover only fully graded eligible submissions — missing and incomplete work is never counted as zero.
+**Review & export** summarizes eligible submissions, complete/incomplete/missing/excluded counts, per-question statistics, and a downloadable CSV. Statistics cover only fully graded eligible submissions — missing and incomplete work is never counted as zero.
 
 - **Review approval** records that an instructor reviewed the current results revision. Any later score or identity change makes it stale. Unresolved exam-match issues block approval.
 - **Release grades to learners** is a separate, permanent action available to course staff (instructors and TAs). It moves the exam to **Grades released** for learners with matched exam work and exposes each learner's own per-question scores, applied rubric items, and comments on the learner exam view; it requires inline confirmation, does not send anything to the LMS, and cannot be undone.
@@ -49,4 +49,4 @@ If groups are still unfinalized, the page warns before opening the grading works
 
 TAs can grade, review, and release learner grades, but cannot approve review or export.
 
-![Review totals page](images/review-totals.png)
+![Review & export page](images/review-totals.png)

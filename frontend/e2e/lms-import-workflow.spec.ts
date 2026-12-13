@@ -432,7 +432,7 @@ test.describe("LMS import golden path", () => {
       `/courses/${courseId}/assignments/${assignmentId}/review`,
     );
     await expect(
-      page.getByRole("heading", { name: "Review totals" }),
+      page.getByRole("heading", { name: "Review & export" }),
     ).toBeVisible();
     await expect(
       page.getByRole("cell", { name: "90.00" }).first(),

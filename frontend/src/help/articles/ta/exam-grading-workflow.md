@@ -15,7 +15,7 @@ Open submissions from the grading matrix and grade leaf-by-leaf in the workspace
 
 ## Review and learner release
 
-**Review totals** summarizes the current results revision — eligible submissions, per-question statistics, and a downloadable CSV. You can view it at any time, but only an instructor can approve a revision for export.
+**Review & export** summarizes the current results revision — eligible submissions, per-question statistics, and a downloadable CSV. You can view it at any time, but only an instructor can approve a revision for export.
 
 You can **release grades to learners**, which permanently exposes each learner's own per-question scores, rubric selections, and comments on their exam view. Release is a course-staff action and cannot be undone.
 
@@ -27,7 +27,7 @@ Once grades are released, learners can dispute a question. Disputes appear under
 
 - Edit the outline, rubric setup, or template versions.
 - Upload or manage scan batches, or verify/override student matches.
-- Approve review totals or export grades to the LMS.
+- Approve review results or export grades to the LMS.
 - Manage course membership or settings.
 
 Deeper dives for the instructor-run steps: [Exam templates and outlines](exam-template-outline.md), [Scan batches and matching](scan-batches-matching.md).
