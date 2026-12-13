@@ -37,7 +37,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
-import { ErrorState, LoadingState } from "../components/states";
+import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { getLanguageUi } from "../lib/languages";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -213,9 +213,7 @@ export function CodeProjectPage() {
           />
         </div>
         {actionError ? (
-          <p role="alert" className="mt-2 text-sm text-red-700">
-            {actionError}
-          </p>
+          <InlineError className="mt-2">{actionError}</InlineError>
         ) : null}
       </div>
 

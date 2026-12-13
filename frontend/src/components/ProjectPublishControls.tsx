@@ -6,6 +6,7 @@ import {
   unpublishCodeProject,
   type CodeProject,
 } from "../api/client";
+import { InlineError } from "./states";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -147,9 +148,7 @@ export function ProjectPublishControls({
         )}
       </div>
       {error ? (
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError className="mt-2">{error}</InlineError>
       ) : null}
     </div>
   );
