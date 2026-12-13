@@ -584,14 +584,14 @@ export function RubricPanel({
                           ),
                         );
                       }}
-                      className="font-semibold underline"
+                      className="font-semibold hover:underline"
                     >
                       Confirm
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteId(null)}
-                      className="underline"
+                      className="hover:underline"
                     >
                       Cancel
                     </button>

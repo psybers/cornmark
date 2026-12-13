@@ -105,7 +105,7 @@ export function PdfTemplatePage() {
           Upload the blank template PDF for{" "}
           <Link
             to={`/courses/${courseId}/pdf-assignments/${pid}`}
-            className="text-sky-700 hover:underline"
+            className="text-sky-700 underline underline-offset-2"
           >
             {assignmentTitle || "this assignment"}
           </Link>{" "}
@@ -406,7 +406,7 @@ function TemplateEditor({
         </p>
         <a
           href={pdfTemplateFileUrl(courseId, pid)}
-          className="text-sky-700 hover:underline"
+          className="text-sky-700 underline underline-offset-2"
         >
           Download template PDF
         </a>

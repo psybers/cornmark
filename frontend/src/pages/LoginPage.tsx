@@ -182,7 +182,7 @@ export function LoginPage() {
       </form>
       <p className="mt-4 text-sm text-slate-600">
         New student?{" "}
-        <Link to="/register" className="text-sky-700 hover:underline">
+        <Link to="/register" className="text-sky-700 underline underline-offset-2">
           Register as a student
         </Link>
       </p>

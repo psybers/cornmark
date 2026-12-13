@@ -358,11 +358,11 @@ function QuestionRow({
                   type="button"
                   onClick={() => handlers.onConfirmDelete(q)}
                   disabled={busy}
-                  className="font-semibold underline"
+                  className="font-semibold hover:underline"
                 >
                   Confirm
                 </button>
-                <button type="button" onClick={handlers.onCancelDelete} className="underline">
+                <button type="button" onClick={handlers.onCancelDelete} className="hover:underline">
                   Cancel
                 </button>
               </span>

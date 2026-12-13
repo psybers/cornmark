@@ -198,7 +198,7 @@ export function QuizzesPage() {
                   <td className="px-4 py-3">
                     <Link
                       to={`/courses/${courseId}/quizzes/${q.id}`}
-                      className="text-sky-700 hover:underline"
+                      className="text-sky-700 underline underline-offset-2"
                     >
                       {q.assignment_name}
                     </Link>
