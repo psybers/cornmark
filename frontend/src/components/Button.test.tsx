@@ -32,6 +32,7 @@ describe("Button", () => {
       <>
         <Button variant="emphasis">Emphasis</Button>
         <Button variant="success">Success</Button>
+        <Button variant="warning">Warning</Button>
       </>,
     );
     const emphasis = screen.getByRole("button", { name: "Emphasis" });
@@ -40,6 +41,9 @@ describe("Button", () => {
     const success = screen.getByRole("button", { name: "Success" });
     expect(success).toHaveClass("bg-emerald-700", "text-white", "hover:bg-emerald-800");
     expect(success).not.toHaveClass("bg-sky-700", "bg-slate-700");
+    const warning = screen.getByRole("button", { name: "Warning" });
+    expect(warning).toHaveClass("bg-amber-700", "text-white", "hover:bg-amber-800");
+    expect(warning).not.toHaveClass("bg-sky-700", "bg-slate-700", "bg-emerald-700");
   });
 
   it("passes through native button attributes and forwards refs", () => {

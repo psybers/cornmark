@@ -19,6 +19,7 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
   secondary: "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50",
   danger: "bg-red-700 text-white hover:bg-red-800",
   subtle: "text-slate-700 hover:bg-slate-100",
+  // Caution/attention action (e.g. overwriting a conflicting server version).
   warning: "bg-amber-700 text-white hover:bg-amber-800",
   // Neutral high-emphasis action (e.g. "Save & next ungraded", compact
   // export recovery): visually distinct from the sky primary and the

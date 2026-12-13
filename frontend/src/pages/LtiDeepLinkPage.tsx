@@ -222,14 +222,15 @@ export function LtiDeepLinkPage() {
               </div>
             </div>
           ) : (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="lg"
+              className="mt-6 rounded-lg py-3 text-slate-900 hover:border-slate-500"
               disabled={pending !== null}
               onClick={() => setCreating(true)}
-              className="mt-6 rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-medium text-slate-900 hover:border-slate-500 disabled:opacity-50"
             >
               Create a new CornMark assignment
-            </button>
+            </Button>
           )}
         </>
       )}

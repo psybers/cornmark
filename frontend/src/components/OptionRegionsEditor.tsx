@@ -203,18 +203,15 @@ export function OptionRegionsEditor({
         >
           {detecting ? "Detecting…" : "Auto-detect regions"}
         </Button>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="xs"
+          className={`py-1 ${adding ? "border-amber-600 text-amber-700 hover:bg-amber-50" : "border-slate-400"}`}
           disabled={disabled}
           onClick={() => setAdding((v) => !v)}
-          className={`rounded border px-2 py-1 text-xs font-medium disabled:opacity-50 ${
-            adding
-              ? "border-amber-600 text-amber-700"
-              : "border-slate-400 text-slate-700 hover:bg-slate-50"
-          }`}
         >
           {adding ? "Cancel add" : "Add region"}
-        </button>
+        </Button>
         {adding ? (
           <span className="text-xs text-amber-700">Drag on the image to draw a region.</span>
         ) : null}
