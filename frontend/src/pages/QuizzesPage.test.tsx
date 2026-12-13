@@ -93,6 +93,11 @@ const ASSIGNMENTS = {
   next: null,
 };
 
+const COURSES = {
+  results: [{ ...COURSE, id: "1", name: "Bio 101", role: "instructor" }],
+  next: null,
+};
+
 const SYNC_PROMPT = {
   id: 3,
   quiz_id: 7,
@@ -120,6 +125,12 @@ function stubFetch(
     requests.push({ url, method, body: parsed });
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    if (url === "/api/v1/courses/" && method === "GET") {
+      return Promise.resolve(jsonResponse(COURSES));
+    }
+    if (url === "/api/v1/courses/1/quizzes/duplicate/" && method === "POST") {
+      return Promise.resolve(jsonResponse({ id: 11 }, 201));
     }
     if (url === "/api/v1/courses/1/" && method === "GET") {
       return Promise.resolve(jsonResponse(course));
@@ -297,4 +308,41 @@ describe("QuizzesPage", () => {
       expect(screen.queryByText("LMS changes to review")).not.toBeInTheDocument();
     });
   });
+  it("renders Duplicate left of New quiz and duplicates within the course", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByText("Chapter 3 quiz");
+    const duplicate = screen.getByRole("button", { name: "Duplicate" });
+    const create = screen.getByRole("button", { name: "New quiz" });
+    expect(duplicate.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(duplicate);
+    expect(screen.getByRole("dialog", { name: "Duplicate a quiz" })).toBeInTheDocument();
+    const sourceSelect = (await screen.findByLabelText(/Quiz to copy/)) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(sourceSelect.options).some((o) => o.value === "7")).toBe(true),
+    );
+    fireEvent.change(sourceSelect, { target: { value: "7" } });
+    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    fireEvent.change(targetSelect, { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate quiz" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) => r.url === "/api/v1/courses/1/quizzes/duplicate/" && r.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    const post = requests.find((r) => r.url.endsWith("/duplicate/"));
+    expect(post?.body).toEqual({ source_quiz_id: 7, assignment_id: 6 });
+    expect(await screen.findByText("Quiz detail")).toBeInTheDocument();
+  });
+
+  it("shows quiz duplication to TAs", async () => {
+    stubFetch(undefined, [QUIZ_LIST_ITEM], [], { ...COURSE, role: "ta" });
+    renderPage();
+    await screen.findByText("Chapter 3 quiz");
+    expect(screen.getByRole("button", { name: "Duplicate" })).toBeInTheDocument();
+  });
+
 });

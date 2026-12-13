@@ -321,7 +321,9 @@ describe("CodeProjectsPage", () => {
     expect(screen.getByRole("progressbar", { name: "Submissions progress" })).toHaveAttribute(
       "aria-valuenow",
       "40",
-    );
+    );    const duplicate = screen.getByRole("button", { name: "Duplicate" });
+    const create = screen.getByRole("button", { name: "New code project" });
+    expect(duplicate.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("shows published projects as published/open/closed by schedule", async () => {
@@ -358,7 +360,7 @@ describe("CodeProjectsPage", () => {
     );
     renderPage();
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    fireEvent.click(screen.getByRole("button", { name: "New code project" }));
     fireEvent.change(screen.getByLabelText(/LMS assignment/), {
       target: { value: "6" },
     });
@@ -392,7 +394,7 @@ describe("CodeProjectsPage", () => {
     });
     renderPage();
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    fireEvent.click(screen.getByRole("button", { name: "New code project" }));
     // Disconnected courses default to a new CornMark assignment.
     expect(await screen.findByLabelText("Assignment name")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Assignment name"), {
@@ -426,7 +428,7 @@ describe("CodeProjectsPage", () => {
     });
     renderPage();
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    fireEvent.click(screen.getByRole("button", { name: "New code project" }));
     const select = (await screen.findByLabelText("Assignment")) as HTMLSelectElement;
     expect(
       Array.from(select.options).some((o) => o.value === "__new_local__"),
@@ -437,7 +439,7 @@ describe("CodeProjectsPage", () => {
     stubFetch();
     renderPage();
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    fireEvent.click(screen.getByRole("button", { name: "New code project" }));
     const submit = screen.getByRole("button", { name: "Create project" });
     expect(submit).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/LMS assignment/), {
@@ -452,7 +454,7 @@ describe("CodeProjectsPage", () => {
     stubFetch();
     renderPage();
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    fireEvent.click(screen.getByRole("button", { name: "New code project" }));
     const packages = screen.getByLabelText(/Required packages/) as HTMLTextAreaElement;
     expect(packages.placeholder).toBe("");
     fireEvent.change(screen.getByLabelText("Language"), { target: { value: "python" } });
@@ -465,7 +467,7 @@ describe("CodeProjectsPage", () => {
     const requests = stubFetch();
     renderPage();
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    fireEvent.click(screen.getByRole("button", { name: "New code project" }));
     fireEvent.change(screen.getByLabelText(/LMS assignment/), {
       target: { value: "6" },
     });
@@ -485,7 +487,7 @@ describe("CodeProjectsPage", () => {
     const requests = stubFetch();
     renderPage();
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    fireEvent.click(screen.getByRole("button", { name: "New code project" }));
     fireEvent.change(screen.getByLabelText(/LMS assignment/), {
       target: { value: "6" },
     });
@@ -505,7 +507,7 @@ describe("CodeProjectsPage", () => {
     stubFetch();
     renderPage();
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    fireEvent.click(screen.getByRole("button", { name: "New code project" }));
     const select = screen.getByLabelText(/LMS assignment/) as HTMLSelectElement;
     const linked = Array.from(select.options).find((o) => o.value === "5");
     expect(linked?.disabled).toBe(true);
@@ -517,7 +519,7 @@ describe("CodeProjectsPage", () => {
     stubFetch();
     renderPage();
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    fireEvent.click(screen.getByRole("button", { name: "New code project" }));
     const select = screen.getByLabelText(/LMS assignment/) as HTMLSelectElement;
     const exam = Array.from(select.options).find((o) => o.value === "7");
     expect(exam?.disabled).toBe(true);
@@ -530,7 +532,7 @@ describe("CodeProjectsPage", () => {
     stubFetch();
     renderPage();
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    fireEvent.click(screen.getByRole("button", { name: "New code project" }));
     const select = screen.getByLabelText(/LMS assignment/) as HTMLSelectElement;
     const quiz = Array.from(select.options).find((o) => o.value === "8");
     expect(quiz?.disabled).toBe(true);
@@ -541,7 +543,7 @@ describe("CodeProjectsPage", () => {
     stubFetch();
     renderPage();
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    fireEvent.click(screen.getByRole("button", { name: "New code project" }));
     const openInput = screen.getByLabelText(/Opens at/) as HTMLInputElement;
     const dueInput = screen.getByLabelText(/Due at/) as HTMLInputElement;
     expect(openInput.value).toBe("");

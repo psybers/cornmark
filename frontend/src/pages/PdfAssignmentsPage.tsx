@@ -35,6 +35,7 @@ import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { DuplicatePdfAssignmentDialog } from "../components/DuplicatePdfAssignmentDialog";
 import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -64,6 +65,7 @@ export function PdfAssignmentsPage() {
   const [showCreate, setShowCreate] = useState(
     () => searchParams.get("new") === "1",
   );
+  const [showDuplicate, setShowDuplicate] = useState(false);
   const initialAssignmentId = searchParams.get("assignment") ?? undefined;
 
   const load = useCallback(async () => {
@@ -118,12 +120,21 @@ export function PdfAssignmentsPage() {
         title="PDF assignments"
         description="PDF assignments linked to existing LMS assignments. Students upload a single PDF per attempt; instructors set the outline, rubric, and grading."
         actions={
-          isStaff && !showCreate ? (
-            <Button variant="primary" size="lg"
-              onClick={() => setShowCreate(true)}
-            >
-              New assignment
-            </Button>
+          isStaff && !showCreate && !showDuplicate ? (
+            <>
+              {role === "instructor" ? (
+                <Button variant="secondary" size="lg" className="border-sky-700 text-sky-700 hover:bg-sky-50"
+                  onClick={() => setShowDuplicate(true)}
+                >
+                  Duplicate
+                </Button>
+              ) : null}
+              <Button variant="primary" size="lg"
+                onClick={() => setShowCreate(true)}
+              >
+                New assignment
+              </Button>
+            </>
           ) : null
         }
       />
@@ -145,6 +156,17 @@ export function PdfAssignmentsPage() {
           onCreated={(pdf) => {
             setShowCreate(false);
             void navigate(`/courses/${courseId}/pdf-assignments/${pdf.id}`);
+          }}
+        />
+      ) : null}
+
+      {showDuplicate && courseId ? (
+        <DuplicatePdfAssignmentDialog
+          currentCourseId={courseId}
+          onCancel={() => setShowDuplicate(false)}
+          onDuplicated={(pdf, targetCourseId) => {
+            setShowDuplicate(false);
+            void navigate(`/courses/${targetCourseId}/pdf-assignments/${pdf.id}`);
           }}
         />
       ) : null}

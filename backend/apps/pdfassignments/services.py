@@ -15,6 +15,7 @@ instructors *and* TAs for this domain per the M5 broadening) is
 enforced at the API layer.
 """
 
+import copy
 from datetime import datetime
 from typing import Any
 
@@ -22,11 +23,18 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import exceptions
 
+from apps.assignments.models import Question
 from apps.courses import regrade_windows
 from apps.courses.models import Course
 from apps.lms.models import Assignment, Enrollment, Submission
-from apps.pdfassignments.models import PdfAssignment, SubmissionFormat
+from apps.pdfassignments.models import (
+    PdfAssignment,
+    PdfTemplate,
+    PdfTemplateRevision,
+    SubmissionFormat,
+)
 from apps.penalties import services as penalties_services
+from apps.storage import default_store
 from config.exceptions import ConflictError
 
 # Markdown description bound (same as the code-project description).
@@ -223,6 +231,102 @@ def create_pdf_assignment(
     except IntegrityError as exc:
         # The exists() race: the assignment OneToOne is the authoritative guard.
         raise ConflictError("This assignment already has a PDF assignment.") from exc
+
+
+def _remap_template_regions(
+    regions: Any, id_map: dict[int, int], leaf_ids: set[int]
+) -> list[dict[str, Any]]:
+    """Rewrite copied fixed-template question regions onto the copied outline."""
+    out: list[dict[str, Any]] = []
+    for region in regions or []:
+        if not isinstance(region, dict):
+            continue
+        remapped = copy.deepcopy(region)
+        if remapped.get("kind") == "question":
+            try:
+                new_id = id_map.get(int(str(remapped.get("question_id"))))
+            except (TypeError, ValueError):
+                new_id = None
+            if new_id is None or new_id not in leaf_ids:
+                continue
+            remapped["question_id"] = new_id
+        out.append(remapped)
+    return out
+
+
+@transaction.atomic
+def duplicate_pdf_assignment(
+    *,
+    source: PdfAssignment,
+    course: Course,
+    assignment: Assignment,
+    actor: Any,
+) -> PdfAssignment:
+    """Clone a PDF assignment's configuration onto a fresh LMS assignment.
+
+    Copies the profile settings, draft outline/rubrics, and — for
+    fixed-length assignments — the current template revision with question
+    regions remapped onto the copied outline. The copy is always an
+    unpublished draft: no publications, submissions, groups, selections,
+    grades, releases, extensions, review/export state, or revision history
+    carry over.
+    """
+    from apps.assignments import services as outline_services
+    from apps.pdfassignments import templates as template_services
+
+    pdf = create_pdf_assignment(
+        course=course,
+        assignment=assignment,
+        open_at=source.open_at,
+        due_at=source.due_at,
+        allow_late_submissions=source.allow_late_submissions,
+        late_cutoff_at=source.late_cutoff_at,
+        late_penalty=copy.deepcopy(source.late_penalty),
+        regrade_request_window_days=source.regrade_request_window_days,
+        regrade_request_window_unlimited=source.regrade_request_window_unlimited,
+        group_submissions=source.group_submissions,
+        group_max_size=source.group_max_size,
+        description=source.description,
+        submission_format=source.submission_format,
+    )
+    id_map = outline_services.duplicate_outline(
+        source_assignment=source.assignment, target_assignment=assignment
+    )
+
+    source_template = template_services.template_for(source)
+    if source.submission_format != SubmissionFormat.FIXED or source_template is None:
+        return pdf
+
+    template = PdfTemplate.objects.create(pdf=pdf, created_by=actor)
+    current = source_template.current_revision
+    if current is not None:
+        leaf_ids = set(
+            Question.objects.filter(assignment=assignment)
+            .exclude(children__isnull=False)
+            .values_list("id", flat=True)
+        )
+        regions = template_services._validate_regions(
+            _remap_template_regions(current.regions, id_map, leaf_ids),
+            current.page_count,
+            assignment,
+        )
+        pdf_bytes = default_store.open(current.object_key).read()
+        object_key, digest = template_services._store_pdf(course.id, assignment.id, pdf_bytes)
+        revision = PdfTemplateRevision.objects.create(
+            template=template,
+            revision=1,
+            object_key=object_key,
+            sha256=digest,
+            page_count=current.page_count,
+            page_dimensions=copy.deepcopy(current.page_dimensions),
+            regions=regions,
+            settings=copy.deepcopy(current.settings),
+            processing_version=current.processing_version,
+            created_by=actor,
+        )
+        template.current_revision = revision
+        template.save(update_fields=["current_revision", "updated_at"])
+    return pdf
 
 
 def update_pdf_assignment(
