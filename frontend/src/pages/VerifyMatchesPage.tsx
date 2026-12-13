@@ -30,7 +30,7 @@ import { PdfPageThumb } from "../components/PdfPageThumb";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { StatusBadge } from "../components/StatusBadge";
 import { StatusText } from "../components/StatusText";
-import { EmptyState, InlineError, LoadingState } from "../components/states";
+import { EmptyState, InlineError, InlineLoading, LoadingState } from "../components/states";
 import { formatPageRanges } from "../lib/pageRanges";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -851,7 +851,7 @@ function PacketCard({
 
       <div className="mt-2">
         {crops === null ? (
-          <p className="text-xs text-slate-600">Loading identity crops…</p>
+          <InlineLoading label="Loading identity crops…" className="text-xs" />
         ) : crops.length === 0 ? (
           <p className="text-xs text-slate-600">
             No identity regions on this template revision.

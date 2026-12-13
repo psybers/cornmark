@@ -38,7 +38,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
-import { ErrorState, InlineError, LoadingState } from "../components/states";
+import { ErrorState, InlineError, InlineLoading, LoadingState } from "../components/states";
 import { getLanguageUi } from "../lib/languages";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -276,7 +276,7 @@ export function CodeProjectPage() {
                         {JSON.stringify(versionDetail.snapshot, null, 2)}
                       </pre>
                     ) : (
-                      <p className="text-sm text-slate-600">Loading snapshot…</p>
+                      <InlineLoading label="Loading snapshot…" />
                     )}
                   </div>
                 ) : null}

@@ -121,6 +121,7 @@ describe("QuizQuestionEditor", () => {
   it("renders the question tree with points total", async () => {
     stubFetch();
     renderEditor();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading questions…");
     expect(await screen.findByText("Define osmosis")).toBeInTheDocument();
     expect(screen.getByText("Section B")).toBeInTheDocument();
     expect(screen.getByText("Child question")).toBeInTheDocument();

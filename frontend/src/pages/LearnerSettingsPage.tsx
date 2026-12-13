@@ -40,7 +40,7 @@ export function LearnerSettingsPage() {
   }, []);
 
   if (!checked) {
-    return <LoadingState label="Loading settings" />;
+    return <LoadingState label="Loading settings…" />;
   }
   if (me !== null && !me.is_learner) {
     // Staff belong on the full settings page; symmetric with the learner

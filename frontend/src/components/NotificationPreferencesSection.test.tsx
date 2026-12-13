@@ -65,6 +65,9 @@ describe("NotificationPreferencesSection", () => {
   it("renders all six toggles on by default", async () => {
     stubApi();
     render(<NotificationPreferencesSection />);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Loading notification settings…",
+    );
     expect(
       await screen.findByRole("heading", { name: "Email notifications" }),
     ).toBeInTheDocument();
