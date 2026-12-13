@@ -41,6 +41,7 @@ import {
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatAttempts } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -57,7 +58,7 @@ function errorDetail(e: unknown, fallback: string): string {
 function grantSummary(extension: ProjectExtension, timeZone: string | null): string {
   const parts: string[] = [];
   if (extension.extra_attempts !== null) {
-    parts.push(`+${extension.extra_attempts} attempt${extension.extra_attempts === 1 ? "" : "s"}`);
+    parts.push(`+${formatAttempts(extension.extra_attempts)}`);
   }
   if (extension.extended_due_at !== null) {
     parts.push(`due ${formatDateTimeInTimeZone(extension.extended_due_at, timeZone)}`);

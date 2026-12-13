@@ -1,3 +1,5 @@
+import { formatPoints } from "../lib/points";
+
 /**
  * Shared learner-facing feedback presentation: one visual hierarchy for
  * score, rubric/comment feedback, and correctness across exams, PDF
@@ -5,6 +7,7 @@
  * data differs per assessment type, but equivalent information should
  * look equivalent).
  */
+
 
 /** Labeled block for free-text instructor feedback on a graded item. */
 export function InstructorComment({ comment }: { comment: string }) {
@@ -19,7 +22,7 @@ export function InstructorComment({ comment }: { comment: string }) {
 }
 
 /**
- * Score line in the shared "earned / available pts" form. `maxPoints`
+ * Score line in the shared "earned / available point units" form. `maxPoints`
  * may be null when the item carries no point value.
  */
 export function ScoreLine({
@@ -34,7 +37,7 @@ export function ScoreLine({
   return (
     <span className={`text-sm ${className}`}>
       <span className="font-semibold text-slate-900">{score}</span>
-      {maxPoints !== null ? ` / ${maxPoints}` : ""} pts
+      {maxPoints !== null ? ` / ${formatPoints(maxPoints)}` : ""}
     </span>
   );
 }

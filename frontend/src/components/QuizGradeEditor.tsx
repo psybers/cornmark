@@ -13,6 +13,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "./formErrors";
+import { formatScoreOutOf } from "../lib/points";
 
 
 export function quizGradeSummary(grade: QuizStaffGrade | undefined | null): string {
@@ -21,7 +22,7 @@ export function quizGradeSummary(grade: QuizStaffGrade | undefined | null): stri
   const src =
     grade.source === "auto" ? "Auto" : grade.source === "manual" ? "Manual" : "";
   const label = src ? `${src}: ` : "";
-  return `${label}${grade.points ?? "—"} / ${grade.max_points}`;
+  return `${label}${formatScoreOutOf(grade.points ?? "—", grade.max_points)}`;
 }
 
 /** Per-question manual grade editor (score, comment, exclude, CAS). */

@@ -54,6 +54,7 @@ import {
 } from "../lib/codeHighlight";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -1378,7 +1379,7 @@ export function CodeProjectAttemptPage() {
                         {run.status}
                       </span>
                       score {run.score}
-                      {run.points !== null ? ` / ${run.points}` : ""}
+                      {run.points !== null ? ` / ${formatPoints(run.points)}` : ""}
                       {details.exit_code !== null && details.exit_code !== undefined
                         ? ` · exit ${details.exit_code}`
                         : ""}

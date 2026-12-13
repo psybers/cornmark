@@ -39,6 +39,7 @@ import { quizSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { buildQuizSections } from "../lib/quizSections";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatPoints } from "../lib/points";
 
 const AUTOSAVE_DELAY_MS = 800;
 
@@ -135,7 +136,7 @@ function ReleasedGrade({
       <p className="text-sm">
         <span className="font-semibold text-slate-900">{grade.points}</span>
         {" / "}
-        {grade.max_points} pts
+        {formatPoints(grade.max_points)}
         {autoGraded ? (
           <>
             {" "}
@@ -919,7 +920,7 @@ export function LearnerQuizPage() {
           </div>
         ) : null}
         <p className="mt-1 text-sm text-slate-600">
-          {detail.points_possible} points
+          {formatPoints(detail.points_possible)}
           {detail.opens_at ? ` · Opens ${fmtDateTime(detail.opens_at, detail.time_zone)}` : ""}
           {detail.due_at ? ` · Due ${fmtDateTime(detail.due_at, detail.time_zone)}` : ""}
           {detail.allow_late_submissions ? " · late submissions accepted" : ""}
@@ -942,7 +943,7 @@ export function LearnerQuizPage() {
                   (attempt.grade_totals.complete ? "" : " (some questions not yet graded)") +
                   (attempt.grade_totals.late_penalty &&
                   Number(attempt.grade_totals.late_penalty) > 0
-                    ? ` · late penalty −${attempt.grade_totals.late_penalty}` +
+                    ? ` · late penalty −${formatPoints(attempt.grade_totals.late_penalty)}` +
                       (attempt.grade_totals.adjusted
                         ? `, adjusted ${attempt.grade_totals.adjusted}`
                         : "")

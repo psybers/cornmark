@@ -24,8 +24,9 @@ import {
   RegradeRequestStatus,
 } from "./RegradeRequestStatus";
 import { EmptyState, ErrorState, LoadingState } from "./states";
-import { InstructorComment } from "./feedback";
+import { InstructorComment, ScoreLine } from "./feedback";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { formatPoints } from "../lib/points";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -91,12 +92,9 @@ function PdfGradeQuestionResult({
         <h3 className="text-sm font-semibold text-slate-900">{question.title}</h3>
         <span className="text-sm text-slate-600">
           {result ? (
-            <>
-              <span className="font-semibold text-slate-900">{result.score}</span>
-              {question.points !== null ? ` / ${question.points}` : ""} pts
-            </>
+<ScoreLine score={result.score} maxPoints={question.points} />
           ) : question.points !== null ? (
-            <>{question.points} pts</>
+            <>{formatPoints(question.points)}</>
           ) : null}
         </span>
       </div>
@@ -130,7 +128,7 @@ function PdfGradeQuestionResult({
           ) : null}
           {result.adjustment !== "0.00" && result.adjustment !== "0" ? (
             <p className="text-sm text-slate-600">
-              Adjustment: {result.adjustment}
+              Adjustment: {formatPoints(result.adjustment)}
             </p>
           ) : null}
           {result.items.length > 0 ? (
@@ -145,7 +143,7 @@ function PdfGradeQuestionResult({
                       {item.title}
                     </span>
                     <span className="text-xs text-slate-600">
-                      {item.points !== null ? `${item.points} pts` : ""}
+                      {item.points !== null ? `${formatPoints(item.points)}` : ""}
                       {item.group ? ` · ${item.group}` : ""}
                     </span>
                   </div>
@@ -244,11 +242,11 @@ export function LearnerPdfGradesSection({
           <p className="text-sm text-slate-600">
             {grades.all_graded ? "Score" : "Partial score"}:{" "}
             <span className="font-semibold text-slate-900">{grades.total}</span> /{" "}
-            {grades.points_possible} pts
+            {formatPoints(grades.points_possible)}
             {grades.late_penalty && Number(grades.late_penalty) > 0 ? (
               <span className="text-amber-700">
                 {" "}
-                — late penalty −{grades.late_penalty} pts
+                — late penalty −{formatPoints(grades.late_penalty)}
                 {grades.adjusted_total != null
                   ? `, adjusted ${grades.adjusted_total}`
                   : ""}

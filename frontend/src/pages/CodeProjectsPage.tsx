@@ -39,6 +39,7 @@ import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { getLanguageUi } from "../lib/languages";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -496,7 +497,7 @@ function CreateProjectForm({
                       : null;
               return (
                 <option key={a.id} value={a.id} disabled={reason !== null}>
-                  {a.name} ({a.points_possible} pts){reason ? ` — ${reason}` : ""}
+                  {a.name} ({formatPoints(a.points_possible)}){reason ? ` — ${reason}` : ""}
                 </option>
               );
             })}

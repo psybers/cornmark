@@ -27,6 +27,7 @@ import {
   type CriterionScoreContext,
   type TestRunContext,
 } from "./ProjectRegradeResolve";
+import { formatPoints } from "../lib/points";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -110,7 +111,7 @@ function RequestDetail({
           <p className="mt-1 text-slate-700">
             {runContext
               ? `Test run ${runContext.status ?? "—"} · score ${runContext.score ?? "—"}${
-                  runContext.points ? ` / ${runContext.points}` : ""
+                  runContext.points ? ` / ${formatPoints(runContext.points)}` : ""
                 }`
               : "No test run on the current results version."}
             {detail.rerun_item_status

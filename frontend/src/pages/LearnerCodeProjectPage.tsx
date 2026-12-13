@@ -45,6 +45,7 @@ import { buildSubmissionArchive } from "../lib/submissionArchive";
 import { projectSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatAttempts, formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -347,7 +348,7 @@ function AttemptResults({
           results.late_penalty != null &&
           Number(results.late_penalty) > 0 ? (
             <span className="text-amber-700">
-              Late penalty −{results.late_penalty}
+              Late penalty −{formatPoints(results.late_penalty!)}
               {results.adjusted_total != null
                 ? ` · adjusted ${results.adjusted_total}`
                 : ""}
@@ -423,7 +424,7 @@ function AttemptResults({
                       {t.passed ? "Passed" : "Failed"}
                     </span>
                     {t.score}
-                    {t.points ? ` / ${t.points}` : ""}
+                    {t.points ? ` / ${formatPoints(t.points)}` : ""}
                   </span>
                 </button>
                 {showDisputeControls && testRef !== null ? (
@@ -504,7 +505,7 @@ function AttemptResults({
                       {m.score ?? "—"}
                     </span>
                     {" / "}
-                    {m.max_points} pts
+                    {formatPoints(m.max_points)}
                   </span>
                 </div>
                 {m.comment ? (
@@ -840,8 +841,8 @@ export function LearnerCodeProjectPage() {
     project.attempt_limit === null
       ? "Unlimited attempts"
       : project.attempts_remaining === 0
-        ? `All ${project.attempt_limit} attempt${project.attempt_limit === 1 ? "" : "s"} used`
-        : `${project.attempts_remaining} of ${project.attempt_limit} attempt${project.attempt_limit === 1 ? "" : "s"} remaining`;
+        ? `All ${formatAttempts(project.attempt_limit)} used`
+        : `${project.attempts_remaining} of ${formatAttempts(project.attempt_limit)} remaining`;
   const groupAtMax =
     groupDoc?.group != null &&
     groupDoc.group_max_size !== null &&

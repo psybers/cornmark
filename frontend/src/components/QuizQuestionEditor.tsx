@@ -35,6 +35,7 @@ import {
   ALL_QUIZ_FILE_TYPE_TOKENS,
   QUIZ_FILE_TYPES,
 } from "../lib/quizFileTypes";
+import { formatPoints } from "../lib/points";
 
 interface TreeNode {
   q: QuizQuestionNode;
@@ -1194,7 +1195,7 @@ function QuestionNodeView({
         <span className="text-xs text-slate-600">
           {isLeaf
             ? q.points
-              ? `${q.points} pts`
+              ? `${formatPoints(q.points)}`
               : "no points"
             : hasChildren
               ? "group"
