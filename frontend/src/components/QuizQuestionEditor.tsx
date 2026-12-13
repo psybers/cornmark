@@ -700,7 +700,7 @@ function AllowedFileTypesEditor({
         ref={boxRef}
         tabIndex={-1}
         onKeyDown={onBoxKeyDown}
-        className="mt-2 flex flex-wrap items-center gap-1.5 rounded border border-slate-300 bg-white px-2 py-1.5 focus:outline-none"
+        className="mt-2 flex flex-wrap items-center gap-1.5 rounded border border-slate-300 bg-white px-2 py-1.5 focus-within:outline-2 focus-within:outline-sky-600"
       >
         {value.map((token) => {
           const t = QUIZ_FILE_TYPES.find((x) => x.token === token);
