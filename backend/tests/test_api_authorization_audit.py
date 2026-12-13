@@ -74,6 +74,9 @@ API_PREFIX = "/api/v1/"
 # - config: public deployment flags (demo_mode) for the signed-out SPA
 # - auth/csrf: CSRF bootstrap required before login
 # - auth/login: the login endpoint itself (throttled + CSRF-checked)
+# - auth/password-reset(+ /confirm/): signed-out credential recovery —
+#   throttled + CSRF-checked; request responses are uniform whether or not
+#   the email has an account, and the signed token is the reset capability
 # - registrations/: M5 student self-registration (throttled + CSRF-checked,
 #   uniform anti-enumeration responses; grants no access until approved)
 # - invites/<token>/ (+ /join/): course join-code landing/submission —
@@ -83,6 +86,8 @@ PUBLIC_PATHS = {
     "/api/v1/config/",
     "/api/v1/auth/csrf/",
     "/api/v1/auth/login/",
+    "/api/v1/auth/password-reset/",
+    "/api/v1/auth/password-reset/confirm/",
     "/api/v1/registrations/",
     "/api/v1/invites/audit-token/",
     "/api/v1/invites/audit-token/join/",
