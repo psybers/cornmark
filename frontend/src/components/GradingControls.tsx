@@ -820,7 +820,7 @@ export function GradingControls({
           </span>
         </div>
         {result?.last_grader_email && (
-          <div className="mt-1 text-xs text-slate-500">
+          <div className="mt-1 text-xs text-slate-600">
             Graded last by {result.last_grader_email}
           </div>
         )}
@@ -856,7 +856,7 @@ export function GradingControls({
                       {" · "}
                       {formatDateTimeInTimeZone(entry.created_at, timeZone)}
                       {entry.after && (
-                        <span className="text-slate-500">
+                        <span className="text-slate-600">
                           {" — "}
                           {historySummary(entry.after as Record<string, unknown>)}
                         </span>
@@ -894,7 +894,7 @@ export function GradingControls({
                 entry.kind === "group" ? (
                   <div
                     key={entry.id}
-                    className="pt-2 text-xs font-semibold uppercase tracking-wide text-slate-500"
+                    className="pt-2 text-xs font-semibold uppercase tracking-wide text-slate-600"
                     style={{ paddingLeft: `${entry.depth * 12}px` }}
                   >
                     {entry.title}
@@ -914,10 +914,10 @@ export function GradingControls({
                     <span className="text-sm text-slate-800">
                       {entry.title}
                       {entry.points !== null && (
-                        <span className="ml-1 text-slate-500">({entry.points})</span>
+                        <span className="ml-1 text-slate-600">({entry.points})</span>
                       )}
                       {itemShortcuts.has(entry.id) && (
-                        <kbd className="ml-2 rounded border border-slate-300 bg-slate-100 px-1 text-[10px] text-slate-500">
+                        <kbd className="ml-2 rounded border border-slate-300 bg-slate-100 px-1 text-[10px] text-slate-600">
                           {itemShortcuts.get(entry.id)}
                         </kbd>
                       )}
@@ -993,7 +993,7 @@ export function GradingControls({
           <FieldErrors id="grading-comment" messages={fieldErrors.comment} />
           {suggestions.length > 0 && (
             <div className="mt-2">
-              <p className="text-xs font-medium text-slate-500">Recent comments</p>
+              <p className="text-xs font-medium text-slate-600">Recent comments</p>
               <ul className="mt-1 space-y-1">
                 {suggestions.map((s) => (
                   <li key={s.id}>
@@ -1042,7 +1042,7 @@ export function GradingControls({
                     {m.student_name}
                     {m.submission_version_id === versionId ? " (this answer)" : ""}
                   </span>
-                  <span className="shrink-0 tabular-nums text-slate-500">
+                  <span className="shrink-0 tabular-nums text-slate-600">
                     {m.result ? m.result.score : "ungraded"}
                   </span>
                 </li>
@@ -1063,7 +1063,7 @@ export function GradingControls({
                   Apply this grade to all {groupPreview?.member_count ?? gradingGroup.member_count}{" "}
                   answers? Members are listed above.
                 </p>
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-[11px] text-slate-600">
                   Every member&apos;s result for this question is overwritten with the
                   current inputs, then stays individually editable.
                 </p>

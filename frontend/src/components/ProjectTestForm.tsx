@@ -176,7 +176,7 @@ export function ProjectTestForm({
             </option>
           </select>
           <FieldErrors id="pt-visibility" messages={fieldErrors.visibility} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Applies while students are still working (before results release) and
             persists after release.
           </p>
@@ -196,7 +196,7 @@ export function ProjectTestForm({
             className={inputClass}
           />
           <FieldErrors id="pt-timeout" messages={fieldErrors.timeout_seconds} />
-          <p className="mt-1 text-xs text-slate-500">Default 60; operator caps apply.</p>
+          <p className="mt-1 text-xs text-slate-600">Default 60; operator caps apply.</p>
         </div>
       </div>
 
@@ -217,7 +217,7 @@ export function ProjectTestForm({
             placeholder={lang.unitTestSourcePlaceholder}
           />
           <FieldErrors id="pt-source" messages={fieldErrors.source} />
-          <p className="mt-1 text-xs text-slate-500">{lang.unitTestSourceHint}</p>
+          <p className="mt-1 text-xs text-slate-600">{lang.unitTestSourceHint}</p>
         </div>
       ) : null}
 
@@ -244,7 +244,7 @@ export function ProjectTestForm({
               </label>
             ))}
           </div>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Hidden tests never reveal any detail fields — students see only the
             "Hidden N" label, points, and pass/fail.
           </p>
@@ -267,7 +267,7 @@ export function ProjectTestForm({
               className={inputClass}
             />
             <FieldErrors id="pt-target" messages={fieldErrors.target_function} />
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               Discovered across submitted {lang.label} files at run time: exactly one matching
               file is used
               {lang.entrypointGuard ? (
@@ -514,7 +514,7 @@ function FunctionCaseFields({
         >
           Add argument
         </button>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           {lang.argumentHint}
         </p>
       </fieldset>
@@ -567,7 +567,7 @@ function FunctionCaseFields({
               placeholder={"e.g. re.match(r'[0-9]+', $result)"}
               className={`${inputClass} mt-0 font-mono`}
             />
-            <p className="mt-1 text-xs text-slate-500">{lang.matcherHint}</p>
+            <p className="mt-1 text-xs text-slate-600">{lang.matcherHint}</p>
           </div>
         )}
       </fieldset>
@@ -625,7 +625,7 @@ function FunctionCaseFields({
             ) : null}
           </div>
         </div>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           Compared exactly against the captured streams (result-marker lines
           excluded). Leave a stream unchecked to skip that assertion.
         </p>

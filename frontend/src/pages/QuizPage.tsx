@@ -121,7 +121,7 @@ export function QuizPage() {
       <div>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">Settings</h1>
-          <span className="text-sm text-slate-500">{quiz.points_possible} pts</span>
+          <span className="text-sm text-slate-600">{quiz.points_possible} pts</span>
           <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
             {STATE_LABELS[quiz.state] ?? quiz.state}
           </span>
@@ -362,7 +362,7 @@ function QuizSettingsForm({
             className={inputClass}
           />
           <FieldErrors id="quiz-settings-time-limit" messages={fieldErrors.time_limit_minutes} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             When set, each attempt auto-submits this many minutes after the
             learner starts the quiz — never past the due date, so a late
             start gets a shorter limit. Leave blank for no time limit.

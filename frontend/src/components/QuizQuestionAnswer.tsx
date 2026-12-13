@@ -138,7 +138,7 @@ function OrderingEditor({
     <ol className="space-y-2">
       {ids.map((id, i) => (
         <li key={id} className="flex items-center gap-2 rounded border border-slate-200 px-3 py-2">
-          <span className="w-6 text-sm text-slate-500">{i + 1}.</span>
+          <span className="w-6 text-sm text-slate-600">{i + 1}.</span>
           <span className="flex-1">{byId.get(id)?.text ?? `#${id}`}</span>
           {!disabled && (
             <span className="flex gap-1">
@@ -278,7 +278,7 @@ function SaveBadge({ status }: { status: QuizAnswerSaveStatus }) {
   const cls =
     status === "error" || status === "conflict" || status === "incomplete"
       ? "text-amber-700"
-      : "text-slate-500";
+      : "text-slate-600";
   if (status === "conflict") {
     return (
       <p className={`text-xs ${cls}`}>
@@ -372,7 +372,7 @@ export function QuizQuestionAnswer({
           {d.text ? (
             <AnnotationMarkdown text={d.text} />
           ) : (
-            <p className="text-sm text-slate-500">—</p>
+            <p className="text-sm text-slate-600">—</p>
           )}
         </ReadOnlyAnswer>
       ) : (
@@ -534,7 +534,7 @@ export function QuizQuestionAnswer({
               {hasFile ? (
                 <p className="text-sm">
                   Uploaded: {saved?.file_filename ?? "file"}{" "}
-                  <span className="text-xs text-slate-500">(preview only)</span>{" "}
+                  <span className="text-xs text-slate-600">(preview only)</span>{" "}
                   <button
                     type="button"
                     onClick={() => onFile(null)}
@@ -552,12 +552,12 @@ export function QuizQuestionAnswer({
                 disabled={fileBusy}
                 onChange={(files) => pickFile(files, node.allowed_file_types)}
               />
-              <p id={fileTypesId} className="text-xs text-slate-500">
+              <p id={fileTypesId} className="text-xs text-slate-600">
                 Accepted files: {fileTypeSummary(node.allowed_file_types)}
               </p>
               {rejectionMessage}
               {uploadErrorMessage}
-              <p className="text-xs text-slate-500">Preview only — files are not uploaded.</p>
+              <p className="text-xs text-slate-600">Preview only — files are not uploaded.</p>
             </div>
           </QuestionFieldset>
         );
@@ -631,9 +631,9 @@ export function QuizQuestionAnswer({
                     disabled={fileBusy}
                     onChange={(files) => pickFile(files, node.allowed_file_types)}
                   />
-                  {fileBusy ? <span className="text-sm text-slate-500">Uploading…</span> : null}
+                  {fileBusy ? <span className="text-sm text-slate-600">Uploading…</span> : null}
                 </div>
-                <p id={fileTypesId} className="text-xs text-slate-500">
+                <p id={fileTypesId} className="text-xs text-slate-600">
                   Accepted files: {fileTypeSummary(node.allowed_file_types)} · uploads
                   immediately when selected
                 </p>

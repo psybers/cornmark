@@ -50,7 +50,7 @@ function DirListing({
     <ul className="space-y-0.5">
       {dirs.map((sub) => (
         <li key={sub.name}>
-          <div className="px-2 py-0.5 font-mono text-xs text-slate-500">{sub.name}/</div>
+          <div className="px-2 py-0.5 font-mono text-xs text-slate-600">{sub.name}/</div>
           <div className="ml-3 border-l border-slate-200 pl-1">
             <DirListing dir={sub} onSelect={onSelect} />
           </div>
@@ -69,14 +69,14 @@ function DirListing({
             >
               <span className="truncate">{basename(item.path)}</span>
               {item.label ? (
-                <span className="ml-auto shrink-0 text-slate-400">{item.label}</span>
+                <span className="ml-auto shrink-0 text-slate-600">{item.label}</span>
               ) : null}
             </button>
           ) : (
             <div className="px-2 py-1 font-mono text-xs text-slate-700" title={item.path}>
               {basename(item.path)}
               {item.label ? (
-                <span className="ml-2 text-slate-400">{item.label}</span>
+                <span className="ml-2 text-slate-600">{item.label}</span>
               ) : null}
             </div>
           )}

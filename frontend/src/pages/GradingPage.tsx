@@ -151,7 +151,7 @@ function ProgressBar({
         className="inline-block h-1.5 w-14 overflow-hidden rounded bg-slate-200"
       >
         <span
-          className="block h-full rounded bg-sky-600"
+          className="block h-full rounded bg-sky-700"
           style={{ width: `${value ?? 0}%` }}
         />
       </span>
@@ -1020,7 +1020,7 @@ export function GradingPage() {
           {isPdfAssignment ? null : <HelpLink slug="grading-review-export" />}
         </div>
         {workspace.version.attempt > 1 || workspace.version.superseded ? (
-          <span className="text-sm text-slate-500">
+          <span className="text-sm text-slate-600">
             {workspace.version.attempt > 1
               ? `attempt ${workspace.version.attempt}`
               : ""}
@@ -1029,7 +1029,7 @@ export function GradingPage() {
         ) : null}
         {progress && (
           <span
-            className="flex items-center gap-3 text-xs text-slate-500"
+            className="flex items-center gap-3 text-xs text-slate-600"
             title={`Refreshed ${formatLocalDateTime(progress.refreshed_at)}`}
           >
             <ProgressBar
@@ -1044,7 +1044,7 @@ export function GradingPage() {
                 detail={`${questionProgress.graded}/${progress.eligible_version_count} submissions graded`}
               />
             ) : null}
-            <span className="text-slate-400">
+            <span className="text-slate-600">
               updated {formatLocalTime(progress.refreshed_at)}
               {progressError ? " · may be stale" : ""}
             </span>
@@ -1079,7 +1079,7 @@ export function GradingPage() {
             >
               ←
             </button>
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-slate-600">
               {queueIndex + 1} / {queueVersions.length}
             </span>
             <button
@@ -1151,7 +1151,7 @@ export function GradingPage() {
             return (
               <span
                 key={q.id}
-                className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-400"
+                className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-600"
                 title="Not on this student's exam version"
               >
                 {q.title}: N/A
@@ -1161,7 +1161,7 @@ export function GradingPage() {
           const cls =
             status === "graded"
               ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-              : "border-slate-200 bg-white text-slate-500";
+              : "border-slate-200 bg-white text-slate-600";
           return (
             <button
               key={q.id}
@@ -1424,7 +1424,7 @@ export function GradingPage() {
               ))}
             </select>
             {currentSelectionPages !== null ? (
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-slate-600">
                 Selected pages:{" "}
                 {currentSelectionPages.length === 0
                   ? "whole document"
