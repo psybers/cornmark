@@ -1470,11 +1470,11 @@ export function GradingPage() {
           ref={selectionsDialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label="Question page selections"
+          aria-labelledby="selections-dialog-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
         >
           <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-lg bg-white p-5 shadow-lg">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 id="selections-dialog-title" className="text-base font-semibold text-slate-900">
               Question page selections
             </h2>
             <p className="mt-1 text-sm text-slate-600">
@@ -1535,11 +1535,11 @@ export function GradingPage() {
           ref={helpDialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label="Keyboard shortcuts"
+          aria-labelledby="grading-help-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
         >
           <div className="w-full max-w-md rounded-lg bg-white p-5 shadow-lg">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 id="grading-help-title" className="text-base font-semibold text-slate-900">
               Keyboard shortcuts
             </h2>
             <p className="mt-1 text-sm text-slate-600">
@@ -1579,11 +1579,11 @@ export function GradingPage() {
           ref={navDialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label="Unsaved grading changes"
+          aria-labelledby="unsaved-nav-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
         >
           <div className="w-full max-w-sm rounded-lg bg-white p-5 shadow-lg">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 id="unsaved-nav-title" className="text-base font-semibold text-slate-900">
               Unsaved grading changes
             </h2>
             <p className="mt-1 text-sm text-slate-600">

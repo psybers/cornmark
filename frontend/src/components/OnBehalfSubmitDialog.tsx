@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from "react";
+import { useId, useRef, useEffect, useState } from "react";
 
 import { ApiError, listAllRoster, type RosterEnrollment } from "../api/client";
 import { FilePicker } from "./FilePicker";
@@ -90,6 +90,7 @@ export function OnBehalfSubmitDialog({
     };
   }, [open, courseId]);
 
+  const titleId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useDialogFocus(open, dialogRef, {
     onEscape: () => {
@@ -118,7 +119,7 @@ export function OnBehalfSubmitDialog({
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-labelledby={titleId}
       onMouseDown={(e) => {
         if (!busy && e.target === e.currentTarget) onClose();
       }}
@@ -128,7 +129,7 @@ export function OnBehalfSubmitDialog({
         className="w-full max-w-lg space-y-4 rounded-lg bg-white p-6 shadow-xl"
       >
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
+          <h2 id={titleId} className="text-lg font-semibold text-slate-900">{title}</h2>
           <p className="mt-1 text-sm text-slate-600">{helpText}</p>
         </div>
 

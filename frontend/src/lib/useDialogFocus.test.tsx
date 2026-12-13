@@ -100,4 +100,65 @@ describe("useDialogFocus", () => {
     fireEvent.keyDown(document, { key: "Tab" });
     expect(document.activeElement).toBe(opener);
   });
+
+  it("treats summary elements as focusable trap endpoints", () => {
+    function SummaryDialog() {
+      const dialogRef = useRef<HTMLDivElement | null>(null);
+      useDialogFocus(true, dialogRef, {});
+      return (
+        <div ref={dialogRef} role="dialog" aria-modal="true" tabIndex={-1}>
+          <details>
+            <summary>More details</summary>
+            <p>Hidden content</p>
+          </details>
+          <button type="button">Close</button>
+        </div>
+      );
+    }
+    render(<SummaryDialog />);
+    // Initial focus lands on the summary — the first focusable element.
+    expect(document.activeElement?.tagName).toBe("SUMMARY");
+  });
+
+  it("excludes controls disabled through an ancestor fieldset", () => {
+    function FieldsetDialog() {
+      const dialogRef = useRef<HTMLDivElement | null>(null);
+      useDialogFocus(true, dialogRef, {});
+      return (
+        <div ref={dialogRef} role="dialog" aria-modal="true" tabIndex={-1}>
+          <fieldset disabled>
+            <input aria-label="Disabled input" />
+          </fieldset>
+          <button type="button">Close</button>
+        </div>
+      );
+    }
+    render(<FieldsetDialog />);
+    // The fieldset-disabled input is skipped: initial focus lands on Close.
+    expect(document.activeElement).toHaveTextContent("Close");
+  });
+
+  it("only the topmost dialog handles Escape when dialogs stack", () => {
+    const outerEscape = vi.fn();
+    const innerEscape = vi.fn();
+    function Stacked() {
+      const outerRef = useRef<HTMLDivElement | null>(null);
+      const innerRef = useRef<HTMLDivElement | null>(null);
+      useDialogFocus(true, outerRef, { onEscape: outerEscape });
+      useDialogFocus(true, innerRef, { onEscape: innerEscape });
+      return (
+        <div ref={outerRef} role="dialog" aria-modal="true" aria-label="Outer" tabIndex={-1}>
+          <button type="button">Outer close</button>
+          <div ref={innerRef} role="dialog" aria-modal="true" aria-label="Inner" tabIndex={-1}>
+            <button type="button">Inner close</button>
+          </div>
+        </div>
+      );
+    }
+    render(<Stacked />);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(innerEscape).toHaveBeenCalledTimes(1);
+    expect(outerEscape).not.toHaveBeenCalled();
+  });
+
 });

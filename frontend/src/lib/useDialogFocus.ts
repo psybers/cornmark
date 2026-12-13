@@ -3,6 +3,12 @@ import { useEffect, useRef, type RefObject } from "react";
 const FOCUSABLE =
   'button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
 
+// Open-dialog stack: when dialogs are ever simultaneous (e.g. a
+// navigation blocker appearing over an editor), only the most recently
+// opened one handles Tab/Escape instead of every hook instance fighting
+// over focus and keys. Entries are the dialog elements in open order.
+const dialogStack: HTMLElement[] = [];
+
 /**
  * Shared modal-dialog focus management (WCAG 2.1.2/2.4.3/4.1.2).
  *
@@ -23,11 +29,9 @@ const FOCUSABLE =
  * was unmounted while the dialog was open (e.g. navigation), focus falls
  * back to <body> rather than being lost entirely.
  *
- * Known limitation: simultaneous dialogs are not coordinated — if two are
- * open at once, Escape reaches both and the Tab traps race. Current UI
- * flows avoid stacking (workspace shortcuts are suppressed while any
- * dialog is open); if a stacking flow is ever introduced, gate handlers
- * on a module-level topmost-dialog stack here.
+ * Simultaneous dialogs are coordinated through a module-level stack:
+ * only the most recently opened dialog handles Tab/Escape, and closing
+ * it reactivates the next one down through normal focus restoration.
  */
 export function useDialogFocus(
   open: boolean,
@@ -55,16 +59,24 @@ export function useDialogFocus(
     const focusables = () =>
       dialog
         ? Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-            (el) => !el.hasAttribute("disabled"),
+            (el) => !el.matches(":disabled"),
           )
         : [];
+
+    if (dialog) dialogStack.push(dialog);
 
     const target =
       optionsRef.current?.initialFocus?.current ?? focusables()[0] ?? dialog;
     target?.focus();
 
     const onKey = (e: KeyboardEvent) => {
+      // Only the topmost dialog responds — a covered dialog must not
+      // close underneath or fight for the trap.
+      if (dialogStack[dialogStack.length - 1] !== dialog) return;
       if (e.key === "Escape") {
+        // Propagation is deliberately not stopped: inner elements keep
+        // their own Escape behavior, and background shortcut handlers in
+        // this codebase guard on dialog targets instead.
         optionsRef.current?.onEscape?.();
         return;
       }
@@ -91,6 +103,8 @@ export function useDialogFocus(
     document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("keydown", onKey, true);
+      const idx = dialogStack.indexOf(dialog as HTMLElement);
+      if (idx >= 0) dialogStack.splice(idx, 1);
       if (opener && opener.isConnected) {
         opener.focus();
       }

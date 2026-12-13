@@ -11,6 +11,7 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - Naming normalized: dialogs reference their visible heading with `aria-labelledby` where one exists (`aria-label` retained for the heading-less PDF viewer).
 - `MarkdownEditor`'s floating annotation editor was audited and deliberately excluded — it is a non-modal popover (no backdrop, no aria-modal, background stays interactive), not a modal dialog.
 - Converged with the `ModalDialog` card primitive (introduced for the duplicate-exam/project workflows on main): it now consumes `useDialogFocus` internally, so there is exactly one focus-management implementation; custom-layout overlays (full-screen viewer, lightbox) use the hook directly.
+- Deep-review hardening: focusable detection now includes `<summary>` and uses `:disabled` semantics (so fieldset-disabled controls are excluded); a module-level open-dialog stack makes only the topmost dialog handle Tab/Escape; annotation j/k/arrow selection keys in the code-project attempt view no longer act behind open modals; dialog naming normalized to `aria-labelledby` on visible headings (including OnBehalfSubmit and the grading-page dialogs).
 - Removed completed issue A11Y-05 from `ADA-PLAN.md`.
 
 ### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-a11y-modals`)
