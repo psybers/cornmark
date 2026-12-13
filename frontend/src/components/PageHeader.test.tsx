@@ -18,7 +18,7 @@ describe("PageHeader", () => {
     expect(screen.getByRole("button", { name: "Invite" })).toBeInTheDocument();
   });
 
-  it("keeps the page heading present around loading and error states", () => {
+  it("keeps the page heading present around a loading state", () => {
     render(
       <PageState title="Quizzes">
         <p>Loading quizzes…</p>
