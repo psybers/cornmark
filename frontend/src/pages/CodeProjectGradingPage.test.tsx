@@ -221,7 +221,7 @@ describe("CodeProjectGradingPage", () => {
 
     const student = screen.getByRole("link", { name: "Ada Learner" });
     expect(student).toHaveAttribute("href", "/courses/1/code-projects/2/submissions/7");
-    const focused = screen.getByRole("link", { name: "Ungraded" });
+    const focused = screen.getByRole("link", { name: /^Grade .+, Style — currently Ungraded$/ });
     expect(focused).toHaveAttribute(
       "href",
       "/courses/1/code-projects/2/grading/criteria/style/attempts/8",
