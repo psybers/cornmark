@@ -32319,7 +32319,7 @@
         "/api/v1/courses/{course_id}/registrations/": {
             "get": {
                 "operationId": "courses_registrations_list",
-                "description": "List join requests aimed at this course — pending plus decided.\n\nJoin requests are course-scoped by construction (each names its\ncourse), so instructors only ever see requests submitted against\ntheir course's invite or claim. Instructors only; TAs get 403,\nnon-members 404.",
+                "description": "List join requests aimed at this course — pending plus decided.\n\nJoin requests are course-scoped by construction (each names its\ncourse), so course staff only ever see requests submitted against\ntheir course's invite or claim. Instructors and TAs may use this\nstudent-only queue; non-members receive 404.",
                 "parameters": [
                     {
                         "in": "path",
@@ -32414,7 +32414,7 @@
         "/api/v1/courses/{course_id}/registrations/{registration_id}/approve/": {
             "post": {
                 "operationId": "courses_registrations_approve_create",
-                "description": "Approve a pending join request, linking it to an enrollment in this\ncourse. The instructor must pick the roster enrollment explicitly —\nthe claimed email/name is never used to infer the link (ADR 0038).\nCourses with no LMS/LTI connection have no roster: omitting\n``enrollment_id`` approves against a CornMark-native enrollment\ncreated for the learner (ADR 0109).",
+                "description": "Approve a pending student join request, linking it to an enrollment\nin this course. The acting instructor/TA must pick the roster\nenrollment explicitly — the claimed email/name is never used to infer\nthe link (ADR 0038).\nCourses with no LMS/LTI connection have no roster: omitting\n``enrollment_id`` approves against a CornMark-native enrollment\ncreated for the learner (ADR 0109).",
                 "parameters": [
                     {
                         "in": "path",
@@ -38297,7 +38297,7 @@
         "/api/v1/learner/join-requests/{join_request_id}/cancel/": {
             "post": {
                 "operationId": "learner_join_requests_cancel_create",
-                "description": "Cancel the caller's own pending course join request (ADR 0038).\n\nLearner-scoped counterpart to the instructor reject action: only a\npending request owned by the caller's registration can be cancelled —\nanything else is a 404 like any out-of-scope record, and a request\nalready decided returns 409.",
+                "description": "Cancel the caller's own pending course join request (ADR 0038).\n\nLearner-scoped counterpart to the staff reject action: only a\npending request owned by the caller's registration can be cancelled —\nanything else is a 404 like any out-of-scope record, and a request\nalready decided returns 409.",
                 "parameters": [
                     {
                         "in": "path",
@@ -41208,7 +41208,7 @@
             },
             "ApproveJoinRequest": {
                 "type": "object",
-                "description": "Instructor-chosen roster enrollment for an approval.\n\nOptional: courses with no LMS/LTI connection have no roster to pick\nfrom, so omitting it approves against a CornMark-native enrollment\nthe service creates (ADR 0109). LMS-linked courses still require an\nexplicit enrollment choice.",
+                "description": "Staff-chosen roster enrollment for a student approval.\n\nOptional: courses with no LMS/LTI connection have no roster to pick\nfrom, so omitting it approves against a CornMark-native enrollment\nthe service creates (ADR 0109). LMS-linked courses still require an\nexplicit enrollment choice.",
                 "properties": {
                     "enrollment_id": {
                         "type": "integer",
@@ -42088,7 +42088,7 @@
             },
             "CourseJoinRequest": {
                 "type": "object",
-                "description": "Join request for the instructor approval queue.\n\nFlattens the registration's claimed identity and never exposes\n``password_hash`` or internal user linkage beyond the opaque\napproved-enrollment summary.",
+                "description": "Student join request for the course-staff approval queue.\n\nFlattens the registration's claimed identity and never exposes\n``password_hash`` or internal user linkage beyond the opaque\napproved-enrollment summary.",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -44373,7 +44373,7 @@
             },
             "JoinRequestEnrollment": {
                 "type": "object",
-                "description": "Roster link shown to instructors deciding a join request.",
+                "description": "Student roster link shown to staff deciding a join request.",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -46020,7 +46020,7 @@
             },
             "LearnerRegistration": {
                 "type": "object",
-                "description": "The caller's own registration record for status display (ADR 0038).\n\nExposes only self-asserted fields and the per-course join links —\nnever ``password_hash`` or staff-side decision internals beyond the\ndeciding instructor's email.",
+                "description": "The caller's own registration record for status display (ADR 0038).\n\nExposes only self-asserted fields and the per-course join links —\nnever ``password_hash`` or staff-side decision internals beyond the\ndeciding staff member's email.",
                 "properties": {
                     "id": {
                         "type": "string",

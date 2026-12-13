@@ -2,6 +2,33 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## TA permissions — student join-request decisions (2026-12-13)
+
+### Completed
+
+- Recorded [ADR 0128](decisions/0128-ta-student-join-request-decisions.md): course instructors and TAs share the student-only join-request queue. They may list, approve, reject, and revoke learner requests submitted through course invites, while staff-membership administration and invite-code/approval-mode management remain instructor-only.
+- Added `_course_and_student_join_manager` in `backend/apps/courses/api.py` and applied it to the course registration list, approve, reject, and revoke endpoints. Approval still requires an explicit student roster-enrollment choice on LMS-linked courses and is never inferred from claimed identity; CornMark-native course behavior is unchanged. Non-members still receive the hidden-course 404.
+- The roster page now renders **Student join requests** for instructors and TAs, while **Student join invite** remains instructor-only. Course overview join statistics now load for both staff roles, while sync and invite controls remain instructor-only.
+- Learner-facing registration/join copy now says an instructor or TA reviews access, rather than instructor-only approval. Staff help, PLAN.md, ARCHITECTURE.md, TESTING.md, AGENTS.md, ADR references, and the generated OpenAPI/TypeScript contract descriptions distinguish student join-request management from instructor-only staff administration.
+- Regression coverage verifies TA list/approve/reject/revoke success, `decided_by` attribution, non-member rejection, TA queue visibility without invite-management access, and TA-visible overview statistics without sync/invite controls.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-ta-roster`)
+
+- `set -a; . ./.env; set +a; cd backend && DJANGO_DEBUG=1 uv run pytest apps/courses/tests/test_student_registrations.py apps/courses/tests/test_courses_api.py -q` — 69 passed.
+- `set -a; . ./.env; set +a; cd backend && DJANGO_DEBUG=1 uv run pytest tests/test_api_authorization_audit.py -q` — 4 passed.
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm exec vitest run src/pages/CoursesPage.test.tsx src/pages/RosterPage.test.tsx src/components/StudentRegistrationQueue.test.tsx src/components/LearnerCourses.test.tsx src/pages/JoinCoursePage.test.tsx` — typecheck/lint clean; 5 files / 80 tests passed.
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run ruff check . && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run ruff format --check . && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy . && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run python manage.py check` — Ruff clean, 446 files formatted, strict mypy clean, Django system check clean.
+- `cd frontend && pnpm test` — 116 files / 1068 tests passed before rebasing onto `65f28eff`; after the rebase, `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — typecheck/lint clean, 116 files / 1069 tests passed, production build completed with the existing large-chunk warning only.
+- `set -a; . ./.env; set +a; cd backend && DJANGO_DEBUG=1 uv run pytest -q -n auto --dist loadfile apps/jobs/tests apps/accounts/tests apps/courses/tests tests` — 1156 passed, 54 skipped.
+- OpenAPI and TypeScript contract artifacts were regenerated from the backend descriptions; after commit/rebase, `./scripts/check-api-drift.sh` — API contract artifacts are up to date (existing spectacular serializer/collision warnings only).
+- `git diff --check` — clean.
+
+### Limitations
+
+- Learner join-request email notifications still go to instructors only; this slice changes decision authorization and queue visibility, not notification routing.
+- The live browser roster workflow was not rerun because its documented setup requires resetting shared demo state, which the worktree workflow forbids. API and component regression tests cover the changed authorization and visibility.
+- `docs/staff-permissions.md` remains an untracked local reference in the primary checkout and was updated there, not committed.
+
 ## UI consistency — centered staff modal cards (2026-12-13)
 
 ### Completed

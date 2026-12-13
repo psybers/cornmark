@@ -64,7 +64,7 @@ function CourseLinkCard({ link }: { link: LearnerCourseLink }) {
 
 /**
  * Tab panel for a pending join request: explains the request is awaiting
- * instructor approval and offers a confirmed cancel action. Cancelling is
+ * course-staff approval and offers a confirmed cancel action. Cancelling is
  * terminal for the request row; the learner may rejoin later with a fresh
  * invite code.
  */
@@ -101,8 +101,8 @@ function PendingCoursePanel({
         Join request pending
       </h3>
       <p className="mt-2 text-sm text-slate-600">
-        Your request to join {link.course_name} is awaiting instructor
-        approval. You&apos;ll get access once an instructor approves it and
+        Your request to join {link.course_name} is awaiting course-staff
+        approval. You&apos;ll get access once an instructor or TA approves it and
         links it to your roster record.
       </p>
       {error ? (

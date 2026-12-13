@@ -4,7 +4,7 @@
 - Source: User request — learners should provide their institutional
   student ID when joining a course; confirmed scope: required on every
   join (anonymous and authenticated), feeds the ADR 0045 auto-approve
-  roster match, shown to instructors in the join queue, stored as the
+  roster match, shown to course staff in the join queue, stored as the
   native student's `sis_user_id` for exam matching on disconnected
   courses (ADR 0109), and optionally collected at standalone
   registration to pre-fill the join form.
@@ -41,7 +41,7 @@ identifiers.
 - **Collect a self-asserted student ID at join (chosen).** Mirrors the
   existing claimed-identity model: the value is a claim, never trusted
   for authorization by itself, and only becomes meaningful through the
-  same roster-match or instructor-decision paths that already govern
+  same roster-match or staff-decision paths that already govern
   email/name claims.
 
 ## Decision
@@ -62,7 +62,7 @@ identifiers.
   where email points at one enrollment and the ID at another — fall
   back to the manual queue. Native enrollments remain excluded as match
   evidence (self-asserted values cannot approve themselves).
-- The instructor join-request queue displays the claimed student ID
+- The course-staff join-request queue displays the claimed student ID
   next to the claimed name and email, in both pending and decided
   lists; Django admin exposes the field for review/edit.
 - On approval of a disconnected-course join, the claimed student ID
@@ -92,7 +92,7 @@ values except the narrow, audited, single-match roster rule.
   are student numbers rather than emails, without weakening the
   uniqueness requirement.
 - Learners must know their institutional ID to join; the copy directs
-  them to the ID their instructor verifies against the roster.
+  them to the ID course staff verify against the roster.
 - The student ID is direct student PII handled like the existing
   claimed name/email: stored on claim/request rows, shown only to that
   course's instructors and admins, never logged. The standing

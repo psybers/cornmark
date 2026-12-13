@@ -5,6 +5,7 @@
 - Affected phases: 14–18 (M5 code projects); amends the Phase 14 registration/approval surface.
 - Supersedes: None (amends ADR 0038's singular-enrollment wording; ADR 0038 otherwise stands).
 - Superseded by: None.
+- Amended by: [ADR 0128](0128-ta-student-join-request-decisions.md) — course TAs share manual student join-request approve/reject/revoke authority; invite management and staff-membership administration remain instructor-only.
 
 ## Context and problem
 
