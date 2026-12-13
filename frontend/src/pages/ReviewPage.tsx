@@ -39,6 +39,7 @@ import { ExamRegradeRequestsPanel } from "../components/ExamRegradeRequestsPanel
 import { PdfRegradeRequestsPanel } from "../components/PdfRegradeRequestsPanel";
 import { HelpLink } from "../components/HelpLink";
 import { ExportBatchStatusBadge, StatusBadge } from "../components/StatusBadge";
+import { StatusText } from "../components/StatusText";
 import { EmptyState, ErrorState, InlineError, InlineLoading, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
@@ -420,9 +421,9 @@ export function ReviewPage() {
           </h2>
           {release.released ? (
             <p className="text-sm text-slate-700">
-              <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800">
+              <StatusText as="span" className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800">
                 Grades released to learners
-              </span>{" "}
+              </StatusText>{" "}
               {release.released_at
                 ? `on ${formatDateTimeInTimeZone(release.released_at, timeZone)}`
                 : ""}
@@ -470,22 +471,22 @@ export function ReviewPage() {
               Review approval
             </h2>
             {approval.blockers.length > 0 ? (
-              <span className="rounded-full border border-red-300 bg-red-50 px-3 py-1 text-xs text-red-800">
+              <StatusText as="span" className="rounded-full border border-red-300 bg-red-50 px-3 py-1 text-xs text-red-800">
                 {approval.blockers.length} unresolved exam match issue
                 {approval.blockers.length === 1 ? "" : "s"} block approval
-              </span>
+              </StatusText>
             ) : approval.approval_current ? (
-              <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800">
+              <StatusText as="span" className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800">
                 Approved at revision {approval.grading_revision}
-              </span>
+              </StatusText>
             ) : approval.approval ? (
-              <span className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs text-amber-800">
+              <StatusText as="span" className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs text-amber-800">
                 Approval stale — review state changed
-              </span>
+              </StatusText>
             ) : (
-              <span className="rounded-full border border-slate-300 bg-slate-100 px-3 py-1 text-xs text-slate-600">
+              <StatusText as="span" className="rounded-full border border-slate-300 bg-slate-100 px-3 py-1 text-xs text-slate-600">
                 Not yet approved
-              </span>
+              </StatusText>
             )}
             {isInstructor && approval.blockers.length === 0 && !approval.approval_current && (
               <button
@@ -657,7 +658,12 @@ export function ReviewPage() {
                       className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
                     >
                       <div className="flex flex-wrap items-center gap-2">
-                        <ExportBatchStatusBadge status={b.status} />
+                        <StatusText
+                          as="span"
+                          tone={b.status === "failed" || b.status === "cancelled" ? "assertive" : "polite"}
+                        >
+                          <ExportBatchStatusBadge status={b.status} />
+                        </StatusText>
                         {b.reexport ? (
                           <StatusBadge state="reexport" tone="warning">
                             Re-export

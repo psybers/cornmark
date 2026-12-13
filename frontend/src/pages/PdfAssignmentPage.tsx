@@ -38,6 +38,7 @@ import {
   type FieldErrorTargets,
 } from "../components/formErrors";
 import { StatusBadge } from "../components/StatusBadge";
+import { StatusText } from "../components/StatusText";
 import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -473,9 +474,9 @@ function PdfAssignmentSettingsForm({
           <FormError message={formError} className="mt-3 text-sm text-red-700" />
         </div>
         {savedFeedback.saved ? (
-          <p role="status" className="text-sm text-emerald-700 sm:col-span-2">
+          <StatusText className="text-sm text-emerald-700 sm:col-span-2">
             Settings saved.
-          </p>
+          </StatusText>
         ) : null}
         <div>
           <label htmlFor="pdfs-open" className={labelClass}>
