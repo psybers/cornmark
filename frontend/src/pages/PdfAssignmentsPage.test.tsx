@@ -125,6 +125,11 @@ const ASSIGNMENTS = {
   next: null,
 };
 
+const COURSES = {
+  results: [{ ...COURSE, id: "1", name: "Bio 101", role: "instructor" }],
+  next: null,
+};
+
 function stubFetch(
   onPost?: (body: unknown) => Response,
   pdfs: unknown[] = [PDF_LIST_ITEM],
@@ -139,11 +144,17 @@ function stubFetch(
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
+    if (url === "/api/v1/courses/" && method === "GET") {
+      return Promise.resolve(jsonResponse(COURSES));
+    }
     if (url === "/api/v1/courses/1/" && method === "GET") {
       return Promise.resolve(jsonResponse(course));
     }
     if (url === "/api/v1/courses/1/assignments/local/" && method === "POST") {
       return Promise.resolve(jsonResponse({ id: "42", name: "New PDF" }, 201));
+    }
+    if (url === "/api/v1/courses/1/pdf-assignments/duplicate/" && method === "POST") {
+      return Promise.resolve(jsonResponse({ id: 11 }, 201));
     }
     if (url === "/api/v1/courses/1/pdf-assignments/" && method === "GET") {
       return Promise.resolve(jsonResponse(pdfs));
@@ -366,4 +377,41 @@ describe("PdfAssignmentsPage", () => {
       requests.some((r) => r.url.endsWith("/pdf-assignments/") && r.method === "POST"),
     ).toBe(false);
   });
+  it("renders Duplicate left of New assignment and duplicates within the course", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByText("Lab report");
+    const duplicate = screen.getByRole("button", { name: "Duplicate" });
+    const create = screen.getByRole("button", { name: "New assignment" });
+    expect(duplicate.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(duplicate);
+    expect(screen.getByRole("dialog", { name: "Duplicate a PDF assignment" })).toBeInTheDocument();
+    const sourceSelect = (await screen.findByLabelText(/PDF assignment to copy/)) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(sourceSelect.options).some((o) => o.value === "7")).toBe(true),
+    );
+    fireEvent.change(sourceSelect, { target: { value: "7" } });
+    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    fireEvent.change(targetSelect, { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate assignment" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) => r.url === "/api/v1/courses/1/pdf-assignments/duplicate/" && r.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    const post = requests.find((r) => r.url.endsWith("/duplicate/"));
+    expect(post?.body).toEqual({ source_pdf_assignment_id: 7, assignment_id: 6 });
+    expect(await screen.findByText("PDF assignment detail")).toBeInTheDocument();
+  });
+
+  it("hides PDF assignment duplication from TAs", async () => {
+    stubFetch(undefined, [PDF_LIST_ITEM], { ...COURSE, role: "ta" });
+    renderPage();
+    await screen.findByText("Lab report");
+    expect(screen.queryByRole("button", { name: "Duplicate" })).not.toBeInTheDocument();
+  });
+
 });

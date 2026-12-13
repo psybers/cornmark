@@ -150,15 +150,15 @@ export function CodeProjectsPage() {
         actions={
           isStaff && !showCreate && !showDuplicate ? (
             <>
-              <Button variant="primary" size="lg"
-                onClick={() => setShowCreate(true)}
-              >
-                New project
-              </Button>
               <Button variant="secondary" size="lg" className="border-sky-700 text-sky-700 hover:bg-sky-50"
                 onClick={() => setShowDuplicate(true)}
               >
                 Duplicate
+              </Button>
+              <Button variant="primary" size="lg"
+                onClick={() => setShowCreate(true)}
+              >
+                New code project
               </Button>
             </>
           ) : null

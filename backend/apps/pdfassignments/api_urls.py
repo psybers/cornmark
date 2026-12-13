@@ -4,6 +4,7 @@ from django.urls import path
 
 from apps.pdfassignments.api import (
     PdfAssignmentDetailView,
+    PdfAssignmentDuplicateView,
     PdfAssignmentListCreateView,
     PdfAssignmentPublishView,
     PdfAssignmentUnpublishView,
@@ -54,6 +55,11 @@ urlpatterns = [
         "courses/<str:course_id>/pdf-assignments/",
         PdfAssignmentListCreateView.as_view(),
         name="pdf-assignment-list-create",
+    ),
+    path(
+        "courses/<str:course_id>/pdf-assignments/duplicate/",
+        PdfAssignmentDuplicateView.as_view(),
+        name="pdf-assignment-duplicate",
     ),
     path(
         "courses/<str:course_id>/pdf-assignments/<int:pdf_id>/",
