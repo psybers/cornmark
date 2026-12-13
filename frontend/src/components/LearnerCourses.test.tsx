@@ -616,6 +616,8 @@ describe("LearnerCourses", () => {
       screen.getByRole("link", { name: "Enter its invite code" }),
     ).toHaveAttribute("href", "/join");
     expect(prompt).toHaveTextContent("Joining another course?");
+    // A11Y-08: inline links are underlined by default, not only on hover.
+    expect(screen.getByRole("link", { name: "Enter its invite code" })).toHaveClass("underline");
   });
 
   it("shows an empty state when the learner has no course links", async () => {

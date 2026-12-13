@@ -206,7 +206,7 @@ export function JoinCoursePage() {
         </form>
         <p className="mt-4 text-sm text-slate-600">
           No code?{" "}
-          <Link to="/register" className="text-sky-700 hover:underline">
+          <Link to="/register" className="text-sky-700 underline underline-offset-2">
             Create an account
           </Link>{" "}
           first, then enter a code later.
@@ -249,13 +249,13 @@ export function JoinCoursePage() {
         )}
         <p className="mt-4 text-sm text-slate-600">
           {state.kind === "ready" && state.authenticated ? (
-            <Link to="/" className="text-sky-700 hover:underline">
+            <Link to="/" className="text-sky-700 underline underline-offset-2">
               Back to courses
             </Link>
           ) : (
             <>
               Already have an account?{" "}
-              <Link to="/login" className="text-sky-700 hover:underline">
+              <Link to="/login" className="text-sky-700 underline underline-offset-2">
                 Log in
               </Link>{" "}
               to check your status.
@@ -483,7 +483,7 @@ export function JoinCoursePage() {
             approved in another course?{" "}
             <Link
               to={`/login?from=${encodeURIComponent(`/join/${token}`)}`}
-              className="text-sky-700 hover:underline"
+              className="text-sky-700 underline underline-offset-2"
             >
               Log in
             </Link>{" "}

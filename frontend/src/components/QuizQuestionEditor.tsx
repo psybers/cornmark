@@ -679,7 +679,7 @@ function AllowedFileTypesEditor({
             <button
               type="button"
               onClick={reset}
-              className="text-xs font-medium text-sky-700 underline"
+              className="text-xs font-medium text-sky-700 hover:underline"
             >
               Reset
             </button>
@@ -688,7 +688,7 @@ function AllowedFileTypesEditor({
             <button
               type="button"
               onClick={toggleAll}
-              className="text-xs font-medium text-sky-700 underline"
+              className="text-xs font-medium text-sky-700 hover:underline"
             >
               {allSelected ? "Clear selection" : "Select all"}
             </button>
@@ -1280,7 +1280,7 @@ function QuestionNodeView({
                   aria-label={`Confirm delete ${q.title}`}
                   onClick={() => handlers.onConfirmDelete(node)}
                   disabled={busy}
-                  className="font-semibold underline"
+                  className="font-semibold hover:underline"
                 >
                   Confirm
                 </button>
@@ -1288,7 +1288,7 @@ function QuestionNodeView({
                   type="button"
                   aria-label={`Cancel delete ${q.title}`}
                   onClick={handlers.onCancelDelete}
-                  className="underline"
+                  className="hover:underline"
                 >
                   Cancel
                 </button>

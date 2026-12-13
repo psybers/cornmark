@@ -418,7 +418,7 @@ function MatrixRowView({
                 row,
                 row.first_ungraded_question_id,
               )}
-              className="text-sky-800 hover:underline"
+              className="text-sky-800 underline underline-offset-2"
             >
               {row.student_name}
             </Link>

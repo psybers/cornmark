@@ -255,7 +255,7 @@ function MatrixRow({
       <th scope="row" className="px-3 py-2 text-left font-normal">
         <Link
           to={`/courses/${courseId}/quizzes/${quizId}/submissions`}
-          className="font-medium text-sky-800 hover:underline"
+          className="font-medium text-sky-800 underline underline-offset-2"
         >
           {name}
         </Link>

@@ -482,7 +482,7 @@ export function CodeProjectReviewPage() {
                     {student.selected_attempt_id ? (
                       <Link
                         to={`/courses/${courseId}/code-projects/${pid}/submissions/${student.selected_attempt_id}`}
-                        className="font-medium text-sky-800 hover:underline"
+                        className="font-medium text-sky-800 underline underline-offset-2"
                       >
                         {student.student_name}
                       </Link>

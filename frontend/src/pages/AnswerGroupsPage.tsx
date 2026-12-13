@@ -1946,7 +1946,7 @@ function MemberRow({
           <span className="font-medium">{member.student_name ?? "Unknown student"}</span>
           <Link
             to={gradingHref(courseId, aid, member.submission_version_id, questionId)}
-            className="text-xs text-sky-700 hover:underline"
+            className="text-xs text-sky-700 underline underline-offset-2"
           >
             Open in grading workspace →
           </Link>
@@ -2038,7 +2038,7 @@ function AnswerRow({
           ) : null}
           <Link
             to={gradingHref(courseId, aid, answer.submission_version_id, questionId)}
-            className="text-xs text-sky-700 hover:underline"
+            className="text-xs text-sky-700 underline underline-offset-2"
           >
             Open in grading workspace →
           </Link>

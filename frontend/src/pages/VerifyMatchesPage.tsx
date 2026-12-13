@@ -870,7 +870,7 @@ function PacketCard({
       <p className="mt-1 text-xs">
         <NewTabLink
           href={examPacketFileUrl(courseId, aid, packet.id)}
-          className="text-sky-700 hover:underline"
+          className="text-sky-700 underline underline-offset-2"
         >
           Full packet PDF
         </NewTabLink>

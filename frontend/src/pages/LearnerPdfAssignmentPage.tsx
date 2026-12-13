@@ -158,7 +158,7 @@ export function LearnerPdfAssignmentPage() {
               Download the{" "}
               <a
                 href={learnerPdfTemplateFileUrl(courseId, pid)}
-                className="font-medium text-sky-700 hover:underline"
+                className="font-medium text-sky-700 underline underline-offset-2"
               >
                 blank template PDF
               </a>
@@ -293,7 +293,7 @@ export function LearnerPdfAssignmentPage() {
                     <li key={f.id}>
                       <NewTabLink
                         href={learnerPdfSubmissionFileUrl(courseId, pid, f.id)}
-                        className="text-sky-700 hover:underline"
+                        className="text-sky-700 underline underline-offset-2"
                       >
                         {f.filename}
                       </NewTabLink>

@@ -1198,7 +1198,7 @@ export function GradingPage() {
             visibleRegradeRequest.target.version_id !== vid ? (
               <Link
                 to={`/courses/${courseId}/assignments/${aid}/grading/${visibleRegradeRequest.target.version_id}?question=${visibleRegradeRequest.question.id}&regrade_request=${visibleRegradeRequest.id}`}
-                className="mt-1 inline-block font-medium text-sky-700 hover:underline"
+                className="mt-1 inline-block font-medium text-sky-700 underline underline-offset-2"
               >
                 Open the current attempt
               </Link>
