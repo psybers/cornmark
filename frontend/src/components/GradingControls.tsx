@@ -609,7 +609,7 @@ export function GradingControls({
         } else if (e instanceof ApiError && e.status === 401) {
           setSaveState("failed");
           setSaveMessage(
-            "Your session expired. Your inputs are kept on this page — sign in again, then retry.",
+            "Your session expired. Your inputs are kept on this page — log in again, then retry.",
           );
         } else {
           setSaveState("failed");

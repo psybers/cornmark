@@ -53,6 +53,24 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - `cd frontend && pnpm exec vitest run src/components/GradingWorkspaceShortcuts.test.tsx src/pages/GradingPage.test.tsx src/pages/QuizQuestionGradePage.test.tsx src/pages/CodeProjectGradingPage.test.tsx` — 4 files, 91 tests passed.
 - `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — typecheck and lint clean; 108 test files / 1019 tests passed; production build completed (existing large-chunk warning only).
 - Backend checks and API drift check not run: frontend-only change with no backend or API contract surface.
+## UX cleanup — small copy consistency (branch `devin/copy-consistency`, 2026-12-12)
+
+### Completed
+
+- Corrected `a LMS` to `an LMS` in staff empty-state copy and its regression expectation.
+- Standardized the authentication verb as `log in` in visible copy and learner/help text, matching the existing `Log in` page/button labels while leaving `login` as a noun/identifier.
+- Standardized metadata labels as capitalized `Opens`/`Due` after separators on quiz/PDF settings and learner PDF pages, and removed the anomalous trailing period from the `No review data` empty-state title (state titles remain unpunctuated; descriptions remain complete sentences).
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-copy-consistency`)
+
+- `cd frontend && pnpm typecheck && pnpm lint` — clean.
+- `cd frontend && pnpm exec vitest run src/pages/CoursesPage.test.tsx src/pages/ReviewPage.test.tsx src/pages/LearnerPdfAssignmentPage.test.tsx src/pages/QuizPage.test.tsx src/pages/PdfAssignmentPage.test.tsx src/pages/LoginPage.test.tsx` — **87 passed** across 6 files.
+- `cd frontend && pnpm test` — **1018 passed** across 108 test files.
+- `cd frontend && pnpm build` — production build succeeded with only the existing large-chunk warning.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only copy with no API, backend, serializer, URL, or contract artifact change.
 
 ## UI fix — required-field marker layout and password-form alignment (2026-12-12)
 
@@ -5266,6 +5284,23 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - `cd frontend && pnpm typecheck` — clean; `pnpm lint` — clean.
 - `npx vitest run` — 106/106 files, 1014/1014 tests passing.
 - New regression test in `LearnerQuizPage.test.tsx`: focus stays on Next during repeated step navigation, the page indicator is a live region, direct jumps move focus to the section heading, and `aria-current` tracks the page.
+## Accessibility remediation — A11Y-10 asynchronous status announcements (2026-12-13)
+
+### Completed
+
+- New shared `frontend/src/components/StatusText.tsx`: visible status text inside a live region — `role="status"` (polite) for ordinary progress/completion, `role="alert"` (assertive) sparingly for failures/conflicts requiring immediate attention. Visible text and announced text can never drift because they are the same element. An `as="span"` variant keeps live regions valid inside paragraphs/table cells.
+- Quiz answer autosave: the save badge ("Saving…", "Saved", "Not saved") is now a polite live region; save failures, incomplete saves, and conflicts are assertive alerts.
+- Quiz file uploads: rejection and upload-failure messages are assertive alerts (still referenced by `aria-describedby`); "Uploading…" and upload save-state transitions are polite statuses. File-upload failure no longer double-announces through both the badge and the error alert.
+- Broad migration of asynchronous state transitions across staff and learner flows: scan-batch ingestion/detection progress, match verification rollups and packet states, answer-group analysis runs, code-project attempt processing/save/test re-evaluation/release states, review approval/export batch progress and per-item outcomes, quiz/project export panels, course sync progress/cancellation, learner project attempt states, page-selection PDF-processing availability, and settings save confirmations.
+- Meaningful transitions only — static instructional copy, initial loading states, and non-updating snapshots deliberately unchanged; no per-keystroke or per-increment progress announcements added.
+- Live regions are deliberately kept out of two contexts: interactive elements (`<button>` — corrupts the control's accessible name) and table cells — verified with a minimal Chromium repro that live-region content does not contribute to the parent cell's accessible name, so per-row export outcomes and submission-state badges inside `<td>` remain plain text (their transitions are announced at batch/attempt level instead). Incrementing counters (x/y progress) sit in non-live siblings so only state transitions announce.
+- Removed completed issue A11Y-10 from `ADA-PLAN.md`.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-a11y-status`)
+
+- `cd frontend && pnpm typecheck` — clean; `pnpm lint` — clean.
+- `npx vitest run` — 106/106 files, 1017/1017 tests passing.
+- New regression coverage in `QuizQuestionAnswer.test.tsx`: polite autosave transitions, assertive failure/incomplete/conflict announcements, upload progress/completion/failure/rejection live regions.
 
 ### Centralized points and attempt formatting (branch `devin/points-formatting`)
 

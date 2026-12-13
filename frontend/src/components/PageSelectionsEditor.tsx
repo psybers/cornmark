@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import type { SelectionItem } from "../api/client";
 import { ApiError } from "../api/client";
 import { formatPoints } from "../lib/points";
+import { StatusText } from "./StatusText";
 
 function samePages(a: number[], b: number[]): boolean {
   if (a.length !== b.length) return false;
@@ -197,9 +198,9 @@ export function PageSelectionsEditor({
   }
   if (pageCount < 1) {
     return (
-      <p className="text-sm text-slate-600">
+      <StatusText className="text-sm text-slate-600">
         Page selections become available once the PDF finishes processing.
-      </p>
+      </StatusText>
     );
   }
 

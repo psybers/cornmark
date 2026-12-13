@@ -155,7 +155,7 @@ export function PdfAssignmentsPage() {
           title="No PDF assignments yet"
           description={
             isStaff
-              ? "Create an assignment to link a LMS assignment to PDF upload grading."
+              ? "Create an assignment to link an LMS assignment to PDF upload grading."
               : "No PDF assignments have been configured for this course."
           }
         />

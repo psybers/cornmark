@@ -47,6 +47,7 @@ import { FileTree } from "../components/FileTree";
 import { ProjectRegradeResolveControls } from "../components/ProjectRegradeResolve";
 import { RegradeRequestContext } from "../components/RegradeRequestContext";
 import { AttemptStateBadge } from "../components/StatusBadge";
+import { StatusText } from "../components/StatusText";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import {
   highlightFile,
@@ -154,7 +155,9 @@ function ManualScoreRow({
         {error ? (
           <InlineError size="xs" className="mt-1">{error}</InlineError>
         ) : null}
-        {saved ? <p className="mt-1 text-xs text-emerald-700">Saved.</p> : null}
+        {saved ? (
+          <StatusText className="mt-1 text-xs text-emerald-700">Saved.</StatusText>
+        ) : null}
       </th>
       <td className="px-3 py-2">
         <input
@@ -1218,10 +1221,15 @@ export function CodeProjectAttemptPage() {
             </h1>
             <p className="text-sm text-slate-600">
               {projectName ? `${projectName} · ` : ""}
-              <AttemptStateBadge state={attempt.state}>
-                {attempt.state}
-                {attempt.failure_kind ? ` (${attempt.failure_kind.replaceAll("_", " ")})` : ""}
-              </AttemptStateBadge>
+              <StatusText
+                as="span"
+                tone={attempt.state === "failed" ? "assertive" : "polite"}
+              >
+                <AttemptStateBadge state={attempt.state}>
+                  {attempt.state}
+                  {attempt.failure_kind ? ` (${attempt.failure_kind.replaceAll("_", " ")})` : ""}
+                </AttemptStateBadge>
+              </StatusText>
               {selectedElsewhere !== null ? " · selected for review" : ""}
             </p>
           </div>
@@ -1255,17 +1263,17 @@ export function CodeProjectAttemptPage() {
           </div>
         </div>
         {actionError ? (
-          <p
-            role="alert"
+          <StatusText
+            tone="assertive"
             className="mt-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
           >
             {actionError}
-          </p>
+          </StatusText>
         ) : null}
         {attempt.failure_detail ? (
-          <p className="mt-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          <StatusText tone="assertive" className="mt-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
             {attempt.failure_detail}
-          </p>
+          </StatusText>
         ) : null}
       </div>
 
@@ -1293,14 +1301,17 @@ export function CodeProjectAttemptPage() {
               </p>
             ) : null}
             {visibleRegradeRequest.rerun_item_status ? (
-              <p className="mt-1 text-xs text-slate-600">
+              <StatusText
+                tone={visibleRegradeRequest.rerun_item_status === "failed" ? "assertive" : "polite"}
+                className="mt-1 text-xs text-slate-600"
+              >
                 Forced re-run: {visibleRegradeRequest.rerun_item_status}
-              </p>
+              </StatusText>
             ) : visibleRegradeRequest.events.some((e) => e.kind === "rerun") ? (
-              <p className="mt-1 text-xs text-slate-600">
+              <StatusText className="mt-1 text-xs text-slate-600">
                 Forced re-run queued — this request settles when the new
                 run lands.
-              </p>
+              </StatusText>
             ) : null}
             <div className="mt-3">
               <ProjectRegradeResolveControls
