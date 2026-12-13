@@ -60,7 +60,7 @@ export function LocalAssignmentFields({
           placeholder="100"
           className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
         />
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           CornMark-native assignment; it can be linked to the LMS later.
         </p>
         <FieldErrors id={`${idPrefix}-points`} messages={pointsErrors} />

@@ -38,6 +38,7 @@ import {
 import { HelpLink } from "../components/HelpLink";
 import { learnerCourseworkPath } from "../lib/coursePaths";
 import { getLanguageUi } from "../lib/languages";
+import { AttemptStateBadge } from "../components/StatusBadge";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { InstructorComment } from "../components/feedback";
 import { buildSubmissionArchive } from "../lib/submissionArchive";
@@ -57,12 +58,6 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
-const ATTEMPT_STATE_CLASS: Record<string, string> = {
-  pending: "bg-amber-100 text-amber-800",
-  completed: "bg-emerald-100 text-emerald-800",
-  failed: "bg-red-100 text-red-800",
-  cancelled: "bg-slate-200 text-slate-700",
-};
 
 const ATTEMPT_STATE_LABEL: Record<string, string> = {
   pending: "Pending",
@@ -207,7 +202,7 @@ function ExpansionChevron({ open }: { open: boolean }) {
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+      className={`h-4 w-4 shrink-0 text-slate-600 transition-transform ${
         open ? "rotate-90" : ""
       }`}
     >
@@ -304,7 +299,7 @@ function AttemptResults({
       return (
         <div className="mt-2">
           {isGroupAttempt ? (
-            <p className="mb-1 text-xs text-slate-500">
+            <p className="mb-1 text-xs text-slate-600">
               This is a shared group attempt — your request applies to the
               whole group's grade for this item.
             </p>
@@ -344,7 +339,7 @@ function AttemptResults({
         results.selected_attempt_id !== null) ? (
         <div className="flex flex-wrap gap-4 rounded border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
           {!results.released ? (
-            <span className="text-slate-500">
+            <span className="text-slate-600">
               Final scores and instructor feedback are released after grading.
             </span>
           ) : null}
@@ -366,7 +361,7 @@ function AttemptResults({
           {results.released &&
           results.selected_attempt_id !== results.attempt_id &&
           results.selected_attempt_id !== null ? (
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-slate-600">
               Another attempt scored higher and is selected.
             </span>
           ) : null}
@@ -524,10 +519,9 @@ function AttemptResults({
               </li>
             );
           })}
-        </ul>
-      ) : null}
+        </ul>      ) : null}
       {results.released ? (
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-600">
           {results.regrade_requests_enabled && results.regrade_request_deadline
             ? `Regrade requests close ${formatDateTimeInTimeZone(results.regrade_request_deadline, results.time_zone)}`
             : "Regrade requests are closed"}
@@ -903,7 +897,7 @@ export function LearnerCodeProjectPage() {
                   <span>
                     {m.name}
                     {m.enrollment_id === groupDoc.enrollment_id ? (
-                      <span className="ml-1 text-xs text-slate-500">(you)</span>
+                      <span className="ml-1 text-xs text-slate-600">(you)</span>
                     ) : null}
                   </span>
                   {m.enrollment_id !== groupDoc.enrollment_id ? (
@@ -945,7 +939,7 @@ export function LearnerCodeProjectPage() {
               ))}
             </ul>
           ) : (
-            <p className="mt-3 text-sm text-slate-500">
+            <p className="mt-3 text-sm text-slate-600">
               You are not in a group — submissions are individual.
             </p>
           )}
@@ -986,7 +980,7 @@ export function LearnerCodeProjectPage() {
             </div>
           ) : null}
           {groupAtMax ? (
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-xs text-slate-600">
               This group is full ({groupDoc.group?.members.length ?? 0}/
               {groupDoc.group_max_size}).
             </p>
@@ -1103,7 +1097,7 @@ export function LearnerCodeProjectPage() {
                     <span>
                       Attempt {a.attempt_number}
                       {a.group ? (
-                        <span className="ml-2 text-xs font-normal text-slate-500">
+                        <span className="ml-2 text-xs font-normal text-slate-600">
                           group submission by {a.submitted_by_name}
                         </span>
                       ) : null}
@@ -1117,20 +1111,18 @@ export function LearnerCodeProjectPage() {
                           Selected for grade
                         </span>
                       ) : null}
-                      <span className="ml-2 text-xs font-normal text-slate-500">
+                      <span className="ml-2 text-xs font-normal text-slate-600">
                         submitted {formatDateTimeInTimeZone(a.submitted_at, tz)}
                       </span>
                       <AttemptHeaderTotals attempt={a} />
                     </span>
                   </span>
-                  <span
-                    className={`rounded px-2 py-0.5 text-xs font-medium ${ATTEMPT_STATE_CLASS[a.state] ?? "bg-slate-200 text-slate-700"}`}
-                  >
+                  <AttemptStateBadge state={a.state}>
                     {ATTEMPT_STATE_LABEL[a.state] ?? a.state}
                     {a.state === "failed" && a.failure_kind
                       ? ` (${a.failure_kind.replaceAll("_", " ")})`
                       : ""}
-                  </span>
+                  </AttemptStateBadge>
                 </button>
                 {selectedAttempt === a.id ? (
                   <div className="border-t border-slate-100 px-4 py-4">

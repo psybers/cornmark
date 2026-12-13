@@ -15,8 +15,9 @@ import {
   type QuizAnswerDraft,
 } from "../components/QuizQuestionAnswer";
 import { QuizSectionNav } from "../components/QuizSectionNav";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { buildQuizSections } from "../lib/quizSections";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
 const STATE_LABELS: Record<string, string> = {
@@ -36,10 +37,8 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
-function fmtDateTime(value: string | null): string {
-  if (!value) return "";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleString();
+function fmtDateTime(value: string | null, timeZone?: string | null): string {
+  return value ? formatDateTimeInTimeZone(value, timeZone) : "";
 }
 
 export function QuizPreviewPage() {
@@ -196,10 +195,10 @@ export function QuizPreviewPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-sm font-medium text-slate-500">{preview.title}</p>
+        <p className="text-sm font-medium text-slate-600">{preview.title}</p>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">Student preview</h1>
-          <span className="text-sm text-slate-500">{preview.points_possible} pts</span>
+          <span className="text-sm text-slate-600">{preview.points_possible} pts</span>
           <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
             {STATE_LABELS[preview.state] ?? preview.state}
           </span>
@@ -212,8 +211,8 @@ export function QuizPreviewPage() {
         </div>
         <p className="mt-1 text-sm text-slate-600">
           {preview.points_possible} points
-          {preview.opens_at ? ` · Opens ${fmtDateTime(preview.opens_at)}` : ""}
-          {preview.due_at ? ` · Due ${fmtDateTime(preview.due_at)}` : ""}
+          {preview.opens_at ? ` · Opens ${fmtDateTime(preview.opens_at, preview.time_zone)}` : ""}
+          {preview.due_at ? ` · Due ${fmtDateTime(preview.due_at, preview.time_zone)}` : ""}
         </p>
         <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
           Preview only — this is the learner-safe quiz document. Answers are not
@@ -230,9 +229,7 @@ export function QuizPreviewPage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       {paginated && sections.length > 1 && section ? (

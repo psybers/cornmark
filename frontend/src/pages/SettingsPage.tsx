@@ -31,7 +31,7 @@ import {
 import { HelpLink } from "../components/HelpLink";
 import { NotificationPreferencesSection } from "../components/NotificationPreferencesSection";
 import { PasswordChangeForm } from "../components/PasswordChangeForm";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
@@ -513,13 +513,13 @@ export function SettingsPage() {
                         {providerLabel(specFor(conn.provider), conn.provider)}{" "}
                         connection
                       </h2>
-                      <p className="text-sm text-slate-500">{conn.base_url}</p>
+                      <p className="text-sm text-slate-600">{conn.base_url}</p>
                       <p className={`text-sm font-medium ${STATUS_CLASS[conn.status]}`}>
                         {conn.status}
                         {jobActive ? " · syncing courses…" : ""}
                       </p>
                       {job && !jobActive ? (
-                        <p className="text-sm text-slate-500">
+                        <p className="text-sm text-slate-600">
                           Last sync job: {job.status}
                           {job.error ? ` — ${job.error}` : ""}
                         </p>
@@ -666,9 +666,7 @@ export function SettingsPage() {
         )}
 
         {actionError ? (
-          <p role="alert" className="text-sm font-medium text-red-700">
-            {actionError}
-          </p>
+          <InlineError className="font-medium">{actionError}</InlineError>
         ) : null}
       </section>
 
@@ -757,7 +755,7 @@ export function SettingsPage() {
         </form>
         <FormError message={connectionFormError} className="text-sm font-medium text-red-700" />
         {needsToken ? (
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-600">
             {selectedProvider === "canvas"
               ? "In Canvas, create a token under Account → Settings → New Access Token. "
               : ""}
@@ -769,7 +767,7 @@ export function SettingsPage() {
           </p>
         ) : null}
         {needsOAuth ? (
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-600">
             You will be redirected to {providerSpec?.name ?? "the provider"} to
             sign in and grant access. The connection is verified when the
             authorization completes.

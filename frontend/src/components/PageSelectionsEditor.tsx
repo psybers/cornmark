@@ -88,7 +88,7 @@ function QuestionPicker({ item, pageCount, editable, onSave }: QuestionPickerPro
       <legend className="px-1 text-sm font-medium text-slate-800">
         {item.title}
         {item.points !== null ? (
-          <span className="ml-2 text-xs font-normal text-slate-500">{item.points} pts</span>
+          <span className="ml-2 text-xs font-normal text-slate-600">{item.points} pts</span>
         ) : null}
       </legend>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -189,14 +189,14 @@ export function PageSelectionsEditor({
 
   if (items.length === 0) {
     return (
-      <p className="text-sm text-slate-500">
+      <p className="text-sm text-slate-600">
         This assignment has no graded outline questions yet.
       </p>
     );
   }
   if (pageCount < 1) {
     return (
-      <p className="text-sm text-slate-500">
+      <p className="text-sm text-slate-600">
         Page selections become available once the PDF finishes processing.
       </p>
     );

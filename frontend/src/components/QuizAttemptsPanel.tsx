@@ -12,7 +12,7 @@ import {
 import { QuizAutoGradedResponse } from "./QuizAutoGradedResponse";
 import { QuizGradeEditor } from "./QuizGradeEditor";
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
-import { EmptyState, ErrorState, LoadingState } from "./states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -91,9 +91,7 @@ function ExtraTimeControl({
         {busy ? "Saving…" : Number(minutes) < 0 ? "Revoke" : "Grant extra time"}
       </button>
       {error ? (
-        <span role="alert" className="text-red-700">
-          {error}
-        </span>
+        <InlineError size="xs">{error}</InlineError>
       ) : null}
     </div>
   );
@@ -176,7 +174,7 @@ function AttemptReview({
       {open ? (
         <div className="border-t border-slate-200 px-4 py-3">
           {orderedQuestions.length === 0 ? (
-            <p className="text-sm text-slate-500">No questions.</p>
+            <p className="text-sm text-slate-600">No questions.</p>
           ) : (
             <ol className="space-y-4">
               {orderedQuestions.map((q) => {
@@ -282,7 +280,7 @@ export function QuizAttemptsPanel({
           ))}
         </ul>
       )}
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-600">
         For question-by-question grading with same-answer groups, use the
         Grading section. Learners cannot see scores until grades are released
         on the Review &amp; export page.

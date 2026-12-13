@@ -9,7 +9,7 @@ import {
   type CourseInvite,
 } from "../api/client";
 import { CopyIconButton } from "./CopyIconButton";
-import { LoadingState } from "./states";
+import { InlineError, LoadingState } from "./states";
 
 function describeError(err: unknown): string {
   if (err instanceof ApiError) {
@@ -144,9 +144,7 @@ export function CourseInvitePanel({
       </p>
 
       {error ? (
-        <p role="alert" className="mt-3 rounded bg-red-50 px-3 py-2 text-sm text-red-800">
-          {error}
-        </p>
+        <InlineError panel className="mt-3">{error}</InlineError>
       ) : null}
 
       {!exists ? (
@@ -203,7 +201,7 @@ export function CourseInvitePanel({
                 />
               </div>
               {invite.active === false ? (
-                <p className="mt-2 text-xs text-slate-500">
+                <p className="mt-2 text-xs text-slate-600">
                   This code is disabled and will not accept join requests
                   until re-enabled.
                 </p>
@@ -222,7 +220,7 @@ export function CourseInvitePanel({
                 {invite.active ? (
                   <span className="text-emerald-800">Active</span>
                 ) : (
-                  <span className="text-slate-500">Disabled</span>
+                  <span className="text-slate-600">Disabled</span>
                 )}
               </dd>
             </div>

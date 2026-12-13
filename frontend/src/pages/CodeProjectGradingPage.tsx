@@ -9,7 +9,7 @@ import {
   type ProjectMatrixRow,
   type ProjectMatrixTestCell,
 } from "../api/client";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -25,7 +25,7 @@ const FILTERS = [
 ];
 
 function manualCellClass(cell: ProjectMatrixManualCell | undefined): string {
-  if (!cell) return "text-slate-400";
+  if (!cell) return "text-slate-600";
   switch (cell.state) {
     case "graded":
       return "bg-sky-100 text-sky-900";
@@ -36,7 +36,7 @@ function manualCellClass(cell: ProjectMatrixManualCell | undefined): string {
     case "regrade_pending":
       return "bg-amber-50 text-amber-800";
     default:
-      return "text-slate-400";
+      return "text-slate-600";
   }
 }
 
@@ -49,12 +49,12 @@ function manualCellLabel(cell: ProjectMatrixManualCell | undefined): string {
 }
 
 function testCellClass(cell: ProjectMatrixTestCell | undefined): string {
-  if (!cell) return "text-slate-400";
+  if (!cell) return "text-slate-600";
   if (cell.status === "passed") return "bg-emerald-100 text-emerald-900";
   if (cell.status === "failed") return "bg-red-100 text-red-900";
   if (cell.status === "error") return "bg-amber-100 text-amber-900";
   if (cell.state === "regrade_pending") return "bg-amber-50 text-amber-800";
-  return "text-slate-400";
+  return "text-slate-600";
 }
 
 function testCellLabel(cell: ProjectMatrixTestCell | undefined): string {
@@ -155,16 +155,14 @@ export function CodeProjectGradingPage() {
           {matrix.tests.length} automated test{matrix.tests.length === 1 ? "" : "s"} ·{" "}
           {matrix.criteria.length} manual entr{matrix.criteria.length === 1 ? "y" : "ies"}
         </p>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           Select a student or automated cell to view the whole project. Select a
           manual-entry cell to grade that entry one student at a time.
         </p>
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       <label className="inline-block text-sm">
@@ -208,7 +206,7 @@ export function CodeProjectGradingPage() {
                     <span className="block max-w-32 truncate" title={test.name}>
                       {test.name}
                     </span>
-                    <span className="text-xs font-normal text-slate-500">
+                    <span className="text-xs font-normal text-slate-600">
                       {test.points} pts
                     </span>
                   </th>
@@ -242,11 +240,11 @@ export function CodeProjectGradingPage() {
                           className="block h-1.5 min-w-8 flex-1 overflow-hidden rounded bg-slate-200"
                         >
                           <span
-                            className="block h-full rounded bg-sky-600"
+                            className="block h-full rounded bg-sky-700"
                             style={{ width: `${pct}%` }}
                           />
                         </span>
-                        <span className="text-[10px] font-normal tabular-nums text-slate-500">
+                        <span className="text-[10px] font-normal tabular-nums text-slate-600">
                           {progress ? `${progress.graded}/${progress.total}` : "—"}
                         </span>
                       </span>
@@ -269,23 +267,23 @@ export function CodeProjectGradingPage() {
                   : null;
                 return (
                   <tr key={row.enrollment_id} className="border-b border-slate-100 align-top last:border-0">
-                    <td className="px-3 py-2">
+                    <th scope="row" className="px-3 py-2 text-left font-normal">
                       {wholeProject ? (
                         <Link
                           to={wholeProject}
-                          className="font-medium text-sky-800 hover:underline"
+                          className="font-medium text-sky-800 underline underline-offset-2"
                         >
                           {row.student_name}
                         </Link>
                       ) : (
                         <span className="font-medium text-slate-700">{row.student_name}</span>
                       )}
-                      <div className="text-xs text-slate-500">
+                      <div className="text-xs text-slate-600">
                         {row.state.replaceAll("_", " ")}
                         {row.group_id !== null ? ` · group #${row.group_id}` : ""}
                         {row.attempt_number ? ` · attempt ${row.attempt_number}` : ""}
                       </div>
-                    </td>
+                    </th>
                     <td className="px-3 py-2 tabular-nums">
                       {row.automated_total ?? "—"}
                     </td>
@@ -298,12 +296,12 @@ export function CodeProjectGradingPage() {
                             <Link
                               to={wholeProject}
                               className={`inline-block rounded px-2 py-0.5 text-xs font-medium hover:underline ${testCellClass(cell)}`}
-                              title={`${row.student_name} — ${test.name}: ${label}`}
+                              aria-label={`Grade ${row.student_name}, ${test.name} — currently ${label}`}
                             >
                               {label}
                             </Link>
                           ) : (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-slate-600">—</span>
                           )}
                         </td>
                       );
@@ -320,12 +318,12 @@ export function CodeProjectGradingPage() {
                             <Link
                               to={manualHref(courseId, pid, row, criterion.criterion_key)}
                               className={`inline-block rounded px-2 py-0.5 text-xs font-medium hover:underline ${manualCellClass(cell)}`}
-                              title={`${row.student_name} — ${criterion.name}: ${label}`}
+                              aria-label={`Grade ${row.student_name}, ${criterion.name} — currently ${label}`}
                             >
                               {label}
                             </Link>
                           ) : (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-slate-600">—</span>
                           )}
                         </td>
                       );

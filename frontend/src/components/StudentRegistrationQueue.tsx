@@ -9,7 +9,8 @@ import {
   type CourseJoinRequest,
   type RosterEnrollment,
 } from "../api/client";
-import { EmptyState, ErrorState, LoadingState } from "./states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
 
 function describeError(err: unknown): string {
   if (err instanceof ApiError) {
@@ -36,6 +37,8 @@ interface StudentRegistrationQueueProps {
   courseId: string;
   /** Cached roster enrollments the instructor may link an approval to. */
   enrollments: RosterEnrollment[];
+  /** Course/LMS timezone for registration workflow timestamps. */
+  timeZone?: string | null;
   /** Whether the course has an LMS connection. Disconnected courses have
    * no roster, so approval creates a CornMark-native enrollment instead
    * of requiring an enrollment pick (ADR 0109). */
@@ -58,6 +61,7 @@ interface StudentRegistrationQueueProps {
 export function StudentRegistrationQueue({
   courseId,
   enrollments,
+  timeZone = null,
   hasLms,
   onChanged,
 }: StudentRegistrationQueueProps) {
@@ -224,11 +228,11 @@ export function StudentRegistrationQueue({
                         <td className="px-4 py-3">{r.email}</td>
                         <td className="px-4 py-3">{r.student_id || "—"}</td>
                         <td className="px-4 py-3">
-                          {new Date(r.created_at).toLocaleString()}
+                          {formatDateTimeInTimeZone(r.created_at, timeZone)}
                         </td>
                         <td className="px-4 py-3">
                           {!hasLms ? (
-                            <span className="text-slate-500">
+                            <span className="text-slate-600">
                               No LMS roster — approval adds the learner directly.
                             </span>
                           ) : linkable.length > 0 ? (
@@ -302,9 +306,9 @@ export function StudentRegistrationQueue({
                             )}
                           </div>
                           {rowErrors[r.id] ? (
-                            <p role="alert" className="mt-1 text-xs text-red-700">
+                            <InlineError size="xs" className="mt-1">
                               {rowErrors[r.id]}
-                            </p>
+                            </InlineError>
                           ) : null}
                         </td>
                       </tr>
@@ -377,7 +381,7 @@ export function StudentRegistrationQueue({
                         </td>
                         <td className="px-4 py-3 text-slate-600">
                           {r.decided_at
-                            ? `${new Date(r.decided_at).toLocaleString()}${
+                            ? `${formatDateTimeInTimeZone(r.decided_at, timeZone)}${
                                 r.decided_by_email ? ` by ${r.decided_by_email}` : ""
                               }`
                             : "—"}
@@ -417,9 +421,9 @@ export function StudentRegistrationQueue({
                             )
                           ) : null}
                           {rowErrors[r.id] ? (
-                            <p role="alert" className="mt-1 text-xs text-red-700">
+                            <InlineError size="xs" className="mt-1">
                               {rowErrors[r.id]}
-                            </p>
+                            </InlineError>
                           ) : null}
                         </td>
                       </tr>

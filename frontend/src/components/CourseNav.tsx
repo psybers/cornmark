@@ -535,7 +535,7 @@ export function CourseNav() {
     <div className="mb-6">
       <div className="flex items-center gap-2">
         {isEntityPage ? (
-          <p className="text-sm font-medium text-slate-500">
+          <p className="text-sm font-medium text-slate-600">
             {name || "Course"}
             {section?.entityName ? ` · ${section.entityName}` : ""}
           </p>

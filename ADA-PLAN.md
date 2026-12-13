@@ -220,75 +220,6 @@ Acceptance evidence:
 
 ## Other confirmed WCAG issues
 
-### A11Y-07 — Text and button colors fail contrast requirements
-
-**Severity:** high  
-**Affects:** staff and learners  
-**Primary WCAG:** 1.4.3 Contrast (Minimum)
-
-Automated scans found repeated contrast failures:
-
-- white text on `bg-sky-600` measured about 4.06:1, below 4.5:1 for normal-size text. Examples include workflow buttons/tabs on exam outline, template, scan, verify, review, and other pages.
-- `text-slate-400` measured about 2.5-2.6:1 on white/light backgrounds. Examples include “Drop here for top level”, timestamps, checksum text, and list ordinals.
-- `text-slate-500` on selected light-sky question chips measured about 4.46:1 for 12 px text, marginally below 4.5:1.
-- regrade timestamps in the learner exam view use `text-slate-400` at 2.63:1.
-
-Required changes:
-
-1. Replace normal-size white-on-`sky-600` controls with a darker color such as the existing `sky-700`/darker token, or otherwise verify 4.5:1.
-2. Do not use `text-slate-400` for meaningful normal-size text; reserve it for truly decorative content only.
-3. Establish accessible semantic tokens for primary buttons, selected tabs/chips, secondary text, metadata, disabled text, and status text.
-4. Re-run automated contrast scans across staff and learner states, including hover/selected/disabled states.
-5. Do not use disabled opacity as the only indicator when the control’s state is important; pair it with text or `aria-disabled`/native disabled state.
-
----
-
-### A11Y-08 — Inline links are distinguishable only by color
-
-**Severity:** high  
-**Affects:** staff and learners  
-**Primary WCAG:** 1.4.1 Use of Color
-
-Axe flagged links embedded in text that are not underlined until hover and do not have sufficient contrast distinction from surrounding text. Confirmed examples include:
-
-- learner home “Enter its invite code”;
-- quiz review “Download responses CSV”.
-
-The same `text-sky-700 hover:underline` pattern appears elsewhere and should be treated as a design-system issue, not a two-instance fix.
-
-Required changes:
-
-1. Underline inline links by default or provide another non-color visual distinction.
-2. Keep underline on hover/focus rather than introducing it only on hover.
-3. Navigation/menu-like links may remain non-underlined when their context makes them visually distinct, but paragraph and inline action links need a non-color cue.
-
----
-
-### A11Y-09 — Grading and review tables need stronger row/header semantics and link names
-
-**Severity:** high  
-**Affects:** staff  
-**Primary WCAG:** 1.3.1 Info and Relationships, 2.4.4 Link Purpose (In Context), 4.1.2 Name/Role/Value
-
-Complex grading matrices use columns for students, tests/criteria/questions, and totals, but the first cell in each body row is usually a `<td>` rather than `<th scope="row">`. Cell links often have only text such as “0/10”, “ungraded”, or a short state. Repeated links therefore do not expose the student and question/criterion context when a screen-reader user navigates by links or Tab. Some review/detail tables use bare `<th>` cells without scope and empty action headers.
-
-Relevant examples:
-
-- `frontend/src/pages/GradingMatrixPage.tsx`
-- `frontend/src/pages/CodeProjectGradingPage.tsx` around lines 385-455
-- `frontend/src/pages/QuizGradingPage.tsx` around lines 717-756
-- `frontend/src/pages/ReviewPage.tsx`
-- `frontend/src/pages/CodeProjectAttemptPage.tsx` manual-criteria table
-
-Required changes:
-
-1. Make student/subject cells row headers with `<th scope="row">` where the row represents a student/submission.
-2. Give repetitive matrix-cell links explicit accessible names, e.g. “Grade Blake Student, Question 2 — currently ungraded”.
-3. Add `scope="col"` consistently and provide visually hidden text for empty action columns.
-4. For very wide matrices, consider sticky row headers and visible keyboard focus so users do not lose row context while horizontally scrolling.
-5. Verify table navigation with a screen reader, not only automated markup checks.
-
----
 
 ### A11Y-10 — Important asynchronous state changes are not consistently announced
 
@@ -320,26 +251,6 @@ Required changes:
 3. Use `role="alert"` or `aria-live="assertive"` sparingly for errors requiring immediate attention; use polite status for ordinary completion.
 4. Preserve visible text and live-region text consistency.
 5. Test with a screen reader because duplicated roles/live regions can cause noisy double announcements.
-
----
-
-### A11Y-11 — Quiz timer behavior needs accessible milestone and expiry announcements
-
-**Severity:** high for timed assessments  
-**Affects:** learners  
-**Primary WCAG:** 2.2.1 Timing Adjustable, 4.1.3 Status Messages
-
-The learner quiz displays a visual `role="timer"` countdown that updates every second and auto-submits at zero. There is no deliberate non-disruptive announcement strategy for time remaining, staff-granted extra time, or automatic submission. Announcing every second would be harmful, but announcing nothing means screen-reader users may miss critical changes.
-
-Relevant code: `frontend/src/pages/LearnerQuizPage.tsx` around lines 720-735.
-
-Required changes:
-
-1. Keep the visual countdown but do not continuously read it.
-2. Announce useful milestones, such as 10 minutes, 5 minutes, 1 minute, and expiration/auto-submission, configurable for longer/shorter assessments.
-3. Politely announce staff-granted extra time when the resync detects it.
-4. After auto-submit, move focus or announce the submitted/read-only state clearly.
-5. Ensure learners who receive extra-time accommodations can perceive the updated deadline before the stale deadline passes.
 
 
 ### A11Y-14 — Section/page changes in paginated quizzes need focus and announcement review
@@ -436,11 +347,7 @@ To avoid fixing the same defects repeatedly, implement these shared primitives f
 
 ### Phase B — high-confidence WCAG failures with broad impact
 
-7. A11Y-07 contrast tokens and failed states.
-8. A11Y-08 inline-link visual distinction.
-9. A11Y-09 grading/review table semantics and contextual links.
 10. A11Y-10 async status announcements.
-11. A11Y-11 timed-quiz announcements.
 
 ### Phase C — robustness, usability, and verification
 

@@ -16,6 +16,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "./formErrors";
+import { ModalDialog } from "./ModalDialog";
 
 type CourseRow = {
   id: string;
@@ -163,13 +164,16 @@ export function DuplicateExamDialog({
     assignments !== null;
 
   return (
-    <form
-      onSubmit={(e) => void handleSubmit(e)}
-      className="space-y-4 rounded-lg border border-slate-200 bg-white p-6"
-      aria-label="Duplicate exam"
+    <ModalDialog
+      ariaLabelledBy="duplicate-exam-title"
+      className="w-full max-w-3xl"
+      onClose={onCancel}
     >
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
       <div>
-        <h2 className="text-lg font-semibold">Duplicate an exam</h2>
+        <h2 id="duplicate-exam-title" className="text-lg font-semibold">
+          Duplicate an exam
+        </h2>
         <p className="mt-1 text-sm text-slate-600">
           Copies the exam's outline, rubrics, and template (including its
           versions and marked regions) onto a new LMS assignment as an
@@ -232,7 +236,7 @@ export function DuplicateExamDialog({
           </select>
           <FieldErrors id="dup-exam-source" messages={fieldErrors.source_assignment_id} />
           {sourceAssignments !== null && sourceExams.length === 0 ? (
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               This course has no exams to copy.
             </p>
           ) : null}
@@ -302,7 +306,7 @@ export function DuplicateExamDialog({
             })}
           </select>
           <FieldErrors id="dup-exam-target" messages={fieldErrors.assignment_id} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             The copy links to an existing LMS assignment; CornMark never creates
             assignments. Only unmapped LMS assignments are listed.
           </p>
@@ -324,6 +328,7 @@ export function DuplicateExamDialog({
           Cancel
         </button>
       </div>
-    </form>
+      </form>
+    </ModalDialog>
   );
 }

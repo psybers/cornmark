@@ -32,7 +32,7 @@ import {
   type FieldErrorMap,
   type FieldErrorTargets,
 } from "./formErrors";
-import { EmptyState } from "./states";
+import { EmptyState, InlineError } from "./states";
 import {
   ALL_QUIZ_FILE_TYPE_TOKENS,
   QUIZ_FILE_TYPES,
@@ -268,14 +268,14 @@ function ShortAnswerExpected({
             </label>
           </div>
           {regexEnabled ? (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Each line is a regular expression matched against the whole answer; unanchored
               patterns are anchored automatically.
             </p>
           ) : null}
         </>
       ) : (
-        <p className="text-xs text-slate-500">Manually graded.</p>
+        <p className="text-xs text-slate-600">Manually graded.</p>
       )}
     </div>
   );
@@ -344,7 +344,7 @@ function NumericExpected({
           </label>
         </div>
       ) : (
-        <p className="text-xs text-slate-500">Manually graded.</p>
+        <p className="text-xs text-slate-600">Manually graded.</p>
       )}
     </div>
   );
@@ -420,7 +420,7 @@ function OptionsEditor({
         <div key={i} className="flex items-center gap-2">
           {ordering ? (
             <>
-              <span className="w-6 text-center text-xs text-slate-400">{i + 1}</span>
+              <span className="w-6 text-center text-xs text-slate-600">{i + 1}</span>
               <button
                 type="button"
                 aria-label={`Move option ${i + 1} up`}
@@ -535,7 +535,7 @@ function MatchItemsEditor({
             {...(i === 0 ? fieldErrorProps("quiz-question-match-items", error) : {})}
             className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
           />
-          <span className="text-slate-400">↔</span>
+          <span className="text-slate-600">↔</span>
           <input
             aria-label={`Pair ${i + 1} right`}
             value={item.right}
@@ -667,7 +667,7 @@ function AllowedFileTypesEditor({
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-xs font-medium text-slate-600">Allowed file types</p>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <p className="mt-0.5 text-xs text-slate-600">
             Learners may upload only these types. The full supported set is shown
             by default — remove the ones you don't want. Click a chip to select
             it, then press Delete to remove several at once (⌘A / Ctrl+A selects
@@ -679,7 +679,7 @@ function AllowedFileTypesEditor({
             <button
               type="button"
               onClick={reset}
-              className="text-xs font-medium text-sky-700 underline"
+              className="text-xs font-medium text-sky-700 hover:underline"
             >
               Reset
             </button>
@@ -688,7 +688,7 @@ function AllowedFileTypesEditor({
             <button
               type="button"
               onClick={toggleAll}
-              className="text-xs font-medium text-sky-700 underline"
+              className="text-xs font-medium text-sky-700 hover:underline"
             >
               {allSelected ? "Clear selection" : "Select all"}
             </button>
@@ -709,7 +709,7 @@ function AllowedFileTypesEditor({
             <span
               key={token}
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${
-                isSel ? "bg-sky-600 text-white" : "bg-sky-100 text-sky-900"
+                isSel ? "bg-sky-700 text-white" : "bg-sky-100 text-sky-900"
               }`}
             >
               <button
@@ -1095,14 +1095,12 @@ function QuestionEditForm({
         />
       ) : null}
       {MANUAL_TYPES.has(kind) ? (
-        <p className="text-xs text-slate-500">This question type is always manually graded.</p>
+        <p className="text-xs text-slate-600">This question type is always manually graded.</p>
       ) : null}
       </fieldset>
 
       {savedError ? (
-        <p role="alert" className="text-sm text-red-700">
-          Save rejected — check the fields and try again.
-        </p>
+        <InlineError>Save rejected — check the fields and try again.</InlineError>
       ) : null}
       <div className="flex items-center gap-2">
         {readOnly ? (
@@ -1123,7 +1121,7 @@ function QuestionEditForm({
                 (kind === "file_upload" && allowedTypes.length === 0)
               }
               onClick={() => void save()}
-              className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+              className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
             >
               {busy ? "Saving…" : "Save question"}
             </button>
@@ -1195,7 +1193,7 @@ function QuestionNodeView({
         <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
           {isLeaf ? (TYPE_LABELS.get(q.question_type ?? "") ?? q.question_type) : "Group"}
         </span>
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-600">
           {isLeaf
             ? q.points
               ? `${q.points} pts`
@@ -1280,7 +1278,7 @@ function QuestionNodeView({
                   aria-label={`Confirm delete ${q.title}`}
                   onClick={() => handlers.onConfirmDelete(node)}
                   disabled={busy}
-                  className="font-semibold underline"
+                  className="font-semibold hover:underline"
                 >
                   Confirm
                 </button>
@@ -1288,7 +1286,7 @@ function QuestionNodeView({
                   type="button"
                   aria-label={`Cancel delete ${q.title}`}
                   onClick={handlers.onCancelDelete}
-                  className="underline"
+                  className="hover:underline"
                 >
                   Cancel
                 </button>
@@ -1555,13 +1553,11 @@ export function QuizQuestionEditor({
   }
 
   if (loading) {
-    return <p className="text-sm text-slate-500">Loading questions…</p>;
+    return <p className="text-sm text-slate-600">Loading questions…</p>;
   }
   if (error) {
     return (
-      <p role="alert" className="text-sm text-red-700">
-        {error}
-      </p>
+      <InlineError>{error}</InlineError>
     );
   }
   if (!doc) return null;
@@ -1594,7 +1590,7 @@ export function QuizQuestionEditor({
                       }),
                     )
                   }
-                  className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+                  className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
                 >
                   + Question
                 </button>

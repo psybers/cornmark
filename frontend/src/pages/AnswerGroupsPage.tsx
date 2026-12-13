@@ -51,9 +51,11 @@ import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
 import { OptionRegionsEditor } from "../components/OptionRegionsEditor";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { StatusBadge, type StatusTone } from "../components/StatusBadge";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { applyRangeToggle } from "../lib/rangeSelection";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatLocalDateTime } from "../lib/timezone";
 
 function errorMessage(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
@@ -62,13 +64,14 @@ function errorMessage(e: unknown, fallback: string): string {
 const ACTIVE_RUN_STATUSES = new Set(["queued", "running"]);
 
 // Non-color-only state indicators: icon + text per contract §5.
-const STATUS_BADGES: Record<AnswerStatus, { text: string; cls: string }> = {
-  grouped: { text: "Grouped", cls: "bg-sky-100 text-sky-900" },
-  ungrouped: { text: "Ungrouped", cls: "bg-slate-100 text-slate-700" },
-  blank: { text: "Blank", cls: "bg-slate-100 text-slate-500" },
-  unreadable: { text: "Unreadable", cls: "bg-amber-100 text-amber-900" },
-  unsupported: { text: "Unsupported", cls: "bg-violet-100 text-violet-900" },
-  failed: { text: "Failed", cls: "bg-red-100 text-red-900" },
+const STATUS_BADGES: Record<AnswerStatus, { text: string; tone: StatusTone }> = {
+  grouped: { text: "Grouped", tone: "info" },
+  ungrouped: { text: "Ungrouped", tone: "neutral" },
+  blank: { text: "Blank", tone: "neutral" },
+  unreadable: { text: "Unreadable", tone: "warning" },
+  unsupported: { text: "Unsupported", tone: "info" },
+  failed: { text: "Failed", tone: "danger" },
+
 };
 
 /** Comparable answers a reviewer may place into groups (contract §3). */
@@ -869,7 +872,7 @@ export function AnswerGroupsPage() {
               {runs.map((r) => (
                 <option key={r.id} value={r.id}>
                   Run {r.id} — {r.status}
-                  {r.stale ? " (stale)" : ""} — {new Date(r.created_at).toLocaleString()}
+                  {r.stale ? " (stale)" : ""} — {formatLocalDateTime(r.created_at)}
                 </option>
               ))}
             </select>
@@ -900,9 +903,7 @@ export function AnswerGroupsPage() {
       ) : null}
 
       {actionError ? (
-        <p role="alert" className="text-sm text-red-700">
-          {actionError}
-        </p>
+        <InlineError>{actionError}</InlineError>
       ) : null}
       {conflict ? (
         <div
@@ -1228,7 +1229,7 @@ function TemplateQuestionCrop({ url, title }: { url: string; title: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
     return (
-      <p className="rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-sm text-slate-500">
+      <p className="rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">
         No template crop is available for this question.
       </p>
     );
@@ -1236,7 +1237,7 @@ function TemplateQuestionCrop({ url, title }: { url: string; title: string }) {
   return (
     <div className="flex max-w-3xl items-start gap-3 rounded-lg border border-slate-200 bg-white p-3">
       <div className="min-w-0">
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
           Template crop
         </p>
         <p className="mt-0.5 truncate text-sm font-medium text-slate-800">{title}</p>
@@ -1279,17 +1280,18 @@ function RunPanel({
     >
       <div className="flex flex-wrap items-center gap-3">
         <span className="font-medium">Run {run.id}</span>
-        <span
-          className={`rounded px-2 py-0.5 text-xs font-medium ${
+        <StatusBadge
+          state={run.status}
+          tone={
             run.status === "succeeded"
-              ? "bg-emerald-100 text-emerald-900"
+              ? "success"
               : run.status === "failed" || run.status === "cancelled"
-                ? "bg-red-100 text-red-900"
-                : "bg-sky-100 text-sky-900"
-          }`}
+                ? "danger"
+                : "info"
+          }
         >
           {run.status}
-        </span>
+        </StatusBadge>
         <span className="text-slate-600">{progress} processed</span>
         {run.job ? (
           <span className="text-slate-600">
@@ -1340,7 +1342,7 @@ function RunPanel({
         </p>
       ) : null}
       {run.requested_by_email ? (
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           Requested by {run.requested_by_email}
         </p>
       ) : null}
@@ -1422,7 +1424,7 @@ function ConfigSection({
     >
       <summary className="cursor-pointer font-medium">
         Answer configuration
-        <span className="ml-2 text-xs font-normal text-slate-500">
+        <span className="ml-2 text-xs font-normal text-slate-600">
           {config.answer_kind === "multiple_choice" ? "Multiple choice" : "Short answer"}
           {config.configured ? "" : " (defaults)"}
         </span>
@@ -1503,7 +1505,7 @@ function ConfigSection({
                 onDetect={handleDetect}
               />
             ) : (
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-slate-600">
                 Mark the question's region on the exam template before editing option
                 regions.
               </p>
@@ -1521,7 +1523,7 @@ function ConfigSection({
           Save configuration
         </button>
       ) : null}
-      <p className="mt-2 text-xs text-slate-500">
+      <p className="mt-2 text-xs text-slate-600">
         Configuration changes mark affected runs stale; runs keep the values
         they were analyzed under.
       </p>
@@ -1621,11 +1623,11 @@ function GroupCard({
             Finalized
           </span>
         ) : null}
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-600">
           {group.members.length} answer{group.members.length === 1 ? "" : "s"}
         </span>
         {group.machine_key ? (
-          <span className="text-xs text-slate-400" title="Machine comparison key">
+          <span className="text-xs text-slate-600" title="Machine comparison key">
             key {formatComparisonKey(group.machine_key).slice(0, 24)}
             {group.machine_key.length > 24 ? "…" : ""}
           </span>
@@ -1814,7 +1816,7 @@ function AnswerCrop({
   const name = studentName ?? "student";
   if (!hasCrop) {
     return (
-      <span className="flex h-16 w-24 items-center justify-center rounded border border-dashed border-slate-300 text-xs text-slate-400">
+      <span className="flex h-16 w-24 items-center justify-center rounded border border-dashed border-slate-300 text-xs text-slate-600">
         no crop
       </span>
     );
@@ -1945,7 +1947,7 @@ function MemberRow({
           <span className="font-medium">{member.student_name ?? "Unknown student"}</span>
           <Link
             to={gradingHref(courseId, aid, member.submission_version_id, questionId)}
-            className="text-xs text-sky-700 hover:underline"
+            className="text-xs text-sky-700 underline underline-offset-2"
           >
             Open in grading workspace →
           </Link>
@@ -2029,15 +2031,15 @@ function AnswerRow({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{answer.student_name ?? "Unknown student"}</span>
-          <span className={`rounded px-2 py-0.5 text-xs font-medium ${badge.cls}`}>
+          <StatusBadge state={badge.text} tone={badge.tone}>
             {badge.text}
-          </span>
+          </StatusBadge>
           {answer.detail ? (
-            <span className="text-xs text-slate-500">{answer.detail.replaceAll("_", " ")}</span>
+            <span className="text-xs text-slate-600">{answer.detail.replaceAll("_", " ")}</span>
           ) : null}
           <Link
             to={gradingHref(courseId, aid, answer.submission_version_id, questionId)}
-            className="text-xs text-sky-700 hover:underline"
+            className="text-xs text-sky-700 underline underline-offset-2"
           >
             Open in grading workspace →
           </Link>
@@ -2065,7 +2067,7 @@ function formatComparisonKey(key: string): string {
 
 function EvidenceLine({ recognition }: { recognition: AnswerRecognition | undefined }) {
   if (!recognition) {
-    return <p className="mt-1 text-xs text-slate-400">No recognition record.</p>;
+    return <p className="mt-1 text-xs text-slate-600">No recognition record.</p>;
   }
   const bits: string[] = [];
   if (recognition.normalized_text) bits.push(`“${recognition.normalized_text}”`);

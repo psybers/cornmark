@@ -16,6 +16,7 @@ import {
   getAttemptFiles,
   getAttemptResults,
   getCodeProject,
+  getCourse,
   getProjectAttempt,
   getProjectRegradeRequest,
   getProjectReview,
@@ -45,11 +46,13 @@ import { AttemptDebugDialog } from "../components/AttemptDebugDialog";
 import { FileTree } from "../components/FileTree";
 import { ProjectRegradeResolveControls } from "../components/ProjectRegradeResolve";
 import { RegradeRequestContext } from "../components/RegradeRequestContext";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { AttemptStateBadge } from "../components/StatusBadge";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import {
   highlightFile,
   type HighlightSegment,
 } from "../lib/codeHighlight";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -64,12 +67,6 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
-const ATTEMPT_STATE_CLASS: Record<string, string> = {
-  pending: "bg-amber-100 text-amber-800",
-  completed: "bg-emerald-100 text-emerald-800",
-  failed: "bg-red-100 text-red-800",
-  cancelled: "bg-slate-200 text-slate-700",
-};
 
 // Failure kinds the backend accepts for staff retry (refunded failures).
 const RETRYABLE_FAILURE_KINDS = new Set(["infrastructure", "dependency_resolution"]);
@@ -93,6 +90,7 @@ function ManualScoreRow({
   projectId,
   attemptId,
   criterion,
+  timeZone = null,
   disputed = false,
   onSaved,
 }: {
@@ -100,6 +98,7 @@ function ManualScoreRow({
   projectId: number;
   attemptId: number;
   criterion: StaffCriterionScore;
+  timeZone?: string | null;
   disputed?: boolean;
   onSaved: () => void;
 }) {
@@ -130,15 +129,15 @@ function ManualScoreRow({
 
   return (
     <tr className="border-t border-slate-100 align-top">
-      <td className="px-3 py-2">
+      <th scope="row" className="px-3 py-2 text-left font-normal">
         <div className="font-medium">{criterion.name}</div>
-        <div className="text-xs text-slate-500">
+        <div className="text-xs text-slate-600">
           max {criterion.max_points}
           {criterion.graded_by_name ?? criterion.graded_by_email
             ? ` · graded by ${criterion.graded_by_name ?? criterion.graded_by_email}`
             : ""}
           {criterion.graded_at
-            ? ` · ${new Date(criterion.graded_at).toLocaleString()}`
+            ? ` · ${formatDateTimeInTimeZone(criterion.graded_at, timeZone)}`
             : ""}
           {criterion.needs_regrade ? (
             <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">
@@ -152,12 +151,10 @@ function ManualScoreRow({
           ) : null}
         </div>
         {error ? (
-          <p role="alert" className="mt-1 text-xs text-red-700">
-            {error}
-          </p>
+          <InlineError size="xs" className="mt-1">{error}</InlineError>
         ) : null}
         {saved ? <p className="mt-1 text-xs text-emerald-700">Saved.</p> : null}
-      </td>
+      </th>
       <td className="px-3 py-2">
         <input
           type="text"
@@ -917,14 +914,10 @@ function SourceFileView({
           authorOf={(a) => a.author_name ?? a.author_email}
         />
       </div>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-600">
         Select text in the file above to attach an annotation.
       </p>
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
+      {error ? <InlineError>{error}</InlineError> : null}
       {visibleAnnotations.length > 0 ? (
         <div className="border-t border-slate-100 pt-3">
           <p className="mb-2 text-xs font-semibold text-slate-600">
@@ -976,13 +969,13 @@ function SourceFileView({
               }}
             >
               {isGone ? (
-                <div className="text-slate-400 line-through">
+                <div className="text-slate-600 line-through">
                   <AnnotationMarkdown text={a.body} />
                 </div>
               ) : (
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-mono text-xs text-slate-500">
+                    <p className="font-mono text-xs text-slate-600">
                       {a.file_path} · {location}
                       {author ? ` · ${author}` : ""}
                     </p>
@@ -1051,6 +1044,7 @@ export function CodeProjectAttemptPage() {
   } | null>(null);
   const [expandedRuns, setExpandedRuns] = useState<Set<number>>(new Set());
   const [projectName, setProjectName] = useState("");
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
@@ -1064,13 +1058,14 @@ export function CodeProjectAttemptPage() {
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid) || !Number.isInteger(aid)) return;
     try {
-      const [att, res, scr, fil, ann, proj] = await Promise.all([
+      const [att, res, scr, fil, ann, proj, course] = await Promise.all([
         getProjectAttempt(courseId, pid, aid),
         getAttemptResults(courseId, pid, aid),
         listAttemptScores(courseId, pid, aid).catch(() => [] as StaffCriterionScore[]),
         getAttemptFiles(courseId, pid, aid).catch(() => ({ files: [] }) as SourceFilesDocument),
         listAttemptAnnotations(courseId, pid, aid).catch(() => [] as Annotation[]),
         getCodeProject(courseId, pid).catch(() => null),
+        getCourse(courseId).catch(() => null),
       ]);
       setAttempt(att);
       setResults(res);
@@ -1078,6 +1073,7 @@ export function CodeProjectAttemptPage() {
       setFiles(fil);
       setAnnotations(ann);
       if (proj) setProjectName(proj.assignment_name);
+      setTimeZone(course?.lms_time_zone ?? null);
       setError(null);
     } catch (e) {
       setError(errorDetail(e, "Failed to load attempt."));
@@ -1216,12 +1212,10 @@ export function CodeProjectAttemptPage() {
             </h1>
             <p className="text-sm text-slate-600">
               {projectName ? `${projectName} · ` : ""}
-              <span
-                className={`rounded px-2 py-0.5 text-xs font-medium ${ATTEMPT_STATE_CLASS[attempt.state] ?? "bg-slate-200 text-slate-700"}`}
-              >
+              <AttemptStateBadge state={attempt.state}>
                 {attempt.state}
                 {attempt.failure_kind ? ` (${attempt.failure_kind.replaceAll("_", " ")})` : ""}
-              </span>
+              </AttemptStateBadge>
               {selectedElsewhere !== null ? " · selected for review" : ""}
             </p>
           </div>
@@ -1275,6 +1269,7 @@ export function CodeProjectAttemptPage() {
           itemLabel={`${visibleRegradeRequest.target_kind === "test" ? "Test" : "Criterion"}: ${
             visibleRegradeRequest.target_label || visibleRegradeRequest.target_ref
           }`}
+          timeZone={timeZone}
         >
           <div className="mt-3 text-sm text-slate-700">
             {visibleRegradeRequest.target.superseded ? (
@@ -1317,9 +1312,7 @@ export function CodeProjectAttemptPage() {
           </div>
         </RegradeRequestContext>
       ) : regradeRequestError ? (
-        <p role="alert" className="text-sm text-red-700">
-          {regradeRequestError}
-        </p>
+        <InlineError>{regradeRequestError}</InlineError>
       ) : null}
 
       <section
@@ -1335,7 +1328,7 @@ export function CodeProjectAttemptPage() {
           {results.totals.complete ? "" : " · incomplete"}
         </p>
         {results.tests.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">No test runs recorded.</p>
+          <p className="mt-3 text-sm text-slate-600">No test runs recorded.</p>
         ) : (
           <ul className="mt-3 space-y-2">
             {results.tests.map((run) => {
@@ -1482,7 +1475,7 @@ export function CodeProjectAttemptPage() {
           Manual criteria
         </h2>
         {scores.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">
+          <p className="mt-3 text-sm text-slate-600">
             No manual criteria configured for this project version.
           </p>
         ) : (
@@ -1490,10 +1483,12 @@ export function CodeProjectAttemptPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                 <tr>
-                  <th className="px-3 py-2">Criterion</th>
-                  <th className="px-3 py-2">Score</th>
-                  <th className="px-3 py-2">Comment</th>
-                  <th className="px-3 py-2" />
+                  <th scope="col" className="px-3 py-2">Criterion</th>
+                  <th scope="col" className="px-3 py-2">Score</th>
+                  <th scope="col" className="px-3 py-2">Comment</th>
+                  <th scope="col" className="px-3 py-2">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -1506,6 +1501,7 @@ export function CodeProjectAttemptPage() {
                     projectId={pid}
                     attemptId={aid}
                     criterion={criterion}
+                    timeZone={timeZone}
                     disputed={
                       visibleRegradeRequest?.target_kind === "criterion" &&
                       criterion.stable_key === visibleRegradeRequest.target_ref
@@ -1530,7 +1526,7 @@ export function CodeProjectAttemptPage() {
           Source &amp; annotations
         </h2>
         {files.files.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">
+          <p className="mt-3 text-sm text-slate-600">
             No source files available for this attempt.
           </p>
         ) : (
@@ -1547,7 +1543,7 @@ export function CodeProjectAttemptPage() {
             <div>
               {currentFile ? (
                 currentFile.text === null ? (
-                  <p className="text-sm text-slate-500">
+                  <p className="text-sm text-slate-600">
                     {currentFile.path} is binary ({currentFile.size} bytes) and cannot be
                     displayed.
                   </p>

@@ -9,6 +9,7 @@ export interface OptionRegion {
 type DragState =
   | { kind: "move" | "resize"; index: number; startX: number; startY: number; orig: number[] }
   | { kind: "create"; startX: number; startY: number };
+import { InlineError } from "./states";
 
 const MIN_SIZE = 0.01;
 const KEY_STEP = 0.005;
@@ -220,9 +221,7 @@ export function OptionRegionsEditor({
         ) : null}
       </div>
       {error ? (
-        <p role="alert" className="text-xs text-red-700">
-          {error}
-        </p>
+        <InlineError size="xs">{error}</InlineError>
       ) : null}
       {mismatch ? (
         <p className="text-xs text-amber-700">

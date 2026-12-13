@@ -17,7 +17,7 @@ import {
   type Rubric,
   type RubricEntry,
 } from "../api/client";
-import { LoadingState } from "./states";
+import { InlineError, LoadingState } from "./states";
 import {
   FieldErrorSummary,
   FieldErrors,
@@ -472,7 +472,7 @@ export function RubricPanel({
               type="button"
               onClick={() => void commitEntry(entry)}
               disabled={busy || !editingEntry!.title.trim()}
-              className="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
+              className="rounded bg-sky-700 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
             >
               Save
             </button>
@@ -497,12 +497,12 @@ export function RubricPanel({
             </span>
             <span className="text-sm font-medium text-slate-800">{entry.title}</span>
             {entry.kind === "item" ? (
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-600">
                 {entry.points ? `${entry.points} ${pointsLabel(entry.points)}` : "—"}
               </span>
             ) : null}
             {entry.description ? (
-              <span className="text-xs text-slate-500">{entry.description}</span>
+              <span className="text-xs text-slate-600">{entry.description}</span>
             ) : null}
             {entriesEditable ? (
               <span className="ml-auto flex flex-wrap items-center gap-1">
@@ -584,14 +584,14 @@ export function RubricPanel({
                           ),
                         );
                       }}
-                      className="font-semibold underline"
+                      className="font-semibold hover:underline"
                     >
                       Confirm
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteId(null)}
-                      className="underline"
+                      className="hover:underline"
                     >
                       Cancel
                     </button>
@@ -621,7 +621,7 @@ export function RubricPanel({
                 )}
               </ul>
             ) : (
-              <p className="px-1 text-xs text-slate-400">No items in this group.</p>
+              <p className="px-1 text-xs text-slate-600">No items in this group.</p>
             )}
             {entriesEditable ? (
               <button
@@ -642,9 +642,7 @@ export function RubricPanel({
   if (loading) return <LoadingState label="Loading rubric…" />;
   if (error)
     return (
-      <p role="alert" className="rounded border border-red-200 bg-red-50 p-2 text-sm text-red-800">
-        {error}
-      </p>
+      <InlineError panel>{error}</InlineError>
     );
   if (!rubric || !config) return null;
 
@@ -665,7 +663,7 @@ export function RubricPanel({
         Rubric — {MODE_LABELS[rubric.scoring_mode] ?? rubric.scoring_mode}
       </h3>
       {amend ? (
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           Grading has begun — you can add items and edit titles, descriptions,
           and order. Points, grouping, and deletion are locked.
         </p>
@@ -746,7 +744,7 @@ export function RubricPanel({
             type="button"
             disabled={busy}
             onClick={saveConfig}
-            className="rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
+            className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
           >
             Save rubric settings
           </button>
@@ -766,7 +764,7 @@ export function RubricPanel({
       ) : (
         <div className="mt-3">
           {tree.length === 0 ? (
-            <p className="text-sm text-slate-500">No rubric items yet.</p>
+            <p className="text-sm text-slate-600">No rubric items yet.</p>
           ) : (
             <ul className="space-y-1">{tree.map((n) => renderEntry(n, tree, 0))}</ul>
           )}
@@ -819,7 +817,7 @@ export function RubricPanel({
                   (pendingAdd.kind === "item" && addPoints.trim() === "")
                 }
                 onClick={submitAdd}
-                className="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
+                className="rounded bg-sky-700 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
               >
                 Add
               </button>
@@ -870,9 +868,7 @@ export function RubricPanel({
                 source's; bounds flags and manual base are copied.
               </p>
               {pickerError ? (
-                <p role="alert" className="mt-1 text-xs text-red-700">
-                  {pickerError}
-                </p>
+                <InlineError size="xs" className="mt-1">{pickerError}</InlineError>
               ) : null}
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <label className="flex flex-col gap-0.5 text-xs text-slate-600">
@@ -948,7 +944,7 @@ export function RubricPanel({
                   type="button"
                   disabled={busy || pickerLoading || srcQuestionId === null}
                   onClick={doCopy}
-                  className="rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
+                  className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
                 >
                   Copy rubric
                 </button>

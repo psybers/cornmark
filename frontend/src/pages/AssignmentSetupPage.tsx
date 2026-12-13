@@ -54,7 +54,7 @@ function SetupOption({
       <p className="mt-2 flex-1 text-sm text-slate-600">{description}</p>
       <div className="mt-4">
         {disabledReason ? (
-          <p className="text-sm text-slate-500">{disabledReason}</p>
+          <p className="text-sm text-slate-600">{disabledReason}</p>
         ) : (
           <Link
             to={to}
@@ -207,7 +207,7 @@ export function AssignmentSetupPage({
       <div>
         <h1 className="text-2xl font-semibold">
           {variant === "settings" ? "Settings" : `Set up ${assignment.name}`}
-          <span className="ml-2 text-sm font-normal text-slate-500">
+          <span className="ml-2 text-sm font-normal text-slate-600">
             {assignment.points_possible} pts
           </span>
         </h1>

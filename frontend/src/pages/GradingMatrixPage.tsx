@@ -18,7 +18,7 @@ import {
   type NextUngraded,
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorMessage(e: unknown, fallback: string): string {
@@ -206,7 +206,7 @@ export function GradingMatrixPage() {
           {s.import_failed} import failed · {s.pending_replacement} pending
           replacement · {s.leaf_question_count} questions
         </p>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           Next-ungraded suggestions are advisory — they do not reserve work.
         </p>
       </div>
@@ -250,9 +250,7 @@ export function GradingMatrixPage() {
       </div>
 
       {actionError ? (
-        <p role="alert" className="text-sm text-red-700">
-          {actionError}
-        </p>
+        <InlineError>{actionError}</InlineError>
       ) : null}
       <p aria-live="polite" className="sr-only" data-testid="matrix-announcement">
         {notice.text}
@@ -270,6 +268,9 @@ export function GradingMatrixPage() {
               <tr>
                 <th scope="col" className="px-3 py-2 font-semibold">
                   Student
+                </th>
+                <th scope="col" className="px-3 py-2 font-semibold">
+                  Status
                 </th>
                 {matrix.questions.map((q) => {
                   const pq = progressByQuestion.get(q.id);
@@ -291,7 +292,7 @@ export function GradingMatrixPage() {
                       {matrix.supports_answer_groups ? (
                         <Link
                           to={`/courses/${courseId}/assignments/${aid}/answer-groups?question=${q.id}`}
-                          className="block text-xs font-normal text-slate-500 hover:underline"
+                          className="block text-xs font-normal text-slate-600 hover:underline"
                         >
                           Answer groups
                         </Link>
@@ -313,11 +314,11 @@ export function GradingMatrixPage() {
                           className="block h-1.5 min-w-8 flex-1 overflow-hidden rounded bg-slate-200"
                         >
                           <span
-                            className="block h-full rounded bg-sky-600"
+                            className="block h-full rounded bg-sky-700"
                             style={{ width: `${pct ?? 0}%` }}
                           />
                         </span>
-                        <span className="text-[10px] font-normal tabular-nums text-slate-500">
+                        <span className="text-[10px] font-normal tabular-nums text-slate-600">
                           {pq ? `${pq.graded}/${eligibleCount}` : "—"}
                         </span>
                       </span>
@@ -405,7 +406,7 @@ function MatrixRowView({
 
   return (
     <tr className="border-b border-slate-100 last:border-0 align-top">
-      <td className="px-3 py-2">
+      <th scope="row" className="px-3 py-2 text-left font-normal">
         <div className="font-medium">
           {row.gradable && row.version_id !== null ? (
             <Link
@@ -415,7 +416,7 @@ function MatrixRowView({
                 row,
                 row.first_ungraded_question_id,
               )}
-              className="text-sky-800 hover:underline"
+              className="text-sky-800 underline underline-offset-2"
             >
               {row.student_name}
             </Link>
@@ -423,6 +424,8 @@ function MatrixRowView({
             row.student_name
           )}
         </div>
+      </th>
+      <td className="px-3 py-2">
         {rowPct !== null ? (
           <span className="mt-1 flex items-center gap-1">
             <span
@@ -435,16 +438,16 @@ function MatrixRowView({
               className="block h-1.5 w-20 overflow-hidden rounded bg-slate-200"
             >
               <span
-                className="block h-full rounded bg-sky-600"
+                className="block h-full rounded bg-sky-700"
                 style={{ width: `${rowPct}%` }}
               />
             </span>
-            <span className="text-[10px] tabular-nums text-slate-500">
+            <span className="text-[10px] tabular-nums text-slate-600">
               {gradedCount}/{applicableCount}
             </span>
           </span>
         ) : null}
-        <div className="text-xs text-slate-500">
+        <div className="text-xs text-slate-600">
           {badges.map((b) => (
             <span
               key={b}
@@ -458,13 +461,13 @@ function MatrixRowView({
             : ""}
         </div>
         {row.state === "excluded" && row.excluded_reason ? (
-          <div className="text-xs text-slate-500">
+          <div className="text-xs text-slate-600">
             Reason: {row.excluded_reason}
             {row.excluded_by_email ? ` — ${row.excluded_by_email}` : ""}
           </div>
         ) : null}
         {!row.gradable && row.ungradable_reason ? (
-          <div className="text-xs text-slate-500">
+          <div className="text-xs text-slate-600">
             Not gradable: {row.ungradable_reason.replaceAll("_", " ")}
           </div>
         ) : null}
@@ -507,13 +510,14 @@ function MatrixRowView({
         const hasHistory = cell !== undefined;
         const linked =
           hasHistory && !isNA && row.gradable && row.version_id !== null;
-        const tint = isNA ? "text-slate-400" : (CELL_TINTS[cell ?? ""] ?? "");
+        const tint = isNA ? "text-slate-600" : (CELL_TINTS[cell ?? ""] ?? "");
         return (
           <td key={q.id} className="px-3 py-2 align-middle">
             {hasHistory ? (
               linked ? (
                 <Link
                   to={gradingHref(courseId, aid, row, q.id)}
+                  aria-label={`Grade ${row.student_name}, ${q.title} — currently ${CELL_LABELS[cell ?? "ungraded"] ?? cell}`}
                   className={`inline-block rounded px-2 py-0.5 text-xs font-medium hover:underline ${tint || "text-sky-800"}`}
                   data-cell-status={cell}
                 >

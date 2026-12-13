@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import {
   ApiError,
   getAttemptResults,
+  getCourse,
   getProjectGradingMatrix,
   upsertManualScore,
   type ProjectGradingMatrix,
@@ -15,7 +16,8 @@ import {
   GradingShortcutHelpDialog,
   useGradingWorkspaceShortcuts,
 } from "../components/GradingWorkspaceShortcuts";
-import { ErrorState, LoadingState } from "../components/states";
+import { ErrorState, InlineError, LoadingState } from "../components/states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -65,6 +67,7 @@ export function ProjectManualGradePage() {
   const navigate = useNavigate();
 
   const [matrix, setMatrix] = useState<ProjectGradingMatrix | null>(null);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [results, setResults] = useState<StaffAttemptResults | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -81,12 +84,14 @@ export function ProjectManualGradePage() {
     if (!courseId || Number.isNaN(pid) || Number.isNaN(aid)) return;
     const version = ++loadVersion.current;
     try {
-      const [m, r] = await Promise.all([
+      const [m, r, course] = await Promise.all([
         getProjectGradingMatrix(courseId, pid),
         getAttemptResults(courseId, pid, aid),
+        getCourse(courseId).catch(() => null),
       ]);
       if (version !== loadVersion.current || r.attempt_id !== aid) return;
       setMatrix(m);
+      setTimeZone(course?.lms_time_zone ?? null);
       setResults(r);
       setError(null);
     } catch (e) {
@@ -225,7 +230,7 @@ export function ProjectManualGradePage() {
             </Link>
           ) : null}
         </span>
-        <span className="text-slate-500">
+        <span className="text-slate-600">
           Manual entry {currentIndex + 1} of {targets.length}
         </span>
         <span className="flex min-w-28 items-center justify-end gap-2">
@@ -258,7 +263,7 @@ export function ProjectManualGradePage() {
             {row.group_id !== null ? ` · group #${row.group_id}` : ""} · attempt{" "}
             {row.attempt_number ?? aid} · max {matrixCriterion.max_points} points
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Automated total{" "}
             {row.automated_total ?? "—"}; project total{" "}
             {row.adjusted_total ?? row.combined_total ?? "—"}.
@@ -288,7 +293,7 @@ export function ProjectManualGradePage() {
             <p className="mt-2">
               Last graded by {criterion.graded_by_name ?? criterion.graded_by_email}
               {criterion.graded_at
-                ? ` · ${new Date(criterion.graded_at).toLocaleString()}`
+                ? ` · ${formatDateTimeInTimeZone(criterion.graded_at, timeZone)}`
                 : ""}
             </p>
           ) : null}
@@ -327,9 +332,7 @@ export function ProjectManualGradePage() {
         </label>
 
         {saveError ? (
-          <p role="alert" className="text-sm text-red-700">
-            {saveError}
-          </p>
+          <InlineError>{saveError}</InlineError>
         ) : null}
         {saved ? <p className="text-sm text-emerald-700">Saved.</p> : null}
 

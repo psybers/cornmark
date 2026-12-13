@@ -25,7 +25,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
-import { ErrorState, LoadingState } from "../components/states";
+import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 const TERMS = [
@@ -363,9 +363,7 @@ export function CourseSettingsPage() {
     <div className="space-y-6">
 
       {error ? (
-        <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError panel>{error}</InlineError>
       ) : null}
 
       <section aria-labelledby="course-settings-heading" className="space-y-4">
@@ -406,7 +404,7 @@ export function CourseSettingsPage() {
                 />
                 <FieldErrors id="course-settings-name" messages={detailFieldErrors.name} />
               </label>
-              <span className="mt-1 block text-xs text-slate-500">
+              <span className="mt-1 block text-xs text-slate-600">
                 {lmsHint("name", settings.lms_name)}
               </span>
             </div>
@@ -428,7 +426,7 @@ export function CourseSettingsPage() {
                 />
                 <FieldErrors id="course-settings-description" messages={detailFieldErrors.description} />
               </label>
-              <span className="mt-1 block text-xs text-slate-500">
+              <span className="mt-1 block text-xs text-slate-600">
                 {lmsHint("description", settings.lms_description)}
               </span>
             </div>
@@ -459,7 +457,7 @@ export function CourseSettingsPage() {
                   </select>
                   <FieldErrors id="course-settings-term" messages={detailFieldErrors.term} />
                 </label>
-                <span className="mt-1 block text-xs text-slate-500">
+                <span className="mt-1 block text-xs text-slate-600">
                   {lmsHint("term", settings.lms_term)}
                 </span>
               </div>
@@ -484,7 +482,7 @@ export function CourseSettingsPage() {
                   />
                   <FieldErrors id="course-settings-year" messages={detailFieldErrors.year} />
                 </label>
-                <span className="mt-1 block text-xs text-slate-500">
+                <span className="mt-1 block text-xs text-slate-600">
                   {lmsHint("year", settings.lms_year)}
                 </span>
               </div>
@@ -562,7 +560,7 @@ export function CourseSettingsPage() {
                 <dd className="font-medium">{settings.year ?? "—"}</dd>
               </div>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Only course instructors can change these settings.
             </p>
           </dl>
@@ -602,7 +600,7 @@ export function CourseSettingsPage() {
               />
               <span>
                 <span className="font-medium">Anonymous grading</span>
-                <span className="mt-0.5 block text-xs text-slate-500">
+                <span className="mt-0.5 block text-xs text-slate-600">
                   Staff see each student's random identifier instead of
                   their name. Students always see real names.
                 </span>
@@ -665,7 +663,7 @@ export function CourseSettingsPage() {
                 after grade release
               </dd>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Only course instructors can change these settings.
             </p>
           </dl>
@@ -711,7 +709,7 @@ export function CourseSettingsPage() {
                 </select>
                 <FieldErrors id="rubric-default-scoring-mode" messages={rubricFieldErrors.rubric_default_scoring_mode} />
               </label>
-              <span className="mt-1 block text-xs text-slate-500">
+              <span className="mt-1 block text-xs text-slate-600">
                 Manual leaves still need a base score on the question before
                 the outline can be published.
               </span>
@@ -733,7 +731,7 @@ export function CourseSettingsPage() {
                 />
                 <span>
                   <span className="font-medium">Allow negative</span>
-                  <span className="mt-0.5 block text-xs text-slate-500">
+                  <span className="mt-0.5 block text-xs text-slate-600">
                     New leaves may score below zero.
                   </span>
                 </span>
@@ -753,7 +751,7 @@ export function CourseSettingsPage() {
                 />
                 <span>
                   <span className="font-medium">Allow over max</span>
-                  <span className="mt-0.5 block text-xs text-slate-500">
+                  <span className="mt-0.5 block text-xs text-slate-600">
                     New leaves may score above their point maximum.
                   </span>
                 </span>
@@ -800,7 +798,7 @@ export function CourseSettingsPage() {
                 </dd>
               </div>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Only course instructors can change these settings.
             </p>
           </dl>

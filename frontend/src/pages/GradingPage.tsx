@@ -35,6 +35,7 @@ import {
   getGradingQueue,
   getGradingWorkspace,
   getFileRotation,
+  getCourse,
   getOutline,
   getViewerState,
   putGradingVersionSelection,
@@ -60,8 +61,9 @@ import {
   PdfPane,
   rotateRegionRect,
 } from "../components/PdfPane";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatLocalDateTime, formatLocalTime } from "../lib/timezone";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -149,7 +151,7 @@ function ProgressBar({
         className="inline-block h-1.5 w-14 overflow-hidden rounded bg-slate-200"
       >
         <span
-          className="block h-full rounded bg-sky-600"
+          className="block h-full rounded bg-sky-700"
           style={{ width: `${value ?? 0}%` }}
         />
       </span>
@@ -253,6 +255,7 @@ export function GradingPage() {
   const [navError, setNavError] = useState<string | null>(null);
   const navigate = useNavigate();
   const [queue, setQueue] = useState<GradingQueue | null>(null);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [isPdfAssignment, setIsPdfAssignment] = useState(false);
   // Assignment-wide progress (P08-03): refreshed on save, window focus,
   // and a periodic poll — no WebSockets or claiming.
@@ -303,12 +306,14 @@ export function GradingPage() {
         getOutline(courseId, aid),
         getGradingQueue(courseId, aid),
         getGradeRelease(courseId, aid).catch(() => null),
+        getCourse(courseId).catch(() => null),
       ])
-        .then(([ws, outline, q, release]) => {
+        .then(([ws, outline, q, release, course]) => {
           if (cancelled) return;
           setWorkspace(ws);
           setQueue(q);
           setIsPdfAssignment(release?.pdf_id != null);
+          setTimeZone(course?.lms_time_zone ?? null);
           const all = outline.questions;
           const leaves = all
             .filter((q) => !all.some((c) => c.parent_id === q.id))
@@ -1015,7 +1020,7 @@ export function GradingPage() {
           {isPdfAssignment ? null : <HelpLink slug="grading-review-export" />}
         </div>
         {workspace.version.attempt > 1 || workspace.version.superseded ? (
-          <span className="text-sm text-slate-500">
+          <span className="text-sm text-slate-600">
             {workspace.version.attempt > 1
               ? `attempt ${workspace.version.attempt}`
               : ""}
@@ -1024,8 +1029,8 @@ export function GradingPage() {
         ) : null}
         {progress && (
           <span
-            className="flex items-center gap-3 text-xs text-slate-500"
-            title={`Refreshed ${new Date(progress.refreshed_at).toLocaleString()}`}
+            className="flex items-center gap-3 text-xs text-slate-600"
+            title={`Refreshed ${formatLocalDateTime(progress.refreshed_at)}`}
           >
             <ProgressBar
               label="Overall"
@@ -1039,8 +1044,8 @@ export function GradingPage() {
                 detail={`${questionProgress.graded}/${progress.eligible_version_count} submissions graded`}
               />
             ) : null}
-            <span className="text-slate-400">
-              updated {new Date(progress.refreshed_at).toLocaleTimeString()}
+            <span className="text-slate-600">
+              updated {formatLocalTime(progress.refreshed_at)}
               {progressError ? " · may be stale" : ""}
             </span>
           </span>
@@ -1074,7 +1079,7 @@ export function GradingPage() {
             >
               ←
             </button>
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-slate-600">
               {queueIndex + 1} / {queueVersions.length}
             </span>
             <button
@@ -1146,7 +1151,7 @@ export function GradingPage() {
             return (
               <span
                 key={q.id}
-                className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-400"
+                className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-600"
                 title="Not on this student's exam version"
               >
                 {q.title}: N/A
@@ -1156,7 +1161,7 @@ export function GradingPage() {
           const cls =
             status === "graded"
               ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-              : "border-slate-200 bg-white text-slate-500";
+              : "border-slate-200 bg-white text-slate-600";
           return (
             <button
               key={q.id}
@@ -1177,6 +1182,7 @@ export function GradingPage() {
         <RegradeRequestContext
           request={visibleRegradeRequest}
           itemLabel={questionTitle ?? visibleRegradeRequest.question.title}
+          timeZone={timeZone}
         >
           <div className="mt-3 text-sm text-slate-700">
             <p>
@@ -1192,7 +1198,7 @@ export function GradingPage() {
             visibleRegradeRequest.target.version_id !== vid ? (
               <Link
                 to={`/courses/${courseId}/assignments/${aid}/grading/${visibleRegradeRequest.target.version_id}?question=${visibleRegradeRequest.question.id}&regrade_request=${visibleRegradeRequest.id}`}
-                className="mt-1 inline-block font-medium text-sky-700 hover:underline"
+                className="mt-1 inline-block font-medium text-sky-700 underline underline-offset-2"
               >
                 Open the current attempt
               </Link>
@@ -1252,15 +1258,11 @@ export function GradingPage() {
           </div>
         </RegradeRequestContext>
       ) : regradeRequestError ? (
-        <p role="alert" className="text-sm text-red-700">
-          {regradeRequestError}
-        </p>
+        <InlineError>{regradeRequestError}</InlineError>
       ) : null}
 
       {actionError && (
-        <div role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-          {actionError}
-        </div>
+        <InlineError panel>{actionError}</InlineError>
       )}
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
@@ -1418,7 +1420,7 @@ export function GradingPage() {
               ))}
             </select>
             {currentSelectionPages !== null ? (
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-slate-600">
                 Selected pages:{" "}
                 {currentSelectionPages.length === 0
                   ? "whole document"
@@ -1436,6 +1438,7 @@ export function GradingPage() {
                 maxPoints={
                   leafQuestions.find((q) => q.id === questionId)?.points ?? null
                 }
+                timeZone={timeZone}
                 onDirtyChange={setControlsDirty}
                 registerFlush={registerFlush}
                 reloadToken={controlsReloadKey}
@@ -1616,9 +1619,7 @@ export function GradingPage() {
               leaving, or leave without saving.
             </p>
             {navError && (
-              <p role="alert" className="mt-2 text-sm text-red-700">
-                {navError}
-              </p>
+              <InlineError className="mt-2">{navError}</InlineError>
             )}
             <div className="mt-4 flex flex-col gap-2">
               <button

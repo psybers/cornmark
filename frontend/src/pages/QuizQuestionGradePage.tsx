@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   ApiError,
   applyQuizQuestionGrade,
+  getCourse,
   getQuiz,
   getQuizQuestionGradeGroups,
   getQuizQuestions,
@@ -31,7 +32,7 @@ import {
   GradingShortcutHelpDialog,
   useGradingWorkspaceShortcuts,
 } from "../components/GradingWorkspaceShortcuts";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -82,6 +83,7 @@ export function QuizQuestionGradePage() {
       : null;
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [doc, setDoc] = useState<QuizQuestionGradeGroups | null>(null);
   const [questionsDoc, setQuestionsDoc] = useState<QuestionsDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -116,12 +118,14 @@ export function QuizQuestionGradePage() {
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(qid) || Number.isNaN(questionNum)) return;
     try {
-      const [q, groups, questions] = await Promise.all([
+      const [q, groups, questions, course] = await Promise.all([
         getQuiz(courseId, qid),
         getQuizQuestionGradeGroups(courseId, qid, questionNum),
         getQuizQuestions(courseId, qid),
+        getCourse(courseId).catch(() => null),
       ]);
       setQuiz(q);
+      setTimeZone(course?.lms_time_zone ?? null);
       setDoc(groups);
       setQuestionsDoc(questions);
       setError(null);
@@ -362,7 +366,7 @@ export function QuizQuestionGradePage() {
           ) : (
             <span />
           )}
-          <span className="text-slate-500">
+          <span className="text-slate-600">
             Question {questionIndex + 1} of {leafQuestions.length}
           </span>
           <span className="flex items-center gap-2">
@@ -396,7 +400,7 @@ export function QuizQuestionGradePage() {
       <div>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">{question.title}</h1>
-          <span className="text-sm text-slate-500">
+          <span className="text-sm text-slate-600">
             {question.points ?? "—"} pts · {TYPE_LABELS[question.question_type ?? ""] ?? question.question_type}
           </span>
         </div>
@@ -418,6 +422,7 @@ export function QuizQuestionGradePage() {
         <RegradeRequestContext
           request={visibleRegradeRequest}
           itemLabel={question.title}
+          timeZone={timeZone}
         >
           <div className="mt-3 text-sm text-slate-700">
             <p>
@@ -449,15 +454,11 @@ export function QuizQuestionGradePage() {
           </div>
         </RegradeRequestContext>
       ) : regradeRequestError ? (
-        <p role="alert" className="text-sm text-red-700">
-          {regradeRequestError}
-        </p>
+        <InlineError>{regradeRequestError}</InlineError>
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       {doc.groups.length === 0 ? (
@@ -472,6 +473,7 @@ export function QuizQuestionGradePage() {
               key={group.key ?? "__unanswered__"}
               courseId={courseId}
               quizId={quiz.id}
+              timeZone={timeZone}
               questionId={question.id}
               question={question}
               group={group}
@@ -508,6 +510,7 @@ export function QuizQuestionGradePage() {
 function AnswerGroupCard({
   courseId,
   quizId,
+  timeZone = null,
   questionId,
   question,
   group,
@@ -521,6 +524,7 @@ function AnswerGroupCard({
 }: {
   courseId: string;
   quizId: number;
+  timeZone?: string | null;
   questionId: number;
   question: QuizQuestionGradeGroups["question"];
   group: QuizAnswerGroup;
@@ -614,7 +618,7 @@ function AnswerGroupCard({
 
       <div className="space-y-3 px-4 py-3">
         <fieldset>
-          <legend className="text-xs font-medium text-slate-500">
+          <legend className="text-xs font-medium text-slate-600">
             Apply a shared grade to selected students
           </legend>
           <div className="mt-2 flex flex-wrap items-end gap-3">
@@ -662,9 +666,7 @@ function AnswerGroupCard({
             </button>
           </div>
           {error ? (
-            <p role="alert" className="mt-2 text-sm text-red-700">
-              {error}
-            </p>
+            <InlineError className="mt-2">{error}</InlineError>
           ) : null}
           {notice ? (
             <p role="status" className="mt-2 text-sm text-green-700">
@@ -701,6 +703,7 @@ function AnswerGroupCard({
               }
               courseId={courseId}
               quizId={quizId}
+              timeZone={timeZone}
               questionId={questionId}
               maxPoints={question.points}
               onSaved={onChanged}
@@ -723,6 +726,7 @@ function GroupMemberRow({
   onExpand,
   courseId,
   quizId,
+  timeZone = null,
   questionId,
   maxPoints,
   onSaved,
@@ -740,6 +744,7 @@ function GroupMemberRow({
   onExpand: () => void;
   courseId: string;
   quizId: number;
+  timeZone?: string | null;
   questionId: number;
   maxPoints: string | null;
   onSaved: () => void;
@@ -761,7 +766,7 @@ function GroupMemberRow({
         <span className="text-slate-600">
           {member.attempt_state === "submitted" ? "Submitted" : "In progress"}
           {member.submitted_at
-            ? ` · ${formatDateTimeInTimeZone(member.submitted_at, null)}`
+            ? ` · ${formatDateTimeInTimeZone(member.submitted_at, timeZone)}`
             : ""}
         </span>
         <span className="text-slate-600">{quizGradeSummary(member.grade)}</span>

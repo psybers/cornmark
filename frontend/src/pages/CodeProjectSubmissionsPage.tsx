@@ -12,8 +12,10 @@ import {
 } from "../api/client";
 import { OnBehalfSubmitDialog } from "../components/OnBehalfSubmitDialog";
 import { ProjectGroupsPanel } from "../components/ProjectGroupsPanel";
+import { AttemptStateBadge } from "../components/StatusBadge";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -27,12 +29,6 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
-const ATTEMPT_STATE_CLASS: Record<string, string> = {
-  pending: "bg-amber-100 text-amber-800",
-  completed: "bg-emerald-100 text-emerald-800",
-  failed: "bg-red-100 text-red-800",
-  cancelled: "bg-slate-200 text-slate-700",
-};
 
 function attemptStateLabel(attempt: StaffAttempt): string {
   if (attempt.state === "failed" && attempt.failure_kind) {
@@ -48,6 +44,7 @@ export function CodeProjectSubmissionsPage() {
   const navigate = useNavigate();
 
   const [role, setRole] = useState<string | null>(null);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [project, setProject] = useState<CodeProject | null>(null);
   const [attempts, setAttempts] = useState<StaffAttempt[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +61,7 @@ export function CodeProjectSubmissionsPage() {
         listProjectAttempts(courseId, pid),
       ]);
       setRole(course.role);
+      setTimeZone(course.lms_time_zone ?? null);
       setProject(proj);
       setAttempts(att);
       setError(null);
@@ -184,49 +182,48 @@ export function CodeProjectSubmissionsPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                 <tr>
-                  <th className="px-3 py-2">#</th>
-                  <th className="px-3 py-2">Student</th>
-                  <th className="px-3 py-2">State</th>
-                  <th className="px-3 py-2">Version</th>
-                  <th className="px-3 py-2">Submitted</th>
-                  <th className="px-3 py-2">Finished</th>
+                  <th scope="col" className="px-3 py-2">#</th>
+                  <th scope="col" className="px-3 py-2">Student</th>
+                  <th scope="col" className="px-3 py-2">State</th>
+                  <th scope="col" className="px-3 py-2">Version</th>
+                  <th scope="col" className="px-3 py-2">Submitted</th>
+                  <th scope="col" className="px-3 py-2">Finished</th>
                 </tr>
               </thead>
               <tbody>
                 {attempts.map((a) => (
                   <tr key={a.id} className="border-b border-slate-100">
-                    <td className="px-3 py-2">
+                    <th scope="row" className="px-3 py-2 text-left font-normal">
                       <Link
                         to={`/courses/${courseId}/code-projects/${pid}/submissions/${a.id}`}
-                        className="font-medium text-sky-700 hover:underline"
+                        className="font-medium text-sky-700 underline underline-offset-2"
+                        aria-label={`Attempt ${a.attempt_number} for ${a.student_name}`}
                       >
                         {a.attempt_number}
                       </Link>
-                    </td>
+                    </th>
                     <td className="px-3 py-2">
                       {a.student_name}
                       {a.submitted_by_email ? (
-                        <span className="ml-1 text-xs text-slate-500">
+                        <span className="ml-1 text-xs text-slate-600">
                           ({a.submitted_by_email})
                         </span>
                       ) : null}
                       {a.group ? (
-                        <span className="block text-xs text-slate-500">
+                        <span className="block text-xs text-slate-600">
                           Group: {a.group.members.map((m) => m.name).join(", ")}
                         </span>
                       ) : null}
                     </td>
                     <td className="px-3 py-2">
-                      <span
-                        className={`rounded px-2 py-0.5 text-xs font-medium ${ATTEMPT_STATE_CLASS[a.state] ?? "bg-slate-200 text-slate-700"}`}
-                      >
+                      <AttemptStateBadge state={a.state}>
                         {attemptStateLabel(a)}
-                      </span>
+                      </AttemptStateBadge>
                     </td>
                     <td className="px-3 py-2">v{a.project_version}</td>
-                    <td className="px-3 py-2">{new Date(a.submitted_at).toLocaleString()}</td>
+                    <td className="px-3 py-2">{formatDateTimeInTimeZone(a.submitted_at, timeZone)}</td>
                     <td className="px-3 py-2">
-                      {a.finished_at ? new Date(a.finished_at).toLocaleString() : "—"}
+                      {a.finished_at ? formatLocalDateTime(a.finished_at) : "—"}
                     </td>
                   </tr>
                 ))}
