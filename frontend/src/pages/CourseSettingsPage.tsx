@@ -25,6 +25,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
+import { PageHeader, PageState } from "../components/PageHeader";
 import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -199,10 +200,18 @@ export function CourseSettingsPage() {
   }
 
   if (error && !settings) {
-    return <ErrorState detail={error} onRetry={() => void load()} />;
+    return (
+      <PageState title="Course settings">
+        <ErrorState detail={error} onRetry={() => void load()} />
+      </PageState>
+    );
   }
   if (!course || !settings) {
-    return <LoadingState label="Loading course settings…" />;
+    return (
+      <PageState title="Course settings">
+        <LoadingState label="Loading course settings…" />
+      </PageState>
+    );
   }
 
   const isInstructor = course.role === "instructor";
@@ -361,6 +370,7 @@ export function CourseSettingsPage() {
 
   return (
     <div className="space-y-6">
+      <PageHeader title="Course settings" />
 
       {error ? (
         <InlineError panel>{error}</InlineError>

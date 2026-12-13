@@ -28,6 +28,7 @@ import {
   type SyncPrompt,
 } from "../api/client";
 import { CopyIconButton } from "../components/CopyIconButton";
+import { PageHeader, PageState } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { SyncPromptsPanel } from "../components/SyncPromptsPanel";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
@@ -308,10 +309,18 @@ export function CourseOverviewPage() {
   }, [toast]);
 
   if (error && (!course || !assignments || !roster || !jobs)) {
-    return <ErrorState detail={error} onRetry={() => void load()} />;
+    return (
+      <PageState title="Course overview">
+        <ErrorState detail={error} onRetry={() => void load()} />
+      </PageState>
+    );
   }
   if (!course || !assignments || !roster || !jobs) {
-    return <LoadingState label="Loading course overview…" />;
+    return (
+      <PageState title="Course overview">
+        <LoadingState label="Loading course overview…" />
+      </PageState>
+    );
   }
 
   const projectByAssignmentId = new Map(
@@ -391,6 +400,7 @@ export function CourseOverviewPage() {
 
   return (
     <div className="space-y-6">
+      <PageHeader title="Course overview" />
 
       {actionError ? (
         <InlineError panel>{actionError}</InlineError>

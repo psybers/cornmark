@@ -22,6 +22,7 @@ import {
   LocalAssignmentFields,
   NEW_LOCAL_ASSIGNMENT,
 } from "../components/LocalAssignmentFields";
+import { PageHeader, PageState } from "../components/PageHeader";
 import { DuplicateProjectDialog } from "../components/DuplicateProjectDialog";
 import { StatusBadge } from "../components/StatusBadge";
 import { SubmissionProgress } from "../components/SubmissionProgress";
@@ -124,38 +125,46 @@ export function CodeProjectsPage() {
   const linkedAssignmentIds = new Set(projects?.map((p) => p.assignment_id) ?? []);
 
   if (error && !projects) {
-    return <ErrorState detail={error} onRetry={() => void load()} />;
+    return (
+      <PageState title="Code projects">
+        <ErrorState detail={error} onRetry={() => void load()} />
+      </PageState>
+    );
   }
   if (!projects) {
-    return <LoadingState label="Loading code projects…" />;
+    return (
+      <PageState title="Code projects">
+        <LoadingState label="Loading code projects…" />
+      </PageState>
+    );
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-slate-600">
-          Code projects linked to existing LMS assignments. Instructors and TAs can
-          configure tests, criteria, and publishing.
-        </p>
-        {isStaff && !showCreate && !showDuplicate ? (
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setShowCreate(true)}
-              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-            >
-              New project
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowDuplicate(true)}
-              className="rounded border border-sky-700 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50"
-            >
-              Duplicate
-            </button>
-          </div>
-        ) : null}
-      </div>
+      <PageHeader
+        title="Code projects"
+        description="Code projects linked to existing LMS assignments. Instructors and TAs can configure tests, criteria, and publishing."
+        actions={
+          isStaff && !showCreate && !showDuplicate ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowCreate(true)}
+                className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+              >
+                New project
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowDuplicate(true)}
+                className="rounded border border-sky-700 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50"
+              >
+                Duplicate
+              </button>
+            </>
+          ) : null
+        }
+      />
 
       {isStaff && syncPrompts.length > 0 && courseId ? (
         <SyncPromptsPanel
