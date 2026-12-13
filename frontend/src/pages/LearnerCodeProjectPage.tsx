@@ -227,7 +227,7 @@ function AttemptHeaderTotals({ attempt }: { attempt: LearnerAttempt }) {
     <span className="ml-2 inline-flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-normal text-slate-600">
       {visibleTotals.map(([label, value]) => (
         <span key={label} className="whitespace-nowrap">
-          {label}: <span className="font-medium text-slate-900">{value}</span>
+          {label}: <span className="font-medium text-slate-900">{formatPoints(value)}</span>
         </span>
       ))}
     </span>

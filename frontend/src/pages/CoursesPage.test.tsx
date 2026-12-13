@@ -489,7 +489,7 @@ describe("CourseExamsPage", () => {
   it("renders the cached assignment table", async () => {
     renderApp("/courses/c1/exams");
     expect(await screen.findByRole("cell", { name: "Quiz 1 Open" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "10.00" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "10.00 pts" })).toBeInTheDocument();
     expect(screen.getByText("Open")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Exams", level: 1 })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);

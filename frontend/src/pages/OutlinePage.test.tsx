@@ -168,7 +168,7 @@ describe("OutlinePage", () => {
     expect(screen.getByText("Question 1")).toBeInTheDocument();
     expect(screen.getByText("Question 2")).toBeInTheDocument();
     expect(screen.getByText(/Outline complete/)).toBeInTheDocument();
-    expect(screen.getByText(/Leaf total/)).toBeInTheDocument();
+    expect(screen.getByText(/Leaf total/)).toHaveTextContent("Leaf total 10.00 pts / LMS maximum 10.00 pts");
   });
 
   it("shows actionable mismatch state when totals differ", async () => {

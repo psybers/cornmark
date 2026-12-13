@@ -200,7 +200,7 @@ export function PdfAssignmentsPage() {
                         {displayStateLabel(ds)}
                       </StatusBadge>
                     </td>
-                    <td className="px-3 py-2">{p.points_possible}</td>
+                    <td className="px-3 py-2">{formatPoints(p.points_possible)}</td>
                     <td className="px-3 py-2 text-slate-600">
                       {`${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`}
                     </td>
