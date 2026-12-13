@@ -263,13 +263,13 @@ export function GradingMatrixPage() {
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-3 py-2 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Student
                 </th>
-                <th scope="col" className="px-3 py-2 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Status
                 </th>
                 {matrix.questions.map((q) => {
@@ -279,7 +279,7 @@ export function GradingMatrixPage() {
                       ? (pq.graded / eligibleCount) * 100
                       : null;
                   return (
-                    <th key={q.id} scope="col" className="px-3 py-2 font-semibold">
+                    <th key={q.id} scope="col" className="px-3 py-2 text-left font-semibold">
                       <button
                         type="button"
                         aria-label={`Next ungraded for ${q.title}`}
