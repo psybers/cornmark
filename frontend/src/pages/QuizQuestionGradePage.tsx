@@ -495,6 +495,10 @@ export function QuizQuestionGradePage() {
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
         entries={[
+          { keys: "Viewer: ← ↑ → ↓", description: "Pan the page when the viewer is focused" },
+          { keys: "Viewer: Shift+arrows", description: "Pan faster" },
+          { keys: "Viewer: + / −", description: "Zoom in / out" },
+          { keys: "Viewer: Home", description: "Return to the initial position" },
           { keys: "← / →", description: "Previous / next student" },
           { keys: ", / .", description: "Previous / next question" },
           { keys: "z", description: "Next ungraded student" },
