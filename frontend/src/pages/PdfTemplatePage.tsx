@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 
 import {
   ApiError,
@@ -33,6 +33,7 @@ import {
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { InlineLink, InlineRouterLink } from "../components/InlineLink";
 
 type RegionDraft = PdfTemplateRegion & { id: number };
 
@@ -104,12 +105,11 @@ export function PdfTemplatePage() {
         <h1 className="mt-2 text-2xl font-bold">PDF template</h1>
         <p className="mt-1 text-sm text-slate-600">
           Upload the blank template PDF for{" "}
-          <Link
+          <InlineRouterLink
             to={`/courses/${courseId}/pdf-assignments/${pid}`}
-            className="text-sky-700 underline underline-offset-2"
           >
             {assignmentTitle || "this assignment"}
-          </Link>{" "}
+          </InlineRouterLink>{" "}
           and mark where each question's answer appears. Student uploads
           must match the template's page count and page sizes exactly.
           Each save creates a new immutable revision.
@@ -399,12 +399,11 @@ function TemplateEditor({
         <p className="text-slate-600">
           Revision {rev.revision} · {rev.page_count} pages
         </p>
-        <a
+        <InlineLink
           href={pdfTemplateFileUrl(courseId, pid)}
-          className="text-sky-700 underline underline-offset-2"
         >
           Download template PDF
-        </a>
+        </InlineLink>
       </div>
 
       <div className="flex flex-wrap items-center gap-3 text-sm">

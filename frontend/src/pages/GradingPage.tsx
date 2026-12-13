@@ -47,6 +47,7 @@ import {
   type InkVariant,
   type ViewerStateResponse,
 } from "../api/client";
+import { InlineRouterLink } from "../components/InlineLink";
 import { isDialogTarget, isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { ExamRegradeResolveControls } from "../components/ExamRegradeResolve";
@@ -1159,12 +1160,12 @@ export function GradingPage() {
             {visibleRegradeRequest.superseded &&
             visibleRegradeRequest.target.version_id !== null &&
             visibleRegradeRequest.target.version_id !== vid ? (
-              <Link
+              <InlineRouterLink
                 to={`/courses/${courseId}/assignments/${aid}/grading/${visibleRegradeRequest.target.version_id}?question=${visibleRegradeRequest.question.id}&regrade_request=${visibleRegradeRequest.id}`}
-                className="mt-1 inline-block font-medium text-sky-700 underline underline-offset-2"
+                className="mt-1 inline-block font-medium"
               >
                 Open the current attempt
-              </Link>
+              </InlineRouterLink>
             ) : null}
             <div className="mt-3">
               <ExamRegradeResolveControls

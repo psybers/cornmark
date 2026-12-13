@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 
 import { confirmPasswordReset } from "../api/client";
 import {
@@ -13,6 +13,7 @@ import {
 } from "../components/formErrors";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { InlineRouterLink } from "../components/InlineLink";
 
 const RESET_PASSWORD_FIELD_TARGETS = {
   new_password: { id: "new-password", label: "New password" },
@@ -82,9 +83,9 @@ export function ResetPasswordPage() {
           Your password has been reset. You can now log in with the new password.
         </p>
         <p className="mt-4 text-sm text-slate-600">
-          <Link to="/login" className="text-sky-700 underline underline-offset-2">
+          <InlineRouterLink to="/login">
             Log in
-          </Link>
+          </InlineRouterLink>
         </p>
       </div>
     );
@@ -159,9 +160,9 @@ export function ResetPasswordPage() {
       </form>
       <p className="mt-4 text-sm text-slate-600">
         Need a new link?{" "}
-        <Link to="/forgot-password" className="text-sky-700 underline underline-offset-2">
+        <InlineRouterLink to="/forgot-password">
           Request another reset
-        </Link>
+        </InlineRouterLink>
       </p>
     </div>
   );

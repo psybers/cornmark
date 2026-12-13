@@ -7,7 +7,7 @@ import {
 } from "react";
 import type { KeyboardEvent } from "react";
 
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -16,6 +16,7 @@ import {
   type LearnerCourseLink,
   type LearnerRegistration,
 } from "../api/client";
+import { InlineRouterLink } from "./InlineLink";
 import { LearnerCoursework } from "./LearnerCoursework";
 import { HelpLink } from "./HelpLink";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
@@ -290,9 +291,7 @@ export function LearnerCourses() {
       </div>
       <p className="text-sm text-slate-600">
         Joining another course?{" "}
-        <Link to="/join" className="text-sky-700 underline underline-offset-2">
-          Enter its invite code
-        </Link>
+        <InlineRouterLink to="/join">Enter its invite code</InlineRouterLink>
         .
       </p>
       {links.length === 0 ? (

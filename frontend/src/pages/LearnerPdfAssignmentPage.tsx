@@ -30,6 +30,7 @@ import { pdfSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { InlineLink } from "../components/InlineLink";
 import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -158,12 +159,12 @@ export function LearnerPdfAssignmentPage() {
           {pdf.template_available ? (
             <p className="mt-1 text-slate-600">
               Download the{" "}
-              <a
+              <InlineLink
                 href={learnerPdfTemplateFileUrl(courseId, pid)}
-                className="font-medium text-sky-700 underline underline-offset-2"
+                className="font-medium"
               >
                 blank template PDF
-              </a>
+              </InlineLink>
               , fill in your answers in the marked areas, and upload the
               completed PDF. Your upload must have the same number of
               pages and page sizes as the template.

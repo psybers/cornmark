@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
+import { InlineRouterLink } from "../components/InlineLink";
 
 import {
   ApiError,
@@ -491,12 +492,9 @@ export function CodeProjectReviewPage() {
                 <tr key={student.enrollment_id} className="border-t border-slate-100">
                   <th scope="row" className="px-3 py-2 text-left font-normal">
                     {student.selected_attempt_id ? (
-                      <Link
-                        to={`/courses/${courseId}/code-projects/${pid}/submissions/${student.selected_attempt_id}`}
-                        className="font-medium text-sky-800 underline underline-offset-2"
-                      >
+                      <InlineRouterLink to={`/courses/${courseId}/code-projects/${pid}/submissions/${student.selected_attempt_id}`} className="font-medium">
                         {student.student_name}
-                      </Link>
+                      </InlineRouterLink>
                     ) : (
                       student.student_name
                     )}

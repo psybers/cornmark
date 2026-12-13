@@ -1,5 +1,6 @@
 import type { QuizQuestionNode, QuizStaffResponse } from "../api/client";
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
+import { InlineLink } from "./InlineLink";
 
 /** Render one saved response payload for staff review. */
 export function QuizResponseValue({
@@ -19,13 +20,12 @@ export function QuizResponseValue({
   if (response.file) {
     return (
       <p className="text-sm">
-        <a
+        <InlineLink
           href={response.file.url}
-          className="text-sky-700 underline"
           download={response.file.filename ?? true}
         >
           {response.file.filename ?? "Download file"}
-        </a>
+        </InlineLink>
         {response.file.size !== null ? (
           <span className="text-slate-600"> ({response.file.size} bytes)</span>
         ) : null}
