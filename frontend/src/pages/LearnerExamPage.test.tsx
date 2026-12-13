@@ -229,7 +229,7 @@ describe("LearnerExamPage", () => {
     expect(
       screen.queryByText("Good work overall."),
     ).not.toBeInTheDocument();
-    expect(await screen.findByText("Adjustment: -1.00")).toBeInTheDocument();
+    expect(await screen.findByText("Adjustment: -1.00 pt")).toBeInTheDocument();
   });
 
   it("shows an empty state when no acknowledged exam version is available", async () => {

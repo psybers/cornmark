@@ -19,6 +19,7 @@ import { EmptyState, ErrorState, InlineError, LoadingState } from "../components
 import { buildQuizSections } from "../lib/quizSections";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatPoints } from "../lib/points";
 
 const STATE_LABELS: Record<string, string> = {
   draft: "Draft",
@@ -217,7 +218,7 @@ export function QuizPreviewPage() {
         <p className="text-sm font-medium text-slate-600">{preview.title}</p>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">Student preview</h1>
-          <span className="text-sm text-slate-600">{preview.points_possible} pts</span>
+          <span className="text-sm text-slate-600">{formatPoints(preview.points_possible)}</span>
           <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
             {STATE_LABELS[preview.state] ?? preview.state}
           </span>
@@ -229,7 +230,7 @@ export function QuizPreviewPage() {
           </Link>
         </div>
         <p className="mt-1 text-sm text-slate-600">
-          {preview.points_possible} points
+          {formatPoints(preview.points_possible)}
           {preview.opens_at ? ` · Opens ${fmtDateTime(preview.opens_at, preview.time_zone)}` : ""}
           {preview.due_at ? ` · Due ${fmtDateTime(preview.due_at, preview.time_zone)}` : ""}
         </p>

@@ -12,6 +12,7 @@ import {
 import { ExportItemStatusBadge } from "./StatusBadge";
 import { InlineError, LoadingState } from "./states";
 import { formatLocalDateTime } from "../lib/timezone";
+import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -171,7 +172,7 @@ function ExportBatchRow({
                     <tr key={item.id} className="border-t border-slate-100">
                       <th scope="row" className="px-3 py-2 text-left font-normal">{item.student_name}</th>
                       <td className="px-3 py-2">{item.provider_user_id}</td>
-                      <td className="px-3 py-2">{item.intended_total}</td>
+                      <td className="px-3 py-2">{formatPoints(item.intended_total)}</td>
                       <td className="px-3 py-2">
                         <ExportItemStatusBadge status={item.status} />
                         {item.needs_reexport ? (

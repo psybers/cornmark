@@ -24,6 +24,7 @@ import {
 } from "../components/formErrors";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatPoints } from "../lib/points";
 
 function isExamMapped(a: Assignment): boolean {
   return (
@@ -208,7 +209,7 @@ export function AssignmentSetupPage({
         <h1 className="text-2xl font-semibold">
           {variant === "settings" ? "Settings" : `Set up ${assignment.name}`}
           <span className="ml-2 text-sm font-normal text-slate-600">
-            {assignment.points_possible} pts
+            {formatPoints(assignment.points_possible)}
           </span>
         </h1>
         <p className="mt-1 text-sm text-slate-600">

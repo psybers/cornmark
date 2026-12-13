@@ -43,6 +43,7 @@ import { getLanguageUi } from "../lib/languages";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { useSavedFeedback } from "../lib/useSavedFeedback";
+import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -196,7 +197,7 @@ export function CodeProjectPage() {
                 <StatusText as="span" className="text-slate-600">Draft — not accepting submissions</StatusText>
               )}
               {" · "}
-              LMS max {project.points_possible} pts
+              LMS max {formatPoints(project.points_possible)}
               {" · "}
               {getLanguageUi(project.language).label} project
             </p>

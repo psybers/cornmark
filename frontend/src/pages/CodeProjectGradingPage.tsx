@@ -12,6 +12,7 @@ import {
 import { MatrixPagination, MATRIX_PAGE_SIZE, totalMatrixPages } from "../components/MatrixPagination";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
@@ -247,7 +248,7 @@ export function CodeProjectGradingPage() {
                       {test.name}
                     </span>
                     <span className="text-xs font-normal text-slate-600">
-                      {test.points} pts
+                      {formatPoints(test.points)}
                     </span>
                   </th>
                 ))}

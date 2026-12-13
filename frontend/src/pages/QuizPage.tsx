@@ -38,6 +38,7 @@ import { ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { useSavedFeedback } from "../lib/useSavedFeedback";
+import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -142,7 +143,7 @@ export function QuizPage() {
         <div>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-semibold text-slate-900">Settings</h1>
-            <span className="text-sm text-slate-600">{quiz.points_possible} pts</span>
+            <span className="text-sm text-slate-600">{formatPoints(quiz.points_possible)}</span>
             <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
               {STATE_LABELS[quiz.state] ?? quiz.state}
             </span>

@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import type { SelectionItem } from "../api/client";
 import { ApiError } from "../api/client";
 import { StatusText } from "./StatusText";
+import { formatPoints } from "../lib/points";
 
 function samePages(a: number[], b: number[]): boolean {
   if (a.length !== b.length) return false;
@@ -89,7 +90,7 @@ function QuestionPicker({ item, pageCount, editable, onSave }: QuestionPickerPro
       <legend className="px-1 text-sm font-medium text-slate-800">
         {item.title}
         {item.points !== null ? (
-          <span className="ml-2 text-xs font-normal text-slate-600">{item.points} pts</span>
+          <span className="ml-2 text-xs font-normal text-slate-600">{formatPoints(item.points)}</span>
         ) : null}
       </legend>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
