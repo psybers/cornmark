@@ -20,6 +20,7 @@ import {
   type ExamRegradeRequestDetail,
   type ExamRegradeRequestSummary,
 } from "../api/client";
+import { InlineRouterLink } from "./InlineLink";
 import { RegradeStatusBadge } from "./StatusBadge";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
@@ -81,16 +82,16 @@ function RequestDetail({
         <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
           Grading view
         </p>
-        <Link
+        <InlineRouterLink
           to={`/courses/${courseId}/assignments/${assignmentId}/grading/${
             detail.target.version_id ?? detail.version.id
           }?question=${detail.question.id}&regrade_request=${detail.id}`}
-          className="mt-1 inline-block text-sm font-medium text-sky-700 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-sky-600"
+          className="mt-1 inline-block text-sm font-medium"
         >
           {detail.target.version_id !== null
             ? "Open current grading view"
             : "Open grading view"}
-        </Link>
+        </InlineRouterLink>
       </div>
 
       <div>

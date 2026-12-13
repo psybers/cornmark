@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 
 import {
   ApiError,
@@ -10,6 +10,7 @@ import {
   type PdfAssignment,
   type StaffSubmissionListItem,
 } from "../api/client";
+import { InlineRouterLink } from "../components/InlineLink";
 import { OnBehalfSubmitDialog } from "../components/OnBehalfSubmitDialog";
 import { PdfAssignmentGroupsPanel } from "../components/PdfAssignmentGroupsPanel";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
@@ -194,12 +195,11 @@ export function PdfAssignmentSubmissionsPage() {
               {submissions.map((s) => (
                 <tr key={s.id} className="border-b border-slate-100 last:border-0">
                   <th scope="row" className="px-3 py-2 text-left font-normal">
-                    <Link
+                    <InlineRouterLink
                       to={`/courses/${courseId}/pdf-assignments/${pdf.id}/submissions/${s.id}`}
-                      className="text-sky-700 underline underline-offset-2"
                     >
                       {s.display_name}
-                    </Link>
+                    </InlineRouterLink>
                   </th>
                   <td className="px-3 py-2 text-slate-600">{subjectKind(s.subject)}</td>
                   <td className="px-3 py-2 text-slate-600">{s.state}</td>

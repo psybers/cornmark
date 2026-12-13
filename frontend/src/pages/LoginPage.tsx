@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 import { ApiError, getAppConfig, login } from "../api/client";
 import {
@@ -14,6 +14,7 @@ import {
 import { HelpLink } from "../components/HelpLink";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { InlineRouterLink } from "../components/InlineLink";
 
 const LOGIN_FIELD_TARGETS = {
   email: { id: "email", label: "Email address" },
@@ -184,15 +185,15 @@ export function LoginPage() {
         </Button>
       </form>
       <p className="mt-4 text-sm text-slate-600">
-        <Link to="/forgot-password" className="text-sky-700 underline underline-offset-2">
+        <InlineRouterLink to="/forgot-password">
           Forgot your password?
-        </Link>
+        </InlineRouterLink>
       </p>
       <p className="mt-2 text-sm text-slate-600">
         New student?{" "}
-        <Link to="/register" className="text-sky-700 underline underline-offset-2">
+        <InlineRouterLink to="/register">
           Register as a student
-        </Link>
+        </InlineRouterLink>
       </p>
     </div>
   );

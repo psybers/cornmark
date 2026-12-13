@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 
 import {
   ApiError,
@@ -10,6 +10,7 @@ import {
   type CodeProject,
   type StaffAttempt,
 } from "../api/client";
+import { InlineRouterLink } from "../components/InlineLink";
 import { OnBehalfSubmitDialog } from "../components/OnBehalfSubmitDialog";
 import { ProjectGroupsPanel } from "../components/ProjectGroupsPanel";
 import { AttemptStateBadge } from "../components/StatusBadge";
@@ -196,13 +197,13 @@ export function CodeProjectSubmissionsPage() {
                 {attempts.map((a) => (
                   <tr key={a.id} className="border-b border-slate-100">
                     <th scope="row" className="px-3 py-2 text-left font-normal">
-                      <Link
+                      <InlineRouterLink
                         to={`/courses/${courseId}/code-projects/${pid}/submissions/${a.id}`}
-                        className="font-medium text-sky-700 underline underline-offset-2"
+                        className="font-medium"
                         aria-label={`Attempt ${a.attempt_number} for ${a.student_name}`}
                       >
                         {a.attempt_number}
-                      </Link>
+                      </InlineRouterLink>
                     </th>
                     <td className="px-3 py-2">
                       {a.student_name}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
+import { InlineRouterLink } from "../components/InlineLink";
 
 import {
   ApiError,
@@ -298,12 +299,9 @@ function MatrixRow({
   return (
     <tr className="border-b border-slate-100 last:border-0 align-top">
       <th scope="row" className="px-3 py-2 text-left font-normal">
-        <Link
-          to={`/courses/${courseId}/quizzes/${quizId}/submissions`}
-          className="font-medium text-sky-800 underline underline-offset-2"
-        >
+        <InlineRouterLink to={`/courses/${courseId}/quizzes/${quizId}/submissions`} className="font-medium">
           {name}
-        </Link>
+        </InlineRouterLink>
         <div className="text-xs text-slate-600">
           {row.state === "in_progress" ? "In progress" : "Submitted"}
           {row.grade_totals && !row.grade_totals.complete

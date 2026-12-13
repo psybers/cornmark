@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { InlineRouterLink } from "../components/InlineLink";
 
 import {
   acknowledgeAttempt,
@@ -397,17 +398,14 @@ function MatrixRowView({
       <th scope="row" className="px-3 py-2 text-left font-normal">
         <div className="font-medium">
           {row.gradable && row.version_id !== null ? (
-            <Link
-              to={gradingHref(
+            <InlineRouterLink to={gradingHref(
                 courseId,
                 aid,
                 row,
                 row.first_ungraded_question_id,
-              )}
-              className="text-sky-800 underline underline-offset-2"
-            >
+              )}>
               {row.student_name}
-            </Link>
+            </InlineRouterLink>
           ) : (
             row.student_name
           )}

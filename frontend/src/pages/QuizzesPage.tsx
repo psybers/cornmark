@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -28,6 +28,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
+import { InlineRouterLink } from "../components/InlineLink";
 import { PageHeader, PageState } from "../components/PageHeader";
 import { PhaseLink } from "../components/PhaseLink";
 import { QuizSyncPromptsPanel } from "../components/QuizSyncPromptsPanel";
@@ -229,12 +230,11 @@ export function QuizzesPage() {
                 return (
                 <tr key={q.id} className="border-b border-slate-100 last:border-0">
                   <td className="px-3 py-2">
-                    <Link
+                    <InlineRouterLink
                       to={`/courses/${courseId}/quizzes/${q.id}`}
-                      className="text-sky-700 underline underline-offset-2"
                     >
                       {q.assignment_name}
-                    </Link>
+                    </InlineRouterLink>
                     <StatusBadge state={ds} className="ml-2">
                       {displayStateLabel(ds)}
                     </StatusBadge>

@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -59,6 +59,7 @@ import { applyRangeToggle } from "../lib/rangeSelection";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatLocalDateTime } from "../lib/timezone";
 import { Button } from "../components/Button";
+import { InlineRouterLink } from "../components/InlineLink";
 
 function errorMessage(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
@@ -1954,12 +1955,12 @@ function MemberRow({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{member.student_name ?? "Unknown student"}</span>
-          <Link
+          <InlineRouterLink
             to={gradingHref(courseId, aid, member.submission_version_id, questionId)}
-            className="text-xs text-sky-700 underline underline-offset-2"
+            className="text-xs"
           >
             Open in grading workspace →
-          </Link>
+          </InlineRouterLink>
           {member.origin === "manual" ? (
             <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
               manual
@@ -2046,12 +2047,12 @@ function AnswerRow({
           {answer.detail ? (
             <span className="text-xs text-slate-600">{answer.detail.replaceAll("_", " ")}</span>
           ) : null}
-          <Link
+          <InlineRouterLink
             to={gradingHref(courseId, aid, answer.submission_version_id, questionId)}
-            className="text-xs text-sky-700 underline underline-offset-2"
+            className="text-xs"
           >
             Open in grading workspace →
-          </Link>
+          </InlineRouterLink>
         </div>
         <EvidenceLine recognition={answer} />
       </div>

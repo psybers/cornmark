@@ -12,6 +12,7 @@ import {
 } from "../lib/quizFileTypes";
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
 import { FilePicker } from "./FilePicker";
+import { InlineLink } from "./InlineLink";
 import { StatusText } from "./StatusText";
 import { MarkdownField } from "./MarkdownField";
 
@@ -601,12 +602,11 @@ export function QuizQuestionAnswer({
               <p className="text-sm">
                 Uploaded: {saved?.file_filename ?? "file"}{" "}
                 {saved?.file_filename ? (
-                  <a
-                    className="text-sky-700 underline"
+                  <InlineLink
                     href={learnerQuizResponseFileUrl(courseId, quizId, node.id)}
                   >
                     Download
-                  </a>
+                  </InlineLink>
                 ) : null}
                 {!disabled ? (
                   confirmingRemove ? (

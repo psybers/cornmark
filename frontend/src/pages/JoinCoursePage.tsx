@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 
 import {
   ApiError,
@@ -22,6 +22,7 @@ import { HelpLink } from "../components/HelpLink";
 import { LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { InlineRouterLink } from "../components/InlineLink";
 
 
 const JOIN_FIELD_TARGETS = {
@@ -209,9 +210,9 @@ export function JoinCoursePage() {
         </form>
         <p className="mt-4 text-sm text-slate-600">
           No code?{" "}
-          <Link to="/register" className="text-sky-700 underline underline-offset-2">
+          <InlineRouterLink to="/register">
             Create an account
-          </Link>{" "}
+          </InlineRouterLink>{" "}
           first, then enter a code later.
         </p>
       </div>
@@ -252,15 +253,15 @@ export function JoinCoursePage() {
         )}
         <p className="mt-4 text-sm text-slate-600">
           {state.kind === "ready" && state.authenticated ? (
-            <Link to="/" className="text-sky-700 underline underline-offset-2">
+            <InlineRouterLink to="/">
               Back to courses
-            </Link>
+            </InlineRouterLink>
           ) : (
             <>
               Already have an account?{" "}
-              <Link to="/login" className="text-sky-700 underline underline-offset-2">
+              <InlineRouterLink to="/login">
                 Log in
-              </Link>{" "}
+              </InlineRouterLink>{" "}
               to check your status.
             </>
           )}
@@ -488,12 +489,11 @@ export function JoinCoursePage() {
             Already registered with this email? Enter the same password above;
             this request will attach to your existing registration. Already
             approved in another course?{" "}
-            <Link
+            <InlineRouterLink
               to={`/login?from=${encodeURIComponent(`/join/${token}`)}`}
-              className="text-sky-700 underline underline-offset-2"
             >
               Log in
-            </Link>{" "}
+            </InlineRouterLink>{" "}
             first instead.
           </p>
         </form>
