@@ -1138,16 +1138,16 @@ export function GradingControls({
                     ? ` · ${formatDateTimeInTimeZone(serverResult.updated_at, timeZone)}`
                     : ""}
                 </p>
-                <table className="mt-2 w-full text-left text-xs">
-                  <thead>
+                <table className="mt-2 w-full text-left text-sm tabular-nums">
+                  <thead className="border-b border-slate-200 bg-slate-50">
                     <tr className="text-amber-800">
-                      <th scope="col" className="py-1 pr-2 font-medium">
+                      <th scope="col" className="px-3 py-2 text-left font-semibold">
                         Field
                       </th>
-                      <th scope="col" className="py-1 pr-2 font-medium">
+                      <th scope="col" className="px-3 py-2 text-left font-semibold">
                         Your edits
                       </th>
-                      <th scope="col" className="py-1 font-medium">
+                      <th scope="col" className="px-3 py-2 text-left font-semibold">
                         On server
                       </th>
                     </tr>
@@ -1158,11 +1158,11 @@ export function GradingControls({
                         key={row.label}
                         className={row.differs ? "font-semibold" : ""}
                       >
-                        <td className="py-1 pr-2 text-amber-900">{row.label}</td>
-                        <td className="max-w-44 break-words py-1 pr-2 text-slate-800">
+                        <td className="px-3 py-2 text-amber-900">{row.label}</td>
+                        <td className="px-3 py-2 max-w-44 break-words text-slate-800">
                           {row.local}
                         </td>
-                        <td className="max-w-44 break-words py-1 text-slate-800">
+                        <td className="px-3 py-2 max-w-44 break-words text-slate-800">
                           {row.server}
                         </td>
                       </tr>

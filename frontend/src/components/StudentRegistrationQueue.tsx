@@ -186,25 +186,25 @@ export function StudentRegistrationQueue({
         <>
           {pending.length > 0 ? (
             <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-              <table className="w-full text-left text-sm">
+              <table className="w-full text-left text-sm tabular-nums">
                 <thead className="border-b border-slate-200 bg-slate-50">
                   <tr>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
                       Claimed name
                     </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
                       Email
                     </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
                       Student ID
                     </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
                       Submitted
                     </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
                       {hasLms ? "Link to roster enrollment" : "Enrollment"}
                     </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
                       Actions
                     </th>
                   </tr>
@@ -218,7 +218,7 @@ export function StudentRegistrationQueue({
                       confirming.action === "reject";
                     return (
                       <tr key={r.id} className="border-b border-slate-100 align-top last:border-0">
-                        <td className="px-4 py-3">
+                        <td className="px-3 py-2">
                           {r.name}
                           {r.auto_approved ? (
                             <span className="ml-2 rounded bg-sky-100 px-2 py-0.5 text-xs text-sky-800">
@@ -226,12 +226,12 @@ export function StudentRegistrationQueue({
                             </span>
                           ) : null}
                         </td>
-                        <td className="px-4 py-3">{r.email}</td>
-                        <td className="px-4 py-3">{r.student_id || "—"}</td>
-                        <td className="px-4 py-3">
+                        <td className="px-3 py-2">{r.email}</td>
+                        <td className="px-3 py-2">{r.student_id || "—"}</td>
+                        <td className="px-3 py-2">
                           {formatDateTimeInTimeZone(r.created_at, timeZone)}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-3 py-2">
                           {!hasLms ? (
                             <span className="text-slate-600">
                               No LMS roster — approval adds the learner directly.
@@ -262,7 +262,7 @@ export function StudentRegistrationQueue({
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-3 py-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <Button
                               variant="primary"
@@ -325,28 +325,28 @@ export function StudentRegistrationQueue({
 
           {decided.length > 0 ? (
             <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-              <table className="w-full text-left text-sm">
+              <table className="w-full text-left text-sm tabular-nums">
                 <thead className="border-b border-slate-200 bg-slate-50">
                   <tr>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
                       Claimed name
                     </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
                       Email
                     </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
                       Student ID
                     </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
                       Status
                     </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
                       Linked enrollment
                     </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
                       Decided
                     </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
                       Actions
                     </th>
                   </tr>
@@ -359,7 +359,7 @@ export function StudentRegistrationQueue({
                       confirming.action === "revoke";
                     return (
                       <tr key={r.id} className="border-b border-slate-100 align-top last:border-0">
-                        <td className="px-4 py-3">
+                        <td className="px-3 py-2">
                           {r.name}
                           {r.auto_approved ? (
                             <span className="ml-2 rounded bg-sky-100 px-2 py-0.5 text-xs text-sky-800">
@@ -367,9 +367,9 @@ export function StudentRegistrationQueue({
                             </span>
                           ) : null}
                         </td>
-                        <td className="px-4 py-3">{r.email}</td>
-                        <td className="px-4 py-3">{r.student_id || "—"}</td>
-                        <td className="px-4 py-3">
+                        <td className="px-3 py-2">{r.email}</td>
+                        <td className="px-3 py-2">{r.student_id || "—"}</td>
+                        <td className="px-3 py-2">
                           <span
                             className={
                               r.status === "approved"
@@ -380,17 +380,17 @@ export function StudentRegistrationQueue({
                             {DECIDED_LABEL[r.status] ?? r.status}
                           </span>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-3 py-2">
                           {r.enrollment ? r.enrollment.student_name : "—"}
                         </td>
-                        <td className="px-4 py-3 text-slate-600">
+                        <td className="px-3 py-2 text-slate-600">
                           {r.decided_at
                             ? `${formatDateTimeInTimeZone(r.decided_at, timeZone)}${
                                 r.decided_by_email ? ` by ${r.decided_by_email}` : ""
                               }`
                             : "—"}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-3 py-2">
                           {r.status === "approved" ? (
                             isConfirming ? (
                               <div className="flex flex-wrap items-center gap-2">

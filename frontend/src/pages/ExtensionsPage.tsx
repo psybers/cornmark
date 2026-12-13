@@ -319,26 +319,26 @@ export function ExtensionsPage() {
           />
         ) : (
           <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-            <table className="w-full text-left text-sm">
+            <table className="w-full text-left text-sm tabular-nums">
               <thead className="border-b border-slate-200 bg-slate-50">
                 <tr>
-                  <th scope="col" className="px-4 py-3 font-semibold">
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">
                     Project
                   </th>
-                  <th scope="col" className="px-4 py-3 font-semibold">
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">
                     Target
                   </th>
-                  <th scope="col" className="px-4 py-3 font-semibold">
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">
                     Grant
                   </th>
-                  <th scope="col" className="px-4 py-3 font-semibold">
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">
                     Effective limit / due
                   </th>
-                  <th scope="col" className="px-4 py-3 font-semibold">
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">
                     Created
                   </th>
                   {isInstructor ? (
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">
                       Actions
                     </th>
                   ) : null}
@@ -347,7 +347,7 @@ export function ExtensionsPage() {
               <tbody>
                 {extensions.map((extension) => (
                   <tr key={extension.id} className="border-b border-slate-100 last:border-0">
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-2">
                       <Link
                         to={`/courses/${courseId}/code-projects/${extension.project_id}`}
                         className="text-sky-700 underline underline-offset-2"
@@ -355,9 +355,9 @@ export function ExtensionsPage() {
                         {extension.project_name}
                       </Link>
                     </td>
-                    <td className="px-4 py-3">{targetSummary(extension)}</td>
-                    <td className="px-4 py-3">{grantSummary(extension, timeZone)}</td>
-                    <td className="px-4 py-3 text-slate-600">
+                    <td className="px-3 py-2">{targetSummary(extension)}</td>
+                    <td className="px-3 py-2">{grantSummary(extension, timeZone)}</td>
+                    <td className="px-3 py-2 text-slate-600">
                       {extension.effective_attempt_limit === null
                         ? "Unlimited"
                         : extension.effective_attempt_limit}{" "}
@@ -366,14 +366,14 @@ export function ExtensionsPage() {
                         ? formatDateTimeInTimeZone(extension.effective_due_at, timeZone)
                         : "—"}
                     </td>
-                    <td className="px-4 py-3 text-slate-600">
+                    <td className="px-3 py-2 text-slate-600">
                       {extension.created_by_email ?? "—"}
                       <span className="block text-xs text-slate-600">
                         {formatDateTimeInTimeZone(extension.created_at, timeZone)}
                       </span>
                     </td>
                     {isInstructor ? (
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-2">
                         {editingId === extension.id ? (
                           <ExtensionEditForm
                             courseId={courseId}
@@ -562,26 +562,26 @@ function DueExtensionSection({
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   {config.noun === "quiz" ? "Quiz" : "PDF assignment"}
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Target
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Extended due
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Effective due
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Created
                 </th>
                 {isInstructor ? (
-                  <th scope="col" className="px-4 py-3 font-semibold">
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">
                     Actions
                   </th>
                 ) : null}
@@ -590,7 +590,7 @@ function DueExtensionSection({
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id} className="border-b border-slate-100 last:border-0">
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2">
                     <Link
                       to={`/courses/${courseId}/${config.linkBase}/${row.assignmentId}`}
                       className="text-sky-700 underline underline-offset-2"
@@ -598,23 +598,23 @@ function DueExtensionSection({
                       {row.assignmentName}
                     </Link>
                   </td>
-                  <td className="px-4 py-3">{targetSummary(row)}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2">{targetSummary(row)}</td>
+                  <td className="px-3 py-2">
                     {formatDateTimeInTimeZone(row.extendedDueAt, timeZone)}
                   </td>
-                  <td className="px-4 py-3 text-slate-600">
+                  <td className="px-3 py-2 text-slate-600">
                     {row.effectiveDueAt
                       ? formatDateTimeInTimeZone(row.effectiveDueAt, timeZone)
                       : "—"}
                   </td>
-                  <td className="px-4 py-3 text-slate-600">
+                  <td className="px-3 py-2 text-slate-600">
                     {row.createdByEmail ?? "—"}
                     <span className="block text-xs text-slate-600">
                       {formatDateTimeInTimeZone(row.createdAt, timeZone)}
                     </span>
                   </td>
                   {isInstructor ? (
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-2">
                       {editingId === row.id ? (
                         <DueExtensionEditForm
                           courseId={courseId}

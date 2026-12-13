@@ -181,19 +181,19 @@ export function QuizzesPage() {
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Quiz
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Points
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Open / Due
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Submissions
                 </th>
               </tr>
@@ -205,7 +205,7 @@ export function QuizzesPage() {
                 const ds = deriveDisplayState(q.state === "published", open, due);
                 return (
                 <tr key={q.id} className="border-b border-slate-100 last:border-0">
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2">
                     <Link
                       to={`/courses/${courseId}/quizzes/${q.id}`}
                       className="text-sky-700 underline underline-offset-2"
@@ -216,11 +216,11 @@ export function QuizzesPage() {
                       {displayStateLabel(ds)}
                     </StatusBadge>
                   </td>
-                  <td className="px-4 py-3">{q.points_possible}</td>
-                  <td className="px-4 py-3 text-slate-600">
+                  <td className="px-3 py-2">{q.points_possible}</td>
+                  <td className="px-3 py-2 text-slate-600">
                     {`${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3">
+                  <td className="px-3 py-2 whitespace-nowrap">
                     <SubmissionProgress
                       submitted={q.submitted_count}
                       enrolled={q.enrolled_count}
