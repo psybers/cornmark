@@ -188,6 +188,15 @@ afterEach(() => {
 });
 
 describe("SettingsPage", () => {
+  it("uses normalized ellipsis copy while loading settings", async () => {
+    renderSettings();
+
+    expect(screen.getByText("Loading settings…")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Your profile" }),
+    ).toBeInTheDocument();
+  });
+
   it("redirects learners to the learner settings page", async () => {
     stubApi([CONNECTION], [], { ...USER, is_learner: true });
     renderSettings();

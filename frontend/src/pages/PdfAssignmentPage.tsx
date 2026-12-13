@@ -316,7 +316,7 @@ function FixedTemplateSection({
           configured.
         </p>
       ) : (
-        <InlineLoading label="Loading template status…" />
+        <InlineLoading as="p" label="Loading template status…" />
       )}
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <Link

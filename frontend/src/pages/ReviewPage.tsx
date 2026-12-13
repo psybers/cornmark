@@ -738,7 +738,7 @@ export function ReviewPage() {
                             </InlineError>
                           ) : !detail ? (
                             <p>
-                              <InlineLoading label="Loading outcomes…" className="text-xs" />
+                              <InlineLoading size="xs" label="Loading outcomes…" />
                             </p>
                           ) : detail.items.length === 0 ? (
                             <p className="text-xs text-slate-600">
