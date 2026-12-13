@@ -615,6 +615,34 @@ def test_password_reset_request_does_not_email_inactive_or_missing_accounts(
 
 
 @pytest.mark.django_db
+def test_password_reset_worker_rechecks_inactive_user(user: User) -> None:
+    from django.core import mail
+
+    from apps.accounts import services as account_services
+
+    reset_request = PasswordResetRequest.objects.create(user=user, app_origin="http://testserver")
+    user.is_active = False
+    user.save(update_fields=["is_active"])
+
+    assert account_services.process_password_reset_request(reset_request.pk) is True
+    assert len(mail.outbox) == 0
+    reset_request.refresh_from_db()
+    assert reset_request.processed_at is not None
+
+
+@pytest.mark.django_db
+def test_password_reset_worker_ignores_deleted_user_intent(user: User) -> None:
+    from apps.accounts import services as account_services
+
+    reset_request = PasswordResetRequest.objects.create(user=user, app_origin="http://testserver")
+    reset_request_id = reset_request.pk
+    user.delete()
+
+    assert account_services.process_password_reset_request(reset_request_id) is False
+    assert not PasswordResetRequest.objects.filter(pk=reset_request_id).exists()
+
+
+@pytest.mark.django_db
 def test_password_reset_request_requires_csrf(csrf_client: Client, user: User) -> None:
     csrf_client.get(CSRF_URL)
     response = _post_json(csrf_client, PASSWORD_RESET_URL, {"email": user.email})
@@ -634,6 +662,123 @@ def test_password_reset_request_survives_mail_failure_without_disclosure(
     response = _request_reset(csrf_client, user.email)
     assert response.status_code == 200
     assert "If an account exists" in _json(response)["detail"]
+    reset_request = PasswordResetRequest.objects.get(user=user)
+    assert reset_request.processed_at is None
+    assert reset_request.failed_at is None
+    assert reset_request.send_attempts == 1
+    assert reset_request.next_retry_at is not None
+    assert reset_request.dispatch_pending is True
+
+
+@pytest.mark.django_db
+def test_password_reset_smtp_retry_success_records_send(user: User) -> None:
+    from django.core import mail
+
+    from apps.accounts import services as account_services
+
+    reset_request = PasswordResetRequest.objects.create(
+        user=user,
+        app_origin="http://testserver",
+        send_attempts=1,
+        next_retry_at=timezone.now() - timedelta(seconds=1),
+    )
+    assert account_services.process_password_reset_request(reset_request.pk) is True
+    assert len(mail.outbox) == 1
+    reset_request.refresh_from_db()
+    assert reset_request.processed_at is not None
+    assert reset_request.email_sent_at is not None
+    assert reset_request.failed_at is None
+
+
+@pytest.mark.django_db
+def test_password_reset_smtp_failure_is_bounded(
+    user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+
+    from apps.accounts import services as account_services
+
+    monkeypatch.setattr(
+        account_services,
+        "send_mail",
+        Mock(side_effect=RuntimeError("smtp unavailable")),
+    )
+    reset_request = PasswordResetRequest.objects.create(
+        user=user,
+        app_origin="http://testserver",
+        send_attempts=account_services.PASSWORD_RESET_MAX_SEND_ATTEMPTS - 1,
+    )
+    assert account_services.process_password_reset_request(reset_request.pk) is False
+    reset_request.refresh_from_db()
+    assert reset_request.failed_at is not None
+    assert reset_request.processed_at is None
+    assert reset_request.dispatch_pending is False
+    assert reset_request.send_attempts == account_services.PASSWORD_RESET_MAX_SEND_ATTEMPTS
+
+
+@pytest.mark.django_db
+def test_password_reset_resend_cooldown_suppresses_duplicate_email(user: User) -> None:
+    from django.core import mail
+
+    from apps.accounts import services as account_services
+
+    now = timezone.now()
+    PasswordResetRequest.objects.create(
+        user=user,
+        app_origin="http://testserver",
+        dispatch_pending=False,
+        email_sent_at=now,
+        processed_at=now,
+    )
+    reset_request = PasswordResetRequest.objects.create(user=user, app_origin="http://testserver")
+    assert account_services.process_password_reset_request(reset_request.pk) is True
+    assert len(mail.outbox) == 0
+    reset_request.refresh_from_db()
+    assert reset_request.processed_at is not None
+    assert reset_request.email_sent_at is None
+
+
+@pytest.mark.django_db
+def test_password_reset_oldest_open_intent_wins_coalescing(user: User) -> None:
+    from django.core import mail
+
+    from apps.accounts import services as account_services
+
+    older = PasswordResetRequest.objects.create(user=user, app_origin="http://testserver")
+    newer = PasswordResetRequest.objects.create(user=user, app_origin="http://testserver")
+
+    assert account_services.process_password_reset_request(newer.pk) is False
+    assert len(mail.outbox) == 0
+    newer.refresh_from_db()
+    assert newer.processed_at is None
+    assert newer.next_retry_at is not None
+
+    assert account_services.process_password_reset_request(older.pk) is True
+    assert len(mail.outbox) == 1
+    PasswordResetRequest.objects.filter(pk=newer.pk).update(
+        next_retry_at=timezone.now() - timedelta(seconds=1)
+    )
+    assert account_services.process_password_reset_request(newer.pk) is True
+    assert len(mail.outbox) == 1
+    newer.refresh_from_db()
+    assert newer.processed_at is not None
+    assert newer.email_sent_at is None
+
+
+@pytest.mark.django_db
+def test_password_reset_active_processing_claim_blocks_duplicate(user: User) -> None:
+    from django.core import mail
+
+    from apps.accounts import services as account_services
+
+    reset_request = PasswordResetRequest.objects.create(
+        user=user,
+        app_origin="http://testserver",
+        dispatch_pending=False,
+        processing_started_at=timezone.now(),
+    )
+    assert account_services.process_password_reset_request(reset_request.pk) is False
+    assert len(mail.outbox) == 0
 
 
 def _reset_token(user: User) -> tuple[str, str]:
@@ -820,6 +965,100 @@ def test_password_reset_sweep_republishes_stale_intents(
 
     assert account_services.sweep_password_reset_dispatches() == 1
     dispatch.assert_called_once_with(reset_request.pk)
+
+
+@pytest.mark.django_db
+def test_password_reset_sweep_backs_off_recent_dispatch_attempts(
+    user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+
+    from apps.accounts import services as account_services
+
+    reset_request = PasswordResetRequest.objects.create(user=user, app_origin="http://testserver")
+    PasswordResetRequest.objects.filter(pk=reset_request.pk).update(
+        created_at=timezone.now() - timedelta(minutes=2),
+        last_dispatch_at=timezone.now(),
+    )
+    dispatch = Mock()
+    monkeypatch.setattr(account_services, "dispatch_password_reset", dispatch)
+    assert account_services.sweep_password_reset_dispatches() == 0
+    dispatch.assert_not_called()
+
+    PasswordResetRequest.objects.filter(pk=reset_request.pk).update(
+        last_dispatch_at=timezone.now()
+        - account_services.PASSWORD_RESET_DISPATCH_BACKOFF
+        - timedelta(seconds=1)
+    )
+    assert account_services.sweep_password_reset_dispatches() == 1
+    dispatch.assert_called_once_with(reset_request.pk)
+
+
+@pytest.mark.django_db
+def test_password_reset_sweep_recovers_stale_processing_claim(
+    user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+
+    from apps.accounts import services as account_services
+
+    reset_request = PasswordResetRequest.objects.create(
+        user=user,
+        app_origin="http://testserver",
+        dispatch_pending=False,
+    )
+    PasswordResetRequest.objects.filter(pk=reset_request.pk).update(
+        created_at=timezone.now() - timedelta(minutes=30),
+        processing_started_at=timezone.now()
+        - account_services.PASSWORD_RESET_PROCESSING_LEASE
+        - timedelta(seconds=1),
+    )
+    dispatch = Mock()
+    monkeypatch.setattr(account_services, "dispatch_password_reset", dispatch)
+    assert account_services.sweep_password_reset_dispatches() == 1
+    dispatch.assert_called_once_with(reset_request.pk)
+
+
+@pytest.mark.django_db
+def test_password_reset_sweep_republishes_due_smtp_retry(
+    user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+
+    from apps.accounts import services as account_services
+
+    reset_request = PasswordResetRequest.objects.create(
+        user=user,
+        app_origin="http://testserver",
+        send_attempts=1,
+        next_retry_at=timezone.now() - timedelta(seconds=1),
+    )
+    PasswordResetRequest.objects.filter(pk=reset_request.pk).update(
+        created_at=timezone.now() - timedelta(minutes=2),
+        last_dispatch_at=timezone.now(),
+    )
+    dispatch = Mock()
+    monkeypatch.setattr(account_services, "dispatch_password_reset", dispatch)
+    assert account_services.sweep_password_reset_dispatches() == 1
+    dispatch.assert_called_once_with(reset_request.pk)
+
+
+@pytest.mark.django_db
+def test_password_reset_sweep_purges_old_terminal_rows(user: User) -> None:
+    from apps.accounts import services as account_services
+
+    reset_request = PasswordResetRequest.objects.create(
+        user=user,
+        app_origin="http://testserver",
+        dispatch_pending=False,
+    )
+    PasswordResetRequest.objects.filter(pk=reset_request.pk).update(
+        processed_at=timezone.now()
+        - account_services.PASSWORD_RESET_TERMINAL_RETENTION
+        - timedelta(seconds=1)
+    )
+    assert account_services.sweep_password_reset_dispatches() == 0
+    assert not PasswordResetRequest.objects.filter(pk=reset_request.pk).exists()
 
 
 @pytest.mark.django_db
