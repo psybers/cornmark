@@ -35,6 +35,9 @@ describe("MarkdownEditor", () => {
 
   it("submits on Enter and cancels on Escape or the close button", async () => {
     const props = renderEditor({ value: "a comment" });
+    expect(
+      screen.getByText("Press Enter to save, or Shift+Enter for a new line. Escape cancels."),
+    ).toBeInTheDocument();
     await userEvent.keyboard("{Enter}");
     expect(props.onSubmit).toHaveBeenCalledTimes(1);
 
