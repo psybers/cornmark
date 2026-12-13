@@ -31,6 +31,7 @@ import {
 import { HelpLink } from "../components/HelpLink";
 import { NotificationPreferencesSection } from "../components/NotificationPreferencesSection";
 import { PasswordChangeForm } from "../components/PasswordChangeForm";
+import { StatusText } from "../components/StatusText";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -519,10 +520,13 @@ export function SettingsPage() {
                         {jobActive ? " · syncing courses…" : ""}
                       </p>
                       {job && !jobActive ? (
-                        <p className="text-sm text-slate-600">
+                        <StatusText
+                          tone={job.status === "failed" || job.status === "cancelled" ? "assertive" : "polite"}
+                          className="text-sm text-slate-600"
+                        >
                           Last sync job: {job.status}
                           {job.error ? ` — ${job.error}` : ""}
-                        </p>
+                        </StatusText>
                       ) : null}
                       {errors.length > 0 ? (
                         <ul
@@ -769,7 +773,7 @@ export function SettingsPage() {
         {needsOAuth ? (
           <p className="text-sm text-slate-600">
             You will be redirected to {providerSpec?.name ?? "the provider"} to
-            sign in and grant access. The connection is verified when the
+            log in and grant access. The connection is verified when the
             authorization completes.
           </p>
         ) : null}

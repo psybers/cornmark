@@ -17,6 +17,7 @@ import {
 } from "../api/client";
 import { MarkdownField } from "../components/MarkdownField";
 import { ProjectPublishControls } from "../components/ProjectPublishControls";
+import { StatusText } from "../components/StatusText";
 import {
   assessmentWindowPayload,
   RegradeWindowFields,
@@ -187,12 +188,12 @@ export function CodeProjectPage() {
             <h1 className="text-2xl font-bold">Settings</h1>
             <p className="text-sm text-slate-600">
               {project.state === "published" ? (
-                <span className="text-emerald-700">
+                <StatusText as="span" className="text-emerald-700">
                   Published
                   {project.active_version ? ` — version ${project.active_version.version}` : ""}
-                </span>
+                </StatusText>
               ) : (
-                <span className="text-slate-600">Draft — not accepting submissions</span>
+                <StatusText as="span" className="text-slate-600">Draft — not accepting submissions</StatusText>
               )}
               {" · "}
               LMS max {project.points_possible} pts
@@ -550,9 +551,9 @@ function ProjectSettingsForm({
           <FormError message={formError} className="mt-3 text-sm text-red-700" />
         </div>
         {savedFeedback.saved ? (
-          <p role="status" className="text-sm text-emerald-700 sm:col-span-2">
+          <StatusText className="text-sm text-emerald-700 sm:col-span-2">
             Settings saved.
-          </p>
+          </StatusText>
         ) : null}
         {confirmingLanguage ? (
           <div className="sm:col-span-2 flex flex-wrap items-center gap-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm">
