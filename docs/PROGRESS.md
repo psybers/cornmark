@@ -2,6 +2,20 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## UI fix — required-field marker layout and password-form alignment (2026-12-12)
+
+### Completed
+
+- The A11Y-12 required-field `*` marker rendered on its own line above the label text wherever the stacked-label pattern (`<label><span class="block">…</span><input required/></label>`) is used: the CSS `::before` on the label is inline content preceding a block-level span. `frontend/src/index.css` now suppresses the label-level marker when the label's first child is a span and instead generates the marker inside that span, so the `*` shares the line with the label text. This is a global CSS fix covering all forms using the pattern (settings, course settings, quiz grading, grade editor).
+- `PasswordChangeForm`: the change-password row now uses `items-start` instead of `items-end` so field labels and inputs align across the row regardless of hint/error text below individual inputs; the submit button carries `mt-6` to stay level with the inputs.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-reqstar`)
+
+- `cd frontend && pnpm typecheck` — clean; `pnpm lint` — clean.
+- `pnpm test` — pass on rerun; the first run reported a failure that did not reproduce (no test references the changed markup; change is CSS/class-only).
+- `pnpm build` — clean.
+- Visual check via `pnpm dev` preview: pending user confirmation.
+
 ## Accessibility remediation — A11Y-05 shared modal focus management (2026-12-12)
 
 ### Completed
