@@ -11,6 +11,7 @@ import {
   type FieldErrorTargets,
 } from "./formErrors";
 import { HelpLink } from "./HelpLink";
+import { useSavedFeedback } from "../lib/useSavedFeedback";
 import { Button } from "./Button";
 
 
@@ -38,12 +39,13 @@ export function PasswordChangeForm() {
     clearErrors,
     applyApiError,
   } = useFormErrors("Password change failed. Please try again.");
-  const [saved, setSaved] = useState(false);
+  const formValues = [currentPassword, newPassword, confirmPassword];
+  const savedFeedback = useSavedFeedback(formValues);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     clearErrors();
-    setSaved(false);
+    savedFeedback.reset();
     if (newPassword.length < 8) {
       setLocalFieldError("new_password", "Password must be at least 8 characters.");
       return;
@@ -65,7 +67,7 @@ export function PasswordChangeForm() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setSaved(true);
+      savedFeedback.markSaved(["", "", ""]);
     } catch (err) {
       // /auth/* responses are exempt from the client's automatic
       // unauthenticated redirect, so an expired session surfaces here as a
@@ -109,7 +111,6 @@ export function PasswordChangeForm() {
             value={currentPassword}
             onChange={(e) => {
               setCurrentPassword(e.target.value);
-              setSaved(false);
               clearFieldError("current_password");
             }}
             {...fieldErrorProps("password-current", fieldErrors.current_password)}
@@ -128,7 +129,6 @@ export function PasswordChangeForm() {
             value={newPassword}
             onChange={(e) => {
               setNewPassword(e.target.value);
-              setSaved(false);
               clearFieldError("new_password");
             }}
             {...fieldErrorProps("password-new", fieldErrors.new_password, "password-new-hint")}
@@ -150,7 +150,6 @@ export function PasswordChangeForm() {
             value={confirmPassword}
             onChange={(e) => {
               setConfirmPassword(e.target.value);
-              setSaved(false);
               clearFieldError("new_password_confirm");
             }}
             {...fieldErrorProps("password-confirm", fieldErrors.new_password_confirm)}
@@ -168,7 +167,7 @@ export function PasswordChangeForm() {
           {saving ? "Changing…" : "Change password"}
         </Button>
       </form>
-      {saved ? (
+      {savedFeedback.saved ? (
         <p role="status" className="text-sm font-medium text-emerald-700">
           Password changed.
         </p>

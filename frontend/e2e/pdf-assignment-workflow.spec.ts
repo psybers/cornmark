@@ -192,6 +192,7 @@ test.describe("PDF assignment workflow", () => {
     // are section-nav tabs now.
     await pdfSections.getByRole("link", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Publish assignment" }).click();
+    await page.getByRole("button", { name: "Confirm publish" }).click();
     await expect(
       page.getByRole("button", { name: "Unpublish" }),
     ).toBeVisible();

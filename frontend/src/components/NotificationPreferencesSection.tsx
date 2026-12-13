@@ -15,6 +15,7 @@ import {
   type FieldErrorTargets,
 } from "./formErrors";
 import { LoadingState } from "./states";
+import { useSavedFeedback } from "../lib/useSavedFeedback";
 import { Button } from "./Button";
 
 /** The six writable toggles, without the read-only audience flags. */
@@ -98,7 +99,8 @@ export function NotificationPreferencesSection() {
   const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const formValues = prefs === null ? null : preferenceValues(prefs);
+  const savedFeedback = useSavedFeedback(formValues);
   const {
     fieldErrors,
     formError,
@@ -124,7 +126,6 @@ export function NotificationPreferencesSection() {
 
   function toggle(key: PreferenceKey, value: boolean) {
     setPrefs((current) => (current === null ? current : { ...current, [key]: value }));
-    setSaved(false);
     clearFieldError(key);
   }
 
@@ -133,11 +134,11 @@ export function NotificationPreferencesSection() {
     if (prefs === null) return;
     setSaving(true);
     clearErrors();
-    setSaved(false);
+    savedFeedback.reset();
     try {
       const updated = await updateNotificationPreferences(preferenceValues(prefs));
       setPrefs(updated);
-      setSaved(true);
+      savedFeedback.markSaved(preferenceValues(updated));
     } catch (err) {
       applyApiError(err, NOTIFICATION_FIELD_TARGETS, "Could not save notification preferences.");
     } finally {
@@ -200,7 +201,10 @@ export function NotificationPreferencesSection() {
       <p className="text-slate-600">
         Choose which events email you. All notifications are on by default.
       </p>
-      <form className="max-w-2xl space-y-6" onSubmit={(event) => void handleSubmit(event)}>
+      <form
+        className="max-w-2xl space-y-6"
+        onSubmit={(event) => void handleSubmit(event)}
+      >
         <FieldErrorSummary errors={fieldErrors} targets={NOTIFICATION_FIELD_TARGETS} />
         {isStaff ? renderGroup("As course staff", STAFF_FIELDS) : null}
         {isLearner ? renderGroup("As a learner", LEARNER_FIELDS) : null}
@@ -213,7 +217,7 @@ export function NotificationPreferencesSection() {
           >
             {saving ? "Saving…" : "Save preferences"}
           </Button>
-          {saved ? (
+          {savedFeedback.saved ? (
             <p role="status" className="text-sm font-medium text-emerald-700">
               Preferences saved.
             </p>

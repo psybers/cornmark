@@ -30,6 +30,7 @@ import {
   type QuizListItem,
   type RosterEnrollment,
 } from "../api/client";
+import { PageHeader, PageState } from "../components/PageHeader";
 import {
   FieldErrorSummary,
   FieldErrors,
@@ -200,7 +201,11 @@ export function ExtensionsPage() {
   }, [load]);
 
   if (!courseId) {
-    return <LoadingState label="Loading extensions…" />;
+    return (
+      <PageState title="Extensions">
+        <LoadingState label="Loading extensions…" />
+      </PageState>
+    );
   }
 
   async function removeProject(extension: ProjectExtension) {
@@ -240,10 +245,18 @@ export function ExtensionsPage() {
   }
 
   if (error && !extensions) {
-    return <ErrorState detail={error} onRetry={() => void load()} />;
+    return (
+      <PageState title="Extensions">
+        <ErrorState detail={error} onRetry={() => void load()} />
+      </PageState>
+    );
   }
   if (!extensions) {
-    return <LoadingState label="Loading extensions…" />;
+    return (
+      <PageState title="Extensions">
+        <LoadingState label="Loading extensions…" />
+      </PageState>
+    );
   }
 
   const isInstructor = role === "instructor";
@@ -252,14 +265,10 @@ export function ExtensionsPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <p className="text-sm text-slate-600">
-          Grant per-student or per-group accommodations: extra attempts and/or a later
-          deadline on code projects, and a later due date on PDF assignments and quizzes.
-          For grouped work the extension applies to the whole group; otherwise just that
-          student. Instructors manage extensions; TAs can view them.
-        </p>
-      </div>
+      <PageHeader
+        title="Extensions"
+        description="Grant per-student or per-group accommodations: extra attempts and/or a later deadline on code projects, and a later due date on PDF assignments and quizzes. For grouped work the extension applies to the whole group; otherwise just that student. Instructors manage extensions; TAs can view them."
+      />
 
       {actionError ? (
         <InlineError panel>{actionError}</InlineError>

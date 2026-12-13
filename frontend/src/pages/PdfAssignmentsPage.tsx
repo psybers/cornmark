@@ -26,6 +26,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
+import { PageHeader, PageState } from "../components/PageHeader";
 import { PhaseLink } from "../components/PhaseLink";
 import { StatusBadge } from "../components/StatusBadge";
 import { SubmissionProgress } from "../components/SubmissionProgress";
@@ -48,7 +49,7 @@ function errorDetail(e: unknown, fallback: string): string {
 }
 
 export function PdfAssignmentsPage() {
-  usePageTitle("Assignments");
+  usePageTitle("PDF assignments");
   const { courseId } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
   const [assignments, setAssignments] = useState<PdfAssignmentListItem[] | null>(null);
@@ -96,29 +97,37 @@ export function PdfAssignmentsPage() {
   const assignmentById = new Map(lmsAssignments.map((a) => [Number(a.id), a]));
 
   if (error && !assignments) {
-    return <ErrorState detail={error} onRetry={() => void load()} />;
+    return (
+      <PageState title="PDF assignments">
+        <ErrorState detail={error} onRetry={() => void load()} />
+      </PageState>
+    );
   }
   if (!assignments) {
-    return <LoadingState label="Loading assignments…" />;
+    return (
+      <PageState title="PDF assignments">
+        <LoadingState label="Loading assignments…" />
+      </PageState>
+    );
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-slate-600">
-          PDF assignments linked to existing LMS assignments. Students upload a
-          single PDF per attempt; instructors set the outline, rubric, and grading.
-        </p>
-        {isStaff && !showCreate ? (
-          <button
-            type="button"
-            onClick={() => setShowCreate(true)}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-          >
-            New assignment
-          </button>
-        ) : null}
-      </div>
+      <PageHeader
+        title="PDF assignments"
+        description="PDF assignments linked to existing LMS assignments. Students upload a single PDF per attempt; instructors set the outline, rubric, and grading."
+        actions={
+          isStaff && !showCreate ? (
+            <button
+              type="button"
+              onClick={() => setShowCreate(true)}
+              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+            >
+              New assignment
+            </button>
+          ) : null
+        }
+      />
 
       {error ? (
         <InlineError>{error}</InlineError>
