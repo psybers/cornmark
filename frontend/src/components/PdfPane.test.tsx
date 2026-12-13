@@ -6,7 +6,10 @@ import { PdfPane } from "./PdfPane";
 
 // react-pdf/pdf.js cannot run in jsdom; mock Document so tests can
 // drive load success/failure explicitly.
-const pdfMock = vi.hoisted(() => ({ failUrls: new Set<string>() }));
+const pdfMock = vi.hoisted(() => ({
+  failUrls: new Set<string>(),
+  pageProps: [] as Record<string, unknown>[],
+}));
 vi.mock("react-pdf", async () => {
   const React = await import("react");
   return {
@@ -33,9 +36,12 @@ vi.mock("react-pdf", async () => {
     },
     Page: ({
       onRenderSuccess,
+      ...rest
     }: {
       onRenderSuccess?: (page: { width: number; height: number }) => void;
+      [key: string]: unknown;
     }) => {
+      pdfMock.pageProps.push(rest);
       React.useEffect(() => {
         onRenderSuccess?.({ width: 600, height: 800 });
       }, [onRenderSuccess]);
@@ -272,4 +278,49 @@ describe("PdfPane", () => {
     expect(onPanChange).toHaveBeenCalledWith({ x: 0, y: -40 });
   });
 
+
+  it("enables the PDF text layer so embedded text is screen-reader accessible", async () => {
+    renderPane();
+    await waitFor(() => expect(pdfMock.pageProps.length).toBeGreaterThan(0));
+    // Exactly one buffer renders the text layer (the front one);
+    // hidden duplicates could collide on pdf.js marked-content IDs.
+    const enabled = pdfMock.pageProps.filter((props) => props.renderTextLayer !== false);
+    expect(enabled.length).toBeGreaterThan(0);
+    expect(pdfMock.pageProps.some((props) => props.renderTextLayer === false)).toBe(true);
+  });
+
+  it("offers a clearly labelled path to open the PDF in the native viewer", async () => {
+    renderPane();
+    const link = await screen.findByRole("link", {
+      name: /Open the PDF in a new tab.*more accessible/i,
+    });
+    expect(link).toHaveAttribute("href", "/file.pdf");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
+  });
+
+  it("does not start a pan drag from the text layer so text stays selectable", async () => {
+    renderPane();
+    const viewport = await screen.findByRole("group", { name: /pdf/i });
+    const textSpan = document.createElement("span");
+    textSpan.className = "react-pdf-text-span";
+    const textLayer = document.createElement("div");
+    textLayer.className = "react-pdf__Page__textContent";
+    textLayer.appendChild(textSpan);
+    viewport.appendChild(textLayer);
+
+    const setPointerCapture = vi.fn();
+    (viewport as HTMLElement).setPointerCapture = setPointerCapture;
+    fireEvent.pointerDown(textSpan, { button: 0, pointerId: 7, clientX: 10, clientY: 10 });
+    expect(setPointerCapture).not.toHaveBeenCalled();
+
+    // The text-layer container fills the whole page; drag-panning must
+    // still work when the press lands on it (scans have no text spans).
+    fireEvent.pointerDown(textLayer, { button: 0, pointerId: 9, clientX: 10, clientY: 10 });
+    expect(setPointerCapture).toHaveBeenCalledTimes(1);
+
+    // Panning outside the text layer is unaffected.
+    fireEvent.pointerDown(viewport, { button: 0, pointerId: 8, clientX: 10, clientY: 10 });
+    expect(setPointerCapture).toHaveBeenCalledTimes(2);
+  });
 });

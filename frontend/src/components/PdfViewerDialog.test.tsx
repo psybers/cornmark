@@ -173,8 +173,10 @@ describe("PdfViewerDialog", () => {
       screen.getByRole("button", { name: "Close PDF viewer" }),
     );
 
-    // Tab from the last focusable control wraps back to the first.
-    screen.getByRole("button", { name: "Rotate 90 degrees" }).focus();
+    // Tab from the last focusable control (the Open-PDF link) wraps back
+    // to the first.
+    const openLink = screen.getByRole("link", { name: /Open the PDF in a new tab/ });
+    openLink.focus();
     fireEvent.keyDown(document, { key: "Tab" });
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Close PDF viewer" }),
@@ -182,9 +184,7 @@ describe("PdfViewerDialog", () => {
 
     // Shift+Tab from the first control wraps to the last.
     fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Rotate 90 degrees" }),
-    );
+    expect(document.activeElement).toBe(openLink);
   });
 
   it("locks page scroll while open and restores it on close", async () => {

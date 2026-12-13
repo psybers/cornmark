@@ -5390,3 +5390,20 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — added exact fractional leaf-total regression coverage and matrix-total assertions; `points.test.ts` covers cent-exact aggregation.
 - **Verification** — `cd frontend && pnpm typecheck && pnpm lint` clean; focused points/question-editor/project-matrix suites passed (**3 files / 37 tests**). Full `cd frontend && pnpm test` passed (**114 files / 1043 tests**); `pnpm build` succeeded with only the existing large-chunk warning.
 - **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation/copy change with no API, backend, serializer, URL, or contract artifact change.
+## Accessibility remediation — A11Y-01 PDF/scan content access (2026-12-13)
+
+### Completed
+
+- Enabled the react-pdf text layer (with its positioning stylesheet) in `PdfPane` and `PdfViewerDialog`: born-digital PDFs now expose embedded text to screen readers in reading order, and the text is selectable. Scanned handwriting has no embedded text, so nothing changes there. Text-layer spans are excluded from pointer-drag panning so text selection wins; keyboard and pan-pad panning (A11Y-02) are unaffected. The hidden double-buffer copy is `display:none` and does not duplicate announcements.
+- Question regions are now exposed programmatically: new `QuestionRegionDescription` renders visually-hidden text naming the question, the page, and the bounds (as percentages of the page) for every marked region — wired into the staff grading workspace and the learner released-exam view. The dashed rectangles remain purely visual.
+- Every `PdfPane` toolbar has an "Open PDF" link (`NewTabLink`, so the new-tab context change is part of the accessible name) whose label explains that the browser's built-in viewer may be more accessible — the preserved native-viewer path required by the plan.
+- New help-center article "Accessibility and screen readers" (`all/accessibility.md`): documents what is exposed programmatically, the honest position on handwritten scans (no reliable automated path; alternative workflows for learners and staff), tagged-PDF authoring guidance for instructors, and keyboard operation.
+- Review hardening: the text layer renders only in the front double-buffer (hidden copies share pdf.js marked-content IDs that `aria-owns` references could mis-resolve); the text-layer container is `pointer-events:none` with spans re-enabled, so drag-panning still works everywhere on scans (the container fills the whole page even with no text); region descriptions rotate with the viewer and mark bounds as approximate (small regions read "<1%" rather than "0%"); the PdfViewerDialog gained the same Open-PDF link.
+- `ADA-PLAN.md`: the A11Y-01 entry is narrowed to the genuinely remaining slice — OCR text extraction for scans of *printed* text, which needs a backend extraction pipeline beyond the existing region-scoped identity-OCR infrastructure and is a substantial feature of its own. Also residual: PDF annotations (links/forms) stay disabled in-app — the Open-PDF path mitigates but does not remove that gap.
+- Manual NVDA/VoiceOver verification is not automatable here and remains as recommended evidence.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-a11y-pdfcontent`)
+
+- `cd frontend && pnpm typecheck` — clean; `pnpm lint` — clean; `pnpm build` — succeeds.
+- New regression coverage: `QuestionRegionDescription.test.tsx` (title/page/bounds exposure, empty case, sr-only presence) and `PdfPane.test.tsx` additions (text layer not disabled on any rendered Page buffer, labelled Open-PDF native-viewer link, no pan-drag from text layer).
+- Full frontend suite green.

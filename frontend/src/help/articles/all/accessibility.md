@@ -1,0 +1,40 @@
+---
+title: Accessibility and screen readers
+description: How CornMark exposes document content, and alternative workflows for handwritten scans.
+category: Getting started
+order: 30
+---
+
+# Accessibility and screen readers
+
+## Reading PDF content
+
+CornMark displays scanned exams and PDF submissions in a built-in viewer.
+
+- **Born-digital PDFs** (exported from Word, LaTeX, or a text editor) carry embedded text. The viewer exposes that text to screen readers, and you can select and copy it. How meaningful the reading order is depends on how the PDF was made: properly tagged PDFs expose real structure, while untagged ones fall back to raw content order, which can be jumbled.
+- **Every viewer has an "Open PDF" link** in its toolbar. This opens the document in your browser's or device's own PDF viewer in a new tab, which may offer a more accessible reading experience than the in-app viewer — for example tagged reading order, headings, reflow, and access to links and form fields the in-app viewer does not surface.
+
+## Scanned and handwritten work
+
+Most exams graded in CornMark are handwritten paper submissions scanned to PDF. Scans are images: they contain no embedded text, and handwriting cannot reliably be converted to text by software. CornMark does not claim these images are accessible.
+
+If you use a screen reader, the practical alternatives are:
+
+- **Learners:** ask your instructor for your graded PDF and use the download link to open it in a viewer you control. If you need your feedback in another format, contact your instructor — they can export or transcribe comments and scores.
+- **Instructors and TAs supporting screen-reader users:** the grading notes and scores you enter in CornMark are text and are accessible; the student's handwritten original is not. Plan an alternative channel — for example reading the work with the student, or having a grader transcribe needed passages — the same way you would for paper grading outside CornMark.
+
+## What is exposed programmatically
+
+When a question has a marked answer region, screen-reader users are told which page the region is on and where it sits on the page, as text, instead of relying on the dashed visual outline. The current page, zoom level, and pan position are all keyboard-operable: focus the viewer and use the arrow keys (Shift for larger steps), Page Up/Page Down, Home to reset, and +/− to zoom.
+
+## Authoring guidance for instructors
+
+If you create fixed-template exams or PDF assignments yourself, you control how accessible the source document is:
+
+1. Export tagged PDFs. In Word use *Save as PDF* with "Document structure tags" enabled; in LaTeX use a current kernel with tagging support.
+2. Check the reading order with a screen reader or Acrobat's accessibility checker before uploading.
+3. Do not scan a printed template if you can upload the born-digital original — scans lose all text structure.
+
+## Keyboard shortcuts
+
+Every interactive control in CornMark is keyboard-operable, and most views document their shortcuts in a help dialog. Press **?** or open the shortcuts help in the grading workspace for the full list.

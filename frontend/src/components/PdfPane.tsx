@@ -17,6 +17,8 @@ import {
   type RefObject,
 } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
+import "react-pdf/dist/Page/TextLayer.css";
+import { NewTabLink } from "./NewTabLink";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { Button } from "./Button";
 
@@ -534,6 +536,18 @@ export function PdfPane({
     if (e.target instanceof HTMLElement && e.target.closest("button, a, input, select, textarea")) {
       return;
     }
+    // Actual text spans (never the layer container, which covers the
+    // whole page): let the browser select text instead of panning.
+    // The container itself is pointer-events:none (see index.css), so
+    // scans without embedded text pan exactly as before. Keyboard and
+    // pan-pad panning remain available regardless.
+    if (
+      e.target instanceof HTMLElement &&
+      e.target.tagName === "SPAN" &&
+      e.target.closest(".react-pdf__Page__textContent")
+    ) {
+      return;
+    }
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -801,6 +815,13 @@ export function PdfPane({
         >
           Rotate
         </Button>
+        <NewTabLink
+          href={url}
+          aria-label="Open the PDF in a new tab — your browser's built-in viewer may be more accessible for reading document text"
+          className="text-xs text-sky-700 underline hover:text-sky-900"
+        >
+          Open PDF
+        </NewTabLink>
         {toolbarEnd ? (
           <div className="ml-auto flex items-center gap-2">{toolbarEnd}</div>
         ) : null}
@@ -880,7 +901,15 @@ export function PdfPane({
                     scale={scale}
                     rotate={rotation}
                     renderAnnotationLayer={false}
-                    renderTextLayer={false}
+                    // The text layer is the document's screen-reader
+                    // representation for PDFs with embedded text.
+                    // Rendered only in the front buffer: the hidden
+                    // buffer is display:none yet shares pdf.js
+                    // marked-content IDs that aria-owns references
+                    // could resolve to hidden content. Scanned
+                    // handwriting has no embedded text, so nothing
+                    // extra renders there.
+                    renderTextLayer={front}
                     onRenderSuccess={id === "a" ? onRenderA : onRenderB}
                     className={front ? undefined : "hidden"}
                     loading={

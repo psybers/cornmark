@@ -282,3 +282,13 @@ label:has(> input:required, > select:required, > textarea:required) > span:first
      native disabled-element rendering is unaffected.
    - Link/action text uses `text-sky-700` or darker.
    Do not reintroduce the lighter tokens for meaningful text. */
+
+/* PDF text layer: the container absolutely fills the page; without this
+   it would swallow every pointer event and break pan-dragging even on
+   scans with no text. Spans re-enable hit-testing for text selection. */
+.react-pdf__Page__textContent {
+  pointer-events: none;
+}
+.react-pdf__Page__textContent span {
+  pointer-events: auto;
+}
