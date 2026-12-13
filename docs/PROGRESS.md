@@ -72,6 +72,25 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 
 - Backend lint/type/tests and API drift checks were not run because the change is frontend-only copy with no API, backend, serializer, URL, or contract artifact change.
 
+## UX cleanup — Markdown editor keyboard/save hints (branch `devin/markdown-hints`, 2026-12-12)
+
+### Completed
+
+- Added shared `MarkdownEditingHint` copy for floating and inline Markdown editors so Enter/Shift+Enter behavior and the persistence model are explained consistently.
+- The floating annotation editor now uses the shared hint (`Enter` saves, `Shift+Enter` inserts a newline, Escape cancels) instead of its one-off mixed-case copy.
+- Inline `MarkdownField` instances show form-save guidance by default while writing and hide the hint in preview mode; learner quiz essay answers opt into autosave-specific guidance matching the debounced answer-save behavior.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-markdown-hints`)
+
+- `cd frontend && pnpm typecheck && pnpm lint` — clean.
+- `cd frontend && pnpm exec vitest run src/components/MarkdownField.test.tsx src/components/MarkdownEditor.test.tsx src/pages/LearnerQuizPage.test.tsx` — **49 passed** across 3 files, including regression assertions for floating, form-save, autosave, and preview-hidden hints.
+- `cd frontend && pnpm test` — **1020 passed** across 108 test files.
+- `cd frontend && pnpm build` — production build succeeded with only the existing large-chunk warning.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only presentation copy/components with no API, backend, serializer, URL, or contract artifact change.
+
 ## UI fix — required-field marker layout and password-form alignment (2026-12-12)
 
 ### Completed
@@ -5308,4 +5327,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — added `table-typography.test.ts`, a source regression guard covering table typography/density, inherited tabular numbers, required `scope`, and visually distinct column headers.
 - **Verification** — `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build`: TypeScript and ESLint clean; **110 files / 1024 tests passed**; production build succeeded with only the existing large-chunk warning.
 - **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation/semantics change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
+### Systematic keyboard focus styling (branch `devin/focus-styles`)
+
+- **Change** — user request: implement UX-plan cross-cutting design-system cleanup item 6 in a separate PR. Added a base-layer `:focus-visible` style covering links, buttons, inputs, selects, textareas, disclosure summaries, editable regions, and tabindex widgets that do not already carry a more specific utility treatment. The shared visual language is a 2px sky-theme outline with consistent offset; specialized utility treatments (including high-contrast light rings in dark/full-screen viewers) still override the base cascade. Remaining custom composite/overlay controls were aligned as well: the quiz file-type token input now shows a focus-within outline, draggable option regions use real outlines in addition to rings, and file-picker labels use peer focus outlines rather than box-shadow-only focus.
+- **Tests** — added `focus-styles.test.ts` as a regression guard that the base-layer rule remains present and covers the interactive-element selector set.
+- **Verification** — `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build`: TypeScript and ESLint clean; **109 files / 1020 tests passed**; production build succeeded with only the existing large-chunk warning. After review-driven refinements, focused `focus-styles`/file-picker/option-region tests (13 passed) and `pnpm typecheck` were re-run clean.
+- **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI. Manual keyboard review remains useful because jsdom does not evaluate browser `:focus-visible` heuristics.
 - **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
