@@ -29,6 +29,7 @@ import { NewTabLink } from "../components/NewTabLink";
 import { PdfPageThumb } from "../components/PdfPageThumb";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { StatusBadge } from "../components/StatusBadge";
+import { StatusText } from "../components/StatusText";
 import { EmptyState, InlineError, LoadingState } from "../components/states";
 import { formatPageRanges } from "../lib/pageRanges";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -75,7 +76,7 @@ export function VerifyMatchesPage() {
     new Map(),
   );
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [bulkResult, setBulkResult] = useState<string | null>(null);
+  const [bulkResult, setBulkResult] = useState<{ text: string; ok: boolean } | null>(null);
   const [ink, setInk] = useState<InkVariant>("");
   const [bulkDetails, setBulkDetails] = useState<
     BulkMatchResponse["results"] | null
@@ -158,7 +159,10 @@ export function VerifyMatchesPage() {
     setBulkDetails(null);
     try {
       const res = await bulkExamMatch(courseId!, aid, items);
-      setBulkResult(`Applied ${res.applied}, failed ${res.failed}.`);
+      setBulkResult({
+        text: `Applied ${res.applied}, failed ${res.failed}.`,
+        ok: res.failed === 0,
+      });
       setBulkDetails(res.results);
       const failedIds = new Set(
         res.results.filter((r) => !r.ok).map((r) => r.packet_id),
@@ -180,9 +184,10 @@ export function VerifyMatchesPage() {
       }
       await load();
     } catch (e) {
-      setBulkResult(
-        e instanceof ApiError ? e.message : "Bulk action failed.",
-      );
+      setBulkResult({
+        text: e instanceof ApiError ? e.message : "Bulk action failed.",
+        ok: false,
+      });
     } finally {
       setBulkBusy(false);
     }
@@ -215,7 +220,7 @@ export function VerifyMatchesPage() {
 
       {verification ? (
         verification.complete ? (
-          <p className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          <StatusText className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
             Verification complete — {verification.confirmed} confirmed
             {verification.candidate > 0
               ? `, ${verification.candidate} unconfirmed packet${
@@ -223,33 +228,33 @@ export function VerifyMatchesPage() {
                 } ignored`
               : ", no candidates remaining"}
             .
-          </p>
+          </StatusText>
         ) : verification.confirmed === 0 ? (
           verification.all_candidates_resolved ? (
-            <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            <StatusText className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
               No packets scanned yet — upload a scan batch, then confirm at
               least one packet to start grading.
-            </p>
+            </StatusText>
           ) : (
-            <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            <StatusText className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
               Verification incomplete — no packets confirmed yet (
               {verification.candidate} of {verification.total} packets
               unconfirmed). Confirm at least one packet to start grading;
               the rest are ignored.
-            </p>
+            </StatusText>
           )
         ) : (
-          <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          <StatusText className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
             Verification incomplete — a scan batch is still processing or
             failed; grading is paused until it resolves.
-          </p>
+          </StatusText>
         )
       ) : null}
       {verificationError ? (
-        <p className="rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+        <StatusText tone="assertive" className="rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-600">
           Verification status unavailable — the rollup request failed.
           Packet list below may be current; reload to retry.
-        </p>
+        </StatusText>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
@@ -356,7 +361,13 @@ export function VerifyMatchesPage() {
               </button>
             ) : null}
             {bulkResult ? (
-              <span className="text-slate-600">{bulkResult}</span>
+              <StatusText
+                as="span"
+                tone={bulkResult.ok ? "polite" : "assertive"}
+                className="text-slate-600"
+              >
+                {bulkResult.text}
+              </StatusText>
             ) : null}
           </div>
 
@@ -446,11 +457,11 @@ export function VerifyMatchesPage() {
 
       {bulkDetails && bulkDetails.some((r) => !r.ok) ? (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm">
-          <p className="font-medium text-red-800">
+          <StatusText tone="assertive" className="font-medium text-red-800">
             {bulkDetails.filter((r) => !r.ok).length} packet
             {bulkDetails.filter((r) => !r.ok).length === 1 ? "" : "s"} failed
             — still selected for retry:
-          </p>
+          </StatusText>
           <ul className="mt-1 space-y-1">
             {bulkDetails
               .filter((r) => !r.ok)
@@ -717,12 +728,14 @@ function PacketCard({
             </span>
           </h2>
         </div>
-        <StatusBadge
-          state={packet.status}
-          tone={packet.status === "confirmed" ? "success" : "warning"}
-        >
-          {packet.status}
-        </StatusBadge>
+        <StatusText as="span">
+          <StatusBadge
+            state={packet.status}
+            tone={packet.status === "confirmed" ? "success" : "warning"}
+          >
+            {packet.status}
+          </StatusBadge>
+        </StatusText>
       </header>
 
       {packet.status === "confirmed" && packet.student_name ? (
