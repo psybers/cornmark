@@ -82,7 +82,7 @@
      ]
     }
    },
-   "url": "/courses/{course.id}/assignments/{assignment.id}/exam-template",
+   "url": "/courses/{course.id}/exams/{assignment.id}/exam-template",
    "waitFor": {
     "text": "Exam template"
    },
@@ -107,7 +107,7 @@
      ]
     }
    },
-   "url": "/courses/{course.id}/assignments/{assignment.id}/outline",
+   "url": "/courses/{course.id}/exams/{assignment.id}/outline",
    "waitFor": {
     "text": "Outline"
    },
@@ -132,7 +132,7 @@
      ]
     }
    },
-   "url": "/courses/{course.id}/assignments/{assignment.id}/scan-batches",
+   "url": "/courses/{course.id}/exams/{assignment.id}/scan-batches",
    "waitFor": {
     "text": "Scan batches"
    },
@@ -157,7 +157,7 @@
      ]
     }
    },
-   "url": "/courses/{course.id}/assignments/{assignment.id}/verify-matches",
+   "url": "/courses/{course.id}/exams/{assignment.id}/verify-matches",
    "waitFor": {
     "text": "Verify matches"
    },
@@ -474,7 +474,7 @@
      "titleContains": "Question 1"
     }
    },
-   "url": "/courses/{course.id}/assignments/{assignment.id}/answer-groups?question={question.id}",
+   "url": "/courses/{course.id}/exams/{assignment.id}/answer-groups?question={question.id}",
    "waitFor": {
     "text": "Similar-answer review"
    },
@@ -597,7 +597,7 @@
      ]
     }
    },
-   "url": "/courses/{course.id}/pdf-assignments",
+   "url": "/courses/{course.id}/assignments",
    "waitFor": {
     "text": "New assignment"
    },
@@ -623,7 +623,7 @@
      ]
     }
    },
-   "url": "/courses/{course.id}/pdf-assignments/{pdf.id}/submissions",
+   "url": "/courses/{course.id}/assignments/{pdf.assignment_id}/submissions",
    "waitFor": {
     "text": "Submissions"
    },
@@ -676,7 +676,7 @@
      ]
     }
    },
-   "url": "/learner/courses/{learnerCourse.id}/pdf-assignments/{learnerPdf.id}",
+   "url": "/learner/courses/{learnerCourse.id}/assignments/{learnerPdf.id}",
    "waitFor": {
     "selector": "h1"
    },

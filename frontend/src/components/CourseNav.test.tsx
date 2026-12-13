@@ -62,10 +62,12 @@ function assignment(overrides: Record<string, unknown>) {
 
 function stubApi({
   assignments = [],
-  pdfs = [],
+  pdfs = [PDF],
+  pdf = PDF,
 }: {
   assignments?: unknown[];
   pdfs?: unknown[];
+  pdf?: unknown;
 } = {}) {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input.toString();
@@ -73,7 +75,7 @@ function stubApi({
       return Promise.resolve(jsonResponse(COURSE));
     }
     if (url === "/api/v1/courses/1/pdf-assignments/7/") {
-      return Promise.resolve(jsonResponse(PDF));
+      return Promise.resolve(jsonResponse(pdf));
     }
     if (url === "/api/v1/courses/1/pdf-assignments/") {
       return Promise.resolve(jsonResponse(pdfs));
@@ -142,7 +144,7 @@ describe("CourseNav", () => {
 
   it("keeps course tabs and adds PDF assignment sections on a pdf sub-page", async () => {
     stubApi();
-    renderNav("/courses/1/pdf-assignments/7/submissions");
+    renderNav("/courses/1/assignments/5/submissions");
     // Entity pages render the course and entity names as context, not a second h1.
     expect(await screen.findByText(/Bio 101 · Lab report/)).toBeInTheDocument();
     expect(
@@ -153,7 +155,7 @@ describe("CourseNav", () => {
       "page",
     );
     const sectionNav = await screen.findByRole("navigation", {
-      name: "PDF assignment sections",
+      name: "Assignment sections",
     });
     expect(sectionNav).toBeInTheDocument();
     expect(
@@ -171,10 +173,10 @@ describe("CourseNav", () => {
     ).toHaveAttribute("aria-current", "page");
     expect(
       within(sectionNav).getByRole("link", { name: "Outline" }),
-    ).toHaveAttribute("href", "/courses/1/pdf-assignments/7/outline");
+    ).toHaveAttribute("href", "/courses/1/assignments/5/outline");
     expect(
       within(sectionNav).getByRole("link", { name: "Template" }),
-    ).toHaveAttribute("href", "/courses/1/pdf-assignments/7/template");
+    ).toHaveAttribute("href", "/courses/1/assignments/5/template");
     expect(
       within(sectionNav).getByRole("link", { name: "Grading" }),
     ).toHaveAttribute("href", "/courses/1/assignments/5/grading-matrix");
@@ -264,7 +266,7 @@ describe("CourseNav", () => {
     stubApi({
       assignments: [assignment({ id: "7", name: "Exam 1", has_grades: true })],
     });
-    renderNav("/courses/1/assignments/7/verify-matches");
+    renderNav("/courses/1/exams/7/verify-matches");
     expect(await screen.findByText(/Bio 101 · Exam 1/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Exams" })).toHaveAttribute(
       "aria-current",
@@ -289,7 +291,7 @@ describe("CourseNav", () => {
     ]);
     expect(
       within(sectionNav).getByRole("link", { name: "Settings" }),
-    ).toHaveAttribute("href", "/courses/1/assignments/7/settings");
+    ).toHaveAttribute("href", "/courses/1/exams/7/settings");
     for (const label of [
       "Settings",
       "Exam template",
@@ -304,25 +306,13 @@ describe("CourseNav", () => {
   });
 
   it("omits the PDF Template tab for variable-length assignments", async () => {
-    stubApi();
-    const fetchMock = vi.mocked(fetch);
-    fetchMock.mockImplementation((input: RequestInfo | URL) => {
-      const url = typeof input === "string" ? input : input.toString();
-      if (url === "/api/v1/courses/1/pdf-assignments/7/") {
-        return Promise.resolve(
-          jsonResponse({ ...PDF, submission_format: "variable" }),
-        );
-      }
-      if (url === "/api/v1/courses/1/") {
-        return Promise.resolve(jsonResponse(COURSE));
-      }
-      return Promise.resolve(
-        jsonResponse({ detail: "not found", code: "not_found", request_id: "t" }, 404),
-      );
+    stubApi({
+      pdfs: [{ ...PDF, submission_format: "variable" }],
+      pdf: { ...PDF, submission_format: "variable" },
     });
-    renderNav("/courses/1/pdf-assignments/7/outline");
+    renderNav("/courses/1/assignments/5/outline");
     const sectionNav = await screen.findByRole("navigation", {
-      name: "PDF assignment sections",
+      name: "Assignment sections",
     });
     expect(
       within(sectionNav).queryByRole("link", { name: "Template" }),
@@ -331,9 +321,9 @@ describe("CourseNav", () => {
 
   it("marks the PDF Template tab active on the template page", async () => {
     stubApi();
-    renderNav("/courses/1/pdf-assignments/7/template");
+    renderNav("/courses/1/assignments/5/template");
     const sectionNav = await screen.findByRole("navigation", {
-      name: "PDF assignment sections",
+      name: "Assignment sections",
     });
     expect(
       within(sectionNav).getByRole("link", { name: "Template" }),
@@ -344,7 +334,7 @@ describe("CourseNav", () => {
     stubApi({
       assignments: [assignment({ id: "7", name: "Exam 1", has_grades: true })],
     });
-    const { unmount } = renderNav("/courses/1/assignments/7/settings");
+    const { unmount } = renderNav("/courses/1/exams/7/settings");
     let sectionNav = await screen.findByRole("navigation", {
       name: "Exam sections",
     });
@@ -372,7 +362,7 @@ describe("CourseNav", () => {
     });
     renderNav("/courses/1/assignments/5/grading-matrix");
     const sectionNav = await screen.findByRole("navigation", {
-      name: "PDF assignment sections",
+      name: "Assignment sections",
     });
     expect(
       screen.getByRole("link", { name: "Help: PDF assignments for staff" }),
@@ -386,7 +376,7 @@ describe("CourseNav", () => {
     ).toHaveAttribute("aria-current", "page");
     expect(
       within(sectionNav).getByRole("link", { name: "Settings" }),
-    ).toHaveAttribute("href", "/courses/1/pdf-assignments/7");
+    ).toHaveAttribute("href", "/courses/1/assignments/5");
   });
 
   it("resolves an exam-mapped assignment's shared review page to exam sections", async () => {

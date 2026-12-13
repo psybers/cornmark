@@ -1081,7 +1081,7 @@ export function GradingPage() {
         {questionId !== null && supportsAnswerGroups ? (
           <span className="ml-auto flex gap-4">
             <Link
-              to={`/courses/${courseId}/assignments/${aid}/answer-groups?question=${questionId}`}
+              to={`/courses/${courseId}/exams/${aid}/answer-groups?question=${questionId}`}
               className="text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
             >
               Answer groups

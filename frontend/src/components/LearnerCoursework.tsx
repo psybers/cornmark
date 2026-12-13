@@ -186,7 +186,7 @@ function CourseworkCard({
   } else if (item.kind === "pdf" && item.pdf) {
     action = (
       <Link
-        to={`/learner/courses/${courseId}/pdf-assignments/${item.pdf.id}`}
+        to={`/learner/courses/${courseId}/assignments/${item.pdf.id}`}
         className={actionClass}
       >
         View

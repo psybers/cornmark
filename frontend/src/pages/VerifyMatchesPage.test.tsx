@@ -125,7 +125,7 @@ function stubApi(opts: { deferCrops?: boolean } = {}) {
 
 function renderApp() {
   const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
-    initialEntries: ["/courses/c1/assignments/7/verify-matches"],
+    initialEntries: ["/courses/c1/exams/7/verify-matches"],
   });
   return render(<RouterProvider router={router} />);
 }

@@ -647,8 +647,8 @@ export function CourseOverviewPage() {
                           <Link
                             to={
                               pdf
-                                ? `/courses/${courseId}/pdf-assignments/${pdf.id}`
-                                : `/courses/${courseId}/pdf-assignments`
+                                ? `/courses/${courseId}/assignments/${pdf.assignment_id}`
+                                : `/courses/${courseId}/assignments`
                             }
                             className="text-sky-700 underline underline-offset-2"
                           >
@@ -656,7 +656,11 @@ export function CourseOverviewPage() {
                           </Link>
                         ) : mapping === "exam" && stage ? (
                           <Link
-                            to={`/courses/${courseId}/assignments/${a.id}/${stage[1]}`}
+                            to={`/courses/${courseId}/${
+                              stage[1] === "review" || stage[1] === "grading-matrix"
+                                ? "assignments"
+                                : "exams"
+                            }/${a.id}/${stage[1]}`}
                             className="text-sky-700 underline underline-offset-2"
                           >
                             {stage[0]}

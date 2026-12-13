@@ -106,28 +106,28 @@ urlpatterns = [
     ),
     # P20-04: learner assignment list/detail + submission upload/history.
     path(
-        "learner/courses/<str:course_id>/pdf-assignments/",
+        "learner/courses/<str:course_id>/assignments/",
         LearnerPdfAssignmentListView.as_view(),
         name="learner-pdf-assignment-list",
     ),
     path(
-        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/",
+        "learner/courses/<str:course_id>/assignments/<int:pdf_id>/",
         LearnerPdfAssignmentDetailView.as_view(),
         name="learner-pdf-assignment-detail",
     ),
     path(
-        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/submission/",
+        "learner/courses/<str:course_id>/assignments/<int:pdf_id>/submission/",
         LearnerPdfSubmissionView.as_view(),
         name="learner-pdf-submission",
     ),
     path(
-        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/submission/files/<int:file_id>/",
+        "learner/courses/<str:course_id>/assignments/<int:pdf_id>/submission/files/<int:file_id>/",
         LearnerPdfSubmissionFileView.as_view(),
         name="learner-pdf-submission-file",
     ),
     # P22-01 (ADR 0074): per-attempt question page selections.
     path(
-        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/selections/",
+        "learner/courses/<str:course_id>/assignments/<int:pdf_id>/selections/",
         LearnerPdfSelectionsView.as_view(),
         name="learner-pdf-selections",
     ),
@@ -151,17 +151,17 @@ urlpatterns = [
     # ADR 0115: learner released-grade document + dispute filing; both
     # 404 until staff release grades course-wide.
     path(
-        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/grades/",
+        "learner/courses/<str:course_id>/assignments/<int:pdf_id>/grades/",
         LearnerPdfGradesView.as_view(),
         name="learner-pdf-grades",
     ),
     path(
-        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/grades/questions/<int:question_id>/answer-crop/",
+        "learner/courses/<str:course_id>/assignments/<int:pdf_id>/grades/questions/<int:question_id>/answer-crop/",
         LearnerPdfAnswerCropView.as_view(),
         name="learner-pdf-answer-crop",
     ),
     path(
-        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/regrade-requests/",
+        "learner/courses/<str:course_id>/assignments/<int:pdf_id>/regrade-requests/",
         LearnerPdfRegradeRequestCreateView.as_view(),
         name="learner-pdf-regrade-request-create",
     ),
@@ -209,23 +209,23 @@ urlpatterns = [
         name="pdf-assignment-template-page-render",
     ),
     path(
-        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/template/file/",
+        "learner/courses/<str:course_id>/assignments/<int:pdf_id>/template/file/",
         LearnerPdfTemplateFileView.as_view(),
         name="learner-pdf-assignment-template-file",
     ),
     # ADR 0064 parity: learner group state + membership management.
     path(
-        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/group/",
+        "learner/courses/<str:course_id>/assignments/<int:pdf_id>/group/",
         LearnerPdfGroupView.as_view(),
         name="learner-pdf-assignment-group",
     ),
     path(
-        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/group/members/",
+        "learner/courses/<str:course_id>/assignments/<int:pdf_id>/group/members/",
         LearnerPdfGroupMemberAddView.as_view(),
         name="learner-pdf-assignment-group-member-add",
     ),
     path(
-        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/group/members/<int:enrollment_id>/",
+        "learner/courses/<str:course_id>/assignments/<int:pdf_id>/group/members/<int:enrollment_id>/",
         LearnerPdfGroupMemberRemoveView.as_view(),
         name="learner-pdf-assignment-group-member-remove",
     ),

@@ -154,14 +154,14 @@ function stubFetch(
       return Promise.resolve(jsonResponse({ id: "42", name: "New PDF" }, 201));
     }
     if (url === "/api/v1/courses/1/pdf-assignments/duplicate/" && method === "POST") {
-      return Promise.resolve(jsonResponse({ id: 11 }, 201));
+      return Promise.resolve(jsonResponse({ id: 11, assignment_id: 6 }, 201));
     }
     if (url === "/api/v1/courses/1/pdf-assignments/" && method === "GET") {
       return Promise.resolve(jsonResponse(pdfs));
     }
     if (url === "/api/v1/courses/1/pdf-assignments/" && method === "POST") {
       return Promise.resolve(
-        onPost ? onPost(parsed) : jsonResponse({ id: 9 }, 201),
+        onPost ? onPost(parsed) : jsonResponse({ id: 9, assignment_id: 6 }, 201),
       );
     }
     if (url === "/api/v1/courses/1/assignments/" && method === "GET") {
@@ -173,13 +173,13 @@ function stubFetch(
   return requests;
 }
 
-function renderPage(path = "/courses/1/pdf-assignments") {
+function renderPage(path = "/courses/1/assignments") {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/courses/:courseId/pdf-assignments" element={<PdfAssignmentsPage />} />
+        <Route path="/courses/:courseId/assignments" element={<PdfAssignmentsPage />} />
         <Route
-          path="/courses/:courseId/pdf-assignments/:pdfId"
+          path="/courses/:courseId/assignments/:assignmentId"
           element={<div>PDF assignment detail</div>}
         />
       </Routes>
@@ -204,10 +204,10 @@ describe("PdfAssignmentsPage", () => {
     expect(screen.getByText("2 / 5")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Outline" }),
-    ).toHaveAttribute("href", "/courses/1/pdf-assignments/7/outline");
+    ).toHaveAttribute("href", "/courses/1/assignments/5/outline");
     expect(
       screen.getByRole("link", { name: "Submissions" }),
-    ).toHaveAttribute("href", "/courses/1/pdf-assignments/7/submissions");
+    ).toHaveAttribute("href", "/courses/1/assignments/5/submissions");
     // Assignment 5 has no outline/grades yet, so those phase links are disabled.
     expect(screen.getByText("Grading")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText("Review")).toHaveAttribute("aria-disabled", "true");
@@ -314,7 +314,7 @@ describe("PdfAssignmentsPage", () => {
 
   it("opens the create form with the assignment preselected via query params", async () => {
     stubFetch(undefined, []);
-    renderPage("/courses/1/pdf-assignments?new=1&assignment=6");
+    renderPage("/courses/1/assignments?new=1&assignment=6");
     await screen.findByText("No assignments yet");
     const select = (await screen.findByLabelText(
       /LMS assignment/,
@@ -331,7 +331,7 @@ describe("PdfAssignmentsPage", () => {
 
   it("does not preselect an already-mapped assignment via query params", async () => {
     stubFetch(undefined, []);
-    renderPage("/courses/1/pdf-assignments?new=1&assignment=7");
+    renderPage("/courses/1/assignments?new=1&assignment=7");
     await screen.findByText("No assignments yet");
     const select = (await screen.findByLabelText(
       /LMS assignment/,

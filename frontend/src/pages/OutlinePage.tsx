@@ -733,7 +733,7 @@ export function OutlinePage({
           </div>
           {isInstructor && (chrome ? chrome.templateTo != null : true) ? (
             <Link
-              to={chrome?.templateTo ?? `/courses/${courseId}/assignments/${aid}/exam-template`}
+              to={chrome?.templateTo ?? `/courses/${courseId}/exams/${aid}/exam-template`}
               className="rounded bg-sky-700 px-3 py-1.5 text-sm text-white hover:bg-sky-800"
             >
               Template →

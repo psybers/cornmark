@@ -99,7 +99,7 @@ test.describe("outline editor workflow", () => {
   }) => {
     await login(page, INSTRUCTOR);
     const { courseId, assignmentId } = await demoCourseAndAssignment(page);
-    const outlineUrl = `/courses/${courseId}/assignments/${assignmentId}/outline`;
+    const outlineUrl = `/courses/${courseId}/exams/${assignmentId}/outline`;
 
     // Reach the editor through the course exams page, like an instructor would.
     await page.goto(`/courses/${courseId}/exams`);
@@ -293,7 +293,7 @@ test.describe("outline editor workflow", () => {
       await instructorContext.close();
     }
 
-    await page.goto(`/courses/${courseId}/assignments/${assignmentId}/outline`);
+    await page.goto(`/courses/${courseId}/exams/${assignmentId}/outline`);
     await expect(page.getByText("TA-visible question")).toBeVisible();
     await expect(page.getByText(/read-only/)).toBeVisible();
     await expect(page.getByRole("button", { name: "+ Add question" })).toHaveCount(0);

@@ -135,7 +135,7 @@ const DUE_KIND_CONFIG: Record<
   pdf: {
     noun: "PDF assignment",
     sectionTitle: "PDF assignments",
-    linkBase: "pdf-assignments",
+    linkBase: "assignments",
     emptyHint: "Create an extension to give a student or group a later PDF deadline.",
   },
   quiz: {
@@ -261,7 +261,11 @@ export function ExtensionsPage() {
   }
 
   const isInstructor = role === "instructor";
-  const pdfRows = toDueRows("pdf", pdfExtensions);
+  const pdfAssignmentIds = new Map(pdfAssignments.map((p) => [p.id, p.assignment_id]));
+  const pdfRows = toDueRows("pdf", pdfExtensions).map((row) => ({
+    ...row,
+    assignmentId: pdfAssignmentIds.get(row.assignmentId) ?? row.assignmentId,
+  }));
   const quizRows = toDueRows("quiz", quizExtensions);
 
   return (

@@ -9,6 +9,7 @@ import {
   listAllAssignments,
   listPdfAssignments,
   type Assignment,
+  type PdfAssignment,
   type PdfAssignmentListItem,
 } from "../api/client";
 import {
@@ -155,7 +156,7 @@ export function PdfAssignmentsPage() {
           onCancel={() => setShowCreate(false)}
           onCreated={(pdf) => {
             setShowCreate(false);
-            void navigate(`/courses/${courseId}/pdf-assignments/${pdf.id}`);
+            void navigate(`/courses/${courseId}/assignments/${pdf.assignment_id}`);
           }}
         />
       ) : null}
@@ -166,7 +167,7 @@ export function PdfAssignmentsPage() {
           onCancel={() => setShowDuplicate(false)}
           onDuplicated={(pdf, targetCourseId) => {
             setShowDuplicate(false);
-            void navigate(`/courses/${targetCourseId}/pdf-assignments/${pdf.id}`);
+            void navigate(`/courses/${targetCourseId}/assignments/${pdf.assignment_id}`);
           }}
         />
       ) : null}
@@ -212,7 +213,7 @@ export function PdfAssignmentsPage() {
                   <tr key={p.id} className="border-b border-slate-100 last:border-0">
                     <td className="px-3 py-2">
                       <Link
-                        to={`/courses/${courseId}/pdf-assignments/${p.id}`}
+                        to={`/courses/${courseId}/assignments/${p.assignment_id}`}
                         className="text-sky-700 underline underline-offset-2"
                       >
                         {p.assignment_name}
@@ -228,12 +229,12 @@ export function PdfAssignmentsPage() {
                     <td className="px-3 py-2">
                       <span className="flex gap-3">
                         <PhaseLink
-                          to={`/courses/${courseId}/pdf-assignments/${p.id}/outline`}
+                          to={`/courses/${courseId}/assignments/${p.assignment_id}/outline`}
                         >
                           Outline
                         </PhaseLink>
                         <PhaseLink
-                          to={`/courses/${courseId}/pdf-assignments/${p.id}/submissions`}
+                          to={`/courses/${courseId}/assignments/${p.assignment_id}/submissions`}
                         >
                           Submissions
                         </PhaseLink>
@@ -279,7 +280,7 @@ interface CreatePdfAssignmentFormProps {
   hasLms: boolean;
   initialAssignmentId?: string;
   onCancel: () => void;
-  onCreated: (pdf: { id: number }) => void;
+  onCreated: (pdf: PdfAssignment) => void;
 }
 
 

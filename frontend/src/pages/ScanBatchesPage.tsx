@@ -66,7 +66,7 @@ export function ScanBatchesPage() {
             <HelpLink slug="scan-batches-matching" />
           </div>
           <Link
-            to={`/courses/${courseId}/assignments/${aid}/verify-matches`}
+            to={`/courses/${courseId}/exams/${aid}/verify-matches`}
             className="rounded bg-sky-700 px-3 py-1.5 text-sm text-white hover:bg-sky-800"
           >
             Verify matches →

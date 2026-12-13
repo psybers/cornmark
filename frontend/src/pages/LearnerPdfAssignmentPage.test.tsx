@@ -196,10 +196,10 @@ function stubFetch({
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
-    if (url === "/api/v1/learner/courses/1/pdf-assignments/7/") {
+    if (url === "/api/v1/learner/courses/1/assignments/7/") {
       return Promise.resolve(jsonResponse(detail));
     }
-    if (url === "/api/v1/learner/courses/1/pdf-assignments/7/submission/") {
+    if (url === "/api/v1/learner/courses/1/assignments/7/submission/") {
       if (method === "POST") {
         return Promise.resolve(
           jsonResponse(
@@ -216,7 +216,7 @@ function stubFetch({
       }
       return Promise.resolve(jsonResponse({ detail: "nf" }, 404));
     }
-    if (url === "/api/v1/learner/courses/1/pdf-assignments/7/selections/") {
+    if (url === "/api/v1/learner/courses/1/assignments/7/selections/") {
       if (method === "PUT") {
         const body = requests[requests.length - 1]?.body as {
           question_id: number;
@@ -237,14 +237,14 @@ function stubFetch({
           : jsonResponse(selections),
       );
     }
-    if (url === "/api/v1/learner/courses/1/pdf-assignments/7/grades/") {
+    if (url === "/api/v1/learner/courses/1/assignments/7/grades/") {
       return Promise.resolve(
         grades === null
           ? jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404)
           : jsonResponse(grades),
       );
     }
-    if (url === "/api/v1/learner/courses/1/pdf-assignments/7/regrade-requests/") {
+    if (url === "/api/v1/learner/courses/1/assignments/7/regrade-requests/") {
       if (method === "POST") {
         const body = requests[requests.length - 1]?.body as {
           question_id: number;
@@ -263,19 +263,19 @@ function stubFetch({
       }
       return Promise.resolve(jsonResponse({ detail: "nf" }, 404));
     }
-    if (url === "/api/v1/learner/courses/1/pdf-assignments/7/group/") {
+    if (url === "/api/v1/learner/courses/1/assignments/7/group/") {
       return Promise.resolve(
         groupStatus >= 400
           ? jsonResponse({ detail: "nf" }, groupStatus)
           : jsonResponse(group),
       );
     }
-    if (url === "/api/v1/learner/courses/1/pdf-assignments/7/group/members/") {
+    if (url === "/api/v1/learner/courses/1/assignments/7/group/members/") {
       return Promise.resolve(jsonResponse(group));
     }
     if (
       url ===
-      "/api/v1/learner/courses/1/pdf-assignments/7/group/members/52/"
+      "/api/v1/learner/courses/1/assignments/7/group/members/52/"
     ) {
       return Promise.resolve(jsonResponse(group));
     }
@@ -287,10 +287,10 @@ function stubFetch({
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={["/learner/courses/1/pdf-assignments/7"]}>
+    <MemoryRouter initialEntries={["/learner/courses/1/assignments/7"]}>
       <Routes>
         <Route
-          path="/learner/courses/:courseId/pdf-assignments/:pdfId"
+          path="/learner/courses/:courseId/assignments/:pdfId"
           element={<LearnerPdfAssignmentPage />}
         />
       </Routes>
@@ -322,7 +322,7 @@ describe("LearnerPdfAssignmentPage", () => {
       screen.getByRole("link", { name: "report.pdf opens in a new tab" }),
     ).toHaveAttribute(
       "href",
-      "/api/v1/learner/courses/1/pdf-assignments/7/submission/files/71/",
+      "/api/v1/learner/courses/1/assignments/7/submission/files/71/",
     );
   });
 
@@ -338,7 +338,7 @@ describe("LearnerPdfAssignmentPage", () => {
       expect(
         requests.some(
           (r) =>
-            r.url === "/api/v1/learner/courses/1/pdf-assignments/7/submission/" &&
+            r.url === "/api/v1/learner/courses/1/assignments/7/submission/" &&
             r.method === "POST",
         ),
       ).toBe(true),
@@ -396,7 +396,7 @@ describe("LearnerPdfAssignmentPage", () => {
         requests.some(
           (r) =>
             r.url ===
-              "/api/v1/learner/courses/1/pdf-assignments/7/group/members/" &&
+              "/api/v1/learner/courses/1/assignments/7/group/members/" &&
             r.method === "POST",
         ),
       ).toBe(true),
@@ -409,7 +409,7 @@ describe("LearnerPdfAssignmentPage", () => {
       expect(
         requests.filter(
           (r) =>
-            r.url === "/api/v1/learner/courses/1/pdf-assignments/7/" &&
+            r.url === "/api/v1/learner/courses/1/assignments/7/" &&
             r.method === "GET",
         ).length,
       ).toBeGreaterThanOrEqual(2),
@@ -438,7 +438,7 @@ describe("LearnerPdfAssignmentPage", () => {
       expect(
         requests.some(
           (r) =>
-            r.url === "/api/v1/learner/courses/1/pdf-assignments/7/group/" &&
+            r.url === "/api/v1/learner/courses/1/assignments/7/group/" &&
             r.method === "GET",
         ),
       ).toBe(true),
@@ -481,7 +481,7 @@ describe("LearnerPdfAssignmentPage", () => {
       expect(
         requests.some(
           (r) =>
-            r.url === "/api/v1/learner/courses/1/pdf-assignments/7/selections/" &&
+            r.url === "/api/v1/learner/courses/1/assignments/7/selections/" &&
             r.method === "PUT" &&
             (r.body as { question_id: number; pages: number[] }).question_id ===
               21 &&
@@ -557,7 +557,7 @@ describe("LearnerPdfAssignmentPage", () => {
         requests.some(
           (r) =>
             r.url ===
-              "/api/v1/learner/courses/1/pdf-assignments/7/regrade-requests/" &&
+              "/api/v1/learner/courses/1/assignments/7/regrade-requests/" &&
             r.method === "POST" &&
             (r.body as { question_id: number }).question_id === 21,
         ),
@@ -596,7 +596,7 @@ describe("LearnerPdfAssignmentPage", () => {
     const crop = await screen.findByRole("img", { name: "Your answer for Problem 1" });
     expect(crop).toHaveAttribute(
       "src",
-      "/api/v1/learner/courses/1/pdf-assignments/7/grades/questions/21/answer-crop/",
+      "/api/v1/learner/courses/1/assignments/7/grades/questions/21/answer-crop/",
     );
     expect(
       screen.queryByRole("img", { name: "Your answer for Problem 2" }),
@@ -628,7 +628,7 @@ describe("LearnerPdfAssignmentPage", () => {
       screen.getByRole("link", { name: "blank template PDF" }),
     ).toHaveAttribute(
       "href",
-      "/api/v1/learner/courses/1/pdf-assignments/7/template/file/",
+      "/api/v1/learner/courses/1/assignments/7/template/file/",
     );
     // Fixed-length uploads need no per-question page selection.
     expect(

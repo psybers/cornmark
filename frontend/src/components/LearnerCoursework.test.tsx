@@ -139,7 +139,7 @@ function stubFetch({
     if (url === "/api/v1/learner/courses/1/exams/") {
       return Promise.resolve(jsonResponse(exams ?? []));
     }
-    if (url === "/api/v1/learner/courses/1/pdf-assignments/") {
+    if (url === "/api/v1/learner/courses/1/assignments/") {
       return Promise.resolve(jsonResponse(pdfs ?? []));
     }
     if (url === "/api/v1/learner/courses/1/quizzes/") {
@@ -259,7 +259,7 @@ describe("LearnerCoursework", () => {
     expect(within(card).getByText(/2 attempts submitted/)).toBeInTheDocument();
     expect(
       within(card).getByRole("link", { name: "View" }),
-    ).toHaveAttribute("href", "/learner/courses/1/pdf-assignments/21");
+    ).toHaveAttribute("href", "/learner/courses/1/assignments/21");
   });
 
   it("omits the due date from exam cards even when one is set", async () => {

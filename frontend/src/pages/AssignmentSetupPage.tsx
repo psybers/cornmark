@@ -303,7 +303,7 @@ export function AssignmentSetupPage({
           <SetupOption
             title="Exam"
             description="For in-person paper exams. Upload a blank template, split scanned packets, verify student matches, grade against a rubric matrix, and export scores."
-            to={`/courses/${courseId}/assignments/${assignmentId}/exam-template`}
+            to={`/courses/${courseId}/exams/${assignmentId}/exam-template`}
             linkLabel="Set up exam"
             disabledReason={
               isInstructor
@@ -314,7 +314,7 @@ export function AssignmentSetupPage({
           <SetupOption
             title="PDF assignment"
             description="Students upload a single PDF per attempt (worksheets, problem sets). Optional group submissions; instructors grade each submission against an outline and rubric."
-            to={`/courses/${courseId}/pdf-assignments?new=1&assignment=${assignmentId}`}
+            to={`/courses/${courseId}/assignments?new=1&assignment=${assignmentId}`}
             linkLabel="Set up assignment"
             disabledReason={
               isStaff ? undefined : "Assignment setup requires staff access."

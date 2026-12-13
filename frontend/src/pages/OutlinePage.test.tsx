@@ -99,6 +99,9 @@ function stubApi(opts: {
     if (url === "/api/v1/courses/c1/") {
       return Promise.resolve(jsonResponse(course));
     }
+    if (url === "/api/v1/courses/c1/pdf-assignments/" && method === "GET") {
+      return Promise.resolve(jsonResponse([{ id: 8, assignment_id: 7 }]));
+    }
     if (url === "/api/v1/courses/c1/pdf-assignments/8/") {
       return Promise.resolve(
         jsonResponse({ id: 8, assignment_id: 7, assignment_name: "Lab report" }),
@@ -122,7 +125,7 @@ function stubApi(opts: {
   return { calls };
 }
 
-function renderApp(path = "/courses/c1/assignments/7/outline") {
+function renderApp(path = "/courses/c1/exams/7/outline") {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <App />
@@ -132,10 +135,10 @@ function renderApp(path = "/courses/c1/assignments/7/outline") {
 
 function renderPdfOutline() {
   return render(
-    <MemoryRouter initialEntries={["/courses/c1/pdf-assignments/8/outline"]}>
+    <MemoryRouter initialEntries={["/courses/c1/assignments/7/outline"]}>
       <Routes>
         <Route
-          path="/courses/:courseId/pdf-assignments/:pdfId/outline"
+          path="/courses/:courseId/assignments/:assignmentId/outline"
           element={<PdfAssignmentOutlinePage />}
         />
       </Routes>

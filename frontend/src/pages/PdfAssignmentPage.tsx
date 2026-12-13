@@ -5,7 +5,7 @@ import {
   ApiError,
   deletePdfAssignment,
   getCourse,
-  getPdfAssignment,
+  getPdfAssignmentByAssignmentId,
   publishPdfAssignment,
   unpublishPdfAssignment,
   getPdfTemplate,
@@ -63,12 +63,12 @@ const labelClass = "block text-sm font-medium";
 
 export function PdfAssignmentPage() {
   usePageTitle("PDF assignment");
-  const { courseId: courseIdParam, pdfId } = useParams<{
+  const { courseId: courseIdParam, assignmentId } = useParams<{
     courseId: string;
-    pdfId: string;
+    assignmentId: string;
   }>();
   const courseId = courseIdParam ?? "";
-  const pid = Number(pdfId ?? "");
+  const aid = Number(assignmentId ?? "");
   const navigate = useNavigate();
 
   const [pdf, setPdf] = useState<PdfAssignment | null>(null);
@@ -81,9 +81,9 @@ export function PdfAssignmentPage() {
   const [publishError, setPublishError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!courseId || Number.isNaN(pid)) return;
+    if (!courseId || Number.isNaN(aid)) return;
     try {
-      const [p, c] = await Promise.all([getPdfAssignment(courseId, pid), getCourse(courseId)]);
+      const [p, c] = await Promise.all([getPdfAssignmentByAssignmentId(courseId, aid), getCourse(courseId)]);
       setPdf(p);
       setIsStaff(c.role === "instructor" || c.role === "ta");
       setIsInstructor(c.role === "instructor");
@@ -92,7 +92,7 @@ export function PdfAssignmentPage() {
     } catch (e) {
       setError(errorDetail(e, "Failed to load assignment."));
     }
-  }, [courseId, pid]);
+  }, [courseId, aid]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
@@ -133,7 +133,7 @@ export function PdfAssignmentPage() {
     setError(null);
     try {
       await deletePdfAssignment(courseId, pdf.id, pdf.revision);
-      void navigate(`/courses/${courseId}/pdf-assignments`);
+      void navigate(`/courses/${courseId}/assignments`);
     } catch (e) {
       setError(errorDetail(e, "Failed to delete assignment."));
       setBusy(false);
@@ -208,7 +208,7 @@ export function PdfAssignmentPage() {
       )}
 
       {isInstructor && pdf.submission_format === "fixed" ? (
-        <FixedTemplateSection courseId={courseId} pdfId={pdf.id} />
+        <FixedTemplateSection courseId={courseId} pdfId={pdf.id} assignmentId={pdf.assignment_id} />
       ) : null}
 
       {isStaff && pdf.group_submissions ? (
@@ -269,9 +269,11 @@ export function PdfAssignmentPage() {
 function FixedTemplateSection({
   courseId,
   pdfId,
+  assignmentId,
 }: {
   courseId: string;
   pdfId: number;
+  assignmentId: number;
 }) {
   const [template, setTemplate] = useState<PdfTemplate | null>(null);
   const [missing, setMissing] = useState(false);
@@ -320,7 +322,7 @@ function FixedTemplateSection({
       )}
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <Link
-          to={`/courses/${courseId}/pdf-assignments/${pdfId}/template`}
+          to={`/courses/${courseId}/assignments/${assignmentId}/template`}
           className="rounded bg-sky-700 px-3 py-1.5 font-medium text-white hover:bg-sky-800"
         >
           {rev ? "Edit template regions" : "Upload template"}

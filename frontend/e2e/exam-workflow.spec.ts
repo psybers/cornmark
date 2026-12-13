@@ -94,12 +94,12 @@ test.describe("uploaded-exam verify-matches workflow", () => {
       .getByRole("link", { name: "Template" })
       .click();
     await expect(page).toHaveURL(
-      `/courses/${course!.id}/assignments/${assignment!.id}/exam-template`,
+      `/courses/${course!.id}/exams/${assignment!.id}/exam-template`,
     );
 
     await page.getByRole("link", { name: "Scan batches →" }).click();
     await expect(page).toHaveURL(
-      `/courses/${course!.id}/assignments/${assignment!.id}/scan-batches`,
+      `/courses/${course!.id}/exams/${assignment!.id}/scan-batches`,
     );
 
     // The scan batches page lists both READY batches with packets.
@@ -109,7 +109,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
 
     await page.getByRole("link", { name: "Verify matches →" }).click();
     await expect(page).toHaveURL(
-      `/courses/${course!.id}/assignments/${assignment!.id}/verify-matches`,
+      `/courses/${course!.id}/exams/${assignment!.id}/verify-matches`,
     );
 
     // All four packets are candidates awaiting review. Packet indexes
@@ -267,7 +267,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
       .selectOption(String(assignment.id));
     await page.getByRole("button", { name: "Continue to template" }).click();
     await expect(page).toHaveURL(
-      `/courses/${course!.id}/assignments/${assignment!.id}/exam-template`,
+      `/courses/${course!.id}/exams/${assignment!.id}/exam-template`,
     );
 
     // Upload the blank template PDF through the UI.
