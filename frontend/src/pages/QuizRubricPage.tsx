@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router";
 import { ApiError, getCourse, getQuiz, type Quiz } from "../api/client";
 import { QuizQuestionEditor } from "../components/QuizQuestionEditor";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
-import { ErrorState, LoadingState } from "../components/states";
+import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -81,9 +81,7 @@ export function QuizRubricPage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       {isStaff ? (

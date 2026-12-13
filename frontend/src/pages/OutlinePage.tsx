@@ -48,7 +48,7 @@ import {
 import { HelpLink } from "../components/HelpLink";
 import { RubricPanel } from "../components/RubricPanel";
 import { pointsLabel } from "../lib/points";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -797,9 +797,7 @@ export function OutlinePage({
       ) : null}
 
       {actionError ? (
-        <p role="alert" className="rounded border border-red-200 bg-red-50 p-2 text-sm text-red-800">
-          {actionError}
-        </p>
+        <InlineError panel>{actionError}</InlineError>
       ) : null}
 
       {isInstructor ? (

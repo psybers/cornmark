@@ -15,7 +15,7 @@ import {
   type QuizAnswerDraft,
 } from "../components/QuizQuestionAnswer";
 import { QuizSectionNav } from "../components/QuizSectionNav";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { buildQuizSections } from "../lib/quizSections";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -229,9 +229,7 @@ export function QuizPreviewPage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       {paginated && sections.length > 1 && section ? (

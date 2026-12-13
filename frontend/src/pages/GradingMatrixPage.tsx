@@ -18,7 +18,7 @@ import {
   type NextUngraded,
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorMessage(e: unknown, fallback: string): string {
@@ -250,9 +250,7 @@ export function GradingMatrixPage() {
       </div>
 
       {actionError ? (
-        <p role="alert" className="text-sm text-red-700">
-          {actionError}
-        </p>
+        <InlineError>{actionError}</InlineError>
       ) : null}
       <p aria-live="polite" className="sr-only" data-testid="matrix-announcement">
         {notice.text}

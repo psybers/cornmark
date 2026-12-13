@@ -61,7 +61,7 @@ import {
   PdfPane,
   rotateRegionRect,
 } from "../components/PdfPane";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatLocalDateTime, formatLocalTime } from "../lib/timezone";
 
@@ -1258,15 +1258,11 @@ export function GradingPage() {
           </div>
         </RegradeRequestContext>
       ) : regradeRequestError ? (
-        <p role="alert" className="text-sm text-red-700">
-          {regradeRequestError}
-        </p>
+        <InlineError>{regradeRequestError}</InlineError>
       ) : null}
 
       {actionError && (
-        <div role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-          {actionError}
-        </div>
+        <InlineError panel>{actionError}</InlineError>
       )}
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
@@ -1623,9 +1619,7 @@ export function GradingPage() {
               leaving, or leave without saving.
             </p>
             {navError && (
-              <p role="alert" className="mt-2 text-sm text-red-700">
-                {navError}
-              </p>
+              <InlineError className="mt-2">{navError}</InlineError>
             )}
             <div className="mt-4 flex flex-col gap-2">
               <button
