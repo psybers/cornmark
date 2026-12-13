@@ -63,33 +63,6 @@ Acceptance evidence:
 
 ---
 
-### A11Y-02 — PDF panning is pointer-dependent and normal scrolling is overridden
-
-**Severity:** critical for keyboard-only users  
-**Affects:** staff and learners  
-**Primary WCAG:** 2.1.1 Keyboard; also relevant to WCAG 2.2 SC 2.5.7 Dragging Movements
-
-In `PdfPane`, viewport panning is implemented through pointer drag and wheel/touch gestures. The viewport is not focusable and has no keyboard panning operation. Once zoomed, keyboard-only users cannot independently reach all portions of the page. Plain wheel events are also intercepted and converted to panning, which can trap or confuse users expecting normal scroll behavior.
-
-Relevant code: `frontend/src/components/PdfPane.tsx`, especially the pointer handlers and wheel listener around lines 386-580.
-
-Required changes:
-
-1. Make the PDF viewport focusable with an accessible name such as “Exam page viewer”.
-2. Add keyboard panning: arrow keys for small movement, Shift+arrows or PageUp/PageDown-compatible behavior for larger movement, Home/End or documented equivalents where appropriate.
-3. Ensure keyboard shortcuts do not conflict with the page navigation shortcuts already used by the grading workspace.
-4. Add visible instructions near the viewer and include them in the grading shortcut help.
-5. Do not unconditionally prevent normal wheel scrolling; either leave plain wheel behavior to the browser or provide a clearly scrollable region with predictable keyboard focus behavior.
-6. Provide non-drag pan controls as a single-pointer alternative, not only drag/pinch gestures.
-7. Announce the visible page/region position only when useful; avoid noisy continuous live-region output.
-
-Acceptance evidence:
-
-- a keyboard-only user can zoom and pan to every part of a multi-page PDF using documented keys;
-- focus is visible inside the viewer;
-- browser/page scrolling remains predictable outside intentional viewer interaction.
-
----
 
 ### A11Y-03 — Exam/PDF template region creation and resizing are mouse-only
 
@@ -303,7 +276,6 @@ To avoid fixing the same defects repeatedly, implement these shared primitives f
 ### Phase A — severe keyboard/screen-reader blockers
 
 1. A11Y-01 PDF/scan accessible content alternative.
-2. A11Y-02 keyboard-operable PDF panning.
 3. A11Y-03 keyboard-operable template region editing.
 4. A11Y-04 keyboard/focus-accessible source annotations.
 6. A11Y-06 shortcut disable/remap support.

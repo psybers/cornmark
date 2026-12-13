@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -31,7 +31,16 @@ vi.mock("react-pdf", async () => {
       }, [file, onLoadSuccess, onLoadError]);
       return <div data-testid="pdf-document">{children}</div>;
     },
-    Page: () => <div data-testid="pdf-page" />,
+    Page: ({
+      onRenderSuccess,
+    }: {
+      onRenderSuccess?: (page: { width: number; height: number }) => void;
+    }) => {
+      React.useEffect(() => {
+        onRenderSuccess?.({ width: 600, height: 800 });
+      }, [onRenderSuccess]);
+      return <div data-testid="pdf-page" />;
+    },
   };
 });
 
@@ -104,4 +113,163 @@ describe("PdfPane", () => {
     await user.click(screen.getByRole("button", { name: "Zoom in" }));
     expect(screen.getByRole("button", { name: "Zoom in" })).toBeEnabled();
   });
+
+  it("exposes a focusable named viewport region", async () => {
+    renderPane();
+    await screen.findByTestId("pdf-document");
+    const viewer = screen.getByRole("group", { name: "PDF page viewer" });
+    expect(viewer).toHaveAttribute("tabindex", "0");
+  });
+
+  it("pans with arrow keys when the viewer is focused", async () => {
+    const onPanChange = vi.fn();
+    render(
+      <PdfPane
+        url="/file.pdf"
+        page={1}
+        onPageChange={() => {}}
+        zoom={1}
+        onZoomChange={() => {}}
+        rotation={0}
+        onRotate={() => {}}
+        pan={{ x: 10, y: 20 }}
+        onPanChange={onPanChange}
+      />,
+    );
+    await screen.findByTestId("pdf-document");
+    const viewer = screen.getByRole("group", { name: "PDF page viewer" });
+    viewer.focus();
+    fireEvent.keyDown(viewer, { key: "ArrowRight" });
+    // Revealing content to the right shifts it left: x decreases.
+    expect(onPanChange).toHaveBeenCalledWith({ x: -30, y: 20 });
+    fireEvent.keyDown(viewer, { key: "ArrowDown" });
+    expect(onPanChange).toHaveBeenCalledWith({ x: 10, y: -20 });
+    fireEvent.keyDown(viewer, { key: "ArrowDown", shiftKey: true });
+    expect(onPanChange).toHaveBeenCalledWith({ x: 10, y: -180 });
+    fireEvent.keyDown(viewer, { key: "PageUp" });
+    expect(onPanChange).toHaveBeenCalledWith({ x: 10, y: 220 });
+    fireEvent.keyDown(viewer, { key: "Home" });
+    expect(onPanChange).toHaveBeenCalledWith({ x: 0, y: 0 });
+  });
+
+  it("zooms with + and - keys when the viewer is focused", async () => {
+    const onZoomChange = vi.fn();
+    render(
+      <PdfPane
+        url="/file.pdf"
+        page={1}
+        onPageChange={() => {}}
+        zoom={1}
+        onZoomChange={onZoomChange}
+        rotation={0}
+        onRotate={() => {}}
+        pan={{ x: 0, y: 0 }}
+        onPanChange={() => {}}
+      />,
+    );
+    await screen.findByTestId("pdf-document");
+    const viewer = screen.getByRole("group", { name: "PDF page viewer" });
+    viewer.focus();
+    fireEvent.keyDown(viewer, { key: "+" });
+    await waitFor(() => expect(onZoomChange).toHaveBeenCalled());
+    expect(onZoomChange.mock.calls[0][0]).toBeGreaterThan(1);
+  });
+
+  it("stops handled keys from propagating to workspace shortcut listeners", async () => {
+    renderPane();
+    await screen.findByTestId("pdf-document");
+    const viewer = screen.getByRole("group", { name: "PDF page viewer" });
+    const spy = vi.fn();
+    window.addEventListener("keydown", spy);
+    try {
+      viewer.focus();
+      fireEvent.keyDown(viewer, { key: "ArrowRight" });
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("keydown", spy);
+    }
+  });
+
+  it("offers single-pointer pan controls", async () => {
+    const onPanChange = vi.fn();
+    render(
+      <PdfPane
+        url="/file.pdf"
+        page={1}
+        onPageChange={() => {}}
+        zoom={1}
+        onZoomChange={() => {}}
+        rotation={0}
+        onRotate={() => {}}
+        pan={{ x: 0, y: 0 }}
+        onPanChange={onPanChange}
+      />,
+    );
+    await screen.findByTestId("pdf-document");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Pan down" }));
+    expect(onPanChange).toHaveBeenCalledWith({ x: 0, y: -40 });
+    await user.click(screen.getByRole("button", { name: "Pan right" }));
+    expect(onPanChange).toHaveBeenCalledWith({ x: -40, y: 0 });
+  });
+
+
+  it("ignores Ctrl/Meta/Alt-modified keys so browser shortcuts survive", async () => {
+    const onPanChange = vi.fn();
+    const onZoomChange = vi.fn();
+    render(
+      <PdfPane
+        url="/file.pdf"
+        page={1}
+        onPageChange={() => {}}
+        zoom={1}
+        onZoomChange={onZoomChange}
+        rotation={0}
+        onRotate={() => {}}
+        pan={{ x: 0, y: 0 }}
+        onPanChange={onPanChange}
+      />,
+    );
+    await screen.findByTestId("pdf-document");
+    const viewer = screen.getByRole("group", { name: "PDF page viewer" });
+    viewer.focus();
+    fireEvent.keyDown(viewer, { key: "-", ctrlKey: true });
+    fireEvent.keyDown(viewer, { key: "=", metaKey: true });
+    fireEvent.keyDown(viewer, { key: "ArrowLeft", altKey: true });
+    fireEvent.keyDown(viewer, { key: "Home", ctrlKey: true });
+    expect(onPanChange).not.toHaveBeenCalled();
+    expect(onZoomChange).not.toHaveBeenCalled();
+  });
+
+  it("does not start a drag from pointer interactions on the pan pad", async () => {
+    const onPanChange = vi.fn();
+    render(
+      <PdfPane
+        url="/file.pdf"
+        page={1}
+        onPageChange={() => {}}
+        zoom={1}
+        onZoomChange={() => {}}
+        rotation={0}
+        onRotate={() => {}}
+        pan={{ x: 0, y: 0 }}
+        onPanChange={onPanChange}
+      />,
+    );
+    await screen.findByTestId("pdf-document");
+    const viewer = screen.getByRole("group", { name: "PDF page viewer" });
+    const padButton = screen.getByRole("button", { name: "Pan down" });
+    // Press on the pad and drag across the viewport: no drag-pan may
+    // result — the press belongs to the button, not the drag surface.
+    fireEvent.pointerDown(padButton, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(viewer, { pointerId: 1, clientX: 40, clientY: 60 });
+    expect(onPanChange).not.toHaveBeenCalled();
+    // The click itself still pans exactly once.
+    fireEvent.pointerUp(padButton, { pointerId: 1 });
+    const user = userEvent.setup();
+    await user.click(padButton);
+    expect(onPanChange).toHaveBeenCalledTimes(1);
+    expect(onPanChange).toHaveBeenCalledWith({ x: 0, y: -40 });
+  });
+
 });
