@@ -37,7 +37,7 @@ import {
   type FieldErrorTargets,
 } from "../components/formErrors";
 import { StatusBadge } from "../components/StatusBadge";
-import { ErrorState, InlineError, LoadingState } from "../components/states";
+import { ErrorState, InlineError, InlineLoading, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -347,7 +347,7 @@ function FixedTemplateSection({
           configured.
         </p>
       ) : (
-        <p className="text-sm text-slate-600">Loading template status…</p>
+        <InlineLoading label="Loading template status…" />
       )}
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <Link

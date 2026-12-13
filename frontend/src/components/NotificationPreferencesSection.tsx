@@ -145,7 +145,7 @@ export function NotificationPreferencesSection() {
   }
 
   if (!checked) {
-    return <LoadingState label="Loading notification settings" />;
+    return <LoadingState label="Loading notification settings…" />;
   }
   if (prefs === null) {
     return null;

@@ -2,6 +2,22 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## UX cleanup — normalized loading copy (branch `devin/loading-copy`, 2026-12-12)
+
+### Completed
+
+- Standardized the remaining settings loading labels with the same trailing ellipsis used throughout the app (`Loading settings…`, `Loading notification settings…`).
+- Replaced ad-hoc inline loading paragraphs with the shared status-primitive copy path: quiz question loading, project-version snapshot loading, PDF-template status loading, and identity-crop loading now use `InlineLoading`, preserving the smaller inline presentation while exposing consistent `role="status"` loading text.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-loading-copy`)
+
+- `cd frontend && pnpm exec vitest run src/components/QuizQuestionEditor.test.tsx src/components/NotificationPreferencesSection.test.tsx src/pages/SettingsPage.test.tsx src/pages/LearnerSettingsPage.test.tsx` — **49 passed** across 4 files, including regression assertions for ellipsized loading copy/status exposure.
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — TypeScript and ESLint clean; **1018 passed** across 108 test files; production build succeeded with only the existing large-chunk warning.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only presentation copy with no API, backend, serializer, URL, or contract artifact change.
+
 ## UI fix — required-field marker layout and password-form alignment (2026-12-12)
 
 ### Completed
