@@ -297,8 +297,7 @@ export function LearnerPdfAssignmentPage() {
                     <li key={f.id}>
                       <NewTabLink
                         href={learnerPdfSubmissionFileUrl(courseId, pid, f.id)}
-                        className="text-sky-700 underline underline-offset-2"
-                      >
+                                              >
                         {f.filename}
                       </NewTabLink>
                       <span className="ml-2 text-xs text-slate-600">

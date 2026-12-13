@@ -10,7 +10,7 @@ import { twMerge } from "tailwind-merge";
  * action-like elements styled as links are NOT this component — use a
  * Button variant or the existing navigation patterns instead.
  */
-const INLINE_LINK_CLASS =
+export const INLINE_LINK_CLASS =
   "text-sky-700 underline underline-offset-2 hover:text-sky-900 focus-visible:outline-2 focus-visible:outline-sky-600";
 
 export type InlineLinkProps = ComponentPropsWithRef<"a">;
