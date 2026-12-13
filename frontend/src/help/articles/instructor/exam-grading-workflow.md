@@ -37,7 +37,7 @@ Open submissions from the grading matrix and grade leaf-by-leaf in the workspace
 
 ## 6. Review & export
 
-**Review totals** summarizes the current results revision. An instructor approves that exact revision before LMS export; any later score or identity change invalidates the approval, and unresolved match issues block it.
+**Review & export** summarizes the current results revision. An instructor approves that exact revision before LMS export; any later score or identity change invalidates the approval, and unresolved match issues block it.
 
 Separately, an instructor can **release grades to learners**, which permanently exposes each learner's own per-question scores, rubric selections, and comments. Learners can then dispute a released grade per question; disputes appear under **Regrade requests** for staff to resolve — upheld, denied, or adjusted.
 
