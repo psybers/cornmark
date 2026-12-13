@@ -436,7 +436,7 @@ describe("QuizQuestionGradePage", () => {
     expect(dialog).toHaveTextContent("Previous / next student");
     expect(dialog).toHaveTextContent("Previous / next question");
     expect(dialog).toHaveTextContent("Save and edit the next ungraded student");
-    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close keyboard shortcuts" }));
 
     fireEvent.keyDown(window, { key: "." });
     expect(await screen.findByRole("heading", { name: "Explain diffusion" })).toBeInTheDocument();

@@ -13,7 +13,7 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 
 ### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-page-headings`)
 
-- `cd frontend && pnpm test` — 109 files / 1019 tests passed.
+- `cd frontend && pnpm test` — 109 files / 1021 tests passed.
 - `cd frontend && pnpm typecheck` — clean.
 - `cd frontend && pnpm lint` — clean.
 - `cd frontend && pnpm build` — clean (existing chunk-size warning only).
@@ -22,6 +22,19 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 ### Limitations
 
 - Existing help screenshots were not regenerated; the already-planned stale-screenshot refresh remains separate work.
+## UI accessibility fix — grading shortcut-help dialog behavior (2026-12-12)
+
+### Completed
+
+- The keyboard-shortcut reference used while grading PDF assignments and exams now uses the shared `GradingShortcutHelpDialog` instead of a duplicate page-local implementation. The dialog card itself carries `role="dialog"`, `aria-modal="true"`, and `aria-labelledby`; the backdrop is outside the dialog semantics.
+- The shared dialog now has only a corner × control (accessibly named "Close keyboard shortcuts"), closes on backdrop mouse-down and Escape, and retains the A11Y-05 shared focus contract: initial focus inside, Tab trapping, and opener focus restoration. Quiz and code-project manual-grading uses of the shared dialog receive the same behavior.
+- Regression coverage now checks the single close control, focus trapping/restoration, Escape, backdrop dismissal, and that pressing inside the dialog card does not dismiss it. Existing PDF/exam, quiz, and code-project grading tests were updated for the descriptive close-button name.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-shortcut-dialog`)
+
+- `cd frontend && pnpm exec vitest run src/components/GradingWorkspaceShortcuts.test.tsx src/pages/GradingPage.test.tsx src/pages/QuizQuestionGradePage.test.tsx src/pages/CodeProjectGradingPage.test.tsx` — 4 files, 91 tests passed.
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — typecheck and lint clean; 108 test files / 1019 tests passed; production build completed (existing large-chunk warning only).
+- Backend checks and API drift check not run: frontend-only change with no backend or API contract surface.
 
 ## UI fix — required-field marker layout and password-form alignment (2026-12-12)
 
