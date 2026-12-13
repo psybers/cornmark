@@ -61,8 +61,6 @@ export function InlineWarning(props: Omit<InlineAlertProps, "tone">) {
   return <InlineAlert {...props} tone="warning" />;
 }
 
-/** Inline loading is initial or disclosure content, so it stays visual-only.
- * Use StatusText for a deliberate user-triggered asynchronous transition. */
 interface InlineLoadingProps {
   label?: string;
   className?: string;
@@ -73,6 +71,8 @@ interface InlineLoadingProps {
   as?: "span" | "p";
 }
 
+/** Inline loading is initial or disclosure content, so it stays visual-only.
+ * Use StatusText for a deliberate user-triggered asynchronous transition. */
 export function InlineLoading({
   label = "Loading…",
   className = "",
