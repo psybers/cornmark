@@ -362,10 +362,6 @@ export function ProjectManualGradePage() {
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
         entries={[
-          { keys: "Viewer: ← ↑ → ↓", description: "Pan the page when the viewer is focused" },
-          { keys: "Viewer: Shift+arrows", description: "Pan faster" },
-          { keys: "Viewer: + / −", description: "Zoom in / out" },
-          { keys: "Viewer: Home", description: "Return to the initial position" },
           { keys: "← / →", description: "Previous / next student" },
           { keys: "z", description: "Next ungraded student" },
           { keys: "Ctrl/⌘+S", description: "Save" },

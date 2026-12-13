@@ -213,4 +213,63 @@ describe("PdfPane", () => {
     expect(onPanChange).toHaveBeenCalledWith({ x: -40, y: 0 });
   });
 
+
+  it("ignores Ctrl/Meta/Alt-modified keys so browser shortcuts survive", async () => {
+    const onPanChange = vi.fn();
+    const onZoomChange = vi.fn();
+    render(
+      <PdfPane
+        url="/file.pdf"
+        page={1}
+        onPageChange={() => {}}
+        zoom={1}
+        onZoomChange={onZoomChange}
+        rotation={0}
+        onRotate={() => {}}
+        pan={{ x: 0, y: 0 }}
+        onPanChange={onPanChange}
+      />,
+    );
+    await screen.findByTestId("pdf-document");
+    const viewer = screen.getByRole("group", { name: "PDF page viewer" });
+    viewer.focus();
+    fireEvent.keyDown(viewer, { key: "-", ctrlKey: true });
+    fireEvent.keyDown(viewer, { key: "=", metaKey: true });
+    fireEvent.keyDown(viewer, { key: "ArrowLeft", altKey: true });
+    fireEvent.keyDown(viewer, { key: "Home", ctrlKey: true });
+    expect(onPanChange).not.toHaveBeenCalled();
+    expect(onZoomChange).not.toHaveBeenCalled();
+  });
+
+  it("does not start a drag from pointer interactions on the pan pad", async () => {
+    const onPanChange = vi.fn();
+    render(
+      <PdfPane
+        url="/file.pdf"
+        page={1}
+        onPageChange={() => {}}
+        zoom={1}
+        onZoomChange={() => {}}
+        rotation={0}
+        onRotate={() => {}}
+        pan={{ x: 0, y: 0 }}
+        onPanChange={onPanChange}
+      />,
+    );
+    await screen.findByTestId("pdf-document");
+    const viewer = screen.getByRole("group", { name: "PDF page viewer" });
+    const padButton = screen.getByRole("button", { name: "Pan down" });
+    // Press on the pad and drag across the viewport: no drag-pan may
+    // result — the press belongs to the button, not the drag surface.
+    fireEvent.pointerDown(padButton, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(viewer, { pointerId: 1, clientX: 40, clientY: 60 });
+    expect(onPanChange).not.toHaveBeenCalled();
+    // The click itself still pans exactly once.
+    fireEvent.pointerUp(padButton, { pointerId: 1 });
+    const user = userEvent.setup();
+    await user.click(padButton);
+    expect(onPanChange).toHaveBeenCalledTimes(1);
+    expect(onPanChange).toHaveBeenCalledWith({ x: 0, y: -40 });
+  });
+
 });

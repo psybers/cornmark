@@ -419,7 +419,11 @@ export function PdfPane({
       // trap companion to the pointer behavior).
       const vp = viewportRef.current;
       const size = pageSizeRef.current;
-      if (vp && size && size.w <= vp.clientWidth && size.h <= vp.clientHeight) {
+      if (
+        vp &&
+        !zoomGesture.current &&
+        (!size || (size.w <= vp.clientWidth && size.h <= vp.clientHeight))
+      ) {
         return;
       }
       e.preventDefault();
@@ -445,8 +449,14 @@ export function PdfPane({
   }, []);
 
   useEffect(() => {
-    pageSizeRef.current = pageSize ? { w: pageSize.w, h: pageSize.h } : null;
-  }, [pageSize]);
+    // Only trust measurements for the current render key — dimensions
+    // from a previous page/document/rotation must not drive the wheel
+    // pass-through decision while the new render is pending or failed.
+    pageSizeRef.current =
+      pageSize && pageSize.key === renderKey
+        ? { w: pageSize.w, h: pageSize.h }
+        : null;
+  }, [pageSize, renderKey]);
 
   // Render callback shared by both buffers. The front buffer reports
   // page geometry as before; the back buffer's render completing means
@@ -515,6 +525,12 @@ export function PdfPane({
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (disabled || e.button !== 0) return;
+    // Interactive overlays inside the viewport (the single-pointer pan
+    // pad) must not start a drag — pointer capture would retarget their
+    // click away and a slight movement would double-pan.
+    if (e.target instanceof HTMLElement && e.target.closest("button, a, input, select, textarea")) {
+      return;
+    }
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -642,7 +658,7 @@ export function PdfPane({
 
   // Keyboard operation (WCAG 2.1.1): the viewport is focusable and pans
   // with arrows — small steps plain, large steps with Shift — plus
-  // PageUp/PageDown; Home returns to the initial centred position and
+  // PageUp/PageDown; Home resets the pan offset to the page origin and
   // +/- zoom. Handled keys stop propagating so workspace shortcuts
   // (e.g. grading's ArrowRight = next submission) do not fire while the
   // learner or staff member is panning inside the viewer.
@@ -650,6 +666,10 @@ export function PdfPane({
   const PAN_STEP_LARGE = 200;
   const onViewerKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return;
+    // Never hijack browser/system shortcuts (Ctrl/⌘+± zoom, Alt+arrows
+    // history navigation, Ctrl/⌘+Home). Shift alone is allowed: it is
+    // the intentional large-step modifier and is inherent in +/_.
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const large = e.shiftKey;
     const step = large ? PAN_STEP_LARGE : PAN_STEP;
     let dx = 0;
@@ -946,8 +966,8 @@ export function PdfPane({
         )}
         <p className="sr-only">
           Keyboard: arrow keys pan the page, Shift plus arrow keys pan
-          faster, Page Up and Page Down move vertically, Home returns to
-          the initial position, plus and minus zoom.
+          faster, Page Up and Page Down move vertically, Home resets the
+          view to the page origin, plus and minus zoom.
         </p>
         {disabled ? null : (
           <p className="pointer-events-none absolute bottom-2 right-2 rounded bg-white/80 px-1.5 py-0.5 text-[10px] text-slate-600 opacity-70">

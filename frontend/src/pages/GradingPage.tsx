@@ -1562,10 +1562,15 @@ export function GradingPage() {
                 Pan the page while the PDF viewer is focused (Shift for
                 larger steps)
               </dd>
+              <dt className="font-mono text-slate-700">Viewer: PageUp / PageDown</dt>
+              <dd className="text-slate-600">
+                Pan vertically while the viewer is focused (otherwise they
+                change the PDF page)
+              </dd>
               <dt className="font-mono text-slate-700">Viewer: + / − / Home</dt>
               <dd className="text-slate-600">
-                Zoom in / out / return to the initial position while the
-                viewer is focused
+                Zoom in / out / reset the view position while the viewer
+                is focused
               </dd>
               <dt className="font-mono text-slate-700">?</dt>
               <dd className="text-slate-600">This help</dd>

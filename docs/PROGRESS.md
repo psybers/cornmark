@@ -27,6 +27,7 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - Single-pointer pan controls (WCAG 2.5.7 dragging-movement alternative): a compact directional pad floats at the viewport's bottom-left, so panning no longer requires a drag gesture.
 - Plain wheel/trackpad scrolling is no longer unconditionally intercepted: when the whole page fits inside the viewport there is nothing to pan and the browser's normal scroll behavior is preserved.
 - Keyboard instructions are available both as screen-reader-only text and as a subtle visible hint inside the viewport.
+- Review hardening: pointer presses on the pan pad are excluded from the viewport's drag capture (clicks could otherwise be retargeted or double-pan), modified browser/system shortcuts (Ctrl/⌘+±, Alt+arrows) pass through untouched, the wheel-intercept fit check only trusts measurements keyed to the current render and never fires during a zoom gesture, and the help entries live only on pages that actually embed `PdfPane` (GradingPage documents the focus-scoped PageUp/PageDown override).
 - Removed completed issue A11Y-02 from `ADA-PLAN.md`.
 
 ### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-a11y-pdfpan`)
