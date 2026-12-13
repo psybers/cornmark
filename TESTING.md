@@ -38,7 +38,7 @@ Email notification tests (ADR 0095) assert on Django's locmem `mail.outbox` with
 ### Authorization and security
 
 - Reject unauthorized list/detail access, mutations, job actions, PDF/crop downloads, and cross-course IDs. Test server rejection directly, not just hidden UI controls.
-- Superadmin-only account creation; no signup/account-creation invitations; instructor membership management only among existing users; final-instructor protection; no TA promotion, setup, or LMS-export permissions. Review and gradebook-import CSV downloads remain member-readable.
+- Superadmin-only account creation; no signup/account-creation invitations; instructor membership management only among existing users; final-instructor protection; no TA promotion, setup, generic job-management, or LMS-export permissions. Review and gradebook-import CSV downloads remain member-readable, and answer-grouping run start/cancel/retry is available to instructors and TAs per ADR 0127.
 - Session expiry/logout/revocation, secure deployment cookie settings, CSRF on login and other unsafe endpoints, throttling, and safe error responses.
 - LMS host restrictions, redirect/download destination validation, credential forwarding boundaries, and sanitized errors/logs.
 - PDF content/signature and byte/page limits, encrypted/unprocessable files, path traversal prevention, private file/crop delivery, and processing time/resource limits.

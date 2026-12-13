@@ -29,7 +29,7 @@ Several staff can grade the same assignment at once:
 
 ## Answer groups
 
-For uploaded exams, run the per-question similar-answer analysis to propose groups of comparable answers. Answers can be grouped, ungrouped, blank, unreadable, unsupported, or failed; staff can merge, split, move, label, create, finalize, and delete groups with revision-checked conflict handling. The grading workspace presents **finalized** groups as one answer unit, and each member keeps an editable result for overrides.
+For uploaded exams, run the per-question similar-answer analysis to propose groups of comparable answers. Instructors and TAs can start, cancel, or retry an analysis run; retrying creates a new pinned run while preserving the old one. Answers can be grouped, ungrouped, blank, unreadable, unsupported, or failed; staff can merge, split, move, label, create, finalize, and delete groups with revision-checked conflict handling. The grading workspace presents **finalized** groups as one answer unit, and each member keeps an editable result for overrides.
 
 If groups are still unfinalized, the page warns before opening the grading workspace because grading may not reflect the latest grouping.
 

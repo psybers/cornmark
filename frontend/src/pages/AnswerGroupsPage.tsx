@@ -97,7 +97,6 @@ export function AnswerGroupsPage() {
   const [leafQuestions, setLeafQuestions] = useState<
     { id: number; title: string; points: string | null }[] | null
   >(null);
-  const [isInstructor, setIsInstructor] = useState(false);
   const [canEdit, setCanEdit] = useState(false);
   const [isPdfAssignment, setIsPdfAssignment] = useState(false);
   const [config, setConfig] = useState<AnswerQuestionConfig | null>(null);
@@ -171,7 +170,6 @@ export function AnswerGroupsPage() {
       .filter((q) => !all.some((c) => c.parent_id === q.id))
       .map((q) => ({ id: q.id, title: q.title, points: q.points }));
     setLeafQuestions(leaves);
-    setIsInstructor(course.role === "instructor");
     setCanEdit(course.role === "instructor" || course.role === "ta");
     setIsPdfAssignment(release?.pdf_id != null);
   }, [courseId, aid]);
@@ -933,7 +931,7 @@ export function AnswerGroupsPage() {
       ) : (
         <RunPanel
           run={run}
-          isInstructor={isInstructor}
+          canControlRuns={canEdit}
           busy={busy}
           onCancel={() => void handleRunAction("cancel")}
           onRetry={() => void handleRunAction("retry")}
@@ -1271,13 +1269,13 @@ function TemplateQuestionCrop({ url, title }: { url: string; title: string }) {
 
 function RunPanel({
   run,
-  isInstructor,
+  canControlRuns,
   busy,
   onCancel,
   onRetry,
 }: {
   run: AnswerGroupRun;
-  isInstructor: boolean;
+  canControlRuns: boolean;
   busy: boolean;
   onCancel: () => void;
   onRetry: () => void;
@@ -1317,7 +1315,7 @@ function RunPanel({
             job {run.job.completed_items}/{run.job.total_items} items
           </span>
         ) : null}
-        {isInstructor && active ? (
+        {canControlRuns && active ? (
           <Button variant="secondary" size="xs" className="py-1 border-red-300 text-red-800 hover:bg-red-50"
             disabled={busy}
             onClick={onCancel}
@@ -1325,7 +1323,7 @@ function RunPanel({
             Cancel run
           </Button>
         ) : null}
-        {isInstructor && (run.status === "failed" || run.status === "cancelled") ? (
+        {canControlRuns && (run.status === "failed" || run.status === "cancelled") ? (
           <Button
             variant="secondary"
             size="xs"

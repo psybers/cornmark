@@ -1027,14 +1027,14 @@ describe("AnswerGroupsPage", () => {
     expect(cropSrc()).not.toContain("ink=enhance");
   });
 
-  it("shows run progress and hides instructor-only controls for TAs", async () => {
+  it("shows run progress and cancel control for TAs on active runs", async () => {
     stubApi({ course: COURSE_TA, runStatus: "running" });
     renderApp();
 
     expect(await screen.findByText(/Analysis in progress/)).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Cancel run" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: "Cancel run" }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Retry as new run" }),
     ).not.toBeInTheDocument();
@@ -1042,6 +1042,18 @@ describe("AnswerGroupsPage", () => {
     expect(
       screen.getByRole("button", { name: "Run analysis" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows retry control for TAs on failed runs", async () => {
+    stubApi({ course: COURSE_TA, runStatus: "failed" });
+    renderApp();
+
+    expect(
+      await screen.findByRole("button", { name: "Retry as new run" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cancel run" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows cancel/retry for instructors on active runs", async () => {

@@ -144,6 +144,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0124](0124-release-gated-learner-exam-list.md) | Release-gated learner exam list | Superseded by [0125](0125-matched-work-learner-exam-visibility.md) |
 | [0125](0125-matched-work-learner-exam-visibility.md) | Matched-work learner exam visibility | Accepted |
 | [0126](0126-ta-gradebook-csv-downloads.md) | TA gradebook-import CSV downloads | Accepted |
+| [0127](0127-ta-answer-grouping-run-lifecycle.md) | TA answer-grouping run lifecycle control | Accepted |
 
 ## Pending decisions
 
