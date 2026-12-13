@@ -169,7 +169,9 @@ describe("RosterPage", () => {
     expect(screen.getByText("Section A")).toBeInTheDocument();
     expect(screen.getAllByText("missing").length).toBeGreaterThan(0); // login_id null
     expect(screen.getByText(/1 learner missing institutional identifiers/)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Course roster", level: 1 })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.queryByRole("heading", { name: "Bio 101" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Roster" })).toHaveAttribute(
       "aria-current",
       "page",
