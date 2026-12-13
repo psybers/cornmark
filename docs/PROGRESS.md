@@ -66,11 +66,30 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - `cd frontend && pnpm typecheck && pnpm lint` — clean.
 - `cd frontend && pnpm exec vitest run src/pages/CoursesPage.test.tsx src/pages/ReviewPage.test.tsx src/pages/LearnerPdfAssignmentPage.test.tsx src/pages/QuizPage.test.tsx src/pages/PdfAssignmentPage.test.tsx src/pages/LoginPage.test.tsx` — **87 passed** across 6 files.
 - `cd frontend && pnpm test` — **1018 passed** across 108 test files.
-- `cd frontend && pnpm build` — production build succeeded with only the existing large-chunk warning. After review-driven refinements, focused `focus-styles`/file-picker/option-region tests (13 passed) and `pnpm typecheck` were re-run clean.
+- `cd frontend && pnpm build` — production build succeeded with only the existing large-chunk warning.
 
 ### Not applicable / not run
 
 - Backend lint/type/tests and API drift checks were not run because the change is frontend-only copy with no API, backend, serializer, URL, or contract artifact change.
+
+## UX cleanup — Markdown editor keyboard/save hints (branch `devin/markdown-hints`, 2026-12-12)
+
+### Completed
+
+- Added shared `MarkdownEditingHint` copy for floating and inline Markdown editors so Enter/Shift+Enter behavior and the persistence model are explained consistently.
+- The floating annotation editor now uses the shared hint (`Enter` saves, `Shift+Enter` inserts a newline, Escape cancels) instead of its one-off mixed-case copy.
+- Inline `MarkdownField` instances show form-save guidance by default while writing and hide the hint in preview mode; learner quiz essay answers opt into autosave-specific guidance matching the debounced answer-save behavior.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-markdown-hints`)
+
+- `cd frontend && pnpm typecheck && pnpm lint` — clean.
+- `cd frontend && pnpm exec vitest run src/components/MarkdownField.test.tsx src/components/MarkdownEditor.test.tsx src/pages/LearnerQuizPage.test.tsx` — **49 passed** across 3 files, including regression assertions for floating, form-save, autosave, and preview-hidden hints.
+- `cd frontend && pnpm test` — **1020 passed** across 108 test files.
+- `cd frontend && pnpm build` — production build succeeded with only the existing large-chunk warning.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only presentation copy/components with no API, backend, serializer, URL, or contract artifact change.
 
 ## UI fix — required-field marker layout and password-form alignment (2026-12-12)
 
@@ -5123,7 +5142,7 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - **Change** — user request: fix the remaining high-priority UX-plan workflow-discoverability issue. Exam sections now begin with **Settings** before **Outline**, **Exam template**, **Scan batches**, **Verify matches**, **Grading**, and **Review & export**. The exam Settings route reuses the assignment regrade-window editor without showing the unmapped-assignment type-selection cards; TAs see the window read-only while instructors can edit it. Fixed-length PDF assignments now expose **Template** as a first-class section tab after Outline, while variable-length PDF assignments omit it; the existing settings-page template link remains as a secondary path. Quiz **Outline** now routes to the canonical `/outline` path, with the legacy `/rubric` path redirecting rather than breaking existing links. Instructor help and the screenshot manifest use the corrected terminology/route.
 - **Tests** — `CourseNav.test.tsx` covers fixed/variable PDF template visibility, template href/active state, quiz outline href, exam settings href/active state, and complete section-tab ordering. `AssignmentSetupPage.test.tsx` covers the mapped-exam settings variant and TA read-only presentation. `App.test.tsx` covers the legacy quiz-rubric redirect; quiz rubric/preview tests and the live quiz workflow spec use `/outline`.
-- **Verification** — focused `pnpm exec vitest run src/components/CourseNav.test.tsx src/pages/AssignmentSetupPage.test.tsx` → 2 files / 19 tests passed. Full `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` → TypeScript and ESLint clean; **100 files / 956 tests passed**; production build succeeded with only the existing large-chunk warning. After review-driven refinements, focused `focus-styles`/file-picker/option-region tests (13 passed) and `pnpm typecheck` were re-run clean. `git diff --check` clean.
+- **Verification** — focused `pnpm exec vitest run src/components/CourseNav.test.tsx src/pages/AssignmentSetupPage.test.tsx` → 2 files / 19 tests passed. Full `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` → TypeScript and ESLint clean; **100 files / 956 tests passed**; production build succeeded with only the existing large-chunk warning. `git diff --check` clean.
 - **Screenshots** — regeneration was attempted with `CORNMARK_API_ORIGIN=http://localhost:8000 pnpm screenshots -- --filter …`, but the current shared demo database references private exam objects missing from the running Docker volume, so recaptured images contained broken template/packet renders. Because `reset_demo` is forbidden against shared dev state, those binary screenshot changes were reverted; no screenshot image changes are included. The manifest route correction is included so future legitimate captures use `/outline`.
 - **Not applicable / not run** — backend lint/type/tests and API drift checks: no backend/API contract change. Live browser workflow specs were not run locally because they reset shared demo state; CI covers the updated quiz workflow path.
 - **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
@@ -5146,7 +5165,7 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - **Change** — user request: fix medium-priority UX-plan staff issue 8. Staff course-workflow timestamps now consistently use the course/LMS timezone through `formatDateTimeInTimeZone`: quiz preview availability, quiz submission/grading rows, regrade request lists/events/context across exams/PDF assignments/quizzes/projects, grade-release metadata, grading history/conflict timestamps, manual-criterion grading times, outline/project publication times, code-project submission times, and learner join-request created/decision times. Course timezone is threaded from existing course detail responses into shared panels and grading workspaces. Technical operational event times remain browser-local but are explicitly labeled with a `local` suffix through new `formatLocalDateTime`/`formatLocalTime` helpers: LMS/course sync times, export batch creation, grading-progress refresh, answer-analysis run creation, and project runner finish times. A scan of staff-facing pages/components found no remaining direct `toLocaleString`/`toLocaleTimeString` calls outside the timezone helpers/tests.
 - **Tests** — timezone helper tests cover course-zone display formatting, invalid input, and explicit local labels. Quiz preview regression coverage verifies a due instant in `America/Denver` rather than UTC/browser time. Quiz regrade panel regression coverage verifies list/event timestamps in the supplied course timezone. Quiz review regression coverage verifies parent propagation of `lms_time_zone` into release metadata.
-- **Verification** — focused `cd frontend && pnpm exec vitest run src/lib/timezone.test.ts src/pages/QuizPreviewPage.test.tsx src/components/QuizRegradeRequestsPanel.test.tsx` → 3 files / 21 tests passed. Affected-surface run across review, grading, roster, submissions, outline, answer-group, course-list, registration-queue, and regrade-panel suites → 15 files / 213 tests passed. Focused grading workspace suite → 55 tests passed. `cd frontend && pnpm typecheck && pnpm lint && pnpm build` — TypeScript/ESLint clean; production build succeeded with only the existing large-chunk warning. After review-driven refinements, focused `focus-styles`/file-picker/option-region tests (13 passed) and `pnpm typecheck` were re-run clean. First full `pnpm test` attempt had one unrelated flaky learner-exam document-title timing failure; that file passed in isolation (8/8), and the rerun full suite passed: **100 files / 965 tests**. `git diff --check` clean.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/lib/timezone.test.ts src/pages/QuizPreviewPage.test.tsx src/components/QuizRegradeRequestsPanel.test.tsx` → 3 files / 21 tests passed. Affected-surface run across review, grading, roster, submissions, outline, answer-group, course-list, registration-queue, and regrade-panel suites → 15 files / 213 tests passed. Focused grading workspace suite → 55 tests passed. `cd frontend && pnpm typecheck && pnpm lint && pnpm build` — TypeScript/ESLint clean; production build succeeded with only the existing large-chunk warning. First full `pnpm test` attempt had one unrelated flaky learner-exam document-title timing failure; that file passed in isolation (8/8), and the rerun full suite passed: **100 files / 965 tests**. `git diff --check` clean.
 - **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
 - **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
 
