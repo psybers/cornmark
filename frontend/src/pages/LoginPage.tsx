@@ -181,7 +181,7 @@ export function LoginPage() {
         </button>
       </form>
       <p className="mt-4 text-sm text-slate-600">
-        <Link to="/forgot-password" className="text-sky-700 hover:underline">
+        <Link to="/forgot-password" className="text-sky-700 underline underline-offset-2">
           Forgot your password?
         </Link>
       </p>

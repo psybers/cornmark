@@ -113,7 +113,7 @@ export function ForgotPasswordPage() {
         </>
       )}
       <p className="mt-4 text-sm text-slate-600">
-        <Link to="/login" className="text-sky-700 hover:underline">
+        <Link to="/login" className="text-sky-700 underline underline-offset-2">
           Back to log in
         </Link>
       </p>
