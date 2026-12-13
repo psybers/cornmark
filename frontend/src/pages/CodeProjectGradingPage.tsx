@@ -326,7 +326,7 @@ export function CodeProjectGradingPage() {
                       </div>
                     </th>
                     <td className="px-3 py-2 tabular-nums">
-                      {row.automated_total ?? "—"}
+                      {row.automated_total !== null ? formatPoints(row.automated_total) : "—"}
                     </td>
                     {matrix.tests.map((test) => {
                       const cell = testCells.get(test.test_ref);
@@ -370,7 +370,7 @@ export function CodeProjectGradingPage() {
                       );
                     })}
                     <td className="px-3 py-2 tabular-nums">
-                      {row.adjusted_total ?? row.combined_total ?? "—"}
+                      {row.adjusted_total !== null ? formatPoints(row.adjusted_total) : row.combined_total !== null ? formatPoints(row.combined_total) : "—"}
                       {row.complete ? null : row.selected_attempt_id ? (
                         <span className="ml-1 text-xs text-amber-700">incomplete</span>
                       ) : null}
