@@ -2,6 +2,24 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## UI consistency — centered staff modal cards (2026-12-13)
+
+### Completed
+
+- `ModalDialog` now closes through the same callback on Escape or pressing the backdrop outside the card, while retaining the shared focus trap/restoration behavior. Card class overrides use the repository's existing `tailwind-merge` utility so converted dialogs can preserve their width, padding, maximum height, and shadow treatment.
+- Converted four straightforward centered staff cards to compose `ModalDialog`: the answer-group unfinalized warning, grading keyboard-shortcut help, grading question page-selection editor, and unsaved-grading-navigation warning. For the navigation guard, backdrop/Escape dismissal retains the existing “stay” semantics rather than discarding edits.
+- Left behavior-sensitive and non-card dialog implementations unchanged: submit-on-behalf, exam-version creation, attempt debug, the full-screen PDF viewer, screenshot lightbox, and the floating Markdown annotation editor.
+- Added primitive-level regression coverage for backdrop dismissal versus presses inside the card. Existing page/component tests cover the converted dialogs' focus, Escape, shortcut-suppression, and navigation-guard behavior.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-modal-cards`)
+
+- `cd frontend && pnpm test src/components/ModalDialog.test.tsx src/components/GradingWorkspaceShortcuts.test.tsx src/pages/GradingPage.test.tsx src/pages/AnswerGroupsPage.test.tsx` — 4 files / 105 tests passed.
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` — TypeScript and ESLint clean; 116 files / 1069 tests passed; production build completed with the existing large-chunk warning only; diff whitespace check clean.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only component composition and dismissal behavior with no API, backend, serializer, URL, or contract artifact change.
+
 ## UX consistency — assessment list table actions (2026-12-13)
 
 ### Completed

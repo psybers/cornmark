@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -35,6 +35,18 @@ describe("ModalDialog", () => {
 
     await userEvent.keyboard("{Escape}");
 
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("closes when the backdrop is pressed, but not when the card is pressed", () => {
+    const onClose = vi.fn();
+    renderDialog(onClose);
+
+    const dialog = screen.getByRole("dialog", { name: "Dialog title" });
+    fireEvent.mouseDown(dialog);
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.mouseDown(dialog.parentElement as HTMLElement);
     expect(onClose).toHaveBeenCalledOnce();
   });
 

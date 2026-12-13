@@ -49,13 +49,13 @@ import {
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
+import { ModalDialog } from "../components/ModalDialog";
 import { OptionRegionsEditor } from "../components/OptionRegionsEditor";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { StatusBadge, type StatusTone } from "../components/StatusBadge";
 import { StatusText } from "../components/StatusText";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { applyRangeToggle } from "../lib/rangeSelection";
-import { useDialogFocus } from "../lib/useDialogFocus";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatLocalDateTime } from "../lib/timezone";
 import { Button } from "../components/Button";
@@ -128,10 +128,6 @@ export function AnswerGroupsPage() {
   const [ink, setInk] = useState<InkVariant>("");
   const [gradeWarningOpen, setGradeWarningOpen] = useState(false);
   const [gradingNav, setGradingNav] = useState(false);
-  const gradeWarningRef = useRef<HTMLDivElement | null>(null);
-  useDialogFocus(gradeWarningOpen, gradeWarningRef, {
-    onEscape: () => setGradeWarningOpen(false),
-  });
   // First-visit MC auto-detection note (question-scoped so it never
   // leaks onto another question's config).
   const [autoConfigNote, setAutoConfigNote] = useState<{
@@ -1189,47 +1185,43 @@ export function AnswerGroupsPage() {
       ) : null}
 
       {gradeWarningOpen ? (
-        <div
-          ref={gradeWarningRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="grade-warning-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+        <ModalDialog
+          ariaLabelledBy="grade-warning-title"
+          className="w-full max-w-sm p-5 shadow-lg"
+          onClose={() => setGradeWarningOpen(false)}
         >
-          <div className="w-full max-w-sm rounded-lg bg-white p-5 shadow-lg">
-            <h2 id="grade-warning-title" className="text-base font-semibold text-slate-900">
-              Some groups are not finalized
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              {unfinalizedCount} group{unfinalizedCount === 1 ? " is" : "s are"}{" "}
-              still unfinalized. The grading workspace presents finalized
-              groups as a unit, so grading now may not reflect your latest
-              grouping.
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <Button
-                variant="secondary"
-                size="md"
-                type="button"
-                onClick={() => setGradeWarningOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                size="md"
-                type="button"
-                disabled={gradingNav}
-                onClick={() => {
-                  setGradeWarningOpen(false);
-                  void proceedToGrading();
-                }}
-              >
-                Grade anyway
-              </Button>
-            </div>
+          <h2 id="grade-warning-title" className="text-base font-semibold text-slate-900">
+            Some groups are not finalized
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            {unfinalizedCount} group{unfinalizedCount === 1 ? " is" : "s are"}{" "}
+            still unfinalized. The grading workspace presents finalized
+            groups as a unit, so grading now may not reflect your latest
+            grouping.
+          </p>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              size="md"
+              type="button"
+              onClick={() => setGradeWarningOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              type="button"
+              disabled={gradingNav}
+              onClick={() => {
+                setGradeWarningOpen(false);
+                void proceedToGrading();
+              }}
+            >
+              Grade anyway
+            </Button>
           </div>
-        </div>
+        </ModalDialog>
       ) : null}
     </div>
   );
