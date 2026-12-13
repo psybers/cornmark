@@ -176,6 +176,7 @@ describe("QuizGradingPage", () => {
       "href",
       "/courses/1/quizzes/7/submissions",
     );
+    expect(screen.getByText("Page 1 of 1 (2 submissions)")).toBeInTheDocument();
   });
 
   it("filters attempts by state", async () => {
@@ -183,7 +184,17 @@ describe("QuizGradingPage", () => {
     renderPage();
     await screen.findByText("Learner One");
 
-    await userEvent.selectOptions(screen.getByLabelText(/Attempt state/i), "submitted");
+    await userEvent.selectOptions(screen.getByLabelText("Submission state"), "submitted");
+    expect(screen.getByText("Learner One")).toBeInTheDocument();
+    expect(screen.queryByText("Learner Two")).not.toBeInTheDocument();
+  });
+
+  it("filters attempts by grading state", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByText("Learner One");
+
+    await userEvent.selectOptions(screen.getByLabelText("Grading state"), "graded");
     expect(screen.getByText("Learner One")).toBeInTheDocument();
     expect(screen.queryByText("Learner Two")).not.toBeInTheDocument();
   });
