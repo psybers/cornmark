@@ -1340,8 +1340,8 @@ export function CodeProjectAttemptPage() {
           Automated results
         </h2>
         <p className="mt-1 text-sm text-slate-600">
-          Automated {results.totals.automated_total} · manual{" "}
-          {results.totals.manual_total}
+          Automated {formatPoints(results.totals.automated_total)} · manual{" "}
+          {results.totals.manual_total === null ? "—" : formatPoints(results.totals.manual_total)}
           {results.totals.complete ? "" : " · incomplete"}
         </p>
         {results.tests.length === 0 ? (

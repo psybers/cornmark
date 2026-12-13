@@ -36,6 +36,7 @@ import { EmptyState, ErrorState, InlineError, LoadingState } from "../components
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { formatLocalDateTime } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatPoints } from "../lib/points";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
 const ASSIGNMENT_SYNC_KIND = "lms.course_metadata";
@@ -612,7 +613,7 @@ export function CourseOverviewPage() {
                           {chip.label}
                         </StatusBadge>
                       </td>
-                      <td className="px-3 py-2">{a.points_possible}</td>
+                      <td className="px-3 py-2">{formatPoints(a.points_possible)}</td>
                       <td className="px-3 py-2">
                         {mapping === "code-project" ? (
                           <span className="text-emerald-700">Code project</span>

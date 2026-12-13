@@ -17,6 +17,7 @@ import {
   type ExamRegradeRequestResolveBody,
   type ExamRegradeResolutionOutcome,
 } from "../api/client";
+import { formatPoints } from "../lib/points";
 import {
   FieldErrorSummary,
   FieldErrors,
@@ -168,7 +169,7 @@ function ResolveForm({
                     ) : null}
                     {item.title}
                     {item.points !== null ? (
-                      <span className="text-slate-600"> ({item.points})</span>
+                      <span className="text-slate-600"> ({formatPoints(item.points)})</span>
                     ) : null}
                   </span>
                 </label>

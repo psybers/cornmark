@@ -748,8 +748,8 @@ export function OutlinePage({
           ) : null}
         </div>
         <p className="mt-1 text-sm text-slate-600">
-          Leaf total <strong>{s.leaf_total}</strong> / LMS maximum{" "}
-          <strong>{s.points_possible ?? "—"}</strong>
+          Leaf total <strong>{formatPoints(s.leaf_total)}</strong> / LMS maximum{" "}
+          <strong>{s.points_possible ? formatPoints(s.points_possible) : "—"}</strong>
           {s.points_match ? " — totals match" : " — totals differ"}
           {!canEdit ? (published ? " (published — unpublish to edit)" : " (read-only)") : ""}
         </p>
