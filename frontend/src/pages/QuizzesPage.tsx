@@ -28,6 +28,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
+import { PageHeader, PageState } from "../components/PageHeader";
 import { QuizSyncPromptsPanel } from "../components/QuizSyncPromptsPanel";
 import { SubmissionProgress } from "../components/SubmissionProgress";
 import { StatusBadge } from "../components/StatusBadge";
@@ -106,29 +107,37 @@ export function QuizzesPage() {
   const linkedAssignmentIds = new Set(quizzes?.map((q) => q.assignment_id) ?? []);
 
   if (error && !quizzes) {
-    return <ErrorState detail={error} onRetry={() => void load()} />;
+    return (
+      <PageState title="Quizzes">
+        <ErrorState detail={error} onRetry={() => void load()} />
+      </PageState>
+    );
   }
   if (!quizzes) {
-    return <LoadingState label="Loading quizzes…" />;
+    return (
+      <PageState title="Quizzes">
+        <LoadingState label="Loading quizzes…" />
+      </PageState>
+    );
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-slate-600">
-          Quizzes linked to existing LMS assignments. Students answer
-          online; instructors author questions and publish grades.
-        </p>
-        {isStaff && !showCreate ? (
-          <button
-            type="button"
-            onClick={() => setShowCreate(true)}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-          >
-            New quiz
-          </button>
-        ) : null}
-      </div>
+      <PageHeader
+        title="Quizzes"
+        description="Quizzes linked to existing LMS assignments. Students answer online; instructors author questions and publish grades."
+        actions={
+          isStaff && !showCreate ? (
+            <button
+              type="button"
+              onClick={() => setShowCreate(true)}
+              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+            >
+              New quiz
+            </button>
+          ) : null
+        }
+      />
 
       {isStaff && syncPrompts.length > 0 && courseId ? (
         <QuizSyncPromptsPanel
