@@ -116,7 +116,7 @@ function ItemStatistics({
 }
 
 export function CodeProjectReviewPage() {
-  usePageTitle("Project review and export");
+  usePageTitle("Project review & export");
   const { courseId: courseIdParam, projectId } = useParams<{
     courseId: string;
     projectId: string;
@@ -201,7 +201,7 @@ export function CodeProjectReviewPage() {
     : !approvalCurrent
       ? "Approve the current results revision before exporting."
       : regradeActive
-        ? "Wait for the active regrade to finish before exporting."
+        ? "Wait for the active test re-evaluation to finish before exporting."
         : exportActive
           ? "Wait for the active export batch to finish before exporting."
           : undefined;
@@ -350,7 +350,7 @@ export function CodeProjectReviewPage() {
             {!canApprove ? (
               <p className="mt-1 text-xs text-slate-600">
                 Approval requires every selected student to be fully graded and no
-                active regrade. Missing work is not silently converted to zero.
+                active test re-evaluation. Missing work is not silently converted to zero.
               </p>
             ) : null}
           </div>
@@ -376,11 +376,11 @@ export function CodeProjectReviewPage() {
       <section className="rounded-lg border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
           <div>
-            <h2 className="font-semibold text-slate-900">Regrade</h2>
+            <h2 className="font-semibold text-slate-900">Test re-evaluation</h2>
             <p className="text-xs text-slate-600">
               {review.regrade.active
-                ? `Regrade running: ${review.regrade.completed_items}/${review.regrade.total_items} complete`
-                : `${review.regrade.pending_attempts} attempt${review.regrade.pending_attempts === 1 ? "" : "s"} pending regrade`}
+                ? `Test re-evaluation running: ${review.regrade.completed_items}/${review.regrade.total_items} complete`
+                : `${review.regrade.pending_attempts} attempt${review.regrade.pending_attempts === 1 ? "" : "s"} pending test re-evaluation`}
             </p>
           </div>
           <button
@@ -389,7 +389,7 @@ export function CodeProjectReviewPage() {
             onClick={() => void act("regrade", () => triggerProjectRegrade(courseId, pid))}
             className="rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-800 disabled:opacity-50"
           >
-            Regrade selected attempts
+            Re-evaluate selected attempts
           </button>
         </div>
         <div className="px-4 py-3">

@@ -30,7 +30,7 @@ describe("ZoomableImage", () => {
     );
     await screen.findByRole("dialog");
 
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
@@ -65,5 +65,46 @@ describe("ZoomableImage", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
+  });
+
+  it("moves focus into the dialog on open and traps Tab within it", async () => {
+    renderZoomable();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enlarge image: Grading matrix screenshot" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+
+    // Initial focus lands inside the dialog on the close button, the
+    // only focusable element.
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Close preview" }),
+    );
+
+    // Tab and Shift+Tab stay trapped on the close button.
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Close preview" }),
+    );
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Close preview" }),
+    );
+  });
+
+  it("restores focus to the thumbnail trigger after closing", async () => {
+    renderZoomable();
+    const trigger = screen.getByRole("button", {
+      name: "Enlarge image: Grading matrix screenshot",
+    });
+    trigger.focus();
+    fireEvent.click(trigger);
+    await screen.findByRole("dialog");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(document.activeElement).toBe(trigger);
   });
 });

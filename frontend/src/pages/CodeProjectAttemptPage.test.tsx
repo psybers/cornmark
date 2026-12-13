@@ -705,6 +705,31 @@ describe("CodeProjectAttemptPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("debug dialog moves focus inside on open and restores it to the opener on close", async () => {
+    stubFetch();
+    renderPage();
+    const opener = await screen.findByRole("button", { name: "Debug" });
+    opener.focus();
+    await userEvent.click(opener);
+    const dialog = await screen.findByRole("dialog", { name: /Debug — attempt/ });
+
+    // Focus starts inside the dialog and Tab stays trapped within it.
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    const closeButton = within(dialog).getByRole("button", {
+      name: "Close debug dialog",
+    });
+    closeButton.focus();
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    // Escape closes and focus returns to the Debug opener.
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(document.activeElement).toBe(opener);
+  });
+
   it("selects an annotation on card click and clears on Escape or outside click", async () => {
     stubFetch();
     renderPage();

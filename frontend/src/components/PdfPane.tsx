@@ -71,6 +71,8 @@ export interface PdfPaneProps {
    * this — not the pane wrapper, which includes the toolbar.
    */
   innerViewportRef?: RefObject<HTMLDivElement | null>;
+  /** Accessible name for the focusable viewport region. */
+  viewerLabel?: string;
 }
 
 export const MIN_ZOOM = 0.5;
@@ -119,6 +121,7 @@ export function PdfPane({
   toolbarActions,
   toolbarEnd,
   innerViewportRef,
+  viewerLabel = "PDF page viewer",
 }: PdfPaneProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(
@@ -153,6 +156,7 @@ export function PdfPane({
   // Unscaled page size keyed without zoom, so zoom gestures keep working
   // while a re-render for the new zoom is still in flight.
   const baseKey = `${url}#${page}@${rotation}`;
+  const pageSizeRef = useRef<{ w: number; h: number } | null>(null);
   const [pageSize, setPageSize] = useState<{
     key: string;
     w: number;
@@ -398,8 +402,8 @@ export function PdfPane({
     const el = viewportRef.current?.closest<HTMLElement>('[data-testid="pdf-pane"]');
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
       if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
         // Trackpad pinch → zoom gesture (see comment above).
         const g = beginZoomGesture();
         if (!g) return;
@@ -409,6 +413,22 @@ export function PdfPane({
         return;
       }
       if (disabledRef.current) return;
+      // When the whole page already fits inside the viewport there is
+      // nothing to pan: leave the event alone so normal browser scrolling
+      // keeps working instead of trapping the user (WCAG 2.1.1 no-keyboard-
+      // trap companion to the pointer behavior).
+      const vp = viewportRef.current;
+      const size = pageSizeRef.current;
+      if (
+        vp &&
+        !zoomGesture.current &&
+        size &&
+        size.w <= vp.clientWidth &&
+        size.h <= vp.clientHeight
+      ) {
+        return;
+      }
+      e.preventDefault();
       // Plain wheel / two-finger trackpad scroll pans the page. The
       // delta already encodes scroll direction, so subtract it: content
       // follows the fingers on macOS natural scrolling and wheel-down
@@ -429,6 +449,16 @@ export function PdfPane({
     // callbacks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    // Only trust measurements for the current render key — dimensions
+    // from a previous page/document/rotation must not drive the wheel
+    // pass-through decision while the new render is pending or failed.
+    pageSizeRef.current =
+      pageSize && pageSize.key === renderKey
+        ? { w: pageSize.w, h: pageSize.h }
+        : null;
+  }, [pageSize, renderKey]);
 
   // Render callback shared by both buffers. The front buffer reports
   // page geometry as before; the back buffer's render completing means
@@ -497,6 +527,12 @@ export function PdfPane({
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (disabled || e.button !== 0) return;
+    // Interactive overlays inside the viewport (the single-pointer pan
+    // pad) must not start a drag — pointer capture would retarget their
+    // click away and a slight movement would double-pan.
+    if (e.target instanceof HTMLElement && e.target.closest("button, a, input, select, textarea")) {
+      return;
+    }
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -622,6 +658,73 @@ export function PdfPane({
     onViewZoomRef.current?.(viewZoom);
   }, [viewZoom]);
 
+  // Keyboard operation (WCAG 2.1.1): the viewport is focusable and pans
+  // with arrows — small steps plain, large steps with Shift — plus
+  // PageUp/PageDown; Home resets the pan offset to the page origin and
+  // +/- zoom. Handled keys stop propagating so workspace shortcuts
+  // (e.g. grading's ArrowRight = next submission) do not fire while the
+  // learner or staff member is panning inside the viewer.
+  const PAN_STEP = 40;
+  const PAN_STEP_LARGE = 200;
+  const onViewerKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    // Never hijack browser/system shortcuts (Ctrl/⌘+± zoom, Alt+arrows
+    // history navigation, Ctrl/⌘+Home). Shift alone is allowed: it is
+    // the intentional large-step modifier and is inherent in +/_.
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const large = e.shiftKey;
+    const step = large ? PAN_STEP_LARGE : PAN_STEP;
+    let dx = 0;
+    let dy = 0;
+    switch (e.key) {
+      case "ArrowLeft":
+        dx = step;
+        break;
+      case "ArrowRight":
+        dx = -step;
+        break;
+      case "ArrowUp":
+        dy = step;
+        break;
+      case "ArrowDown":
+      case "PageDown":
+        dy = -(e.key === "PageDown" ? PAN_STEP_LARGE : step);
+        break;
+      case "PageUp":
+        dy = PAN_STEP_LARGE;
+        break;
+      case "Home":
+        e.preventDefault();
+        e.stopPropagation();
+        onPanChange({ x: 0, y: 0 });
+        return;
+      case "+":
+      case "=":
+        e.preventDefault();
+        e.stopPropagation();
+        zoomStep(ZOOM_STEP);
+        return;
+      case "-":
+      case "_":
+        e.preventDefault();
+        e.stopPropagation();
+        zoomStep(-ZOOM_STEP);
+        return;
+      default:
+        return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    onPanChange({ x: panRef.current.x + dx, y: panRef.current.y + dy });
+  };
+
+  // Single-pointer pan controls (WCAG 2.5.7): dragging must not be the
+  // only way to pan. A compact directional pad floats over the viewport.
+  const panBy = (dx: number, dy: number) =>
+    onPanChange({ x: panRef.current.x + dx, y: panRef.current.y + dy });
+  const panPadButton =
+    "rounded border border-slate-300 bg-white/90 px-1.5 py-0.5 text-xs leading-none text-slate-700 shadow-sm hover:bg-white disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600";
+
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="pdf-pane">
       <div
@@ -708,7 +811,11 @@ export function PdfPane({
           viewportRef.current = el;
           if (innerViewportRef) innerViewportRef.current = el;
         }}
-        className="relative min-h-0 flex-1 touch-none overflow-hidden bg-slate-100"
+        className="relative min-h-0 flex-1 touch-none overflow-hidden bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600"
+        tabIndex={0}
+        role="group"
+        aria-label={viewerLabel}
+        onKeyDown={onViewerKeyDown}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -813,6 +920,61 @@ export function PdfPane({
                 : null}
             </div>
           </Document>
+        )}
+        {disabled ? null : (
+          <div
+            className="absolute bottom-2 left-2 grid grid-cols-3 gap-0.5 opacity-70 transition-opacity focus-within:opacity-100 hover:opacity-100"
+            aria-hidden={false}
+          >
+            <span />
+            <button
+              type="button"
+              aria-label="Pan up"
+              disabled={disabled}
+              onClick={() => panBy(0, PAN_STEP)}
+              className={panPadButton}
+            >
+              ↑
+            </button>
+            <span />
+            <button
+              type="button"
+              aria-label="Pan left"
+              disabled={disabled}
+              onClick={() => panBy(PAN_STEP, 0)}
+              className={panPadButton}
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              aria-label="Pan down"
+              disabled={disabled}
+              onClick={() => panBy(0, -PAN_STEP)}
+              className={panPadButton}
+            >
+              ↓
+            </button>
+            <button
+              type="button"
+              aria-label="Pan right"
+              disabled={disabled}
+              onClick={() => panBy(-PAN_STEP, 0)}
+              className={panPadButton}
+            >
+              →
+            </button>
+          </div>
+        )}
+        <p className="sr-only">
+          Keyboard: arrow keys pan the page, Shift plus arrow keys pan
+          faster, Page Up and Page Down move vertically, Home resets the
+          view to the page origin, plus and minus zoom.
+        </p>
+        {disabled ? null : (
+          <p className="pointer-events-none absolute bottom-2 right-2 rounded bg-white/80 px-1.5 py-0.5 text-[10px] text-slate-600 opacity-70">
+            Focus viewer, then arrows pan · +/− zoom
+          </p>
         )}
       </div>
     </div>
