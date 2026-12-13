@@ -146,7 +146,7 @@ export function CodeProjectsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Code projects"
-        description="Code projects linked to existing LMS assignments. Instructors and TAs can configure tests, criteria, and publishing."
+        description="Instructors and TAs can configure tests, criteria, and publishing."
         actions={
           isStaff && !showCreate && !showDuplicate ? (
             <>

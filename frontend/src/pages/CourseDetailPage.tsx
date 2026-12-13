@@ -115,7 +115,7 @@ export function CourseDetailPage() {
 
       <PageHeader
         title="Exams"
-        description="Exams linked to existing LMS assignments. Instructors can configure templates, match scans, grade, review, and export."
+        description="Instructors can configure templates, match scans, grade, review, and export."
         actions={
           isInstructor ? (
             <>
