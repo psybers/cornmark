@@ -131,10 +131,10 @@ export function LearnerPdfAssignmentPage() {
         <p className="mt-1 text-sm text-slate-600">
           {pdf.points_possible} pts
           {pdf.effective_open_at
-            ? ` · opens ${formatDateTimeInTimeZone(pdf.effective_open_at, timeZone)}`
+            ? ` · Opens ${formatDateTimeInTimeZone(pdf.effective_open_at, timeZone)}`
             : ""}
           {pdf.effective_due_at
-            ? ` · due ${formatDateTimeInTimeZone(pdf.effective_due_at, timeZone)}` +
+            ? ` · Due ${formatDateTimeInTimeZone(pdf.effective_due_at, timeZone)}` +
               (pdf.allow_late_submissions ? " (late accepted)" : "")
             : ""}
         </p>

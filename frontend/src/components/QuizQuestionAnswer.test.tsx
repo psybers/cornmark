@@ -283,6 +283,112 @@ describe("QuizQuestionAnswer accessibility semantics", () => {
       "Accepted files: PDF (.pdf)",
     );
   });
+
+  it("announces autosave transitions in a polite live region", () => {
+    const question = node({ question_type: "short_answer", options: [] });
+    const { rerender } = render(
+      <>
+        <h3 id={TITLE_ID}>Question 1</h3>
+        <QuizQuestionAnswer
+          node={question}
+          titleId={TITLE_ID}
+          saved={undefined}
+          writable
+          status="saving"
+          draft={{ text: "draft" }}
+          onDraft={() => undefined}
+          onFile={() => undefined}
+          fileBusy={false}
+          fileStatus="idle"
+          courseId="1"
+          quizId={2}
+        />
+      </>,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Saving…");
+
+    rerender(
+      <>
+        <h3 id={TITLE_ID}>Question 1</h3>
+        <QuizQuestionAnswer
+          node={question}
+          titleId={TITLE_ID}
+          saved={undefined}
+          writable
+          status="saved"
+          draft={{ text: "draft" }}
+          onDraft={() => undefined}
+          onFile={() => undefined}
+          fileBusy={false}
+          fileStatus="idle"
+          courseId="1"
+          quizId={2}
+        />
+      </>,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Saved");
+  });
+
+  it("announces save failures, incomplete saves, and conflicts assertively", () => {
+    const question = node({ question_type: "short_answer", options: [] });
+    for (const [status, text] of [
+      ["error", "Save failed — edit the answer to retry"],
+      ["incomplete", "Incomplete — previous saved answer kept"],
+      ["conflict", "Changed elsewhere"],
+    ] as const) {
+      const { unmount } = renderAnswer(question, {
+        status,
+        draft: { text: "draft" },
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent(text);
+      unmount();
+    }
+  });
+
+  it("announces file-upload progress and completion through live regions", () => {
+    const question = node({
+      title: "Question 1",
+      question_type: "file_upload",
+      allowed_file_types: ["pdf"],
+      options: [],
+    });
+    renderAnswer(question, {
+      draft: { text: "" },
+      fileBusy: true,
+      fileStatus: "saving",
+    });
+    const statuses = screen.getAllByRole("status");
+    expect(statuses.map((el) => el.textContent)).toEqual(
+      expect.arrayContaining([expect.stringContaining("Uploading…")]),
+    );
+    expect(statuses.map((el) => el.textContent)).toEqual(
+      expect.arrayContaining([expect.stringContaining("Saving…")]),
+    );
+  });
+
+  it("announces file rejections and upload failures assertively", () => {
+    const question = node({
+      title: "Question 1",
+      question_type: "file_upload",
+      allowed_file_types: ["pdf"],
+      options: [],
+    });
+    renderAnswer(question, {
+      draft: { text: "" },
+      fileStatus: "error",
+      fileError: "Upload failed — try again.",
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Upload failed — try again.");
+
+    const input = screen.getByLabelText("Choose file for Question 1");
+    fireEvent.change(input, {
+      target: { files: [new File(["png"], "diagram.png", { type: "image/png" })] },
+    });
+    const alerts = screen.getAllByRole("alert");
+    expect(alerts.map((el) => el.textContent)).toEqual(
+      expect.arrayContaining([expect.stringContaining("isn't an accepted file type")]),
+    );
+  });
 });
 
 describe("QuizQuestionAnswer option public ids", () => {

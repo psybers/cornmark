@@ -153,7 +153,7 @@ const SHOWCASE: { file: string; title: string; caption: string }[] = [
     file: "learner-coursework.png",
     title: "A portal for students too",
     caption:
-      "Approved students sign in with their own account to see every assignment, upload PDFs, take quizzes, and check released grades.",
+      "Approved students log in with their own account to see every assignment, upload PDFs, take quizzes, and check released grades.",
   },
   {
     file: "quiz-grading.png",

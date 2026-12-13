@@ -175,7 +175,7 @@ export function QuizzesPage() {
           title="No quizzes yet"
           description={
             isStaff
-              ? "Create a quiz to link a LMS assignment to online quiz grading."
+              ? "Create a quiz to link an LMS assignment to online quiz grading."
               : "No quizzes have been configured for this course."
           }
         />

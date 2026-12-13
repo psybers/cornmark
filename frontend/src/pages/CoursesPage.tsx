@@ -23,6 +23,7 @@ import {
   type FieldErrorTargets,
 } from "../components/formErrors";
 import { HelpLink } from "../components/HelpLink";
+import { StatusText } from "../components/StatusText";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatLocalDateTime } from "../lib/timezone";
 import { Button } from "../components/Button";
@@ -57,9 +58,9 @@ function ConnectionSyncBadge({
     const pct =
       job.total_items > 0 ? Math.round((job.completed_items / job.total_items) * 100) : 0;
     return (
-      <span role="status" className="text-sm text-sky-700">
+      <StatusText as="span" className="text-sm text-sky-700">
         Syncing… {job.completed_items}/{job.total_items} ({pct}%)
-      </span>
+      </StatusText>
     );
   }
   if (job?.status === "failed") {
@@ -71,9 +72,9 @@ function ConnectionSyncBadge({
     return <span className="text-sm text-slate-600">Never synced</span>;
   }
   return (
-    <span className="text-sm text-slate-600">
+    <StatusText as="span" className="text-sm text-slate-600">
       Synced {formatLocalDateTime(lastSyncedAt)}
-    </span>
+    </StatusText>
   );
 }
 

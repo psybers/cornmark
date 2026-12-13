@@ -27,6 +27,7 @@ import { InkToggle } from "../components/InkToggle";
 import { PdfPageThumb } from "../components/PdfPageThumb";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { RetryableImage } from "../components/RetryableImage";
+import { StatusText } from "../components/StatusText";
 import { formatPageRanges } from "../lib/pageRanges";
 import { usePageTitle } from "../lib/usePageTitle";
 import { InlineError } from "../components/states";
@@ -218,8 +219,13 @@ function ScanBatchesPanel({
               : b.version_label
                 ? `version ${b.version_label}, `
                 : ""}
-            {b.status}
-            {b.error ? ` (${b.error})` : ""}
+            <StatusText
+              as="span"
+              tone={b.status === "failed" ? "assertive" : "polite"}
+            >
+              {b.status}
+              {b.error ? ` (${b.error})` : ""}
+            </StatusText>
           </li>
         ))}
         {batches.length === 0 ? (
@@ -400,12 +406,11 @@ function BatchDetail({
         <InlineError className="mt-1">{error}</InlineError>
       ) : null}
       {detectionText ? (
-        <p
-          role="status"
+        <StatusText
           className={`mt-1 text-xs ${detail.version_hold ? "text-amber-700" : "text-slate-600"}`}
         >
           {detectionText}
-        </p>
+        </StatusText>
       ) : null}
       {canEdit && versions.length > 1 && !versionLocked ? (
         <div className="mt-2 flex items-center gap-2 text-sm">

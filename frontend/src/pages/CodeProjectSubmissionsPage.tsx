@@ -219,8 +219,8 @@ export function CodeProjectSubmissionsPage() {
                     </td>
                     <td className="px-3 py-2">
                       <AttemptStateBadge state={a.state}>
-                        {attemptStateLabel(a)}
-                      </AttemptStateBadge>
+                          {attemptStateLabel(a)}
+                        </AttemptStateBadge>
                     </td>
                     <td className="px-3 py-2">v{a.project_version}</td>
                     <td className="px-3 py-2">{formatDateTimeInTimeZone(a.submitted_at, timeZone)}</td>

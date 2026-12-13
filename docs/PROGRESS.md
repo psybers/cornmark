@@ -53,6 +53,38 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - `cd frontend && pnpm exec vitest run src/components/GradingWorkspaceShortcuts.test.tsx src/pages/GradingPage.test.tsx src/pages/QuizQuestionGradePage.test.tsx src/pages/CodeProjectGradingPage.test.tsx` — 4 files, 91 tests passed.
 - `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — typecheck and lint clean; 108 test files / 1019 tests passed; production build completed (existing large-chunk warning only).
 - Backend checks and API drift check not run: frontend-only change with no backend or API contract surface.
+## UX cleanup — small copy consistency (branch `devin/copy-consistency`, 2026-12-12)
+
+### Completed
+
+- Corrected `a LMS` to `an LMS` in staff empty-state copy and its regression expectation.
+- Standardized the authentication verb as `log in` in visible copy and learner/help text, matching the existing `Log in` page/button labels while leaving `login` as a noun/identifier.
+- Standardized metadata labels as capitalized `Opens`/`Due` after separators on quiz/PDF settings and learner PDF pages, and removed the anomalous trailing period from the `No review data` empty-state title (state titles remain unpunctuated; descriptions remain complete sentences).
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-copy-consistency`)
+
+- `cd frontend && pnpm typecheck && pnpm lint` — clean.
+- `cd frontend && pnpm exec vitest run src/pages/CoursesPage.test.tsx src/pages/ReviewPage.test.tsx src/pages/LearnerPdfAssignmentPage.test.tsx src/pages/QuizPage.test.tsx src/pages/PdfAssignmentPage.test.tsx src/pages/LoginPage.test.tsx` — **87 passed** across 6 files.
+- `cd frontend && pnpm test` — **1018 passed** across 108 test files.
+## UX cleanup — Markdown editor keyboard/save hints (branch `devin/markdown-hints`, 2026-12-12)
+
+### Completed
+
+- Added shared `MarkdownEditingHint` copy for floating and inline Markdown editors so Enter/Shift+Enter behavior and the persistence model are explained consistently.
+- The floating annotation editor now uses the shared hint (`Enter` saves, `Shift+Enter` inserts a newline, Escape cancels) instead of its one-off mixed-case copy.
+- Inline `MarkdownField` instances show form-save guidance by default while writing and hide the hint in preview mode; learner quiz essay answers opt into autosave-specific guidance matching the debounced answer-save behavior.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-markdown-hints`)
+
+- `cd frontend && pnpm typecheck && pnpm lint` — clean.
+- `cd frontend && pnpm exec vitest run src/components/MarkdownField.test.tsx src/components/MarkdownEditor.test.tsx src/pages/LearnerQuizPage.test.tsx` — **49 passed** across 3 files, including regression assertions for floating, form-save, autosave, and preview-hidden hints.
+- `cd frontend && pnpm test` — **1020 passed** across 108 test files.
+- `cd frontend && pnpm build` — production build succeeded with only the existing large-chunk warning.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only copy with no API, backend, serializer, URL, or contract artifact change.
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only presentation copy/components with no API, backend, serializer, URL, or contract artifact change.
 
 ## UI fix — required-field marker layout and password-form alignment (2026-12-12)
 
@@ -5271,6 +5303,24 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - **Change** — user request: implement UX-plan cross-cutting design-system cleanup item 1 in a separate PR. Added the shared `Button` primitive with `primary`, `secondary`, `danger`, and `subtle` variants plus `xs`/`sm`/`md`/`lg` sizes. The primitive centralizes disabled styling and the shared sky `focus-visible` treatment. Converted standard action buttons across staff, learner, authentication, dialog, grading, PDF, quiz, project, and settings surfaces from repeated ad-hoc class strings, including remaining small toolbar/actions and focus-managed confirmation controls. The primitive accepts refs, merges user layout classes reliably, preserves compact/icon sizes where intentional, and keeps workflow emphasis (such as “Save & next ungraded”) visually distinct from ordinary secondary actions. Link-styled textual actions, disclosure toggles, matrix/navigation chips, and highly specialized canvas overlay controls remain native buttons where their visual role is not a filled/outlined action button.
 - **Tests** — added `Button.test.tsx` for default type/variant/focus treatment, variant and size composition, Tailwind-conflict-aware layout-class merging, ref forwarding, click behavior, and native attribute passthrough.
-- **Verification** — `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build`: TypeScript and ESLint clean; **110 files / 1026 tests passed**; production build succeeded with only the existing large-chunk warning.
+- **Verification** — `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build`: TypeScript and ESLint clean; **111 files / 1036 tests passed**; production build succeeded with only the existing large-chunk warning.
 - **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation refactor with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
 - **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
+
+## Accessibility remediation — A11Y-10 asynchronous status announcements (2026-12-13)
+
+### Completed
+
+- New shared `frontend/src/components/StatusText.tsx`: visible status text inside a live region — `role="status"` (polite) for ordinary progress/completion, `role="alert"` (assertive) sparingly for failures/conflicts requiring immediate attention. Visible text and announced text can never drift because they are the same element. An `as="span"` variant keeps live regions valid inside paragraphs/table cells.
+- Quiz answer autosave: the save badge ("Saving…", "Saved", "Not saved") is now a polite live region; save failures, incomplete saves, and conflicts are assertive alerts.
+- Quiz file uploads: rejection and upload-failure messages are assertive alerts (still referenced by `aria-describedby`); "Uploading…" and upload save-state transitions are polite statuses. File-upload failure no longer double-announces through both the badge and the error alert.
+- Broad migration of asynchronous state transitions across staff and learner flows: scan-batch ingestion/detection progress, match verification rollups and packet states, answer-group analysis runs, code-project attempt processing/save/test re-evaluation/release states, review approval/export batch progress and per-item outcomes, quiz/project export panels, course sync progress/cancellation, learner project attempt states, page-selection PDF-processing availability, and settings save confirmations.
+- Meaningful transitions only — static instructional copy, initial loading states, and non-updating snapshots deliberately unchanged; no per-keystroke or per-increment progress announcements added.
+- Live regions are deliberately kept out of two contexts: interactive elements (`<button>` — corrupts the control's accessible name) and table cells — verified with a minimal Chromium repro that live-region content does not contribute to the parent cell's accessible name, so per-row export outcomes and submission-state badges inside `<td>` remain plain text (their transitions are announced at batch/attempt level instead). Incrementing counters (x/y progress) sit in non-live siblings so only state transitions announce.
+- Removed completed issue A11Y-10 from `ADA-PLAN.md`.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-a11y-status`)
+
+- `cd frontend && pnpm typecheck` — clean; `pnpm lint` — clean.
+- `npx vitest run` — 106/106 files, 1017/1017 tests passing.
+- New regression coverage in `QuizQuestionAnswer.test.tsx`: polite autosave transitions, assertive failure/incomplete/conflict announcements, upload progress/completion/failure/rejection live regions.

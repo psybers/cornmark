@@ -153,7 +153,7 @@ export function QuizPage() {
             {quiz.effective_open_at
               ? formatDateTimeInTimeZone(quiz.effective_open_at, lmsTimeZone)
               : "anytime"}
-            {" · due "}
+            {" · Due "}
             {quiz.effective_due_at
               ? formatDateTimeInTimeZone(quiz.effective_due_at, lmsTimeZone)
               : "no deadline"}

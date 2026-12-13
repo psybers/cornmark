@@ -21,6 +21,7 @@ import {
 import { ConfirmAction } from "../components/ConfirmAction";
 import { ProjectExportBatchList } from "../components/ProjectExportBatchList";
 import { ProjectRegradeRequestsPanel } from "../components/ProjectRegradeRequestsPanel";
+import { StatusText } from "../components/StatusText";
 import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -231,9 +232,9 @@ export function CodeProjectReviewPage() {
         </h2>
         {release?.released ? (
           <p className="mt-2 text-sm text-slate-700">
-            <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800">
+            <StatusText as="span" className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800">
               Grades released to learners
-            </span>{" "}
+            </StatusText>{" "}
             {release.released_at ? `on ${formatDateTimeInTimeZone(release.released_at, timeZone)}` : ""}
             {release.released_by_email ? ` by ${release.released_by_email}` : ""}.
             Grades cannot be un-released.
@@ -341,13 +342,13 @@ export function CodeProjectReviewPage() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-semibold text-slate-900">Approval</h2>
-            <p className="mt-1 text-sm text-slate-600">
+            <StatusText className="mt-1 text-sm text-slate-600">
               {approval
                 ? approvalCurrent
                   ? `Approved at revision ${approval.results_revision} by ${approval.approved_by_email ?? "unknown"}.`
                   : `Stale approval at revision ${approval.results_revision}; current data is revision ${review.results_revision}.`
                 : "No approval for the current results revision."}
-            </p>
+            </StatusText>
             {!canApprove ? (
               <p className="mt-1 text-xs text-slate-600">
                 Approval requires every selected student to be fully graded and no
@@ -379,11 +380,18 @@ export function CodeProjectReviewPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
           <div>
             <h2 className="font-semibold text-slate-900">Test re-evaluation</h2>
-            <p className="text-xs text-slate-600">
-              {review.regrade.active
-                ? `Test re-evaluation running: ${review.regrade.completed_items}/${review.regrade.total_items} complete`
-                : `${review.regrade.pending_attempts} attempt${review.regrade.pending_attempts === 1 ? "" : "s"} pending test re-evaluation`}
-            </p>
+            {review.regrade.active ? (
+              <p className="text-xs text-slate-600">
+                <StatusText as="span" className="inline">
+                  Test re-evaluation running.
+                </StatusText>{" "}
+                {review.regrade.completed_items}/{review.regrade.total_items} complete
+              </p>
+            ) : (
+              <StatusText className="text-xs text-slate-600">
+                {`${review.regrade.pending_attempts} attempt${review.regrade.pending_attempts === 1 ? "" : "s"} pending test re-evaluation`}
+              </StatusText>
+            )}
           </div>
           <button
             type="button"
