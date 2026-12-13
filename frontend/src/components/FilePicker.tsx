@@ -27,7 +27,7 @@ export function FilePicker({
 }: FilePickerProps) {
   const inputId = useId();
   const buttonClass =
-    "inline-flex cursor-pointer items-center rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 peer-focus-visible:ring-2 peer-focus-visible:ring-sky-500 peer-focus-visible:ring-offset-1";
+    "inline-flex cursor-pointer items-center rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 peer-focus-visible:outline-2 peer-focus-visible:outline-sky-600 peer-focus-visible:outline-offset-1";
 
   return (
     <span className={`inline-flex items-center gap-2 ${className ?? ""}`}>
