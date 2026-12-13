@@ -217,6 +217,27 @@
   background: #f8fafc;
 }
 
+
+/* Systematic keyboard focus language. Interactive elements that do not
+   carry an explicit Tailwind focus-visible treatment still get the same
+   sky ring; the base-layer cascade lets more specific utility colors
+   (for example white rings in full-screen viewers) override this. */
+@layer base {
+  :where(
+    a[href],
+    button,
+    input:not([type="hidden"]),
+    select,
+    textarea,
+    summary,
+    [contenteditable]:not([contenteditable="false"]),
+    [tabindex]:not([tabindex="-1"])
+  ):focus-visible {
+    outline: 2px solid var(--color-sky-600);
+    outline-offset: 2px;
+  }
+}
+
 /* A11Y-12: consistent visual required-field indicator. The native
    `required` attribute already exposes the constraint to assistive
    technology; this adds the matching visible marker without needing

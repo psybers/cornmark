@@ -5336,3 +5336,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - `cd frontend && pnpm typecheck` — clean; `pnpm lint` — clean.
 - `npx vitest run` — 106/106 files, 1017/1017 tests passing.
 - New regression coverage in `QuizQuestionAnswer.test.tsx`: polite autosave transitions, assertive failure/incomplete/conflict announcements, upload progress/completion/failure/rejection live regions.
+
+### Systematic keyboard focus styling (branch `devin/focus-styles`)
+
+- **Change** — user request: implement UX-plan cross-cutting design-system cleanup item 6 in a separate PR. Added a base-layer `:focus-visible` style covering links, buttons, inputs, selects, textareas, disclosure summaries, editable regions, and tabindex widgets that do not already carry a more specific utility treatment. The shared visual language is a 2px sky-theme outline with consistent offset; specialized utility treatments (including high-contrast light rings in dark/full-screen viewers) still override the base cascade. Remaining custom composite/overlay controls were aligned as well: the quiz file-type token input now shows a focus-within outline, draggable option regions use real outlines in addition to rings, and file-picker labels use peer focus outlines rather than box-shadow-only focus.
+- **Tests** — added `focus-styles.test.ts` as a regression guard that the base-layer rule remains present and covers the interactive-element selector set.
+- **Verification** — `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build`: TypeScript and ESLint clean; **109 files / 1020 tests passed**; production build succeeded with only the existing large-chunk warning. After review-driven refinements, focused `focus-styles`/file-picker/option-region tests (13 passed) and `pnpm typecheck` were re-run clean.
+- **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI. Manual keyboard review remains useful because jsdom does not evaluate browser `:focus-visible` heuristics.
+- **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
