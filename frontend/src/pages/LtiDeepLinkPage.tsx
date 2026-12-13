@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 
 import { apiFetch, ApiError } from "../api/client";
 import { InlineError, InlineLoading } from "../components/states";
+import { formatPoints } from "../lib/points";
 
 type CourseOption = { id: number; name: string };
 type AssignmentOption = { id: number; name: string; points_possible: string };
@@ -165,7 +166,7 @@ export function LtiDeepLinkPage() {
                   >
                     {pending === `assignment-${assignment.id}`
                       ? "Linking…"
-                      : `${assignment.name} (${assignment.points_possible} pts)`}
+                      : `${assignment.name} (${formatPoints(assignment.points_possible)})`}
                   </button>
                 </li>
               ))}

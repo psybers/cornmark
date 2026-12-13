@@ -43,6 +43,7 @@ import { ErrorState, InlineError, InlineLoading, LoadingState } from "../compone
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { useSavedFeedback } from "../lib/useSavedFeedback";
+import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -152,7 +153,7 @@ export function PdfAssignmentPage() {
         <div>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-semibold text-slate-900">Settings</h1>
-            <span className="text-sm text-slate-600">{pdf.points_possible} pts</span>
+            <span className="text-sm text-slate-600">{formatPoints(pdf.points_possible)}</span>
             <StatusBadge
               state={pdf.state}
               tone={pdf.state === "published" ? "success" : "neutral"}

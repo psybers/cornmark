@@ -25,6 +25,7 @@ import { StatusText } from "../components/StatusText";
 import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatAttempts } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -387,7 +388,7 @@ export function CodeProjectReviewPage() {
               </p>
             ) : (
               <StatusText className="text-xs text-slate-600">
-                {`${review.regrade.pending_attempts} attempt${review.regrade.pending_attempts === 1 ? "" : "s"} pending test re-evaluation`}
+                {`${formatAttempts(review.regrade.pending_attempts)} pending test re-evaluation`}
               </StatusText>
             )}
           </div>

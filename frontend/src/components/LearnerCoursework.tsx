@@ -22,6 +22,7 @@ import {
   type DescribedSubmissionAvailability,
 } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { formatAttempts, formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -114,16 +115,16 @@ function itemDetails(item: CourseworkItem, now: number): ReactNode[] {
       p.attempt_limit === null
         ? "Unlimited attempts"
         : p.attempts_remaining === 0
-          ? `All ${p.attempt_limit} attempt${p.attempt_limit === 1 ? "" : "s"} used`
-          : `${p.attempts_remaining} of ${p.attempt_limit} attempt${p.attempt_limit === 1 ? "" : "s"} remaining`,
+          ? `All ${formatAttempts(p.attempt_limit)} used`
+          : `${p.attempts_remaining} of ${formatAttempts(p.attempt_limit)} remaining`,
     );
   }
   if (item.exam) {
-    parts.push(`${item.exam.points_possible} pts`);
+    parts.push(`${formatPoints(item.exam.points_possible)}`);
   }
   if (item.pdf) {
     const p = item.pdf;
-    parts.push(`${p.points_possible} pts`);
+    parts.push(`${formatPoints(p.points_possible)}`);
     if (p.effective_open_at) {
       parts.unshift(
         openLabel(p.effective_open_at, item.timeZone, now),
@@ -136,12 +137,12 @@ function itemDetails(item: CourseworkItem, now: number): ReactNode[] {
     parts.push(
       attemptCount === null
         ? "No submission yet"
-        : `${attemptCount} attempt${attemptCount === 1 ? "" : "s"} submitted`,
+        : `${formatAttempts(attemptCount)} submitted`,
     );
   }
   if (item.quiz) {
     const q = item.quiz;
-    parts.push(`${q.points_possible} pts`);
+    parts.push(`${formatPoints(q.points_possible)}`);
     if (q.opens_at) {
       parts.unshift(openLabel(q.opens_at, item.timeZone, now));
     }

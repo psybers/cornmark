@@ -47,10 +47,10 @@ import {
 } from "../components/formErrors";
 import { HelpLink } from "../components/HelpLink";
 import { RubricPanel } from "../components/RubricPanel";
-import { pointsLabel } from "../lib/points";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatCount, formatPoints } from "../lib/points";
 
 interface TreeNode {
   q: OutlineQuestion;
@@ -273,9 +273,9 @@ function QuestionRow({
             <span className="text-xs text-slate-600">
               {isLeaf
                 ? q.points
-                  ? `${q.points} ${pointsLabel(q.points)}`
+                  ? `${formatPoints(q.points)}`
                   : "no points"
-                : `total ${q.total_points} ${pointsLabel(q.total_points)}`}
+                : `total ${formatPoints(q.total_points)}`}
             </span>
             {isLeaf && q.rubric_ready === false ? (
               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">
@@ -777,12 +777,12 @@ export function OutlinePage({
         }`}
       >
         {complete
-          ? `Outline complete — ${s.leaf_count} leaf question(s) totaling ${s.leaf_total} points.`
+          ? `Outline complete — ${formatCount(s.leaf_count, "leaf question")} totaling ${formatPoints(s.leaf_total)}.`
           : s.leaf_count === 0
             ? "Add at least one leaf question with points to complete the outline."
             : !s.points_match
-              ? `Leaf total ${s.leaf_total} does not match the LMS maximum ${s.points_possible ?? "—"}; it must match before publishing.`
-              : `${missingPoints} leaf question(s) have no points; every leaf needs points before publishing.`}
+              ? `Leaf total ${formatPoints(s.leaf_total)} does not match the LMS maximum ${s.points_possible ? formatPoints(s.points_possible) : "—"}; it must match before publishing.`
+              : `${formatCount(missingPoints, "leaf question")} ${missingPoints === 1 ? "has" : "have"} no points; every leaf needs points before publishing.`}
       </div>
 
       {!published && (s.publish_blockers?.length ?? 0) > 0 ? (

@@ -357,7 +357,7 @@ describe("QuizQuestionGradePage", () => {
     // Unanswered bucket renders separately.
     expect(screen.getByText(/1 student — No answer/)).toBeInTheDocument();
     // Per-member grade summaries.
-    expect(screen.getAllByText("Auto: 5.00 / 5.00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Auto: 5.00 / 5.00 pts").length).toBeGreaterThan(0);
   });
 
   it("links to the previous and next leaf questions in order", async () => {

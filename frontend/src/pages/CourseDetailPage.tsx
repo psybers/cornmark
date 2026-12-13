@@ -27,6 +27,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatPoints } from "../lib/points";
 
 function isExamMapped(assignment: Assignment): boolean {
   return (
@@ -388,7 +389,7 @@ function NewExamForm({
           ) : null}
           {eligibleAssignments.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.name} ({a.points_possible} pts)
+              {a.name} ({formatPoints(a.points_possible)})
             </option>
           ))}
         </select>

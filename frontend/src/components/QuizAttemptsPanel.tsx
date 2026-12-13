@@ -14,6 +14,7 @@ import { QuizGradeEditor } from "./QuizGradeEditor";
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -146,13 +147,13 @@ function AttemptReview({
             ? ` · ${formatDateTimeInTimeZone(attempt.submitted_at, timeZone)}`
             : ""}
           {attempt.grade_totals
-            ? ` · ${attempt.grade_totals.earned}/${attempt.grade_totals.possible} pts`
+            ? ` · ${attempt.grade_totals.earned}/${formatPoints(attempt.grade_totals.possible)}`
             : ""}
           {attempt.grade_totals?.late_penalty &&
           Number(attempt.grade_totals.late_penalty) > 0
-            ? ` · late −${attempt.grade_totals.late_penalty}` +
+            ? ` · late −${formatPoints(attempt.grade_totals.late_penalty)}` +
               (attempt.grade_totals.adjusted
-                ? ` → ${attempt.grade_totals.adjusted}`
+                ? ` → ${formatPoints(attempt.grade_totals.adjusted)}`
                 : "")
             : ""}
           {attempt.grade_totals && !attempt.grade_totals.complete
