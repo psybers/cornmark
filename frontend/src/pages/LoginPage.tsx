@@ -124,7 +124,7 @@ export function LoginPage() {
           role="status"
           className="mt-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"
         >
-          Your session expired — please sign in again.
+          Your session expired — please log in again.
         </p>
       ) : null}
       {/* noValidate: validation errors render through the shared field-error

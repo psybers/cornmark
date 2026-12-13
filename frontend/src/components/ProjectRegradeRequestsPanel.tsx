@@ -20,6 +20,7 @@ import {
   type ProjectRegradeRequestDetail,
 } from "../api/client";
 import { RegradeStatusBadge } from "./StatusBadge";
+import { StatusText } from "./StatusText";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import {
@@ -107,7 +108,10 @@ function RequestDetail({
           Current grading state
         </p>
         {isTest ? (
-          <p className="mt-1 text-slate-700">
+          <StatusText
+            tone={detail.rerun_item_status === "failed" ? "assertive" : "polite"}
+            className="mt-1 text-slate-700"
+          >
             {runContext
               ? `Test run ${runContext.status ?? "—"} · score ${runContext.score ?? "—"}${
                   runContext.points ? ` / ${runContext.points}` : ""
@@ -118,7 +122,7 @@ function RequestDetail({
               : detail.events.some((e) => e.kind === "rerun")
                 ? " · forced re-run queued (waiting for the test environment build)"
                 : ""}
-          </p>
+          </StatusText>
         ) : (
           <p className="mt-1 text-slate-700">
             {scoreContext
@@ -246,7 +250,9 @@ export function ProjectRegradeRequestsPanel({
                 aria-expanded={open}
                 className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-left"
               >
-                <RegradeStatusBadge status={r.status} />
+                <StatusText as="span">
+                  <RegradeStatusBadge status={r.status} />
+                </StatusText>
                 <span className="font-medium text-slate-800">{r.student_label}</span>
                 <span className="text-slate-600">
                   {r.target_kind === "test" ? "Test" : "Criterion"}:{" "}
