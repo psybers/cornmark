@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
+import { MarkdownEditingHint, type MarkdownSaveBehavior } from "./MarkdownEditingHint";
 import { MarkdownModeToggle } from "./MarkdownModeToggle";
 import { applyMdTool, MD_TOOLS } from "../lib/mdTools";
 
@@ -21,6 +22,7 @@ export function MarkdownField({
   ariaLabelledby,
   ariaDescribedby,
   ariaInvalid,
+  saveBehavior = "form",
 }: {
   id: string;
   value: string;
@@ -34,6 +36,8 @@ export function MarkdownField({
   ariaLabelledby?: string;
   ariaDescribedby?: string;
   ariaInvalid?: boolean;
+  /** How edits made in this field are persisted. */
+  saveBehavior?: MarkdownSaveBehavior;
 }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showPreview, setShowPreview] = useState(false);
@@ -94,6 +98,7 @@ export function MarkdownField({
           className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
         />
       )}
+      {!showPreview ? <MarkdownEditingHint behavior={saveBehavior} /> : null}
     </div>
   );
 }
