@@ -21,6 +21,27 @@ describe("MarkdownField", () => {
     expect(onChange).toHaveBeenCalledWith("**plain**");
   });
 
+
+  it("shows the form-save keyboard hint while writing and hides it in preview", () => {
+    render(<MarkdownField id="f" value="hello" onChange={() => {}} />);
+    expect(
+      screen.getByText("Press Enter for a new line. Save the surrounding form to apply changes."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(
+      screen.queryByText("Press Enter for a new line. Save the surrounding form to apply changes."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("uses autosave copy for autosaved answer fields", () => {
+    render(
+      <MarkdownField id="f" value="hello" onChange={() => {}} saveBehavior="autosave" />,
+    );
+    expect(
+      screen.getByText("Press Enter for a new line. Answers save automatically as you type."),
+    ).toBeInTheDocument();
+  });
+
   it("toggles to a rendered markdown preview", () => {
     const { container } = render(
       <MarkdownField id="f" value="# Title\n\nSome `code`." onChange={() => {}} />,
