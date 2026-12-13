@@ -13,8 +13,6 @@ import {
   createQuizQuestion,
   deleteQuizQuestion,
   getQuizQuestions,
-  publishQuiz,
-  unpublishQuiz,
   updateQuizQuestion,
   uploadQuizImage,
   type QuestionsDocument,
@@ -1546,12 +1544,6 @@ export function QuizQuestionEditor({
     onCancelDelete: () => setConfirmingDelete(null),
   };
 
-  async function handlePublish() {
-    if (revision === undefined) return;
-    const ok = await run(() => publishQuiz(courseId, quizId, revision));
-    if (ok) setEditingId(null);
-  }
-
   if (loading) {
     return <p className="text-sm text-slate-600">Loading questions…</p>;
   }
@@ -1570,68 +1562,45 @@ export function QuizQuestionEditor({
           <p className="mt-0.5 text-xs text-slate-600">
             Leaf total <strong>{leafTotal}</strong> / maximum <strong>{quiz.points_possible}</strong>{" "}
             {pointsMatch ? "— totals match" : "— totals differ"}
-            {canEdit ? "" : " (published — unpublish to edit)"}
+            {canEdit
+              ? " (draft — publish from Settings when ready)"
+              : " (published — use Settings to unpublish before editing)"}
           </p>
         </div>
-        {quiz.state === "draft" || quiz.state === "published" ? (
+        {canEdit ? (
           <div className="flex flex-wrap items-center gap-2">
-            {canEdit ? (
-              <>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(() =>
-                      createQuizQuestion(courseId, quizId, {
-                        title: "New question",
-                        question_type: "short_answer",
-                        points: "1.00",
-                        expected_revision: revision,
-                      }),
-                    )
-                  }
-                  className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
-                >
-                  + Question
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(() =>
-                      createQuizQuestion(courseId, quizId, {
-                        title: "New group",
-                        expected_revision: revision,
-                      }),
-                    )
-                  }
-                  className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 disabled:opacity-50"
-                >
-                  + Group
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handlePublish()}
-                  className="rounded border border-emerald-600 px-3 py-1.5 text-sm font-medium text-emerald-700 disabled:opacity-50"
-                >
-                  Publish quiz
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  if (revision !== undefined) {
-                    void run(() => unpublishQuiz(courseId, quizId, revision));
-                  }
-                }}
-                className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-50"
-              >
-                Unpublish
-              </button>
-            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void run(() =>
+                  createQuizQuestion(courseId, quizId, {
+                    title: "New question",
+                    question_type: "short_answer",
+                    points: "1.00",
+                    expected_revision: revision,
+                  }),
+                )
+              }
+              className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+            >
+              + Question
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void run(() =>
+                  createQuizQuestion(courseId, quizId, {
+                    title: "New group",
+                    expected_revision: revision,
+                  }),
+                )
+              }
+              className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 disabled:opacity-50"
+            >
+              + Group
+            </button>
           </div>
         ) : null}
       </div>

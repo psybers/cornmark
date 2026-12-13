@@ -8,7 +8,6 @@ import {
   deleteManualCriterion,
   deleteProjectTest,
   getCodeProject,
-  listProjectVersions,
   reorderManualCriteria,
   reorderProjectTests,
   updateManualCriterion,
@@ -16,10 +15,8 @@ import {
   type CodeProject,
   type CodeProjectTest,
   type ManualCriterion,
-  type ProjectVersion,
 } from "../api/client";
 import { ManualCriteriaEditor } from "../components/ManualCriteriaEditor";
-import { ProjectPublishControls } from "../components/ProjectPublishControls";
 import { ProjectTestForm } from "../components/ProjectTestForm";
 import { useFormErrors, type FieldErrorTargets } from "../components/formErrors";
 import { ErrorState, LoadingState } from "../components/states";
@@ -48,7 +45,6 @@ export function CodeProjectTestsPage() {
   const pid = Number(projectId ?? "");
 
   const [project, setProject] = useState<CodeProject | null>(null);
-  const [versions, setVersions] = useState<ProjectVersion[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editingTest, setEditingTest] = useState<CodeProjectTest | "new" | null>(null);
@@ -84,12 +80,7 @@ export function CodeProjectTestsPage() {
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(pid)) return;
     try {
-      const [p, v] = await Promise.all([
-        getCodeProject(courseId, pid),
-        listProjectVersions(courseId, pid),
-      ]);
-      setProject(p);
-      setVersions(v);
+      setProject(await getCodeProject(courseId, pid));
       setError(null);
     } catch (e) {
       setError(errorDetail(e, "Failed to load project."));
@@ -111,7 +102,6 @@ export function CodeProjectTestsPage() {
   const revision = project.revision;
   const doc = project;
   const totals = project.totals;
-  const nextVersion = (versions[0]?.version ?? 0) + 1;
   const zeroPointAssignment =
     project.points_possible === "0.00" || project.points_possible === "0";
 
@@ -225,20 +215,11 @@ export function CodeProjectTestsPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
         <h1 className="text-2xl font-bold">Tests</h1>
-        <ProjectPublishControls
-          courseId={courseId}
-          projectId={pid}
-          project={project}
-          nextVersion={nextVersion}
-          busy={busy}
-          onBusyChange={setBusy}
-          onProjectChange={async (doc) => {
-            setProject(doc);
-            setVersions(await listProjectVersions(courseId, pid));
-          }}
-        />
+        <p className="mt-1 text-sm text-slate-600">
+          Publication is managed on the Settings tab.
+        </p>
       </div>
 
       <section aria-labelledby="tests-heading" className="space-y-3">
