@@ -79,15 +79,17 @@ export function HelpPage() {
         />
       </div>
 
-      <p aria-live="polite" className="mt-6 text-sm text-slate-600">
-        {!ready
-          ? <InlineLoading />
-          : total === 0
+      {!ready ? (
+        <InlineLoading as="p" className="mt-6" />
+      ) : (
+        <p aria-live="polite" className="mt-6 text-sm text-slate-600">
+          {total === 0
             ? query
               ? `No articles match “${query}”.`
               : "No help articles yet."
             : `${total} article${total === 1 ? "" : "s"}`}
-      </p>
+        </p>
+      )}
       {ready && total > 0 ? (
         <div>
           {sections.map((section) => (

@@ -88,7 +88,7 @@ function makeProject(overrides: Partial<CodeProject> = {}): CodeProject {
 interface StubOptions {
   project?: CodeProject;
   versions?: unknown[];
-  onRequest?: (url: string, init?: RequestInit) => Response | undefined;
+  onRequest?: (url: string, init?: RequestInit) => Response | Promise<Response> | undefined;
 }
 
 function stubFetch(options: StubOptions = {}) {
@@ -175,6 +175,31 @@ describe("CodeProjectPage", () => {
     expect(screen.getByText(/Draft — not accepting submissions/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Submissions/ })).not.toBeInTheDocument();
     expect(screen.getByText("v1")).toBeInTheDocument();
+  });
+
+  it("renders snapshot loading as non-live standalone copy", async () => {
+    stubFetch({
+      versions: [
+        {
+          id: 9,
+          version: 1,
+          published_at: "2025-01-01T00:00:00Z",
+          published_by_email: "i@x.com",
+          checksum: "abc1234567890",
+        },
+      ],
+      onRequest: (url) =>
+        url === "/api/v1/courses/1/code-projects/2/versions/9/"
+          ? new Promise<Response>(() => {})
+          : undefined,
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
+
+    fireEvent.click(screen.getByRole("button", { name: /v1/ }));
+    const loading = screen.getByText("Loading snapshot…");
+    expect(loading.tagName).toBe("P");
+    expect(loading).not.toHaveAttribute("role");
   });
 
   it("disables publish when totals mismatch", async () => {

@@ -74,6 +74,7 @@ function stubFetch(
   opts: {
     patchStatus?: number;
     patchBody?: unknown;
+    deferTemplate?: boolean;
     unpublishStatus?: number;
     unpublishBody?: unknown;
     refreshedPdf?: unknown;
@@ -143,6 +144,9 @@ function stubFetch(
       );
     }
     if (url === "/api/v1/courses/1/pdf-assignments/7/template/" && method === "GET") {
+      if (opts.deferTemplate) {
+        return new Promise<Response>(() => {});
+      }
       return Promise.resolve(
         jsonResponse({
           id: 3,
@@ -325,6 +329,17 @@ describe("PdfAssignmentPage", () => {
     expect(
       screen.queryByRole("button", { name: "Publish assignment" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("renders template-status loading as non-live standalone copy", async () => {
+    stubFetch({ ...PDF, submission_format: "fixed" }, GROUPS_DOC, {
+      deferTemplate: true,
+    });
+    renderPage();
+
+    const loading = await screen.findByText("Loading template status…");
+    expect(loading.tagName).toBe("P");
+    expect(loading).not.toHaveAttribute("role");
   });
 
   it("shows the fixed-length template section only for fixed assignments", async () => {
