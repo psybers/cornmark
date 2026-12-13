@@ -164,11 +164,11 @@ function ResolveForm({
                   />
                   <span>
                     {item.group ? (
-                      <span className="text-slate-500">{item.group} · </span>
+                      <span className="text-slate-600">{item.group} · </span>
                     ) : null}
                     {item.title}
                     {item.points !== null ? (
-                      <span className="text-slate-500"> ({item.points})</span>
+                      <span className="text-slate-600"> ({item.points})</span>
                     ) : null}
                   </span>
                 </label>

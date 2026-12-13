@@ -390,7 +390,7 @@ function CreateQuizForm({
             })}
           </select>
           <FieldErrors id="quiz-assignment" messages={fieldErrors.assignment_id} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             {hasLms
               ? canCreateLocal
                 ? "Quizzes link to an existing LMS assignment or a new CornMark assignment. LMS dates are shown in the course timezone."

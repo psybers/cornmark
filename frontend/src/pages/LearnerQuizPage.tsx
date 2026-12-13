@@ -118,17 +118,17 @@ function ReleasedGrade({
   autoGraded: boolean;
 }) {
   if (!grade) {
-    return <p className="mt-1 text-xs text-slate-500">Not yet graded.</p>;
+    return <p className="mt-1 text-xs text-slate-600">Not yet graded.</p>;
   }
   if (grade.state === "excluded") {
     return (
-      <p className="mt-1 text-xs text-slate-500">
+      <p className="mt-1 text-xs text-slate-600">
         This question was excluded from grading.
       </p>
     );
   }
   if (grade.state !== "graded" || grade.points === null) {
-    return <p className="mt-1 text-xs text-slate-500">Not yet graded.</p>;
+    return <p className="mt-1 text-xs text-slate-600">Not yet graded.</p>;
   }
   return (
     <div className="mt-1 space-y-2">
@@ -956,7 +956,7 @@ export function LearnerQuizPage() {
           </p>
         ) : null}
         {attempt?.released && attempt.state === "submitted" ? (
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             {attempt.regrade_requests_enabled && attempt.regrade_request_deadline
               ? `Regrade requests close ${formatDateTimeInTimeZone(attempt.regrade_request_deadline, attempt.time_zone)}`
               : "Regrade requests are closed"}

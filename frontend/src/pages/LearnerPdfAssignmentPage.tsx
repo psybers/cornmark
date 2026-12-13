@@ -276,12 +276,12 @@ export function LearnerPdfAssignmentPage() {
                         Submitted by course staff
                       </span>
                     ) : submission?.subject?.kind === "group" && v.submitted_by_name ? (
-                      <span className="ml-2 text-xs font-normal text-slate-500">
+                      <span className="ml-2 text-xs font-normal text-slate-600">
                         group submission by {v.submitted_by_name}
                       </span>
                     ) : null}
                   </span>
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-slate-600">
                     {v.submitted_at
                       ? formatDateTimeInTimeZone(v.submitted_at, timeZone)
                       : "—"}
@@ -297,7 +297,7 @@ export function LearnerPdfAssignmentPage() {
                       >
                         {f.filename}
                       </NewTabLink>
-                      <span className="ml-2 text-xs text-slate-500">
+                      <span className="ml-2 text-xs text-slate-600">
                         {(f.size_bytes / 1024).toFixed(1)} KB
                       </span>
                     </li>

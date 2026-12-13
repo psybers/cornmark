@@ -64,7 +64,7 @@ export function ScanBatchesPage() {
           </div>
           <Link
             to={`/courses/${courseId}/assignments/${aid}/verify-matches`}
-            className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700"
+            className="rounded bg-sky-700 px-3 py-1.5 text-sm text-white hover:bg-sky-800"
           >
             Verify matches →
           </Link>
@@ -191,7 +191,7 @@ function ScanBatchesPanel({
               type="button"
               disabled={!file || busy}
               onClick={() => void upload()}
-              className="rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+              className="rounded bg-sky-700 px-3 py-1 text-sm text-white disabled:opacity-50"
             >
               {busy ? "Uploading…" : "Upload batch"}
             </button>
@@ -222,7 +222,7 @@ function ScanBatchesPanel({
           </li>
         ))}
         {batches.length === 0 ? (
-          <li className="text-slate-500">No batches uploaded yet.</li>
+          <li className="text-slate-600">No batches uploaded yet.</li>
         ) : null}
       </ul>
       {detail ? (
@@ -389,7 +389,7 @@ function BatchDetail({
           type="button"
           onClick={onClose}
           aria-label="Close batch preview"
-          className="rounded px-2 text-lg leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+          className="rounded px-2 text-lg leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-800"
         >
           ×
         </button>
@@ -437,7 +437,7 @@ function BatchDetail({
           >
             {versionBusy ? "Saving…" : detail.version_hold ? "Confirm version" : "Change version"}
           </button>
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-slate-600">
             {detail.version_hold
               ? "Splitting starts after confirmation."
               : "Locked once packets exist."}
@@ -499,7 +499,7 @@ function PacketCard({
       >
         <span className="text-sm font-medium">
           Packet {packet.packet_index + 1}
-          <span className="ml-2 text-xs font-normal text-slate-500">
+          <span className="ml-2 text-xs font-normal text-slate-600">
             source pages {formatPageRanges(packet.page_map)}
             {packet.status === "confirmed" && packet.student_name
               ? ` · confirmed as ${packet.student_name}`
@@ -508,7 +508,7 @@ function PacketCard({
                 : ""}
           </span>
         </span>
-        <span aria-hidden="true" className="text-3xl leading-none text-slate-500">
+        <span aria-hidden="true" className="text-3xl leading-none text-slate-600">
           {open ? "▾" : "▸"}
         </span>
       </button>
@@ -614,11 +614,11 @@ function BatchPageOrderStrip({
       >
         <span className="text-sm font-medium">
           Batch page order
-          <span className="ml-2 text-xs font-normal text-slate-500">
+          <span className="ml-2 text-xs font-normal text-slate-600">
             packets are fixed-size chunks of this order
           </span>
         </span>
-        <span aria-hidden="true" className="text-3xl leading-none text-slate-500">
+        <span aria-hidden="true" className="text-3xl leading-none text-slate-600">
           {open ? "▾" : "▸"}
         </span>
       </button>

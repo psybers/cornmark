@@ -49,7 +49,7 @@ export function HelpArticlePage() {
   usePageTitle(article?.title ?? "Help");
 
   if (!ready) {
-    return <p className="mx-auto max-w-3xl text-sm text-slate-500">Loading…</p>;
+    return <p className="mx-auto max-w-3xl text-sm text-slate-600">Loading…</p>;
   }
 
   if (!article) {
@@ -87,7 +87,7 @@ export function HelpArticlePage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <nav aria-label="Breadcrumb" className="text-sm text-slate-500">
+      <nav aria-label="Breadcrumb" className="text-sm text-slate-600">
         <Link to="/help" className="text-sky-700 hover:underline">
           Help
         </Link>
@@ -99,14 +99,14 @@ export function HelpArticlePage() {
         <p className="mt-2 text-slate-600">{article.description}</p>
       ) : null}
       {variantNote ? (
-        <p className="mt-2 text-sm text-slate-500">{variantNote}</p>
+        <p className="mt-2 text-sm text-slate-600">{variantNote}</p>
       ) : null}
       <article className="mt-6 rounded-lg border border-slate-200 bg-white p-6">
         <HelpMarkdown text={article.body} />
       </article>
       {related.length > 0 ? (
         <nav aria-label="Related articles" className="mt-6">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600">
             Related articles
           </h2>
           <ul className="mt-2 space-y-1">

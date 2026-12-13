@@ -94,7 +94,7 @@ export function AppShell() {
         <CourseNav />
         <Outlet />
       </main>
-      <footer className="border-t border-slate-200 bg-white px-4 py-4 text-center text-sm text-slate-500">
+      <footer className="border-t border-slate-200 bg-white px-4 py-4 text-center text-sm text-slate-600">
         CornMark — exam &amp; code project grading ·{" "}
         <NewTabLink
           href="https://github.com/psybers/cornmark"

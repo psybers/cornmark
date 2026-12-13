@@ -207,11 +207,11 @@ export function QuizGradingPage() {
                           className="block h-1.5 min-w-8 flex-1 overflow-hidden rounded bg-slate-200"
                         >
                           <span
-                            className="block h-full rounded bg-sky-600"
+                            className="block h-full rounded bg-sky-700"
                             style={{ width: `${pct ?? 0}%` }}
                           />
                         </span>
-                        <span className="text-[10px] font-normal tabular-nums text-slate-500">
+                        <span className="text-[10px] font-normal tabular-nums text-slate-600">
                           {p ? `${p.graded}/${p.total}` : "—"}
                         </span>
                       </span>
@@ -259,7 +259,7 @@ function MatrixRow({
         >
           {name}
         </Link>
-        <div className="text-xs text-slate-500">
+        <div className="text-xs text-slate-600">
           {row.state === "in_progress" ? "In progress" : "Submitted"}
           {row.grade_totals && !row.grade_totals.complete
             ? " · grading incomplete"

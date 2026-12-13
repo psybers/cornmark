@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## 2025 accessibility remediation: A11Y-07 contrast tokens
+
+- Replaced `bg-sky-600` primary-action backgrounds (4.06:1 white text, below 4.5:1) with `bg-sky-700` (≈5.9:1) and adjusted hover states accordingly across staff and learner actions.
+- Replaced meaningful-text uses of `text-slate-400` (≈2.5:1) with `text-slate-600`; regrade timestamps and secondary metadata now meet 4.5:1.
+- Replaced `text-slate-500` on tinted chip/table-header backgrounds where 12px text fell to ≈4.46:1.
+- Added `frontend/src/contrast-tokens.test.ts`, a regression guard scanning component sources so the failing tokens cannot be reintroduced.
+- Verification: `pnpm typecheck` clean; full Vitest 99 files / 934 tests passed; production build clean.
+
 ## Phase 0 — Repository and reproducible tooling (complete — gate passed, issue #7 closed via PR #70)
 
 ### Completed

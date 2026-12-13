@@ -75,7 +75,7 @@ export function MarkdownField({
           {value.trim() ? (
             <AnnotationMarkdown text={value} />
           ) : (
-            <p className="text-slate-400">Nothing to preview.</p>
+            <p className="text-slate-600">Nothing to preview.</p>
           )}
         </div>
       ) : (

@@ -25,7 +25,7 @@ const FILTERS = [
 ];
 
 function manualCellClass(cell: ProjectMatrixManualCell | undefined): string {
-  if (!cell) return "text-slate-400";
+  if (!cell) return "text-slate-600";
   switch (cell.state) {
     case "graded":
       return "bg-sky-100 text-sky-900";
@@ -36,7 +36,7 @@ function manualCellClass(cell: ProjectMatrixManualCell | undefined): string {
     case "regrade_pending":
       return "bg-amber-50 text-amber-800";
     default:
-      return "text-slate-400";
+      return "text-slate-600";
   }
 }
 
@@ -49,12 +49,12 @@ function manualCellLabel(cell: ProjectMatrixManualCell | undefined): string {
 }
 
 function testCellClass(cell: ProjectMatrixTestCell | undefined): string {
-  if (!cell) return "text-slate-400";
+  if (!cell) return "text-slate-600";
   if (cell.status === "passed") return "bg-emerald-100 text-emerald-900";
   if (cell.status === "failed") return "bg-red-100 text-red-900";
   if (cell.status === "error") return "bg-amber-100 text-amber-900";
   if (cell.state === "regrade_pending") return "bg-amber-50 text-amber-800";
-  return "text-slate-400";
+  return "text-slate-600";
 }
 
 function testCellLabel(cell: ProjectMatrixTestCell | undefined): string {
@@ -155,7 +155,7 @@ export function CodeProjectGradingPage() {
           {matrix.tests.length} automated test{matrix.tests.length === 1 ? "" : "s"} ·{" "}
           {matrix.criteria.length} manual entr{matrix.criteria.length === 1 ? "y" : "ies"}
         </p>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           Select a student or automated cell to view the whole project. Select a
           manual-entry cell to grade that entry one student at a time.
         </p>
@@ -208,7 +208,7 @@ export function CodeProjectGradingPage() {
                     <span className="block max-w-32 truncate" title={test.name}>
                       {test.name}
                     </span>
-                    <span className="text-xs font-normal text-slate-500">
+                    <span className="text-xs font-normal text-slate-600">
                       {test.points} pts
                     </span>
                   </th>
@@ -242,11 +242,11 @@ export function CodeProjectGradingPage() {
                           className="block h-1.5 min-w-8 flex-1 overflow-hidden rounded bg-slate-200"
                         >
                           <span
-                            className="block h-full rounded bg-sky-600"
+                            className="block h-full rounded bg-sky-700"
                             style={{ width: `${pct}%` }}
                           />
                         </span>
-                        <span className="text-[10px] font-normal tabular-nums text-slate-500">
+                        <span className="text-[10px] font-normal tabular-nums text-slate-600">
                           {progress ? `${progress.graded}/${progress.total}` : "—"}
                         </span>
                       </span>
@@ -280,7 +280,7 @@ export function CodeProjectGradingPage() {
                       ) : (
                         <span className="font-medium text-slate-700">{row.student_name}</span>
                       )}
-                      <div className="text-xs text-slate-500">
+                      <div className="text-xs text-slate-600">
                         {row.state.replaceAll("_", " ")}
                         {row.group_id !== null ? ` · group #${row.group_id}` : ""}
                         {row.attempt_number ? ` · attempt ${row.attempt_number}` : ""}
@@ -303,7 +303,7 @@ export function CodeProjectGradingPage() {
                               {label}
                             </Link>
                           ) : (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-slate-600">—</span>
                           )}
                         </td>
                       );
@@ -325,7 +325,7 @@ export function CodeProjectGradingPage() {
                               {label}
                             </Link>
                           ) : (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-slate-600">—</span>
                           )}
                         </td>
                       );

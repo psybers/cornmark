@@ -66,7 +66,7 @@ const ACTIVE_RUN_STATUSES = new Set(["queued", "running"]);
 const STATUS_BADGES: Record<AnswerStatus, { text: string; cls: string }> = {
   grouped: { text: "Grouped", cls: "bg-sky-100 text-sky-900" },
   ungrouped: { text: "Ungrouped", cls: "bg-slate-100 text-slate-700" },
-  blank: { text: "Blank", cls: "bg-slate-100 text-slate-500" },
+  blank: { text: "Blank", cls: "bg-slate-100 text-slate-600" },
   unreadable: { text: "Unreadable", cls: "bg-amber-100 text-amber-900" },
   unsupported: { text: "Unsupported", cls: "bg-violet-100 text-violet-900" },
   failed: { text: "Failed", cls: "bg-red-100 text-red-900" },
@@ -1229,7 +1229,7 @@ function TemplateQuestionCrop({ url, title }: { url: string; title: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
     return (
-      <p className="rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-sm text-slate-500">
+      <p className="rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">
         No template crop is available for this question.
       </p>
     );
@@ -1237,7 +1237,7 @@ function TemplateQuestionCrop({ url, title }: { url: string; title: string }) {
   return (
     <div className="flex max-w-3xl items-start gap-3 rounded-lg border border-slate-200 bg-white p-3">
       <div className="min-w-0">
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
           Template crop
         </p>
         <p className="mt-0.5 truncate text-sm font-medium text-slate-800">{title}</p>
@@ -1341,7 +1341,7 @@ function RunPanel({
         </p>
       ) : null}
       {run.requested_by_email ? (
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           Requested by {run.requested_by_email}
         </p>
       ) : null}
@@ -1423,7 +1423,7 @@ function ConfigSection({
     >
       <summary className="cursor-pointer font-medium">
         Answer configuration
-        <span className="ml-2 text-xs font-normal text-slate-500">
+        <span className="ml-2 text-xs font-normal text-slate-600">
           {config.answer_kind === "multiple_choice" ? "Multiple choice" : "Short answer"}
           {config.configured ? "" : " (defaults)"}
         </span>
@@ -1504,7 +1504,7 @@ function ConfigSection({
                 onDetect={handleDetect}
               />
             ) : (
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-slate-600">
                 Mark the question's region on the exam template before editing option
                 regions.
               </p>
@@ -1522,7 +1522,7 @@ function ConfigSection({
           Save configuration
         </button>
       ) : null}
-      <p className="mt-2 text-xs text-slate-500">
+      <p className="mt-2 text-xs text-slate-600">
         Configuration changes mark affected runs stale; runs keep the values
         they were analyzed under.
       </p>
@@ -1622,11 +1622,11 @@ function GroupCard({
             Finalized
           </span>
         ) : null}
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-600">
           {group.members.length} answer{group.members.length === 1 ? "" : "s"}
         </span>
         {group.machine_key ? (
-          <span className="text-xs text-slate-400" title="Machine comparison key">
+          <span className="text-xs text-slate-600" title="Machine comparison key">
             key {formatComparisonKey(group.machine_key).slice(0, 24)}
             {group.machine_key.length > 24 ? "…" : ""}
           </span>
@@ -1815,7 +1815,7 @@ function AnswerCrop({
   const name = studentName ?? "student";
   if (!hasCrop) {
     return (
-      <span className="flex h-16 w-24 items-center justify-center rounded border border-dashed border-slate-300 text-xs text-slate-400">
+      <span className="flex h-16 w-24 items-center justify-center rounded border border-dashed border-slate-300 text-xs text-slate-600">
         no crop
       </span>
     );
@@ -2034,7 +2034,7 @@ function AnswerRow({
             {badge.text}
           </span>
           {answer.detail ? (
-            <span className="text-xs text-slate-500">{answer.detail.replaceAll("_", " ")}</span>
+            <span className="text-xs text-slate-600">{answer.detail.replaceAll("_", " ")}</span>
           ) : null}
           <Link
             to={gradingHref(courseId, aid, answer.submission_version_id, questionId)}
@@ -2066,7 +2066,7 @@ function formatComparisonKey(key: string): string {
 
 function EvidenceLine({ recognition }: { recognition: AnswerRecognition | undefined }) {
   if (!recognition) {
-    return <p className="mt-1 text-xs text-slate-400">No recognition record.</p>;
+    return <p className="mt-1 text-xs text-slate-600">No recognition record.</p>;
   }
   const bits: string[] = [];
   if (recognition.normalized_text) bits.push(`“${recognition.normalized_text}”`);

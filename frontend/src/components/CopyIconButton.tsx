@@ -20,7 +20,7 @@ export function CopyIconButton({
       aria-label={label}
       title={label}
       onClick={() => void copy()}
-      className="shrink-0 self-center rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-700"
+      className="shrink-0 self-center rounded p-1 text-slate-600 hover:bg-slate-200 hover:text-slate-700"
     >
       <svg
         aria-hidden="true"
