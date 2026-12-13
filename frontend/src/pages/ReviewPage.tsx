@@ -367,15 +367,13 @@ export function ReviewPage() {
           >
             Download CSV
           </a>
-          {isInstructor && (
-            <a
-              href={gradebookExportUrl(courseId!, aid)}
-              title="Canvas gradebook-import format — real student names and IDs"
-              className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
-            >
-              Download gradebook CSV
-            </a>
-          )}
+          <a
+            href={gradebookExportUrl(courseId!, aid)}
+            title="Canvas gradebook-import format — real student names and IDs"
+            className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+          >
+            Download gradebook CSV
+          </a>
         </div>
       </header>
 

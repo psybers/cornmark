@@ -376,7 +376,7 @@ def test_gradebook_csv_layout_and_complete_only(
     assert by_name["Bob"][5] == "12.00"
 
 
-def test_gradebook_csv_endpoint_instructor_only(
+def test_gradebook_csv_endpoint_member_readable(
     client: Client,
     course: Course,
     assignment: Assignment,
@@ -403,7 +403,9 @@ def test_gradebook_csv_endpoint_instructor_only(
     assert "Api" in resp.content.decode()
 
     client.force_login(ta)
-    assert client.get(url).status_code == 403
+    ta_resp = client.get(url)
+    assert ta_resp.status_code == 200
+    assert "Api" in ta_resp.content.decode()
 
     client.force_login(outsider)
     assert client.get(url).status_code == 404

@@ -143,6 +143,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0123](0123-language-specific-submission-archive-ignores.md) | Language-specific submission archive ignores | Accepted (implemented) |
 | [0124](0124-release-gated-learner-exam-list.md) | Release-gated learner exam list | Superseded by [0125](0125-matched-work-learner-exam-visibility.md) |
 | [0125](0125-matched-work-learner-exam-visibility.md) | Matched-work learner exam visibility | Accepted |
+| [0126](0126-ta-gradebook-csv-downloads.md) | TA gradebook-import CSV downloads | Accepted |
 
 ## Pending decisions
 

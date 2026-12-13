@@ -18,7 +18,7 @@ Instructors edit course settings such as name/description/term/year, **anonymous
 ## Staff roles
 
 - **Instructor** — full control: course setup, membership, exam ingestion and matching, grading setup, review approval, and grade export.
-- **TA** — can grade and review, but cannot edit setup or membership, manage exam ingestion/matching, or export grades.
+- **TA** — can grade, review, and download review/gradebook-import CSV files, but cannot edit setup or membership, manage exam ingestion/matching, approve review for export, or export grades to the LMS.
 
 Only a superadmin creates staff accounts. Instructors add existing users to a course and choose their role; a staff flag alone does not grant access to any course.
 

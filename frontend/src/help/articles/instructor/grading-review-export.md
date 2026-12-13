@@ -37,7 +37,7 @@ If groups are still unfinalized, the page warns before opening the grading works
 
 ## Review and learner release
 
-**Review & export** summarizes eligible submissions, complete/incomplete/missing/excluded counts, per-question statistics, and a downloadable CSV. Statistics cover only fully graded eligible submissions — missing and incomplete work is never counted as zero.
+**Review & export** summarizes eligible submissions, complete/incomplete/missing/excluded counts, per-question statistics, and downloadable review/gradebook-import CSV files. Statistics cover only fully graded eligible submissions — missing and incomplete work is never counted as zero. Course staff, including TAs, may download either CSV.
 
 - **Review approval** records that an instructor reviewed the current results revision. Any later score or identity change makes it stale. Unresolved exam-match issues block approval.
 - **Release grades to learners** is a separate, permanent action available to course staff (instructors and TAs). It moves the exam to **Grades released** for learners with matched exam work and exposes each learner's own per-question scores, applied rubric items, and comments on the learner exam view; it requires inline confirmation, does not send anything to the LMS, and cannot be undone.
@@ -47,6 +47,6 @@ If groups are still unfinalized, the page warns before opening the grading works
 
 ![Grading matrix](images/grading-matrix.png)
 
-TAs can grade, review, and release learner grades, but cannot approve review or export.
+TAs can grade, review, download CSVs, and release learner grades, but cannot approve review or export grades to the LMS.
 
 ![Review & export page](images/review-totals.png)
