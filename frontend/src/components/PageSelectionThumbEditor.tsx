@@ -34,14 +34,14 @@ const THUMB_WIDTH = 144;
 // Chip colors cycle per question so multiple chips on one page stay
 // distinguishable; the question number is always the text.
 const CHIP_COLORS = [
-  "bg-sky-600",
-  "bg-emerald-600",
-  "bg-amber-600",
-  "bg-rose-600",
+  "bg-sky-700",
+  "bg-emerald-700",
+  "bg-amber-700",
+  "bg-rose-700",
   "bg-violet-600",
   "bg-cyan-700",
-  "bg-orange-600",
-  "bg-teal-600",
+  "bg-orange-700",
+  "bg-teal-700",
 ];
 
 export interface PageSelectionChange {
@@ -322,14 +322,14 @@ export function PageSelectionThumbEditor({
 
   if (items.length === 0) {
     return (
-      <p className="text-sm text-slate-500">
+      <p className="text-sm text-slate-600">
         This assignment has no graded outline questions yet.
       </p>
     );
   }
   if (pageCount < 1) {
     return (
-      <p className="text-sm text-slate-500">
+      <p className="text-sm text-slate-600">
         Page selections become available once the PDF finishes processing.
       </p>
     );
@@ -417,9 +417,9 @@ export function PageSelectionThumbEditor({
               <span className="font-medium">Q{index + 1}</span>{" "}
               <span className="text-slate-600">{item.title}</span>
               {item.points !== null ? (
-                <span className="ml-1 text-xs text-slate-400">{item.points} pts</span>
+                <span className="ml-1 text-xs text-slate-600">{item.points} pts</span>
               ) : null}
-              <span className="block text-xs text-slate-500">{summary}</span>
+              <span className="block text-xs text-slate-600">{summary}</span>
             </button>
           );
         })}
@@ -438,7 +438,7 @@ export function PageSelectionThumbEditor({
             />
             Whole document
           </label>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-600">
             {activeWhole
               ? "Every page is shown to graders — click a page to exclude it."
               : activeDraft.pages.length === 0
@@ -492,7 +492,7 @@ export function PageSelectionThumbEditor({
             // component (error prop) instead of the route error boundary.
             suspense={false}
             loading={
-              <div className="flex h-48 w-full items-center justify-center rounded-md bg-slate-50 text-sm text-slate-500">
+              <div className="flex h-48 w-full items-center justify-center rounded-md bg-slate-50 text-sm text-slate-600">
                 Loading PDF pages…
               </div>
             }

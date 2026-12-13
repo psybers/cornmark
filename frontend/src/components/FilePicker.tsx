@@ -49,7 +49,7 @@ export function FilePicker({
         }}
       />
       {disabled ? (
-        <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-400">
+        <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-600">
           {label}
         </span>
       ) : (

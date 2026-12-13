@@ -12,10 +12,10 @@ const TONE_CLASS: Record<StatusTone, string> = {
 
 const BADGE_CLASS: Record<string, string> = {
   draft: TONE_CLASS.neutral,
-  unpublished: "border-slate-300 bg-slate-50 text-slate-500",
+  unpublished: "border-slate-300 bg-slate-50 text-slate-600",
   published: TONE_CLASS.warning,
   open: "border-teal-300 bg-teal-50 text-teal-800",
-  closed: "border-slate-300 bg-slate-50 text-slate-500",
+  closed: "border-slate-300 bg-slate-50 text-slate-600",
 };
 
 const FALLBACK_CLASS = TONE_CLASS.neutral;

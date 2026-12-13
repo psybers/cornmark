@@ -117,7 +117,7 @@ function ExportBatchRow({
             </span>
           ) : null}
         </span>
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-600">
           {formatLocalDateTime(batch.created_at)} ·{" "}
           {Object.entries(batch.outcome_counts)
             .map(([k, v]) => `${k}: ${v}`)
@@ -291,7 +291,7 @@ export function QuizExportsPanel({
             {" "}
             <a
               href={quizResponsesCsvUrl(courseId, quiz.id)}
-              className="text-sky-700 hover:underline"
+              className="text-sky-700 underline underline-offset-2"
               download
             >
               Download responses CSV
@@ -323,7 +323,7 @@ export function QuizExportsPanel({
       {batches === null ? (
         <LoadingState label="Loading exports…" />
       ) : batches.length === 0 ? (
-        <p className="mt-3 text-sm text-slate-500">No export batches yet.</p>
+        <p className="mt-3 text-sm text-slate-600">No export batches yet.</p>
       ) : (
         <ul className="mt-4 rounded-lg border border-slate-200">
           {batches.map((batch) => (

@@ -112,7 +112,7 @@ function QuestionResult({
         </span>
       </div>
       {result === null ? (
-        <p className="text-sm text-slate-500">Not graded.</p>
+        <p className="text-sm text-slate-600">Not graded.</p>
       ) : (
         <>
           {result.adjustment !== "0.00" && result.adjustment !== "0" ? (
@@ -131,7 +131,7 @@ function QuestionResult({
                     <span className="text-sm font-medium text-slate-800">
                       {item.title}
                     </span>
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-slate-600">
                       {item.points !== null ? `${item.points} pts` : ""}
                       {item.group ? ` · ${item.group}` : ""}
                     </span>
@@ -465,7 +465,7 @@ export function LearnerExamPage() {
       <header className="flex flex-wrap items-center gap-3">
         <div>
           <h1 className="text-lg font-semibold text-slate-900">{exam.name}</h1>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-600">
             {exam.total !== null ? (
               <>
                 {exam.all_graded ? "Score" : "Partial score"}:{" "}
@@ -513,7 +513,7 @@ export function LearnerExamPage() {
                 return (
                   <span
                     key={q.id}
-                    className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-400"
+                    className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-600"
                     title="Not on your exam version"
                   >
                     {q.title}: N/A
@@ -524,7 +524,7 @@ export function LearnerExamPage() {
               const cls =
                 result !== null
                   ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                  : "border-slate-200 bg-white text-slate-500";
+                  : "border-slate-200 bg-white text-slate-600";
               return (
                 <button
                   key={q.id}

@@ -58,7 +58,7 @@ function DistributionCard({
       <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
         {rows.map(([label, value]) => (
           <div key={label}>
-            <dt className="text-xs text-slate-500">{label}</dt>
+            <dt className="text-xs text-slate-600">{label}</dt>
             <dd className="tabular-nums text-slate-900">{value ?? "—"}</dd>
           </div>
         ))}
@@ -82,7 +82,7 @@ function ItemStatistics({
       </h2>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
-          <thead className="text-xs text-slate-500">
+          <thead className="text-xs text-slate-600">
             <tr>
               <th scope="col" className="px-4 py-2">Item</th>
               <th scope="col" className="px-4 py-2">Count</th>
@@ -98,7 +98,7 @@ function ItemStatistics({
               <tr key={item.key} className="border-t border-slate-100">
                 <th scope="row" className="px-4 py-2 text-left font-normal">
                   <span className="font-medium text-slate-800">{item.name}</span>
-                  <span className="ml-2 text-xs text-slate-500">/ {item.max_points}</span>
+                  <span className="ml-2 text-xs text-slate-600">/ {item.max_points}</span>
                 </th>
                 <td className="px-4 py-2 tabular-nums">{item.count}</td>
                 <td className="px-4 py-2 tabular-nums">{item.mean ?? "—"}</td>
@@ -284,21 +284,21 @@ export function CodeProjectReviewPage() {
 
       <section className="grid gap-3 md:grid-cols-4">
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium uppercase text-slate-500">Complete</div>
+          <div className="text-xs font-medium uppercase text-slate-600">Complete</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums">
             {counts.complete ?? 0}/{(counts.total ?? review.students.length) + review.roster.missing}
           </div>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium uppercase text-slate-500">Missing</div>
+          <div className="text-xs font-medium uppercase text-slate-600">Missing</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums">{review.roster.missing}</div>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium uppercase text-slate-500">Processing</div>
+          <div className="text-xs font-medium uppercase text-slate-600">Processing</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums">{processing}</div>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium uppercase text-slate-500">Regrade pending</div>
+          <div className="text-xs font-medium uppercase text-slate-600">Regrade pending</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums">
             {(counts.regrade_pending ?? 0) + unresolvedRegrades}
           </div>
@@ -314,7 +314,7 @@ export function CodeProjectReviewPage() {
       <section className="rounded-lg border border-slate-200 bg-white p-4">
         <h2 className="font-semibold text-slate-900">Adjusted total histogram</h2>
         {review.statistics.histogram.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500">No complete scores yet.</p>
+          <p className="mt-2 text-sm text-slate-600">No complete scores yet.</p>
         ) : (
           <div className="mt-3 flex h-36 items-end gap-1" aria-label="Adjusted total histogram">
             {review.statistics.histogram.map((bucket) => (
@@ -326,7 +326,7 @@ export function CodeProjectReviewPage() {
                   }}
                   title={`${bucket.lower}–${bucket.upper}: ${bucket.count}`}
                 />
-                <div className="text-[10px] tabular-nums text-slate-500">{bucket.count}</div>
+                <div className="text-[10px] tabular-nums text-slate-600">{bucket.count}</div>
               </div>
             ))}
           </div>
@@ -348,7 +348,7 @@ export function CodeProjectReviewPage() {
                 : "No approval for the current results revision."}
             </p>
             {!canApprove ? (
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-slate-600">
                 Approval requires every selected student to be fully graded and no
                 active regrade. Missing work is not silently converted to zero.
               </p>
@@ -377,7 +377,7 @@ export function CodeProjectReviewPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
           <div>
             <h2 className="font-semibold text-slate-900">Regrade</h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               {review.regrade.active
                 ? `Regrade running: ${review.regrade.completed_items}/${review.regrade.total_items} complete`
                 : `${review.regrade.pending_attempts} attempt${review.regrade.pending_attempts === 1 ? "" : "s"} pending regrade`}
@@ -387,7 +387,7 @@ export function CodeProjectReviewPage() {
             type="button"
             disabled={busy !== null || review.regrade.pending_attempts === 0 || review.regrade.active}
             onClick={() => void act("regrade", () => triggerProjectRegrade(courseId, pid))}
-            className="rounded bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+            className="rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-800 disabled:opacity-50"
           >
             Regrade selected attempts
           </button>
@@ -463,7 +463,7 @@ export function CodeProjectReviewPage() {
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="text-xs text-slate-500">
+            <thead className="text-xs text-slate-600">
               <tr>
                 <th scope="col" className="px-4 py-2">Student</th>
                 <th scope="col" className="px-4 py-2">State</th>
@@ -480,7 +480,7 @@ export function CodeProjectReviewPage() {
                     {student.selected_attempt_id ? (
                       <Link
                         to={`/courses/${courseId}/code-projects/${pid}/submissions/${student.selected_attempt_id}`}
-                        className="font-medium text-sky-800 hover:underline"
+                        className="font-medium text-sky-800 underline underline-offset-2"
                       >
                         {student.student_name}
                       </Link>
