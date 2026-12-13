@@ -126,7 +126,7 @@ describe("QuizQuestionEditor", () => {
     expect(await screen.findByText("Define osmosis")).toBeInTheDocument();
     expect(screen.getByText("Section B")).toBeInTheDocument();
     expect(screen.getByText("Child question")).toBeInTheDocument();
-    expect(screen.getByText(/Leaf total/)).toHaveTextContent("15");
+    expect(screen.getByText(/Leaf total/)).toHaveTextContent("Leaf total 15 pts / maximum 10.00 pts");
     expect(screen.getByText(/totals differ/)).toBeInTheDocument();
   });
 

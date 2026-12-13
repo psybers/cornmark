@@ -179,7 +179,7 @@ describe("QuizzesPage", () => {
     renderPage();
     expect(await screen.findByText("Chapter 3 quiz")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Quizzes", level: 1 })).toBeInTheDocument();
-    expect(screen.getByText("20.00")).toBeInTheDocument();
+    expect(screen.getByText("20.00 pts")).toBeInTheDocument();
     expect(screen.getByText("3 / 10")).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "Chapter 3 quiz" });
     expect(link).toHaveAttribute("href", "/courses/1/quizzes/7");
