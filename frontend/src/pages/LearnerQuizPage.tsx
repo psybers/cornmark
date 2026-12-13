@@ -333,6 +333,8 @@ export function LearnerQuizPage() {
     sections.length > 0 ? Math.min(sectionIndex, sections.length - 1) : 0;
   const section = paginated ? sections[safeSectionIndex] : null;
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const sectionHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const focusSectionHeading = useRef(false);
   const prevSectionIndex = useRef<number | null>(null);
   useEffect(() => {
     if (
@@ -340,11 +342,16 @@ export function LearnerQuizPage() {
       prevSectionIndex.current !== safeSectionIndex
     ) {
       contentRef.current?.scrollIntoView?.({ block: "start" });
+      if (focusSectionHeading.current) {
+        focusSectionHeading.current = false;
+        sectionHeadingRef.current?.focus();
+      }
     }
     prevSectionIndex.current = safeSectionIndex;
   }, [safeSectionIndex]);
 
-  const goToSection = useCallback((index: number) => {
+  const goToSection = useCallback((index: number, via: "step" | "jump") => {
+    if (via === "jump") focusSectionHeading.current = true;
     setSectionIndex(index);
   }, []);
 
@@ -1023,7 +1030,7 @@ export function LearnerQuizPage() {
             <div ref={contentRef} className="space-y-4">
               {section.group ? (
                 <div>
-                  <h2 className="text-lg font-semibold">{section.group.title}</h2>
+                  <h2 ref={sectionHeadingRef} tabIndex={-1} className="text-lg font-semibold outline-none">{section.group.title}</h2>
                   {section.group.body ? (
                     <div className="text-sm text-slate-600">
                       <AnnotationMarkdown text={section.group.body} />
@@ -1031,7 +1038,7 @@ export function LearnerQuizPage() {
                   ) : null}
                 </div>
               ) : sections.length > 1 ? (
-                <h2 className="text-lg font-semibold">{section.title}</h2>
+                <h2 ref={sectionHeadingRef} tabIndex={-1} className="text-lg font-semibold outline-none">{section.title}</h2>
               ) : null}
               <ol className="space-y-6">
                 {[...section.nodes, ...section.ungroupedTail].map(renderOutlineNode)}

@@ -1018,6 +1018,37 @@ describe("LearnerQuizPage", () => {
     expect(screen.getByRole("textbox", { name: "Explain diffusion" })).toBeInTheDocument();
   });
 
+  it("keeps focus on step controls but moves it to the heading for direct jumps", async () => {
+    stubFetch({ quiz: PAGINATED_QUIZ, attempt: attemptDoc() });
+    renderPage();
+    expect(await screen.findByRole("textbox", { name: "Define osmosis" })).toBeInTheDocument();
+
+    // Repeated step navigation: focus stays on Next so it can be
+    // activated again without re-tabbing.
+    const next = screen.getByRole("button", { name: "Next →" });
+    await userEvent.click(next);
+    expect(await screen.findByRole("textbox", { name: "Question in A" })).toBeInTheDocument();
+    expect(document.activeElement).toBe(next);
+
+    // The visible page indicator is a polite status region announcing
+    // the new page.
+    expect(screen.getByRole("status")).toHaveTextContent(/Page 2 of 3/);
+
+    // Direct jump: focus moves to the new section heading so
+    // screen-reader users land at the start of the content.
+    await userEvent.click(screen.getByRole("button", { name: "Section B" }));
+    expect(await screen.findByRole("textbox", { name: "Question in B" })).toBeInTheDocument();
+    const heading = screen.getByRole("heading", { name: "Section B", exact: true });
+    expect(document.activeElement).toBe(heading);
+    expect(heading).toHaveAttribute("tabindex", "-1");
+
+    // aria-current tracks the new page.
+    expect(screen.getByRole("button", { name: "Section B" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
   it("autosaves answers typed on later quiz pages", async () => {
     const calls = stubFetch({ quiz: PAGINATED_QUIZ, attempt: attemptDoc() });
     renderPage();

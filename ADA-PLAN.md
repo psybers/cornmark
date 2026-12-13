@@ -190,21 +190,6 @@ Required changes:
 5. Test with a screen reader because duplicated roles/live regions can cause noisy double announcements.
 
 
-### A11Y-14 — Section/page changes in paginated quizzes need focus and announcement review
-
-**Severity:** medium  
-**Affects:** learners  
-**Primary WCAG:** 2.4.3 Focus Order, 4.1.3 Status Messages
-
-The group-paginated quiz scrolls the replacement section into view but focus remains on the pagination control. This is convenient for repeated Next activation, but screen-reader users may not know what changed or where the new content begins.
-
-Required changes:
-
-1. Decide and document the intended pattern:
-   - keep focus on Next/Previous for repeated navigation and announce the new page name in a polite live region; or
-   - move focus to the new section heading when using direct page jumps.
-2. Ensure `aria-current` remains correct and page changes do not cause loss of unsaved answer state.
-3. Verify behavior with keyboard-only and screen-reader users.
 
 ---
 
@@ -286,7 +271,6 @@ To avoid fixing the same defects repeatedly, implement these shared primitives f
 
 ### Phase C — robustness, usability, and verification
 
-14. A11Y-14 paginated-quiz focus/announcement behavior.
 15. A11Y-15 alternative-text/content audit.
 17. A11Y-17 target-size improvements.
 18. A11Y-18 zoom/reflow/text-spacing verification and regression coverage.
