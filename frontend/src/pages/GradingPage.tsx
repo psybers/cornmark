@@ -47,7 +47,7 @@ import {
   type InkVariant,
   type ViewerStateResponse,
 } from "../api/client";
-import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
+import { isDialogTarget, isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { ExamRegradeResolveControls } from "../components/ExamRegradeResolve";
 import { GradingControls } from "../components/GradingControls";
@@ -729,12 +729,15 @@ export function GradingPage() {
   );
 
   const shortcutsActive =
-    blocker.state !== "blocked" && !helpOpen && workspace !== null;
+    blocker.state !== "blocked" &&
+    !helpOpen &&
+    !selectionsOpen &&
+    workspace !== null;
 
   useEffect(() => {
     if (!shortcutsActive) return;
     const onKey = (e: KeyboardEvent) => {
-      if (isEditableTarget(e.target)) return;
+      if (isEditableTarget(e.target) || isDialogTarget(e.target)) return;
       // "?" inherently requires Shift on US layouts, so it is handled
       // before the modified-key guard; Ctrl/Meta/Alt still suppress it.
       if (e.key === "?") {
@@ -792,8 +795,12 @@ export function GradingPage() {
   ]);
 
   // Help + page-selection dialogs share modal focus management.
-  useDialogFocus(helpOpen, helpDialogRef);
-  useDialogFocus(selectionsOpen, selectionsDialogRef);
+  useDialogFocus(helpOpen, helpDialogRef, {
+    onEscape: () => setHelpOpen(false),
+  });
+  useDialogFocus(selectionsOpen, selectionsDialogRef, {
+    onEscape: () => setSelectionsOpen(false),
+  });
   const navDialogRef = useRef<HTMLDivElement | null>(null);
   useDialogFocus(blocker.state === "blocked", navDialogRef, {
     onEscape: () => {

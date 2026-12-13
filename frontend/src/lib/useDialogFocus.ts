@@ -22,6 +22,12 @@ const FOCUSABLE =
  * Focus restoration is keyed on the open→closed transition: if the opener
  * was unmounted while the dialog was open (e.g. navigation), focus falls
  * back to <body> rather than being lost entirely.
+ *
+ * Known limitation: simultaneous dialogs are not coordinated — if two are
+ * open at once, Escape reaches both and the Tab traps race. Current UI
+ * flows avoid stacking (workspace shortcuts are suppressed while any
+ * dialog is open); if a stacking flow is ever introduced, gate handlers
+ * on a module-level topmost-dialog stack here.
  */
 export function useDialogFocus(
   open: boolean,

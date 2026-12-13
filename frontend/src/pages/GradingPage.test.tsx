@@ -1456,6 +1456,39 @@ describe("GradingPage", () => {
     expect(screen.getByText("1 / 2")).toBeInTheDocument();
   });
 
+  it("suppresses workspace shortcuts while the page-selections dialog is open", async () => {
+    const user = userEvent.setup();
+    stubApi({ pageSelections: PAGE_SELECTIONS });
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    await screen.findByText("1 / 2");
+
+    await user.click(
+      await screen.findByRole("button", { name: "Page selections" }),
+    );
+    await screen.findByRole("dialog", { name: "Question page selections" });
+
+    // Navigation shortcuts must not fire behind the modal.
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "z" });
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+    expect(screen.queryByText(/Next submission:/)).not.toBeInTheDocument();
+
+    // "?" must not stack the help dialog on top.
+    fireEvent.keyDown(window, { key: "?" });
+    expect(
+      screen.queryByRole("dialog", { name: "Keyboard shortcuts" }),
+    ).not.toBeInTheDocument();
+
+    // Escape closes the selections dialog.
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Question page selections" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
   it("ignores shortcuts while typing in editable fields", async () => {
     const user = userEvent.setup();
     renderApp();
