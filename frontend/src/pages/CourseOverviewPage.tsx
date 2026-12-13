@@ -257,13 +257,15 @@ export function CourseOverviewPage() {
     try {
       const courseDetail = await getCourse(courseId);
       const isInstructor = courseDetail.role === "instructor";
+      const canManageStudentJoins =
+        courseDetail.role === "instructor" || courseDetail.role === "ta";
       const [a, r, p, pdfs, qs, j, inv, courseJobs, prompts] = await Promise.all([
         listAllAssignments(courseId),
         listAllRoster(courseId),
         listCodeProjects(courseId),
         listPdfAssignments(courseId),
         listQuizzes(courseId),
-        isInstructor ? listAllCourseJoinRequests(courseId) : Promise.resolve(null),
+        canManageStudentJoins ? listAllCourseJoinRequests(courseId) : Promise.resolve(null),
         isInstructor
           ? getCourseInvite(courseId).catch((e: unknown) => {
               if (e instanceof ApiError && e.status === 404) return null;
@@ -342,7 +344,7 @@ export function CourseOverviewPage() {
   const missingCount = roster.filter((r) => missingIds(r).length > 0).length;
   const pendingJoins = joinRequests?.filter((r) => r.status === "pending") ?? null;
   const joined = joinRequests?.filter((r) => r.status === "approved") ?? null;
-  const canViewJoinStats = course.role === "instructor";
+  const canViewJoinStats = course.role === "instructor" || course.role === "ta";
   const canSync = course.role === "instructor";
   const isInstructor = course.role === "instructor";
   const assignmentSyncJob = latestJobForKind(jobs, ASSIGNMENT_SYNC_KIND);
@@ -486,12 +488,12 @@ export function CourseOverviewPage() {
           <StatCard
             label="Pending joins"
             value={canViewJoinStats ? String(pendingJoins?.length ?? 0) : "—"}
-            hint={canViewJoinStats ? undefined : "Instructors only"}
+            hint={canViewJoinStats ? undefined : "Course staff only"}
           />
           <StatCard
             label="Joined"
             value={canViewJoinStats ? String(joined?.length ?? 0) : "—"}
-            hint={canViewJoinStats ? undefined : "Instructors only"}
+            hint={canViewJoinStats ? undefined : "Course staff only"}
           />
           <StatCard label="Needs review" value={String(needsReview.length)} />
           <StatCard label="Missing IDs" value={String(missingCount)} />

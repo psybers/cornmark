@@ -233,8 +233,8 @@ export function JoinCoursePage() {
             role="status"
             className="mt-4 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900"
           >
-            Your request to join was submitted and is waiting for the course
-            instructor&apos;s approval.
+            Your request to join was submitted and is waiting for course-staff
+            approval.
           </p>
         ) : result === "approved" ? (
           <p
@@ -279,8 +279,8 @@ export function JoinCoursePage() {
       </p>
       <p className="mt-1 text-sm text-slate-600">
         {invite.approval_mode === "auto"
-          ? "This course auto-approves when exactly one active roster student has a login ID or SIS ID equal to either your email or your student ID. Zero, multiple, or conflicting matches are reviewed by an instructor."
-          : "An instructor reviews each join request before access is granted."}
+          ? "This course auto-approves when exactly one active roster student has a login ID or SIS ID equal to either your email or your student ID. Zero, multiple, or conflicting matches are reviewed by course staff."
+          : "An instructor or TA reviews each join request before access is granted."}
       </p>
 
       <div className="mt-4 space-y-3">
@@ -328,8 +328,8 @@ export function JoinCoursePage() {
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
             <p className="mt-1 text-xs text-slate-600">
-              The institutional ID your instructor will verify against the
-              course roster.
+              The institutional ID course staff will verify against the course
+              roster.
             </p>
             <FieldErrors id="join-student-id" messages={fieldErrors.student_id} />
           </div>
@@ -393,7 +393,7 @@ export function JoinCoursePage() {
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
             <p className="mt-1 text-xs text-slate-600">
-              The name your instructor will verify against the course roster.
+              The name course staff will verify against the course roster.
             </p>
             <FieldErrors id="join-name" messages={fieldErrors.name} />
           </div>
@@ -419,8 +419,8 @@ export function JoinCoursePage() {
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
             <p className="mt-1 text-xs text-slate-600">
-              The institutional ID your instructor will verify against the
-              course roster.
+              The institutional ID course staff will verify against the course
+              roster.
             </p>
             <FieldErrors id="join-student-id" messages={fieldErrors.student_id} />
           </div>

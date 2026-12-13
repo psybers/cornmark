@@ -510,16 +510,17 @@ describe("RosterPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("hides the registration queue from TAs and never requests it", async () => {
+  it("shows the student join queue to TAs but keeps invite management hidden", async () => {
     const fetchMock = stubApi({
       "/api/v1/courses/c1/": { ...COURSE, role: "ta" },
     });
     renderApp("/courses/c1/roster");
-    await screen.findByText("Ada Lovelace");
+    expect(await screen.findByText("Student join requests")).toBeInTheDocument();
 
-    expect(screen.queryByText("Student join requests")).not.toBeInTheDocument();
     const called = (fetchMock.mock.calls as unknown as [string][]).map(([u]) => u);
-    expect(called.some((u) => u.includes("/registrations/"))).toBe(false);
+    expect(called.some((u) => u.includes("/registrations/"))).toBe(true);
+    expect(called.some((u) => u.includes("/invite/"))).toBe(false);
+    expect(screen.queryByText("Student join invite")).not.toBeInTheDocument();
   });
 
   it("lets an instructor clear a single review flag", async () => {

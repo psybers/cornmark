@@ -18,7 +18,7 @@ Instructors edit course settings such as name/description/term/year, **anonymous
 ## Staff roles
 
 - **Instructor** — full control: course setup, membership, exam ingestion and matching, grading setup, review approval, and grade export.
-- **TA** — can grade, review, and download review/gradebook-import CSV files, but cannot edit setup or membership, manage exam ingestion/matching, approve review for export, or export grades to the LMS.
+- **TA** — can grade, review, download review/gradebook-import CSV files, and approve/reject/revoke student join requests, but cannot edit setup, manage instructor/TA membership or invites, manage exam ingestion/matching, approve review for export, or export grades to the LMS.
 
 Only a superadmin creates staff accounts. Instructors add existing users to a course and choose their role; a staff flag alone does not grant access to any course.
 
@@ -37,12 +37,12 @@ Students self-register for course access with one reusable account per email:
 1. Register with an email address, or log in if you already have an account. Registering does not grant course access by itself.
 2. Open the course's **invite code** link or enter the code on the join page, then provide your institutional student ID. A student ID is required on every join request. A student who registered before receiving the invite reuses the same email and password so the request attaches to the existing registration.
 3. The invite controls approval:
-   - **Manual approval** sends the request to the instructor, who links it to an active roster enrollment (or, on a disconnected course with no LMS roster, approves the learner directly) or rejects it.
+   - **Manual approval** sends the request to the course staff queue, where an instructor or TA links it to an active roster enrollment (or, on a disconnected course with no LMS roster, approves the learner directly) or rejects it.
    - **Auto-approve on roster match** approves the request immediately only when exactly one active roster student has a login ID or SIS ID equal to either the claimed email or the claimed student ID; zero, multiple, or conflicting matches stay in the manual queue. This mode needs an LMS-linked course — disconnected courses always use manual approval.
 
-An instructor may revoke approved access later. Access is never inferred from a claimed email or name alone except under the exact auto-approve rule above.
+An instructor or TA may revoke approved access later. Access is never inferred from a claimed email or name alone except under the exact auto-approve rule above.
 
-Once approved, the course appears as a tab under **Your courses** on the home page; selecting the tab shows that course's coursework and keeps the choice in the page URL (`?course=<id>`). A pending join request also appears as a tab — opening it shows that the request is awaiting instructor approval, with a **Cancel request** option (confirmed before it takes effect) if you no longer want the course.
+Once approved, the course appears as a tab under **Your courses** on the home page; selecting the tab shows that course's coursework and keeps the choice in the page URL (`?course=<id>`). A pending join request also appears as a tab — opening it shows that the request is awaiting course-staff approval, with a **Cancel request** option (confirmed before it takes effect) if you no longer want the course.
 
 ![Learner home page](images/learner-home.png)
 

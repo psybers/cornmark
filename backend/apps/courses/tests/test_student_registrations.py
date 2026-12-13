@@ -2,9 +2,9 @@
 ADR 0038 and its multi-course/invite amendment).
 
 Covers the public registration and invite/join endpoints, the
-course-scoped instructor API (list/approve/reject/revoke on join
-requests), invite management (create/rotate/disable, auto-approve mode),
-multi-course account reuse, the authorization matrix
+course-scoped staff API (list/approve/reject/revoke on student join
+requests), instructor-only invite management (create/rotate/disable,
+auto-approve mode), multi-course account reuse, the authorization matrix
 (TA/non-member/staff flags), learner scope, state-transition conflicts,
 and real-PostgreSQL concurrency for the approval races.
 """
@@ -324,15 +324,17 @@ def test_registration_list_supports_status_and_search_filters(
 
 
 @pytest.mark.django_db
-def test_ta_and_nonmember_cannot_read_registration_queue(
+def test_ta_can_read_registration_queue_but_nonmember_cannot(
     csrf_client: Client, course: Course, ta: User, outsider: User
 ) -> None:
     _invite, token = _make_invite(course)
-    _join(token)
+    _registration, join_request = _join(token)
     CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
 
     _login(csrf_client, "ta@example.com")
-    assert csrf_client.get(_list_url(course)).status_code == 403
+    response = csrf_client.get(_list_url(course))
+    assert response.status_code == 200
+    assert [r["id"] for r in _json(response)["results"]] == [str(join_request.pk)]
 
     _login(csrf_client, "outsider@example.com")
     assert csrf_client.get(_list_url(course)).status_code == 404
@@ -636,34 +638,50 @@ def test_approve_conflicts_when_account_already_exists(
 
 
 @pytest.mark.django_db
-def test_ta_and_nonmember_cannot_decide_join_requests(
+def test_ta_can_decide_student_join_requests_but_nonmember_cannot(
     csrf_client: Client, course: Course, enrollment: Enrollment, ta: User, outsider: User
 ) -> None:
-    _registration, join_request = _join(_make_invite(course)[1])
     CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    token = _make_invite(course)[1]
+    _registration, approve_request = _join(token, email="approve-me@example.com", student_id="S101")
 
     _login(csrf_client, "ta@example.com")
-    assert (
-        _send(
-            csrf_client,
-            "POST",
-            _action_url(course, join_request, "approve"),
-            {"enrollment_id": enrollment.pk},
-        ).status_code
-        == 403
+    response = _send(
+        csrf_client,
+        "POST",
+        _action_url(course, approve_request, "approve"),
+        {"enrollment_id": enrollment.pk},
     )
-    assert (
-        _send(csrf_client, "POST", _action_url(course, join_request, "reject")).status_code == 403
-    )
+    assert response.status_code == 200
+    body = _json(response)
+    assert body["status"] == "approved"
+    assert body["decided_by_email"] == "ta@example.com"
+    approve_request.refresh_from_db()
+    assert approve_request.decided_by == ta
 
+    response = _send(csrf_client, "POST", _action_url(course, approve_request, "revoke"))
+    assert response.status_code == 200
+    assert _json(response)["status"] == "revoked"
+    approve_request.refresh_from_db()
+    assert approve_request.status == CourseJoinRequest.Status.REVOKED
+
+    _registration, reject_request = _join(token, email="reject-me@example.com", student_id="S102")
+    response = _send(csrf_client, "POST", _action_url(course, reject_request, "reject"))
+    assert response.status_code == 200
+    assert _json(response)["status"] == "rejected"
+    reject_request.refresh_from_db()
+    assert reject_request.status == CourseJoinRequest.Status.REJECTED
+    assert reject_request.decided_by == ta
+
+    outsider_join = _join(token, email="outsider-target@example.com", student_id="S103")[1]
     _login(csrf_client, "outsider@example.com")
     for action in ("approve", "reject", "revoke"):
-        url = _action_url(course, join_request, action)
+        url = _action_url(course, outsider_join, action)
         payload = {"enrollment_id": enrollment.pk} if action == "approve" else None
         assert _send(csrf_client, "POST", url, payload).status_code == 404
 
-    join_request.refresh_from_db()
-    assert join_request.status == "pending"
+    outsider_join.refresh_from_db()
+    assert outsider_join.status == CourseJoinRequest.Status.PENDING
 
 
 @pytest.mark.django_db

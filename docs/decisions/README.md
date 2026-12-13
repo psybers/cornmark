@@ -145,6 +145,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0125](0125-matched-work-learner-exam-visibility.md) | Matched-work learner exam visibility | Accepted |
 | [0126](0126-ta-gradebook-csv-downloads.md) | TA gradebook-import CSV downloads | Accepted |
 | [0127](0127-ta-answer-grouping-run-lifecycle.md) | TA answer-grouping run lifecycle control | Accepted |
+| [0128](0128-ta-student-join-request-decisions.md) | TA student join-request decisions | Accepted |
 
 ## Pending decisions
 
