@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -160,6 +160,31 @@ describe("PdfViewerDialog", () => {
     expect(second.onClose).not.toHaveBeenCalled();
     await user.click(screen.getByTestId("pdf-viewer-backdrop"));
     expect(second.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves focus inside on open and traps Tab within the dialog", async () => {
+    renderViewer();
+    await screen.findByTestId("pdf-document");
+
+    const dialog = screen.getByRole("dialog", { name: "PDF viewer — Packet 1" });
+    // Focus starts inside the dialog on the first control.
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Close PDF viewer" }),
+    );
+
+    // Tab from the last focusable control wraps back to the first.
+    screen.getByRole("button", { name: "Rotate 90 degrees" }).focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Close PDF viewer" }),
+    );
+
+    // Shift+Tab from the first control wraps to the last.
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Rotate 90 degrees" }),
+    );
   });
 
   it("locks page scroll while open and restores it on close", async () => {

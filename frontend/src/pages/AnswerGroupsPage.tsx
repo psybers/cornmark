@@ -54,6 +54,7 @@ import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { StatusBadge, type StatusTone } from "../components/StatusBadge";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { applyRangeToggle } from "../lib/rangeSelection";
+import { useDialogFocus } from "../lib/useDialogFocus";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatLocalDateTime } from "../lib/timezone";
 
@@ -126,6 +127,10 @@ export function AnswerGroupsPage() {
   const [ink, setInk] = useState<InkVariant>("");
   const [gradeWarningOpen, setGradeWarningOpen] = useState(false);
   const [gradingNav, setGradingNav] = useState(false);
+  const gradeWarningRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocus(gradeWarningOpen, gradeWarningRef, {
+    onEscape: () => setGradeWarningOpen(false),
+  });
   // First-visit MC auto-detection note (question-scoped so it never
   // leaks onto another question's config).
   const [autoConfigNote, setAutoConfigNote] = useState<{
@@ -1181,13 +1186,14 @@ export function AnswerGroupsPage() {
 
       {gradeWarningOpen ? (
         <div
+          ref={gradeWarningRef}
           role="dialog"
           aria-modal="true"
-          aria-label="Ungraded groups warning"
+          aria-labelledby="grade-warning-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
         >
           <div className="w-full max-w-sm rounded-lg bg-white p-5 shadow-lg">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 id="grade-warning-title" className="text-base font-semibold text-slate-900">
               Some groups are not finalized
             </h2>
             <p className="mt-1 text-sm text-slate-600">

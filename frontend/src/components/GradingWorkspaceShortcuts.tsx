@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { isDialogTarget, isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
+import { useDialogFocus } from "../lib/useDialogFocus";
 
 export interface GradingShortcutEntry {
   keys: string;
@@ -103,53 +104,7 @@ export function GradingShortcutHelpDialog({
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  const closeRef = useRef(onClose);
-  useEffect(() => {
-    closeRef.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    if (!open) return;
-    const opener =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const dialog = dialogRef.current;
-    const focusables = () =>
-      dialog
-        ? Array.from(
-            dialog.querySelectorAll<HTMLElement>(
-              'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-            ),
-          ).filter((el) => !el.hasAttribute("disabled"))
-        : [];
-    focusables()[0]?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        closeRef.current();
-        return;
-      }
-      if (e.key !== "Tab" || !dialog) return;
-      const items = focusables();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey) {
-        if (active === first || !dialog.contains(active)) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else if (active === last || !dialog.contains(active)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      opener?.focus();
-    };
-  }, [open]);
+  useDialogFocus(open, dialogRef, { onEscape: onClose });
 
   if (!open) return null;
 
@@ -158,11 +113,11 @@ export function GradingShortcutHelpDialog({
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      aria-label="Keyboard shortcuts"
+      aria-labelledby="grading-shortcut-help-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
     >
       <div className="w-full max-w-md rounded-lg bg-white p-5 shadow-lg">
-        <h2 className="text-base font-semibold text-slate-900">Keyboard shortcuts</h2>
+        <h2 id="grading-shortcut-help-title" className="text-base font-semibold text-slate-900">Keyboard shortcuts</h2>
         <p className="mt-1 text-sm text-slate-600">
           Shortcuts are disabled while typing in inputs, in dialogs, and on
           conflicting controls. Save shortcuts remain available while editing.

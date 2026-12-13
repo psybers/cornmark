@@ -15,7 +15,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type RefObject,
 } from "react";
 import {
   Link,
@@ -48,7 +47,8 @@ import {
   type InkVariant,
   type ViewerStateResponse,
 } from "../api/client";
-import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
+import { isDialogTarget, isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
+import { useDialogFocus } from "../lib/useDialogFocus";
 import { ExamRegradeResolveControls } from "../components/ExamRegradeResolve";
 import { GradingControls } from "../components/GradingControls";
 import { HelpLink } from "../components/HelpLink";
@@ -83,50 +83,6 @@ const fileUrl = (courseId: string, fileId: number) =>
 // Stable empty list: a fresh `[]` per render would retrigger the
 // editor's resync-on-identity-change logic forever.
 const EMPTY_PAGE_SELECTIONS: NonNullable<GradingWorkspace["page_selections"]> = [];
-
-// Modal dialog focus management: move focus inside on open, trap Tab
-// within the dialog, and restore focus to the opener on close.
-function useDialogFocus(open: boolean, dialogRef: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    if (!open) return;
-    const opener =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    const dialog = dialogRef.current;
-    const focusables = () =>
-      dialog
-        ? Array.from(
-            dialog.querySelectorAll<HTMLElement>(
-              'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-            ),
-          ).filter((el) => !el.hasAttribute("disabled"))
-        : [];
-    focusables()[0]?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Tab" || !dialog) return;
-      const items = focusables();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey) {
-        if (active === first || !dialog.contains(active)) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else if (active === last || !dialog.contains(active)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      opener?.focus();
-    };
-  }, [open, dialogRef]);
-}
 
 function ProgressBar({
   label,
@@ -773,12 +729,15 @@ export function GradingPage() {
   );
 
   const shortcutsActive =
-    blocker.state !== "blocked" && !helpOpen && workspace !== null;
+    blocker.state !== "blocked" &&
+    !helpOpen &&
+    !selectionsOpen &&
+    workspace !== null;
 
   useEffect(() => {
     if (!shortcutsActive) return;
     const onKey = (e: KeyboardEvent) => {
-      if (isEditableTarget(e.target)) return;
+      if (isEditableTarget(e.target) || isDialogTarget(e.target)) return;
       // "?" inherently requires Shift on US layouts, so it is handled
       // before the modified-key guard; Ctrl/Meta/Alt still suppress it.
       if (e.key === "?") {
@@ -836,8 +795,20 @@ export function GradingPage() {
   ]);
 
   // Help + page-selection dialogs share modal focus management.
-  useDialogFocus(helpOpen, helpDialogRef);
-  useDialogFocus(selectionsOpen, selectionsDialogRef);
+  useDialogFocus(helpOpen, helpDialogRef, {
+    onEscape: () => setHelpOpen(false),
+  });
+  useDialogFocus(selectionsOpen, selectionsDialogRef, {
+    onEscape: () => setSelectionsOpen(false),
+  });
+  const navDialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocus(blocker.state === "blocked", navDialogRef, {
+    onEscape: () => {
+      // Treat Escape as "stay" rather than discarding edits implicitly.
+      pendingAnnounceRef.current = null;
+      blocker.reset?.();
+    },
+  });
 
   const onAnchorConsumed = useCallback(() => setRestoreAnchor(null), []);
 
@@ -1499,11 +1470,11 @@ export function GradingPage() {
           ref={selectionsDialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label="Question page selections"
+          aria-labelledby="selections-dialog-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
         >
           <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-lg bg-white p-5 shadow-lg">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 id="selections-dialog-title" className="text-base font-semibold text-slate-900">
               Question page selections
             </h2>
             <p className="mt-1 text-sm text-slate-600">
@@ -1564,11 +1535,11 @@ export function GradingPage() {
           ref={helpDialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label="Keyboard shortcuts"
+          aria-labelledby="grading-help-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
         >
           <div className="w-full max-w-md rounded-lg bg-white p-5 shadow-lg">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 id="grading-help-title" className="text-base font-semibold text-slate-900">
               Keyboard shortcuts
             </h2>
             <p className="mt-1 text-sm text-slate-600">
@@ -1605,13 +1576,14 @@ export function GradingPage() {
       {/* Navigation guard: flush or explicitly abandon unsaved edits. */}
       {blocker.state === "blocked" && (
         <div
+          ref={navDialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label="Unsaved grading changes"
+          aria-labelledby="unsaved-nav-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
         >
           <div className="w-full max-w-sm rounded-lg bg-white p-5 shadow-lg">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 id="unsaved-nav-title" className="text-base font-semibold text-slate-900">
               Unsaved grading changes
             </h2>
             <p className="mt-1 text-sm text-slate-600">
