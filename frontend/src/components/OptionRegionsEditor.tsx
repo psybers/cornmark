@@ -250,7 +250,7 @@ export function OptionRegionsEditor({
               role="button"
               tabIndex={disabled ? -1 : 0}
               aria-label={`Option region ${label}`}
-              className="absolute cursor-move border-2 border-sky-600 bg-sky-500/10 focus:outline-none focus:ring-2 focus:ring-sky-800"
+              className="absolute cursor-move border-2 border-sky-600 bg-sky-500/10 focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:ring-2 focus-visible:ring-sky-800"
               style={{
                 left: `${x * 100}%`,
                 top: `${y * 100}%`,
@@ -280,7 +280,7 @@ export function OptionRegionsEditor({
                 role="button"
                 aria-label={`Resize option region ${label}`}
                 tabIndex={disabled ? -1 : 0}
-                className="absolute -bottom-1 -right-1 h-3 w-3 cursor-nwse-resize rounded-sm border border-sky-700 bg-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-900"
+                className="absolute -bottom-1 -right-1 h-3 w-3 cursor-nwse-resize rounded-sm border border-sky-700 bg-sky-500 focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:ring-1 focus-visible:ring-sky-900"
                 onPointerDown={(e) => startBoxDrag(i, "resize", e)}
                 onKeyDown={(e) => onBoxKeyDown(i, e, true)}
               />

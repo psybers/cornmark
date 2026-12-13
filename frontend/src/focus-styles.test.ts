@@ -8,7 +8,7 @@ describe("systematic focus-visible styling", () => {
   it("defines one base-layer sky focus ring for keyboard-focusable controls", () => {
     expect(css).toContain("@layer base");
     expect(css).toContain("):focus-visible");
-    expect(css).toContain("outline: 2px solid #0284c7");
+    expect(css).toContain("outline: 2px solid var(--color-sky-600)");
     expect(css).toContain("outline-offset: 2px");
   });
 
@@ -20,7 +20,7 @@ describe("systematic focus-visible styling", () => {
       "select",
       "textarea",
       "summary",
-      '[contenteditable="true"]',
+      '[contenteditable]:not([contenteditable="false"])',
       '[tabindex]:not([tabindex="-1"])',
     ]) {
       expect(css).toContain(selector);
