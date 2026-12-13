@@ -218,6 +218,7 @@ describe("CodeProjectGradingPage", () => {
     expect(screen.getByText("test_parse")).toBeInTheDocument();
     expect(screen.getByText("Style")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Style graded progress" })).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 1 (2 submissions)")).toBeInTheDocument();
 
     const student = screen.getByRole("link", { name: "Ada Learner" });
     expect(student).toHaveAttribute("href", "/courses/1/code-projects/2/submissions/7");
@@ -232,7 +233,7 @@ describe("CodeProjectGradingPage", () => {
     stubFetch();
     renderMatrix();
     await screen.findByRole("heading", { name: "Grading" });
-    await userEvent.selectOptions(screen.getByLabelText("Rows"), "needs_manual");
+    await userEvent.selectOptions(screen.getByLabelText("Grading state"), "needs_manual");
     expect(screen.queryByRole("link", { name: "Ada Learner" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Grace Learner" })).toBeInTheDocument();
   });
