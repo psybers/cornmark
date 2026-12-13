@@ -18,6 +18,22 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 
 - `cd frontend && pnpm typecheck` — clean; `pnpm lint` — clean.
 - New regression coverage: `useDialogFocus.test.tsx` (7 hook tests: initial focus, explicit target, both trap directions, Escape, restoration, closed-passivity) plus per-dialog focus/trap/Escape/restore tests in AnswerGroupsPage, ExamTemplatePage, ScreenshotLightbox, GradingWorkspaceShortcuts, PdfViewerDialog, GradingPage (unsaved-changes dialog), and CodeProjectAttemptPage (debug dialog) suites.
+## Accessibility remediation — A11Y-02 keyboard-operable PDF panning (2026-12-12)
+
+### Completed
+
+- `PdfPane`'s viewport is now a focusable named region (`role="group"`, `aria-label` via the new `viewerLabel` prop, visible focus ring) — keyboard users can reach it by Tab.
+- Keyboard panning inside the focused viewer: arrow keys pan in small steps, Shift+arrows and PageUp/PageDown pan in large steps, Home returns to the initial centred position, and +/- zoom. Handled keys stop propagating, so the grading workspace's global arrow shortcuts do not fire while panning — the shortcut-help dialogs in GradingPage, QuizQuestionGradePage, and ProjectManualGradePage document the viewer-scoped keys.
+- Single-pointer pan controls (WCAG 2.5.7 dragging-movement alternative): a compact directional pad floats at the viewport's bottom-left, so panning no longer requires a drag gesture.
+- Plain wheel/trackpad scrolling is no longer unconditionally intercepted: when the whole page fits inside the viewport there is nothing to pan and the browser's normal scroll behavior is preserved.
+- Keyboard instructions are available both as screen-reader-only text and as a subtle visible hint inside the viewport.
+- Review hardening: pointer presses on the pan pad are excluded from the viewport's drag capture (clicks could otherwise be retargeted or double-pan), modified browser/system shortcuts (Ctrl/⌘+±, Alt+arrows) pass through untouched, the wheel-intercept fit check only trusts measurements keyed to the current render and never fires during a zoom gesture, and the help entries live only on pages that actually embed `PdfPane` (GradingPage documents the focus-scoped PageUp/PageDown override).
+- Removed completed issue A11Y-02 from `ADA-PLAN.md`.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-a11y-pdfpan`)
+
+- `cd frontend && pnpm typecheck` — clean.
+- `npx vitest run src/components/PdfPane.test.tsx` — 8 tests passing, including new coverage: focusable named region, arrow/Shift/PageUp/Home pan math, +/- zoom wiring, non-propagation to window-level shortcut listeners, and single-pointer pan-pad controls.
 
 ## 2025 accessibility remediation: A11Y-07 contrast tokens
 

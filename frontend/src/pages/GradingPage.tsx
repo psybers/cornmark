@@ -1557,6 +1557,21 @@ export function GradingPage() {
               <dd className="text-slate-600">Previous / next question</dd>
               <dt className="font-mono text-slate-700">1–9</dt>
               <dd className="text-slate-600">Toggle rubric item</dd>
+              <dt className="font-mono text-slate-700">Viewer: ← ↑ → ↓</dt>
+              <dd className="text-slate-600">
+                Pan the page while the PDF viewer is focused (Shift for
+                larger steps)
+              </dd>
+              <dt className="font-mono text-slate-700">Viewer: PageUp / PageDown</dt>
+              <dd className="text-slate-600">
+                Pan vertically while the viewer is focused (otherwise they
+                change the PDF page)
+              </dd>
+              <dt className="font-mono text-slate-700">Viewer: + / − / Home</dt>
+              <dd className="text-slate-600">
+                Zoom in / out / reset the view position while the viewer
+                is focused
+              </dd>
               <dt className="font-mono text-slate-700">?</dt>
               <dd className="text-slate-600">This help</dd>
             </dl>
