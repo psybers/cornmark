@@ -1038,7 +1038,7 @@ describe("LearnerQuizPage", () => {
     // screen-reader users land at the start of the content.
     await userEvent.click(screen.getByRole("button", { name: "Section B" }));
     expect(await screen.findByRole("textbox", { name: "Question in B" })).toBeInTheDocument();
-    const heading = screen.getByRole("heading", { name: "Section B", exact: true });
+    const heading = screen.getByRole("heading", { name: "Section B" });
     expect(document.activeElement).toBe(heading);
     expect(heading).toHaveAttribute("tabindex", "-1");
 
@@ -1047,6 +1047,25 @@ describe("LearnerQuizPage", () => {
       "aria-current",
       "page",
     );
+  });
+
+  it("does not steal focus on step navigation after re-selecting the current page", async () => {
+    stubFetch({ quiz: PAGINATED_QUIZ, attempt: attemptDoc() });
+    renderPage();
+    expect(await screen.findByRole("textbox", { name: "Define osmosis" })).toBeInTheDocument();
+
+    // Clicking the already-current page chip focuses its heading
+    // immediately (no section change occurs).
+    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    const startHeading = screen.getByRole("heading", { name: "Ungrouped questions" });
+    expect(document.activeElement).toBe(startHeading);
+
+    // A following step navigation must NOT move focus to the heading:
+    // focus stays on the step control for repeated navigation.
+    const next = screen.getByRole("button", { name: "Next →" });
+    await userEvent.click(next);
+    expect(await screen.findByRole("textbox", { name: "Question in A" })).toBeInTheDocument();
+    expect(document.activeElement).toBe(next);
   });
 
   it("autosaves answers typed on later quiz pages", async () => {
