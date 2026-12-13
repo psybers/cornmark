@@ -2,6 +2,31 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## TA permissions — answer-grouping run lifecycle (2026-12-13)
+
+### Completed
+
+- Recorded [ADR 0127](decisions/0127-ta-answer-grouping-run-lifecycle.md): instructors and course TAs share feature-specific answer-grouping run lifecycle control. Generic course job create/cancel endpoints remain instructor-only.
+- `POST .../answer-group-runs/{run_id}/cancel/` and `POST .../answer-group-runs/{run_id}/retry/` now rely on the existing grouping role check rather than a second instructor-only check. Unrelated users remain hidden; terminal-state conflict behavior is unchanged.
+- The Answer groups UI now shows **Cancel run** and **Retry as new run** to TAs in the same run states where instructors see them. Retry still creates a new pinned run and preserves the old run.
+- PLAN.md, ARCHITECTURE.md, TESTING.md, AGENTS.md, the answer-grouping product contract, staff help, and the live answer-groups spec comments/assertions now reflect the shared lifecycle permission.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-ta-grouping`)
+
+- `set -a; . ./.env; set +a; cd backend && uv run pytest apps/grouping/tests/test_api.py -q` — 19 passed.
+- `cd frontend && pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` — 38 passed.
+- `set -a; . ./.env; set +a; cd backend && DJANGO_DEBUG=1 uv run ruff check . && DJANGO_DEBUG=1 uv run ruff format --check . && DJANGO_DEBUG=1 uv run mypy . && DJANGO_DEBUG=1 uv run python manage.py check` — Ruff clean, 444 files formatted, strict mypy clean, Django system check clean.
+- `set -a; . ./.env; set +a; cd backend && DJANGO_DEBUG=1 uv run pytest apps/grading/tests apps/assignments/tests apps/grouping/tests -q -n auto --dist loadfile` — 469 passed.
+- `set -a; . ./.env; set +a; cd backend && DJANGO_DEBUG=1 uv run pytest tests/test_api_authorization_audit.py -q` — 4 passed.
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — typecheck/lint clean; 116 files / 1064 tests passed; production build completed with the existing large-chunk warning only.
+- `./scripts/check-api-drift.sh` — API contract artifacts are up to date (existing spectacular serializer/collision warnings only; no schema/type diff because this is a runtime authorization change).
+- `git diff --check` — clean.
+
+### Limitations
+
+- The live Playwright answer-groups spec was not rerun because its documented setup requires resetting shared demo state, which the worktree workflow forbids; its TA assertion was updated to avoid treating terminal-run control absence as a permission check. API and component regression tests cover TA cancel/retry visibility and success.
+- Cancellation remains cooperative job cancellation, not instantaneous termination of an in-progress OCR item.
+
 ## TA permissions — gradebook-import CSV downloads (2026-12-13)
 
 ### Completed

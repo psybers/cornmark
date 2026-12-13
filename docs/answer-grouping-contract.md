@@ -160,9 +160,10 @@ Staleness rules:
 
 ## 6. Permissions
 
-- **Instructors and course TAs** may start analyses, view the Answer
-  groups view, and edit groups (merge, split, move, label, delete),
-  including creating manual groups with no machine suggestion.
+- **Instructors and course TAs** may start, cancel, retry, and view
+  analyses in the Answer groups view, and edit groups (merge, split,
+  move, label, delete), including creating manual groups with no
+  machine suggestion.
   Deleting a group returns its members to `ungrouped`; per-answer
   grading results are untouched. An explicit move (single answer or
   a bulk "Move selected to" selection) may place even a
@@ -175,8 +176,10 @@ Staleness rules:
   emptied by the move is deleted.
 - All authorization is server-side per PLAN.md §4: every run action,
   crop/thumbnail request, recognition-evidence read, and group edit is
-  course-scoped. TAs have no setup/membership/export privileges; this
-  feature adds none.
+  course-scoped. Generic course job create/cancel endpoints remain
+  instructor-only, but answer-grouping run start/cancel/retry is shared
+  with TAs per ADR 0127. TAs otherwise have no setup/membership/export
+  privileges; this feature adds none.
 - Only superadmin-created users and roster-linked learners exist;
   students have no access to grouping data.
 

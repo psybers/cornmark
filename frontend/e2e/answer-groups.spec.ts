@@ -26,10 +26,9 @@ import { expect, test, type Page } from "@playwright/test";
  * Covers the PLAN.md Phase 13 UI surfaces: instructor reviews a
  * finalized group (evidence + answer crops), the grading workspace
  * group-grade preview → confirm → apply flow with per-member results,
- * and the TA view (no instructor-only run controls — note contract
- * §6 permits TAs to edit groups, so "read-only" here means the
- * instructor-only lifecycle buttons are absent, not that TAs cannot
- * edit).
+ * and the TA view (group data plus edit controls; run lifecycle
+ * control permissions are covered by component/API tests because a
+ * terminal seeded run shows neither cancel nor retry to any role).
  *
  * Run:
  *   cd backend && DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo
@@ -539,9 +538,7 @@ test.describe("answer groups workflow", () => {
     expect(scores[0]).toMatch(/^\d+\.\d{2}$/);
   });
 
-  test("TA sees the group data without instructor-only run controls", async ({
-    page,
-  }) => {
+  test("TA sees the group data and edit controls", async ({ page }) => {
     await login(page, TA);
     await page.goto(groupsUrl());
 
@@ -557,16 +554,11 @@ test.describe("answer groups workflow", () => {
       card.getByRole("link", { name: /Open in grading workspace/ }).first(),
     ).toBeVisible();
 
-    // Run lifecycle controls are instructor-only. On a succeeded run
-    // neither role sees them, so this asserts the TA-facing contract:
-    // group review is fully readable and group editing stays available
-    // to TAs per contract §6 — there are simply no run cancel/retry
-    // buttons for anyone here.
+    // Group review is fully readable and group editing stays available
+    // to TAs per contract §6/ADR 0127. The seeded run is terminal, so
+    // cancel/retry visibility is intentionally not asserted here.
     await expect(
-      page.getByRole("button", { name: "Cancel run" }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Retry as new run" }),
-    ).toHaveCount(0);
+      card.getByRole("button", { name: "Unfinalize" }),
+    ).toBeVisible();
   });
 });
