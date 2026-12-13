@@ -16,6 +16,7 @@ import {
 } from "../api/client";
 import { MarkdownField } from "../components/MarkdownField";
 import { PdfAssignmentGroupsPanel } from "../components/PdfAssignmentGroupsPanel";
+import { PublishControls } from "../components/PublishControls";
 import {
   assessmentWindowPayload,
   RegradeWindowFields,
@@ -40,6 +41,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { useSavedFeedback } from "../lib/useSavedFeedback";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -73,7 +75,6 @@ export function PdfAssignmentPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [confirmingUnpublish, setConfirmingUnpublish] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -111,7 +112,6 @@ export function PdfAssignmentPage() {
     if (!pdf) return;
     setBusy(true);
     setPublishError(null);
-    setConfirmingUnpublish(false);
     try {
       setPdf(await unpublishPdfAssignment(courseId, pdf.id, pdf.revision));
     } catch (e) {
@@ -147,78 +147,45 @@ export function PdfAssignmentPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold text-slate-900">Settings</h1>
-          <span className="text-sm text-slate-600">{pdf.points_possible} pts</span>
-          <StatusBadge
-            state={pdf.state}
-            tone={pdf.state === "published" ? "success" : "neutral"}
-
-          >
-            {pdf.state === "published" ? "Published" : "Draft"}
-          </StatusBadge>
-        </div>
-        <p className="mt-1 text-sm text-slate-600">
-          {pdf.state === "draft"
-            ? "Draft — hidden from learners until published. "
-            : ""}
-          Opens{" "}
-          {pdf.effective_open_at
-            ? formatDateTimeInTimeZone(pdf.effective_open_at, lmsTimeZone)
-            : "anytime"}
-          {" · due "}
-          {pdf.effective_due_at
-            ? formatDateTimeInTimeZone(pdf.effective_due_at, lmsTimeZone)
-            : "no deadline"}
-          {pdf.open_at || pdf.due_at ? " (overrides set)" : ""}
-        </p>
-        {isStaff ? (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {pdf.state === "draft" ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handlePublish()}
-                className="rounded bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
-              >
-                Publish assignment
-              </button>
-            ) : !pdf.can_unpublish ? null : confirmingUnpublish ? (
-              <span className="flex items-center gap-2 text-sm">
-                <span className="text-amber-700">
-                  Unpublish? Learners lose access; blocked once submissions exist.
-                </span>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleUnpublish()}
-                  className="font-medium text-amber-700 hover:underline"
-                >
-                  Confirm
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmingUnpublish(false)}
-                  className="text-slate-600 hover:underline"
-                >
-                  Cancel
-                </button>
-              </span>
-            ) : (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setConfirmingUnpublish(true)}
-                className="rounded border border-amber-600 px-3 py-1.5 text-sm font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-50"
-              >
-                Unpublish
-              </button>
-            )}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-semibold text-slate-900">Settings</h1>
+            <span className="text-sm text-slate-600">{pdf.points_possible} pts</span>
+            <StatusBadge
+              state={pdf.state}
+              tone={pdf.state === "published" ? "success" : "neutral"}
+            >
+              {pdf.state === "published" ? "Published" : "Draft"}
+            </StatusBadge>
           </div>
-        ) : null}
-        {publishError ? (
-          <InlineError className="mt-2">{publishError}</InlineError>
+          <p className="mt-1 text-sm text-slate-600">
+            {pdf.state === "draft"
+              ? "Draft — hidden from learners until published. "
+              : ""}
+            Opens{" "}
+            {pdf.effective_open_at
+              ? formatDateTimeInTimeZone(pdf.effective_open_at, lmsTimeZone)
+              : "anytime"}
+            {" · due "}
+            {pdf.effective_due_at
+              ? formatDateTimeInTimeZone(pdf.effective_due_at, lmsTimeZone)
+              : "no deadline"}
+            {pdf.open_at || pdf.due_at ? " (overrides set)" : ""}
+          </p>
+        </div>
+        {isStaff ? (
+          <PublishControls
+            published={pdf.state === "published"}
+            publishLabel="Publish assignment"
+            publishDescription="Publish this assignment? Learners can open it when the open date arrives."
+            unpublishDescription="Unpublish? Learners lose access; blocked once submissions exist."
+            busy={busy}
+            error={publishError}
+            canUnpublish={pdf.can_unpublish}
+            onPublish={() => void handlePublish()}
+            onUnpublish={() => void handleUnpublish()}
+          />
         ) : null}
       </div>
 
@@ -433,7 +400,17 @@ function PdfAssignmentSettingsForm({
     clearErrors,
     applyApiError,
   } = useFormErrors("Failed to save settings.");
-  const [savedTick, setSavedTick] = useState(false);
+  const formValues = [
+    openAt,
+    dueAt,
+    groupSubmissions,
+    groupMaxSize,
+    description,
+    windowMode,
+    windowDays,
+    late,
+  ];
+  const savedFeedback = useSavedFeedback(formValues);
 
   // Fields initialize from the loaded document and stay local afterwards:
   // a stale expected_revision returns 409 with input preserved rather than
@@ -464,7 +441,7 @@ function PdfAssignmentSettingsForm({
     }
     setBusy(true);
     clearErrors();
-    setSavedTick(false);
+    savedFeedback.reset();
     try {
       const saved = await updatePdfAssignment(courseId, pdf.id, {
         open_at: parseInTimeZone(openAt, timeZone),
@@ -477,7 +454,7 @@ function PdfAssignmentSettingsForm({
         expected_revision: pdf.revision,
       });
       onSaved(saved);
-      setSavedTick(true);
+      savedFeedback.markSaved(formValues);
     } catch (e) {
       applyApiError(e, PDF_SETTINGS_FIELD_TARGETS, "Failed to save settings.");
     } finally {
@@ -495,7 +472,7 @@ function PdfAssignmentSettingsForm({
           <FieldErrorSummary errors={fieldErrors} targets={PDF_SETTINGS_FIELD_TARGETS} />
           <FormError message={formError} className="mt-3 text-sm text-red-700" />
         </div>
-        {savedTick ? (
+        {savedFeedback.saved ? (
           <p role="status" className="text-sm text-emerald-700 sm:col-span-2">
             Settings saved.
           </p>
@@ -510,7 +487,6 @@ function PdfAssignmentSettingsForm({
             value={openAt}
             onChange={(e) => {
               setOpenAt(e.target.value);
-              setSavedTick(false);
               clearFieldError("open_at");
             }}
             {...fieldErrorProps("pdfs-open", fieldErrors.open_at)}
@@ -528,7 +504,6 @@ function PdfAssignmentSettingsForm({
             value={dueAt}
             onChange={(e) => {
               setDueAt(e.target.value);
-              setSavedTick(false);
               clearFieldError("due_at");
             }}
             {...fieldErrorProps("pdfs-due", fieldErrors.due_at)}
@@ -546,7 +521,6 @@ function PdfAssignmentSettingsForm({
               value={description}
               onChange={(v) => {
                 setDescription(v);
-                setSavedTick(false);
                 clearFieldError("description");
               }}
               ariaInvalid={Boolean(fieldErrors.description?.length)}
@@ -565,7 +539,6 @@ function PdfAssignmentSettingsForm({
               checked={groupSubmissions}
               onChange={(e) => {
                 setGroupSubmissions(e.target.checked);
-                setSavedTick(false);
                 clearFieldError("group_submissions");
               }}
               {...fieldErrorProps("pdfs-group-submissions", fieldErrors.group_submissions)}
@@ -590,7 +563,6 @@ function PdfAssignmentSettingsForm({
                 value={groupMaxSize}
                 onChange={(e) => {
                   setGroupMaxSize(e.target.value);
-                  setSavedTick(false);
                   clearFieldError("group_max_size");
                 }}
                 {...fieldErrorProps("pdfs-group-max", fieldErrors.group_max_size)}
@@ -606,12 +578,10 @@ function PdfAssignmentSettingsForm({
           days={windowDays}
           onModeChange={(mode) => {
             setWindowMode(mode);
-            setSavedTick(false);
             clearFieldError("regrade_request_window_unlimited");
           }}
           onDaysChange={(value) => {
             setWindowDays(value);
-            setSavedTick(false);
             clearFieldError("regrade_request_window_days");
           }}
           modeErrors={fieldErrors.regrade_request_window_unlimited}
@@ -624,7 +594,6 @@ function PdfAssignmentSettingsForm({
               value={late}
               onChange={(next) => {
                 setLate(next);
-                setSavedTick(false);
                 clearFieldError("late_cutoff_at");
                 clearFieldError("late_penalty");
               }}

@@ -209,6 +209,31 @@ describe("CodeProjectPage", () => {
     );
   });
 
+
+  it("runs the unpublish confirm flow", async () => {
+    const { requests } = stubFetch({
+      project: makeProject({
+        state: "published",
+        active_version: {
+          id: 9,
+          version: 1,
+          published_at: "2025-01-01T00:00:00Z",
+          published_by_email: "staff@example.com",
+        },
+      }),
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Settings", level: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm unpublish" }));
+    await waitFor(() => {
+      const unpublish = requests.find(
+        (r) => r.url.endsWith("/publish/") && r.method === "DELETE",
+      );
+      expect(unpublish?.body).toEqual({ expected_revision: 3 });
+    });
+  });
+
   it("saves the Markdown project description with the settings form", async () => {
     const { requests } = stubFetch();
     renderPage();
@@ -231,6 +256,9 @@ describe("CodeProjectPage", () => {
         expected_revision: 3,
       });
     });
+    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+    fireEvent.change(description, { target: { value: "Revised brief" } });
+    expect(screen.queryByText("Settings saved.")).not.toBeInTheDocument();
   });
 
   it("requires a max group size when enabling group submissions", async () => {

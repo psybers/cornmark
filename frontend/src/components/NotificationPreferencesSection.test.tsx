@@ -98,6 +98,8 @@ describe("NotificationPreferencesSection", () => {
       ).toBe(true),
     );
     expect(await screen.findByText("Preferences saved.")).toBeInTheDocument();
+    await user.click(screen.getByLabelText(/Student access requests/));
+    expect(screen.queryByText("Preferences saved.")).not.toBeInTheDocument();
   });
 
   it("shows only the staff group for staff-only users", async () => {
