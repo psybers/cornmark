@@ -279,7 +279,7 @@ describe("ProjectManualGradePage", () => {
     const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
     expect(dialog).toHaveTextContent("Previous / next student");
     expect(dialog).toHaveTextContent("Save and go to next ungraded student");
-    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close keyboard shortcuts" }));
 
     const score = screen.getByLabelText("Score for Style");
     await userEvent.type(score, "4.50");

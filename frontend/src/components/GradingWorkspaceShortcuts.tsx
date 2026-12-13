@@ -98,10 +98,12 @@ export function GradingShortcutHelpDialog({
   open,
   entries,
   onClose,
+  saveShortcutsAvailable = false,
 }: {
   open: boolean;
   entries: GradingShortcutEntry[];
   onClose: () => void;
+  saveShortcutsAvailable?: boolean;
 }) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useDialogFocus(open, dialogRef, { onEscape: onClose });
@@ -110,17 +112,35 @@ export function GradingShortcutHelpDialog({
 
   return (
     <div
-      ref={dialogRef}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="grading-shortcut-help-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="w-full max-w-md rounded-lg bg-white p-5 shadow-lg">
-        <h2 id="grading-shortcut-help-title" className="text-base font-semibold text-slate-900">Keyboard shortcuts</h2>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="grading-shortcut-help-title"
+        className="w-full max-w-md rounded-lg bg-white p-5 shadow-lg"
+      >
+        <div className="flex items-start justify-between gap-4">
+          <h2 id="grading-shortcut-help-title" className="text-base font-semibold text-slate-900">Keyboard shortcuts</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close keyboard shortcuts"
+            className="rounded px-2 py-1 text-xl leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-sky-600"
+          >
+            ×
+          </button>
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           Shortcuts are disabled while typing in inputs, in dialogs, and on
-          conflicting controls. Save shortcuts remain available while editing.
+          conflicting controls.
+          {saveShortcutsAvailable
+            ? " Save shortcuts remain available while editing."
+            : ""}
         </p>
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
           {entries.map((entry) => (
@@ -130,15 +150,6 @@ export function GradingShortcutHelpDialog({
             </div>
           ))}
         </dl>
-        <div className="mt-4 flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600"
-          >
-            Close
-          </button>
-        </div>
       </div>
     </div>
   );

@@ -99,7 +99,8 @@ describe("GradingShortcutHelpDialog", () => {
     fireEvent.click(opener);
 
     const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
-    const closeButton = within(dialog).getByRole("button", { name: "Close" });
+    const closeButton = within(dialog).getByRole("button", { name: "Close keyboard shortcuts" });
+    expect(within(dialog).getAllByRole("button")).toHaveLength(1);
     expect(document.activeElement).toBe(closeButton);
 
     // The close button is the only focusable element; Tab wraps onto it.
@@ -109,6 +110,21 @@ describe("GradingShortcutHelpDialog", () => {
     expect(document.activeElement).toBe(closeButton);
 
     fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("closes when the backdrop is pressed, but not when the dialog card is pressed", () => {
+    render(<HelpHarness />);
+    const opener = screen.getByRole("button", { name: "Open help" });
+    opener.focus();
+    fireEvent.click(opener);
+
+    const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
+    fireEvent.mouseDown(dialog);
+    expect(dialog).toBeInTheDocument();
+
+    fireEvent.mouseDown(dialog.parentElement as HTMLElement);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(document.activeElement).toBe(opener);
   });
