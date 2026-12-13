@@ -51,7 +51,7 @@ function errorDetail(e: unknown, fallback: string): string {
 }
 
 export function PdfAssignmentsPage() {
-  usePageTitle("PDF assignments");
+  usePageTitle("Assignments");
   const { courseId } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
   const [assignments, setAssignments] = useState<PdfAssignmentListItem[] | null>(null);
@@ -101,14 +101,14 @@ export function PdfAssignmentsPage() {
 
   if (error && !assignments) {
     return (
-      <PageState title="PDF assignments">
+      <PageState title="Assignments">
         <ErrorState detail={error} onRetry={() => void load()} />
       </PageState>
     );
   }
   if (!assignments) {
     return (
-      <PageState title="PDF assignments">
+      <PageState title="Assignments">
         <LoadingState label="Loading assignments…" />
       </PageState>
     );
@@ -117,8 +117,8 @@ export function PdfAssignmentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="PDF assignments"
-        description="PDF assignments linked to existing LMS assignments. Students upload a single PDF per attempt; instructors set the outline, rubric, and grading."
+        title="Assignments"
+        description="Students upload a single PDF per attempt; instructors set the outline, rubric, and grading."
         actions={
           isStaff && !showCreate && !showDuplicate ? (
             <>
@@ -173,11 +173,11 @@ export function PdfAssignmentsPage() {
 
       {assignments.length === 0 ? (
         <EmptyState
-          title="No PDF assignments yet"
+          title="No assignments yet"
           description={
             isStaff
               ? "Create an assignment to link an LMS assignment to PDF upload grading."
-              : "No PDF assignments have been configured for this course."
+              : "No assignments have been configured for this course."
           }
         />
       ) : (

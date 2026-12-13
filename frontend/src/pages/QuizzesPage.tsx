@@ -129,7 +129,7 @@ export function QuizzesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Quizzes"
-        description="Quizzes linked to existing LMS assignments. Students answer online; instructors author questions and publish grades."
+        description="Students answer online; instructors author questions and publish grades."
         actions={
           isStaff && !showCreate && !showDuplicate ? (
             <>

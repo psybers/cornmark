@@ -196,7 +196,7 @@ describe("PdfAssignmentsPage", () => {
     stubFetch();
     renderPage();
     expect(await screen.findByText("Lab report")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "PDF assignments", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Assignments", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
     expect(screen.getByText("25.00 pts")).toBeInTheDocument();
     // Fixture's effective due date is in the past, so the badge shows Closed.
@@ -216,7 +216,7 @@ describe("PdfAssignmentsPage", () => {
   it("creates a PDF assignment linked to an existing LMS assignment", async () => {
     const requests = stubFetch((body) => jsonResponse({ id: 9, ...(body as object) }, 201), []);
     renderPage();
-    await screen.findByText("No PDF assignments yet");
+    await screen.findByText("No assignments yet");
     fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
     fireEvent.change(screen.getByLabelText(/LMS assignment/), {
       target: { value: "6" },
@@ -242,7 +242,7 @@ describe("PdfAssignmentsPage", () => {
   it("creates a fixed-length PDF assignment when that format is chosen", async () => {
     const requests = stubFetch((body) => jsonResponse({ id: 9, ...(body as object) }, 201), []);
     renderPage();
-    await screen.findByText("No PDF assignments yet");
+    await screen.findByText("No assignments yet");
     fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
     fireEvent.change(screen.getByLabelText(/LMS assignment/), {
       target: { value: "6" },
@@ -268,7 +268,7 @@ describe("PdfAssignmentsPage", () => {
       lms_provider: null,
     });
     renderPage();
-    await screen.findByText("No PDF assignments yet");
+    await screen.findByText("No assignments yet");
     fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
     // Disconnected courses default to a new CornMark assignment.
     expect(await screen.findByLabelText("Assignment name")).toBeInTheDocument();
@@ -300,7 +300,7 @@ describe("PdfAssignmentsPage", () => {
   it("prefills open/due dates from the selected LMS assignment", async () => {
     stubFetch(undefined, []);
     renderPage();
-    await screen.findByText("No PDF assignments yet");
+    await screen.findByText("No assignments yet");
     fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
     const openInput = screen.getByLabelText(/Opens at/) as HTMLInputElement;
     const dueInput = screen.getByLabelText(/Due at/) as HTMLInputElement;
@@ -315,7 +315,7 @@ describe("PdfAssignmentsPage", () => {
   it("opens the create form with the assignment preselected via query params", async () => {
     stubFetch(undefined, []);
     renderPage("/courses/1/pdf-assignments?new=1&assignment=6");
-    await screen.findByText("No PDF assignments yet");
+    await screen.findByText("No assignments yet");
     const select = (await screen.findByLabelText(
       /LMS assignment/,
     )) as HTMLSelectElement;
@@ -332,7 +332,7 @@ describe("PdfAssignmentsPage", () => {
   it("does not preselect an already-mapped assignment via query params", async () => {
     stubFetch(undefined, []);
     renderPage("/courses/1/pdf-assignments?new=1&assignment=7");
-    await screen.findByText("No PDF assignments yet");
+    await screen.findByText("No assignments yet");
     const select = (await screen.findByLabelText(
       /LMS assignment/,
     )) as HTMLSelectElement;
@@ -360,7 +360,7 @@ describe("PdfAssignmentsPage", () => {
   it("requires a max group size when group submissions are enabled", async () => {
     const requests = stubFetch(undefined, []);
     renderPage();
-    await screen.findByText("No PDF assignments yet");
+    await screen.findByText("No assignments yet");
     fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
     fireEvent.change(screen.getByLabelText(/LMS assignment/), {
       target: { value: "6" },
