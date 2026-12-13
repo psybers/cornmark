@@ -151,62 +151,8 @@ describe("CodeProjectTestsPage", () => {
     expect(
       screen.queryByRole("link", { name: "Help: Code projects for staff" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Publish version 1" })).toBeEnabled();
-  });
-
-  it("publishes the next version from the tests tab with the current CAS revision", async () => {
-    const { requests } = stubFetch({
-      versions: [
-        {
-          id: 9,
-          version: 1,
-          published_at: "2025-01-01T00:00:00Z",
-          published_by_email: "staff@example.com",
-          checksum: "abc",
-        },
-      ],
-    });
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Publish version 2" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Confirm publish" }));
-    await waitFor(() => {
-      const publish = requests.find(
-        (r) => r.url.endsWith("/publish/") && r.method === "POST",
-      );
-      expect(publish?.body).toEqual({ expected_revision: 3 });
-    });
-  });
-
-  it("unpublishes from the tests tab with the current CAS revision", async () => {
-    const { requests } = stubFetch({
-      project: makeProject({
-        state: "published",
-        active_version: {
-          id: 9,
-          version: 1,
-          published_at: "2025-01-01T00:00:00Z",
-          published_by_email: "staff@example.com",
-        },
-      }),
-      versions: [
-        {
-          id: 9,
-          version: 1,
-          published_at: "2025-01-01T00:00:00Z",
-          published_by_email: "staff@example.com",
-          checksum: "abc",
-        },
-      ],
-    });
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Unpublish" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
-    await waitFor(() => {
-      const unpublish = requests.find(
-        (r) => r.url.endsWith("/publish/") && r.method === "DELETE",
-      );
-      expect(unpublish?.body).toEqual({ expected_revision: 3 });
-    });
+    expect(screen.getByText("Publication is managed on the Settings tab.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Publish version/ })).not.toBeInTheDocument();
   });
 
   it("lists publish blockers when totals mismatch", async () => {
@@ -225,7 +171,7 @@ describe("CodeProjectTestsPage", () => {
     renderPage();
     expect(await screen.findByText(/does not match the LMS maximum/)).toBeInTheDocument();
     expect(screen.getByText(/combined points 9.00/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Publish version 1" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Publish version/ })).not.toBeInTheDocument();
   });
 
   it("adds a manual criterion and preserves input on server error", async () => {

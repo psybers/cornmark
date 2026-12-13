@@ -41,6 +41,7 @@ import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { getLanguageUi } from "../lib/languages";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { useSavedFeedback } from "../lib/useSavedFeedback";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -434,7 +435,22 @@ function ProjectSettingsForm({
   const [late, setLate] = useState<LateSubmissionFormValue>(() =>
     lateFormFromDocument(project, timeZone),
   );
-  const [savedTick, setSavedTick] = useState(false);
+  const formValues = [
+    language,
+    openAt,
+    dueAt,
+    attemptLimit,
+    cooldown,
+    packages,
+    allowStudentDeps,
+    description,
+    groupSubmissions,
+    groupMaxSize,
+    windowMode,
+    windowDays,
+    late,
+  ];
+  const savedFeedback = useSavedFeedback(formValues);
   const {
     fieldErrors,
     formError,
@@ -448,7 +464,6 @@ function ProjectSettingsForm({
   // a stale expected_revision returns 409 with input preserved rather than
   // silently discarding edits (PLAN.md §3 conflict rule).
   async function performSubmit() {
-    setSavedTick(false);
     const limit = attemptLimit.trim() === "" ? null : Number(attemptLimit);
     const cooldownValue = cooldown.trim() === "" ? null : Number(cooldown);
     const maxSize = groupMaxSize.trim() === "" ? null : Number(groupMaxSize);
@@ -487,6 +502,7 @@ function ProjectSettingsForm({
     setConfirmingLanguage(false);
     clearErrors();
     const langUi = getLanguageUi(language);
+    savedFeedback.reset();
     try {
       const ok = await onSave({
         open_at: parseInTimeZone(openAt, timeZone),
@@ -509,7 +525,7 @@ function ProjectSettingsForm({
         confirm_language_change: languageChanged ? true : undefined,
         expected_revision: project.revision,
       });
-      if (ok) setSavedTick(true);
+      if (ok) savedFeedback.markSaved(formValues);
     } catch (e) {
       applyApiError(e, PROJECT_SETTINGS_FIELD_TARGETS, "Request failed.");
     }
@@ -533,7 +549,7 @@ function ProjectSettingsForm({
           <FieldErrorSummary errors={fieldErrors} targets={PROJECT_SETTINGS_FIELD_TARGETS} />
           <FormError message={formError} className="mt-3 text-sm text-red-700" />
         </div>
-        {savedTick ? (
+        {savedFeedback.saved ? (
           <p role="status" className="text-sm text-emerald-700 sm:col-span-2">
             Settings saved.
           </p>
@@ -576,7 +592,6 @@ function ProjectSettingsForm({
               // the old language's requirements into the new one.
               setPackages("");
               setConfirmingLanguage(false);
-              setSavedTick(false);
               clearFieldError("language");
             }}
             {...fieldErrorProps("ps-language", fieldErrors.language)}
@@ -606,7 +621,6 @@ function ProjectSettingsForm({
             value={openAt}
             onChange={(e) => {
               setOpenAt(e.target.value);
-              setSavedTick(false);
               clearFieldError("open_at");
             }}
             {...fieldErrorProps("ps-open", fieldErrors.open_at)}
@@ -624,7 +638,6 @@ function ProjectSettingsForm({
             value={dueAt}
             onChange={(e) => {
               setDueAt(e.target.value);
-              setSavedTick(false);
               clearFieldError("due_at");
             }}
             {...fieldErrorProps("ps-due", fieldErrors.due_at)}
@@ -644,7 +657,6 @@ function ProjectSettingsForm({
             value={attemptLimit}
             onChange={(e) => {
               setAttemptLimit(e.target.value);
-              setSavedTick(false);
               clearFieldError("attempt_limit");
             }}
             {...fieldErrorProps("ps-limit", fieldErrors.attempt_limit)}
@@ -664,7 +676,6 @@ function ProjectSettingsForm({
             value={cooldown}
             onChange={(e) => {
               setCooldown(e.target.value);
-              setSavedTick(false);
               clearFieldError("cooldown");
             }}
             {...fieldErrorProps("ps-cooldown", fieldErrors.cooldown)}
@@ -682,7 +693,6 @@ function ProjectSettingsForm({
               value={description}
               onChange={(v) => {
                 setDescription(v);
-                setSavedTick(false);
                 clearFieldError("description");
               }}
               ariaInvalid={Boolean(fieldErrors.description?.length)}
@@ -704,7 +714,6 @@ function ProjectSettingsForm({
                 value={packages}
                 onChange={(e) => {
                   setPackages(e.target.value);
-                  setSavedTick(false);
                   clearFieldError("required_packages");
                 }}
                 {...fieldErrorProps("ps-packages", fieldErrors.required_packages)}
@@ -725,7 +734,6 @@ function ProjectSettingsForm({
                 checked={allowStudentDeps}
                 onChange={(e) => {
                   setAllowStudentDeps(e.target.checked);
-                  setSavedTick(false);
                   clearFieldError("allow_student_dependencies");
                 }}
                 {...fieldErrorProps("ps-allow-student-dependencies", fieldErrors.allow_student_dependencies)}
@@ -748,7 +756,6 @@ function ProjectSettingsForm({
               checked={groupSubmissions}
               onChange={(e) => {
                 setGroupSubmissions(e.target.checked);
-                setSavedTick(false);
                 clearFieldError("group_submissions");
               }}
               {...fieldErrorProps("ps-group-submissions", fieldErrors.group_submissions)}
@@ -773,7 +780,6 @@ function ProjectSettingsForm({
                 value={groupMaxSize}
                 onChange={(e) => {
                   setGroupMaxSize(e.target.value);
-                  setSavedTick(false);
                   clearFieldError("group_max_size");
                 }}
                 {...fieldErrorProps("ps-group-max", fieldErrors.group_max_size)}
@@ -789,12 +795,10 @@ function ProjectSettingsForm({
           days={windowDays}
           onModeChange={(mode) => {
             setWindowMode(mode);
-            setSavedTick(false);
             clearFieldError("regrade_request_window_unlimited");
           }}
           onDaysChange={(value) => {
             setWindowDays(value);
-            setSavedTick(false);
             clearFieldError("regrade_request_window_days");
           }}
           modeErrors={fieldErrors.regrade_request_window_unlimited}
@@ -807,7 +811,6 @@ function ProjectSettingsForm({
               value={late}
               onChange={(next) => {
                 setLate(next);
-                setSavedTick(false);
                 clearFieldError("late_cutoff_at");
                 clearFieldError("late_penalty");
               }}

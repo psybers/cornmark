@@ -13,7 +13,7 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 
 ### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-page-headings`)
 
-- `cd frontend && pnpm test` — 109 files / 1021 tests passed.
+- `cd frontend && pnpm test` — 109 files / 1020 tests passed.
 - `cd frontend && pnpm typecheck` — clean.
 - `cd frontend && pnpm lint` — clean.
 - `cd frontend && pnpm build` — clean (existing chunk-size warning only).
@@ -22,6 +22,24 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 ### Limitations
 
 - Existing help screenshots were not regenerated; the already-planned stale-screenshot refresh remains separate work.
+
+## UX consistency — assessment publication and settings save feedback (2026-12-12)
+
+### Completed
+
+- Publication controls now live on assessment **Settings** pages across quizzes, PDF assignments, and code projects. Quiz publication moved out of the outline editor; code-project publication was removed from the Tests tab, which now directs staff to Settings.
+- New shared `PublishControls` presentation uses the existing two-step `ConfirmAction` contract for publish and unpublish actions, with confirmation copy, Escape/Cancel behavior, focus handling, busy states, disabled reasons, and inline API errors. PDF assignment publication now uses the same confirmation pattern instead of publishing on the first click.
+- New shared `useSavedFeedback` hook fingerprints complete settings-form values. Edits now clear stale success feedback without per-field reset wiring, including programmatic Markdown-toolbar edits that do not emit DOM change events. Course settings, quiz/PDF/project settings, notification preferences, and the password form use the shared mechanism.
+- Updated staff help and the PDF-assignment live workflow spec for the canonical publication locations and confirmation behavior.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-publish-settings`)
+
+- `cd frontend && pnpm exec vitest run src/pages/QuizPage.test.tsx src/pages/PdfAssignmentPage.test.tsx src/pages/CodeProjectPage.test.tsx src/pages/CourseSettingsPage.test.tsx src/components/NotificationPreferencesSection.test.tsx src/pages/LearnerSettingsPage.test.tsx` — 6 files / 49 tests passed.
+- `cd frontend && pnpm test` — 106 files / 1011 tests passed.
+- `cd frontend && pnpm lint` — clean.
+- `cd frontend && pnpm typecheck` — clean.
+- `cd frontend && pnpm build` — clean (existing chunk-size warning only).
+- `git diff --check` — clean.
 ## UI accessibility fix — grading shortcut-help dialog behavior (2026-12-12)
 
 ### Completed
