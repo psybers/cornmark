@@ -1297,7 +1297,7 @@ describe("AnswerGroupsPage", () => {
     );
 
     const dialog = await screen.findByRole("dialog", {
-      name: "Ungraded groups warning",
+      name: "Some groups are not finalized",
     });
     expect(
       within(dialog).getByText(/1 group is still unfinalized/),
@@ -1313,6 +1313,39 @@ describe("AnswerGroupsPage", () => {
     ).toBeUndefined();
   });
 
+  it("grade warning dialog moves focus inside, traps Tab, closes on Escape, and restores focus", async () => {
+    const calls = stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    const opener = screen.getByRole("button", { name: "Grade this question →" });
+    await user.click(opener);
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Some groups are not finalized",
+    });
+    // Focus starts inside the dialog on the first action (Cancel).
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    );
+
+    // Tab from the last focusable element wraps back to the first.
+    within(dialog).getByRole("button", { name: "Grade anyway" }).focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    );
+
+    // Escape cancels (no grading navigation) and focus returns to the opener.
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(opener);
+    expect(
+      calls.find((c) => c.url.includes("grading/next-ungraded/")),
+    ).toBeUndefined();
+  });
+
   it("grade anyway opens the next ungraded submission for the question", async () => {
     const calls = stubApi();
     const user = userEvent.setup();
@@ -1323,7 +1356,7 @@ describe("AnswerGroupsPage", () => {
       screen.getByRole("button", { name: "Grade this question →" }),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Ungraded groups warning",
+      name: "Some groups are not finalized",
     });
     await user.click(within(dialog).getByRole("button", { name: "Grade anyway" }));
 
@@ -1381,7 +1414,7 @@ describe("AnswerGroupsPage", () => {
       screen.getByRole("button", { name: "Grade this question →" }),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Ungraded groups warning",
+      name: "Some groups are not finalized",
     });
     await user.click(within(dialog).getByRole("button", { name: "Grade anyway" }));
 

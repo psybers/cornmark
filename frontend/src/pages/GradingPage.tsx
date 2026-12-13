@@ -15,7 +15,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type RefObject,
 } from "react";
 import {
   Link,
@@ -49,6 +48,7 @@ import {
   type ViewerStateResponse,
 } from "../api/client";
 import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
+import { useDialogFocus } from "../lib/useDialogFocus";
 import { ExamRegradeResolveControls } from "../components/ExamRegradeResolve";
 import { GradingControls } from "../components/GradingControls";
 import { HelpLink } from "../components/HelpLink";
@@ -83,50 +83,6 @@ const fileUrl = (courseId: string, fileId: number) =>
 // Stable empty list: a fresh `[]` per render would retrigger the
 // editor's resync-on-identity-change logic forever.
 const EMPTY_PAGE_SELECTIONS: NonNullable<GradingWorkspace["page_selections"]> = [];
-
-// Modal dialog focus management: move focus inside on open, trap Tab
-// within the dialog, and restore focus to the opener on close.
-function useDialogFocus(open: boolean, dialogRef: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    if (!open) return;
-    const opener =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    const dialog = dialogRef.current;
-    const focusables = () =>
-      dialog
-        ? Array.from(
-            dialog.querySelectorAll<HTMLElement>(
-              'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-            ),
-          ).filter((el) => !el.hasAttribute("disabled"))
-        : [];
-    focusables()[0]?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Tab" || !dialog) return;
-      const items = focusables();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey) {
-        if (active === first || !dialog.contains(active)) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else if (active === last || !dialog.contains(active)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      opener?.focus();
-    };
-  }, [open, dialogRef]);
-}
 
 function ProgressBar({
   label,
@@ -838,6 +794,14 @@ export function GradingPage() {
   // Help + page-selection dialogs share modal focus management.
   useDialogFocus(helpOpen, helpDialogRef);
   useDialogFocus(selectionsOpen, selectionsDialogRef);
+  const navDialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocus(blocker.state === "blocked", navDialogRef, {
+    onEscape: () => {
+      // Treat Escape as "stay" rather than discarding edits implicitly.
+      pendingAnnounceRef.current = null;
+      blocker.reset?.();
+    },
+  });
 
   const onAnchorConsumed = useCallback(() => setRestoreAnchor(null), []);
 
@@ -1605,6 +1569,7 @@ export function GradingPage() {
       {/* Navigation guard: flush or explicitly abandon unsaved edits. */}
       {blocker.state === "blocked" && (
         <div
+          ref={navDialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="Unsaved grading changes"

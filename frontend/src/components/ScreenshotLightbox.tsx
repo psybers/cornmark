@@ -18,6 +18,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps } from "react";
 
+import { useDialogFocus } from "../lib/useDialogFocus";
+
 /** Matches the close transition duration below. */
 const CLOSE_MS = 180;
 const ZOOM_MS = 200;
@@ -129,48 +131,19 @@ function ScreenshotLightbox({
     return () => cancelAnimationFrame(raf);
   }, [originRect]);
 
+  // The lightbox mounts only while open (it stays mounted through the
+  // close transition), so the shared hook handles focus — moving it to
+  // the close button on open, trapping Tab, closing on Escape, and
+  // restoring focus to the thumbnail trigger on unmount.
+  useDialogFocus(true, dialogRef, { onEscape: onClose });
+
   useEffect(() => {
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const root = dialogRef.current;
-      if (!root) return;
-      const items = Array.from(root.querySelectorAll<HTMLElement>("button"));
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (!first || !last) {
-        event.preventDefault();
-        return;
-      }
-      if (active === root) {
-        event.preventDefault();
-        (event.shiftKey ? last : first).focus();
-      } else if (event.shiftKey && active === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault();
-        first.focus();
-      } else if (!root.contains(active)) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    dialogRef.current?.focus();
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = previousOverflow;
-      previousFocus?.focus?.();
     };
-  }, [onClose]);
+  }, []);
 
   // While entering or leaving, the image sits at the thumbnail box; once
   // entered it rests at its natural layout position (transform: none).

@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useRef, useEffect, useState } from "react";
 
 import { ApiError, listAllRoster, type RosterEnrollment } from "../api/client";
 import { FilePicker } from "./FilePicker";
+import { useDialogFocus } from "../lib/useDialogFocus";
 import {
   FieldErrorSummary,
   FieldErrors,
@@ -89,14 +90,12 @@ export function OnBehalfSubmitDialog({
     };
   }, [open, courseId]);
 
-  useEffect(() => {
-    if (!open || busy) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, busy, onClose]);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocus(open, dialogRef, {
+    onEscape: () => {
+      if (!busy) onClose();
+    },
+  });
 
   if (!open) return null;
 
@@ -115,6 +114,7 @@ export function OnBehalfSubmitDialog({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
       role="dialog"
       aria-modal="true"

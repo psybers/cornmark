@@ -155,42 +155,6 @@ Acceptance evidence:
 
 ---
 
-### A11Y-05 — Several modal dialogs do not fully manage focus
-
-**Severity:** high  
-**Affects:** staff and learners  
-**Primary WCAG:** 2.1.2 No Keyboard Trap, 2.4.3 Focus Order, 4.1.2 Name/Role/Value
-
-Some dialogs implement focus trapping/restoration, but others do not. Examples:
-
-- `OnBehalfSubmitDialog` handles Escape but has no initial focus movement, Tab trap, inert background, or focus restoration.
-- the exam “Add exam version” dialog has `role="dialog"`/`aria-modal` but no equivalent complete focus management.
-- the grading workspace unsaved-navigation dialog is not passed through the existing `useDialogFocus` helper used by other dialogs.
-
-Relevant code:
-
-- `frontend/src/components/OnBehalfSubmitDialog.tsx` around lines 66-105
-- `frontend/src/pages/ExamTemplatePage.tsx` around lines 685-725
-- `frontend/src/pages/GradingPage.tsx` around lines 1607-1665
-
-Required changes:
-
-1. Create one shared accessible modal-dialog implementation and use it consistently.
-2. On open, move focus to the dialog container or the first meaningful control.
-3. Trap Tab/Shift+Tab while the modal is open.
-4. Close consistently with Escape unless the action is intentionally destructive and requires an explicit choice.
-5. Return focus to the invoking control on close.
-6. Make the background inert or otherwise prevent keyboard interaction behind the modal.
-7. Use `aria-labelledby` pointing at the visible heading rather than only `aria-label` where practical.
-8. Cover creation/edit/regrade/debug/export/confirm/PDF dialogs in one regression-test matrix.
-
-Acceptance evidence:
-
-- keyboard focus never escapes a modal while it is open;
-- screen readers announce the dialog title/purpose on open;
-- closing every dialog returns focus predictably.
-
----
 
 ### A11Y-06 — Single-character keyboard shortcuts cannot be disabled or remapped
 
@@ -342,7 +306,6 @@ To avoid fixing the same defects repeatedly, implement these shared primitives f
 2. A11Y-02 keyboard-operable PDF panning.
 3. A11Y-03 keyboard-operable template region editing.
 4. A11Y-04 keyboard/focus-accessible source annotations.
-5. A11Y-05 shared modal focus management.
 6. A11Y-06 shortcut disable/remap support.
 
 ### Phase B — high-confidence WCAG failures with broad impact

@@ -1426,6 +1426,36 @@ describe("GradingPage", () => {
     expect(screen.queryByText(/Next submission:/)).not.toBeInTheDocument();
   });
 
+  it("moves focus into the unsaved-changes dialog and Escape means stay", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const comment = await screen.findByLabelText("Comment");
+    await user.type(comment, "note");
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Unsaved grading changes",
+    });
+    // Focus moves inside the dialog and is trapped.
+    await waitFor(() =>
+      expect(dialog).toContainElement(document.activeElement as HTMLElement),
+    );
+    const first = document.activeElement as HTMLElement;
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    expect(document.activeElement).not.toBe(first);
+
+    // Escape is treated as "stay" — edits are not implicitly discarded.
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Unsaved grading changes" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+  });
+
   it("ignores shortcuts while typing in editable fields", async () => {
     const user = userEvent.setup();
     renderApp();

@@ -2,6 +2,22 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Accessibility remediation — A11Y-05 shared modal focus management (2026-12-12)
+
+### Completed
+
+- New shared hook `frontend/src/lib/useDialogFocus.ts`: moves focus into the dialog on open (first focusable or an explicit `initialFocus`), traps Tab/Shift+Tab, routes Escape through a caller callback, and restores focus to the opener on close. Dialogs keep `role="dialog"`/`aria-modal="true"`, which removes the background from the accessibility tree while the trap handles keyboard focus.
+- Converted every fixed-overlay modal to the hook: grading workspace help/page-selections/unsaved-navigation dialogs (the navigation guard previously had no focus management at all; Escape now means "stay" rather than discarding edits), `OnBehalfSubmitDialog` (previously Escape-only), `AttemptDebugDialog`, `GradingShortcutHelpDialog`, `PdfViewerDialog` (arrow-key page stepping preserved separately), `ScreenshotLightbox`, the AnswerGroups unfinalized-groups warning, and the ExamTemplate add-version wizard.
+- Naming normalized: dialogs reference their visible heading with `aria-labelledby` where one exists (`aria-label` retained for the heading-less PDF viewer).
+- `MarkdownEditor`'s floating annotation editor was audited and deliberately excluded — it is a non-modal popover (no backdrop, no aria-modal, background stays interactive), not a modal dialog.
+- Converged with the `ModalDialog` card primitive (introduced for the duplicate-exam/project workflows on main): it now consumes `useDialogFocus` internally, so there is exactly one focus-management implementation; custom-layout overlays (full-screen viewer, lightbox) use the hook directly.
+- Removed completed issue A11Y-05 from `ADA-PLAN.md`.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-a11y-modals`)
+
+- `cd frontend && pnpm typecheck` — clean; `pnpm lint` — clean.
+- New regression coverage: `useDialogFocus.test.tsx` (7 hook tests: initial focus, explicit target, both trap directions, Escape, restoration, closed-passivity) plus per-dialog focus/trap/Escape/restore tests in AnswerGroupsPage, ExamTemplatePage, ScreenshotLightbox, GradingWorkspaceShortcuts, PdfViewerDialog, GradingPage (unsaved-changes dialog), and CodeProjectAttemptPage (debug dialog) suites.
+
 ## 2025 accessibility remediation: A11Y-07 contrast tokens
 
 - Replaced `bg-sky-600` primary-action backgrounds (4.06:1 white text, below 4.5:1) with `bg-sky-700` (≈5.9:1) and adjusted hover states accordingly across staff and learner actions.

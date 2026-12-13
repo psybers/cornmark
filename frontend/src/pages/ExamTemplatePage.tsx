@@ -45,6 +45,7 @@ import {
 import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
+import { useDialogFocus } from "../lib/useDialogFocus";
 import { usePageTitle } from "../lib/usePageTitle";
 
 type RegionDraft = ExamRegion & { id: number };
@@ -614,6 +615,12 @@ function NewVersionDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
+  // The wizard mounts only while open, so the shared hook manages focus
+  // (move inside, trap Tab, Escape cancels, restore to opener) with
+  // `open` always true. Escape matches the Cancel button, which stays
+  // enabled even while the create request is in flight.
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocus(true, dialogRef, { onEscape: onClose });
 
   function pickSource(id: number) {
     setSourceId(id);
@@ -678,14 +685,15 @@ function NewVersionDialog({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Add exam version"
+      aria-labelledby="new-version-dialog-title"
     >
       <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg bg-white p-5 shadow-xl">
         <div className="flex items-start justify-between">
-          <h2 className="text-lg font-semibold">Add exam version</h2>
+          <h2 id="new-version-dialog-title" className="text-lg font-semibold">Add exam version</h2>
           <button
             type="button"
             onClick={onClose}
