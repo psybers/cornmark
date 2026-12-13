@@ -15,7 +15,6 @@ import {
 } from "../api/client";
 import { ConfirmAction } from "./ConfirmAction";
 import { ExportItemStatusBadge } from "./StatusBadge";
-import { StatusText } from "./StatusText";
 import { InlineError, LoadingState } from "./states";
 import { formatLocalDateTime } from "../lib/timezone";
 
@@ -178,12 +177,7 @@ function ExportBatchRow({
                       <td className="px-3 py-2">{item.provider_user_id}</td>
                       <td className="px-3 py-2">{item.intended_total}</td>
                       <td className="px-3 py-2">
-                        <StatusText
-                          as="span"
-                          tone={item.status === "failed" || item.status === "not_sent" || item.status === "uncertain" ? "assertive" : "polite"}
-                        >
-                          <ExportItemStatusBadge status={item.status} />
-                        </StatusText>
+                        <ExportItemStatusBadge status={item.status} />
                         {item.needs_reexport ? (
                           <span
                             className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800"

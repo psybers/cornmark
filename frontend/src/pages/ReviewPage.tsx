@@ -768,13 +768,8 @@ export function ReviewPage() {
                                       {item.intended_total}
                                     </td>
                                     <td className="py-1 pr-2">
-                                      <StatusText
-                                        as="span"
-                                        tone={item.status === "failed" || item.status === "not_sent" || item.status === "uncertain" ? "assertive" : "polite"}
-                                      >
-                                        {ITEM_STATUS_LABEL[item.status] ??
-                                          item.status}
-                                      </StatusText>
+                                      {ITEM_STATUS_LABEL[item.status] ??
+                                        item.status}
                                       {item.needs_reexport ? (
                                         <span className="ml-1 rounded border border-amber-300 bg-amber-50 px-1 py-0.5 text-[10px] text-amber-800">
                                           changed

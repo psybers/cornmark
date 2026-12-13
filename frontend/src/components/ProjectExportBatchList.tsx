@@ -10,7 +10,6 @@ import {
   type ProjectExportItem,
 } from "../api/client";
 import { ExportItemStatusBadge } from "./StatusBadge";
-import { StatusText } from "./StatusText";
 import { InlineError, LoadingState } from "./states";
 import { formatLocalDateTime } from "../lib/timezone";
 
@@ -174,12 +173,7 @@ function ExportBatchRow({
                       <td className="px-3 py-2">{item.provider_user_id}</td>
                       <td className="px-3 py-2">{item.intended_total}</td>
                       <td className="px-3 py-2">
-                        <StatusText
-                          as="span"
-                          tone={item.status === "failed" || item.status === "not_sent" || item.status === "uncertain" ? "assertive" : "polite"}
-                        >
-                          <ExportItemStatusBadge status={item.status} />
-                        </StatusText>
+                        <ExportItemStatusBadge status={item.status} />
                         {item.needs_reexport ? (
                           <span className="ml-1 rounded border border-amber-300 bg-amber-50 px-1 py-0.5 text-[10px] text-amber-800">
                             changed
