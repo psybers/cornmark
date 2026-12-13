@@ -13,6 +13,7 @@ import {
 import { OnBehalfSubmitDialog } from "../components/OnBehalfSubmitDialog";
 import { ProjectGroupsPanel } from "../components/ProjectGroupsPanel";
 import { AttemptStateBadge } from "../components/StatusBadge";
+import { StatusText } from "../components/StatusText";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
@@ -216,9 +217,14 @@ export function CodeProjectSubmissionsPage() {
                       ) : null}
                     </td>
                     <td className="px-3 py-2">
-                      <AttemptStateBadge state={a.state}>
-                        {attemptStateLabel(a)}
-                      </AttemptStateBadge>
+                      <StatusText
+                        as="span"
+                        tone={a.state === "failed" ? "assertive" : "polite"}
+                      >
+                        <AttemptStateBadge state={a.state}>
+                          {attemptStateLabel(a)}
+                        </AttemptStateBadge>
+                      </StatusText>
                     </td>
                     <td className="px-3 py-2">v{a.project_version}</td>
                     <td className="px-3 py-2">{formatDateTimeInTimeZone(a.submitted_at, timeZone)}</td>

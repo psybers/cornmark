@@ -12,6 +12,7 @@ import {
 } from "../lib/quizFileTypes";
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
 import { FilePicker } from "./FilePicker";
+import { StatusText } from "./StatusText";
 import { MarkdownField } from "./MarkdownField";
 
 export type QuizAnswerSaveStatus =
@@ -281,7 +282,7 @@ function SaveBadge({ status }: { status: QuizAnswerSaveStatus }) {
       : "text-slate-600";
   if (status === "conflict") {
     return (
-      <p className={`text-xs ${cls}`}>
+      <StatusText tone="assertive" className={`text-xs ${cls}`}>
         Changed elsewhere —{" "}
         <button
           type="button"
@@ -291,7 +292,7 @@ function SaveBadge({ status }: { status: QuizAnswerSaveStatus }) {
           reload
         </button>{" "}
         to continue (unsaved edits in other questions will be lost)
-      </p>
+      </StatusText>
     );
   }
   const text =
@@ -304,7 +305,14 @@ function SaveBadge({ status }: { status: QuizAnswerSaveStatus }) {
           : status === "incomplete"
             ? "Incomplete — previous saved answer kept"
             : "Save failed — edit the answer to retry";
-  return <p className={`text-xs ${cls}`}>{text}</p>;
+  return (
+    <StatusText
+      tone={status === "error" || status === "incomplete" ? "assertive" : "polite"}
+      className={`text-xs ${cls}`}
+    >
+      {text}
+    </StatusText>
+  );
 }
 
 export function QuizQuestionAnswer({
@@ -527,15 +535,15 @@ export function QuizQuestionAnswer({
         .filter(Boolean)
         .join(" ");
       const rejectionMessage = rejectedFile ? (
-        <p id={fileRejectionId} className="text-sm text-red-700">
+        <StatusText id={fileRejectionId} tone="assertive" className="text-sm text-red-700">
           {rejectedFile} isn't an accepted file type — allowed:{" "}
           {fileTypeSummary(node.allowed_file_types)}.
-        </p>
+        </StatusText>
       ) : null;
       const uploadErrorMessage = fileStatus === "error" ? (
-        <p id={uploadErrorId} className="text-sm text-red-700">
+        <StatusText id={uploadErrorId} tone="assertive" className="text-sm text-red-700">
           {fileError ?? "Upload failed — try again."}
-        </p>
+        </StatusText>
       ) : null;
       if (preview) {
         control = (
@@ -659,7 +667,11 @@ export function QuizQuestionAnswer({
                     disabled={fileBusy}
                     onChange={(files) => pickFile(files, node.allowed_file_types)}
                   />
-                  {fileBusy ? <span className="text-sm text-slate-600">Uploading…</span> : null}
+                  {fileBusy ? (
+                    <StatusText tone="polite" className="text-sm text-slate-600">
+                      Uploading…
+                    </StatusText>
+                  ) : null}
                 </div>
                 <p id={fileTypesId} className="text-xs text-slate-600">
                   Accepted files: {fileTypeSummary(node.allowed_file_types)} · uploads
@@ -682,7 +694,15 @@ export function QuizQuestionAnswer({
     <div className="space-y-2">
       {body}
       {control}
-      {node.question_type !== "file_upload" && <SaveBadge status={status} />}
+      {node.question_type === "file_upload" ? (
+        // File failures are already announced by the upload-error alert; the
+        // badge only covers in-progress/completed transitions here.
+        fileStatus === "saving" || fileStatus === "saved" || fileStatus === "not_saved" ? (
+          <SaveBadge status={fileStatus} />
+        ) : null
+      ) : (
+        <SaveBadge status={status} />
+      )}
     </div>
   );
 }

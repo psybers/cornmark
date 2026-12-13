@@ -52,6 +52,7 @@ import { InkToggle } from "../components/InkToggle";
 import { OptionRegionsEditor } from "../components/OptionRegionsEditor";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { StatusBadge, type StatusTone } from "../components/StatusBadge";
+import { StatusText } from "../components/StatusText";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { applyRangeToggle } from "../lib/rangeSelection";
 import { useDialogFocus } from "../lib/useDialogFocus";
@@ -938,9 +939,9 @@ export function AnswerGroupsPage() {
       )}
 
       {autoConfigNote !== null && autoConfigNote.questionId === effectiveQuestionId ? (
-        <p className="rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+        <StatusText className="rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
           {autoConfigNote.text}
-        </p>
+        </StatusText>
       ) : null}
 
       {config !== null ? (
@@ -1286,18 +1287,23 @@ function RunPanel({
     >
       <div className="flex flex-wrap items-center gap-3">
         <span className="font-medium">Run {run.id}</span>
-        <StatusBadge
-          state={run.status}
-          tone={
-            run.status === "succeeded"
-              ? "success"
-              : run.status === "failed" || run.status === "cancelled"
-                ? "danger"
-                : "info"
-          }
+        <StatusText
+          as="span"
+          tone={run.status === "failed" || run.status === "cancelled" ? "assertive" : "polite"}
         >
-          {run.status}
-        </StatusBadge>
+          <StatusBadge
+            state={run.status}
+            tone={
+              run.status === "succeeded"
+                ? "success"
+                : run.status === "failed" || run.status === "cancelled"
+                  ? "danger"
+                  : "info"
+            }
+          >
+            {run.status}
+          </StatusBadge>
+        </StatusText>
         <span className="text-slate-600">{progress} processed</span>
         {run.job ? (
           <span className="text-slate-600">
@@ -1326,12 +1332,12 @@ function RunPanel({
         ) : null}
       </div>
       {active ? (
-        <p role="status" className="mt-2 text-sky-800">
+        <StatusText className="mt-2 text-sky-800">
           Analysis in progress — {progress}. This view refreshes automatically.
-        </p>
+        </StatusText>
       ) : null}
       {run.stale || (run.stale_reasons?.length ?? 0) > 0 ? (
-        <p role="status" className="mt-2 rounded bg-amber-50 px-2 py-1 text-amber-900">
+        <StatusText className="mt-2 rounded bg-amber-50 px-2 py-1 text-amber-900">
           Stale run
           {run.stale_reasons && run.stale_reasons.length > 0
             ? `: ${run.stale_reasons.join(", ").replaceAll("_", " ")}`
@@ -1340,12 +1346,12 @@ function RunPanel({
               : ""}
           . Results are preserved but may not reflect current submissions,
           templates, or configuration — run a new analysis for current data.
-        </p>
+        </StatusText>
       ) : null}
       {run.error ? (
-        <p role="alert" className="mt-2 text-red-700">
+        <StatusText tone="assertive" className="mt-2 text-red-700">
           {run.error}
-        </p>
+        </StatusText>
       ) : null}
       {run.requested_by_email ? (
         <p className="mt-1 text-xs text-slate-600">

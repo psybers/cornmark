@@ -26,6 +26,7 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 import type { SelectionItem } from "../api/client";
 import { ApiError } from "../api/client";
+import { StatusText } from "./StatusText";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -329,9 +330,9 @@ export function PageSelectionThumbEditor({
   }
   if (pageCount < 1) {
     return (
-      <p className="text-sm text-slate-600">
+      <StatusText className="text-sm text-slate-600">
         Page selections become available once the PDF finishes processing.
-      </p>
+      </StatusText>
     );
   }
 

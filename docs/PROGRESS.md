@@ -5151,3 +5151,19 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — focused `cd frontend && pnpm exec vitest run src/components/MatrixPagination.test.tsx src/pages/QuizGradingPage.test.tsx src/pages/CodeProjectGradingPage.test.tsx src/pages/GradingMatrixPage.test.tsx` → 4 files / 30 tests passed. Full `cd frontend && pnpm test` → **105 files / 986 tests passed**. `cd frontend && pnpm lint`, `pnpm typecheck`, and `pnpm build` clean; build has only the existing large-chunk warning. `git diff --check` clean.
 - **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation/filtering change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
 - **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
+## Accessibility remediation — A11Y-10 asynchronous status announcements (2026-12-13)
+
+### Completed
+
+- New shared `frontend/src/components/StatusText.tsx`: visible status text inside a live region — `role="status"` (polite) for ordinary progress/completion, `role="alert"` (assertive) sparingly for failures/conflicts requiring immediate attention. Visible text and announced text can never drift because they are the same element. An `as="span"` variant keeps live regions valid inside paragraphs/table cells.
+- Quiz answer autosave: the save badge ("Saving…", "Saved", "Not saved") is now a polite live region; save failures, incomplete saves, and conflicts are assertive alerts.
+- Quiz file uploads: rejection and upload-failure messages are assertive alerts (still referenced by `aria-describedby`); "Uploading…" and upload save-state transitions are polite statuses. File-upload failure no longer double-announces through both the badge and the error alert.
+- Broad migration of asynchronous state transitions across staff and learner flows: scan-batch ingestion/detection progress, match verification rollups and packet states, answer-group analysis runs, code-project attempt processing/save/test re-evaluation/release states, review approval/export batch progress and per-item outcomes, quiz/project export panels, course sync progress/cancellation, learner project attempt states, page-selection PDF-processing availability, and settings save confirmations.
+- Meaningful transitions only — static instructional copy, initial loading states, and non-updating snapshots deliberately unchanged; no per-keystroke or per-increment progress announcements added.
+- Removed completed issue A11Y-10 from `ADA-PLAN.md`.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-a11y-status`)
+
+- `cd frontend && pnpm typecheck` — clean; `pnpm lint` — clean.
+- `npx vitest run` — 106/106 files, 1017/1017 tests passing.
+- New regression coverage in `QuizQuestionAnswer.test.tsx`: polite autosave transitions, assertive failure/incomplete/conflict announcements, upload progress/completion/failure/rejection live regions.
