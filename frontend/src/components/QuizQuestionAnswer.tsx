@@ -398,6 +398,7 @@ export function QuizQuestionAnswer({
           onChange={(text) => onDraft({ text })}
           rows={8}
           placeholder="Your answer (Markdown supported)"
+          saveBehavior="autosave"
         />
       );
       break;

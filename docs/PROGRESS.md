@@ -2,6 +2,25 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## UX cleanup — Markdown editor keyboard/save hints (branch `devin/markdown-hints`, 2026-12-12)
+
+### Completed
+
+- Added shared `MarkdownEditingHint` copy for floating and inline Markdown editors so Enter/Shift+Enter behavior and the persistence model are explained consistently.
+- The floating annotation editor now uses the shared hint (`Enter` saves, `Shift+Enter` inserts a newline, Escape cancels) instead of its one-off mixed-case copy.
+- Inline `MarkdownField` instances show form-save guidance by default while writing and hide the hint in preview mode; learner quiz essay answers opt into autosave-specific guidance matching the debounced answer-save behavior.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-markdown-hints`)
+
+- `cd frontend && pnpm typecheck && pnpm lint` — clean.
+- `cd frontend && pnpm exec vitest run src/components/MarkdownField.test.tsx src/components/MarkdownEditor.test.tsx src/pages/LearnerQuizPage.test.tsx` — **49 passed** across 3 files, including regression assertions for floating, form-save, autosave, and preview-hidden hints.
+- `cd frontend && pnpm test` — **1020 passed** across 108 test files.
+- `cd frontend && pnpm build` — production build succeeded with only the existing large-chunk warning.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only presentation copy/components with no API, backend, serializer, URL, or contract artifact change.
+
 ## UI fix — required-field marker layout and password-form alignment (2026-12-12)
 
 ### Completed

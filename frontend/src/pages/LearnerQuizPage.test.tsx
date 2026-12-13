@@ -821,6 +821,9 @@ describe("LearnerQuizPage", () => {
     // MarkdownField toolbar + Write/Preview toggle, like other editors.
     expect(screen.getByRole("button", { name: "Preview" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Write" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Press Enter for a new line. Answers save automatically as you type."),
+    ).toBeInTheDocument();
 
     await userEvent.type(box, "**bold** claim");
     await userEvent.click(screen.getByRole("button", { name: "Preview" }));

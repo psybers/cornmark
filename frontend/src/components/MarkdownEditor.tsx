@@ -7,6 +7,7 @@ import {
 } from "react";
 
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
+import { MarkdownEditingHint } from "./MarkdownEditingHint";
 import { MarkdownModeToggle } from "./MarkdownModeToggle";
 import { applyMdTool, MD_TOOLS, type MdTool } from "../lib/mdTools";
 
@@ -171,11 +172,7 @@ export function MarkdownEditor({
           {submitLabel}
         </button>
       </div>
-      {!showPreview ? (
-        <p className="mt-1.5 text-[11px] text-slate-600">
-          Press enter to add, or SHIFT+enter for a new line.
-        </p>
-      ) : null}
+      {!showPreview ? <MarkdownEditingHint behavior="submit" /> : null}
     </div>
   );
 }
