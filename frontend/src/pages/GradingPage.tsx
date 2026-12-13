@@ -62,6 +62,7 @@ import {
   PdfPane,
   rotateRegionRect,
 } from "../components/PdfPane";
+import { QuestionRegionDescription } from "../components/QuestionRegionDescription";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatLocalDateTime, formatLocalTime } from "../lib/timezone";
@@ -1263,6 +1264,13 @@ export function GradingPage() {
           ) : null}
           <div className="min-h-0 flex-1">
             {fileId !== null && currentFile ? (
+              <>
+              <QuestionRegionDescription
+                questionTitle={questionTitle ?? "Selected question"}
+                regions={questionId === null
+                    ? undefined
+                    : workspace?.question_regions?.[String(questionId)] ?? []}
+              />
               <PdfPane
                 url={pdfUrl ?? ""}
                 page={page}
@@ -1330,6 +1338,7 @@ export function GradingPage() {
                   </>
                 }
               />
+            </>
             ) : null}
           </div>
         </section>

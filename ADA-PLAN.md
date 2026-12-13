@@ -29,37 +29,28 @@ Keep these behaviors while remediating:
 
 ## Highest-priority barriers
 
-### A11Y-01 — PDF and scan content is not available to screen readers
+### A11Y-01 — OCR text extraction for printed scans (residual)
 
-**Severity:** critical  
-**Affects:** staff and learners  
-**Primary WCAG:** 1.1.1 Non-text Content, 1.3.1 Info and Relationships, 4.1.2 Name/Role/Value
+**Severity:** high
+**Affects:** staff and learners
+**Primary WCAG:** 1.1.1 Non-text Content
 
-`PdfPane` and `PdfViewerDialog` render pages through pdf.js with `renderTextLayer={false}` and `renderAnnotationLayer={false}`. The result is effectively a canvas image. A screen reader receives little or no meaningful document text, reading order, links, form structure, or annotation structure. This affects the staff grading workspace, scan/batch/template viewers, learner released-exam review, learner PDF review, and PDF preview dialogs.
+This is the remaining slice of the original A11Y-01. Completed in the
+remediation PR: text layers are enabled in all PDF viewers (born-digital
+PDFs expose embedded text to screen readers in reading order); question
+regions are exposed programmatically with title, page, and bounds; every
+viewer offers a labelled "Open PDF" path to the browser's native viewer;
+and the help center documents the alternative workflow for handwritten
+work plus tagged-PDF authoring guidance.
 
-Relevant code:
+What remains: for **scans of printed text** (not handwriting — that has
+no reliable automated path and stays on the documented manual
+alternative), provide OCR-extracted text associated with page/region,
+with confidence and error handling. This needs a backend extraction
+pipeline (the existing identity-OCR infrastructure is region-scoped and
+does not generalize), storage, API surface, and viewer presentation, and
+is a substantial feature of its own.
 
-- `frontend/src/components/PdfPane.tsx` — pointer-driven viewer and PDF page rendering
-- `frontend/src/components/PdfViewerDialog.tsx` — modal PDF rendering
-- `frontend/src/components/PageSelectionThumbEditor.tsx` — page thumbnails also suppress text layers, although their controls do have labels
-
-Required changes:
-
-1. Do not treat the canvas bitmap as the document content. Enable an accessible text layer where PDFs contain embedded text, with correct reading order and positioning.
-2. Give the viewer a clear accessible name and expose page-level text content in a screen-reader-accessible representation, not only visually.
-3. Provide an accessible alternative for document content:
-   - for born-digital PDFs, preserve/expose embedded text and document structure;
-   - for scanned printed text, provide OCR text with page/region association and confidence/error handling;
-   - for handwritten or otherwise non-OCR-able student work, provide a documented alternative workflow and do not claim the image itself is accessible.
-4. Ensure question-region outlines are exposed programmatically with question title, page, and bounds, not only as dashed visual rectangles.
-5. Preserve a download/open-in-native-PDF-viewer path where the source PDF itself is more accessible than the in-app canvas view, and label that path clearly.
-6. Audit learner-facing fixed templates and instructor-created PDFs for tagged-PDF accessibility; add authoring guidance or validation for required templates.
-
-Acceptance evidence:
-
-- keyboard and screen-reader users can perceive page content, current page, question association, and feedback-bearing regions;
-- automated scan no longer sees the PDF area as an unlabeled canvas-only object;
-- manual NVDA/VoiceOver verification confirms meaningful reading order on representative text PDFs and scan/OCR fixtures.
 
 ---
 
@@ -228,7 +219,7 @@ To avoid fixing the same defects repeatedly, implement these shared primitives f
 
 ### Phase A — severe keyboard/screen-reader blockers
 
-1. A11Y-01 PDF/scan accessible content alternative.
+1. A11Y-01 OCR text extraction for printed scans (residual — core PDF accessibility shipped).
 3. A11Y-03 keyboard-operable template region editing.
 4. A11Y-04 keyboard/focus-accessible source annotations.
 6. A11Y-06 shortcut disable/remap support.

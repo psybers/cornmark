@@ -242,7 +242,8 @@ export function PdfViewerDialog({
                 scale={zoom}
                 rotate={rotation}
                 renderAnnotationLayer={false}
-                renderTextLayer={false}
+                // Text layer enabled for screen-reader access to
+                // embedded PDF text (see A11Y-01).
                 loading={
                   <div className="flex h-40 w-64 items-center justify-center text-sm text-slate-600">
                     Rendering page…
