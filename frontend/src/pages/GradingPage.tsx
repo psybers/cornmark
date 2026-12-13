@@ -47,13 +47,14 @@ import {
   type InkVariant,
   type ViewerStateResponse,
 } from "../api/client";
+import { InlineRouterLink } from "../components/InlineLink";
 import { isDialogTarget, isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
-import { useDialogFocus } from "../lib/useDialogFocus";
 import { ExamRegradeResolveControls } from "../components/ExamRegradeResolve";
 import { GradingControls } from "../components/GradingControls";
 import { GradingShortcutHelpDialog } from "../components/GradingWorkspaceShortcuts";
 import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
+import { ModalDialog } from "../components/ModalDialog";
 import { PageSelectionsEditor } from "../components/PageSelectionsEditor";
 import { RegradeRequestContext } from "../components/RegradeRequestContext";
 import {
@@ -224,7 +225,6 @@ export function GradingPage() {
   const [progressError, setProgressError] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [selectionsOpen, setSelectionsOpen] = useState(false);
-  const selectionsDialogRef = useRef<HTMLDivElement>(null);
   const [announcement, setAnnouncement] = useState<{ n: number; text: string }>({
     n: 0,
     text: "",
@@ -796,19 +796,6 @@ export function GradingPage() {
     stepQuestion,
   ]);
 
-  // The shortcut-help dialog manages its own focus through the shared component.
-  useDialogFocus(selectionsOpen, selectionsDialogRef, {
-    onEscape: () => setSelectionsOpen(false),
-  });
-  const navDialogRef = useRef<HTMLDivElement | null>(null);
-  useDialogFocus(blocker.state === "blocked", navDialogRef, {
-    onEscape: () => {
-      // Treat Escape as "stay" rather than discarding edits implicitly.
-      pendingAnnounceRef.current = null;
-      blocker.reset?.();
-    },
-  });
-
   const onAnchorConsumed = useCallback(() => setRestoreAnchor(null), []);
 
   const currentFile = useMemo(
@@ -1159,12 +1146,12 @@ export function GradingPage() {
             {visibleRegradeRequest.superseded &&
             visibleRegradeRequest.target.version_id !== null &&
             visibleRegradeRequest.target.version_id !== vid ? (
-              <Link
+              <InlineRouterLink
                 to={`/courses/${courseId}/assignments/${aid}/grading/${visibleRegradeRequest.target.version_id}?question=${visibleRegradeRequest.question.id}&regrade_request=${visibleRegradeRequest.id}`}
-                className="mt-1 inline-block font-medium text-sky-700 underline underline-offset-2"
+                className="mt-1 inline-block font-medium"
               >
                 Open the current attempt
-              </Link>
+              </InlineRouterLink>
             ) : null}
             <div className="mt-3">
               <ExamRegradeResolveControls
@@ -1467,65 +1454,61 @@ export function GradingPage() {
 
       {/* Page-selection override dialog (P23-01, ADR 0074). */}
       {selectionsOpen && workspace !== null && (
-        <div
-          ref={selectionsDialogRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="selections-dialog-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+        <ModalDialog
+          ariaLabelledBy="selections-dialog-title"
+          className="max-h-[85vh] w-full max-w-2xl p-5 shadow-lg"
+          onClose={() => setSelectionsOpen(false)}
         >
-          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-lg bg-white p-5 shadow-lg">
-            <h2 id="selections-dialog-title" className="text-base font-semibold text-slate-900">
-              Question page selections
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              The pages the student marked for each question on this
-              attempt. Override any of them — every change is audited.
-            </p>
-            <div className="mt-4">
-              <PageSelectionsEditor
-                items={workspacePageSelections}
-                pageCount={selectionsPageCount}
-                editable
-                onSave={async (questionIdToSave, pages) => {
-                  const resp = await putGradingVersionSelection(
-                    courseId!,
-                    aid,
-                    vid,
-                    questionIdToSave,
-                    pages,
-                  );
-                  setWorkspace((ws) =>
-                    ws === null
-                      ? ws
-                      : {
-                          ...ws,
-                          // Merge only the saved question: concurrent
-                          // picker saves return full snapshots, and an
-                          // older response must not regress a newer one.
-                          page_selections: ws.page_selections.map((item) => {
-                            if (item.question_id !== questionIdToSave) return item;
-                            return (
-                              resp.selections.find(
-                                (s) => s.question_id === questionIdToSave,
-                              ) ?? item
-                            );
-                          }),
-                        },
-                  );
-                  return resp.selections;
-                }}
-              />
-            </div>
-            <div className="mt-4 flex justify-end">
-              <Button variant="primary" size="md" className="px-4"
-                onClick={() => setSelectionsOpen(false)}
-              >
-                Close
-              </Button>
-            </div>
+          <h2 id="selections-dialog-title" className="text-base font-semibold text-slate-900">
+            Question page selections
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            The pages the student marked for each question on this
+            attempt. Override any of them — every change is audited.
+          </p>
+          <div className="mt-4">
+            <PageSelectionsEditor
+              items={workspacePageSelections}
+              pageCount={selectionsPageCount}
+              editable
+              onSave={async (questionIdToSave, pages) => {
+                const resp = await putGradingVersionSelection(
+                  courseId!,
+                  aid,
+                  vid,
+                  questionIdToSave,
+                  pages,
+                );
+                setWorkspace((ws) =>
+                  ws === null
+                    ? ws
+                    : {
+                        ...ws,
+                        // Merge only the saved question: concurrent
+                        // picker saves return full snapshots, and an
+                        // older response must not regress a newer one.
+                        page_selections: ws.page_selections.map((item) => {
+                          if (item.question_id !== questionIdToSave) return item;
+                          return (
+                            resp.selections.find(
+                              (s) => s.question_id === questionIdToSave,
+                            ) ?? item
+                          );
+                        }),
+                      },
+                );
+                return resp.selections;
+              }}
+            />
           </div>
-        </div>
+          <div className="mt-4 flex justify-end">
+            <Button variant="primary" size="md" className="px-4"
+              onClick={() => setSelectionsOpen(false)}
+            >
+              Close
+            </Button>
+          </div>
+        </ModalDialog>
       )}
 
       {/* Keyboard shortcut help (P07-04). */}
@@ -1559,65 +1542,64 @@ export function GradingPage() {
 
       {/* Navigation guard: flush or explicitly abandon unsaved edits. */}
       {blocker.state === "blocked" && (
-        <div
-          ref={navDialogRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="unsaved-nav-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+        <ModalDialog
+          ariaLabelledBy="unsaved-nav-title"
+          className="w-full max-w-sm p-5 shadow-lg"
+          onClose={() => {
+            pendingAnnounceRef.current = null;
+            blocker.reset?.();
+          }}
         >
-          <div className="w-full max-w-sm rounded-lg bg-white p-5 shadow-lg">
-            <h2 id="unsaved-nav-title" className="text-base font-semibold text-slate-900">
-              Unsaved grading changes
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              You have edits that haven't been saved yet. Save them before
-              leaving, or leave without saving.
-            </p>
-            {navError && (
-              <InlineError className="mt-2">{navError}</InlineError>
-            )}
-            <div className="mt-4 flex flex-col gap-2">
-              <Button
-                variant="primary"
-                size="md"
-                type="button"
-                onClick={() => {
-                  void (async () => {
-                    setNavError(null);
-                    const ok = (await flushRef.current?.()) ?? true;
-                    if (ok) {
-                      blocker.proceed();
-                    } else {
-                      setNavError("Save failed — try again or leave without saving.");
-                    }
-                  })();
-                }}
-              >
-                Save &amp; leave
-              </Button>
-              <Button
-                variant="secondary"
-                size="md"
-                type="button"
-                onClick={() => blocker.proceed()}
-              >
-                Leave without saving
-              </Button>
-              <Button
-                variant="subtle"
-                size="md"
-                type="button"
-                onClick={() => {
-                  pendingAnnounceRef.current = null;
-                  blocker.reset();
-                }}
-              >
-                Stay
-              </Button>
-            </div>
+          <h2 id="unsaved-nav-title" className="text-base font-semibold text-slate-900">
+            Unsaved grading changes
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            You have edits that haven't been saved yet. Save them before
+            leaving, or leave without saving.
+          </p>
+          {navError && (
+            <InlineError className="mt-2">{navError}</InlineError>
+          )}
+          <div className="mt-4 flex flex-col gap-2">
+            <Button
+              variant="primary"
+              size="md"
+              type="button"
+              onClick={() => {
+                void (async () => {
+                  setNavError(null);
+                  const ok = (await flushRef.current?.()) ?? true;
+                  if (ok) {
+                    blocker.proceed();
+                  } else {
+                    setNavError("Save failed — try again or leave without saving.");
+                  }
+                })();
+              }}
+            >
+              Save &amp; leave
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              type="button"
+              onClick={() => blocker.proceed()}
+            >
+              Leave without saving
+            </Button>
+            <Button
+              variant="subtle"
+              size="md"
+              type="button"
+              onClick={() => {
+                pendingAnnounceRef.current = null;
+                blocker.reset();
+              }}
+            >
+              Stay
+            </Button>
           </div>
-        </div>
+        </ModalDialog>
       )}
     </div>
   );

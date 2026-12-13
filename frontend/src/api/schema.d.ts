@@ -3951,9 +3951,9 @@ export interface paths {
          * @description List join requests aimed at this course — pending plus decided.
          *
          *     Join requests are course-scoped by construction (each names its
-         *     course), so instructors only ever see requests submitted against
-         *     their course's invite or claim. Instructors only; TAs get 403,
-         *     non-members 404.
+         *     course), so course staff only ever see requests submitted against
+         *     their course's invite or claim. Instructors and TAs may use this
+         *     student-only queue; non-members receive 404.
          */
         get: operations["courses_registrations_list"];
         put?: never;
@@ -3974,9 +3974,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Approve a pending join request, linking it to an enrollment in this
-         *     course. The instructor must pick the roster enrollment explicitly —
-         *     the claimed email/name is never used to infer the link (ADR 0038).
+         * @description Approve a pending student join request, linking it to an enrollment
+         *     in this course. The acting instructor/TA must pick the roster
+         *     enrollment explicitly — the claimed email/name is never used to infer
+         *     the link (ADR 0038).
          *     Courses with no LMS/LTI connection have no roster: omitting
          *     ``enrollment_id`` approves against a CornMark-native enrollment
          *     created for the learner (ADR 0109).
@@ -4907,7 +4908,7 @@ export interface paths {
         /**
          * @description Cancel the caller's own pending course join request (ADR 0038).
          *
-         *     Learner-scoped counterpart to the instructor reject action: only a
+         *     Learner-scoped counterpart to the staff reject action: only a
          *     pending request owned by the caller's registration can be cancelled —
          *     anything else is a 404 like any out-of-scope record, and a request
          *     already decided returns 409.
@@ -5492,7 +5493,7 @@ export interface components {
             readonly created_at: string;
         };
         /**
-         * @description Instructor-chosen roster enrollment for an approval.
+         * @description Staff-chosen roster enrollment for a student approval.
          *
          *     Optional: courses with no LMS/LTI connection have no roster to pick
          *     from, so omitting it approves against a CornMark-native enrollment
@@ -5761,7 +5762,7 @@ export interface components {
             readonly invite_path: string | null;
         };
         /**
-         * @description Join request for the instructor approval queue.
+         * @description Student join request for the course-staff approval queue.
          *
          *     Flattens the registration's claimed identity and never exposes
          *     ``password_hash`` or internal user linkage beyond the opaque
@@ -6397,7 +6398,7 @@ export interface components {
             student_id: string;
             password: string;
         };
-        /** @description Roster link shown to instructors deciding a join request. */
+        /** @description Student roster link shown to staff deciding a join request. */
         JoinRequestEnrollment: {
             readonly id: string;
             readonly student_name: string;
@@ -6832,7 +6833,7 @@ export interface components {
          *
          *     Exposes only self-asserted fields and the per-course join links —
          *     never ``password_hash`` or staff-side decision internals beyond the
-         *     deciding instructor's email.
+         *     deciding staff member's email.
          */
         LearnerRegistration: {
             readonly id: string;

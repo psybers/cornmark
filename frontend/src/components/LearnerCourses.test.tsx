@@ -216,7 +216,7 @@ describe("LearnerCourses", () => {
       await screen.findByRole("heading", { name: "Join request pending" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/awaiting instructor approval/),
+      screen.getByText(/awaiting course-staff approval/),
     ).toBeInTheDocument();
 
     await userEvent.click(

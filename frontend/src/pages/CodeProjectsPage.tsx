@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -22,6 +22,7 @@ import {
   LocalAssignmentFields,
   NEW_LOCAL_ASSIGNMENT,
 } from "../components/LocalAssignmentFields";
+import { InlineRouterLink } from "../components/InlineLink";
 import { PageHeader, PageState } from "../components/PageHeader";
 import { PhaseLink } from "../components/PhaseLink";
 import { DuplicateProjectDialog } from "../components/DuplicateProjectDialog";
@@ -247,12 +248,11 @@ export function CodeProjectsPage() {
               {projects.map((p) => (
                 <tr key={p.id} className="border-b border-slate-100 last:border-0">
                   <td className="px-3 py-2">
-                    <Link
+                    <InlineRouterLink
                       to={`/courses/${courseId}/code-projects/${p.id}`}
-                      className="text-sky-700 underline underline-offset-2"
                     >
                       {p.assignment_name}
-                    </Link>
+                    </InlineRouterLink>
                     <ProjectStateCell project={p} />
                   </td>
                   <td className="px-3 py-2">{formatPoints(p.points_possible)}</td>

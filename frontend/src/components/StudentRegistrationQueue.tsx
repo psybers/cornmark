@@ -36,7 +36,7 @@ type PendingAction = "reject" | "revoke";
 
 interface StudentRegistrationQueueProps {
   courseId: string;
-  /** Cached roster enrollments the instructor may link an approval to. */
+  /** Cached roster enrollments course staff may link an approval to. */
   enrollments: RosterEnrollment[];
   /** Course/LMS timezone for registration workflow timestamps. */
   timeZone?: string | null;
@@ -51,13 +51,14 @@ interface StudentRegistrationQueueProps {
 }
 
 /**
- * Instructor-only course join-request queue for the course roster page
- * (P14-03, ADR 0038 + multi-course amendment). Each row is a request to
+ * Course-staff student join-request queue for the course roster page
+ * (P14-03, ADR 0038 + multi-course amendment + ADR 0128). Each row is a request to
  * join *this* course; approval requires an explicit roster-enrollment
  * selection on LMS-linked courses — the claimed email/name is never used
  * to infer the link. Disconnected courses approve without a roster pick;
  * the service creates the learner's native enrollment.
- * Rendered only for instructors; the API independently returns 403 to TAs.
+ * Rendered for instructors and TAs; the API independently enforces that
+ * course-staff boundary and rejects non-members.
  */
 export function StudentRegistrationQueue({
   courseId,

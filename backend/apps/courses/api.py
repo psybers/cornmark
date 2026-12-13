@@ -1,8 +1,9 @@
 """Course and membership endpoints.
 
 Every endpoint requires an authenticated session. Course list/detail and
-member reads require course membership (instructor or TA); membership
-mutations require the instructor role. Django staff/superuser flags grant
+member reads require course membership (instructor or TA); staff-membership
+mutations require the instructor role. Student join-request decisions are
+shared by instructors and TAs (ADR 0128). Django staff/superuser flags grant
 no bypass — a superadmin without membership gets the same 404/empty list
 as any unrelated user (PLAN.md, ARCHITECTURE.md).
 """
@@ -208,6 +209,23 @@ def _course_and_instructor(request: Request, course_id: str) -> tuple[Course, Co
     _require_instructor(
         membership, detail="Only course instructors can manage student registrations."
     )
+    return course, membership
+
+
+def _course_and_student_join_manager(
+    request: Request, course_id: str
+) -> tuple[Course, CourseMember]:
+    """Resolve a course whose staff may decide student join requests.
+
+    Course roles are currently only instructor/TA; the explicit role check
+    keeps this student-roster boundary narrow if another membership role is
+    added later. Non-members still receive the hidden-course 404.
+    """
+    course, membership = _course_and_member(request, course_id)
+    if membership.role not in {CourseMember.Role.INSTRUCTOR, CourseMember.Role.TA}:
+        raise exceptions.PermissionDenied(
+            "Only course instructors and TAs can manage student join requests."
+        )
     return course, membership
 
 
@@ -587,7 +605,7 @@ def _resolve_member(
 
 
 class JoinRequestEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
-    """Roster link shown to instructors deciding a join request."""
+    """Student roster link shown to staff deciding a join request."""
 
     id = serializers.CharField(read_only=True)
     student_name = serializers.CharField(source="display_name", read_only=True)
@@ -599,7 +617,7 @@ class JoinRequestEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
 
 
 class CourseJoinRequestSerializer(serializers.ModelSerializer[CourseJoinRequest]):
-    """Join request for the instructor approval queue.
+    """Student join request for the course-staff approval queue.
 
     Flattens the registration's claimed identity and never exposes
     ``password_hash`` or internal user linkage beyond the opaque
@@ -634,7 +652,7 @@ class CourseJoinRequestSerializer(serializers.ModelSerializer[CourseJoinRequest]
 
 
 class ApproveJoinRequestSerializer(serializers.Serializer[Any]):
-    """Instructor-chosen roster enrollment for an approval.
+    """Staff-chosen roster enrollment for a student approval.
 
     Optional: courses with no LMS/LTI connection have no roster to pick
     from, so omitting it approves against a CornMark-native enrollment
@@ -664,16 +682,18 @@ class CourseRegistrationListView(ListAPIView[CourseJoinRequest]):
     """List join requests aimed at this course — pending plus decided.
 
     Join requests are course-scoped by construction (each names its
-    course), so instructors only ever see requests submitted against
-    their course's invite or claim. Instructors only; TAs get 403,
-    non-members 404.
+    course), so course staff only ever see requests submitted against
+    their course's invite or claim. Instructors and TAs may use this
+    student-only queue; non-members receive 404.
     """
 
     serializer_class = CourseJoinRequestSerializer
 
     def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
         super().initial(request, *args, **kwargs)
-        self.course, _membership = _course_and_instructor(request, str(kwargs["course_id"]))
+        self.course, _membership = _course_and_student_join_manager(
+            request, str(kwargs["course_id"])
+        )
 
     def get_queryset(self) -> QuerySet[CourseJoinRequest]:
         qs = (
@@ -699,9 +719,10 @@ class CourseRegistrationListView(ListAPIView[CourseJoinRequest]):
 
 
 class CourseRegistrationApproveView(APIView):
-    """Approve a pending join request, linking it to an enrollment in this
-    course. The instructor must pick the roster enrollment explicitly —
-    the claimed email/name is never used to infer the link (ADR 0038).
+    """Approve a pending student join request, linking it to an enrollment
+    in this course. The acting instructor/TA must pick the roster
+    enrollment explicitly — the claimed email/name is never used to infer
+    the link (ADR 0038).
     Courses with no LMS/LTI connection have no roster: omitting
     ``enrollment_id`` approves against a CornMark-native enrollment
     created for the learner (ADR 0109)."""
@@ -710,7 +731,7 @@ class CourseRegistrationApproveView(APIView):
         request=ApproveJoinRequestSerializer, responses={200: CourseJoinRequestSerializer}
     )
     def post(self, request: Request, course_id: str, registration_id: str) -> Response:
-        course, _membership = _course_and_instructor(request, course_id)
+        course, _membership = _course_and_student_join_manager(request, course_id)
         join_request = _join_request_or_404(course, registration_id)
         serializer = ApproveJoinRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -739,7 +760,7 @@ class CourseRegistrationRejectView(APIView):
 
     @extend_schema(request=None, responses={200: CourseJoinRequestSerializer})
     def post(self, request: Request, course_id: str, registration_id: str) -> Response:
-        course, _membership = _course_and_instructor(request, course_id)
+        course, _membership = _course_and_student_join_manager(request, course_id)
         join_request = _join_request_or_404(course, registration_id)
         join_request = registration_services.reject_join_request(
             join_request=join_request, actor=cast(User, request.user)
@@ -757,7 +778,7 @@ class CourseRegistrationRevokeView(APIView):
 
     @extend_schema(request=None, responses={200: CourseJoinRequestSerializer})
     def post(self, request: Request, course_id: str, registration_id: str) -> Response:
-        course, _membership = _course_and_instructor(request, course_id)
+        course, _membership = _course_and_student_join_manager(request, course_id)
         join_request = _join_request_or_404(course, registration_id)
         if join_request.status != CourseJoinRequest.Status.APPROVED:
             raise Http404
@@ -1576,7 +1597,7 @@ class LearnerRegistrationSerializer(serializers.ModelSerializer[StudentRegistrat
 
     Exposes only self-asserted fields and the per-course join links —
     never ``password_hash`` or staff-side decision internals beyond the
-    deciding instructor's email.
+    deciding staff member's email.
     """
 
     id = serializers.CharField(read_only=True)
@@ -1648,7 +1669,7 @@ class LearnerRegistrationView(APIView):
 class LearnerJoinRequestCancelView(APIView):
     """Cancel the caller's own pending course join request (ADR 0038).
 
-    Learner-scoped counterpart to the instructor reject action: only a
+    Learner-scoped counterpart to the staff reject action: only a
     pending request owned by the caller's registration can be cancelled —
     anything else is a 404 like any out-of-scope record, and a request
     already decided returns 409.

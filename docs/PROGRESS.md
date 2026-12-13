@@ -2,6 +2,51 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## TA permissions — student join-request decisions (2026-12-13)
+
+### Completed
+
+- Recorded [ADR 0128](decisions/0128-ta-student-join-request-decisions.md): course instructors and TAs share the student-only join-request queue. They may list, approve, reject, and revoke learner requests submitted through course invites, while staff-membership administration and invite-code/approval-mode management remain instructor-only.
+- Added `_course_and_student_join_manager` in `backend/apps/courses/api.py` and applied it to the course registration list, approve, reject, and revoke endpoints. Approval still requires an explicit student roster-enrollment choice on LMS-linked courses and is never inferred from claimed identity; CornMark-native course behavior is unchanged. Non-members still receive the hidden-course 404.
+- The roster page now renders **Student join requests** for instructors and TAs, while **Student join invite** remains instructor-only. Course overview join statistics now load for both staff roles, while sync and invite controls remain instructor-only.
+- Learner-facing registration/join copy now says an instructor or TA reviews access, rather than instructor-only approval. Staff help, PLAN.md, ARCHITECTURE.md, TESTING.md, AGENTS.md, ADR references, and the generated OpenAPI/TypeScript contract descriptions distinguish student join-request management from instructor-only staff administration.
+- Regression coverage verifies TA list/approve/reject/revoke success, `decided_by` attribution, non-member rejection, TA queue visibility without invite-management access, and TA-visible overview statistics without sync/invite controls.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-ta-roster`)
+
+- `set -a; . ./.env; set +a; cd backend && DJANGO_DEBUG=1 uv run pytest apps/courses/tests/test_student_registrations.py apps/courses/tests/test_courses_api.py -q` — 69 passed.
+- `set -a; . ./.env; set +a; cd backend && DJANGO_DEBUG=1 uv run pytest tests/test_api_authorization_audit.py -q` — 4 passed.
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm exec vitest run src/pages/CoursesPage.test.tsx src/pages/RosterPage.test.tsx src/components/StudentRegistrationQueue.test.tsx src/components/LearnerCourses.test.tsx src/pages/JoinCoursePage.test.tsx` — typecheck/lint clean; 5 files / 80 tests passed.
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run ruff check . && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run ruff format --check . && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy . && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run python manage.py check` — Ruff clean, 446 files formatted, strict mypy clean, Django system check clean.
+- `cd frontend && pnpm test` — 116 files / 1068 tests passed before rebasing onto `65f28eff`; after the rebase, `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — typecheck/lint clean, 116 files / 1069 tests passed, production build completed with the existing large-chunk warning only.
+- `set -a; . ./.env; set +a; cd backend && DJANGO_DEBUG=1 uv run pytest -q -n auto --dist loadfile apps/jobs/tests apps/accounts/tests apps/courses/tests tests` — 1156 passed, 54 skipped.
+- OpenAPI and TypeScript contract artifacts were regenerated from the backend descriptions; after commit/rebase, `./scripts/check-api-drift.sh` — API contract artifacts are up to date (existing spectacular serializer/collision warnings only).
+- `git diff --check` — clean.
+
+### Limitations
+
+- Learner join-request email notifications still go to instructors only; this slice changes decision authorization and queue visibility, not notification routing.
+- The live browser roster workflow was not rerun because its documented setup requires resetting shared demo state, which the worktree workflow forbids. API and component regression tests cover the changed authorization and visibility.
+- `docs/staff-permissions.md` remains an untracked local reference in the primary checkout and was updated there, not committed.
+
+## UI consistency — centered staff modal cards (2026-12-13)
+
+### Completed
+
+- `ModalDialog` now closes through the same callback on Escape or pressing the backdrop outside the card, while retaining the shared focus trap/restoration behavior. Card class overrides use the repository's existing `tailwind-merge` utility so converted dialogs can preserve their width, padding, maximum height, and shadow treatment.
+- Converted four straightforward centered staff cards to compose `ModalDialog`: the answer-group unfinalized warning, grading keyboard-shortcut help, grading question page-selection editor, and unsaved-grading-navigation warning. For the navigation guard, backdrop/Escape dismissal retains the existing “stay” semantics rather than discarding edits.
+- Left behavior-sensitive and non-card dialog implementations unchanged: submit-on-behalf, exam-version creation, attempt debug, the full-screen PDF viewer, screenshot lightbox, and the floating Markdown annotation editor.
+- Added primitive-level regression coverage for backdrop dismissal versus presses inside the card. Existing page/component tests cover the converted dialogs' focus, Escape, shortcut-suppression, and navigation-guard behavior.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-modal-cards`)
+
+- `cd frontend && pnpm test src/components/ModalDialog.test.tsx src/components/GradingWorkspaceShortcuts.test.tsx src/pages/GradingPage.test.tsx src/pages/AnswerGroupsPage.test.tsx` — 4 files / 105 tests passed.
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` — TypeScript and ESLint clean; 116 files / 1069 tests passed; production build completed with the existing large-chunk warning only; diff whitespace check clean.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only component composition and dismissal behavior with no API, backend, serializer, URL, or contract artifact change.
+
 ## UX consistency — assessment list table actions (2026-12-13)
 
 ### Completed
@@ -5518,3 +5563,9 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — updated unit/component coverage across course navigation, assignment lists/settings/outline/submissions/templates, learner coursework, LTI launch paths, and PDF-assignment backend API URL constants. Added app-route regression coverage for legacy exam, staff-PDF, and learner-PDF redirects plus direct LTI learner PDF-launch coverage; the affected LTI/grade/crop ADRs now document the terminology amendment.
 - **Verification** — backend Ruff check/format, strict mypy, and Django system check clean. Focused backend PDF-assignment and LTI tests passed (**230 tests**), and the added direct LTI regression passed using the running Compose PostgreSQL service. Frontend `pnpm typecheck` and `pnpm lint` clean. Full frontend and build results are recorded by the final PR/CI run; local live browser workflow specs were not run because they reset shared demo state and remain CI coverage.
 - **Contract artifacts** — regenerated `contracts/openapi.json` and `frontend/src/api/schema.d.ts` for the intentional learner API path rename.
+
+### Shared InlineLink primitive (branch `devin/inline-link`)
+
+- **Change** — user request: refactor inline links into a shared component mirroring the `Button` primitive, completing design-system workstream item 5's "fix once in a shared primitive" intent. Added `frontend/src/components/InlineLink.tsx` exporting `InlineLink` (anchor) and `InlineRouterLink` (react-router `Link`), both centralizing the inline-link treatment standardized by the A11Y-08 pass: permanent `text-sky-700 underline underline-offset-2` with `hover:text-sky-900` and the shared sky `focus-visible` outline; callers merge extra classes (sizes, margins, weight) through tailwind-merge. Migrated 49 usages across 33 files: prose/legal links (login/register/join/password flows), document-access and download links (templates, submissions, exports, regrade evidence), course navigation, and grading/review/matrix row links. The six `text-sky-800` row-link usages (course names, student names in review/grading tables) were unified onto the standard sky-700 token — previously divergent with no token backing. Deliberately not converted: hover-only `hover:underline` navigation/disclosure links (not inline links per A11Y-08 classification), `NewTabLink` usages (separate semantic primitive), button-styled links, and non-sky colored links.
+- **Verification** — `cd frontend && pnpm typecheck` clean; `pnpm lint` clean; `npx vitest run` 117/117 files, 1072/1072 tests passed. `InlineLink.test.tsx` covers both components' class merging, attribute passthrough, and ref forwarding.
+- **Review follow-up** — `NewTabLink` now composes the shared `INLINE_LINK_CLASS` base itself (exported constant as single source of truth), and the four call sites no longer hand-pass the underline/color tokens; callers keep size/layout overrides via tailwind-merge.

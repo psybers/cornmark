@@ -19,6 +19,7 @@ import { InlineError, LoadingState } from "./states";
 import { formatLocalDateTime } from "../lib/timezone";
 import { Button } from "./Button";
 import { formatPoints } from "../lib/points";
+import { InlineLink } from "./InlineLink";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -295,13 +296,12 @@ export function QuizExportsPanel({
               ? `Writes released totals to ${exportState.destination.name} (${exportState.destination.provider}).`
               : "LMS export requires a linked gradebook item — link this assignment via LTI first."}
             {" "}
-            <a
+            <InlineLink
               href={quizResponsesCsvUrl(courseId, quiz.id)}
-              className="text-sky-700 underline underline-offset-2"
               download
             >
               Download responses CSV
-            </a>
+            </InlineLink>
           </p>
         </div>
         {isInstructor ? (

@@ -14,6 +14,7 @@ import {
   type PdfAssignment,
   type PdfTemplate,
 } from "../api/client";
+import { InlineLink } from "../components/InlineLink";
 import { MarkdownField } from "../components/MarkdownField";
 import { PdfAssignmentGroupsPanel } from "../components/PdfAssignmentGroupsPanel";
 import { PublishControls } from "../components/PublishControls";
@@ -328,12 +329,11 @@ function FixedTemplateSection({
           {rev ? "Edit template regions" : "Upload template"}
         </Link>
         {rev ? (
-          <a
+          <InlineLink
             href={pdfTemplateFileUrl(courseId, pdfId)}
-            className="text-sky-700 underline underline-offset-2"
           >
             Download template PDF
-          </a>
+          </InlineLink>
         ) : null}
       </div>
     </section>

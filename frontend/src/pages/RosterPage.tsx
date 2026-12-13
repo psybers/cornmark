@@ -128,6 +128,7 @@ export function RosterPage() {
   const [learnerRows, setLearnerRows] = useState<RosterEnrollment[] | null>(null);
   const [staffRows, setStaffRows] = useState<StaffRow[] | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
+  const [canManageStudentJoins, setCanManageStudentJoins] = useState(false);
   const [hasLms, setHasLms] = useState(true);
   const [timeZone, setTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -148,6 +149,7 @@ export function RosterPage() {
       setLearnerRows(display.visibleEnrollments);
       setStaffRows(display.staffRows);
       setIsInstructor(course.role === "instructor");
+      setCanManageStudentJoins(course.role === "instructor" || course.role === "ta");
       setHasLms(course.has_lms);
       setTimeZone(course.lms_time_zone ?? null);
       setError(null);
@@ -366,16 +368,16 @@ export function RosterPage() {
       )}
 
       {isInstructor && courseId ? (
-        <div className="space-y-6">
-          <CourseInvitePanel courseId={courseId} hasLms={hasLms} />
-          <StudentRegistrationQueue
-            courseId={courseId}
-            enrollments={rows}
-            timeZone={timeZone}
-            hasLms={hasLms}
-            onChanged={load}
-          />
-        </div>
+        <CourseInvitePanel courseId={courseId} hasLms={hasLms} />
+      ) : null}
+      {canManageStudentJoins && courseId ? (
+        <StudentRegistrationQueue
+          courseId={courseId}
+          enrollments={rows}
+          timeZone={timeZone}
+          hasLms={hasLms}
+          onChanged={load}
+        />
       ) : null}
     </div>
   );

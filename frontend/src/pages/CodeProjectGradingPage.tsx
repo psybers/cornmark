@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
+import { InlineRouterLink } from "../components/InlineLink";
 
 import {
   ApiError,
@@ -310,12 +311,9 @@ export function CodeProjectGradingPage() {
                   <tr key={row.enrollment_id} className="border-b border-slate-100 align-top last:border-0">
                     <th scope="row" className="px-3 py-2 text-left font-normal">
                       {wholeProject ? (
-                        <Link
-                          to={wholeProject}
-                          className="font-medium text-sky-800 underline underline-offset-2"
-                        >
+                        <InlineRouterLink to={wholeProject} className="font-medium">
                           {row.student_name}
-                        </Link>
+                        </InlineRouterLink>
                       ) : (
                         <span className="font-medium text-slate-700">{row.student_name}</span>
                       )}

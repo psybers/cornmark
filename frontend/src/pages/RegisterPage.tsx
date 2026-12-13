@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link } from "react-router";
 
 import { submitStudentRegistration } from "../api/client";
 import {
@@ -14,6 +13,7 @@ import {
 import { HelpLink } from "../components/HelpLink";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { InlineRouterLink } from "../components/InlineLink";
 
 const REGISTER_FIELD_TARGETS = {
   email: { id: "email", label: "Email address" },
@@ -100,13 +100,13 @@ export function RegisterPage() {
           request.
         </p>
         <p className="mt-4 text-sm text-slate-600">
-          <Link to="/join" className="text-sky-700 underline underline-offset-2">
+          <InlineRouterLink to="/join">
             Enter an invite code
-          </Link>{" "}
+          </InlineRouterLink>{" "}
           to request course access. Already approved?{" "}
-          <Link to="/login" className="text-sky-700 underline underline-offset-2">
+          <InlineRouterLink to="/login">
             Log in
-          </Link>
+          </InlineRouterLink>
           .
         </p>
       </div>
@@ -264,13 +264,13 @@ export function RegisterPage() {
       </form>
       <p className="mt-4 text-sm text-slate-600">
         Already approved in another course?{" "}
-        <Link to="/login" className="text-sky-700 underline underline-offset-2">
+        <InlineRouterLink to="/login">
           Log in
-        </Link>
+        </InlineRouterLink>
         . Have an invite code from your instructor?{" "}
-        <Link to="/join" className="text-sky-700 underline underline-offset-2">
+        <InlineRouterLink to="/join">
           Enter it
-        </Link>
+        </InlineRouterLink>
         .
       </p>
     </div>

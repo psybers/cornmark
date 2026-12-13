@@ -818,7 +818,7 @@ export function PdfPane({
         <NewTabLink
           href={url}
           aria-label="Open the PDF in a new tab — your browser's built-in viewer may be more accessible for reading document text"
-          className="text-xs text-sky-700 underline hover:text-sky-900"
+          className="text-xs"
         >
           Open PDF
         </NewTabLink>

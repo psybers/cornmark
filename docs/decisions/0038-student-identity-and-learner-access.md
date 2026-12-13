@@ -5,7 +5,7 @@
 - Affected phases: 14–18 (M5 code projects); Phase 14 gate (P14-GATE) implements the model.
 - Supersedes: None.
 - Superseded by: None.
-- Amended by: [ADR 0125](0125-matched-work-learner-exam-visibility.md) — exam summaries are exposed only for the learner's active matched exam work, with feedback release controlled separately.
+- Amended by: [ADR 0125](0125-matched-work-learner-exam-visibility.md) — exam summaries are exposed only for the learner's active matched exam work, with feedback release controlled separately; [ADR 0128](0128-ta-student-join-request-decisions.md) — course TAs share student join-request decision authority while staff-membership administration remains instructor-only.
 
 ## Context and problem
 

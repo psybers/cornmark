@@ -1170,21 +1170,21 @@ describe("CourseOverviewPage", () => {
     );
   });
 
-  it("hides join-request stats from TAs and does not request them", async () => {
+  it("shows join-request stats to TAs while keeping sync and invite controls hidden", async () => {
     const fetchMock = stubApi({
       "/api/v1/courses/c1/": { ...COURSE, role: "ta" },
     });
     renderApp("/courses/c1");
 
     expect(await screen.findByText("Synced students")).toBeInTheDocument();
-    expect(screen.getByText("Pending joins").parentElement).toHaveTextContent("—");
-    expect(screen.getByText("Joined").parentElement).toHaveTextContent("—");
+    expect(screen.getByText("Pending joins").parentElement).toHaveTextContent("0");
+    expect(screen.getByText("Joined").parentElement).toHaveTextContent("0");
     expect(
       screen.queryByRole("button", { name: /sync assignments|sync roster/i }),
     ).not.toBeInTheDocument();
     expect(screen.getAllByText("Last synced: Never")).toHaveLength(2);
     const called = (fetchMock.mock.calls as unknown as [string][]).map(([u]) => u);
-    expect(called.some((u) => u.includes("/registrations/"))).toBe(false);
+    expect(called.some((u) => u.includes("/registrations/"))).toBe(true);
     expect(called.some((u) => u.includes("/invite/"))).toBe(false);
     expect(
       screen.queryByRole("heading", { name: "Student join invite" }),

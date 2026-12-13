@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link } from "react-router";
 
 import { requestPasswordReset } from "../api/client";
 import {
@@ -13,6 +12,7 @@ import {
 } from "../components/formErrors";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { InlineRouterLink } from "../components/InlineLink";
 
 const FORGOT_PASSWORD_FIELD_TARGETS = {
   email: { id: "email", label: "Email address" },
@@ -116,9 +116,9 @@ export function ForgotPasswordPage() {
         </>
       )}
       <p className="mt-4 text-sm text-slate-600">
-        <Link to="/login" className="text-sky-700 underline underline-offset-2">
+        <InlineRouterLink to="/login">
           Back to log in
-        </Link>
+        </InlineRouterLink>
       </p>
     </div>
   );

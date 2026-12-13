@@ -7,7 +7,7 @@ import {
 } from "react";
 import type { KeyboardEvent } from "react";
 
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -16,6 +16,7 @@ import {
   type LearnerCourseLink,
   type LearnerRegistration,
 } from "../api/client";
+import { InlineRouterLink } from "./InlineLink";
 import { LearnerCoursework } from "./LearnerCoursework";
 import { HelpLink } from "./HelpLink";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
@@ -64,7 +65,7 @@ function CourseLinkCard({ link }: { link: LearnerCourseLink }) {
 
 /**
  * Tab panel for a pending join request: explains the request is awaiting
- * instructor approval and offers a confirmed cancel action. Cancelling is
+ * course-staff approval and offers a confirmed cancel action. Cancelling is
  * terminal for the request row; the learner may rejoin later with a fresh
  * invite code.
  */
@@ -101,8 +102,8 @@ function PendingCoursePanel({
         Join request pending
       </h3>
       <p className="mt-2 text-sm text-slate-600">
-        Your request to join {link.course_name} is awaiting instructor
-        approval. You&apos;ll get access once an instructor approves it and
+        Your request to join {link.course_name} is awaiting course-staff
+        approval. You&apos;ll get access once an instructor or TA approves it and
         links it to your roster record.
       </p>
       {error ? (
@@ -290,9 +291,7 @@ export function LearnerCourses() {
       </div>
       <p className="text-sm text-slate-600">
         Joining another course?{" "}
-        <Link to="/join" className="text-sky-700 underline underline-offset-2">
-          Enter its invite code
-        </Link>
+        <InlineRouterLink to="/join">Enter its invite code</InlineRouterLink>
         .
       </p>
       {links.length === 0 ? (

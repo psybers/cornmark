@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 
 import {
   ApiError,
@@ -22,6 +22,7 @@ import { HelpLink } from "../components/HelpLink";
 import { LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { InlineRouterLink } from "../components/InlineLink";
 
 
 const JOIN_FIELD_TARGETS = {
@@ -209,9 +210,9 @@ export function JoinCoursePage() {
         </form>
         <p className="mt-4 text-sm text-slate-600">
           No code?{" "}
-          <Link to="/register" className="text-sky-700 underline underline-offset-2">
+          <InlineRouterLink to="/register">
             Create an account
-          </Link>{" "}
+          </InlineRouterLink>{" "}
           first, then enter a code later.
         </p>
       </div>
@@ -233,8 +234,8 @@ export function JoinCoursePage() {
             role="status"
             className="mt-4 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900"
           >
-            Your request to join was submitted and is waiting for the course
-            instructor&apos;s approval.
+            Your request to join was submitted and is waiting for course-staff
+            approval.
           </p>
         ) : result === "approved" ? (
           <p
@@ -252,15 +253,15 @@ export function JoinCoursePage() {
         )}
         <p className="mt-4 text-sm text-slate-600">
           {state.kind === "ready" && state.authenticated ? (
-            <Link to="/" className="text-sky-700 underline underline-offset-2">
+            <InlineRouterLink to="/">
               Back to courses
-            </Link>
+            </InlineRouterLink>
           ) : (
             <>
               Already have an account?{" "}
-              <Link to="/login" className="text-sky-700 underline underline-offset-2">
+              <InlineRouterLink to="/login">
                 Log in
-              </Link>{" "}
+              </InlineRouterLink>{" "}
               to check your status.
             </>
           )}
@@ -279,8 +280,8 @@ export function JoinCoursePage() {
       </p>
       <p className="mt-1 text-sm text-slate-600">
         {invite.approval_mode === "auto"
-          ? "This course auto-approves when exactly one active roster student has a login ID or SIS ID equal to either your email or your student ID. Zero, multiple, or conflicting matches are reviewed by an instructor."
-          : "An instructor reviews each join request before access is granted."}
+          ? "This course auto-approves when exactly one active roster student has a login ID or SIS ID equal to either your email or your student ID. Zero, multiple, or conflicting matches are reviewed by course staff."
+          : "An instructor or TA reviews each join request before access is granted."}
       </p>
 
       <div className="mt-4 space-y-3">
@@ -328,8 +329,8 @@ export function JoinCoursePage() {
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
             <p className="mt-1 text-xs text-slate-600">
-              The institutional ID your instructor will verify against the
-              course roster.
+              The institutional ID course staff will verify against the course
+              roster.
             </p>
             <FieldErrors id="join-student-id" messages={fieldErrors.student_id} />
           </div>
@@ -393,7 +394,7 @@ export function JoinCoursePage() {
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
             <p className="mt-1 text-xs text-slate-600">
-              The name your instructor will verify against the course roster.
+              The name course staff will verify against the course roster.
             </p>
             <FieldErrors id="join-name" messages={fieldErrors.name} />
           </div>
@@ -419,8 +420,8 @@ export function JoinCoursePage() {
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
             />
             <p className="mt-1 text-xs text-slate-600">
-              The institutional ID your instructor will verify against the
-              course roster.
+              The institutional ID course staff will verify against the course
+              roster.
             </p>
             <FieldErrors id="join-student-id" messages={fieldErrors.student_id} />
           </div>
@@ -488,12 +489,11 @@ export function JoinCoursePage() {
             Already registered with this email? Enter the same password above;
             this request will attach to your existing registration. Already
             approved in another course?{" "}
-            <Link
+            <InlineRouterLink
               to={`/login?from=${encodeURIComponent(`/join/${token}`)}`}
-              className="text-sky-700 underline underline-offset-2"
             >
               Log in
-            </Link>{" "}
+            </InlineRouterLink>{" "}
             first instead.
           </p>
         </form>

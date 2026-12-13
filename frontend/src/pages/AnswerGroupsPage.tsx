@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -49,16 +49,17 @@ import {
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
+import { ModalDialog } from "../components/ModalDialog";
 import { OptionRegionsEditor } from "../components/OptionRegionsEditor";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { StatusBadge, type StatusTone } from "../components/StatusBadge";
 import { StatusText } from "../components/StatusText";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { applyRangeToggle } from "../lib/rangeSelection";
-import { useDialogFocus } from "../lib/useDialogFocus";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatLocalDateTime } from "../lib/timezone";
 import { Button } from "../components/Button";
+import { InlineRouterLink } from "../components/InlineLink";
 
 function errorMessage(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
@@ -128,10 +129,6 @@ export function AnswerGroupsPage() {
   const [ink, setInk] = useState<InkVariant>("");
   const [gradeWarningOpen, setGradeWarningOpen] = useState(false);
   const [gradingNav, setGradingNav] = useState(false);
-  const gradeWarningRef = useRef<HTMLDivElement | null>(null);
-  useDialogFocus(gradeWarningOpen, gradeWarningRef, {
-    onEscape: () => setGradeWarningOpen(false),
-  });
   // First-visit MC auto-detection note (question-scoped so it never
   // leaks onto another question's config).
   const [autoConfigNote, setAutoConfigNote] = useState<{
@@ -1189,47 +1186,43 @@ export function AnswerGroupsPage() {
       ) : null}
 
       {gradeWarningOpen ? (
-        <div
-          ref={gradeWarningRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="grade-warning-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+        <ModalDialog
+          ariaLabelledBy="grade-warning-title"
+          className="w-full max-w-sm p-5 shadow-lg"
+          onClose={() => setGradeWarningOpen(false)}
         >
-          <div className="w-full max-w-sm rounded-lg bg-white p-5 shadow-lg">
-            <h2 id="grade-warning-title" className="text-base font-semibold text-slate-900">
-              Some groups are not finalized
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              {unfinalizedCount} group{unfinalizedCount === 1 ? " is" : "s are"}{" "}
-              still unfinalized. The grading workspace presents finalized
-              groups as a unit, so grading now may not reflect your latest
-              grouping.
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <Button
-                variant="secondary"
-                size="md"
-                type="button"
-                onClick={() => setGradeWarningOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                size="md"
-                type="button"
-                disabled={gradingNav}
-                onClick={() => {
-                  setGradeWarningOpen(false);
-                  void proceedToGrading();
-                }}
-              >
-                Grade anyway
-              </Button>
-            </div>
+          <h2 id="grade-warning-title" className="text-base font-semibold text-slate-900">
+            Some groups are not finalized
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            {unfinalizedCount} group{unfinalizedCount === 1 ? " is" : "s are"}{" "}
+            still unfinalized. The grading workspace presents finalized
+            groups as a unit, so grading now may not reflect your latest
+            grouping.
+          </p>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              size="md"
+              type="button"
+              onClick={() => setGradeWarningOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              type="button"
+              disabled={gradingNav}
+              onClick={() => {
+                setGradeWarningOpen(false);
+                void proceedToGrading();
+              }}
+            >
+              Grade anyway
+            </Button>
           </div>
-        </div>
+        </ModalDialog>
       ) : null}
     </div>
   );
@@ -1962,12 +1955,12 @@ function MemberRow({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{member.student_name ?? "Unknown student"}</span>
-          <Link
+          <InlineRouterLink
             to={gradingHref(courseId, aid, member.submission_version_id, questionId)}
-            className="text-xs text-sky-700 underline underline-offset-2"
+            className="text-xs"
           >
             Open in grading workspace →
-          </Link>
+          </InlineRouterLink>
           {member.origin === "manual" ? (
             <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
               manual
@@ -2054,12 +2047,12 @@ function AnswerRow({
           {answer.detail ? (
             <span className="text-xs text-slate-600">{answer.detail.replaceAll("_", " ")}</span>
           ) : null}
-          <Link
+          <InlineRouterLink
             to={gradingHref(courseId, aid, answer.submission_version_id, questionId)}
-            className="text-xs text-sky-700 underline underline-offset-2"
+            className="text-xs"
           >
             Open in grading workspace →
-          </Link>
+          </InlineRouterLink>
         </div>
         <EvidenceLine recognition={answer} />
       </div>

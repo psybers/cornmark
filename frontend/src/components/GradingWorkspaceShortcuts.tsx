@@ -1,8 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 import { isDialogTarget, isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
-import { useDialogFocus } from "../lib/useDialogFocus";
 import { Button } from "./Button";
+import { ModalDialog } from "./ModalDialog";
 
 export interface GradingShortcutEntry {
   keys: string;
@@ -106,52 +106,40 @@ export function GradingShortcutHelpDialog({
   onClose: () => void;
   saveShortcutsAvailable?: boolean;
 }) {
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-  useDialogFocus(open, dialogRef, { onEscape: onClose });
-
   if (!open) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <ModalDialog
+      ariaLabelledBy="grading-shortcut-help-title"
+      className="w-full max-w-md p-5 shadow-lg"
+      onClose={onClose}
     >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="grading-shortcut-help-title"
-        className="w-full max-w-md rounded-lg bg-white p-5 shadow-lg"
-      >
-        <div className="flex items-start justify-between gap-4">
-          <h2 id="grading-shortcut-help-title" className="text-base font-semibold text-slate-900">Keyboard shortcuts</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close keyboard shortcuts"
-            className="rounded px-2 py-1 text-xl leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-sky-600"
-          >
-            ×
-          </button>
-        </div>
-        <p className="mt-1 text-sm text-slate-600">
-          Shortcuts are disabled while typing in inputs, in dialogs, and on
-          conflicting controls.
-          {saveShortcutsAvailable
-            ? " Save shortcuts remain available while editing."
-            : ""}
-        </p>
-        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-          {entries.map((entry) => (
-            <div key={`${entry.keys}:${entry.description}`} className="contents">
-              <dt className="font-mono text-slate-700">{entry.keys}</dt>
-              <dd className="text-slate-600">{entry.description}</dd>
-            </div>
-          ))}
-        </dl>
+      <div className="flex items-start justify-between gap-4">
+        <h2 id="grading-shortcut-help-title" className="text-base font-semibold text-slate-900">Keyboard shortcuts</h2>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close keyboard shortcuts"
+          className="rounded px-2 py-1 text-xl leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-sky-600"
+        >
+          ×
+        </button>
       </div>
-    </div>
+      <p className="mt-1 text-sm text-slate-600">
+        Shortcuts are disabled while typing in inputs, in dialogs, and on
+        conflicting controls.
+        {saveShortcutsAvailable
+          ? " Save shortcuts remain available while editing."
+          : ""}
+      </p>
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+        {entries.map((entry) => (
+          <div key={`${entry.keys}:${entry.description}`} className="contents">
+            <dt className="font-mono text-slate-700">{entry.keys}</dt>
+            <dd className="text-slate-600">{entry.description}</dd>
+          </div>
+        ))}
+      </dl>
+    </ModalDialog>
   );
 }

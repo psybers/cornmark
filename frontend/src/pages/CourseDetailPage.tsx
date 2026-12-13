@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 
 import {
   createLocalAssignment,
@@ -28,6 +28,7 @@ import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { InlineRouterLink } from "../components/InlineLink";
 import { formatPoints } from "../lib/points";
 
 function isExamMapped(assignment: Assignment): boolean {
@@ -201,12 +202,11 @@ export function CourseDetailPage() {
                 return (
                 <tr key={a.id} className="border-b border-slate-100 last:border-0">
                   <td className="px-3 py-2">
-                    <Link
+                    <InlineRouterLink
                       to={currentExamPath(courseId ?? "", a, isInstructor)}
-                      className="text-sky-700 underline underline-offset-2"
                     >
                       {a.name}
-                    </Link>{" "}
+                    </InlineRouterLink>{" "}
                     <StatusBadge
                       state={ds === "draft" ? "unpublished" : ds}
                       className="ml-2"
