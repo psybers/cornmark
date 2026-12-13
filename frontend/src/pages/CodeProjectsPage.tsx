@@ -257,7 +257,7 @@ export function CodeProjectsPage() {
                     </Link>
                     <ProjectStateCell project={p} />
                   </td>
-                  <td className="px-3 py-2">{p.points_possible}</td>
+                  <td className="px-3 py-2">{formatPoints(p.points_possible)}</td>
                   <td className="px-3 py-2 text-slate-600">
                     {p.open_at ? formatDateTimeInTimeZone(p.open_at, lmsTimeZone) : "—"}
                     {" / "}

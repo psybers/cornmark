@@ -25,7 +25,7 @@ import { StatusText } from "../components/StatusText";
 import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
-import { formatAttempts } from "../lib/points";
+import { formatAttempts, formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -37,6 +37,10 @@ function errorDetail(e: unknown, fallback: string): string {
     return fieldErrors ? `${e.message} (${fieldErrors})` : e.message;
   }
   return e instanceof Error ? e.message : fallback;
+}
+
+function formatNullablePoints(points: string | null): string {
+  return points === null ? "—" : formatPoints(points);
 }
 
 function DistributionCard({
@@ -100,7 +104,7 @@ function ItemStatistics({
               <tr key={item.key} className="border-t border-slate-100">
                 <th scope="row" className="px-3 py-2 text-left font-normal">
                   <span className="font-medium text-slate-800">{item.name}</span>
-                  <span className="ml-2 text-xs text-slate-600">/ {item.max_points}</span>
+                  <span className="ml-2 text-xs text-slate-600">/ {formatPoints(item.max_points)}</span>
                 </th>
                 <td className="px-3 py-2 tabular-nums">{item.count}</td>
                 <td className="px-3 py-2 tabular-nums">{item.mean ?? "—"}</td>
@@ -498,10 +502,14 @@ export function CodeProjectReviewPage() {
                     )}
                   </th>
                   <td className="px-3 py-2">{student.state.replaceAll("_", " ")}</td>
-                  <td className="px-3 py-2 tabular-nums">{student.automated_total ?? "—"}</td>
-                  <td className="px-3 py-2 tabular-nums">{student.manual_total ?? "—"}</td>
                   <td className="px-3 py-2 tabular-nums">
-                    {student.adjusted_total ?? student.combined_total ?? "—"}
+                    {formatNullablePoints(student.automated_total)}
+                  </td>
+                  <td className="px-3 py-2 tabular-nums">
+                    {formatNullablePoints(student.manual_total)}
+                  </td>
+                  <td className="px-3 py-2 tabular-nums">
+                    {formatNullablePoints(student.adjusted_total ?? student.combined_total)}
                   </td>
                   <td className="px-3 py-2 text-xs text-slate-600">
                     {student.complete ? "Eligible when approved" : "Ineligible"}

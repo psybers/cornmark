@@ -328,14 +328,14 @@ describe("LearnerCodeProjectPage", () => {
     const attemptButton = await screen.findByRole("button", { name: /Attempt 1/ });
     expect(attemptButton).toHaveAttribute("aria-expanded", "false");
 
-    expect(attemptButton).toHaveTextContent("Automated: 12.00");
-    expect(attemptButton).toHaveTextContent("Manual: 8.00");
-    expect(attemptButton).toHaveTextContent("Combined: 20.00");
+    expect(attemptButton).toHaveTextContent("Automated: 12.00 pts");
+    expect(attemptButton).toHaveTextContent("Manual: 8.00 pts");
+    expect(attemptButton).toHaveTextContent("Combined: 20.00 pts");
 
     await userEvent.click(attemptButton);
     expect(attemptButton).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByText("Clean")).toBeInTheDocument();
-    expect(screen.getAllByText("20.00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("20.00 pts").length).toBeGreaterThan(0);
     expect(
       screen.queryByText("Best attempt — selected for your grade"),
     ).not.toBeInTheDocument();
@@ -356,13 +356,13 @@ describe("LearnerCodeProjectPage", () => {
     const attemptButton = await screen.findByRole("button", { name: /Attempt 1/ });
     expect(attemptButton).toHaveAttribute("aria-expanded", "false");
     expect(within(attemptButton).getByText(/Automated:/)).toHaveTextContent(
-      "Automated: 12.00",
+      "Automated: 12.00 pts",
     );
     expect(within(attemptButton).getByText(/Manual:/)).toHaveTextContent(
-      "Manual: 8.00",
+      "Manual: 8.00 pts",
     );
     expect(within(attemptButton).getByText(/Combined:/)).toHaveTextContent(
-      "Combined: 20.00",
+      "Combined: 20.00 pts",
     );
   });
 
@@ -380,7 +380,7 @@ describe("LearnerCodeProjectPage", () => {
 
     const attemptButton = await screen.findByRole("button", { name: /Attempt 1/ });
     expect(within(attemptButton).getByText(/Automated:/)).toHaveTextContent(
-      "Automated: 12.00",
+      "Automated: 12.00 pts",
     );
     expect(within(attemptButton).queryByText(/Manual:/)).not.toBeInTheDocument();
     expect(within(attemptButton).queryByText(/Combined:/)).not.toBeInTheDocument();

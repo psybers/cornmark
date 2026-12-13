@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { FieldErrors, fieldErrorProps } from "./formErrors";
-import { pointsLabel } from "../lib/points";
+import { formatPoints } from "../lib/points";
 
 const inputClass = "mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm";
 const labelClass = "block text-sm font-medium";
@@ -225,7 +225,9 @@ export function LateSubmissionSettings({
     setNewThreshold({ afterHours: "", amount: "" });
   }
 
-  const amountUnit = custom.unit === "percent" ? "%" : pointsLabel(custom.amount);
+  const amountUnitLabel = custom.unit === "percent" ? "%" : "points";
+  const formatThresholdAmount = (amount: string) =>
+    custom.unit === "percent" ? `${amount}%` : formatPoints(amount);
 
   return (
     <fieldset className="space-y-3 rounded border border-slate-200 p-4">
@@ -376,7 +378,7 @@ export function LateSubmissionSettings({
                   <span className={labelClass}>Timed thresholds</span>
                   <p className={helpClass}>
                     The largest threshold the submission has passed determines
-                    the deduction. Amounts use {amountUnit}.
+                    the deduction. Amounts use {amountUnitLabel}.
                   </p>
                   <ul className="mt-2 space-y-1">
                     {custom.thresholds.map((t, i) => (
@@ -385,8 +387,7 @@ export function LateSubmissionSettings({
                         className="flex items-center gap-2 text-sm"
                       >
                         <span>
-                          After {t.afterHours}h late → {t.amount}
-                          {amountUnit}
+                          After {t.afterHours}h late → {formatThresholdAmount(t.amount)}
                         </span>
                         <button
                           type="button"
@@ -432,7 +433,7 @@ export function LateSubmissionSettings({
                         htmlFor={`${idPrefix}-threshold-amount`}
                         className="block text-xs font-medium"
                       >
-                        Deduction ({amountUnit})
+                        Deduction ({amountUnitLabel})
                       </label>
                       <input
                         id={`${idPrefix}-threshold-amount`}
