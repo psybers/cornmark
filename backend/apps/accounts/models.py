@@ -40,6 +40,58 @@ class User(AbstractUser):
         return self.email
 
 
+class PasswordResetRequest(models.Model):
+    """Recoverable intent to deliver one password-reset email.
+
+    The public endpoint creates this row for known and unknown addresses
+    alike, so response timing does not depend on SMTP delivery or account
+    existence. Unknown addresses store no email and no user link; existing
+    accounts are re-resolved and rechecked as active inside the worker. The
+    Celery message carries only this row's ID (ADR 0009), while the row
+    retains the public app origin needed to build the externally visible
+    reset link. ``dispatch_pending`` is the recoverable publication intent;
+    the task-fenced processing lease, retry backoff, terminal failure/success
+    state, and terminal-row retention timestamps let the sweeper recover crashes
+    and bounded SMTP failures while rate-limiting publication retries and
+    preventing unbounded table growth.
+    """
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="password_reset_requests",
+    )
+    app_origin = models.CharField(max_length=300)
+    dispatch_pending = models.BooleanField(default=True)
+    last_dispatch_at = models.DateTimeField(null=True, blank=True)
+    processing_started_at = models.DateTimeField(null=True, blank=True)
+    processing_task_id = models.CharField(max_length=128, blank=True, default="")
+    send_attempts = models.PositiveIntegerField(default=0)
+    next_retry_at = models.DateTimeField(null=True, blank=True)
+    email_sent_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+    failed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        indexes = (
+            models.Index(
+                fields=("dispatch_pending", "processed_at", "failed_at", "created_at"),
+                name="acct_pwreset_dispatch_idx",
+            ),
+            models.Index(
+                fields=("user", "email_sent_at"),
+                name="acct_pwreset_sent_idx",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"password reset request {self.pk}"
+
+
 class StudentRegistration(models.Model):
     """Self-registered student account request for course access (M5, ADR 0038).
 

@@ -6,7 +6,7 @@ Never commit real secrets; development defaults exist only for local use.
 
 import os
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
@@ -65,6 +65,44 @@ ALLOWED_HOSTS = [
     for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
     if host.strip()
 ]
+
+
+# Public application origin used in externally visible links (password reset
+# emails). Bearer links must never depend on Host-header/proxy correctness
+# outside debug mode, so production startup fails without this explicit value.
+# Plain HTTP is accepted only for the localhost reference deployment; real
+# deployments must use the externally visible HTTPS origin.
+def _validated_app_origin(value: str) -> str:
+    origin = value.rstrip("/")
+    try:
+        parsed = urlsplit(origin)
+        # Accessing .port validates numeric/range syntax.
+        _ = parsed.port
+    except ValueError as exc:
+        raise ImproperlyConfigured("CORNMARK_APP_ORIGIN must be a valid http(s) origin.") from exc
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path not in {"", "/"}
+        or parsed.query
+        or parsed.fragment
+        or any(char.isspace() for char in parsed.netloc)
+        or len(origin) > 300
+    ):
+        raise ImproperlyConfigured("CORNMARK_APP_ORIGIN must be a valid http(s) origin.")
+    local_hosts = {"localhost", "127.0.0.1", "::1"}
+    if not DEBUG and parsed.scheme != "https" and parsed.hostname.lower() not in local_hosts:
+        raise ImproperlyConfigured("CORNMARK_APP_ORIGIN must use https outside local development.")
+    return origin
+
+
+APP_ORIGIN = _env_str("CORNMARK_APP_ORIGIN", "")
+if APP_ORIGIN:
+    APP_ORIGIN = _validated_app_origin(APP_ORIGIN)
+elif not DEBUG:
+    raise ImproperlyConfigured("CORNMARK_APP_ORIGIN must be set when DJANGO_DEBUG is not enabled.")
 
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
@@ -236,6 +274,7 @@ CELERY_ACCEPT_CONTENT = ["json"]
 # PDF/OCR kinds register queue="heavy" and publish via run_job_heavy.
 # The explicit heavy route precedes the wildcard (first match wins).
 CELERY_TASK_ROUTES = {
+    "accounts.*": {"queue": "sync"},
     "jobs.run_job_heavy": {"queue": "heavy"},
     "jobs.run_job_runner": {"queue": "runner"},
     "jobs.*": {"queue": "sync"},
@@ -291,6 +330,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "notifications.sweep_open_windows",
         "schedule": 60.0,
     },
+    # Recover password-reset email dispatch intents after broker/publication
+    # failure; task messages carry only PasswordResetRequest IDs.
+    "accounts-sweep-password-reset-dispatches": {
+        "task": "accounts.sweep_password_reset_dispatches",
+        "schedule": 30.0,
+    },
     # Auto-submit quiz attempts whose optional time limit has elapsed,
     # including learners who navigated away (lazy expiry covers reads).
     "quizzes-submit-expired-attempts": {
@@ -319,6 +364,7 @@ REST_FRAMEWORK = {
         "login": _env_str("DJANGO_LOGIN_THROTTLE_RATE", "10/min"),
         "registration": _env_str("DJANGO_REGISTRATION_THROTTLE_RATE", "10/min"),
         "password_change": _env_str("DJANGO_PASSWORD_CHANGE_THROTTLE_RATE", "10/min"),
+        "password_reset": _env_str("DJANGO_PASSWORD_RESET_THROTTLE_RATE", "5/min"),
     },
     # Decimal points serialize as strings in JSON (PLAN.md API contract).
     "COERCE_DECIMAL_TO_STRING": True,
@@ -345,6 +391,9 @@ CSRF_COOKIE_SECURE = _env_flag("DJANGO_CSRF_COOKIE_SECURE", default=SESSION_COOK
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = _env_int("DJANGO_SESSION_COOKIE_AGE", 60 * 60 * 24)
+# Django password-reset tokens are bearer links; keep their lifetime explicit
+# and short rather than relying on Django's multi-day default.
+PASSWORD_RESET_TIMEOUT = _env_int("DJANGO_PASSWORD_RESET_TIMEOUT", 60 * 60)
 # Slide the expiry forward on each request so active users stay signed in.
 SESSION_SAVE_EVERY_REQUEST = True
 

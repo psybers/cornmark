@@ -17,6 +17,7 @@ import json
 import os
 import shutil
 import socket
+import socketserver
 import subprocess
 import sys
 import threading
@@ -35,7 +36,9 @@ from django.conf import settings
 from django.db import connections, transaction
 from django.utils import timezone
 
-from apps.accounts.models import User
+from apps.accounts import services as account_services
+from apps.accounts.models import PasswordResetRequest, User
+from apps.accounts.tasks import send_password_reset as password_reset_task
 from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
 from apps.exams import matching as exam_matching
@@ -179,6 +182,99 @@ class _Worker:
         self._log.close()
 
 
+class _SmtpSink:
+    """Tiny SMTP sink used by the real worker subprocess.
+
+    It implements just enough of RFC 5321 for Django's SMTP backend. The
+    message counter increments only after the sink sends final DATA
+    acceptance, and the configurable acceptance delay gives tests a
+    deterministic window in which to kill the worker mid-delivery.
+    """
+
+    def __init__(self) -> None:
+        self.delay_seconds = 0.0
+        self.port = 0
+        self._messages = 0
+        self._active = 0
+        self._lock = threading.Lock()
+        self._server: socketserver.ThreadingTCPServer | None = None
+        self._thread: threading.Thread | None = None
+        outer = self
+
+        class Handler(socketserver.StreamRequestHandler):
+            def handle(self) -> None:
+                self.wfile.write(b"220 cornmark-test-smtp\r\n")
+                in_data = False
+                while True:
+                    try:
+                        line = self.rfile.readline()
+                    except OSError:
+                        return
+                    if not line:
+                        return
+                    if in_data:
+                        if line in (b".\r\n", b".\n"):
+                            in_data = False
+                            delay = outer.delay_seconds
+                            if delay:
+                                with outer._lock:
+                                    outer._active += 1
+                                try:
+                                    time.sleep(delay)
+                                finally:
+                                    with outer._lock:
+                                        outer._active -= 1
+                            try:
+                                self.wfile.write(b"250 OK\r\n")
+                            except OSError:
+                                return
+                            with outer._lock:
+                                outer._messages += 1
+                        continue
+                    command = line.upper()
+                    if command.startswith((b"EHLO", b"HELO")):
+                        self.wfile.write(b"250-cornmark-test-smtp\r\n250 8BITMIME\r\n")
+                    elif command.startswith((b"MAIL FROM:", b"RCPT TO:", b"RSET", b"NOOP")):
+                        self.wfile.write(b"250 OK\r\n")
+                    elif command.startswith(b"DATA"):
+                        self.wfile.write(b"354 End data with <CR><LF>.<CR><LF>\r\n")
+                        in_data = True
+                    elif command.startswith(b"QUIT"):
+                        self.wfile.write(b"221 Bye\r\n")
+                        return
+                    else:
+                        self.wfile.write(b"502 Command not implemented\r\n")
+
+        self._handler_class: type[socketserver.StreamRequestHandler] = Handler
+
+    def start(self) -> None:
+        assert self._server is None
+        self._server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), self._handler_class)
+        self._server.daemon_threads = True
+        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        self._thread.start()
+        self.port = int(self._server.server_address[1])
+
+    def stop(self) -> None:
+        if self._server is not None:
+            self._server.shutdown()
+            self._server.server_close()
+
+    @property
+    def messages(self) -> int:
+        with self._lock:
+            return self._messages
+
+    @property
+    def active_deliveries(self) -> int:
+        with self._lock:
+            return self._active
+
+    def clear(self) -> None:
+        with self._lock:
+            self._messages = 0
+
+
 class _Broker:
     """Shared fixture state: worker process plus fault/log/root paths."""
 
@@ -189,12 +285,14 @@ class _Broker:
         calls_log: Path,
         private_root: Path,
         env: dict[str, str],
+        smtp_sink: _SmtpSink,
     ) -> None:
         self.worker = worker
         self.faults = faults
         self.calls_log = calls_log
         self.private_root = private_root
         self.env = env
+        self.smtp_sink = smtp_sink
 
     def write_faults(self, payload: dict[str, Any]) -> None:
         self.faults.write_text(json.dumps(payload), encoding="utf-8")
@@ -227,6 +325,8 @@ def broker(tmp_path_factory: pytest.TempPathFactory, django_db_setup: None) -> A
     faults.write_text("{}", encoding="utf-8")
     calls_log = root / "calls.log"
     private_root = root / "private-files"
+    smtp_sink = _SmtpSink()
+    smtp_sink.start()
     env = dict(os.environ)
     env.update(
         {
@@ -241,6 +341,9 @@ def broker(tmp_path_factory: pytest.TempPathFactory, django_db_setup: None) -> A
             "PYTHONPATH": str(BACKEND_ROOT),
             "CORNMARK_FAKE_LMS_FAULTS": str(faults),
             "DJANGO_PRIVATE_FILE_ROOT": str(private_root),
+            "DJANGO_EMAIL_BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "DJANGO_EMAIL_HOST": "127.0.0.1",
+            "DJANGO_EMAIL_PORT": str(smtp_sink.port),
         }
     )
     worker = _Worker(env, root / "worker.log")
@@ -252,11 +355,12 @@ def broker(tmp_path_factory: pytest.TempPathFactory, django_db_setup: None) -> A
 
     celery_app.conf.task_always_eager = False
     worker.start()
-    broker_state = _Broker(worker, faults, calls_log, private_root, env)
+    broker_state = _Broker(worker, faults, calls_log, private_root, env, smtp_sink)
     try:
         yield broker_state
     finally:
         worker.stop()
+        smtp_sink.stop()
         celery_app.conf.task_always_eager = True
 
 
@@ -280,6 +384,14 @@ def _wait_for(
             return
         time.sleep(interval)
     raise AssertionError("timed out waiting for condition")
+
+
+def _password_reset_task_events(broker: _Broker) -> int:
+    log_path = broker.faults.parent / "worker.log"
+    try:
+        return log_path.read_text(errors="ignore").count("accounts.send_password_reset[")
+    except OSError:
+        return 0
 
 
 def _wait_job(job_id: int, *, timeout: float = 90.0) -> Job:
@@ -368,6 +480,101 @@ def _seed_roster_enrollments(course: Course, connection: LmsConnection) -> None:
 
 
 class TestBrokerLifecycle:
+    def test_password_reset_delivery_traverses_real_broker(self, broker: _Broker) -> None:
+        """A reset request publishes post-commit and reaches a real worker.
+
+        The task message carries only the PasswordResetRequest ID; the worker
+        resolves current account state and marks the durable intent processed.
+        Console mail is the debug backend, so successful processing does not
+        require an external SMTP server.
+        """
+        user = User.objects.create_user(
+            email=f"reset-{uuid.uuid4().hex[:8]}@example.com", password="old-pass"
+        )
+        account_services.queue_password_reset(email=user.email, app_origin="http://testserver")
+        reset_request = PasswordResetRequest.objects.get(user=user)
+
+        _wait_for(
+            lambda: PasswordResetRequest.objects.filter(
+                pk=reset_request.pk,
+                processed_at__isnull=False,
+                dispatch_pending=False,
+            ).exists()
+        )
+
+    def test_password_reset_unknown_email_still_processes_intent(self, broker: _Broker) -> None:
+        """Unknown addresses create identical dispatch work without storing email."""
+        email = f"missing-{uuid.uuid4().hex[:8]}@example.com"
+        account_services.queue_password_reset(email=email, app_origin="http://testserver")
+        reset_request = PasswordResetRequest.objects.get(user__isnull=True)
+
+        _wait_for(
+            lambda: PasswordResetRequest.objects.filter(
+                pk=reset_request.pk,
+                processed_at__isnull=False,
+                dispatch_pending=False,
+            ).exists()
+        )
+
+    def test_password_reset_duplicate_delivery_sends_one_email(self, broker: _Broker) -> None:
+        """An explicit duplicate broker message races the automatic dispatch;
+        both tasks execute/ACK but the task-fenced database claim admits one
+        SMTP delivery."""
+        broker.smtp_sink.clear()
+        baseline = _password_reset_task_events(broker)
+        user = User.objects.create_user(
+            email=f"reset-dupe-{uuid.uuid4().hex[:8]}@example.com", password="old-pass"
+        )
+        account_services.queue_password_reset(email=user.email, app_origin="http://testserver")
+        reset_request = PasswordResetRequest.objects.get(user=user)
+        password_reset_task.delay(reset_request.pk)  # explicit duplicate delivery
+
+        _wait_for(
+            lambda: PasswordResetRequest.objects.filter(
+                pk=reset_request.pk,
+                processed_at__isnull=False,
+                dispatch_pending=False,
+            ).exists()
+        )
+        # Each delivery logs received+succeeded (the loser is a guarded no-op);
+        # waiting for both proves the duplicate was actually consumed.
+        _wait_for(lambda: _password_reset_task_events(broker) >= baseline + 4, timeout=30)
+        assert broker.smtp_sink.messages == 1
+
+    def test_password_reset_worker_kill_redelivers_same_task(self, broker: _Broker) -> None:
+        """Kill the worker after SMTP DATA but before acceptance/ACK. RabbitMQ
+        redelivers the same Celery task ID on restart, and that same delivery
+        reclaims the dead worker's fresh lease instead of being ACKed as a
+        no-op; no sweeper is invoked."""
+        broker.smtp_sink.clear()
+        broker.smtp_sink.delay_seconds = 8.0
+        user = User.objects.create_user(
+            email=f"reset-loss-{uuid.uuid4().hex[:8]}@example.com", password="old-pass"
+        )
+        restarted = False
+        try:
+            account_services.queue_password_reset(email=user.email, app_origin="http://testserver")
+            reset_request = PasswordResetRequest.objects.get(user=user)
+            _wait_for(lambda: broker.smtp_sink.active_deliveries == 1, timeout=30)
+            broker.worker.kill()
+            broker.smtp_sink.delay_seconds = 0.0
+            broker.worker.restart()
+            restarted = True
+
+            _wait_for(
+                lambda: PasswordResetRequest.objects.filter(
+                    pk=reset_request.pk,
+                    processed_at__isnull=False,
+                    dispatch_pending=False,
+                ).exists(),
+                timeout=90,
+            )
+            _wait_for(lambda: broker.smtp_sink.messages == 1, timeout=30)
+        finally:
+            broker.smtp_sink.delay_seconds = 0.0
+            if not restarted and not broker.worker.alive():
+                broker.worker.restart()
+
     def test_post_commit_dispatch_runs_job_to_success(self, broker: _Broker) -> None:
         """A committed job row is visible to the worker and completes."""
         course = _course()
