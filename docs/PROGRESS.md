@@ -5251,3 +5251,18 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - Live browser/e2e verification was not run locally because the worktree backend is not yet deployed; backend API, component, and real-broker tests cover the reset request/confirm flow, while CI smoke/workflow specs run after merge.
 - DRF throttling still uses Django's default process-local cache, so the per-IP limit multiplies across web worker processes. That is a pre-existing deployment-wide limitation shared with login/registration; this branch adds per-account cooldown/coalescing so reset-email flooding does not depend on IP throttling alone.
 - The moving-main PR merge conflict was resolved non-destructively; CI passed on the merged branch before the final review-hardening commit. Next: push this final hardening update, complete/re-run review, wait for CI, merge, redeploy `main`, and clean up the worktree.
+## Accessibility remediation — A11Y-14 paginated-quiz focus and announcements (2026-12-13)
+
+### Completed
+
+- Documented and implemented the intended pattern for group-paginated quizzes: the Previous/Next step controls keep focus for convenient repeated navigation while the visible "Page X of N — label" indicator is now a polite `role="status"` live region announcing each page change; direct page-chip jumps move focus to the new section heading (`tabindex="-1"`, programmatic focus) so screen-reader users land at the start of the content they asked for.
+- `QuizSectionNav`'s `onSelect` now reports whether the change came from a step control or a direct jump; both `LearnerQuizPage` and the staff `QuizPreviewPage` implement the pattern.
+- `aria-current="page"` on the jump chips was verified correct throughout navigation.
+- Unsaved answer state is unaffected by page changes (drafts live in one page-level state object; existing autosave-across-pages test already covers this).
+- Removed completed issue A11Y-14 from `ADA-PLAN.md`.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-a11y-quizpages`)
+
+- `cd frontend && pnpm typecheck` — clean; `pnpm lint` — clean.
+- `npx vitest run` — 106/106 files, 1014/1014 tests passing.
+- New regression test in `LearnerQuizPage.test.tsx`: focus stays on Next during repeated step navigation, the page indicator is a live region, direct jumps move focus to the section heading, and `aria-current` tracks the page.
