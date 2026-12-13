@@ -160,22 +160,22 @@ export function PdfAssignmentsPage() {
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Assignment
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Points
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Open / Due
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Sections
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Submissions
                 </th>
               </tr>
@@ -188,7 +188,7 @@ export function PdfAssignmentsPage() {
                 const ds = deriveDisplayState(p.state === "published", open, due);
                 return (
                   <tr key={p.id} className="border-b border-slate-100 last:border-0">
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-2">
                       <Link
                         to={`/courses/${courseId}/pdf-assignments/${p.id}`}
                         className="text-sky-700 underline underline-offset-2"
@@ -199,11 +199,11 @@ export function PdfAssignmentsPage() {
                         {displayStateLabel(ds)}
                       </StatusBadge>
                     </td>
-                    <td className="px-4 py-3">{p.points_possible}</td>
-                    <td className="px-4 py-3 text-slate-600">
+                    <td className="px-3 py-2">{p.points_possible}</td>
+                    <td className="px-3 py-2 text-slate-600">
                       {`${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-2">
                       <span className="flex gap-3">
                         <PhaseLink
                           to={`/courses/${courseId}/pdf-assignments/${p.id}/outline`}
@@ -231,7 +231,7 @@ export function PdfAssignmentsPage() {
                         </PhaseLink>
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
+                    <td className="px-3 py-2 whitespace-nowrap">
                       <SubmissionProgress
                         submitted={p.submitted_count}
                         enrolled={p.enrolled_count}

@@ -182,16 +182,16 @@ export function CourseDetailPage() {
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Name
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Points
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Exam
                 </th>
               </tr>
@@ -201,7 +201,7 @@ export function CourseDetailPage() {
                 const ds = deriveDisplayState(a.published, a.unlock_at, a.due_at);
                 return (
                 <tr key={a.id} className="border-b border-slate-100 last:border-0">
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2">
                     <Link
                       to={currentExamPath(courseId ?? "", a, isInstructor)}
                       className="text-sky-700 underline underline-offset-2"
@@ -215,8 +215,8 @@ export function CourseDetailPage() {
                       {ds === "draft" ? "Unpublished" : displayStateLabel(ds)}
                     </StatusBadge>
                   </td>
-                  <td className="px-4 py-3">{a.points_possible}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2">{a.points_possible}</td>
+                  <td className="px-3 py-2">
                     <span className="flex gap-3">
                       <PhaseLink
                         to={`/courses/${courseId}/assignments/${a.id}/outline`}

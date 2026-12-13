@@ -155,15 +155,15 @@ function ExportBatchRow({
           ) : null}
           {detail ? (
             <div className="overflow-x-auto rounded border border-slate-200">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-600">
+              <table className="w-full text-left text-sm tabular-nums">
+                <thead className="border-b border-slate-200 bg-slate-50">
                   <tr>
-                    <th scope="col" className="px-3 py-2">Student</th>
-                    <th scope="col" className="px-3 py-2">Provider user</th>
-                    <th scope="col" className="px-3 py-2">Total</th>
-                    <th scope="col" className="px-3 py-2">Status</th>
-                    <th scope="col" className="px-3 py-2">Attempts</th>
-                    <th scope="col" className="px-3 py-2">Error</th>
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">Student</th>
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">Provider user</th>
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">Total</th>
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">Status</th>
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">Attempts</th>
+                    <th scope="col" className="px-3 py-2 text-left font-semibold">Error</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -181,7 +181,7 @@ function ExportBatchRow({
                         ) : null}
                       </td>
                       <td className="px-3 py-2">{item.attempts}</td>
-                      <td className="max-w-48 truncate px-3 py-2 text-red-700">
+                      <td className="px-3 py-2 max-w-48 truncate text-red-700">
                         {item.error ?? ""}
                       </td>
                     </tr>
