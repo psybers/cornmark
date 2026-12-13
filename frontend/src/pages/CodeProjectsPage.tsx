@@ -225,22 +225,22 @@ export function CodeProjectsPage() {
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Assignment
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Points
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Open / Due
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Attempts
                 </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Submissions
                 </th>
               </tr>
@@ -248,7 +248,7 @@ export function CodeProjectsPage() {
             <tbody>
               {projects.map((p) => (
                 <tr key={p.id} className="border-b border-slate-100 last:border-0">
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2">
                     <Link
                       to={`/courses/${courseId}/code-projects/${p.id}`}
                       className="text-sky-700 underline underline-offset-2"
@@ -257,16 +257,16 @@ export function CodeProjectsPage() {
                     </Link>
                     <ProjectStateCell project={p} />
                   </td>
-                  <td className="px-4 py-3">{p.points_possible}</td>
-                  <td className="px-4 py-3 text-slate-600">
+                  <td className="px-3 py-2">{p.points_possible}</td>
+                  <td className="px-3 py-2 text-slate-600">
                     {p.open_at ? formatDateTimeInTimeZone(p.open_at, lmsTimeZone) : "—"}
                     {" / "}
                     {p.due_at ? formatDateTimeInTimeZone(p.due_at, lmsTimeZone) : "—"}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2">
                     {p.attempt_limit === null ? "Unlimited" : p.attempt_limit}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3">
+                  <td className="px-3 py-2 whitespace-nowrap">
                     <SubmissionProgress
                       submitted={p.submitted_count}
                       enrolled={p.enrolled_count}

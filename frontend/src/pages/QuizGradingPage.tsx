@@ -210,10 +210,10 @@ export function QuizGradingPage() {
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-3 py-2 font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Student
                 </th>
                 {leafQuestions.map((q) => {
@@ -221,7 +221,7 @@ export function QuizGradingPage() {
                   const pct =
                     p && p.total > 0 ? (p.graded / p.total) * 100 : null;
                   return (
-                    <th key={q.id} scope="col" className="px-3 py-2 font-semibold">
+                    <th key={q.id} scope="col" className="px-3 py-2 text-left font-semibold">
                       <Link
                         to={gradingQuestionHref(courseId, quiz.id, q.id)}
                         className="block max-w-32 truncate text-sky-700 hover:underline"
