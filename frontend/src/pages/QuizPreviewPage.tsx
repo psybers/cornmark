@@ -126,6 +126,8 @@ export function QuizPreviewPage() {
   const safeSectionIndex =
     sections.length > 0 ? Math.min(sectionIndex, sections.length - 1) : 0;
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const sectionHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const focusSectionHeading = useRef(false);
   const prevSectionIndex = useRef<number | null>(null);
   useEffect(() => {
     if (
@@ -133,12 +135,29 @@ export function QuizPreviewPage() {
       prevSectionIndex.current !== safeSectionIndex
     ) {
       contentRef.current?.scrollIntoView?.({ block: "start" });
+      if (focusSectionHeading.current) {
+        focusSectionHeading.current = false;
+        sectionHeadingRef.current?.focus();
+      }
     }
     prevSectionIndex.current = safeSectionIndex;
   }, [safeSectionIndex]);
-  const goToSection = useCallback((index: number) => {
-    setSectionIndex(index);
-  }, []);
+  const goToSection = useCallback(
+    (index: number, via: "step" | "jump") => {
+      if (via === "jump") {
+        if (index === sectionIndex) {
+          // Same page: no state change means no effect run, so move
+          // focus directly rather than queuing a stale focus request
+          // that a later step navigation would wrongly consume.
+          sectionHeadingRef.current?.focus();
+        } else {
+          focusSectionHeading.current = true;
+        }
+      }
+      setSectionIndex(index);
+    },
+    [sectionIndex],
+  );
 
   if (error && !preview) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -244,7 +263,7 @@ export function QuizPreviewPage() {
         <div ref={contentRef} className="space-y-4">
           {section.group ? (
             <div>
-              <h2 className="text-lg font-semibold">{section.group.title}</h2>
+              <h2 ref={sectionHeadingRef} tabIndex={-1} className="text-lg font-semibold outline-none focus-visible:outline-2 focus-visible:outline-sky-600">{section.group.title}</h2>
               {section.group.body ? (
                 <div className="text-sm text-slate-600">
                   <AnnotationMarkdown text={section.group.body} />
@@ -252,7 +271,7 @@ export function QuizPreviewPage() {
               ) : null}
             </div>
           ) : sections.length > 1 ? (
-            <h2 className="text-lg font-semibold">{section.title}</h2>
+            <h2 ref={sectionHeadingRef} tabIndex={-1} className="text-lg font-semibold outline-none focus-visible:outline-2 focus-visible:outline-sky-600">{section.title}</h2>
           ) : null}
           <ol className="space-y-6">
             {[...section.nodes, ...section.ungroupedTail].map(renderOutlineNode)}

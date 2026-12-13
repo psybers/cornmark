@@ -25,8 +25,10 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
+import { PageHeader, PageState } from "../components/PageHeader";
 import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+import { useSavedFeedback } from "../lib/useSavedFeedback";
 
 const TERMS = [
   { value: "spring", label: "Spring" },
@@ -134,9 +136,16 @@ export function CourseSettingsPage() {
     clearErrors: clearRubricErrors,
     applyApiError: applyRubricApiError,
   } = useFormErrors("Failed to save rubric defaults.");
-  const [saved, setSaved] = useState(false);
-  const [gradingSaved, setGradingSaved] = useState(false);
-  const [rubricSaved, setRubricSaved] = useState(false);
+  const detailValues = [name, description, term, year];
+  const detailSavedFeedback = useSavedFeedback(detailValues);
+  const gradingValues = [anonymousGrading, regradeWindowMode, regradeWindowDays];
+  const gradingSavedFeedback = useSavedFeedback(gradingValues);
+  const rubricValues = [
+    rubricScoringMode,
+    rubricAllowNegative,
+    rubricAllowOverMax,
+  ];
+  const rubricSavedFeedback = useSavedFeedback(rubricValues);
   const [confirmingReset, setConfirmingReset] = useState(false);
 
   const load = useCallback(async () => {
@@ -189,9 +198,9 @@ export function CourseSettingsPage() {
     clearDetailErrors();
     clearGradingErrors();
     clearRubricErrors();
-    setSaved(false);
-    setGradingSaved(false);
-    setRubricSaved(false);
+    detailSavedFeedback.reset();
+    gradingSavedFeedback.reset();
+    rubricSavedFeedback.reset();
     setSaving(false);
     setSavingGrading(false);
     setSavingRubricDefaults(false);
@@ -199,10 +208,18 @@ export function CourseSettingsPage() {
   }
 
   if (error && !settings) {
-    return <ErrorState detail={error} onRetry={() => void load()} />;
+    return (
+      <PageState title="Course settings">
+        <ErrorState detail={error} onRetry={() => void load()} />
+      </PageState>
+    );
   }
   if (!course || !settings) {
-    return <LoadingState label="Loading course settings…" />;
+    return (
+      <PageState title="Course settings">
+        <LoadingState label="Loading course settings…" />
+      </PageState>
+    );
   }
 
   const isInstructor = course.role === "instructor";
@@ -211,7 +228,7 @@ export function CourseSettingsPage() {
     event.preventDefault();
     if (!courseId || !isInstructor || saving) return;
     clearDetailErrors();
-    setSaved(false);
+    detailSavedFeedback.reset();
     const trimmedName = name.trim();
     if (!trimmedName) {
       setDetailFieldError("name", "Enter a course name.");
@@ -247,7 +264,12 @@ export function CourseSettingsPage() {
       setRegradeWindowMode(windowModeFromCourse(updated.regrade_request_window_unlimited));
       setRegradeWindowDays(String(updated.regrade_request_window_days));
       notifyCourseRenamed(courseId, updated.name);
-      setSaved(true);
+      detailSavedFeedback.markSaved([
+        updated.name,
+        updated.description,
+        (updated.term as TermValue | null) ?? "",
+        updated.year === null ? "" : String(updated.year),
+      ]);
     } catch (e) {
       applyDetailApiError(e, COURSE_DETAIL_FIELD_TARGETS, "Failed to save course settings.");
     } finally {
@@ -259,7 +281,7 @@ export function CourseSettingsPage() {
     event.preventDefault();
     if (!courseId || !isInstructor || savingGrading) return;
     clearGradingErrors();
-    setGradingSaved(false);
+    gradingSavedFeedback.reset();
     const regradeWindow = courseWindowPayload(
       regradeWindowMode === "unlimited" ? "unlimited" : "days",
       regradeWindowDays,
@@ -282,7 +304,11 @@ export function CourseSettingsPage() {
       setAnonymousGrading(updated.anonymous_grading);
       setRegradeWindowMode(windowModeFromCourse(updated.regrade_request_window_unlimited));
       setRegradeWindowDays(String(updated.regrade_request_window_days));
-      setGradingSaved(true);
+      gradingSavedFeedback.markSaved([
+        updated.anonymous_grading,
+        windowModeFromCourse(updated.regrade_request_window_unlimited),
+        String(updated.regrade_request_window_days),
+      ]);
     } catch (e) {
       applyGradingApiError(e, GRADING_FIELD_TARGETS, "Failed to save grading settings.");
     } finally {
@@ -294,7 +320,7 @@ export function CourseSettingsPage() {
     event.preventDefault();
     if (!courseId || !isInstructor || savingRubricDefaults) return;
     clearRubricErrors();
-    setRubricSaved(false);
+    rubricSavedFeedback.reset();
     const payload: CourseSettingsUpdate = {
       rubric_default_scoring_mode: rubricScoringMode,
       rubric_default_allow_negative: rubricAllowNegative,
@@ -307,7 +333,11 @@ export function CourseSettingsPage() {
       setRubricScoringMode(updated.rubric_default_scoring_mode);
       setRubricAllowNegative(updated.rubric_default_allow_negative);
       setRubricAllowOverMax(updated.rubric_default_allow_over_max);
-      setRubricSaved(true);
+      rubricSavedFeedback.markSaved([
+        updated.rubric_default_scoring_mode,
+        updated.rubric_default_allow_negative,
+        updated.rubric_default_allow_over_max,
+      ]);
     } catch (e) {
       applyRubricApiError(e, RUBRIC_DEFAULT_FIELD_TARGETS, "Failed to save rubric defaults.");
     } finally {
@@ -318,7 +348,7 @@ export function CourseSettingsPage() {
   async function handleResetToLmsDefaults() {
     if (!courseId || !isInstructor || saving) return;
     clearDetailErrors();
-    setSaved(false);
+    detailSavedFeedback.reset();
     setSaving(true);
     try {
       const updated = await updateCourseSettings(courseId, {
@@ -339,7 +369,12 @@ export function CourseSettingsPage() {
       setRegradeWindowMode(windowModeFromCourse(updated.regrade_request_window_unlimited));
       setRegradeWindowDays(String(updated.regrade_request_window_days));
       notifyCourseRenamed(courseId, updated.name);
-      setSaved(true);
+      detailSavedFeedback.markSaved([
+        updated.name,
+        updated.description,
+        (updated.term as TermValue | null) ?? "",
+        updated.year === null ? "" : String(updated.year),
+      ]);
       setConfirmingReset(false);
     } catch (e) {
       applyDetailApiError(e, COURSE_DETAIL_FIELD_TARGETS, "Failed to reset course settings.");
@@ -361,6 +396,7 @@ export function CourseSettingsPage() {
 
   return (
     <div className="space-y-6">
+      <PageHeader title="Course settings" />
 
       {error ? (
         <InlineError panel>{error}</InlineError>
@@ -396,7 +432,6 @@ export function CourseSettingsPage() {
                   value={name}
                   onChange={(e) => {
                     setName(e.target.value);
-                    setSaved(false);
                     clearDetailFieldError("name");
                   }}
                   {...fieldErrorProps("course-settings-name", detailFieldErrors.name)}
@@ -417,7 +452,6 @@ export function CourseSettingsPage() {
                   value={description}
                   onChange={(e) => {
                     setDescription(e.target.value);
-                    setSaved(false);
                     clearDetailFieldError("description");
                   }}
                   {...fieldErrorProps("course-settings-description", detailFieldErrors.description)}
@@ -440,7 +474,6 @@ export function CourseSettingsPage() {
                     value={term}
                     onChange={(e) => {
                       setTerm(e.target.value as TermValue | "");
-                      setSaved(false);
                       clearDetailFieldError("term");
                     }}
                     {...fieldErrorProps("course-settings-term", detailFieldErrors.term)}
@@ -474,7 +507,6 @@ export function CourseSettingsPage() {
                     value={year}
                     onChange={(e) => {
                       setYear(e.target.value);
-                      setSaved(false);
                       clearDetailFieldError("year");
                     }}
                     {...fieldErrorProps("course-settings-year", detailFieldErrors.year)}
@@ -525,7 +557,7 @@ export function CourseSettingsPage() {
                   Reset to LMS defaults
                 </button>
               )}
-              {saved ? (
+              {detailSavedFeedback.saved ? (
                 <p role="status" className="text-sm font-medium text-emerald-700">
                   Settings saved.
                 </p>
@@ -592,7 +624,6 @@ export function CourseSettingsPage() {
                 checked={anonymousGrading}
                 onChange={(e) => {
                   setAnonymousGrading(e.target.checked);
-                  setGradingSaved(false);
                   clearGradingFieldError("anonymous_grading");
                 }}
                 {...fieldErrorProps("course-anonymous-grading", gradingFieldErrors.anonymous_grading)}
@@ -616,12 +647,10 @@ export function CourseSettingsPage() {
               inheritDescription="Counts whole days after grades are published."
               onModeChange={(mode) => {
                 setRegradeWindowMode(mode === "inherit" ? "days" : mode);
-                setGradingSaved(false);
                 clearGradingFieldError("regrade_request_window_unlimited");
               }}
               onDaysChange={(value) => {
                 setRegradeWindowDays(value);
-                setGradingSaved(false);
                 clearGradingFieldError("regrade_request_window_days");
               }}
               modeErrors={gradingFieldErrors.regrade_request_window_unlimited}
@@ -636,7 +665,7 @@ export function CourseSettingsPage() {
               >
                 {savingGrading ? "Saving…" : "Save grading settings"}
               </button>
-              {gradingSaved ? (
+              {gradingSavedFeedback.saved ? (
                 <p role="status" className="text-sm font-medium text-emerald-700">
                   Grading settings saved.
                 </p>
@@ -695,7 +724,6 @@ export function CourseSettingsPage() {
                   value={rubricScoringMode}
                   onChange={(e) => {
                     setRubricScoringMode(e.target.value as RubricScoringMode);
-                    setRubricSaved(false);
                     clearRubricFieldError("rubric_default_scoring_mode");
                   }}
                   {...fieldErrorProps("rubric-default-scoring-mode", rubricFieldErrors.rubric_default_scoring_mode)}
@@ -723,7 +751,6 @@ export function CourseSettingsPage() {
                   checked={rubricAllowNegative}
                   onChange={(e) => {
                     setRubricAllowNegative(e.target.checked);
-                    setRubricSaved(false);
                     clearRubricFieldError("rubric_default_allow_negative");
                   }}
                   {...fieldErrorProps("rubric-default-allow-negative", rubricFieldErrors.rubric_default_allow_negative)}
@@ -743,7 +770,6 @@ export function CourseSettingsPage() {
                   checked={rubricAllowOverMax}
                   onChange={(e) => {
                     setRubricAllowOverMax(e.target.checked);
-                    setRubricSaved(false);
                     clearRubricFieldError("rubric_default_allow_over_max");
                   }}
                   {...fieldErrorProps("rubric-default-allow-over-max", rubricFieldErrors.rubric_default_allow_over_max)}
@@ -768,7 +794,7 @@ export function CourseSettingsPage() {
               >
                 {savingRubricDefaults ? "Saving…" : "Save rubric defaults"}
               </button>
-              {rubricSaved ? (
+              {rubricSavedFeedback.saved ? (
                 <p role="status" className="text-sm font-medium text-emerald-700">
                   Rubric defaults saved.
                 </p>

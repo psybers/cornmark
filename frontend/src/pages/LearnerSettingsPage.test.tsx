@@ -142,6 +142,8 @@ describe("LearnerSettingsPage", () => {
       ).toBe(true),
     );
     expect(await screen.findByText("Password changed.")).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Current password/), "x");
+    expect(screen.queryByText("Password changed.")).not.toBeInTheDocument();
   });
 
   it("rejects mismatched new passwords without calling the API", async () => {

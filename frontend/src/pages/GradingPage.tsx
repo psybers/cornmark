@@ -51,6 +51,7 @@ import { isDialogTarget, isEditableTarget, isModifiedKeyEvent } from "../lib/key
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { ExamRegradeResolveControls } from "../components/ExamRegradeResolve";
 import { GradingControls } from "../components/GradingControls";
+import { GradingShortcutHelpDialog } from "../components/GradingWorkspaceShortcuts";
 import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
 import { PageSelectionsEditor } from "../components/PageSelectionsEditor";
@@ -220,7 +221,6 @@ export function GradingPage() {
   // stays visible but is flagged stale with a retry affordance.
   const [progressError, setProgressError] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const helpDialogRef = useRef<HTMLDivElement>(null);
   const [selectionsOpen, setSelectionsOpen] = useState(false);
   const selectionsDialogRef = useRef<HTMLDivElement>(null);
   const [announcement, setAnnouncement] = useState<{ n: number; text: string }>({
@@ -794,10 +794,7 @@ export function GradingPage() {
     stepQuestion,
   ]);
 
-  // Help + page-selection dialogs share modal focus management.
-  useDialogFocus(helpOpen, helpDialogRef, {
-    onEscape: () => setHelpOpen(false),
-  });
+  // The shortcut-help dialog manages its own focus through the shared component.
   useDialogFocus(selectionsOpen, selectionsDialogRef, {
     onEscape: () => setSelectionsOpen(false),
   });
@@ -1530,63 +1527,33 @@ export function GradingPage() {
       )}
 
       {/* Keyboard shortcut help (P07-04). */}
-      {helpOpen && (
-        <div
-          ref={helpDialogRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="grading-help-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
-        >
-          <div className="w-full max-w-md rounded-lg bg-white p-5 shadow-lg">
-            <h2 id="grading-help-title" className="text-base font-semibold text-slate-900">
-              Keyboard shortcuts
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Shortcuts are disabled while typing in inputs, in dialogs, and
-              on conflicting controls.
-            </p>
-            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-              <dt className="font-mono text-slate-700">← / →</dt>
-              <dd className="text-slate-600">Previous / next submission</dd>
-              <dt className="font-mono text-slate-700">PageUp / PageDown</dt>
-              <dd className="text-slate-600">Previous / next PDF page</dd>
-              <dt className="font-mono text-slate-700">z</dt>
-              <dd className="text-slate-600">Next ungraded submission</dd>
-              <dt className="font-mono text-slate-700">, / .</dt>
-              <dd className="text-slate-600">Previous / next question</dd>
-              <dt className="font-mono text-slate-700">1–9</dt>
-              <dd className="text-slate-600">Toggle rubric item</dd>
-              <dt className="font-mono text-slate-700">Viewer: ← ↑ → ↓</dt>
-              <dd className="text-slate-600">
-                Pan the page while the PDF viewer is focused (Shift for
-                larger steps)
-              </dd>
-              <dt className="font-mono text-slate-700">Viewer: PageUp / PageDown</dt>
-              <dd className="text-slate-600">
-                Pan vertically while the viewer is focused (otherwise they
-                change the PDF page)
-              </dd>
-              <dt className="font-mono text-slate-700">Viewer: + / − / Home</dt>
-              <dd className="text-slate-600">
-                Zoom in / out / reset the view position while the viewer
-                is focused
-              </dd>
-              <dt className="font-mono text-slate-700">?</dt>
-              <dd className="text-slate-600">This help</dd>
-            </dl>
-            <div className="mt-4 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setHelpOpen(false)}
-                className="rounded bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <GradingShortcutHelpDialog
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        entries={[
+          { keys: "← / →", description: "Previous / next submission" },
+          { keys: "PageUp / PageDown", description: "Previous / next PDF page" },
+          { keys: "z", description: "Next ungraded submission" },
+          { keys: ", / .", description: "Previous / next question" },
+          { keys: "1–9", description: "Toggle rubric item" },
+          {
+            keys: "Viewer: ← ↑ → ↓",
+            description:
+              "Pan the page while the PDF viewer is focused (Shift for larger steps)",
+          },
+          {
+            keys: "Viewer: PageUp / PageDown",
+            description:
+              "Pan vertically while the viewer is focused (otherwise they change the PDF page)",
+          },
+          {
+            keys: "Viewer: + / − / Home",
+            description:
+              "Zoom in / out / reset the view position while the viewer is focused",
+          },
+          { keys: "?", description: "This help" },
+        ]}
+      />
 
       {/* Navigation guard: flush or explicitly abandon unsaved edits. */}
       {blocker.state === "blocked" && (

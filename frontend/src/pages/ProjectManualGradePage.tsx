@@ -361,6 +361,7 @@ export function ProjectManualGradePage() {
       <GradingShortcutHelpDialog
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
+        saveShortcutsAvailable
         entries={[
           { keys: "← / →", description: "Previous / next student" },
           { keys: "z", description: "Next ungraded student" },
