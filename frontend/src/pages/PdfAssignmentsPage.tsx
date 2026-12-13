@@ -33,6 +33,7 @@ import { EmptyState, ErrorState, InlineError, LoadingState } from "../components
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -597,20 +598,22 @@ function CreatePdfAssignmentForm({
         </div>
       </div>
       <div className="flex gap-2">
-        <button
+        <Button
+          variant="primary"
+          size="lg"
           type="submit"
           disabled={submitting || !assignmentId}
-          className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {submitting ? "Creating…" : "Create assignment"}
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="secondary"
+          size="lg"
           type="button"
           onClick={onCancel}
-          className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );

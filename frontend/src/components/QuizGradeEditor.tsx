@@ -13,6 +13,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "./formErrors";
+import { Button } from "./Button";
 
 
 export function quizGradeSummary(grade: QuizStaffGrade | undefined | null): string {
@@ -236,25 +237,27 @@ export function QuizGradeEditor({
             Excluding clears the score; re-including requires re-entering points.
           </span>
         ) : null}
-        <button
+        <Button
+          variant="primary"
+          size="md"
           type="button"
           disabled={busy}
           onClick={() => void save(false)}
           title="Save grade (Ctrl/⌘+S)"
-          className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {busy ? "Saving…" : "Save grade"}
-        </button>
+        </Button>
         {onSaveAndNext ? (
-          <button
+          <Button
+            variant="primary"
+            size="md"
             type="button"
             disabled={busy}
             onClick={() => void save(true)}
             title="Save and edit the next ungraded student (Ctrl/⌘+Enter)"
-            className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900 disabled:opacity-50"
           >
             Save &amp; next ungraded
-          </button>
+          </Button>
         ) : null}
       </div>
       {savedNote ? <p className="text-xs text-green-700">Grade saved.</p> : null}

@@ -8,6 +8,7 @@ import {
 } from "../api/client";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { InlineError } from "./states";
+import { Button } from "./Button";
 
 const DATE_FIELDS = new Set(["open_at", "due_at"]);
 
@@ -124,33 +125,36 @@ export function QuizSyncPromptsPanel({
                     >
                       Open quiz
                     </Link>
-                    <button
+                    <Button
+                      variant="secondary"
+                      size="md"
                       type="button"
                       disabled={busyId === prompt.id}
                       onClick={() => void resolve(prompt, "dismiss")}
-                      className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                     >
                       Dismiss
-                    </button>
+                    </Button>
                   </>
                 ) : (
                   <>
-                    <button
+                    <Button
+                      variant="primary"
+                      size="md"
                       type="button"
                       disabled={busyId === prompt.id}
                       onClick={() => void resolve(prompt, "accept")}
-                      className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
                     >
                       Use LMS {FIELD_LABELS[prompt.field]?.toLowerCase()}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="md"
                       type="button"
                       disabled={busyId === prompt.id}
                       onClick={() => void resolve(prompt, "dismiss")}
-                      className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                     >
                       Keep override
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>

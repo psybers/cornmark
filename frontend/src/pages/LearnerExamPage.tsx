@@ -37,6 +37,7 @@ import {
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -637,13 +638,9 @@ export function LearnerExamPage() {
                         currentFile?.page_count === exam.packet_page_count ? (
                           <InkToggle value={ink} onChange={setInk} />
                         ) : null}
-                        <button
-                          type="button"
-                          onClick={fitPage}
-                          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
-                        >
+                        <Button variant="secondary" size="sm" onClick={fitPage}>
                           Full page
-                        </button>
+                        </Button>
                       </>
                     }
                   />
@@ -669,24 +666,26 @@ export function LearnerExamPage() {
                     Question
                   </label>
                   <span className="flex gap-1">
-                    <button
+                    <Button
+                      variant="secondary"
+                      size="xs"
                       type="button"
                       onClick={() => stepQuestion(-1)}
                       disabled={questions.length < 2}
                       aria-label="Previous question"
-                      className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
                     >
                       ‹
-                    </button>
-                    <button
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="xs"
                       type="button"
                       onClick={() => stepQuestion(1)}
                       disabled={questions.length < 2}
                       aria-label="Next question"
-                      className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
                     >
                       ›
-                    </button>
+                    </Button>
                   </span>
                 </div>
                 <select

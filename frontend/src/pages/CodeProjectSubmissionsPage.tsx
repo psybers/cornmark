@@ -16,6 +16,7 @@ import { AttemptStateBadge } from "../components/StatusBadge";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
+import { Button } from "../components/Button";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -123,16 +124,17 @@ export function CodeProjectSubmissionsPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-bold">Submissions</h1>
           {isStaff ? (
-            <button
+            <Button
+              variant="secondary"
+              size="md"
               type="button"
               onClick={() => {
                 setBehalfError(null);
                 setBehalfOpen(true);
               }}
-              className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Submit on behalf of a student
-            </button>
+            </Button>
           ) : null}
         </div>
         <p className="mt-1 text-sm text-slate-600">

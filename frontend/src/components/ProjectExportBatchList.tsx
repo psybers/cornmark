@@ -12,6 +12,7 @@ import {
 import { ExportItemStatusBadge } from "./StatusBadge";
 import { InlineError, LoadingState } from "./states";
 import { formatLocalDateTime } from "../lib/timezone";
+import { Button } from "./Button";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -128,28 +129,30 @@ function ExportBatchRow({
           {isInstructor && (hasRetryable || hasUncertain) ? (
             <div className="flex gap-2">
               {hasUncertain ? (
-                <button
+                <Button
+                  variant="primary"
+                  size="md"
                   type="button"
                   disabled={busy}
                   onClick={() =>
                     void act(() => reconcileProjectExport(courseId, projectId, batch.id))
                   }
-                  className="rounded bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
                 >
                   Reconcile uncertain
-                </button>
+                </Button>
               ) : null}
               {hasRetryable ? (
-                <button
+                <Button
+                  variant="primary"
+                  size="md"
                   type="button"
                   disabled={busy}
                   onClick={() =>
                     void act(() => retryProjectExport(courseId, projectId, batch.id))
                   }
-                  className="rounded bg-slate-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
                 >
                   Retry failed items
-                </button>
+                </Button>
               ) : null}
             </div>
           ) : null}

@@ -41,6 +41,7 @@ import {
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -515,13 +516,14 @@ function DueExtensionSection({
           {config.sectionTitle}
         </h2>
         {isInstructor && !showCreate ? (
-          <button
+          <Button
+            variant="primary"
+            size="lg"
             type="button"
             onClick={onToggleCreate}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
           >
             New {config.noun} extension
-          </button>
+          </Button>
         ) : null}
       </div>
 
@@ -850,20 +852,22 @@ function DueExtensionForm({
         </div>
       </div>
       <div className="flex gap-2">
-        <button
+        <Button
+          variant="primary"
+          size="lg"
           type="submit"
           disabled={submitting || !assignmentId || !studentId || !extendedDueAt}
-          className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {submitting ? "Saving…" : "Create extension"}
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="secondary"
+          size="lg"
           type="button"
           onClick={onCancel}
-          className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -946,13 +950,14 @@ function DueExtensionEditForm({
       />
       <FieldErrors id={editInputId} messages={fieldErrors.extended_due_at} />
       <div className="flex items-center gap-2">
-        <button
+        <Button
+          variant="primary"
+          size="xs"
           type="submit"
           disabled={submitting || !dueAt}
-          className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {submitting ? "Saving…" : "Save"}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={onCancel}
@@ -1155,20 +1160,22 @@ function ExtensionForm({
         </div>
       </div>
       <div className="flex gap-2">
-        <button
+        <Button
+          variant="primary"
+          size="lg"
           type="submit"
           disabled={submitting || !projectId || !studentId || !hasGrant || attemptsInvalid}
-          className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {submitting ? "Saving…" : "Create extension"}
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="secondary"
+          size="lg"
           type="button"
           onClick={onCancel}
-          className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -1287,13 +1294,14 @@ function ExtensionEditForm({
         </div>
       </div>
       <div className="flex items-center gap-2">
-        <button
+        <Button
+          variant="primary"
+          size="xs"
           type="submit"
           disabled={submitting || !hasGrant || attemptsInvalid}
-          className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {submitting ? "Saving…" : "Save"}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={onCancel}

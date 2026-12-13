@@ -21,6 +21,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "./formErrors";
+import { Button } from "./Button";
 
 export interface RegradeRequestSummaryLike {
   id: number;
@@ -197,13 +198,14 @@ export function RegradeDisputeForm({
       />
       <FieldErrors id={reasonId} messages={fieldErrors.reason} className="mt-1 space-y-0.5 text-xs text-red-700" />
       <div className="flex gap-2">
-        <button
+        <Button
+          variant="primary"
+          size="xs"
           type="submit"
           disabled={busy || !reason.trim()}
-          className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {busy ? "Submitting…" : "Submit request"}
-        </button>
+        </Button>
       </div>
     </form>
   );

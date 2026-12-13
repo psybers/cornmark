@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Button } from "./Button";
 
 interface StatePanelProps {
   children: ReactNode;
@@ -122,13 +123,15 @@ export function ErrorState({
       </p>
       {detail ? <p className="mt-1 text-sm text-red-700">{detail}</p> : null}
       {onRetry ? (
-        <button
+        <Button
+          variant="danger"
+          size="lg"
+          className="mt-4"
           type="button"
           onClick={onRetry}
-          className="mt-4 rounded bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800"
         >
           Try again
-        </button>
+        </Button>
       ) : null}
     </StatePanel>
   );

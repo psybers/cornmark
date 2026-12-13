@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Button } from "./Button";
 
 // Shared region-marking machinery for the exam template editor and the
 // fixed-length PDF assignment template editor (ADR 0119): normalized
@@ -226,14 +227,15 @@ export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
     >
       {canEdit ? (
         <>
-          <button
-            type="button"
+          <Button
+            variant="danger"
+            size="xs"
             onClick={onRemove}
-            className="pointer-events-auto absolute -right-6 -top-6 rounded-full bg-red-600 px-1.5 text-xs text-white"
+            className="pointer-events-auto absolute -right-6 -top-6 rounded-full px-1.5"
             aria-label={`Remove ${region.kind} region`}
           >
             ×
-          </button>
+          </Button>
           {EDGE_HANDLES.map(({ edge, style }) => (
             <div
               key={edge}

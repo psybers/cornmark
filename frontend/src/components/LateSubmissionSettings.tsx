@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { FieldErrors, fieldErrorProps } from "./formErrors";
+import { Button } from "./Button";
 
 const inputClass = "mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm";
 const labelClass = "block text-sm font-medium";
@@ -448,13 +449,9 @@ export function LateSubmissionSettings({
                         className="mt-1 w-28 rounded border border-slate-300 px-2 py-1 text-sm"
                       />
                     </div>
-                    <button
-                      type="button"
-                      onClick={addThreshold}
-                      className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
-                    >
+                    <Button variant="secondary" size="md" onClick={addThreshold}>
                       Add threshold
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ) : null}

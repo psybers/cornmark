@@ -19,6 +19,7 @@ import {
 import { LearnerCoursework } from "./LearnerCoursework";
 import { HelpLink } from "./HelpLink";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
+import { Button } from "./Button";
 
 const STATUS_BADGE: Record<
   LearnerCourseLink["status"],
@@ -118,32 +119,35 @@ function PendingCoursePanel({
             <div className="flex gap-2">
               {/* Reversible — a fresh invite code rejoins — so the confirm
                   step is neutral rather than destructive-red. */}
-              <button
+              <Button
+                variant="secondary"
+                size="md"
                 type="button"
                 disabled={busy}
                 onClick={() => void handleCancel()}
-                className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 {busy ? "Cancelling…" : "Yes, cancel request"}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="secondary"
+                size="md"
                 type="button"
                 disabled={busy}
                 onClick={() => setConfirming(false)}
-                className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 Keep request
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
-          <button
+          <Button
+            variant="secondary"
+            size="md"
             type="button"
             onClick={() => setConfirming(true)}
-            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             Cancel request
-          </button>
+          </Button>
         )}
       </div>
     </div>

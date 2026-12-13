@@ -47,6 +47,7 @@ import { InkToggle } from "../components/InkToggle";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 type RegionDraft = ExamRegion & { id: number };
 
@@ -476,14 +477,15 @@ function VersionMetaPanel({
             className="w-56 rounded border border-slate-300 px-2 py-1"
           />
         </label>
-        <button
+        <Button
+          variant="primary"
+          size="md"
           type="button"
           disabled={busy}
           onClick={() => void saveMeta()}
-          className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {busy ? "Saving…" : "Save version info"}
-        </button>
+        </Button>
         {saved ? <span className="text-xs text-emerald-700">Saved.</span> : null}
       </div>
       <p className="text-xs text-slate-600">
@@ -838,21 +840,17 @@ function NewVersionDialog({
             <InlineError>{error}</InlineError>
           ) : null}
           <div className="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50"
-            >
+            <Button variant="secondary" size="md" onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
               disabled={busy || (mode === "reorder" && !orderValid) || (needsFile && !file)}
               onClick={() => void submit()}
-              className="rounded bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
             >
               {busy ? "Creating…" : "Create version"}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

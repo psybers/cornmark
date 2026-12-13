@@ -8,6 +8,7 @@ import {
   fieldErrorProps,
   type FieldErrorMap,
 } from "./formErrors";
+import { Button } from "./Button";
 
 const inputClass =
   "rounded border border-slate-300 px-2 py-1 text-sm";
@@ -260,13 +261,14 @@ export function ManualCriteriaEditor({
           />
           <FieldErrors id="mc-new-max" messages={editingId === null ? fieldErrors.max_points : undefined} />
         </div>
-        <button
+        <Button
+          variant="primary"
+          size="md"
           type="submit"
           disabled={busy || !newName.trim() || !newMax.trim()}
-          className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           Add criterion
-        </button>
+        </Button>
       </form>
     </section>
   );

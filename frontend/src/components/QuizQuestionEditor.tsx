@@ -37,6 +37,7 @@ import {
   ALL_QUIZ_FILE_TYPE_TOKENS,
   QUIZ_FILE_TYPES,
 } from "../lib/quizFileTypes";
+import { Button } from "./Button";
 
 interface TreeNode {
   q: QuizQuestionNode;
@@ -495,15 +496,16 @@ function OptionsEditor({
         </div>
       ))}
       <FieldErrors id="quiz-question-options" messages={error} />
-      <button
+      <Button
+        variant="secondary"
+        size="xs"
         id={options.length === 0 ? "quiz-question-options" : undefined}
         type="button"
         onClick={() => onChange([...options, { text: "", is_correct: false }])}
         aria-describedby={options.length === 0 && error?.length ? "quiz-question-options-error" : undefined}
-        className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600"
       >
         + Option
-      </button>
+      </Button>
     </div>
   );
 }
@@ -556,15 +558,16 @@ function MatchItemsEditor({
         </div>
       ))}
       <FieldErrors id="quiz-question-match-items" messages={error} />
-      <button
+      <Button
+        variant="secondary"
+        size="xs"
         id={items.length === 0 ? "quiz-question-match-items" : undefined}
         type="button"
         onClick={() => onChange([...items, { left: "", right: "" }])}
         aria-describedby={items.length === 0 && error?.length ? "quiz-question-match-items-error" : undefined}
-        className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600"
       >
         + Pair
-      </button>
+      </Button>
     </div>
   );
 }
@@ -999,14 +1002,15 @@ function QuestionEditForm({
           <label htmlFor="quiz-question-body" className="text-xs font-medium text-slate-600">
             {kind === "group" ? "Group notes (Markdown)" : "Question (Markdown)"}
           </label>
-          <button
+          <Button
+            variant="secondary"
+            size="xs"
             type="button"
             disabled={busy || uploadingImage}
             onClick={() => fileRef.current?.click()}
-            className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 disabled:opacity-40"
           >
             {uploadingImage ? "Uploading…" : "Insert image"}
-          </button>
+          </Button>
           <input
             ref={fileRef}
             type="file"
@@ -1104,16 +1108,19 @@ function QuestionEditForm({
       ) : null}
       <div className="flex items-center gap-2">
         {readOnly ? (
-          <button
+          <Button
+            variant="secondary"
+            size="md"
             type="button"
             onClick={onCancel}
-            className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-600"
           >
             Close
-          </button>
+          </Button>
         ) : (
           <>
-            <button
+            <Button
+              variant="primary"
+              size="md"
               type="button"
               disabled={
                 busy ||
@@ -1121,17 +1128,17 @@ function QuestionEditForm({
                 (kind === "file_upload" && allowedTypes.length === 0)
               }
               onClick={() => void save()}
-              className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
             >
               {busy ? "Saving…" : "Save question"}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
               type="button"
               onClick={onCancel}
-              className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-600"
             >
               Cancel
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -1577,7 +1584,9 @@ export function QuizQuestionEditor({
           <div className="flex flex-wrap items-center gap-2">
             {canEdit ? (
               <>
-                <button
+                <Button
+                  variant="primary"
+                  size="md"
                   type="button"
                   disabled={busy}
                   onClick={() =>
@@ -1590,11 +1599,12 @@ export function QuizQuestionEditor({
                       }),
                     )
                   }
-                  className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
                 >
                   + Question
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="md"
                   type="button"
                   disabled={busy}
                   onClick={() =>
@@ -1605,10 +1615,9 @@ export function QuizQuestionEditor({
                       }),
                     )
                   }
-                  className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 disabled:opacity-50"
                 >
                   + Group
-                </button>
+                </Button>
                 <button
                   type="button"
                   disabled={busy}
@@ -1619,7 +1628,9 @@ export function QuizQuestionEditor({
                 </button>
               </>
             ) : (
-              <button
+              <Button
+                variant="secondary"
+                size="md"
                 type="button"
                 disabled={busy}
                 onClick={() => {
@@ -1627,10 +1638,9 @@ export function QuizQuestionEditor({
                     void run(() => unpublishQuiz(courseId, quizId, revision));
                   }
                 }}
-                className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-50"
               >
                 Unpublish
-              </button>
+              </Button>
             )}
           </div>
         ) : null}

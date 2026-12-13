@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 import { isDialogTarget, isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 import { useDialogFocus } from "../lib/useDialogFocus";
+import { Button } from "./Button";
 
 export interface GradingShortcutEntry {
   keys: string;
@@ -81,15 +82,15 @@ export function useGradingWorkspaceShortcuts({
 
 export function GradingShortcutHelpButton({ onOpen }: { onOpen: () => void }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="secondary"
+      size="sm"
       onClick={onOpen}
       aria-label="Keyboard shortcuts"
       title="Keyboard shortcuts (?)"
-      className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
     >
       ?
-    </button>
+    </Button>
   );
 }
 

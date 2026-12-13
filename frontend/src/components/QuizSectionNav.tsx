@@ -1,4 +1,5 @@
 import type { QuizSection } from "../lib/quizSections";
+import { Button } from "./Button";
 
 const chipClass =
   "rounded-full border px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-sky-600";
@@ -24,26 +25,28 @@ export function QuizSectionNav({
       className="rounded-lg border border-slate-200 bg-white p-3"
     >
       <div className="flex items-center justify-between gap-2">
-        <button
+        <Button
+          variant="secondary"
+          size="sm"
           type="button"
           disabled={index <= 0}
           onClick={() => onSelect(index - 1)}
-          className="rounded border border-slate-300 px-3 py-1 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
         >
           ← Previous
-        </button>
+        </Button>
         <span className="text-sm text-slate-600">
           Page {index + 1} of {sections.length}
           {current ? ` — ${current.label}` : ""}
         </span>
-        <button
+        <Button
+          variant="secondary"
+          size="sm"
           type="button"
           disabled={index >= sections.length - 1}
           onClick={() => onSelect(index + 1)}
-          className="rounded border border-slate-300 px-3 py-1 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
         >
           Next →
-        </button>
+        </Button>
       </div>
       <ul className="mt-2 flex flex-wrap gap-1.5">
         {sections.map((section, i) => (

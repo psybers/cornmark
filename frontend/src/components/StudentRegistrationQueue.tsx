@@ -11,6 +11,7 @@ import {
 } from "../api/client";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
+import { Button } from "./Button";
 
 function describeError(err: unknown): string {
   if (err instanceof ApiError) {
@@ -263,36 +264,39 @@ export function StudentRegistrationQueue({
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap items-center gap-2">
-                            <button
+                            <Button
+                              variant="primary"
+                              size="md"
                               type="button"
                               disabled={
                                 busy || (hasLms && (!selected || linkable.length === 0))
                               }
                               onClick={() => approve(r)}
-                              className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
                             >
                               {busy ? "Working…" : "Approve"}
-                            </button>
+                            </Button>
                             {isConfirming ? (
                               <>
                                 <span className="text-xs text-slate-600">
                                   Reject this join request?
                                 </span>
-                                <button
+                                <Button
+                                  variant="danger"
+                                  size="md"
                                   type="button"
                                   disabled={busy}
                                   onClick={() => decidedAction(r, "reject")}
-                                  className="rounded bg-red-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50"
                                 >
                                   Confirm reject
-                                </button>
-                                <button
+                                </Button>
+                                <Button
+                                  variant="subtle"
+                                  size="md"
                                   type="button"
                                   onClick={cancelConfirm}
-                                  className="rounded px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
                                 >
                                   Cancel
-                                </button>
+                                </Button>
                               </>
                             ) : (
                               <button
@@ -393,21 +397,23 @@ export function StudentRegistrationQueue({
                                 <span className="text-xs text-slate-600">
                                   Revoke access for this learner in this course?
                                 </span>
-                                <button
+                                <Button
+                                  variant="danger"
+                                  size="md"
                                   type="button"
                                   disabled={busy}
                                   onClick={() => decidedAction(r, "revoke")}
-                                  className="rounded bg-red-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50"
                                 >
                                   Confirm revoke
-                                </button>
-                                <button
+                                </Button>
+                                <Button
+                                  variant="subtle"
+                                  size="md"
                                   type="button"
                                   onClick={cancelConfirm}
-                                  className="rounded px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
                                 >
                                   Cancel
-                                </button>
+                                </Button>
                               </div>
                             ) : (
                               <button

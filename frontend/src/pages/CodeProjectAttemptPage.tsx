@@ -54,6 +54,7 @@ import {
 } from "../lib/codeHighlight";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -177,14 +178,15 @@ function ManualScoreRow({
         />
       </td>
       <td className="px-3 py-2">
-        <button
+        <Button
+          variant="primary"
+          size="md"
           type="button"
           disabled={busy}
           onClick={() => void save()}
-          className="rounded bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           Save
-        </button>
+        </Button>
       </td>
     </tr>
   );

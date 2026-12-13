@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 
 import { apiFetch, ApiError } from "../api/client";
 import { InlineError, InlineLoading } from "../components/states";
+import { Button } from "../components/Button";
 
 type CourseOption = { id: number; name: string };
 type AssignmentOption = { id: number; name: string; points_possible: string };
@@ -198,14 +199,15 @@ export function LtiDeepLinkPage() {
                 className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
               />
               <div className="mt-4 flex gap-2">
-                <button
+                <Button
+                  variant="primary"
+                  size="lg"
                   type="button"
                   disabled={pending !== null}
                   onClick={createAssignment}
-                  className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
                 >
                   {pending === "new-assignment" ? "Linking…" : "Create & link"}
-                </button>
+                </Button>
                 <button
                   type="button"
                   disabled={pending !== null}

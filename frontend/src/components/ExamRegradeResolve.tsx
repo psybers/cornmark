@@ -25,6 +25,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "./formErrors";
+import { Button } from "./Button";
 
 function ResolveForm({
   detail,
@@ -255,21 +256,23 @@ function ResolveForm({
         <p className="text-xs text-amber-700">{adjustedMissingInput}</p>
       ) : null}
       <div className="flex gap-2">
-        <button
+        <Button
+          variant="primary"
+          size="xs"
           type="submit"
           disabled={busy || !note.trim() || Boolean(adjustedMissingInput)}
-          className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {busy ? "Resolving…" : "Resolve request"}
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="secondary"
+          size="xs"
           type="button"
           onClick={onCancel}
           disabled={busy}
-          className="rounded border border-slate-300 px-3 py-1 text-xs text-slate-700 hover:bg-slate-100 disabled:opacity-50"
         >
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );

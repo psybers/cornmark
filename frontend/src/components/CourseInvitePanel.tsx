@@ -10,6 +10,7 @@ import {
 } from "../api/client";
 import { CopyIconButton } from "./CopyIconButton";
 import { InlineError, LoadingState } from "./states";
+import { Button } from "./Button";
 
 function describeError(err: unknown): string {
   if (err instanceof ApiError) {
@@ -253,44 +254,48 @@ export function CourseInvitePanel({
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            <button
+            <Button
+              variant="secondary"
+              size="md"
               type="button"
               disabled={busy}
               onClick={onToggleActive}
-              className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
             >
               {invite.active ? "Disable code" : "Enable code"}
-            </button>
+            </Button>
             {confirmRotate ? (
               <>
                 <span className="self-center text-xs text-slate-600">
                   Rotate? The current code stops working immediately.
                 </span>
-                <button
+                <Button
+                  variant="danger"
+                  size="md"
                   type="button"
                   disabled={busy}
                   onClick={onRotate}
-                  className="rounded bg-red-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50"
                 >
                   Confirm rotate
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="subtle"
+                  size="md"
                   type="button"
                   onClick={() => setConfirmRotate(false)}
-                  className="rounded px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
                 >
                   Cancel
-                </button>
+                </Button>
               </>
             ) : (
-              <button
+              <Button
+                variant="secondary"
+                size="md"
                 type="button"
                 disabled={busy}
                 onClick={() => setConfirmRotate(true)}
-                className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
               >
                 Rotate code
-              </button>
+              </Button>
             )}
           </div>
         </div>

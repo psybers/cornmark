@@ -21,6 +21,7 @@ import { HelpLink } from "../components/HelpLink";
 import { MatrixPagination } from "../components/MatrixPagination";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 function errorMessage(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
@@ -240,13 +241,14 @@ export function GradingMatrixPage() {
             ))}
           </select>
         </label>
-        <button
+        <Button
+          variant="primary"
+          size="md"
           type="button"
           onClick={() => void goNextUngraded()}
-          className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800"
         >
           Next ungraded →
-        </button>
+        </Button>
       </div>
 
       {actionError ? (

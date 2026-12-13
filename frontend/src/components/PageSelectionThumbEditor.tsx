@@ -26,6 +26,7 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 import type { SelectionItem } from "../api/client";
 import { ApiError } from "../api/client";
+import { Button } from "./Button";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -447,28 +448,30 @@ export function PageSelectionThumbEditor({
           </p>
           {editable ? (
             <div className="ml-auto flex items-center gap-2">
-              <button
+              <Button
+                variant="primary"
+                size="md"
                 type="button"
                 onClick={() => void save()}
                 disabled={!dirty || saving}
-                className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
               >
                 {saving ? "Saving…" : "Save selections"}
-              </button>
+              </Button>
               {dirty ? (
                 <span className="text-sm text-amber-700">
                   Not saved — use Save selections.
                 </span>
               ) : null}
               {dirty ? (
-                <button
+                <Button
+                  variant="secondary"
+                  size="md"
                   type="button"
                   onClick={discard}
                   disabled={saving}
-                  className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                 >
                   Discard changes
-                </button>
+                </Button>
               ) : null}
               {savedFlash && !dirty ? (
                 <span className="text-sm text-emerald-700">Saved.</span>

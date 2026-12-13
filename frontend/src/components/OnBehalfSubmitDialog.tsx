@@ -12,6 +12,7 @@ import {
   type FieldErrorTargets,
 } from "./formErrors";
 import { InlineError } from "./states";
+import { Button } from "./Button";
 
 const ON_BEHALF_FIELD_TARGETS: FieldErrorTargets = {
   enrollment_id: { id: "on-behalf-student", label: "Student" },
@@ -212,21 +213,23 @@ export function OnBehalfSubmitDialog({
         ) : null}
 
         <div className="flex justify-end gap-2">
-          <button
+          <Button
+            variant="subtle"
+            size="md"
             type="button"
-            className="rounded px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100"
             onClick={onClose}
             disabled={busy}
           >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="primary"
+            size="md"
             type="submit"
-            className="rounded bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
             disabled={busy || !file || !enrollmentId || roster === null}
           >
             {busy ? "Submitting…" : "Submit"}
-          </button>
+          </Button>
         </div>
       </form>
     </div>

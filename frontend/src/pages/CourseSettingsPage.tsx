@@ -27,6 +27,7 @@ import {
 } from "../components/formErrors";
 import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 const TERMS = [
   { value: "spring", label: "Spring" },
@@ -489,13 +490,14 @@ export function CourseSettingsPage() {
             </div>
 
             <div className="flex items-center gap-3">
-              <button
+              <Button
+                variant="primary"
+                size="lg"
                 type="submit"
                 disabled={saving}
-                className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
               >
                 {saving ? "Saving…" : "Save settings"}
-              </button>
+              </Button>
               {confirmingReset ? (
                 <span className="flex items-center gap-2 text-sm">
                   <span className="text-amber-700">Reset all overrides?</span>
@@ -516,14 +518,15 @@ export function CourseSettingsPage() {
                   </button>
                 </span>
               ) : (
-                <button
+                <Button
+                  variant="subtle"
+                  size="md"
                   type="button"
                   disabled={saving}
                   onClick={() => setConfirmingReset(true)}
-                  className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
                 >
                   Reset to LMS defaults
-                </button>
+                </Button>
               )}
               {saved ? (
                 <p role="status" className="text-sm font-medium text-emerald-700">
@@ -629,13 +632,14 @@ export function CourseSettingsPage() {
             />
 
             <div className="flex items-center gap-3">
-              <button
+              <Button
+                variant="primary"
+                size="lg"
                 type="submit"
                 disabled={savingGrading}
-                className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
               >
                 {savingGrading ? "Saving…" : "Save grading settings"}
-              </button>
+              </Button>
               {gradingSaved ? (
                 <p role="status" className="text-sm font-medium text-emerald-700">
                   Grading settings saved.
@@ -761,13 +765,14 @@ export function CourseSettingsPage() {
             <FieldErrors id="rubric-default-allow-over-max" messages={rubricFieldErrors.rubric_default_allow_over_max} />
 
             <div className="flex items-center gap-3">
-              <button
+              <Button
+                variant="primary"
+                size="lg"
                 type="submit"
                 disabled={savingRubricDefaults}
-                className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
               >
                 {savingRubricDefaults ? "Saving…" : "Save rubric defaults"}
-              </button>
+              </Button>
               {rubricSaved ? (
                 <p role="status" className="text-sm font-medium text-emerald-700">
                   Rubric defaults saved.

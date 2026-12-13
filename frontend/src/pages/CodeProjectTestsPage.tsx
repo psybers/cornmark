@@ -25,6 +25,7 @@ import { useFormErrors, type FieldErrorTargets } from "../components/formErrors"
 import { ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 import type { TestPayload } from "../lib/caseForms";
+import { Button } from "../components/Button";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -247,16 +248,17 @@ export function CodeProjectTestsPage() {
             Tests
           </h2>
           {editingTest === null ? (
-            <button
+            <Button
+              variant="primary"
+              size="md"
               type="button"
               onClick={() => {
                 clearTestErrors();
                 setEditingTest("new");
               }}
-              className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800"
             >
               Add test
-            </button>
+            </Button>
           ) : null}
         </div>
         {editingTest !== null ? (

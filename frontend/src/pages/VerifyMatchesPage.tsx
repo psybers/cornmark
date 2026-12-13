@@ -32,6 +32,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { EmptyState, InlineError, LoadingState } from "../components/states";
 import { formatPageRanges } from "../lib/pageRanges";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 const STATUS_FILTERS = [
   { value: "", label: "All" },
@@ -589,14 +590,15 @@ function RosterPicker({
                   {r.provider_user_id}
                 </span>
               </span>
-              <button
+              <Button
+                variant="primary"
+                size="xs"
                 type="button"
                 disabled={disabled}
                 onClick={() => onPick(r)}
-                className="rounded bg-sky-700 px-2 py-0.5 text-xs text-white disabled:opacity-50"
               >
                 {actionLabel}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
@@ -940,13 +942,14 @@ function PacketCard({
                 >
                   {busy ? "Working…" : "Unconfirm"}
                 </button>
-                <button
+                <Button
+                  variant="secondary"
+                  size="xs"
                   type="button"
                   onClick={() => setConfirmUnconfirm(false)}
-                  className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50"
                 >
                   Cancel
-                </button>
+                </Button>
               </span>
             ) : (
               <button

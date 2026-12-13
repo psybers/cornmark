@@ -30,6 +30,7 @@ import { RetryableImage } from "../components/RetryableImage";
 import { formatPageRanges } from "../lib/pageRanges";
 import { usePageTitle } from "../lib/usePageTitle";
 import { InlineError } from "../components/states";
+import { Button } from "../components/Button";
 
 export function ScanBatchesPage() {
   usePageTitle("Scan batches");
@@ -186,14 +187,15 @@ function ScanBatchesPanel({
               fileName={file?.name}
               onChange={(files) => setFile(files[0] ?? null)}
             />
-            <button
+            <Button
+              variant="primary"
+              size="sm"
               type="button"
               disabled={!file || busy}
               onClick={() => void upload()}
-              className="rounded bg-sky-700 px-3 py-1 text-sm text-white disabled:opacity-50"
             >
               {busy ? "Uploading…" : "Upload batch"}
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
@@ -366,13 +368,14 @@ function BatchDetail({
               >
                 {deleting ? "Deleting…" : "Confirm"}
               </button>
-              <button
+              <Button
+                variant="secondary"
+                size="xs"
                 type="button"
                 onClick={() => setConfirmDelete(false)}
-                className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50"
               >
                 Cancel
-              </button>
+              </Button>
             </span>
           ) : (
             <button
@@ -426,14 +429,15 @@ function BatchDetail({
               ))}
             </select>
           </label>
-          <button
+          <Button
+            variant="secondary"
+            size="xs"
             type="button"
             disabled={versionBusy || versionPick === null || versionPick === detail.version}
             onClick={() => void changeVersion()}
-            className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50"
           >
             {versionBusy ? "Saving…" : detail.version_hold ? "Confirm version" : "Change version"}
-          </button>
+          </Button>
           <span className="text-xs text-slate-600">
             {detail.version_hold
               ? "Splitting starts after confirmation."

@@ -19,6 +19,7 @@ import {
 import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -346,15 +347,16 @@ export function ProjectManualGradePage() {
           >
             Save
           </button>
-          <button
+          <Button
+            variant="primary"
+            size="lg"
             type="button"
             disabled={busy}
             onClick={() => void save(true)}
             title="Save and go to next ungraded student (Ctrl/⌘+Enter)"
-            className="rounded bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900 disabled:opacity-50"
           >
             Save &amp; next ungraded
-          </button>
+          </Button>
         </div>
       </section>
 

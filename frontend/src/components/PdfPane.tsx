@@ -18,6 +18,7 @@ import {
 } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { Button } from "./Button";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -782,25 +783,25 @@ export function PdfPane({
         <span className="w-12 text-center text-slate-600" aria-live="polite">
           {Math.round(viewZoom * 100)}%
         </span>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           aria-label="Zoom in"
           disabled={disabled || viewZoom >= MAX_ZOOM}
           onClick={() => zoomStep(ZOOM_STEP)}
-          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           +
-        </button>
+        </Button>
         {toolbarActions}
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           aria-label="Rotate 90 degrees"
           disabled={disabled || rotateDisabled}
           onClick={onRotate}
-          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           Rotate
-        </button>
+        </Button>
         {toolbarEnd ? (
           <div className="ml-auto flex items-center gap-2">{toolbarEnd}</div>
         ) : null}

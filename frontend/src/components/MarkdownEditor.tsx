@@ -9,6 +9,7 @@ import {
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
 import { MarkdownModeToggle } from "./MarkdownModeToggle";
 import { applyMdTool, MD_TOOLS, type MdTool } from "../lib/mdTools";
+import { Button } from "./Button";
 
 const MAX_EDITOR_HEIGHT = 240;
 
@@ -162,14 +163,16 @@ export function MarkdownEditor({
             className="w-full flex-1 resize-y rounded border border-slate-300 px-2 py-1 text-sm"
           />
         )}
-        <button
+        <Button
+          variant="primary"
+          size="md"
+          className="shrink-0"
           type="button"
           disabled={busy || !value.trim()}
           onClick={submit}
-          className="shrink-0 rounded bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {submitLabel}
-        </button>
+        </Button>
       </div>
       {!showPreview ? (
         <p className="mt-1.5 text-[11px] text-slate-600">

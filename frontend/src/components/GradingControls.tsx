@@ -50,6 +50,7 @@ import {
   type ScorePreview,
   type VersionResult,
 } from "../api/client";
+import { Button } from "./Button";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -1071,25 +1072,27 @@ export function GradingControls({
                   current inputs, then stays individually editable.
                 </p>
                 <div className="mt-2 flex gap-2">
-                  <button
+                  <Button
+                    variant="primary"
+                    size="sm"
                     type="button"
                     onClick={() => void applyGradeToGroup()}
                     disabled={groupBusy}
-                    className="rounded bg-sky-700 px-3 py-1 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
                   >
                     {groupBusy ? "Applying…" : "Apply to group"}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     type="button"
                     onClick={() => {
                       setGroupConfirmOpen(false);
                       setGroupPreview(null);
                     }}
                     disabled={groupBusy}
-                    className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
                   >
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}

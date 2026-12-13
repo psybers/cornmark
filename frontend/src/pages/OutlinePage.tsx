@@ -51,6 +51,7 @@ import { pointsLabel } from "../lib/points";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 interface TreeNode {
   q: OutlineQuestion;
@@ -251,21 +252,23 @@ function QuestionRow({
             ) : null}
             <FieldErrors id={titleId} messages={saveFieldErrors.title} className="basis-full space-y-0.5 text-xs text-red-700" />
             <FieldErrors id={pointsId} messages={saveFieldErrors.points} className="basis-full space-y-0.5 text-xs text-red-700" />
-            <button
+            <Button
+              variant="primary"
+              size="xs"
               type="button"
               onClick={() => void commit()}
               disabled={busy || !title.trim()}
-              className="rounded bg-sky-700 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
             >
               Save
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="secondary"
+              size="xs"
               type="button"
               onClick={() => setEditing(false)}
-              className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600"
             >
               Cancel
-            </button>
+            </Button>
           </>
         ) : (
           <>
@@ -283,23 +286,25 @@ function QuestionRow({
               </span>
             ) : null}
             {canEdit ? (
-              <button
+              <Button
+                variant="secondary"
+                size="xs"
                 type="button"
                 onClick={startEdit}
-                className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50"
               >
                 Edit
-              </button>
+              </Button>
             ) : null}
             {isLeaf ? (
-              <button
+              <Button
+                variant="secondary"
+                size="xs"
                 type="button"
                 aria-expanded={showRubric}
                 onClick={() => setShowRubric((v) => !v)}
-                className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50"
               >
                 Rubric
-              </button>
+              </Button>
             ) : null}
           </>
         )}
@@ -803,7 +808,9 @@ export function OutlinePage({
       {isInstructor ? (
         <div className="flex flex-wrap items-center gap-2">
           {canEdit ? (
-            <button
+            <Button
+              variant="primary"
+              size="md"
               type="button"
               disabled={busy}
               onClick={() =>
@@ -811,10 +818,9 @@ export function OutlinePage({
                   createOutlineQuestion(courseId!, aid, { title: "New question" }),
                 )
               }
-              className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
             >
               + Add question
-            </button>
+            </Button>
           ) : null}
           {published ? (
             gradingStarted ? (
@@ -822,14 +828,15 @@ export function OutlinePage({
                 Grading has begun — setup is locked.
               </span>
             ) : (
-              <button
+              <Button
+                variant="secondary"
+                size="md"
                 type="button"
                 disabled={busy}
                 onClick={() => void run(() => unpublishOutline(courseId!, aid))}
-                className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-50"
               >
                 Unpublish grading setup
-              </button>
+              </Button>
             )
           ) : (
             <button

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { InlineError } from "./states";
+import { Button } from "./Button";
 
 /**
  * Two-step inline confirmation for consequential staff actions such as
@@ -119,14 +120,15 @@ function ConfirmActionInner({
             >
               {busy ? (busyLabel ?? "Working…") : confirmLabel}
             </button>
-            <button
+            <Button
+              variant="secondary"
+              size="md"
               type="button"
               disabled={busy}
               onClick={closeConfirmation}
-              className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700"
             >
               Cancel
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}

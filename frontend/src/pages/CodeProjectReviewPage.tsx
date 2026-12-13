@@ -24,6 +24,7 @@ import { ProjectRegradeRequestsPanel } from "../components/ProjectRegradeRequest
 import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -356,7 +357,9 @@ export function CodeProjectReviewPage() {
           </div>
           <div className="flex gap-2">
             {isInstructor ? (
-              <button
+              <Button
+                variant="primary"
+                size="md"
                 type="button"
                 disabled={busy !== null || (!canApprove && !approvalCurrent)}
                 onClick={() =>
@@ -364,10 +367,9 @@ export function CodeProjectReviewPage() {
                     await approveProjectReview(courseId, pid);
                   })
                 }
-                className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
               >
                 {approvalCurrent ? "Reapprove" : "Approve results"}
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>

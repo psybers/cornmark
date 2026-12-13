@@ -14,6 +14,7 @@ import { QuizGradeEditor } from "./QuizGradeEditor";
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { Button } from "./Button";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -82,14 +83,15 @@ function ExtraTimeControl({
         aria-label={`Extra minutes for attempt ${attempt.id}`}
         className="w-20 rounded border border-slate-300 px-2 py-1 text-sm"
       />
-      <button
+      <Button
+        variant="primary"
+        size="sm"
         type="button"
         onClick={() => void grant()}
         disabled={busy}
-        className="rounded bg-sky-700 px-3 py-1 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
       >
         {busy ? "Saving…" : Number(minutes) < 0 ? "Revoke" : "Grant extra time"}
-      </button>
+      </Button>
       {error ? (
         <InlineError size="xs">{error}</InlineError>
       ) : null}

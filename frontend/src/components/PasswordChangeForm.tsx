@@ -11,6 +11,7 @@ import {
   type FieldErrorTargets,
 } from "./formErrors";
 import { HelpLink } from "./HelpLink";
+import { Button } from "./Button";
 
 
 const PASSWORD_FIELD_TARGETS = {
@@ -157,13 +158,15 @@ export function PasswordChangeForm() {
           />
           <FieldErrors id="password-confirm" messages={fieldErrors.new_password_confirm} />
         </label>
-        <button
+        <Button
+          variant="primary"
+          size="lg"
+          className="mt-6"
           type="submit"
           disabled={saving}
-          className="mt-6 rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
         >
           {saving ? "Changing…" : "Change password"}
-        </button>
+        </Button>
       </form>
       {saved ? (
         <p role="status" className="text-sm font-medium text-emerald-700">
