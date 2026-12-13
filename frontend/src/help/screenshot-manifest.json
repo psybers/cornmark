@@ -194,7 +194,7 @@
   {
    "id": "review-totals",
    "article": "grading-review-export",
-   "description": "Review totals page: approved current totals that export writes to Canvas, plus regrade-request state.",
+   "description": "Review & export page: approved current totals that export writes to Canvas, plus regrade-request state.",
    "login": "instructor",
    "resolve": {
     "course": {
@@ -212,7 +212,7 @@
    },
    "url": "/courses/{course.id}/assignments/{assignment.id}/review",
    "waitFor": {
-    "text": "Review totals"
+    "text": "Review & export"
    },
    "file": "review-totals.png"
   },

@@ -7,7 +7,7 @@ order: 13
 
 ## Grading matrix and workspace
 
-This pipeline also grades **PDF assignments** — same matrix, workspace, review totals, learner grade release/regrade requests, and LMS export, minus packet matching. See [PDF assignments as a TA](pdf-assignments-staff.md).
+This pipeline also grades **PDF assignments** — same matrix, workspace, review results, learner grade release/regrade requests, and LMS export, minus packet matching. See [PDF assignments as a TA](pdf-assignments-staff.md).
 
 Open a submission from the grading matrix to grade leaf-by-leaf. The matrix can filter by submission state (submitted, missing, excluded, import-failed, pending replacement, and so on) and grading result, and its cells distinguish graded, draft, ungraded, and not-applicable answers.
 
@@ -35,13 +35,13 @@ If groups are still unfinalized, the page warns before opening the grading works
 
 ![Answer groups](images/answer-groups.png)
 
-## Review totals and learner release
+## Review & export and learner release
 
-**Review totals** summarizes eligible submissions, complete/incomplete/missing/excluded counts, per-question statistics, and a downloadable CSV. Statistics cover only fully graded eligible submissions — missing and incomplete work is never counted as zero. You can view review totals, but approving a revision and exporting to the LMS are instructor-only.
+**Review & export** summarizes eligible submissions, complete/incomplete/missing/excluded counts, per-question statistics, and a downloadable CSV. Statistics cover only fully graded eligible submissions — missing and incomplete work is never counted as zero. You can view review results, but approving a revision and exporting to the LMS are instructor-only.
 
 - **Release grades to learners** is available to course staff (instructors and TAs). It moves the exam to **Grades released** for learners with matched exam work and exposes each learner's own per-question scores, applied rubric items, and comments on the learner exam view; it requires inline confirmation, does not send anything to the LMS, and cannot be undone.
 - **Regrade requests** lists student disputes filed from the released exam view. As a TA you can resolve requests for items you last saved — uphold, deny, or adjust through the normal grading path with a fresh revision check. Instructors can resolve any request, and any resolved request can be disputed again.
 
 ![Grading matrix](images/grading-matrix.png)
 
-![Review totals page](images/review-totals.png)
+![Review & export page](images/review-totals.png)

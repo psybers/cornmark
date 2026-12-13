@@ -322,6 +322,11 @@ describe("ReviewPage", () => {
     stubApi();
     renderApp();
 
+    expect(
+      await screen.findByRole("heading", { name: "Review & export" }),
+    ).toBeInTheDocument();
+    expect(document.title).toBe("CornMark — Exam review & export");
+
     // Eligibility denominator and distinct non-eligible counts.
     expect(await screen.findByText("Eligible:")).toBeInTheDocument();
     expect(
@@ -820,5 +825,6 @@ describe("ReviewPage", () => {
     expect(
       screen.queryByRole("link", { name: "Help: Grading, review, and export" }),
     ).not.toBeInTheDocument();
+    expect(document.title).toBe("CornMark — PDF assignment review & export");
   });
 });

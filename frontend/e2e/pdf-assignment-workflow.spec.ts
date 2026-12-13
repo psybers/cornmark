@@ -516,7 +516,7 @@ test.describe("PDF assignment workflow", () => {
       `/courses/${courseId}/assignments/${assignmentId}/review`,
     );
     await expect(
-      page.getByRole("heading", { name: "Review totals" }),
+      page.getByRole("heading", { name: "Review & export" }),
     ).toBeVisible();
     const approveButton = page.getByRole("button", {
       name: "Approve current review",
@@ -645,7 +645,7 @@ test.describe("PDF assignment workflow", () => {
       `/courses/${courseId}/assignments/${assignmentId}/review`,
     );
     await expect(
-      page.getByRole("heading", { name: "Review totals" }),
+      page.getByRole("heading", { name: "Review & export" }),
     ).toBeVisible();
     const reapprove = page.getByRole("button", {
       name: "Approve current review",
