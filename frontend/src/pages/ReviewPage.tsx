@@ -43,6 +43,7 @@ import { StatusText } from "../components/StatusText";
 import { EmptyState, ErrorState, InlineError, InlineLoading, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
+import { formatPoints } from "../lib/points";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -554,7 +555,7 @@ export function ReviewPage() {
                         className="flex justify-between border-b border-slate-100 py-1"
                       >
                         <span>{s.student_name}</span>
-                        <span className="font-medium">{s.total}</span>
+                        <span className="font-medium">{formatPoints(s.total)}</span>
                       </li>
                     ))}
                   </ul>
@@ -765,7 +766,7 @@ export function ReviewPage() {
                                       {item.student_name}
                                     </th>
                                     <td className="py-1 pr-2 text-right font-medium">
-                                      {item.intended_total}
+                                      {formatPoints(item.intended_total)}
                                     </td>
                                     <td className="py-1 pr-2">
                                       {ITEM_STATUS_LABEL[item.status] ??
@@ -940,7 +941,7 @@ export function ReviewPage() {
                     </span>
                   </td>
                   <td className="px-3 py-2 text-right font-medium">
-                    {s.total ?? "—"}
+                    {s.total !== null ? formatPoints(s.total) : "—"}
                   </td>
                 </tr>
               ))}

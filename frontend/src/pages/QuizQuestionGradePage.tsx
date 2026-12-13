@@ -412,7 +412,7 @@ export function QuizQuestionGradePage() {
           </div>
         ) : null}
         <p className="mt-1 text-sm text-slate-600">
-          {totalCount} attempt{totalCount === 1 ? "" : "s"} · {gradedCount} graded or
+          {formatAttempts(totalCount)} · {gradedCount} graded or
           excluded · {doc.groups.length} answer group
           {doc.groups.length === 1 ? "" : "s"}. Students with the same answer are
           grouped so one grade can be applied to the whole group.

@@ -2,8 +2,8 @@ import { useId, useState } from "react";
 
 import type { SelectionItem } from "../api/client";
 import { ApiError } from "../api/client";
-import { formatPoints } from "../lib/points";
 import { StatusText } from "./StatusText";
+import { formatPoints } from "../lib/points";
 
 function samePages(a: number[], b: number[]): boolean {
   if (a.length !== b.length) return false;

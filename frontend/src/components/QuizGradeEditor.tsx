@@ -13,7 +13,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "./formErrors";
-import { formatScoreOutOf } from "../lib/points";
+import { formatPoints, formatScoreOutOf } from "../lib/points";
 
 
 export function quizGradeSummary(grade: QuizStaffGrade | undefined | null): string {
@@ -185,7 +185,7 @@ export function QuizGradeEditor({
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm">
           <span className="mb-1 block text-slate-600">
-            Points{maxPoints ? ` (max ${maxPoints})` : ""}
+            Points{maxPoints ? ` (max ${formatPoints(maxPoints)})` : ""}
           </span>
           <input
             type="text"

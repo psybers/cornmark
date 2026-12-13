@@ -248,7 +248,7 @@ export function LearnerPdfGradesSection({
                 {" "}
                 — late penalty −{formatPoints(grades.late_penalty)}
                 {grades.adjusted_total != null
-                  ? `, adjusted ${grades.adjusted_total}`
+                  ? `, adjusted ${formatPoints(grades.adjusted_total)}`
                   : ""}
               </span>
             ) : null}

@@ -26,8 +26,8 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 import type { SelectionItem } from "../api/client";
 import { ApiError } from "../api/client";
-import { formatPoints } from "../lib/points";
 import { StatusText } from "./StatusText";
+import { formatPoints } from "../lib/points";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 

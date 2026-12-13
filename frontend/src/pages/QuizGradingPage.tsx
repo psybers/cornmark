@@ -15,6 +15,7 @@ import { MatrixPagination, MATRIX_PAGE_SIZE, totalMatrixPages } from "../compone
 import { quizGradeSummary } from "../components/QuizGradeEditor";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatAttempts, formatCount } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -157,9 +158,8 @@ export function QuizGradingPage() {
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Grading</h1>
         <p className="mt-1 text-sm text-slate-600">
-          {rows.length} attempt{rows.length === 1 ? "" : "s"} · {fullyGraded} fully
-          graded · {leafQuestions.length} question
-          {leafQuestions.length === 1 ? "" : "s"}. Select a question column to
+          {formatAttempts(rows.length)} · {fullyGraded} fully
+          graded · {formatCount(leafQuestions.length, "question")}. Select a question column to
           grade by same-answer groups.
         </p>
       </div>

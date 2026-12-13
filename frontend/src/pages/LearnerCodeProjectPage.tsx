@@ -351,7 +351,7 @@ function AttemptResults({
             <span className="text-amber-700">
               Late penalty −{formatPoints(results.late_penalty!)}
               {results.adjusted_total != null
-                ? ` · adjusted ${results.adjusted_total}`
+                ? ` · adjusted ${formatPoints(results.adjusted_total)}`
                 : ""}
             </span>
           ) : null}

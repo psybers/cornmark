@@ -39,7 +39,7 @@ import { quizSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { buildQuizSections } from "../lib/quizSections";
 import { usePageTitle } from "../lib/usePageTitle";
-import { formatPoints } from "../lib/points";
+import { formatPoints, formatScoreOutOf } from "../lib/points";
 
 const AUTOSAVE_DELAY_MS = 800;
 
@@ -958,13 +958,13 @@ export function LearnerQuizPage() {
               : ""}
             {attempt.released && attempt.state === "submitted" && attempt.grade_totals ? (
               <>
-                {` · Score ${attempt.grade_totals.earned} / ${attempt.grade_totals.possible}` +
+                {` · Score ${formatScoreOutOf(attempt.grade_totals.earned, attempt.grade_totals.possible)}` +
                   (attempt.grade_totals.complete ? "" : " (some questions not yet graded)") +
                   (attempt.grade_totals.late_penalty &&
                   Number(attempt.grade_totals.late_penalty) > 0
                     ? ` · late penalty −${formatPoints(attempt.grade_totals.late_penalty)}` +
                       (attempt.grade_totals.adjusted
-                        ? `, adjusted ${attempt.grade_totals.adjusted}`
+                        ? `, adjusted ${formatPoints(attempt.grade_totals.adjusted)}`
                         : "")
                     : "") +
                   " "}

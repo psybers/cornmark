@@ -153,7 +153,7 @@ function AttemptReview({
           Number(attempt.grade_totals.late_penalty) > 0
             ? ` · late −${formatPoints(attempt.grade_totals.late_penalty)}` +
               (attempt.grade_totals.adjusted
-                ? ` → ${attempt.grade_totals.adjusted}`
+                ? ` → ${formatPoints(attempt.grade_totals.adjusted)}`
                 : "")
             : ""}
           {attempt.grade_totals && !attempt.grade_totals.complete

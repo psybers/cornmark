@@ -781,8 +781,8 @@ export function OutlinePage({
           : s.leaf_count === 0
             ? "Add at least one leaf question with points to complete the outline."
             : !s.points_match
-              ? `Leaf total ${s.leaf_total} does not match the LMS maximum ${s.points_possible ?? "—"}; it must match before publishing.`
-              : `${formatCount(missingPoints, "leaf question")} have no points; every leaf needs points before publishing.`}
+              ? `Leaf total ${formatPoints(s.leaf_total)} does not match the LMS maximum ${s.points_possible ? formatPoints(s.points_possible) : "—"}; it must match before publishing.`
+              : `${formatCount(missingPoints, "leaf question")} ${missingPoints === 1 ? "has" : "have"} no points; every leaf needs points before publishing.`}
       </div>
 
       {!published && (s.publish_blockers?.length ?? 0) > 0 ? (
