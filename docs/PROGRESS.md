@@ -2,6 +2,30 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## TA permissions — gradebook-import CSV downloads (2026-12-13)
+
+### Completed
+
+- Recorded [ADR 0126](decisions/0126-ta-gradebook-csv-downloads.md): the Canvas gradebook-import CSV is a read-only artifact for authorized course staff, while review approval and all LMS grade-export writes/reconciliation remain instructor-only.
+- `GET .../grading/review/gradebook-export/` now relies on course membership rather than the instructor-only check. Instructors and TAs receive the CSV; unrelated users still receive the hidden-course 404. The export implementation and CSV layout are unchanged.
+- The review page now shows **Download gradebook CSV** to TAs as well as instructors. PLAN.md, ARCHITECTURE.md, TESTING.md, AGENTS.md, the ADR index, staff help, and the generated OpenAPI/TypeScript contract descriptions now distinguish member-readable CSV downloads from instructor-only LMS grade export.
+- Regression coverage asserts instructor and TA download success, outsider rejection, and TA visibility of both CSV links while reconcile/retry export controls remain hidden.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-ta-csv`)
+
+- `cd backend && set -a; . ../.env; set +a; DJANGO_DEBUG=1 uv run pytest apps/grading/tests/test_review.py::test_gradebook_csv_endpoint_member_readable apps/grading/tests/test_review.py::test_gradebook_csv_layout_and_complete_only apps/grading/tests/test_pdf_review_export.py::test_gradebook_csv_fans_group_total_to_members -q` — 3 passed.
+- `cd backend && set -a; . ../.env; set +a; DJANGO_DEBUG=1 uv run ruff check . && DJANGO_DEBUG=1 uv run ruff format --check . && DJANGO_DEBUG=1 uv run mypy . && DJANGO_DEBUG=1 uv run python manage.py check` — Ruff clean, 444 files formatted, strict mypy clean, Django system check clean.
+- `cd backend && set -a; . ../.env; set +a; DJANGO_DEBUG=1 uv run pytest apps/grading/tests apps/assignments/tests apps/grouping/tests -q -n auto --dist loadfile` — 469 passed.
+- `cd backend && set -a; . ../.env; set +a; DJANGO_DEBUG=1 uv run pytest tests/test_api_authorization_audit.py -q` — 4 passed.
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — typecheck/lint clean; 116 files / 1063 tests passed; production build completed with the existing large-chunk warning only.
+- `./scripts/check-api-drift.sh` — API contract artifacts are up to date (existing spectacular serializer/collision warnings only).
+- `git diff --check` — clean.
+
+### Limitations
+
+- The CSV format and live LMS import/passback behavior were unchanged and not exercised against a live Canvas course.
+- Browser coverage is component-level; no live Playwright workflow was needed for this permission-only slice.
+
 ## UX consistency — page-specific staff headings (2026-12-12)
 
 ### Completed
