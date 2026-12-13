@@ -18,6 +18,7 @@ import {
   type NextUngraded,
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
+import { MatrixPagination } from "../components/MatrixPagination";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -187,7 +188,6 @@ export function GradingMatrixPage() {
   if (error && !matrix) return <ErrorState detail={error} onRetry={() => void load()} />;
   if (loading || !matrix) return <LoadingState label="Loading grading matrix…" />;
 
-  const totalPages = Math.max(1, Math.ceil(matrix.count / matrix.page_size));
   const s = matrix.summary;
   const progressByQuestion = new Map(
     progress?.per_question.map((q) => [q.question_id, q]) ?? [],
@@ -345,27 +345,13 @@ export function GradingMatrixPage() {
         </div>
       )}
 
-      <div className="flex items-center gap-3 text-sm">
-        <button
-          type="button"
-          disabled={page <= 1}
-          onClick={() => updateParams({ page: String(page - 1) })}
-          className="rounded border border-slate-300 px-3 py-1 disabled:opacity-40"
-        >
-          ← Previous
-        </button>
-        <span>
-          Page {page} of {totalPages} ({matrix.count} submissions)
-        </span>
-        <button
-          type="button"
-          disabled={page >= totalPages}
-          onClick={() => updateParams({ page: String(page + 1) })}
-          className="rounded border border-slate-300 px-3 py-1 disabled:opacity-40"
-        >
-          Next →
-        </button>
-      </div>
+      <MatrixPagination
+        page={page}
+        count={matrix.count}
+        itemLabel="submissions"
+        pageSize={matrix.page_size}
+        onPageChange={(nextPage) => updateParams({ page: String(nextPage) })}
+      />
     </div>
   );
 }

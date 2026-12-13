@@ -16,7 +16,7 @@ Hidden tests and their details are never exposed to students — before or after
 ## Grading attempts
 
 - Submissions run through a sandboxed harness; per-test automated results honor visibility rules. Some infrastructure or dependency failures do not count against attempt limits.
-- The **Grading** matrix has one row per student and columns for automated tests and manual entries. Select a student or test cell to open the whole project; select a manual-entry cell to grade that entry one student at a time with previous/next navigation.
+- The **Grading** matrix uses the same submission-state/grading-state filters and 50-row pagination as exam and quiz matrices. It has one row per student and columns for automated tests and manual entries. Select a student or test cell to open the whole project; select a manual-entry cell to grade that entry one student at a time with previous/next navigation.
 - Grade attempts with manual criterion scores and comments, and annotate source ranges in a read-only viewer. Manual saves use revision checks; missing work is never converted to zero.
 - **Release grades to learners** on the **Review & export** tab publishes grades course-wide so students see outcomes, automated totals, and released feedback. The action requires inline confirmation. Release is permanent, idempotent, and available to course staff including TAs.
 
