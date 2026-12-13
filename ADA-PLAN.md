@@ -37,7 +37,7 @@ Keep these behaviors while remediating:
 
 This is the remaining slice of the original A11Y-01. Completed in the
 remediation PR: text layers are enabled in all PDF viewers (born-digital
-PDFs expose embedded text to screen readers in reading order); question
+PDFs expose embedded text to screen readers — structure preserving for tagged PDFs, raw content order for untagged); question
 regions are exposed programmatically with title, page, and bounds; every
 viewer offers a labelled "Open PDF" path to the browser's native viewer;
 and the help center documents the alternative workflow for handwritten
