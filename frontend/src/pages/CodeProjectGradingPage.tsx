@@ -9,6 +9,7 @@ import {
   type ProjectMatrixRow,
   type ProjectMatrixTestCell,
 } from "../api/client";
+import { MatrixPagination, MATRIX_PAGE_SIZE, totalMatrixPages } from "../components/MatrixPagination";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -16,11 +17,16 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
 }
 
-const FILTERS = [
-  { value: "all", label: "All students" },
+const STATE_FILTERS = [
+  { value: "all", label: "All submissions" },
+  { value: "submitted", label: "Submitted" },
+  { value: "missing", label: "Missing" },
+];
+
+const RESULT_FILTERS = [
+  { value: "all", label: "Any grading state" },
   { value: "needs_manual", label: "Needs manual grading" },
   { value: "complete", label: "Fully graded" },
-  { value: "missing", label: "Missing" },
   { value: "regrade_pending", label: "Regrade pending" },
 ];
 
@@ -90,7 +96,9 @@ export function CodeProjectGradingPage() {
   const courseId = courseIdParam ?? "";
   const pid = Number(projectId ?? "");
   const [searchParams, setSearchParams] = useSearchParams();
-  const filter = searchParams.get("state") ?? "all";
+  const state = searchParams.get("state") ?? "all";
+  const resultStatus = searchParams.get("result_status") ?? "all";
+  const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
 
   const [matrix, setMatrix] = useState<ProjectGradingMatrix | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -111,10 +119,24 @@ export function CodeProjectGradingPage() {
 
   const rows = useMemo(() => {
     const all = matrix?.rows ?? [];
-    if (filter === "needs_manual") return all.filter(needsManual);
-    if (filter === "all") return all;
-    return all.filter((r) => r.state === filter);
-  }, [matrix, filter]);
+    const stateFiltered = all.filter((row) => {
+      if (state === "submitted") return row.state !== "missing" && row.selected_attempt_id != null;
+      if (state === "missing") return row.state === "missing";
+      return true;
+    });
+    return stateFiltered.filter((row) => {
+      if (resultStatus === "needs_manual") return needsManual(row);
+      if (resultStatus === "complete") return row.state === "complete";
+      if (resultStatus === "regrade_pending") return row.state === "regrade_pending";
+      return true;
+    });
+  }, [matrix, state, resultStatus]);
+
+  const currentPage = Math.min(page, totalMatrixPages(rows.length));
+  const pageRows = rows.slice(
+    (currentPage - 1) * MATRIX_PAGE_SIZE,
+    currentPage * MATRIX_PAGE_SIZE,
+  );
 
   const manualProgress = useMemo(() => {
     const progress = new Map<string, { graded: number; total: number }>();
@@ -138,10 +160,12 @@ export function CodeProjectGradingPage() {
 
   const summary = matrix.summary as Record<string, unknown>;
   const num = (key: string) => Number(summary[key] ?? 0);
-  const updateFilter = (value: string) => {
+  const updateParams = (patch: Record<string, string>) => {
     const next = new URLSearchParams(searchParams);
-    if (value === "all") next.delete("state");
-    else next.set("state", value);
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === "all" || value === "1") next.delete(key);
+      else next.set(key, value);
+    }
     setSearchParams(next);
   };
 
@@ -165,20 +189,36 @@ export function CodeProjectGradingPage() {
         <InlineError>{error}</InlineError>
       ) : null}
 
-      <label className="inline-block text-sm">
-        <span className="font-medium text-slate-700">Rows</span>
-        <select
-          className="mt-1 block rounded border border-slate-300 px-2 py-1"
-          value={filter}
-          onChange={(e) => updateFilter(e.target.value)}
-        >
-          {FILTERS.map((f) => (
-            <option key={f.value} value={f.value}>
-              {f.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm">
+          <span className="font-medium text-slate-700">Submission state</span>
+          <select
+            className="mt-1 block rounded border border-slate-300 px-2 py-1"
+            value={state}
+            onChange={(e) => updateParams({ state: e.target.value, page: "1" })}
+          >
+            {STATE_FILTERS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm">
+          <span className="font-medium text-slate-700">Grading state</span>
+          <select
+            className="mt-1 block rounded border border-slate-300 px-2 py-1"
+            value={resultStatus}
+            onChange={(e) => updateParams({ result_status: e.target.value, page: "1" })}
+          >
+            {RESULT_FILTERS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       {!matrix.version ? (
         <EmptyState
@@ -257,7 +297,7 @@ export function CodeProjectGradingPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => {
+              {pageRows.map((row) => {
                 const testCells = new Map(row.test_cells.map((c) => [c.test_ref, c]));
                 const manualCells = new Map(
                   row.manual_cells.map((c) => [c.criterion_key, c]),
@@ -341,6 +381,13 @@ export function CodeProjectGradingPage() {
           </table>
         </div>
       )}
+
+      <MatrixPagination
+        page={currentPage}
+        count={rows.length}
+        itemLabel="submissions"
+        onPageChange={(nextPage) => updateParams({ page: String(nextPage) })}
+      />
     </div>
   );
 }
