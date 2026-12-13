@@ -383,7 +383,7 @@ export function SettingsPage() {
   }
 
   if (me === null && !meFailed) {
-    return <LoadingState label="Loading settings" />;
+    return <LoadingState label="Loading settings…" />;
   }
   if (me?.is_learner) {
     // Learners get a password-only settings page; LMS connections and the
@@ -394,7 +394,7 @@ export function SettingsPage() {
     return <ErrorState title="Could not load settings" detail={loadError} onRetry={() => void load()} />;
   }
   if (connections === null) {
-    return <LoadingState label="Loading settings" />;
+    return <LoadingState label="Loading settings…" />;
   }
 
   return (
