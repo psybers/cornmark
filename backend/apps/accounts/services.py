@@ -14,8 +14,10 @@ import uuid
 from datetime import timedelta
 
 from django.conf import settings
+from django.contrib.auth import password_validation
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.tokens import default_token_generator
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.db.models import Q
@@ -712,7 +714,12 @@ def dispatch_password_reset(reset_request_id: int, *, initial: bool = False) -> 
         )
         # Updating the attempt timestamp before publishing fences overlapping
         # sweeper executions: the loser's conditional update matches zero rows.
-        updated = attempts.filter(publication_due).update(last_dispatch_at=now)
+        # A due SMTP retry is consumed by this publication; if the broker
+        # publish/message is lost, normal publication backoff still applies.
+        updated = attempts.filter(publication_due).update(
+            last_dispatch_at=now,
+            next_retry_at=None,
+        )
     if not updated:
         return
     try:
@@ -935,7 +942,14 @@ def user_for_password_reset(uid: str) -> User | None:
         user_pk = force_str(urlsafe_base64_decode(uid))
     except (TypeError, ValueError, OverflowError, UnicodeDecodeError):
         return None
-    return User.objects.filter(pk=user_pk, is_active=True).first()
+    if not user_pk.isdigit():
+        return None
+    user_pk_int = int(user_pk)
+    # PostgreSQL bigint range: malformed/oversized numeric input is simply
+    # an invalid link, never a database conversion error.
+    if user_pk_int <= 0 or user_pk_int > 9223372036854775807:
+        return None
+    return User.objects.filter(pk=user_pk_int, is_active=True).first()
 
 
 def reset_password_with_token(*, uid: str, token: str, new_password: str) -> User:
@@ -950,6 +964,10 @@ def reset_password_with_token(*, uid: str, token: str, new_password: str) -> Use
         raise exceptions.ValidationError(
             "This password reset link is invalid or expired. Request a new one."
         )
+    try:
+        password_validation.validate_password(new_password, user=user)
+    except DjangoValidationError as exc:
+        raise exceptions.ValidationError({"new_password": list(exc.messages)}) from exc
     with transaction.atomic():
         user.set_password(new_password)
         user.save(update_fields=["password"])

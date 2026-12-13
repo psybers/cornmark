@@ -897,12 +897,17 @@ def test_password_reset_independent_connection_race_has_one_claim_winner() -> No
     outcomes: list[bool] = []
 
     def worker(task_id: str) -> None:
-        barrier.wait()
-        outcomes.append(
-            account_services.process_password_reset_request(
-                reset_request.pk, processing_task_id=task_id
+        from django.db import connections
+
+        try:
+            barrier.wait()
+            outcomes.append(
+                account_services.process_password_reset_request(
+                    reset_request.pk, processing_task_id=task_id
+                )
             )
-        )
+        finally:
+            connections.close_all()
 
     threads = [threading.Thread(target=worker, args=(f"task-{idx}",)) for idx in range(2)]
     for thread in threads:
@@ -911,6 +916,31 @@ def test_password_reset_independent_connection_race_has_one_claim_winner() -> No
         thread.join(timeout=20)
     assert sorted(outcomes) == [False, True]
     assert len(mail.outbox) == 1
+
+
+@pytest.mark.django_db
+def test_password_reset_due_retry_publication_is_not_repeated_each_sweep(
+    user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+
+    from apps.accounts import services as account_services
+
+    delay = Mock()
+    monkeypatch.setattr("apps.accounts.tasks.send_password_reset.delay", delay)
+    reset_request = PasswordResetRequest.objects.create(
+        user=user,
+        app_origin="http://testserver",
+        last_dispatch_at=timezone.now(),
+        next_retry_at=timezone.now() - timedelta(seconds=1),
+    )
+    account_services.dispatch_password_reset(reset_request.pk)
+    assert delay.call_count == 1
+    reset_request.refresh_from_db()
+    assert reset_request.next_retry_at is None
+
+    account_services.dispatch_password_reset(reset_request.pk)
+    assert delay.call_count == 1
 
 
 @pytest.mark.django_db
@@ -1007,6 +1037,36 @@ def test_password_reset_token_is_single_use(csrf_client: Client, user: User) -> 
     assert response.status_code == 400
     user.refresh_from_db()
     assert user.check_password("a-reset-passphrase")
+
+
+@pytest.mark.django_db
+def test_password_reset_confirm_rejects_decodable_nonnumeric_and_oversized_uids(
+    csrf_client: Client, user: User
+) -> None:
+    from django.utils.encoding import force_bytes
+    from django.utils.http import urlsafe_base64_encode
+
+    malformed_uid = urlsafe_base64_encode(force_bytes("abc"))
+    oversized_uid = urlsafe_base64_encode(force_bytes(str(9223372036854775808)))
+    _, token = _reset_token(user)
+    for uid in (malformed_uid, oversized_uid):
+        response = _confirm_reset(csrf_client, uid, token)
+        assert response.status_code == 400
+        assert "invalid or expired" in _json(response)["detail"]
+
+
+@pytest.mark.django_db
+def test_password_reset_confirm_applies_user_attribute_password_validation(
+    csrf_client: Client, user: User
+) -> None:
+    """Validators that depend on the resolved account (notably email/name
+    similarity) must not be bypassed by serializer-only validation."""
+    uid, token = _reset_token(user)
+    response = _confirm_reset(csrf_client, uid, token, password="instructor1")
+    assert response.status_code == 400
+    assert "new_password" in _json(response)["field_errors"]
+    user.refresh_from_db()
+    assert user.check_password("correct-horse")
 
 
 @pytest.mark.django_db

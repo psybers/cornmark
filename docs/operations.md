@@ -443,7 +443,7 @@ with the Celery settings this gives at-least-once delivery:
   if a job commits but its broker publish fails or the message is lost,
   the sweeper republishes — publication failure is not data loss.
   Password-reset intents use the same durable-intent pattern
-  (`accounts.sweep_password_reset_dispatches`, 5 min): publication claims
+  (`accounts.sweep_password_reset_dispatches`, 30 s): publication claims
   are fenced in PostgreSQL before publishing, delivery claims are fenced
   by Celery task ID, and SMTP retry backoff is bounded. A RabbitMQ
   redelivery keeps the original task ID and can reclaim a dead worker's

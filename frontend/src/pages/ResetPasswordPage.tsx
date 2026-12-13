@@ -81,7 +81,7 @@ export function ResetPasswordPage() {
           Your password has been reset. You can now log in with the new password.
         </p>
         <p className="mt-4 text-sm text-slate-600">
-          <Link to="/login" className="text-sky-700 hover:underline">
+          <Link to="/login" className="text-sky-700 underline underline-offset-2">
             Log in
           </Link>
         </p>
@@ -156,7 +156,7 @@ export function ResetPasswordPage() {
       </form>
       <p className="mt-4 text-sm text-slate-600">
         Need a new link?{" "}
-        <Link to="/forgot-password" className="text-sky-700 hover:underline">
+        <Link to="/forgot-password" className="text-sky-700 underline underline-offset-2">
           Request another reset
         </Link>
       </p>
