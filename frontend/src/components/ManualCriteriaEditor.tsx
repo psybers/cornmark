@@ -9,6 +9,7 @@ import {
   type FieldErrorMap,
 } from "./formErrors";
 import { Button } from "./Button";
+import { formatPoints } from "../lib/points";
 
 const inputClass =
   "rounded border border-slate-300 px-2 py-1 text-sm";
@@ -157,7 +158,7 @@ export function ManualCriteriaEditor({
                 <>
                   <span className="flex-1 text-sm font-medium">{criterion.name}</span>
                   <span className="text-sm text-slate-600">
-                    max {criterion.max_points} pts
+                    max {formatPoints(criterion.max_points)}
                   </span>
                   <button
                     type="button"

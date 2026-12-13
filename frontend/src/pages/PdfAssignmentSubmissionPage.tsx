@@ -18,6 +18,7 @@ import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatAttempts } from "../lib/points";
 
 // Stable empty list: a fresh `[]` per render would retrigger the editor's
 // resync-on-identity-change logic forever.
@@ -88,8 +89,7 @@ export function PdfAssignmentSubmissionPage() {
           {submission.display_name}
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          State: {submission.state} · {submission.attempt_count} attempt
-          {submission.attempt_count === 1 ? "" : "s"}
+          State: {submission.state} · {formatAttempts(submission.attempt_count)}
         </p>
       </div>
 

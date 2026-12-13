@@ -169,7 +169,7 @@ describe("QuizGradingPage", () => {
     const qLink = screen.getByRole("link", { name: "Define osmosis" });
     expect(qLink).toHaveAttribute("href", "/courses/1/quizzes/7/grading/11");
     // Auto-graded cell shows source + points; ungraded shows red state.
-    expect(screen.getByText("Auto: 5.00 / 5.00")).toBeInTheDocument();
+    expect(screen.getByText("Auto: 5.00 / 5.00 pts")).toBeInTheDocument();
     expect(screen.getAllByText("Ungraded").length).toBeGreaterThan(0);
     // Student names link to the submissions page.
     expect(screen.getByRole("link", { name: "Learner One" })).toHaveAttribute(

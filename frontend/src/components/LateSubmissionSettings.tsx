@@ -3,6 +3,7 @@ import { useState } from "react";
 import { formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { FieldErrors, fieldErrorProps } from "./formErrors";
 import { Button } from "./Button";
+import { pointsLabel } from "../lib/points";
 
 const inputClass = "mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm";
 const labelClass = "block text-sm font-medium";
@@ -225,7 +226,7 @@ export function LateSubmissionSettings({
     setNewThreshold({ afterHours: "", amount: "" });
   }
 
-  const amountUnit = custom.unit === "percent" ? "%" : "pts";
+  const amountUnit = custom.unit === "percent" ? "%" : pointsLabel(custom.amount);
 
   return (
     <fieldset className="space-y-3 rounded border border-slate-200 p-4">

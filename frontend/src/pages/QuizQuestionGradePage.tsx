@@ -36,6 +36,7 @@ import { EmptyState, ErrorState, InlineError, LoadingState } from "../components
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { formatAttempts, formatPoints, formatScoreOutOf } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -402,7 +403,7 @@ export function QuizQuestionGradePage() {
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">{question.title}</h1>
           <span className="text-sm text-slate-600">
-            {question.points ?? "—"} pts · {TYPE_LABELS[question.question_type ?? ""] ?? question.question_type}
+            {question.points !== null ? formatPoints(question.points) : "—"} · {TYPE_LABELS[question.question_type ?? ""] ?? question.question_type}
           </span>
         </div>
         <QuizStaffCorrectAnswer question={question} answer={doc.correct_answer} />
@@ -412,7 +413,7 @@ export function QuizQuestionGradePage() {
           </div>
         ) : null}
         <p className="mt-1 text-sm text-slate-600">
-          {totalCount} attempt{totalCount === 1 ? "" : "s"} · {gradedCount} graded or
+          {formatAttempts(totalCount)} · {gradedCount} graded or
           excluded · {doc.groups.length} answer group
           {doc.groups.length === 1 ? "" : "s"}. Students with the same answer are
           grouped so one grade can be applied to the whole group.
@@ -434,7 +435,7 @@ export function QuizQuestionGradePage() {
                   : visibleRegradeRequest.target.grade.state !== "graded" ||
                       visibleRegradeRequest.target.grade.points === null
                     ? "Not yet graded."
-                    : `Current score ${visibleRegradeRequest.target.grade.points} / ${visibleRegradeRequest.target.grade.max_points}`}
+                    : `Current score ${formatScoreOutOf(visibleRegradeRequest.target.grade.points, visibleRegradeRequest.target.grade.max_points)}`}
               {visibleRegradeRequest.target.grade?.last_grader_email
                 ? ` · last graded by ${visibleRegradeRequest.target.grade.last_grader_email}`
                 : ""}
@@ -583,7 +584,7 @@ function AnswerGroupCard({
       const invalid = res.results.filter(
         (r) => r.status === "invalid" || r.status === "missing",
       ).length;
-      const parts = [`Applied to ${saved} attempt${saved === 1 ? "" : "s"}.`];
+      const parts = [`Applied to ${formatAttempts(saved)}.`];
       if (conflicts) parts.push(`${conflicts} had a stale grade — reload and retry.`);
       if (invalid) parts.push(`${invalid} could not be graded.`);
       setNotice(parts.join(" "));

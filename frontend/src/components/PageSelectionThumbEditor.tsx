@@ -28,6 +28,7 @@ import type { SelectionItem } from "../api/client";
 import { ApiError } from "../api/client";
 import { Button } from "./Button";
 import { StatusText } from "./StatusText";
+import { formatPoints } from "../lib/points";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -419,7 +420,7 @@ export function PageSelectionThumbEditor({
               <span className="font-medium">Q{index + 1}</span>{" "}
               <span className="text-slate-600">{item.title}</span>
               {item.points !== null ? (
-                <span className="ml-1 text-xs text-slate-600">{item.points} pts</span>
+                <span className="ml-1 text-xs text-slate-600">{formatPoints(item.points)}</span>
               ) : null}
               <span className="block text-xs text-slate-600">{summary}</span>
             </button>

@@ -24,6 +24,7 @@ import { RegradeStatusBadge } from "./StatusBadge";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { QuizRegradeResolveControls } from "./QuizRegradeResolve";
+import { formatScoreOutOf } from "../lib/points";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -35,7 +36,7 @@ function gradeLabel(detail: QuizRegradeRequestDetail): string {
   if (grade === null) return "No grade on this attempt yet.";
   if (grade.state === "excluded") return "Excluded from grading.";
   if (grade.state !== "graded" || grade.points === null) return "Not yet graded.";
-  return `Score ${grade.points} / ${grade.max_points}`;
+  return `Score ${formatScoreOutOf(grade.points, grade.max_points)}`;
 }
 
 function RequestDetail({

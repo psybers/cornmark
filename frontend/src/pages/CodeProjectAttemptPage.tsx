@@ -56,6 +56,7 @@ import {
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -134,7 +135,7 @@ function ManualScoreRow({
       <th scope="row" className="px-3 py-2 text-left font-normal">
         <div className="font-medium">{criterion.name}</div>
         <div className="text-xs text-slate-600">
-          max {criterion.max_points}
+          max {formatPoints(criterion.max_points)}
           {criterion.graded_by_name ?? criterion.graded_by_email
             ? ` · graded by ${criterion.graded_by_name ?? criterion.graded_by_email}`
             : ""}
@@ -1391,7 +1392,7 @@ export function CodeProjectAttemptPage() {
                         {run.status}
                       </span>
                       score {run.score}
-                      {run.points !== null ? ` / ${run.points}` : ""}
+                      {run.points !== null ? ` / ${formatPoints(run.points)}` : ""}
                       {details.exit_code !== null && details.exit_code !== undefined
                         ? ` · exit ${details.exit_code}`
                         : ""}

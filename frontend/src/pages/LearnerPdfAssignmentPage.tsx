@@ -30,6 +30,7 @@ import { pdfSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -129,7 +130,7 @@ export function LearnerPdfAssignmentPage() {
           <HelpLink slug="pdf-assignments-learner" />
         </div>
         <p className="mt-1 text-sm text-slate-600">
-          {pdf.points_possible} pts
+          {formatPoints(pdf.points_possible)}
           {pdf.effective_open_at
             ? ` · Opens ${formatDateTimeInTimeZone(pdf.effective_open_at, timeZone)}`
             : ""}

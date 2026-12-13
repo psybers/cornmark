@@ -51,6 +51,7 @@ import {
   type VersionResult,
 } from "../api/client";
 import { Button } from "./Button";
+import { formatPoints, formatScoreOutOf } from "../lib/points";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -817,8 +818,7 @@ export function GradingControls({
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-sm font-medium text-slate-700">Score</span>
           <span className="text-sm text-slate-900" aria-live="polite">
-            {scoreDisplay !== null ? scoreDisplay : "—"}
-            {maxDisplay !== null ? ` / ${maxDisplay}` : ""}
+            {scoreDisplay !== null ? formatScoreOutOf(scoreDisplay, maxDisplay) : "—"}
           </span>
         </div>
         {result?.last_grader_email && (
@@ -918,7 +918,7 @@ export function GradingControls({
                     <span className="text-sm text-slate-800">
                       {entry.title}
                       {entry.points !== null && (
-                        <span className="ml-1 text-slate-600">({entry.points})</span>
+                        <span className="ml-1 text-slate-600">({formatPoints(entry.points)})</span>
                       )}
                       {itemShortcuts.has(entry.id) && (
                         <kbd className="ml-2 rounded border border-slate-300 bg-slate-100 px-1 text-[10px] text-slate-600">

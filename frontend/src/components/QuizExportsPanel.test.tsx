@@ -163,7 +163,7 @@ describe("QuizExportsPanel", () => {
     render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor />);
     await userEvent.click(await screen.findByText(/Batch #11/));
     expect(await screen.findByText("Learner One")).toBeInTheDocument();
-    expect(screen.getByText("10.00")).toBeInTheDocument();
+    expect(screen.getByText("10.00 pts")).toBeInTheDocument();
     expect(screen.getByText("accepted")).toBeInTheDocument();
   });
 

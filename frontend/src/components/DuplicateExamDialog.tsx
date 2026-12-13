@@ -18,6 +18,7 @@ import {
 } from "./formErrors";
 import { ModalDialog } from "./ModalDialog";
 import { Button } from "./Button";
+import { formatPoints } from "../lib/points";
 
 type CourseRow = {
   id: string;
@@ -301,7 +302,7 @@ export function DuplicateExamDialog({
                       : null;
               return (
                 <option key={a.id} value={a.id} disabled={reason !== null}>
-                  {a.name} ({a.points_possible} pts){reason ? ` — ${reason}` : ""}
+                  {a.name} ({formatPoints(a.points_possible)}){reason ? ` — ${reason}` : ""}
                 </option>
               );
             })}

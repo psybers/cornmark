@@ -21,6 +21,7 @@ import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -263,7 +264,7 @@ export function ProjectManualGradePage() {
           <p className="mt-1 text-sm text-slate-600">
             {row.student_name}
             {row.group_id !== null ? ` · group #${row.group_id}` : ""} · attempt{" "}
-            {row.attempt_number ?? aid} · max {matrixCriterion.max_points} points
+            {row.attempt_number ?? aid} · max {formatPoints(matrixCriterion.max_points)}
           </p>
           <p className="mt-1 text-xs text-slate-600">
             Automated total{" "}

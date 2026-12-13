@@ -23,6 +23,7 @@ import { ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 import type { TestPayload } from "../lib/caseForms";
 import { Button } from "../components/Button";
+import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -268,7 +269,7 @@ export function CodeProjectTestsPage() {
                 <span className="w-6 text-sm text-slate-600">{index + 1}.</span>
                 <span className="flex-1 text-sm font-medium">{test.name}</span>
                 <span className="text-xs text-slate-600">{test.kind}</span>
-                <span className="text-sm text-slate-600">{test.points} pts</span>
+                <span className="text-sm text-slate-600">{formatPoints(test.points)}</span>
                 <span
                   className={`text-xs ${test.visibility === "visible" ? "text-emerald-700" : "text-slate-600"}`}
                 >

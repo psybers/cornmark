@@ -26,7 +26,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "./formErrors";
-import { pointsLabel } from "../lib/points";
+import { formatPoints } from "../lib/points";
 import { Button } from "./Button";
 
 interface Props {
@@ -501,7 +501,7 @@ export function RubricPanel({
             <span className="text-sm font-medium text-slate-800">{entry.title}</span>
             {entry.kind === "item" ? (
               <span className="text-xs text-slate-600">
-                {entry.points ? `${entry.points} ${pointsLabel(entry.points)}` : "—"}
+                {entry.points ? `${formatPoints(entry.points)}` : "—"}
               </span>
             ) : null}
             {entry.description ? (

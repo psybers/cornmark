@@ -27,7 +27,7 @@ import {
   RegradeRequestStatus,
 } from "../components/RegradeRequestStatus";
 import { InkToggle } from "../components/InkToggle";
-import { InstructorComment } from "../components/feedback";
+import { InstructorComment, ScoreLine } from "../components/feedback";
 import {
   MAX_ZOOM as PDF_MAX_ZOOM,
   MIN_ZOOM as PDF_MIN_ZOOM,
@@ -38,6 +38,7 @@ import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { formatPoints } from "../lib/points";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -103,12 +104,9 @@ function QuestionResult({
         <h3 className="text-sm font-semibold text-slate-900">{question.title}</h3>
         <span className="text-sm text-slate-600">
           {result ? (
-            <>
-              <span className="font-semibold text-slate-900">{result.score}</span>
-              {question.points !== null ? ` / ${question.points}` : ""} pts
-            </>
+<ScoreLine score={result.score} maxPoints={question.points} />
           ) : question.points !== null ? (
-            <>{question.points} pts</>
+            <>{formatPoints(question.points)}</>
           ) : null}
         </span>
       </div>
@@ -118,7 +116,7 @@ function QuestionResult({
         <>
           {result.adjustment !== "0.00" && result.adjustment !== "0" ? (
             <p className="text-sm text-slate-600">
-              Adjustment: {result.adjustment}
+              Adjustment: {formatPoints(result.adjustment)}
             </p>
           ) : null}
           {result.items.length > 0 ? (
@@ -133,7 +131,7 @@ function QuestionResult({
                       {item.title}
                     </span>
                     <span className="text-xs text-slate-600">
-                      {item.points !== null ? `${item.points} pts` : ""}
+                      {item.points !== null ? `${formatPoints(item.points)}` : ""}
                       {item.group ? ` · ${item.group}` : ""}
                     </span>
                   </div>
@@ -472,11 +470,11 @@ export function LearnerExamPage() {
               <>
                 {exam.all_graded ? "Score" : "Partial score"}:{" "}
                 <span className="font-semibold">{exam.total}</span> /{" "}
-                {exam.points_possible} pts
+                {formatPoints(exam.points_possible)}
                 {exam.all_graded ? "" : " (not all questions graded)"}
               </>
             ) : (
-              `${exam.points_possible} pts`
+              `${formatPoints(exam.points_possible)}`
             )}
             {exam.released_at
               ? ` · Grades released ${formatDateTimeInTimeZone(exam.released_at, exam.time_zone)}`
