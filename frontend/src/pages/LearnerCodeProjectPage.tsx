@@ -39,6 +39,7 @@ import { HelpLink } from "../components/HelpLink";
 import { learnerCourseworkPath } from "../lib/coursePaths";
 import { getLanguageUi } from "../lib/languages";
 import { AttemptStateBadge } from "../components/StatusBadge";
+import { StatusText } from "../components/StatusText";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { InstructorComment } from "../components/feedback";
 import { buildSubmissionArchive } from "../lib/submissionArchive";
@@ -1117,21 +1118,26 @@ export function LearnerCodeProjectPage() {
                       <AttemptHeaderTotals attempt={a} />
                     </span>
                   </span>
-                  <AttemptStateBadge state={a.state}>
-                    {ATTEMPT_STATE_LABEL[a.state] ?? a.state}
-                    {a.state === "failed" && a.failure_kind
-                      ? ` (${a.failure_kind.replaceAll("_", " ")})`
-                      : ""}
-                  </AttemptStateBadge>
+                  <StatusText
+                    as="span"
+                    tone={a.state === "failed" ? "assertive" : "polite"}
+                  >
+                    <AttemptStateBadge state={a.state}>
+                      {ATTEMPT_STATE_LABEL[a.state] ?? a.state}
+                      {a.state === "failed" && a.failure_kind
+                        ? ` (${a.failure_kind.replaceAll("_", " ")})`
+                        : ""}
+                    </AttemptStateBadge>
+                  </StatusText>
                 </button>
                 {selectedAttempt === a.id ? (
                   <div className="border-t border-slate-100 px-4 py-4">
                     {a.state === "failed" && a.failure_kind ? (
                       <div className="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-                        <p>
+                        <StatusText tone="assertive">
                           {FAILURE_COPY[a.failure_kind] ??
                             "This attempt could not be graded."}
-                        </p>
+                        </StatusText>
                         {a.failure_detail ? (
                           <pre className="mt-2 max-h-64 overflow-auto rounded bg-white/70 p-2 text-xs whitespace-pre-wrap text-red-900">
                             {a.failure_detail}

@@ -15,6 +15,7 @@ import {
 } from "../api/client";
 import { ConfirmAction } from "./ConfirmAction";
 import { ExportItemStatusBadge } from "./StatusBadge";
+import { StatusText } from "./StatusText";
 import { InlineError, LoadingState } from "./states";
 import { formatLocalDateTime } from "../lib/timezone";
 
@@ -117,12 +118,12 @@ function ExportBatchRow({
             </span>
           ) : null}
         </span>
-        <span className="text-xs text-slate-600">
+        <StatusText as="span" className="text-xs text-slate-600">
           {formatLocalDateTime(batch.created_at)} ·{" "}
           {Object.entries(batch.outcome_counts)
             .map(([k, v]) => `${k}: ${v}`)
             .join(", ") || "no items"}
-        </span>
+        </StatusText>
       </button>
       {error ? (
         <InlineError className="mt-2">{error}</InlineError>
@@ -177,7 +178,12 @@ function ExportBatchRow({
                       <td className="px-3 py-2">{item.provider_user_id}</td>
                       <td className="px-3 py-2">{item.intended_total}</td>
                       <td className="px-3 py-2">
-                        <ExportItemStatusBadge status={item.status} />
+                        <StatusText
+                          as="span"
+                          tone={item.status === "failed" || item.status === "not_sent" || item.status === "uncertain" ? "assertive" : "polite"}
+                        >
+                          <ExportItemStatusBadge status={item.status} />
+                        </StatusText>
                         {item.needs_reexport ? (
                           <span
                             className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800"

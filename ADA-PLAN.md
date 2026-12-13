@@ -158,38 +158,6 @@ Acceptance evidence:
 ## Other confirmed WCAG issues
 
 
-### A11Y-10 — Important asynchronous state changes are not consistently announced
-
-**Severity:** high  
-**Affects:** staff and learners  
-**Primary WCAG:** 4.1.3 Status Messages
-
-Some errors and loading states use appropriate roles, but several important updates are plain text or are missing programmatic status behavior:
-
-- quiz autosave states (“Saving…”, “Saved”, conflict/incomplete/failure) render as ordinary paragraphs;
-- file upload progress/success/rejection messages in quiz responses are not consistently alerts/statuses;
-- upload/submission completion and processing-state changes across project/PDF/exam flows need a consistent announcement pattern;
-- visual progress bars exist in places, but completion/failure text and state transitions need equivalent live-region behavior.
-
-Relevant code:
-
-- `frontend/src/components/QuizQuestionAnswer.tsx` around lines 235-330
-- upload and async-action panels across learner/project/PDF/exam workflows
-
-Required changes:
-
-1. Introduce a shared visually-hidden live-region/status component.
-2. Announce meaningful state transitions, not every keystroke or progress increment:
-   - save started/completed/failed after debounce;
-   - upload started/completed/failed;
-   - conflict requiring user action (assertive);
-   - job queued/processing/completed/failed;
-   - permission/deadline/session changes.
-3. Use `role="alert"` or `aria-live="assertive"` sparingly for errors requiring immediate attention; use polite status for ordinary completion.
-4. Preserve visible text and live-region text consistency.
-5. Test with a screen reader because duplicated roles/live regions can cause noisy double announcements.
-
-
 
 ---
 
@@ -267,7 +235,6 @@ To avoid fixing the same defects repeatedly, implement these shared primitives f
 
 ### Phase B — high-confidence WCAG failures with broad impact
 
-10. A11Y-10 async status announcements.
 
 ### Phase C — robustness, usability, and verification
 

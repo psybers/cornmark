@@ -30,6 +30,7 @@ import {
 import { CopyIconButton } from "../components/CopyIconButton";
 import { PageHeader, PageState } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
+import { StatusText } from "../components/StatusText";
 import { SyncPromptsPanel } from "../components/SyncPromptsPanel";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
@@ -180,9 +181,9 @@ function SyncPanel({
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="font-semibold text-slate-900">{title}</h3>
-          <p className="mt-1 text-sm text-slate-600">
+          <StatusText className="mt-1 text-sm text-slate-600">
             Last synced: {formatSyncTime(lastSyncAt)}
-          </p>
+          </StatusText>
         </div>
         {canSync ? (
           <button
@@ -198,9 +199,9 @@ function SyncPanel({
       </div>
       <div className="mt-2 space-y-1 text-sm">
         {activeJob ? (
-          <p role="status" className="text-sky-700">
+          <StatusText className="text-sky-700">
             Syncing… {job.completed_items}/{job.total_items} items completed.
-          </p>
+          </StatusText>
         ) : null}
         {job?.status === "failed" ? (
           <InlineError>
@@ -209,9 +210,9 @@ function SyncPanel({
           </InlineError>
         ) : null}
         {job?.status === "cancelled" ? (
-          <p role="status" className="text-slate-600">
+          <StatusText className="text-slate-600">
             Last {noun} sync was cancelled.
-          </p>
+          </StatusText>
         ) : null}
         {reportedError ? (
           <InlineError>Sync reported issues: {reportedError}</InlineError>
