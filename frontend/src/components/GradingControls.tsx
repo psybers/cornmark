@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { InlineLoading } from "./states";
+import { StatusText } from "./StatusText";
 import {
   FieldErrorSummary,
   FieldErrors,
@@ -844,7 +845,7 @@ export function GradingControls({
                   </li>
                 )}
                 {!historyFailed && historyEntries === null && (
-                  <li><InlineLoading label="Loading history…" className="text-xs" /></li>
+                  <li><InlineLoading size="xs" label="Loading history…" /></li>
                 )}
                 {!historyFailed &&
                   historyEntries !== null &&
@@ -1215,9 +1216,9 @@ export function GradingControls({
                 </div>
               </div>
             ) : (
-              <p className="mt-1 text-sm text-amber-900">
+              <StatusText className="mt-1 text-sm text-amber-900">
                 Loading the current server version…
-              </p>
+              </StatusText>
             )}
           </div>
         )}

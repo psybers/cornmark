@@ -1544,7 +1544,7 @@ export function QuizQuestionEditor({
   };
 
   if (loading) {
-    return <InlineLoading label="Loading questions…" />;
+    return <InlineLoading as="p" label="Loading questions…" />;
   }
   if (error) {
     return (
