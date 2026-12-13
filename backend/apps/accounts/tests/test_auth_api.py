@@ -1,7 +1,7 @@
 """Authentication API tests: CSRF bootstrap, login/logout/me, sessions."""
 
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, cast
 
 import pytest
@@ -766,6 +766,154 @@ def test_password_reset_oldest_open_intent_wins_coalescing(user: User) -> None:
 
 
 @pytest.mark.django_db
+def test_password_reset_coalescing_waits_for_failed_older_send(
+    user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A newer request must not be discarded when the older coalescing winner
+    terminally fails; it remains retryable and can deliver after failure."""
+    from django.core import mail
+    from django.core.mail import send_mail as django_send_mail
+
+    from apps.accounts import services as account_services
+
+    real_send_mail = django_send_mail
+    attempts = 0
+
+    def flaky_send_mail(*args: Any, **kwargs: Any) -> int:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("smtp unavailable")
+        return real_send_mail(*args, **kwargs)
+
+    monkeypatch.setattr("apps.accounts.services.send_mail", flaky_send_mail)
+    older = PasswordResetRequest.objects.create(
+        user=user,
+        app_origin="http://testserver",
+        send_attempts=account_services.PASSWORD_RESET_MAX_SEND_ATTEMPTS - 1,
+    )
+    newer = PasswordResetRequest.objects.create(user=user, app_origin="http://testserver")
+
+    assert account_services.process_password_reset_request(newer.pk) is False
+    newer.refresh_from_db()
+    assert newer.processed_at is None
+    assert len(mail.outbox) == 0
+
+    assert account_services.process_password_reset_request(older.pk) is False
+    older.refresh_from_db()
+    assert older.failed_at is not None
+
+    PasswordResetRequest.objects.filter(pk=newer.pk).update(
+        next_retry_at=timezone.now() - timedelta(seconds=1)
+    )
+    assert account_services.process_password_reset_request(newer.pk) is True
+    assert len(mail.outbox) == 1
+    newer.refresh_from_db()
+    assert newer.processed_at is not None
+    assert newer.email_sent_at is not None
+
+
+@pytest.mark.django_db
+def test_password_reset_publication_is_fenced_for_concurrent_sweepers(
+    user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A second sweeper-facing dispatch sees the first attempt timestamp and
+    does not enqueue another broker message inside the publication backoff."""
+    from unittest.mock import Mock
+
+    from apps.accounts import services as account_services
+
+    delay = Mock()
+    monkeypatch.setattr("apps.accounts.tasks.send_password_reset.delay", delay)
+    reset_request = PasswordResetRequest.objects.create(
+        user=user,
+        app_origin="http://testserver",
+        last_dispatch_at=timezone.now(),
+    )
+    account_services.dispatch_password_reset(reset_request.pk)
+    delay.assert_not_called()
+    reset_request.refresh_from_db()
+    assert reset_request.last_dispatch_at is not None
+
+
+@pytest.mark.django_db
+def test_password_reset_sweeper_republishes_stale_publication(
+    user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+
+    from apps.accounts import services as account_services
+
+    delay = Mock()
+    monkeypatch.setattr("apps.accounts.tasks.send_password_reset.delay", delay)
+    reset_request = PasswordResetRequest.objects.create(
+        user=user,
+        app_origin="http://testserver",
+        last_dispatch_at=timezone.now()
+        - account_services.PASSWORD_RESET_DISPATCH_BACKOFF
+        - timedelta(seconds=1),
+    )
+    account_services.dispatch_password_reset(reset_request.pk)
+    delay.assert_called_once_with(reset_request.pk)
+
+
+@pytest.mark.django_db
+def test_password_reset_same_delivery_reclaims_abandoned_fresh_lease(user: User) -> None:
+    """RabbitMQ redelivers an unacked message with its original Celery task
+    ID; that delivery must not be ACKed as a no-op merely because the dead
+    worker's lease is still fresh."""
+    from django.core import mail
+
+    from apps.accounts import services as account_services
+
+    reset_request = PasswordResetRequest.objects.create(
+        user=user,
+        app_origin="http://testserver",
+        processing_started_at=timezone.now(),
+        processing_task_id="celery-task-1",
+    )
+    assert (
+        account_services.process_password_reset_request(
+            reset_request.pk, processing_task_id="celery-task-1"
+        )
+        is True
+    )
+    assert len(mail.outbox) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_password_reset_independent_connection_race_has_one_claim_winner() -> None:
+    """Two separate broker messages racing on independent PostgreSQL
+    connections cannot both claim/send the same reset row."""
+    import threading
+
+    from django.core import mail
+
+    from apps.accounts import services as account_services
+
+    user = User.objects.create_user(email="race-reset@example.com", password="old-pass")
+    reset_request = PasswordResetRequest.objects.create(user=user, app_origin="http://testserver")
+    barrier = threading.Barrier(2)
+    outcomes: list[bool] = []
+
+    def worker(task_id: str) -> None:
+        barrier.wait()
+        outcomes.append(
+            account_services.process_password_reset_request(
+                reset_request.pk, processing_task_id=task_id
+            )
+        )
+
+    threads = [threading.Thread(target=worker, args=(f"task-{idx}",)) for idx in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=20)
+    assert sorted(outcomes) == [False, True]
+    assert len(mail.outbox) == 1
+
+
+@pytest.mark.django_db
 def test_password_reset_active_processing_claim_blocks_duplicate(user: User) -> None:
     from django.core import mail
 
@@ -808,6 +956,23 @@ def _confirm_reset(
         },
         csrf_token=_csrf_token(client),
     )
+
+
+@pytest.mark.django_db
+def test_password_reset_token_expires_at_configured_timeout(
+    csrf_client: Client, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from django.contrib.auth.tokens import default_token_generator
+
+    uid, token = _reset_token(user)
+    monkeypatch.setattr(
+        default_token_generator,
+        "_now",
+        lambda: datetime.now() + timedelta(hours=1, seconds=1),
+    )
+    response = _confirm_reset(csrf_client, uid, token)
+    assert response.status_code == 400
+    assert _json(response)["code"] == "validation_error"
 
 
 @pytest.mark.django_db

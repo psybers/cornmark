@@ -89,6 +89,7 @@ def _validated_app_origin(value: str) -> str:
         or parsed.query
         or parsed.fragment
         or any(char.isspace() for char in parsed.netloc)
+        or len(origin) > 300
     ):
         raise ImproperlyConfigured("CORNMARK_APP_ORIGIN must be a valid http(s) origin.")
     local_hosts = {"localhost", "127.0.0.1", "::1"}
@@ -273,6 +274,7 @@ CELERY_ACCEPT_CONTENT = ["json"]
 # PDF/OCR kinds register queue="heavy" and publish via run_job_heavy.
 # The explicit heavy route precedes the wildcard (first match wins).
 CELERY_TASK_ROUTES = {
+    "accounts.*": {"queue": "sync"},
     "jobs.run_job_heavy": {"queue": "heavy"},
     "jobs.run_job_runner": {"queue": "runner"},
     "jobs.*": {"queue": "sync"},

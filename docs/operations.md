@@ -56,7 +56,8 @@ Compose network — no host port is published for AMQP 5672.
 Queue routing (`config/settings.py`): `jobs.run_job_heavy` → `heavy`;
 `jobs.run_job_runner` → `runner` (M5 code-project execution, ADR 0039 —
 consumed by `runner-worker`); `jobs.*` → `sync` (plus the default
-`celery` queue for unrouted tasks such as `core.smoke`). Delivery is
+`celery` queue for unrouted tasks such as `core.smoke`). Account
+password-reset delivery/sweeping routes explicitly to `sync`. Delivery is
 persistent; `CELERY_TASK_ACKS_LATE=True`,
 `CELERY_TASK_REJECT_ON_WORKER_LOST=True`,
 `CELERY_WORKER_PREFETCH_MULTIPLIER=1` — at-least-once redelivery with
@@ -76,6 +77,7 @@ Required by Compose interpolation (`:?` fails fast if unset):
 | `RABBITMQ_DEFAULT_PASS` | Broker user password | Broker is internal-only but credentials are still required |
 | `DJANGO_ALLOWED_HOSTS` | Host header allowlist | Must include the public hostname in production |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | CSRF origin allowlist | `https://<public-host>` once TLS exists |
+| `CORNMARK_APP_ORIGIN` | Public origin embedded in password-reset links | Required outside debug; use `https://<public-host>` in production |
 | `CORNMARK_LMS_TOKEN_KEY` | Fernet key(s) for LMS tokens | Comma-separated for rotation (see §8) |
 | `CORNMARK_LMS_ALLOWED_HOSTS` | Approved Canvas API hosts | Required before any Canvas connection |
 
@@ -109,8 +111,11 @@ implementation open). Before production:
    operator's choice, not selected by an ADR) in front of `web:8000`.
 2. Proxy to `http://web:8000` and set `X-Forwarded-Proto`; Django trusts
    it via `SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")`.
-3. Set `DJANGO_ALLOWED_HOSTS` to the public hostname and
-   `DJANGO_CSRF_TRUSTED_ORIGINS=https://<public-host>`.
+3. Set `DJANGO_ALLOWED_HOSTS` to the public hostname,
+   `DJANGO_CSRF_TRUSTED_ORIGINS=https://<public-host>`, and
+   `CORNMARK_APP_ORIGIN=https://<public-host>`. The Compose localhost
+   default is only for the reference stack; production must use the public
+   HTTPS origin or startup fails/reset links point at the wrong host.
 4. Remove the three plain-HTTP overrides in `docker-compose.yml`
    (`DJANGO_SESSION_COOKIE_SECURE=0`, `DJANGO_CSRF_COOKIE_SECURE=0`,
    `DJANGO_SECURE_SSL_REDIRECT=0`) or override them to the secure
@@ -437,6 +442,13 @@ with the Celery settings this gives at-least-once delivery:
 - `dispatch_pending` on `Job` rows + beat `jobs.sweep_dispatch` (30 s):
   if a job commits but its broker publish fails or the message is lost,
   the sweeper republishes — publication failure is not data loss.
+  Password-reset intents use the same durable-intent pattern
+  (`accounts.sweep_password_reset_dispatches`, 5 min): publication claims
+  are fenced in PostgreSQL before publishing, delivery claims are fenced
+  by Celery task ID, and SMTP retry backoff is bounded. A RabbitMQ
+  redelivery keeps the original task ID and can reclaim a dead worker's
+  fresh lease; separately published duplicates cannot claim the same row
+  while that lease is live.
 - Cooperative cancellation: workers check `Job.status` between bounded
   units; `docker compose stop worker heavy-worker` sends SIGTERM and
   Celery warm-shuts-down (finish current task, then exit). For a hard
