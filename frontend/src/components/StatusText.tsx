@@ -12,7 +12,10 @@ import type { ReactNode } from "react";
  * requiring immediate attention. Because the visible text IS the live
  * region, the two never drift out of sync. Mount the region with empty
  * content and update the text in place; avoid rapidly re-mounting, which
- * causes noisy re-announcements.
+ * causes noisy re-announcements. Embedded initial/subresource loading copy
+ * is not a meaningful status transition and should normally remain
+ * non-live; reserve a conditionally mounted loading status for a
+ * deliberate user-triggered asynchronous operation.
  */
 interface StatusTextProps {
   children: ReactNode;
