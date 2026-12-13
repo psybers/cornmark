@@ -726,6 +726,11 @@ function SourceFileView({
       }
     }
     function onKey(e: KeyboardEvent) {
+      // Keys inside a modal dialog belong to the dialog — never move the
+      // annotation selection or deselect behind it.
+      if ((e.target as HTMLElement).closest?.('[role="dialog"]')) {
+        return;
+      }
       if (e.key === "Escape") {
         setSelectedId(null);
         return;

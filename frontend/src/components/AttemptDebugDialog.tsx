@@ -6,6 +6,7 @@ import {
   type AttemptDebug,
   type AttemptDebugContainer,
 } from "../api/client";
+import { useDialogFocus } from "../lib/useDialogFocus";
 import { InlineError, LoadingState } from "./states";
 
 interface InspectInfo {
@@ -395,7 +396,6 @@ export function AttemptDebugDialog({
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
   const [debug, setDebug] = useState<AttemptDebug | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -419,50 +419,10 @@ export function AttemptDebugDialog({
     };
   }, [courseId, projectId, attemptId]);
 
-  // Dialog focus management: move focus inside on mount, trap Tab, close
-  // on Escape, and restore focus to the opener on unmount.
-  useEffect(() => {
-    openerRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const dialog = dialogRef.current;
-    const focusables = () =>
-      dialog
-        ? Array.from(
-            dialog.querySelectorAll<HTMLElement>(
-              'button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])',
-            ),
-          ).filter((el) => !el.hasAttribute("disabled"))
-        : [];
-    focusables()[0]?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-        return;
-      }
-      if (e.key !== "Tab" || !dialog) return;
-      const items = focusables();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey) {
-        if (active === first || !dialog.contains(active)) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else if (active === last || !dialog.contains(active)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      openerRef.current?.focus();
-      openerRef.current = null;
-    };
-  }, [onClose]);
+  // The dialog mounts only while open, so focus management (move focus
+  // inside, trap Tab, close on Escape, restore focus to the opener on
+  // unmount) uses the shared hook with `open` always true.
+  useDialogFocus(true, dialogRef, { onEscape: onClose });
 
   return (
     <div
