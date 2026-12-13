@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 
 import {
   ApiError,
@@ -37,6 +37,7 @@ import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { formatLocalDateTime } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { InlineRouterLink } from "../components/InlineLink";
 import { formatPoints } from "../lib/points";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
@@ -625,62 +626,57 @@ export function CourseOverviewPage() {
                       <td className="px-3 py-2">
                         {mapping === "code-project" ? (
                           <>
-                            <Link
+                            <InlineRouterLink
                               to={
                                 project
                                   ? `/courses/${courseId}/code-projects/${project.id}`
                                   : `/courses/${courseId}/code-projects`
                               }
-                              className="text-sky-700 underline underline-offset-2"
                             >
                               View
-                            </Link>
+                            </InlineRouterLink>
                             {project?.state === "published" &&
                               project.submitted_count > 0 && (
-                                <Link
+                                <InlineRouterLink
                                   to={`/courses/${courseId}/code-projects/${project.id}/submissions`}
-                                  className="ml-3 text-sky-700 underline underline-offset-2"
+                                  className="ml-3"
                                 >
                                   Grade
-                                </Link>
+                                </InlineRouterLink>
                               )}
                           </>
                         ) : mapping === "pdf-assignment" ? (
-                          <Link
+                          <InlineRouterLink
                             to={
                               pdf
                                 ? `/courses/${courseId}/pdf-assignments/${pdf.id}`
                                 : `/courses/${courseId}/pdf-assignments`
                             }
-                            className="text-sky-700 underline underline-offset-2"
                           >
                             View
-                          </Link>
+                          </InlineRouterLink>
                         ) : mapping === "exam" && stage ? (
-                          <Link
+                          <InlineRouterLink
                             to={`/courses/${courseId}/assignments/${a.id}/${stage[1]}`}
-                            className="text-sky-700 underline underline-offset-2"
                           >
                             {stage[0]}
-                          </Link>
+                          </InlineRouterLink>
                         ) : mapping === "quiz" ? (
-                          <Link
+                          <InlineRouterLink
                             to={
                               quiz
                                 ? `/courses/${courseId}/quizzes/${quiz.id}`
                                 : `/courses/${courseId}/quizzes`
                             }
-                            className="text-sky-700 underline underline-offset-2"
                           >
                             View
-                          </Link>
+                          </InlineRouterLink>
                         ) : (
-                          <Link
+                          <InlineRouterLink
                             to={`/courses/${courseId}/assignments/${a.id}/setup`}
-                            className="text-sky-700 underline underline-offset-2"
                           >
                             Set up
-                          </Link>
+                          </InlineRouterLink>
                         )}
                       </td>
                     </tr>
@@ -721,12 +717,12 @@ export function CourseOverviewPage() {
               </div>
             ) : null}
             <div className="mt-3">
-              <Link
+              <InlineRouterLink
                 to={`/courses/${courseId}/roster`}
-                className="text-sm text-sky-700 underline underline-offset-2"
+                className="text-sm"
               >
                 Manage invite on Roster →
-              </Link>
+              </InlineRouterLink>
             </div>
             {invite.active === false ? (
               <p className="mt-2 text-xs text-slate-600">

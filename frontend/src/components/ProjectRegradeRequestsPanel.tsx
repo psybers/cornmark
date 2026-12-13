@@ -19,6 +19,7 @@ import {
   type ProjectRegradeRequest,
   type ProjectRegradeRequestDetail,
 } from "../api/client";
+import { InlineRouterLink } from "./InlineLink";
 import { RegradeStatusBadge } from "./StatusBadge";
 import { StatusText } from "./StatusText";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
@@ -96,12 +97,12 @@ function RequestDetail({
         <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
           Grading view
         </p>
-        <Link
+        <InlineRouterLink
           to={`/courses/${courseId}/code-projects/${projectId}/submissions/${detail.attempt.id}?regrade_request=${detail.id}`}
-          className="mt-1 inline-block text-sm font-medium text-sky-700 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-sky-600"
+          className="mt-1 inline-block text-sm font-medium"
         >
           Open attempt grading view
-        </Link>
+        </InlineRouterLink>
       </div>
 
       <div>

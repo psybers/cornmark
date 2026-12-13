@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 
 import {
   ApiError,
@@ -30,6 +30,7 @@ import {
   type QuizListItem,
   type RosterEnrollment,
 } from "../api/client";
+import { InlineRouterLink } from "../components/InlineLink";
 import { PageHeader, PageState } from "../components/PageHeader";
 import {
   FieldErrorSummary,
@@ -347,12 +348,11 @@ export function ExtensionsPage() {
                 {extensions.map((extension) => (
                   <tr key={extension.id} className="border-b border-slate-100 last:border-0">
                     <td className="px-3 py-2">
-                      <Link
+                      <InlineRouterLink
                         to={`/courses/${courseId}/code-projects/${extension.project_id}`}
-                        className="text-sky-700 underline underline-offset-2"
                       >
                         {extension.project_name}
-                      </Link>
+                      </InlineRouterLink>
                     </td>
                     <td className="px-3 py-2">{targetSummary(extension)}</td>
                     <td className="px-3 py-2">{grantSummary(extension, timeZone)}</td>
@@ -590,12 +590,11 @@ function DueExtensionSection({
               {rows.map((row) => (
                 <tr key={row.id} className="border-b border-slate-100 last:border-0">
                   <td className="px-3 py-2">
-                    <Link
+                    <InlineRouterLink
                       to={`/courses/${courseId}/${config.linkBase}/${row.assignmentId}`}
-                      className="text-sky-700 underline underline-offset-2"
                     >
                       {row.assignmentName}
-                    </Link>
+                    </InlineRouterLink>
                   </td>
                   <td className="px-3 py-2">{targetSummary(row)}</td>
                   <td className="px-3 py-2">

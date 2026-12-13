@@ -8,7 +8,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
+import { InlineRouterLink } from "../components/InlineLink";
 
 import {
   ApiError,
@@ -911,16 +912,13 @@ export function ReviewPage() {
               {students.map((s) => (
                 <tr key={s.submission_id} className="border-t border-slate-100">
                   <th scope="row" className="px-3 py-2 text-left font-normal">
-                    <Link
-                      to={`/courses/${courseId}/assignments/${aid}/grading/${s.version_id}${
+                    <InlineRouterLink to={`/courses/${courseId}/assignments/${aid}/grading/${s.version_id}${
                         s.first_ungraded_question_id !== null
                           ? `?question=${s.first_ungraded_question_id}`
                           : ""
-                      }`}
-                      className="text-sky-800 underline underline-offset-2"
-                    >
+                      }`}>
                       {s.student_name}
-                    </Link>
+                    </InlineRouterLink>
                   </th>
                   <td className="px-3 py-2">
                     <span

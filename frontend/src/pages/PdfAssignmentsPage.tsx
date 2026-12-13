@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -26,6 +26,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
+import { InlineRouterLink } from "../components/InlineLink";
 import { PageHeader, PageState } from "../components/PageHeader";
 import { PhaseLink } from "../components/PhaseLink";
 import { StatusBadge } from "../components/StatusBadge";
@@ -211,12 +212,11 @@ export function PdfAssignmentsPage() {
                 return (
                   <tr key={p.id} className="border-b border-slate-100 last:border-0">
                     <td className="px-3 py-2">
-                      <Link
+                      <InlineRouterLink
                         to={`/courses/${courseId}/pdf-assignments/${p.id}`}
-                        className="text-sky-700 underline underline-offset-2"
                       >
                         {p.assignment_name}
-                      </Link>
+                      </InlineRouterLink>
                       <StatusBadge state={ds} className="ml-2">
                         {displayStateLabel(ds)}
                       </StatusBadge>

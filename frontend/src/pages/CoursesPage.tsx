@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { InlineRouterLink } from "../components/InlineLink";
 
 import {
   createCourse,
@@ -82,12 +83,9 @@ function CourseCard({ course }: { course: Course }) {
   return (
     <li className="flex flex-col rounded-lg border border-slate-200 bg-white p-4">
       <div className="flex items-start justify-between gap-2">
-        <Link
-          to={`/courses/${course.id}`}
-          className="font-semibold text-sky-800 underline underline-offset-2"
-        >
+        <InlineRouterLink to={`/courses/${course.id}`} className="font-semibold">
           {course.name}
-        </Link>
+        </InlineRouterLink>
         {course.role ? (
           <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
             {course.role}
