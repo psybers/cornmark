@@ -70,6 +70,7 @@ export function AccountMenu() {
       <Button
         variant="subtle"
         size="lg"
+        className="px-3"
         type="button"
         onClick={onLogout}
       >

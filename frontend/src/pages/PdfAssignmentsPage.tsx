@@ -119,13 +119,11 @@ export function PdfAssignmentsPage() {
         description="PDF assignments linked to existing LMS assignments. Students upload a single PDF per attempt; instructors set the outline, rubric, and grading."
         actions={
           isStaff && !showCreate ? (
-            <button
-              type="button"
+            <Button variant="primary" size="lg"
               onClick={() => setShowCreate(true)}
-              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
             >
               New assignment
-            </button>
+            </Button>
           ) : null
         }
       />

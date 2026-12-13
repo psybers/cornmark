@@ -309,12 +309,10 @@ export function ProjectRegradeResolveControls({
       onCancel={() => setShowResolve(false)}
     />
   ) : (
-    <button
-      type="button"
+    <Button variant="secondary" size="sm" className="text-xs border-sky-600 text-sky-700 hover:bg-sky-50"
       onClick={() => setShowResolve(true)}
-      className="rounded border border-sky-600 px-3 py-1 text-xs font-medium text-sky-700 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-600"
     >
       Resolve
-    </button>
+    </Button>
   );
 }

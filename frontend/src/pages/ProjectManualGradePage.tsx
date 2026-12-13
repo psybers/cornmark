@@ -352,7 +352,7 @@ export function ProjectManualGradePage() {
             Save
           </Button>
           <Button
-            variant="secondary"
+            variant="emphasis"
             size="lg"
             type="button"
             disabled={busy}

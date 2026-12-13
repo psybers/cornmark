@@ -149,20 +149,16 @@ export function CodeProjectsPage() {
         actions={
           isStaff && !showCreate && !showDuplicate ? (
             <>
-              <button
-                type="button"
+              <Button variant="primary" size="lg"
                 onClick={() => setShowCreate(true)}
-                className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
               >
                 New project
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button variant="secondary" size="lg" className="border-sky-700 text-sky-700 hover:bg-sky-50"
                 onClick={() => setShowDuplicate(true)}
-                className="rounded border border-sky-700 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50"
               >
                 Duplicate
-              </button>
+              </Button>
             </>
           ) : null
         }

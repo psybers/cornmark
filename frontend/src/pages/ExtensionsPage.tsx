@@ -285,13 +285,11 @@ export function ExtensionsPage() {
             Code projects
           </h2>
           {isInstructor && !showCreate ? (
-            <button
-              type="button"
+            <Button variant="primary" size="lg"
               onClick={() => setShowCreate(true)}
-              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
             >
               New project extension
-            </button>
+            </Button>
           ) : null}
         </div>
 

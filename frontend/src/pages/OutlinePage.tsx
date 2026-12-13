@@ -310,50 +310,40 @@ function QuestionRow({
         )}
         {canEdit && !editing ? (
           <span className="ml-auto flex flex-wrap items-center gap-1">
-            <button
-              type="button"
+            <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
               aria-label={`Move ${q.title} up`}
               disabled={busy || index === 0}
               onClick={() => handlers.onMove(q, -1)}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
             >
               ↑
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
               aria-label={`Move ${q.title} down`}
               disabled={busy || index === siblings.length - 1}
               onClick={() => handlers.onMove(q, 1)}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
             >
               ↓
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
               aria-label={`Indent ${q.title} under previous sibling`}
               disabled={busy || !prevSibling}
               onClick={() => handlers.onIndent(q)}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
             >
               Indent
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
               aria-label={`Outdent ${q.title}`}
               disabled={busy || !canOutdent}
               onClick={() => handlers.onOutdent(q)}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
             >
               Outdent
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="secondary" size="xs" className="px-1.5 text-slate-600"
               onClick={() => handlers.onAddChild(q)}
               disabled={busy}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
             >
               + Child
-            </button>
+            </Button>
             {confirmingDelete === q.id ? (
               <span className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-800">
                 {q.descendant_count > 0
@@ -372,15 +362,13 @@ function QuestionRow({
                 </button>
               </span>
             ) : (
-              <button
-                type="button"
+              <Button variant="secondary" size="xs" className="px-1.5 border-red-200 text-red-700"
                 aria-label={`Delete ${q.title}`}
                 onClick={() => handlers.onRequestDelete(q)}
                 disabled={busy}
-                className="rounded border border-red-200 px-1.5 py-0.5 text-xs text-red-700 disabled:opacity-40"
               >
                 Delete
-              </button>
+              </Button>
             )}
           </span>
         ) : null}
@@ -839,14 +827,12 @@ export function OutlinePage({
               </Button>
             )
           ) : (
-            <button
-              type="button"
+            <Button variant="secondary" size="md" className="border-emerald-600 text-emerald-700"
               disabled={busy}
               onClick={() => void run(() => publishOutline(courseId!, aid))}
-              className="rounded border border-emerald-600 px-3 py-1.5 text-sm font-medium text-emerald-700 disabled:opacity-50"
             >
               Publish grading setup
-            </button>
+            </Button>
           )}
         </div>
       ) : null}

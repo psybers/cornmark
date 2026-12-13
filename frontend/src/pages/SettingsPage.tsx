@@ -558,7 +558,7 @@ export function SettingsPage() {
                       </Button>
                       <Button
                         variant="subtle"
-                        size="md"
+                        size="lg"
                         type="button"
                         onClick={() => {
                           if (specFor(conn.provider)?.credential === "oauth2") {
@@ -579,7 +579,7 @@ export function SettingsPage() {
                         <>
                           <Button
                             variant="danger"
-                            size="md"
+                            size="lg"
                             type="button"
                             onClick={() => void handleDelete(conn)}
                           >
@@ -587,7 +587,7 @@ export function SettingsPage() {
                           </Button>
                           <Button
                             variant="subtle"
-                            size="md"
+                            size="lg"
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
                           >

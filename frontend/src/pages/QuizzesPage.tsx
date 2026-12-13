@@ -129,13 +129,11 @@ export function QuizzesPage() {
         description="Quizzes linked to existing LMS assignments. Students answer online; instructors author questions and publish grades."
         actions={
           isStaff && !showCreate ? (
-            <button
-              type="button"
+            <Button variant="primary" size="lg"
               onClick={() => setShowCreate(true)}
-              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
             >
               New quiz
-            </button>
+            </Button>
           ) : null
         }
       />

@@ -119,21 +119,17 @@ export function CourseDetailPage() {
         actions={
           isInstructor ? (
             <>
-              <button
-                type="button"
+              <Button variant="secondary" size="lg" className="border-sky-700 text-sky-700 hover:bg-sky-50"
                 onClick={() => setShowDuplicate(true)}
-                className="rounded border border-sky-700 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50"
               >
                 Duplicate
-              </button>
+              </Button>
               {!showNewExam ? (
-                <button
-                  type="button"
+                <Button variant="primary" size="lg"
                   onClick={() => setShowNewExam(true)}
-                  className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
                 >
                   New exam
-                </button>
+                </Button>
               ) : null}
             </>
           ) : null

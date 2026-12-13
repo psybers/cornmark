@@ -1,7 +1,14 @@
 import type { ComponentPropsWithRef } from "react";
 import { twMerge } from "tailwind-merge";
 
-export type ButtonVariant = "primary" | "secondary" | "danger" | "subtle" | "warning";
+export type ButtonVariant =
+  | "primary"
+  | "secondary"
+  | "danger"
+  | "subtle"
+  | "warning"
+  | "emphasis"
+  | "success";
 export type ButtonSize = "xs" | "sm" | "md" | "lg";
 
 const BASE_CLASS =
@@ -13,6 +20,12 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
   danger: "bg-red-700 text-white hover:bg-red-800",
   subtle: "text-slate-700 hover:bg-slate-100",
   warning: "bg-amber-700 text-white hover:bg-amber-800",
+  // Neutral high-emphasis action (e.g. "Save & next ungraded", compact
+  // export recovery): visually distinct from the sky primary and the
+  // outlined secondary.
+  emphasis: "bg-slate-700 text-white hover:bg-slate-800",
+  // Positive confirmation actions (e.g. confirming OCR match suggestions).
+  success: "bg-emerald-700 text-white hover:bg-emerald-800",
 };
 
 const SIZE_CLASS: Record<ButtonSize, string> = {

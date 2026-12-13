@@ -156,23 +156,19 @@ export function CourseInvitePanel({
               : "No invite yet. This course has no LMS roster, so join requests always go to your manual queue:"}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
+            <Button variant="primary" size="lg"
               disabled={busy}
               onClick={() => onCreate("manual")}
-              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
             >
               Create invite — manual approval
-            </button>
+            </Button>
             {hasLms ? (
-              <button
-                type="button"
+              <Button variant="secondary" size="lg" className="border-sky-700 text-sky-700 hover:bg-sky-50"
                 disabled={busy}
                 onClick={() => onCreate("auto")}
-                className="rounded border border-sky-700 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50 disabled:opacity-50"
               >
                 Create invite — auto-approve on roster match
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>

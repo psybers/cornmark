@@ -511,13 +511,11 @@ function FunctionCaseFields({
             </button>
           </div>
         ))}
-        <button
-          type="button"
+        <Button variant="secondary" size="xs" className="mt-2 py-1 hover:bg-white"
           onClick={() => patch({ args: [...form.args, ""] })}
-          className="mt-2 rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-white"
         >
           Add argument
-        </button>
+        </Button>
         <p className="mt-1 text-xs text-slate-600">
           {lang.argumentHint}
         </p>

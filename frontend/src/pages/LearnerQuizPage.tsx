@@ -40,6 +40,7 @@ import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { buildQuizSections } from "../lib/quizSections";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatPoints, formatScoreOutOf } from "../lib/points";
+import { Button } from "../components/Button";
 
 const AUTOSAVE_DELAY_MS = 800;
 
@@ -1020,13 +1021,11 @@ export function LearnerQuizPage() {
                 : ""}
               .
             </p>
-            <button
-              type="button"
+            <Button variant="primary" size="lg"
               onClick={() => void onStart()}
-              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
             >
               Start quiz
-            </button>
+            </Button>
           </div>
         )
       ) : (
@@ -1095,32 +1094,26 @@ export function LearnerQuizPage() {
                   </ul>
                 </div>
                 <div className="flex gap-3">
-                  <button
-                    type="button"
+                  <Button variant="warning" size="lg"
                     disabled={submitBusy}
                     onClick={() => void onSubmit()}
-                    className="rounded border border-amber-600 bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50"
                   >
                     {submitBusy ? "Submitting…" : "Yes, submit" }
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button variant="secondary" size="lg"
                     disabled={submitBusy}
                     onClick={() => setConfirmSubmit(false)}
-                    className="rounded border border-slate-300 px-4 py-2 text-sm disabled:opacity-50"
                   >
                     Keep editing
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : (
-              <button
-                type="button"
+              <Button variant="primary" size="lg"
                 onClick={() => setConfirmSubmit(true)}
-                className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
               >
                 Submit quiz
-              </button>
+              </Button>
             )
           ) : null}
         </>

@@ -209,14 +209,16 @@ export function LtiDeepLinkPage() {
                 >
                   {pending === "new-assignment" ? "Linking…" : "Create & link"}
                 </Button>
-                <button
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  className="rounded-lg hover:border-slate-500"
                   type="button"
                   disabled={pending !== null}
                   onClick={() => setCreating(false)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:border-slate-500 disabled:opacity-50"
                 >
                   Cancel
-                </button>
+                </Button>
               </div>
             </div>
           ) : (

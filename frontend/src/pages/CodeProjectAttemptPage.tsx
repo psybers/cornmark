@@ -998,22 +998,18 @@ function SourceFileView({
                     className="flex shrink-0 gap-1"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <button
-                      type="button"
+                    <Button variant="secondary" size="xs" className="py-1"
                       disabled={busy}
                       onClick={() => startEdit(a)}
-                      className="rounded bg-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-300"
                     >
                       Edit
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button variant="secondary" size="xs" className="py-1 border-transparent bg-red-100 text-red-700 hover:bg-red-200"
                       disabled={busy}
                       onClick={() => void removeAnnotation(a)}
-                      className="rounded bg-red-100 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-200"
                     >
                       Delete
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
@@ -1236,24 +1232,20 @@ export function CodeProjectAttemptPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
+            <Button variant="emphasis" size="lg"
               onClick={() => setDebugOpen(true)}
-              className="rounded bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
             >
               Debug
-            </button>
+            </Button>
             {attempt.state === "failed" &&
             attempt.failure_kind !== null &&
             RETRYABLE_FAILURE_KINDS.has(attempt.failure_kind) ? (
-              <button
-                type="button"
+              <Button variant="primary" size="lg"
                 disabled={retrying}
                 onClick={() => void retryAttempt()}
-                className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
               >
                 {retrying ? "Retrying…" : "Retry attempt"}
-              </button>
+              </Button>
             ) : null}
             <a
               href={staffAttemptSourceUrl(courseId!, pid, aid)}

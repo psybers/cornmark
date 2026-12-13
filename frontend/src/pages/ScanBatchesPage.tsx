@@ -366,17 +366,16 @@ function BatchDetail({
           confirmDelete ? (
             <span className="flex items-center gap-2 text-sm">
               <span className="text-red-700">Delete this batch and its packets?</span>
-              <button
-                type="button"
+              <Button variant="danger" size="xs" className="py-1"
                 disabled={deleting}
                 onClick={() => void remove()}
-                className="rounded bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-700 disabled:opacity-50"
               >
                 {deleting ? "Deleting…" : "Confirm"}
-              </button>
+              </Button>
               <Button
                 variant="secondary"
                 size="xs"
+                className="py-1"
                 type="button"
                 onClick={() => setConfirmDelete(false)}
               >
@@ -384,13 +383,11 @@ function BatchDetail({
               </Button>
             </span>
           ) : (
-            <button
-              type="button"
+            <Button variant="secondary" size="xs" className="py-1 border-red-300 text-red-700 hover:bg-red-50"
               onClick={() => setConfirmDelete(true)}
-              className="rounded border border-red-300 px-2 py-1 text-xs text-red-700 hover:bg-red-50"
             >
               Delete batch
-            </button>
+            </Button>
           )
         ) : null}
         <button
@@ -437,6 +434,7 @@ function BatchDetail({
           <Button
             variant="secondary"
             size="xs"
+            className="py-1"
             type="button"
             disabled={versionBusy || versionPick === null || versionPick === detail.version}
             onClick={() => void changeVersion()}

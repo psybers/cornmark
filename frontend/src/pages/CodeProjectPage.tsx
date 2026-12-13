@@ -319,25 +319,24 @@ export function CodeProjectPage() {
               </button>
             </div>
           ) : (
-            <button
-              type="button"
+            <Button variant="secondary" size="md" className="mt-2 border-red-300 text-red-700 hover:bg-red-100"
               disabled={busy}
               onClick={() => setConfirmingDeleteProject(true)}
-              className="mt-2 rounded border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
             >
               Delete project
-            </button>
+            </Button>
           )
         ) : (
           <div className="mt-2 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="md"
+              className="cursor-not-allowed border-red-300 text-red-300"
               disabled
               title={project.delete_blocker ?? undefined}
-              className="cursor-not-allowed rounded border border-red-300 px-3 py-1.5 text-sm font-medium text-red-300"
             >
               Delete project
-            </button>
+            </Button>
             <span className="text-sm text-slate-700">
               {project.delete_blocker ?? "This project cannot be deleted."}
             </span>

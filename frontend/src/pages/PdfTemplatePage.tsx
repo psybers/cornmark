@@ -32,6 +32,7 @@ import {
 } from "../components/templateRegionEditor";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 type RegionDraft = PdfTemplateRegion & { id: number };
 
@@ -190,14 +191,12 @@ function UploadPanel({
             fileName={file?.name}
             onChange={(files) => setFile(files[0] ?? null)}
           />
-          <button
-            type="button"
+          <Button variant="primary" size="lg"
             disabled={!file || busy}
             onClick={() => void submit()}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
           >
             {busy ? "Uploading…" : "Upload template"}
-          </button>
+          </Button>
           {error ? (
             <InlineError>{error}</InlineError>
           ) : null}
@@ -457,27 +456,23 @@ function TemplateEditor({
           </label>
         ) : null}
         <span className="mx-1 h-5 w-px bg-slate-200" aria-hidden="true" />
-        <button
-          type="button"
+        <Button variant="secondary" size="sm" className="px-2"
           aria-label="Zoom out"
           disabled={zoom <= MIN_ZOOM}
           onClick={() => zoomStep(-ZOOM_STEP)}
-          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           −
-        </button>
+        </Button>
         <span className="w-12 text-center text-slate-600" aria-live="polite">
           {Math.round(zoom * 100)}%
         </span>
-        <button
-          type="button"
+        <Button variant="secondary" size="sm" className="px-2"
           aria-label="Zoom in"
           disabled={zoom >= MAX_ZOOM}
           onClick={() => zoomStep(ZOOM_STEP)}
-          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           +
-        </button>
+        </Button>
       </div>
 
       <div
@@ -582,14 +577,12 @@ function TemplateEditor({
             fileName={newPdf?.name}
             onChange={(files) => setNewPdf(files[0] ?? null)}
           />
-          <button
-            type="button"
+          <Button variant="primary" size="lg"
             disabled={busy}
             onClick={() => void save()}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
           >
             {busy ? "Saving…" : "Save as new revision"}
-          </button>
+          </Button>
         </div>
       ) : null}
       {error ? (

@@ -337,7 +337,11 @@ describe("ProjectManualGradePage", () => {
     expect(await screen.findByText(/Grace Learner/)).toBeInTheDocument();
     const score = screen.getByLabelText("Score for Style");
     await userEvent.type(score, "4");
-    await userEvent.click(screen.getByRole("button", { name: "Save & next ungraded" }));
+    const saveNext = screen.getByRole("button", { name: "Save & next ungraded" });
+    // Emphasis variant: neutral dark, distinct from the primary Save button.
+    expect(saveNext).toHaveClass("bg-slate-700");
+    expect(saveNext).not.toHaveClass("bg-sky-700");
+    await userEvent.click(saveNext);
     await waitFor(() => {
       expect(requests.some((r) => r.method === "PUT")).toBe(true);
     });

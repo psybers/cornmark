@@ -394,14 +394,12 @@ export function CodeProjectReviewPage() {
               </StatusText>
             )}
           </div>
-          <button
-            type="button"
+          <Button variant="warning" size="md"
             disabled={busy !== null || review.regrade.pending_attempts === 0 || review.regrade.active}
             onClick={() => void act("regrade", () => triggerProjectRegrade(courseId, pid))}
-            className="rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-800 disabled:opacity-50"
           >
             Re-evaluate selected attempts
-          </button>
+          </Button>
         </div>
         <div className="px-4 py-3">
           <ProjectRegradeRequestsPanel courseId={courseId} projectId={pid} timeZone={timeZone} />

@@ -422,16 +422,14 @@ export function CoursesPage() {
               LMS.
             </p>
           ) : null}
-          <button
-            type="button"
+          <Button variant="primary" size="lg"
             onClick={() => {
               setCreating((v) => !v);
               clearCreateErrors();
             }}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
           >
             {creating ? "Close" : "New course"}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -478,14 +476,12 @@ export function CoursesPage() {
                       job={job}
                     />
                   </div>
-                  <button
-                    type="button"
+                  <Button variant="primary" size="lg"
                     disabled={syncing || (job !== undefined && isActive(job))}
                     onClick={() => void handleConnectionSync(conn)}
-                    className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
                   >
                     {job && isActive(job) ? "Syncing…" : "Sync courses"}
-                  </button>
+                  </Button>
                 </div>
                 {connCourses.length > 0 ? <CourseGrid courses={connCourses} /> : null}
               </section>

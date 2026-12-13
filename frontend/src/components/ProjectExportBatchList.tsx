@@ -133,6 +133,7 @@ function ExportBatchRow({
                 <Button
                   variant="primary"
                   size="md"
+                  className="text-xs"
                   type="button"
                   disabled={busy}
                   onClick={() =>
@@ -144,8 +145,9 @@ function ExportBatchRow({
               ) : null}
               {hasRetryable ? (
                 <Button
-                  variant="primary"
+                  variant="emphasis"
                   size="md"
+                  className="text-xs"
                   type="button"
                   disabled={busy}
                   onClick={() =>

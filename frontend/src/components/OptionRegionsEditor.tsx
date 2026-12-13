@@ -10,6 +10,7 @@ type DragState =
   | { kind: "move" | "resize"; index: number; startX: number; startY: number; orig: number[] }
   | { kind: "create"; startX: number; startY: number };
 import { InlineError } from "./states";
+import { Button } from "./Button";
 
 const MIN_SIZE = 0.01;
 const KEY_STEP = 0.005;
@@ -196,14 +197,12 @@ export function OptionRegionsEditor({
   return (
     <div className="mt-2 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
+        <Button variant="secondary" size="xs" className="py-1 border-sky-700 text-sky-700 hover:bg-sky-50"
           disabled={disabled || detecting}
           onClick={() => void handleDetect()}
-          className="rounded border border-sky-700 px-2 py-1 text-xs font-medium text-sky-700 hover:bg-sky-50 disabled:opacity-50"
         >
           {detecting ? "Detecting…" : "Auto-detect regions"}
-        </button>
+        </Button>
         <button
           type="button"
           disabled={disabled}

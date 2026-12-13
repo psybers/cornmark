@@ -299,14 +299,12 @@ export function StudentRegistrationQueue({
                                 </Button>
                               </>
                             ) : (
-                              <button
-                                type="button"
+                              <Button variant="subtle" size="md" className="text-red-700 hover:bg-red-100"
                                 disabled={busy}
                                 onClick={() => confirmAction(r, "reject")}
-                                className="rounded px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
                               >
                                 Reject
-                              </button>
+                              </Button>
                             )}
                           </div>
                           {rowErrors[r.id] ? (
@@ -416,14 +414,12 @@ export function StudentRegistrationQueue({
                                 </Button>
                               </div>
                             ) : (
-                              <button
-                                type="button"
+                              <Button variant="subtle" size="md" className="text-red-700 hover:bg-red-100"
                                 disabled={busy}
                                 onClick={() => confirmAction(r, "revoke")}
-                                className="rounded px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
                               >
                                 Revoke
-                              </button>
+                              </Button>
                             )
                           ) : null}
                           {rowErrors[r.id] ? (

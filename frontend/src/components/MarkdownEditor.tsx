@@ -166,8 +166,8 @@ export function MarkdownEditor({
         )}
         <Button
           variant="primary"
-          size="xs"
-          className="shrink-0"
+          size="md"
+          className="shrink-0 text-xs"
           type="button"
           disabled={busy || !value.trim()}
           onClick={submit}

@@ -1318,14 +1318,12 @@ function RunPanel({
           </span>
         ) : null}
         {isInstructor && active ? (
-          <button
-            type="button"
+          <Button variant="secondary" size="xs" className="py-1 border-red-300 text-red-800 hover:bg-red-50"
             disabled={busy}
             onClick={onCancel}
-            className="rounded border border-red-300 px-2 py-1 text-xs text-red-800 hover:bg-red-50 disabled:opacity-50"
           >
             Cancel run
-          </button>
+          </Button>
         ) : null}
         {isInstructor && (run.status === "failed" || run.status === "cancelled") ? (
           <Button
@@ -1696,36 +1694,30 @@ function GroupCard({
                 {group.members.length === 1 ? "" : "s"} move to Other answers; saved scores
                 are kept.
               </span>
-              <button
-                type="button"
+              <Button variant="secondary" size="sm" className="px-2 border-red-300 text-red-700 hover:bg-red-50"
                 disabled={busy}
                 onClick={() => {
                   void onDeleteGroup(group).then((ok) => {
                     if (ok) setConfirmingDelete(false);
                   });
                 }}
-                className="rounded border border-red-300 px-2 py-1 font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
               >
                 Confirm delete
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button variant="secondary" size="sm" className="px-2"
                 onClick={() => setConfirmingDelete(false)}
-                className="rounded border border-slate-300 px-2 py-1 text-slate-700 hover:bg-slate-50"
               >
                 Keep group
-              </button>
+              </Button>
             </span>
           ) : (
-            <button
-              type="button"
+            <Button variant="secondary" size="xs" className="py-1 border-red-300 text-red-700 hover:bg-red-50"
               disabled={busy}
               onClick={() => setConfirmingDelete(true)}
               aria-label={`Delete group ${group.label || group.id}`}
-              className="rounded border border-red-300 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50"
             >
               Delete
-            </button>
+            </Button>
           )}
           {group.members.length > 1 ? (
             <span className="flex items-center gap-1 text-xs text-slate-600">

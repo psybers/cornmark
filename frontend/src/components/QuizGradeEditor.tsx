@@ -250,7 +250,7 @@ export function QuizGradeEditor({
         </Button>
         {onSaveAndNext ? (
           <Button
-            variant="primary"
+            variant="emphasis"
             size="md"
             type="button"
             disabled={busy}

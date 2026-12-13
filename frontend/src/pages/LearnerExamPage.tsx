@@ -600,8 +600,7 @@ export function LearnerExamPage() {
                     regionRects={regionRects}
                     innerViewportRef={pdfViewportRef}
                     toolbarActions={
-                      <button
-                        type="button"
+                      <Button variant="secondary" size="sm" className="px-2"
                         onClick={() => {
                           const region = regionsForQuestion[0];
                           if (!region) return;
@@ -625,10 +624,9 @@ export function LearnerExamPage() {
                           }
                         }}
                         disabled={!hasQuestionRegion}
-                        className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
                       >
                         Zoom question
-                      </button>
+                      </Button>
                     }
                     toolbarEnd={
                       <>

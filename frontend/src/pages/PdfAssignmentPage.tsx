@@ -251,13 +251,11 @@ export function PdfAssignmentPage() {
               </button>
             </div>
           ) : (
-            <button
-              type="button"
+            <Button variant="secondary" size="md" className="mt-2 border-red-300 text-red-700 hover:bg-red-100"
               onClick={() => setConfirmingDelete(true)}
-              className="mt-2 rounded border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100"
             >
               Delete assignment
-            </button>
+            </Button>
           )}
         </section>
       ) : null}

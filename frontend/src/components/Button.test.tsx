@@ -27,6 +27,21 @@ describe("Button", () => {
     expect(button).toHaveClass("bg-red-700", "px-4", "py-2", "mt-4", "w-full");
   });
 
+  it("offers emphasis and success variants distinct from primary and secondary", () => {
+    render(
+      <>
+        <Button variant="emphasis">Emphasis</Button>
+        <Button variant="success">Success</Button>
+      </>,
+    );
+    const emphasis = screen.getByRole("button", { name: "Emphasis" });
+    expect(emphasis).toHaveClass("bg-slate-700", "text-white", "hover:bg-slate-800");
+    expect(emphasis).not.toHaveClass("bg-sky-700", "border", "bg-emerald-700");
+    const success = screen.getByRole("button", { name: "Success" });
+    expect(success).toHaveClass("bg-emerald-700", "text-white", "hover:bg-emerald-800");
+    expect(success).not.toHaveClass("bg-sky-700", "bg-slate-700");
+  });
+
   it("passes through native button attributes and forwards refs", () => {
     const ref = createRef<HTMLButtonElement>();
     render(

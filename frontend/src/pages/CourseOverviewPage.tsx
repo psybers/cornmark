@@ -36,6 +36,7 @@ import { EmptyState, ErrorState, InlineError, LoadingState } from "../components
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { formatLocalDateTime } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+import { Button } from "../components/Button";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
 const ASSIGNMENT_SYNC_KIND = "lms.course_metadata";
@@ -186,15 +187,13 @@ function SyncPanel({
           </StatusText>
         </div>
         {canSync ? (
-          <button
-            type="button"
+          <Button variant="primary" size="lg"
             disabled={!lmsLinked || activeJob}
             title={lmsLinked ? undefined : "Course is not linked to an LMS"}
             onClick={() => void onSync()}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
           >
             {activeJob ? "Syncing…" : actionLabel}
-          </button>
+          </Button>
         ) : null}
       </div>
       <div className="mt-2 space-y-1 text-sm">
@@ -504,13 +503,11 @@ export function CourseOverviewPage() {
             {course.has_lms ? "LMS assignments" : "Assignments"}
           </h2>
           {isInstructor && (course.lms_provider === "lti" || !course.has_lms) ? (
-            <button
-              type="button"
+            <Button variant="primary" size="lg"
               onClick={() => setCreatingAssignment((v) => !v)}
-              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
             >
               New assignment
-            </button>
+            </Button>
           ) : null}
         </div>
         {creatingAssignment ? (
@@ -540,22 +537,18 @@ export function CourseOverviewPage() {
                   className="mt-1 block w-28 rounded border border-slate-300 px-3 py-2 text-sm"
                 />
               </label>
-              <button
-                type="button"
+              <Button variant="primary" size="lg"
                 disabled={creatingAssignmentPending}
                 onClick={() => void handleCreateAssignment()}
-                className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
               >
                 {creatingAssignmentPending ? "Creating…" : "Create"}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button variant="secondary" size="lg" className="hover:border-slate-500"
                 disabled={creatingAssignmentPending}
                 onClick={() => setCreatingAssignment(false)}
-                className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:border-slate-500 disabled:opacity-50"
               >
                 Cancel
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
