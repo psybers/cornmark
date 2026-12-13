@@ -1361,13 +1361,13 @@ describe("GradingPage", () => {
     renderApp();
     await screen.findByText(/Stu Dent/);
     fireEvent.keyDown(window, { key: "?" });
-    expect(await screen.findByRole("dialog", { name: "Keyboard shortcuts" })).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
     // While the dialog is open, digit shortcuts must not toggle items.
     const box = screen.getByRole("checkbox", { name: /Correct answer/ });
     expect(box).not.toBeChecked();
     fireEvent.keyDown(window, { key: "1" });
     expect(box).not.toBeChecked();
-    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.mouseDown(dialog.parentElement as HTMLElement);
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeInTheDocument(),
     );
@@ -1392,11 +1392,11 @@ describe("GradingPage", () => {
     await user.click(opener);
 
     const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
-    const close = screen.getByRole("button", { name: "Close" });
+    const close = screen.getByRole("button", { name: "Close keyboard shortcuts" });
     await waitFor(() => expect(close).toHaveFocus());
     expect(dialog).toContainElement(document.activeElement as HTMLElement);
 
-    // Only Close is focusable — Tab and Shift+Tab must stay inside.
+    // Only the corner close control is focusable — Tab and Shift+Tab must stay inside.
     fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
     expect(close).toHaveFocus();
     fireEvent.keyDown(document.activeElement as Element, { key: "Tab", shiftKey: true });

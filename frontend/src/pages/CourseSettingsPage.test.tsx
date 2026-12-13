@@ -114,6 +114,8 @@ describe("CourseSettingsPage", () => {
   it("shows effective values with LMS defaults and a Settings tab", async () => {
     renderApp("/courses/c1/settings");
     expect(await screen.findByLabelText("Course name")).toHaveValue("Bio 101");
+    expect(screen.getByRole("heading", { name: "Course settings", level: 1 })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByLabelText("Description")).toHaveValue(
       "Cells and genetics (from Canvas).",
     );
@@ -148,8 +150,11 @@ describe("CourseSettingsPage", () => {
       term: "spring",
       year: 2025,
     });
-    // The form keeps the new display name after saving.
+    // The form keeps the new display name after saving; editing any field
+    // clears stale success feedback without bespoke per-field wiring.
     expect(screen.getByLabelText("Course name")).toHaveValue("Bio 101 (renamed)");
+    fireEvent.change(screen.getByLabelText("Year"), { target: { value: "2026" } });
+    expect(screen.queryByText("Settings saved.")).not.toBeInTheDocument();
   });
 
   it("lets an instructor toggle anonymous grading", async () => {
@@ -171,6 +176,8 @@ describe("CourseSettingsPage", () => {
     expect(JSON.parse(String(patch?.[1].body))).toMatchObject({
       anonymous_grading: true,
     });
+    fireEvent.click(checkbox);
+    expect(screen.queryByText("Grading settings saved.")).not.toBeInTheDocument();
   });
 
   it("lets an instructor save rubric defaults", async () => {
@@ -192,6 +199,8 @@ describe("CourseSettingsPage", () => {
       rubric_default_allow_negative: false,
       rubric_default_allow_over_max: true,
     });
+    fireEvent.change(select, { target: { value: "additive" } });
+    expect(screen.queryByText("Rubric defaults saved.")).not.toBeInTheDocument();
   });
 
   it("requires confirmation before resetting to LMS defaults", async () => {
@@ -257,5 +266,7 @@ describe("CourseSettingsPage", () => {
     });
     renderApp("/courses/c1/settings");
     expect(await screen.findByText("Something went wrong")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Course settings", level: 1 })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 });

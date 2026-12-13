@@ -494,6 +494,7 @@ export function QuizQuestionGradePage() {
       <GradingShortcutHelpDialog
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
+        saveShortcutsAvailable
         entries={[
           { keys: "← / →", description: "Previous / next student" },
           { keys: ", / .", description: "Previous / next question" },

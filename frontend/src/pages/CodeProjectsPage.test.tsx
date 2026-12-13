@@ -295,6 +295,7 @@ describe("CodeProjectsPage", () => {
     stubFetch();
     renderPage();
     expect(await screen.findByText("Project 1")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Code projects", level: 1 })).toBeInTheDocument();
     expect(screen.getByText("Draft")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Points" })).toBeInTheDocument();
     expect(
