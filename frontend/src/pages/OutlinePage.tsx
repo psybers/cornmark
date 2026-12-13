@@ -48,7 +48,8 @@ import {
 import { HelpLink } from "../components/HelpLink";
 import { RubricPanel } from "../components/RubricPanel";
 import { pointsLabel } from "../lib/points";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
 interface TreeNode {
@@ -208,7 +209,7 @@ function QuestionRow({
           <button
             type="button"
             aria-label={`Drag to reorder ${q.title}`}
-            className="cursor-grab rounded px-1 text-slate-400 hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-sky-600"
+            className="cursor-grab rounded px-1 text-slate-600 hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-sky-600"
             {...attributes}
             {...listeners}
           >
@@ -254,7 +255,7 @@ function QuestionRow({
               type="button"
               onClick={() => void commit()}
               disabled={busy || !title.trim()}
-              className="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
+              className="rounded bg-sky-700 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
             >
               Save
             </button>
@@ -269,7 +270,7 @@ function QuestionRow({
         ) : (
           <>
             <span className="text-sm font-medium text-slate-800">{q.title}</span>
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-slate-600">
               {isLeaf
                 ? q.points
                   ? `${q.points} ${pointsLabel(q.points)}`
@@ -357,11 +358,11 @@ function QuestionRow({
                   type="button"
                   onClick={() => handlers.onConfirmDelete(q)}
                   disabled={busy}
-                  className="font-semibold underline"
+                  className="font-semibold hover:underline"
                 >
                   Confirm
                 </button>
-                <button type="button" onClick={handlers.onCancelDelete} className="underline">
+                <button type="button" onClick={handlers.onCancelDelete} className="hover:underline">
                   Cancel
                 </button>
               </span>
@@ -478,7 +479,7 @@ function DropZone({
       className={`rounded ${empty ? "min-h-2" : ""} ${isOver ? "bg-sky-50 ring-1 ring-sky-300" : ""}`}
     >
       {children}
-      {label ? <div className="px-2 py-1 text-center text-xs text-slate-400">{label}</div> : null}
+      {label ? <div className="px-2 py-1 text-center text-xs text-slate-600">{label}</div> : null}
     </div>
   );
 }
@@ -538,6 +539,7 @@ export function OutlinePage({
 
   const [outline, setOutline] = useState<Outline | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -553,6 +555,7 @@ export function OutlinePage({
       const [doc, course] = await Promise.all([getOutline(courseId, aid), getCourse(courseId)]);
       setOutline(doc);
       setIsInstructor(course.role === "instructor");
+      setTimeZone(course.lms_time_zone ?? null);
     } catch (e) {
       setError(errorMessage(e, "Failed to load the outline."));
     } finally {
@@ -738,7 +741,7 @@ export function OutlinePage({
           {isInstructor && (chrome ? chrome.templateTo != null : true) ? (
             <Link
               to={chrome?.templateTo ?? `/courses/${courseId}/assignments/${aid}/exam-template`}
-              className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700"
+              className="rounded bg-sky-700 px-3 py-1.5 text-sm text-white hover:bg-sky-800"
             >
               Template →
             </Link>
@@ -755,7 +758,7 @@ export function OutlinePage({
             Grading setup published
             {outline.published_by_email ? ` by ${outline.published_by_email}` : ""}
             {outline.published_at
-              ? ` at ${new Date(outline.published_at).toLocaleString()}`
+              ? ` at ${formatDateTimeInTimeZone(outline.published_at, timeZone)}`
               : ""}
             {outline.revision != null ? ` · revision ${outline.revision}` : ""}
             {gradingStarted
@@ -794,9 +797,7 @@ export function OutlinePage({
       ) : null}
 
       {actionError ? (
-        <p role="alert" className="rounded border border-red-200 bg-red-50 p-2 text-sm text-red-800">
-          {actionError}
-        </p>
+        <InlineError panel>{actionError}</InlineError>
       ) : null}
 
       {isInstructor ? (
@@ -810,14 +811,14 @@ export function OutlinePage({
                   createOutlineQuestion(courseId!, aid, { title: "New question" }),
                 )
               }
-              className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+              className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
             >
               + Add question
             </button>
           ) : null}
           {published ? (
             gradingStarted ? (
-              <span className="text-sm text-slate-500">
+              <span className="text-sm text-slate-600">
                 Grading has begun — setup is locked.
               </span>
             ) : (

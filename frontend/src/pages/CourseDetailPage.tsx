@@ -195,7 +195,7 @@ export function CourseDetailPage() {
                   <td className="px-4 py-3">
                     <Link
                       to={currentExamPath(courseId ?? "", a, isInstructor)}
-                      className="text-sky-700 hover:underline"
+                      className="text-sky-700 underline underline-offset-2"
                     >
                       {a.name}
                     </Link>{" "}
@@ -383,7 +383,7 @@ function NewExamForm({
             </option>
           ))}
         </select>
-        <p id="new-exam-assignment-hint" className="mt-1 text-xs text-slate-500">
+        <p id="new-exam-assignment-hint" className="mt-1 text-xs text-slate-600">
           {hasLms
             ? canCreateLocal
               ? "Only assignments that are not already exams, quizzes, code projects, or PDF assignments are listed."

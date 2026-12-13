@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## 2025 accessibility remediation: A11Y-07 contrast tokens
+
+- Replaced `bg-sky-600` primary-action backgrounds (4.06:1 white text, below 4.5:1) with `bg-sky-700` (≈5.9:1) and adjusted hover states accordingly across staff and learner actions.
+- Replaced meaningful-text uses of `text-slate-400` (≈2.5:1) with `text-slate-600`; regrade timestamps and secondary metadata now meet 4.5:1.
+- Replaced `text-slate-500` on tinted chip/table-header backgrounds where 12px text fell to ≈4.46:1.
+- Added `frontend/src/contrast-tokens.test.ts`, a regression guard scanning component sources so the failing tokens cannot be reintroduced.
+- Verification: `pnpm typecheck` clean; full Vitest 99 files / 934 tests passed; production build clean.
+
 ## Phase 0 — Repository and reproducible tooling (complete — gate passed, issue #7 closed via PR #70)
 
 ### Completed
@@ -5033,3 +5041,81 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 - Live browser/e2e verification was not run locally because the worktree backend is not yet deployed; backend API and component tests cover the reset request/confirm flow, while CI smoke/workflow specs run after merge.
 - Next: amend the PR with the asynchronous delivery fix, rerun review, wait for CI (including broker coverage where available), merge, redeploy `main`, and clean up the worktree.
+
+### Staff timezone-consistent timestamps (branch `devin/staff-timezones`)
+
+- **Change** — user request: fix medium-priority UX-plan staff issue 8. Staff course-workflow timestamps now consistently use the course/LMS timezone through `formatDateTimeInTimeZone`: quiz preview availability, quiz submission/grading rows, regrade request lists/events/context across exams/PDF assignments/quizzes/projects, grade-release metadata, grading history/conflict timestamps, manual-criterion grading times, outline/project publication times, code-project submission times, and learner join-request created/decision times. Course timezone is threaded from existing course detail responses into shared panels and grading workspaces. Technical operational event times remain browser-local but are explicitly labeled with a `local` suffix through new `formatLocalDateTime`/`formatLocalTime` helpers: LMS/course sync times, export batch creation, grading-progress refresh, answer-analysis run creation, and project runner finish times. A scan of staff-facing pages/components found no remaining direct `toLocaleString`/`toLocaleTimeString` calls outside the timezone helpers/tests.
+- **Tests** — timezone helper tests cover course-zone display formatting, invalid input, and explicit local labels. Quiz preview regression coverage verifies a due instant in `America/Denver` rather than UTC/browser time. Quiz regrade panel regression coverage verifies list/event timestamps in the supplied course timezone. Quiz review regression coverage verifies parent propagation of `lms_time_zone` into release metadata.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/lib/timezone.test.ts src/pages/QuizPreviewPage.test.tsx src/components/QuizRegradeRequestsPanel.test.tsx` → 3 files / 21 tests passed. Affected-surface run across review, grading, roster, submissions, outline, answer-group, course-list, registration-queue, and regrade-panel suites → 15 files / 213 tests passed. Focused grading workspace suite → 55 tests passed. `cd frontend && pnpm typecheck && pnpm lint && pnpm build` — TypeScript/ESLint clean; production build succeeded with only the existing large-chunk warning. First full `pnpm test` attempt had one unrelated flaky learner-exam document-title timing failure; that file passed in isolation (8/8), and the rerun full suite passed: **100 files / 965 tests**. `git diff --check` clean.
+- **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
+- **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
+
+### Staff error/status presentation consistency (branch `devin/status-presentation`)
+
+- **Change** — user request: fix medium-priority UX-plan staff issue 6 in a separate PR. Added shared inline presentation primitives in `frontend/src/components/states.tsx`: `InlineAlert`, `InlineError`, `InlineWarning`, and `InlineLoading`, with consistent alert/status semantics plus compact and panel variants. Expanded `frontend/src/components/StatusBadge.tsx` with tone-based shared badges and domain variants for export items, export batches, code-project attempts, and regrade requests. Consolidated duplicated export, regrade, attempt, packet, answer-analysis, run-state, and publication badge maps across staff review/export, grading, submissions, answer-group, verification, project, and PDF-assignment workflows; the shared learner regrade/attempt presentation uses the same domain badges where it duplicated them. Migrated repeated ad-hoc action/load error markup across staff pages and panels to `InlineError`, preserving field-validation errors in `formErrors.tsx` and retry/actions inside alerts where needed. Replaced bare inline “Loading…” text in help, LTI deep-linking, grading history, and export details with `LoadingState`/`InlineLoading` as appropriate.
+- **Tests** — added `StatusBadge.test.tsx` and `states.test.tsx` covering shared labels, unknown-state fallbacks, caller-provided attempt detail, alert semantics, compact/panel variants, warnings, and compact loading status. Existing affected workflow suites exercise integrated presentation.
+- **Verification** — `cd frontend && pnpm lint && pnpm typecheck` clean. Full `cd frontend && pnpm test` → **102 files / 973 tests passed**. `cd frontend && pnpm build` succeeded with only the existing large-chunk warning. `git diff --check` clean.
+- **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
+- **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
+
+## Accessibility remediation — A11Y-11 timed-quiz announcements (2026-12-12)
+
+### Completed
+
+- The learner quiz countdown keeps `role="timer"` (implicit `aria-live="off"`) so it is not continuously read, and a visually hidden polite live region now carries deliberate sparse announcements.
+- Milestones at 10 minutes, 5 minutes, and 1 minute announce once as they are crossed; milestones already passed when the timer appears (including short assessments and extra-time restarts) are skipped rather than announced immediately.
+- The 30-second attempt resync now drives a polite "Additional time has been granted" announcement when a staff-granted extension moves the deadline, so accommodated learners perceive the new deadline before the stale one would fire.
+- Automatic submission announces "Time expired — the quiz was submitted automatically"; any transition to the submitted state (auto-submit, server sweep, or another tab) moves focus to the submission status line so the locked/read-only state is announced instead of focus being lost with the removed controls.
+- Removed completed issue A11Y-11 from `ADA-PLAN.md`; the remaining audit items are unchanged.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-a11y-quiztimer`)
+
+- `cd frontend && npx vitest run src/pages/LearnerQuizPage.test.tsx` — **37 passed**, including new regression coverage for the one-minute milestone firing once, no announcement for already-passed milestones, extra-time announcement on resync, and auto-submit announcement plus focus move.
+- `cd frontend && pnpm typecheck && pnpm lint` — clean.
+- `cd frontend && npx vitest run` — **938 passed** across 99 test files.
+
+## Accessibility remediation — A11Y-09 grading/review table semantics (2026-12-12)
+
+### Completed
+
+- Student/subject first cells in the exam grading matrix, quiz grading matrix, code-project grading matrix, review pages (export items, per-question breakdown, student totals, code-project review item/score tables), submission lists, and the manual-criteria scoring table are now `<th scope="row">` row headers instead of bare `<td>` cells, so screen readers announce the student/criterion context while navigating rows.
+- Repetitive matrix-cell links now carry explicit accessible names via `aria-label` (e.g. "Grade Amy First, Question 2 — currently ungraded") instead of relying on non-exposed `title` attributes or bare status text like "0/10"/"ungraded". Attempt-number links in the code-project submission list include the student name.
+- `scope="col"` is applied consistently across table headers (review pages, export panels, submission lists, manual-criteria table), and the empty manual-criteria action column header now has visually hidden "Actions" text.
+- Removed completed issue A11Y-09 from `ADA-PLAN.md`; the remaining audit items are unchanged.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-a11y-tables`)
+
+- `cd frontend && pnpm typecheck && pnpm lint` — clean.
+- Focused vitest suites for all touched pages — green, including a new regression test asserting `rowheader` roles and contextual matrix-cell link names in the exam grading matrix.
+- Existing tests referencing old bare link names were updated to the improved accessible names.
+
+## Accessibility remediation — A11Y-08 inline-link visual distinction (2026-12-12)
+
+### Completed
+
+- Genuine inline/body-text links are now permanently underlined (`underline underline-offset-2`) instead of revealing the cue only on hover (WCAG 1.4.1): prose links in running text (e.g. the learner-home "Enter its invite code", register/join/login cross-links, "Download the blank template PDF"), textual document/resource links (e.g. quiz review "Download responses CSV", template PDF downloads, "Full packet PDF", submitted-file lists), table-row subject links to student work/assignments (student names, assignment/attempt names), and regrade-panel "Open grading view" links.
+- Bare anchors generated by react-markdown (annotation bodies and help articles, which carry no utility classes) are underlined by a base CSS rule scoped to `.annotation-body`/`.help-body`.
+- Elements that are not inline hyperlinks in running text keep their original `hover:underline`-only styling and pre-existing affordances, per the ADA-PLAN allowance that navigation/menu-like links may remain non-underlined when context makes them visually distinct: text-style `<button>` actions (Confirm/Cancel/Edit/Delete/remove, disclosure toggles — including the pre-existing permanently-underlined confirm/cancel buttons in OutlinePage/RubricPanel/QuizQuestionEditor/QuizQuestionAnswer, which were normalized to the same hover-only pattern for consistency), `<summary>` disclosures, breadcrumb and related-articles navigation, prev/next question navigation, page-toolbar navigation links (grading workspace header), menu-like action-link lists (`PhaseLink` rows), and the padded/rounded status-chip links in the grading matrices, which already have non-color affordances (padding, background pills).
+- Removed completed issue A11Y-08 from `ADA-PLAN.md`; the remaining audit items are unchanged.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-a11y-links`)
+
+- `cd frontend && pnpm typecheck && pnpm lint` — clean.
+- `cd frontend && npx vitest run` — **934 passed** across 99 test files.
+- New regression assertion: the learner-home invite-code link carries the permanent `underline` class.
+- `hover:underline` intentionally remains on reverted elements (buttons, disclosures, navigation, matrix chips); only inline/prose and table-row subject links carry the permanent `underline` class.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only.
+
+
+- Manual screen-reader table navigation (plan item 5) requires human verification; the semantic markup enabling it is covered by the regression tests above.
+
+### Staff dialog behavior consistency (branch `devin/dialog-consistency`)
+
+- **Change** — user request: fix medium-priority UX-plan staff issue 7 in a separate PR. Added a shared `ModalDialog` primitive implementing the existing modal contract: overlay, `role="dialog"`, `aria-modal`, initial focus inside the dialog, Tab/Shift-Tab focus containment, Escape close, and opener-focus restoration. `DuplicateExamDialog` and `DuplicateProjectDialog` now use that primitive instead of rendering as inline page panels, with headings wired through `aria-labelledby`; their duplicate-course/project selection behavior is unchanged.
+- **Tests** — `ModalDialog.test.tsx` covers accessible naming/modal semantics, initial focus, Escape close, focus containment, and opener-focus restoration. Existing course-detail and code-project duplication integration tests continue to cover the workflows and now assert that the duplicate forms expose modal dialog semantics.
+- **Verification** — focused `pnpm exec vitest run src/components/ModalDialog.test.tsx src/pages/CourseDetailPage.test.tsx src/pages/CodeProjectsPage.test.tsx` → 3 files / 31 tests passed. `cd frontend && pnpm lint && pnpm typecheck` clean. Full `cd frontend && pnpm test` → **102 files / 975 tests passed**. `cd frontend && pnpm build` succeeded with only the existing large-chunk warning. `git diff --check` clean.
+- **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation/interaction change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
+- **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.

@@ -134,7 +134,7 @@ export function LearnerAttemptReview({
     return <LoadingState label="Loading source files…" />;
   }
   if (files.files.length === 0) {
-    return <p className="mt-3 text-sm text-slate-500">No source files available.</p>;
+    return <p className="mt-3 text-sm text-slate-600">No source files available.</p>;
   }
 
   return (
@@ -153,7 +153,7 @@ export function LearnerAttemptReview({
         <div>
           {currentFile ? (
             currentFile.text === null ? (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-slate-600">
                 {currentFile.path} is binary ({currentFile.size} bytes) and cannot be
                 displayed.
               </p>
@@ -205,7 +205,7 @@ export function LearnerAttemptReview({
                     type="button"
                     aria-pressed={isSelected}
                     aria-label={`Jump to annotation at ${a.file_path} ${location}`}
-                    className="rounded font-mono text-xs text-slate-500 focus-visible:outline-2 focus-visible:outline-violet-600"
+                    className="rounded font-mono text-xs text-slate-600 focus-visible:outline-2 focus-visible:outline-violet-600"
                   >
                     {a.file_path} · {location}
                   </button>

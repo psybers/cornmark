@@ -18,7 +18,7 @@ import {
 } from "../api/client";
 import { LearnerCoursework } from "./LearnerCoursework";
 import { HelpLink } from "./HelpLink";
-import { EmptyState, ErrorState, LoadingState } from "./states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
 
 const STATUS_BADGE: Record<
   LearnerCourseLink["status"],
@@ -52,10 +52,10 @@ function CourseLinkCard({ link }: { link: LearnerCourseLink }) {
         </span>
       </div>
       {link.student_name ? (
-        <p className="mt-1 text-sm text-slate-500">{link.student_name}</p>
+        <p className="mt-1 text-sm text-slate-600">{link.student_name}</p>
       ) : null}
       {link.status === "approved" && link.enrollment_state !== "active" ? (
-        <p className="mt-1 text-sm text-slate-500">(roster inactive)</p>
+        <p className="mt-1 text-sm text-slate-600">(roster inactive)</p>
       ) : null}
     </li>
   );
@@ -105,9 +105,7 @@ function PendingCoursePanel({
         links it to your roster record.
       </p>
       {error ? (
-        <p role="alert" className="mt-3 text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError className="mt-3">{error}</InlineError>
       ) : null}
       <div className="mt-4">
         {confirming ? (
@@ -288,7 +286,7 @@ export function LearnerCourses() {
       </div>
       <p className="text-sm text-slate-600">
         Joining another course?{" "}
-        <Link to="/join" className="text-sky-700 hover:underline">
+        <Link to="/join" className="text-sky-700 underline underline-offset-2">
           Enter its invite code
         </Link>
         .

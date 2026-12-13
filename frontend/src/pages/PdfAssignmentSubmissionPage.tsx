@@ -15,7 +15,7 @@ import {
 } from "../api/client";
 import { PageSelectionThumbEditor } from "../components/PageSelectionThumbEditor";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -83,7 +83,7 @@ export function PdfAssignmentSubmissionPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-sm font-medium text-slate-500">{pdf.assignment_name}</p>
+        <p className="text-sm font-medium text-slate-600">{pdf.assignment_name}</p>
         <h1 className="mt-1 text-2xl font-semibold text-slate-900">
           {submission.display_name}
         </h1>
@@ -94,9 +94,7 @@ export function PdfAssignmentSubmissionPage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       {submission.versions.length === 0 ? (
@@ -122,7 +120,7 @@ export function PdfAssignmentSubmissionPage() {
                       </span>
                     ) : null}
                   </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
+                  <p className="mt-0.5 text-xs text-slate-600">
                     {v.submitted_at
                       ? formatDateTimeInTimeZone(v.submitted_at, lmsTimeZone)
                       : "—"}
@@ -140,7 +138,7 @@ export function PdfAssignmentSubmissionPage() {
                     >
                       {f.filename}
                     </button>
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-slate-600">
                       {(f.size_bytes / 1024).toFixed(1)} KB
                       {f.page_count !== null ? ` · ${f.page_count} pages` : ""}
                     </span>
@@ -149,7 +147,7 @@ export function PdfAssignmentSubmissionPage() {
               </ul>
               {v.files.length > 0 && pdf.submission_format !== "fixed" ? (
                 <div className="mt-3">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
                     Question page selections
                   </h3>
                   <div className="mt-1">

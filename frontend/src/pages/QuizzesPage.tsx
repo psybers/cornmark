@@ -198,7 +198,7 @@ export function QuizzesPage() {
                   <td className="px-4 py-3">
                     <Link
                       to={`/courses/${courseId}/quizzes/${q.id}`}
-                      className="text-sky-700 hover:underline"
+                      className="text-sky-700 underline underline-offset-2"
                     >
                       {q.assignment_name}
                     </Link>
@@ -390,7 +390,7 @@ function CreateQuizForm({
             })}
           </select>
           <FieldErrors id="quiz-assignment" messages={fieldErrors.assignment_id} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             {hasLms
               ? canCreateLocal
                 ? "Quizzes link to an existing LMS assignment or a new CornMark assignment. LMS dates are shown in the course timezone."

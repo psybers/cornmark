@@ -127,6 +127,7 @@ export function RosterPage() {
   const [staffRows, setStaffRows] = useState<StaffRow[] | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
   const [hasLms, setHasLms] = useState(true);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [reviewPending, setReviewPending] = useState(false);
@@ -146,6 +147,7 @@ export function RosterPage() {
       setStaffRows(display.staffRows);
       setIsInstructor(course.role === "instructor");
       setHasLms(course.has_lms);
+      setTimeZone(course.lms_time_zone ?? null);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load roster.");
@@ -265,7 +267,7 @@ export function RosterPage() {
                   <td className="px-4 py-3">
                     {s.name}
                     {s.detail ? (
-                      <span className="ml-2 text-xs text-slate-500">{s.detail}</span>
+                      <span className="ml-2 text-xs text-slate-600">{s.detail}</span>
                     ) : null}
                   </td>
                   <td className="px-4 py-3">
@@ -278,14 +280,14 @@ export function RosterPage() {
                   </td>
                   <td className="px-4 py-3 font-mono text-xs">{s.sisUserId ?? "—"}</td>
                   <td className="px-4 py-3 font-mono text-xs">{s.loginId ?? "—"}</td>
-                  <td className="px-4 py-3 text-slate-400">—</td>
+                  <td className="px-4 py-3 text-slate-600">—</td>
                   <td className="px-4 py-3">
                     {s.state === "active" ? (
                       <span className="text-slate-700">Active</span>
                     ) : s.state === "inactive" ? (
-                      <span className="text-slate-500">Inactive</span>
+                      <span className="text-slate-600">Inactive</span>
                     ) : (
-                      <span className="text-slate-400">—</span>
+                      <span className="text-slate-600">—</span>
                     )}
                   </td>
                 </tr>
@@ -330,13 +332,13 @@ export function RosterPage() {
                       {r.login_id ?? <span className="text-amber-700">missing</span>}
                     </td>
                     <td className="px-4 py-3 text-slate-700">
-                      {r.section || <span className="text-slate-400">—</span>}
+                      {r.section || <span className="text-slate-600">—</span>}
                     </td>
                     <td className="px-4 py-3">
                       {r.state === "active" ? (
                         <span className="text-slate-700">Active</span>
                       ) : (
-                        <span className="text-slate-500">Inactive</span>
+                        <span className="text-slate-600">Inactive</span>
                       )}
                       {missing.length > 0 ? (
                         <span className="ml-2 text-xs text-amber-700">
@@ -358,6 +360,7 @@ export function RosterPage() {
           <StudentRegistrationQueue
             courseId={courseId}
             enrollments={rows}
+            timeZone={timeZone}
             hasLms={hasLms}
             onChanged={load}
           />

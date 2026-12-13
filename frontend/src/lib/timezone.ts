@@ -112,6 +112,22 @@ export function formatDateTimeInTimeZone(
   return fmt.format(d);
 }
 
+/** Browser-local date-time label for technical operational events. The
+ * suffix prevents these machine/job times from being mistaken for the
+ * course/LMS timezone used by deadlines and assessment workflow times. */
+export function formatLocalDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.toLocaleString()} local`;
+}
+
+/** Browser-local time-of-day label for technical operational events. */
+export function formatLocalTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.toLocaleTimeString()} local`;
+}
+
 /**
  * Parse a ``datetime-local`` value as wall time in ``timeZone`` and return
  * an ISO instant. Two-pass offset resolution handles DST boundaries; falls

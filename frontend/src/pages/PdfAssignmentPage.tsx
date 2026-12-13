@@ -36,7 +36,8 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
-import { ErrorState, LoadingState } from "../components/states";
+import { StatusBadge } from "../components/StatusBadge";
+import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -149,16 +150,14 @@ export function PdfAssignmentPage() {
       <div>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">Settings</h1>
-          <span className="text-sm text-slate-500">{pdf.points_possible} pts</span>
-          <span
-            className={`rounded px-2 py-0.5 text-xs font-medium ${
-              pdf.state === "published"
-                ? "bg-emerald-100 text-emerald-800"
-                : "bg-slate-100 text-slate-600"
-            }`}
+          <span className="text-sm text-slate-600">{pdf.points_possible} pts</span>
+          <StatusBadge
+            state={pdf.state}
+            tone={pdf.state === "published" ? "success" : "neutral"}
+
           >
             {pdf.state === "published" ? "Published" : "Draft"}
-          </span>
+          </StatusBadge>
         </div>
         <p className="mt-1 text-sm text-slate-600">
           {pdf.state === "draft"
@@ -219,16 +218,12 @@ export function PdfAssignmentPage() {
           </div>
         ) : null}
         {publishError ? (
-          <p role="alert" className="mt-2 text-sm text-red-700">
-            {publishError}
-          </p>
+          <InlineError className="mt-2">{publishError}</InlineError>
         ) : null}
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       {isStaff ? (
@@ -339,9 +334,7 @@ function FixedTemplateSection({
         Fixed-length template
       </h2>
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : rev ? (
         <p className="text-sm text-slate-600">
           Template configured — revision {rev.revision}, {rev.page_count}{" "}
@@ -354,7 +347,7 @@ function FixedTemplateSection({
           configured.
         </p>
       ) : (
-        <p className="text-sm text-slate-500">Loading template status…</p>
+        <p className="text-sm text-slate-600">Loading template status…</p>
       )}
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <Link
@@ -366,7 +359,7 @@ function FixedTemplateSection({
         {rev ? (
           <a
             href={pdfTemplateFileUrl(courseId, pdfId)}
-            className="text-sky-700 hover:underline"
+            className="text-sky-700 underline underline-offset-2"
           >
             Download template PDF
           </a>
@@ -580,7 +573,7 @@ function PdfAssignmentSettingsForm({
             Group submissions
           </label>
           <FieldErrors id="pdfs-group-submissions" messages={fieldErrors.group_submissions} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Students can form groups of up to the max size; a group submits one
             shared PDF and every member receives the group grade.
           </p>

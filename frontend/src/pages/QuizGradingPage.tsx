@@ -12,7 +12,7 @@ import {
   type QuizStaffAttemptView,
 } from "../api/client";
 import { quizGradeSummary } from "../components/QuizGradeEditor";
-import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -139,9 +139,7 @@ export function QuizGradingPage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       <div className="flex flex-wrap items-end gap-3">
@@ -207,11 +205,11 @@ export function QuizGradingPage() {
                           className="block h-1.5 min-w-8 flex-1 overflow-hidden rounded bg-slate-200"
                         >
                           <span
-                            className="block h-full rounded bg-sky-600"
+                            className="block h-full rounded bg-sky-700"
                             style={{ width: `${pct ?? 0}%` }}
                           />
                         </span>
-                        <span className="text-[10px] font-normal tabular-nums text-slate-500">
+                        <span className="text-[10px] font-normal tabular-nums text-slate-600">
                           {p ? `${p.graded}/${p.total}` : "—"}
                         </span>
                       </span>
@@ -252,20 +250,20 @@ function MatrixRow({
   const name = row.student_name || `Learner #${row.enrollment_id}`;
   return (
     <tr className="border-b border-slate-100 last:border-0 align-top">
-      <td className="px-3 py-2">
+      <th scope="row" className="px-3 py-2 text-left font-normal">
         <Link
           to={`/courses/${courseId}/quizzes/${quizId}/submissions`}
-          className="font-medium text-sky-800 hover:underline"
+          className="font-medium text-sky-800 underline underline-offset-2"
         >
           {name}
         </Link>
-        <div className="text-xs text-slate-500">
+        <div className="text-xs text-slate-600">
           {row.state === "in_progress" ? "In progress" : "Submitted"}
           {row.grade_totals && !row.grade_totals.complete
             ? " · grading incomplete"
             : ""}
         </div>
-      </td>
+      </th>
       {questions.map((q) => {
         const grade = row.grades[String(q.id)];
         const summary = quizGradeSummary(grade);
@@ -281,7 +279,7 @@ function MatrixRow({
                     ? "bg-red-100 text-red-900"
                     : "text-sky-800"
               }`}
-              title={`${name} — ${q.title}: ${summary}`}
+              aria-label={`${q.title} grading — ${name} is currently ${summary}`}
             >
               {summary}
             </Link>

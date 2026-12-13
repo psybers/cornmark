@@ -19,13 +19,14 @@ import {
   type ProjectRegradeRequest,
   type ProjectRegradeRequestDetail,
 } from "../api/client";
-import { EmptyState, ErrorState, LoadingState } from "./states";
+import { RegradeStatusBadge } from "./StatusBadge";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import {
   ProjectRegradeResolveControls,
   type CriterionScoreContext,
   type TestRunContext,
 } from "./ProjectRegradeResolve";
-import { RegradeStatusChip } from "./RegradeRequestContext";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -36,11 +37,13 @@ function RequestDetail({
   courseId,
   projectId,
   requestId,
+  timeZone = null,
   onResolved,
 }: {
   courseId: string;
   projectId: number;
   requestId: number;
+  timeZone?: string | null;
   onResolved: () => void;
 }) {
   const [detail, setDetail] = useState<ProjectRegradeRequestDetail | null>(null);
@@ -57,11 +60,7 @@ function RequestDetail({
   }, [load]);
 
   if (error) {
-    return (
-      <p role="alert" className="mt-2 text-xs text-red-700">
-        {error}
-      </p>
-    );
+    return <InlineError size="xs" className="mt-2">{error}</InlineError>;
   }
   if (!detail) {
     return <LoadingState label="Loading request…" />;
@@ -74,17 +73,17 @@ function RequestDetail({
   return (
     <div className="mt-3 space-y-3 border-t border-slate-100 pt-3 text-sm">
       <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
           Student dispute
         </p>
         <p className="mt-1 whitespace-pre-wrap text-slate-800">{detail.reason}</p>
         {detail.previous_request_id !== null ? (
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Re-dispute of request #{detail.previous_request_id}.
           </p>
         ) : null}
         {detail.group ? (
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Group attempt — members:{" "}
             {detail.group.members.map((m) => m.name).join(", ")}
           </p>
@@ -92,19 +91,19 @@ function RequestDetail({
       </div>
 
       <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
           Grading view
         </p>
         <Link
           to={`/courses/${courseId}/code-projects/${projectId}/submissions/${detail.attempt.id}?regrade_request=${detail.id}`}
-          className="mt-1 inline-block text-sm font-medium text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
+          className="mt-1 inline-block text-sm font-medium text-sky-700 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           Open attempt grading view
         </Link>
       </div>
 
       <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
           Current grading state
         </p>
         {isTest ? (
@@ -146,7 +145,7 @@ function RequestDetail({
 
       {detail.events.length > 0 ? (
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
             History
           </p>
           <ul className="mt-1 space-y-1 text-xs text-slate-600">
@@ -154,7 +153,7 @@ function RequestDetail({
               const payload = (event.payload ?? {}) as Record<string, unknown>;
               return (
                 <li key={event.id}>
-                  {new Date(event.created_at).toLocaleString()} · {event.kind}
+                  {formatDateTimeInTimeZone(event.created_at, timeZone)} · {event.kind}
                   {event.kind === "resolved" && typeof payload.outcome === "string"
                     ? ` — ${payload.outcome}`
                     : ""}
@@ -187,9 +186,11 @@ function RequestDetail({
 export function ProjectRegradeRequestsPanel({
   courseId,
   projectId,
+  timeZone = null,
 }: {
   courseId: string;
   projectId: number;
+  timeZone?: string | null;
 }) {
   const [requests, setRequests] = useState<ProjectRegradeRequest[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -245,13 +246,13 @@ export function ProjectRegradeRequestsPanel({
                 aria-expanded={open}
                 className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-left"
               >
-                <RegradeStatusChip status={r.status} />
+                <RegradeStatusBadge status={r.status} />
                 <span className="font-medium text-slate-800">{r.student_label}</span>
                 <span className="text-slate-600">
                   {r.target_kind === "test" ? "Test" : "Criterion"}:{" "}
                   {r.target_label || r.target_ref}
                 </span>
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-slate-600">
                   attempt #{r.attempt.attempt_number} · v{r.version.version}
                 </span>
                 {r.group ? (
@@ -260,17 +261,17 @@ export function ProjectRegradeRequestsPanel({
                   </span>
                 ) : null}
                 {r.previous_request_id !== null ? (
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-slate-600">
                     re-dispute of #{r.previous_request_id}
                   </span>
                 ) : null}
-                <span className="ml-auto text-xs text-slate-500">
-                  {new Date(r.created_at).toLocaleString()}
+                <span className="ml-auto text-xs text-slate-600">
+                  {formatDateTimeInTimeZone(r.created_at, timeZone)}
                 </span>
               </button>
               <Link
                 to={`/courses/${courseId}/code-projects/${projectId}/submissions/${r.attempt.id}?regrade_request=${r.id}`}
-                className="shrink-0 rounded border border-sky-600 px-2 py-1 text-xs font-medium text-sky-700 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                className="shrink-0 rounded border border-sky-700 px-2 py-1 text-xs font-medium text-sky-700 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-600"
               >
                 Open grading view
               </Link>
@@ -280,6 +281,7 @@ export function ProjectRegradeRequestsPanel({
                 courseId={courseId}
                 projectId={projectId}
                 requestId={r.id}
+                timeZone={timeZone}
                 onResolved={() => setReloadKey((k) => k + 1)}
               />
             ) : null}

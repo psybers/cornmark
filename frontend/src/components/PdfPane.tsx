@@ -655,7 +655,7 @@ export function PdfPane({
             }}
             className="w-14 rounded border border-slate-300 px-1 py-1 text-center focus-visible:outline-2 focus-visible:outline-sky-600"
           />
-          {pages !== null && <span className="text-slate-500">/ {pages}</span>}
+          {pages !== null && <span className="text-slate-600">/ {pages}</span>}
         </label>
         <button
           type="button"
@@ -739,7 +739,7 @@ export function PdfPane({
               onLoadError?.();
             }}
             loading={
-              <div className="flex h-full items-center justify-center text-sm text-slate-500">
+              <div className="flex h-full items-center justify-center text-sm text-slate-600">
                 Loading PDF…
               </div>
             }
@@ -778,7 +778,7 @@ export function PdfPane({
                     className={front ? undefined : "hidden"}
                     loading={
                       front ? (
-                        <div className="flex h-40 w-64 items-center justify-center text-sm text-slate-500">
+                        <div className="flex h-40 w-64 items-center justify-center text-sm text-slate-600">
                           Rendering page…
                         </div>
                       ) : null

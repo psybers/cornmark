@@ -12,7 +12,7 @@ import {
 import { QuizExportsPanel } from "../components/QuizExportsPanel";
 import { QuizReleaseControl } from "../components/QuizReleaseControl";
 import { QuizRegradeRequestsPanel } from "../components/QuizRegradeRequestsPanel";
-import { ErrorState, LoadingState } from "../components/states";
+import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -39,6 +39,7 @@ export function QuizReviewPage() {
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [isStaff, setIsStaff] = useState(false);
   const [isInstructor, setIsInstructor] = useState(false);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [release, setRelease] = useState<QuizReleaseState | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,6 +54,7 @@ export function QuizReviewPage() {
       setQuiz(q);
       setIsStaff(c.role === "instructor" || c.role === "ta");
       setIsInstructor(c.role === "instructor");
+      setTimeZone(c.lms_time_zone ?? null);
       setRelease(rel);
       setError(null);
     } catch (e) {
@@ -80,9 +82,7 @@ export function QuizReviewPage() {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineError>{error}</InlineError>
       ) : null}
 
       <section
@@ -97,11 +97,12 @@ export function QuizReviewPage() {
             courseId={courseId}
             quizId={quiz.id}
             release={release}
+            timeZone={timeZone}
             onChange={setRelease}
           />
         ) : null}
         {!release.released ? (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-600">
             Learners see no scores until grades are released. Release is
             permanent.
           </p>
@@ -116,7 +117,7 @@ export function QuizReviewPage() {
           <h2 id="quiz-regrade-heading" className="text-lg font-semibold">
             Regrade requests
           </h2>
-          <QuizRegradeRequestsPanel courseId={courseId} quizId={quiz.id} />
+          <QuizRegradeRequestsPanel courseId={courseId} quizId={quiz.id} timeZone={timeZone} />
         </section>
       ) : null}
 

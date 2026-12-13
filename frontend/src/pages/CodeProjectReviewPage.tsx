@@ -21,7 +21,8 @@ import {
 import { ConfirmAction } from "../components/ConfirmAction";
 import { ProjectExportBatchList } from "../components/ProjectExportBatchList";
 import { ProjectRegradeRequestsPanel } from "../components/ProjectRegradeRequestsPanel";
-import { ErrorState, LoadingState } from "../components/states";
+import { ErrorState, InlineError, LoadingState } from "../components/states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -57,7 +58,7 @@ function DistributionCard({
       <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
         {rows.map(([label, value]) => (
           <div key={label}>
-            <dt className="text-xs text-slate-500">{label}</dt>
+            <dt className="text-xs text-slate-600">{label}</dt>
             <dd className="tabular-nums text-slate-900">{value ?? "—"}</dd>
           </div>
         ))}
@@ -81,24 +82,24 @@ function ItemStatistics({
       </h2>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
-          <thead className="text-xs text-slate-500">
+          <thead className="text-xs text-slate-600">
             <tr>
-              <th className="px-4 py-2">Item</th>
-              <th className="px-4 py-2">Count</th>
-              <th className="px-4 py-2">Mean</th>
-              <th className="px-4 py-2">Median</th>
-              <th className="px-4 py-2">Std dev</th>
-              <th className="px-4 py-2">Min</th>
-              <th className="px-4 py-2">Max</th>
+              <th scope="col" className="px-4 py-2">Item</th>
+              <th scope="col" className="px-4 py-2">Count</th>
+              <th scope="col" className="px-4 py-2">Mean</th>
+              <th scope="col" className="px-4 py-2">Median</th>
+              <th scope="col" className="px-4 py-2">Std dev</th>
+              <th scope="col" className="px-4 py-2">Min</th>
+              <th scope="col" className="px-4 py-2">Max</th>
             </tr>
           </thead>
           <tbody>
             {items.map((item) => (
               <tr key={item.key} className="border-t border-slate-100">
-                <td className="px-4 py-2">
+                <th scope="row" className="px-4 py-2 text-left font-normal">
                   <span className="font-medium text-slate-800">{item.name}</span>
-                  <span className="ml-2 text-xs text-slate-500">/ {item.max_points}</span>
-                </td>
+                  <span className="ml-2 text-xs text-slate-600">/ {item.max_points}</span>
+                </th>
                 <td className="px-4 py-2 tabular-nums">{item.count}</td>
                 <td className="px-4 py-2 tabular-nums">{item.mean ?? "—"}</td>
                 <td className="px-4 py-2 tabular-nums">{item.median ?? "—"}</td>
@@ -128,6 +129,7 @@ export function CodeProjectReviewPage() {
   const [release, setRelease] = useState<ReleaseState | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
   const [isStaff, setIsStaff] = useState(false);
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -144,6 +146,7 @@ export function CodeProjectReviewPage() {
       setExports(ex);
       setIsInstructor(course.role === "instructor");
       setIsStaff(course.role === "instructor" || course.role === "ta");
+      setTimeZone(course.lms_time_zone ?? null);
       try {
         setRelease(await getProjectRelease(courseId, pid));
       } catch {
@@ -230,7 +233,7 @@ export function CodeProjectReviewPage() {
             <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800">
               Grades released to learners
             </span>{" "}
-            {release.released_at ? `on ${new Date(release.released_at).toLocaleString()}` : ""}
+            {release.released_at ? `on ${formatDateTimeInTimeZone(release.released_at, timeZone)}` : ""}
             {release.released_by_email ? ` by ${release.released_by_email}` : ""}.
             Grades cannot be un-released.
           </p>
@@ -276,28 +279,26 @@ export function CodeProjectReviewPage() {
       ) : null}
 
       {actionError ? (
-        <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {actionError}
-        </p>
+        <InlineError panel>{actionError}</InlineError>
       ) : null}
 
       <section className="grid gap-3 md:grid-cols-4">
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium uppercase text-slate-500">Complete</div>
+          <div className="text-xs font-medium uppercase text-slate-600">Complete</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums">
             {counts.complete ?? 0}/{(counts.total ?? review.students.length) + review.roster.missing}
           </div>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium uppercase text-slate-500">Missing</div>
+          <div className="text-xs font-medium uppercase text-slate-600">Missing</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums">{review.roster.missing}</div>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium uppercase text-slate-500">Processing</div>
+          <div className="text-xs font-medium uppercase text-slate-600">Processing</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums">{processing}</div>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium uppercase text-slate-500">Regrade pending</div>
+          <div className="text-xs font-medium uppercase text-slate-600">Regrade pending</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums">
             {(counts.regrade_pending ?? 0) + unresolvedRegrades}
           </div>
@@ -313,7 +314,7 @@ export function CodeProjectReviewPage() {
       <section className="rounded-lg border border-slate-200 bg-white p-4">
         <h2 className="font-semibold text-slate-900">Adjusted total histogram</h2>
         {review.statistics.histogram.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500">No complete scores yet.</p>
+          <p className="mt-2 text-sm text-slate-600">No complete scores yet.</p>
         ) : (
           <div className="mt-3 flex h-36 items-end gap-1" aria-label="Adjusted total histogram">
             {review.statistics.histogram.map((bucket) => (
@@ -325,7 +326,7 @@ export function CodeProjectReviewPage() {
                   }}
                   title={`${bucket.lower}–${bucket.upper}: ${bucket.count}`}
                 />
-                <div className="text-[10px] tabular-nums text-slate-500">{bucket.count}</div>
+                <div className="text-[10px] tabular-nums text-slate-600">{bucket.count}</div>
               </div>
             ))}
           </div>
@@ -347,7 +348,7 @@ export function CodeProjectReviewPage() {
                 : "No approval for the current results revision."}
             </p>
             {!canApprove ? (
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-slate-600">
                 Approval requires every selected student to be fully graded and no
                 active regrade. Missing work is not silently converted to zero.
               </p>
@@ -376,7 +377,7 @@ export function CodeProjectReviewPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
           <div>
             <h2 className="font-semibold text-slate-900">Regrade</h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               {review.regrade.active
                 ? `Regrade running: ${review.regrade.completed_items}/${review.regrade.total_items} complete`
                 : `${review.regrade.pending_attempts} attempt${review.regrade.pending_attempts === 1 ? "" : "s"} pending regrade`}
@@ -386,13 +387,13 @@ export function CodeProjectReviewPage() {
             type="button"
             disabled={busy !== null || review.regrade.pending_attempts === 0 || review.regrade.active}
             onClick={() => void act("regrade", () => triggerProjectRegrade(courseId, pid))}
-            className="rounded bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+            className="rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-800 disabled:opacity-50"
           >
             Regrade selected attempts
           </button>
         </div>
         <div className="px-4 py-3">
-          <ProjectRegradeRequestsPanel courseId={courseId} projectId={pid} />
+          <ProjectRegradeRequestsPanel courseId={courseId} projectId={pid} timeZone={timeZone} />
         </div>
       </section>
 
@@ -462,31 +463,31 @@ export function CodeProjectReviewPage() {
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="text-xs text-slate-500">
+            <thead className="text-xs text-slate-600">
               <tr>
-                <th className="px-4 py-2">Student</th>
-                <th className="px-4 py-2">State</th>
-                <th className="px-4 py-2">Automated</th>
-                <th className="px-4 py-2">Manual</th>
-                <th className="px-4 py-2">Adjusted total</th>
-                <th className="px-4 py-2">Export</th>
+                <th scope="col" className="px-4 py-2">Student</th>
+                <th scope="col" className="px-4 py-2">State</th>
+                <th scope="col" className="px-4 py-2">Automated</th>
+                <th scope="col" className="px-4 py-2">Manual</th>
+                <th scope="col" className="px-4 py-2">Adjusted total</th>
+                <th scope="col" className="px-4 py-2">Export</th>
               </tr>
             </thead>
             <tbody>
               {review.students.map((student) => (
                 <tr key={student.enrollment_id} className="border-t border-slate-100">
-                  <td className="px-4 py-2">
+                  <th scope="row" className="px-4 py-2 text-left font-normal">
                     {student.selected_attempt_id ? (
                       <Link
                         to={`/courses/${courseId}/code-projects/${pid}/submissions/${student.selected_attempt_id}`}
-                        className="font-medium text-sky-800 hover:underline"
+                        className="font-medium text-sky-800 underline underline-offset-2"
                       >
                         {student.student_name}
                       </Link>
                     ) : (
                       student.student_name
                     )}
-                  </td>
+                  </th>
                   <td className="px-4 py-2">{student.state.replaceAll("_", " ")}</td>
                   <td className="px-4 py-2 tabular-nums">{student.automated_total ?? "—"}</td>
                   <td className="px-4 py-2 tabular-nums">{student.manual_total ?? "—"}</td>
