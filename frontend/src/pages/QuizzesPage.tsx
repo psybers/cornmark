@@ -29,6 +29,7 @@ import {
   type FieldErrorTargets,
 } from "../components/formErrors";
 import { PageHeader, PageState } from "../components/PageHeader";
+import { PhaseLink } from "../components/PhaseLink";
 import { QuizSyncPromptsPanel } from "../components/QuizSyncPromptsPanel";
 import { SubmissionProgress } from "../components/SubmissionProgress";
 import { StatusBadge } from "../components/StatusBadge";
@@ -193,6 +194,9 @@ export function QuizzesPage() {
                   Open / Due
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
+                  Actions
+                </th>
+                <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Submissions
                 </th>
               </tr>
@@ -218,6 +222,22 @@ export function QuizzesPage() {
                   <td className="px-3 py-2">{formatPoints(q.points_possible)}</td>
                   <td className="px-3 py-2 text-slate-600">
                     {`${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`}
+                  </td>
+                  <td className="px-3 py-2">
+                    <span className="flex gap-3">
+                      <PhaseLink to={`/courses/${courseId}/quizzes/${q.id}/outline`}>
+                        Outline
+                      </PhaseLink>
+                      <PhaseLink to={`/courses/${courseId}/quizzes/${q.id}/submissions`}>
+                        Submissions
+                      </PhaseLink>
+                      <PhaseLink to={`/courses/${courseId}/quizzes/${q.id}/grading`}>
+                        Grading
+                      </PhaseLink>
+                      <PhaseLink to={`/courses/${courseId}/quizzes/${q.id}/review`}>
+                        Review
+                      </PhaseLink>
+                    </span>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     <SubmissionProgress
