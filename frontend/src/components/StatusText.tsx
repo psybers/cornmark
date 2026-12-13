@@ -19,8 +19,10 @@ interface StatusTextProps {
   tone?: "polite" | "assertive";
   className?: string;
   id?: string;
-  /** Use a span inside buttons, paragraphs, table rows, and other
-   * phrasing-content contexts; standalone status text remains a paragraph. */
+  /** Use a span inside paragraphs, table cells, and other phrasing-content
+   * contexts; standalone status text remains a paragraph. Never place a live
+   * region inside a <button> or other interactive element — put it beside
+   * the control instead. */
   as?: "p" | "span";
 }
 
