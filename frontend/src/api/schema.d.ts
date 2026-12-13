@@ -1575,11 +1575,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description GET the Canvas gradebook-import CSV (instructors only).
+         * @description GET the Canvas gradebook-import CSV (course members read).
          *
          *     Carries real student names and identifiers for Canvas's gradebook
-         *     importer, so it is restricted to instructors — unlike the review
-         *     CSV, which members may download for record-keeping.
+         *     importer. Downloading the file grants no LMS write access; starting
+         *     or reconciling an LMS grade export remains instructor-only.
          */
         get: operations["courses_assignments_grading_review_gradebook_export_retrieve"];
         put?: never;

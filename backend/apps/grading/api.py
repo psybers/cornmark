@@ -1104,17 +1104,16 @@ class ReviewExportView(APIView):
 
 
 class GradebookExportView(APIView):
-    """GET the Canvas gradebook-import CSV (instructors only).
+    """GET the Canvas gradebook-import CSV (course members read).
 
     Carries real student names and identifiers for Canvas's gradebook
-    importer, so it is restricted to instructors — unlike the review
-    CSV, which members may download for record-keeping.
+    importer. Downloading the file grants no LMS write access; starting
+    or reconciling an LMS grade export remains instructor-only.
     """
 
     @extend_schema(responses={(200, "text/csv"): OpenApiTypes.BINARY})
     def get(self, request: Request, course_id: str, assignment_id: int) -> HttpResponse:
-        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
-        _instructor_only(membership)
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
         dataset = services.review_dataset(assignment=assignment)
         body = services.gradebook_csv(assignment=assignment, dataset=dataset)
         response = HttpResponse(body, content_type="text/csv; charset=utf-8")

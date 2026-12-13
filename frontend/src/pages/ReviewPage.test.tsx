@@ -383,7 +383,7 @@ describe("ReviewPage", () => {
       "/api/v1/courses/c1/assignments/7/grading/review/export/",
     );
 
-    // Instructor-only Canvas gradebook-import CSV link.
+    // Canvas gradebook-import CSV link.
     const gradebookCsv = screen.getByRole("link", { name: "Download gradebook CSV" });
     expect(gradebookCsv).toHaveAttribute(
       "href",
@@ -757,10 +757,10 @@ describe("ReviewPage", () => {
     expect(
       screen.queryByRole("button", { name: "Retry failed" }),
     ).not.toBeInTheDocument();
-    // The Canvas gradebook CSV carries real names — instructors only.
+    // TAs may download either CSV; LMS export mutations stay instructor-only.
     expect(
-      screen.queryByRole("link", { name: "Download gradebook CSV" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", { name: "Download gradebook CSV" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Download CSV" }),
     ).toBeInTheDocument();

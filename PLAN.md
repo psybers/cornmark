@@ -11,7 +11,7 @@ This document defines the product scope, default decisions, dependencies, and ac
 The primary workflow is **connect → sync course roster → import LMS PDFs or upload/split/match exam scans → outline → rubric → grade → review → export**.
 
 - **Instructor:** connects an LMS account, manages course membership among existing users, syncs the student roster, configures exams/templates, uploads and matches scans, edits rubrics, grades, reviews, and exports.
-- **Teaching assistant (TA):** accesses assigned courses, views PDFs, grades, and reviews course results. Cannot manage members, change assignment structure/rubrics, or export grades.
+- **Teaching assistant (TA):** accesses assigned courses, views PDFs, grades, reviews course results, and downloads review/gradebook-import CSV files. Cannot manage members, change assignment structure/rubrics, approve review for export, or export grades to the LMS.
 - **Operator / Django superadmin:** deploys and maintains the Docker Compose installation and creates all login users through Django admin. Staff course access remains explicitly course-scoped; imported students do not become login users.
 
 | Milestone | Phases | Demoable outcome |
@@ -37,7 +37,7 @@ M2 is a usable internal grading pilot. M3 is required before production use. M4,
 - Course-level Canvas roster sync before exam matching; blank exam templates with instructor-marked name/ID regions; template-based splitting, OCR-assisted roster matching, and a review/override page.
 - Nested question outlines, additive or deductive rubrics, rubric groups and copying.
 - Question-by-question grading, manual scores, adjustments, comments, saved views, revision history, and progress.
-- Course-scoped instructor/TA membership, review statistics, CSV export, and instructor-triggered LMS total-score export.
+- Course-scoped instructor/TA membership, review statistics, member-readable CSV downloads, and instructor-triggered LMS total-score export.
 - A fully offline demo/test path that never calls a live LMS.
 
 ### Explicitly deferred
@@ -522,13 +522,13 @@ Tasks:
 **Depends on:** Phase 8.
 
 Tasks:
-- Build student totals, question breakdowns, histogram, mean/median/population standard deviation/min/max, and CSV export with spreadsheet-formula escaping.
+- Build student totals, question breakdowns, histogram, mean/median/population standard deviation/min/max, and member-readable CSV downloads with spreadsheet-formula escaping where applicable.
 - Compute statistics only for fully graded eligible active submissions; label the denominator and excluded/missing/incomplete counts. Use the same authoritative totals in UI, CSV, and LMS payloads.
 - Add instructor review acknowledgment tied to a results revision and export preview with destination, score snapshot, eligible students, and blockers. For uploaded exams, enforce assignment-wide match completion before review approval or export; recheck before each remote write and block remaining writes if a new batch or identity correction invalidates eligibility.
 - Export total scores only, on explicit instructor confirmation. Do not send comments by default or overwrite unrelated LMS feedback. Never export a zero for missing work automatically.
 - Persist per-student outcomes, retry only failed items, and detect result changes since preview/review. Before each remote write, verify the item still matches the approved revision. Report provider/network ambiguity and support reconciliation before retrying uncertain writes.
 
-**Gate:** Fixture aggregates match independently calculated expectations; incomplete work is not treated as zero. A grade change or identity correction invalidates review/preview. An unresolved or unverified exam packet blocks assignment-wide review approval/export; a new batch blocks remaining queued export writes. Identity correction preserves packet scores and rejects unresolved student collisions. Fake-adapter tests prove correct Canvas user/assignment targets for both LMS imports and uploaded exams, rejection of unconfirmed identities, no TA export, partial-success reporting, and safe retries. Demo export records payloads and cannot contact a live LMS. Live passback remains a release verification item until tested against an instructor-authorized test assignment.
+**Gate:** Fixture aggregates match independently calculated expectations; incomplete work is not treated as zero. A grade change or identity correction invalidates review/preview. An unresolved or unverified exam packet blocks assignment-wide review approval/export; a new batch blocks remaining queued export writes. Identity correction preserves packet scores and rejects unresolved student collisions. Fake-adapter tests prove correct Canvas user/assignment targets for both LMS imports and uploaded exams, rejection of unconfirmed identities, no TA-triggered LMS export, partial-success reporting, and safe retries. Demo export records payloads and cannot contact a live LMS. Live passback remains a release verification item until tested against an instructor-authorized test assignment.
 
 ### Phase 10 — Release verification and operations
 
