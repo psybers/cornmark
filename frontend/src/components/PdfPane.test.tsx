@@ -282,9 +282,11 @@ describe("PdfPane", () => {
   it("enables the PDF text layer so embedded text is screen-reader accessible", async () => {
     renderPane();
     await waitFor(() => expect(pdfMock.pageProps.length).toBeGreaterThan(0));
-    for (const props of pdfMock.pageProps) {
-      expect(props.renderTextLayer).not.toBe(false);
-    }
+    // Exactly one buffer renders the text layer (the front one);
+    // hidden duplicates could collide on pdf.js marked-content IDs.
+    const enabled = pdfMock.pageProps.filter((props) => props.renderTextLayer !== false);
+    expect(enabled.length).toBeGreaterThan(0);
+    expect(pdfMock.pageProps.some((props) => props.renderTextLayer === false)).toBe(true);
   });
 
   it("offers a clearly labelled path to open the PDF in the native viewer", async () => {
@@ -312,8 +314,13 @@ describe("PdfPane", () => {
     fireEvent.pointerDown(textSpan, { button: 0, pointerId: 7, clientX: 10, clientY: 10 });
     expect(setPointerCapture).not.toHaveBeenCalled();
 
+    // The text-layer container fills the whole page; drag-panning must
+    // still work when the press lands on it (scans have no text spans).
+    fireEvent.pointerDown(textLayer, { button: 0, pointerId: 9, clientX: 10, clientY: 10 });
+    expect(setPointerCapture).toHaveBeenCalledTimes(1);
+
     // Panning outside the text layer is unaffected.
     fireEvent.pointerDown(viewport, { button: 0, pointerId: 8, clientX: 10, clientY: 10 });
-    expect(setPointerCapture).toHaveBeenCalled();
+    expect(setPointerCapture).toHaveBeenCalledTimes(2);
   });
 });

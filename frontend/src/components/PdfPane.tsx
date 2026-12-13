@@ -536,9 +536,16 @@ export function PdfPane({
     if (e.target instanceof HTMLElement && e.target.closest("button, a, input, select, textarea")) {
       return;
     }
-    // Text-layer spans: let the browser select text instead of panning.
-    // Keyboard and pan-pad panning remain available regardless.
-    if (e.target instanceof HTMLElement && e.target.closest(".react-pdf__Page__textContent")) {
+    // Actual text spans (never the layer container, which covers the
+    // whole page): let the browser select text instead of panning.
+    // The container itself is pointer-events:none (see index.css), so
+    // scans without embedded text pan exactly as before. Keyboard and
+    // pan-pad panning remain available regardless.
+    if (
+      e.target instanceof HTMLElement &&
+      e.target.tagName === "SPAN" &&
+      e.target.closest(".react-pdf__Page__textContent")
+    ) {
       return;
     }
     try {
@@ -895,10 +902,14 @@ export function PdfPane({
                     rotate={rotation}
                     renderAnnotationLayer={false}
                     // The text layer is the document's screen-reader
-                    // representation for PDFs with embedded text
-                    // (renderTextLayer defaults to true). Scanned
+                    // representation for PDFs with embedded text.
+                    // Rendered only in the front buffer: the hidden
+                    // buffer is display:none yet shares pdf.js
+                    // marked-content IDs that aria-owns references
+                    // could resolve to hidden content. Scanned
                     // handwriting has no embedded text, so nothing
                     // extra renders there.
+                    renderTextLayer={front}
                     onRenderSuccess={id === "a" ? onRenderA : onRenderB}
                     className={front ? undefined : "hidden"}
                     loading={

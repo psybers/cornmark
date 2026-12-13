@@ -1268,8 +1268,9 @@ export function GradingPage() {
               <QuestionRegionDescription
                 questionTitle={questionTitle ?? "Selected question"}
                 regions={questionId === null
-                    ? undefined
-                    : workspace?.question_regions?.[String(questionId)] ?? []}
+                  ? undefined
+                  : workspace?.question_regions?.[String(questionId)] ?? []}
+                rotation={rotation}
               />
               <PdfPane
                 url={pdfUrl ?? ""}

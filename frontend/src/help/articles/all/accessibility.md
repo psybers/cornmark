@@ -11,8 +11,8 @@ order: 30
 
 CornMark displays scanned exams and PDF submissions in a built-in viewer.
 
-- **Born-digital PDFs** (exported from Word, LaTeX, or a text editor) carry embedded text. The viewer exposes that text to screen readers in reading order, and you can select and copy it.
-- **Every viewer has an "Open PDF" link** in its toolbar. This opens the document in your browser's or device's own PDF viewer in a new tab, which may offer a more accessible reading experience than the in-app viewer — for example tagged reading order, headings, and reflow.
+- **Born-digital PDFs** (exported from Word, LaTeX, or a text editor) carry embedded text. The viewer exposes that text to screen readers, and you can select and copy it. How meaningful the reading order is depends on how the PDF was made: properly tagged PDFs expose real structure, while untagged ones fall back to raw content order, which can be jumbled.
+- **Every viewer has an "Open PDF" link** in its toolbar. This opens the document in your browser's or device's own PDF viewer in a new tab, which may offer a more accessible reading experience than the in-app viewer — for example tagged reading order, headings, reflow, and access to links and form fields the in-app viewer does not surface.
 
 ## Scanned and handwritten work
 

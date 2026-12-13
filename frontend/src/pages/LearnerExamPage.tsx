@@ -586,6 +586,7 @@ export function LearnerExamPage() {
                     <QuestionRegionDescription
                       questionTitle={selectedQuestion?.title ?? "Selected question"}
                       regions={regionsForQuestion}
+                      rotation={rotation}
                     />
                     <PdfPane
                     url={pdfUrl}

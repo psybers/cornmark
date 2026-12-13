@@ -43,13 +43,20 @@ viewer offers a labelled "Open PDF" path to the browser's native viewer;
 and the help center documents the alternative workflow for handwritten
 work plus tagged-PDF authoring guidance.
 
-What remains: for **scans of printed text** (not handwriting — that has
-no reliable automated path and stays on the documented manual
-alternative), provide OCR-extracted text associated with page/region,
-with confidence and error handling. This needs a backend extraction
-pipeline (the existing identity-OCR infrastructure is region-scoped and
-does not generalize), storage, API surface, and viewer presentation, and
-is a substantial feature of its own.
+What remains:
+
+1. For **scans of printed text** (not handwriting — that has no reliable
+   automated path and stays on the documented manual alternative),
+   provide OCR-extracted text associated with page/region, with
+   confidence and error handling. This needs a backend extraction
+   pipeline (the existing identity-OCR infrastructure is region-scoped
+   and does not generalize), storage, API surface, and viewer
+   presentation, and is a substantial feature of its own.
+2. PDF annotations (links, form fields) remain unavailable in the in-app
+   viewers (`renderAnnotationLayer` is disabled because the grading
+   viewers are interaction surfaces, not form-fill contexts). The
+   labelled Open-PDF path mitigates but does not remove this gap;
+   a read-only annotation layer exposure is a possible future slice.
 
 
 ---

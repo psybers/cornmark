@@ -18,7 +18,7 @@ describe("QuestionRegionDescription", () => {
       screen.getByText(/Answer region for "Question 3: Photosynthesis" on page 2/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/positioned 10% across and 25% down the page, spanning 80% of the page width and 40% of the page height/),
+      screen.getByText(/positioned approximately 10% across and 25% down the displayed page, spanning 80% of the page width and 40% of the page height/),
     ).toBeInTheDocument();
     expect(screen.getByText(/on page 4/)).toBeInTheDocument();
   });

@@ -19,6 +19,7 @@ import { Document, Page, pdfjs } from "react-pdf";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 import { useDialogFocus } from "../lib/useDialogFocus";
+import { NewTabLink } from "./NewTabLink";
 import { MAX_ZOOM, MIN_ZOOM, rotateRegionRect } from "./PdfPane";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -210,6 +211,13 @@ export function PdfViewerDialog({
           >
             Rotate
           </button>
+          <NewTabLink
+            href={url}
+            aria-label="Open the PDF in a new tab — your browser's built-in viewer may be more accessible for reading document text"
+            className="text-xs text-sky-700 underline hover:text-sky-900"
+          >
+            Open PDF
+          </NewTabLink>
         </div>
 
         <div className="h-full overflow-auto p-8 pt-14">
