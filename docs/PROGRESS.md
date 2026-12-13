@@ -5018,3 +5018,41 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — `cd frontend && pnpm lint && pnpm typecheck` clean. Full `cd frontend && pnpm test` → **102 files / 973 tests passed**. `cd frontend && pnpm build` succeeded with only the existing large-chunk warning. `git diff --check` clean.
 - **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
 - **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
+
+## Accessibility remediation — A11Y-11 timed-quiz announcements (2026-12-12)
+
+### Completed
+
+- The learner quiz countdown keeps `role="timer"` (implicit `aria-live="off"`) so it is not continuously read, and a visually hidden polite live region now carries deliberate sparse announcements.
+- Milestones at 10 minutes, 5 minutes, and 1 minute announce once as they are crossed; milestones already passed when the timer appears (including short assessments and extra-time restarts) are skipped rather than announced immediately.
+- The 30-second attempt resync now drives a polite "Additional time has been granted" announcement when a staff-granted extension moves the deadline, so accommodated learners perceive the new deadline before the stale one would fire.
+- Automatic submission announces "Time expired — the quiz was submitted automatically"; any transition to the submitted state (auto-submit, server sweep, or another tab) moves focus to the submission status line so the locked/read-only state is announced instead of focus being lost with the removed controls.
+- Removed completed issue A11Y-11 from `ADA-PLAN.md`; the remaining audit items are unchanged.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-a11y-quiztimer`)
+
+- `cd frontend && npx vitest run src/pages/LearnerQuizPage.test.tsx` — **37 passed**, including new regression coverage for the one-minute milestone firing once, no announcement for already-passed milestones, extra-time announcement on resync, and auto-submit announcement plus focus move.
+- `cd frontend && pnpm typecheck && pnpm lint` — clean.
+- `cd frontend && npx vitest run` — **938 passed** across 99 test files.
+
+## Accessibility remediation — A11Y-09 grading/review table semantics (2026-12-12)
+
+### Completed
+
+- Student/subject first cells in the exam grading matrix, quiz grading matrix, code-project grading matrix, review pages (export items, per-question breakdown, student totals, code-project review item/score tables), submission lists, and the manual-criteria scoring table are now `<th scope="row">` row headers instead of bare `<td>` cells, so screen readers announce the student/criterion context while navigating rows.
+- Repetitive matrix-cell links now carry explicit accessible names via `aria-label` (e.g. "Grade Amy First, Question 2 — currently ungraded") instead of relying on non-exposed `title` attributes or bare status text like "0/10"/"ungraded". Attempt-number links in the code-project submission list include the student name.
+- `scope="col"` is applied consistently across table headers (review pages, export panels, submission lists, manual-criteria table), and the empty manual-criteria action column header now has visually hidden "Actions" text.
+- Removed completed issue A11Y-09 from `ADA-PLAN.md`; the remaining audit items are unchanged.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-a11y-tables`)
+
+- `cd frontend && pnpm typecheck && pnpm lint` — clean.
+- Focused vitest suites for all touched pages — green, including a new regression test asserting `rowheader` roles and contextual matrix-cell link names in the exam grading matrix.
+- Existing tests referencing old bare link names were updated to the improved accessible names.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only.
+
+
+- Manual screen-reader table navigation (plan item 5) requires human verification; the semantic markup enabling it is covered by the regression tests above.
