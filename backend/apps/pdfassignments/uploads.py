@@ -159,10 +159,10 @@ def submit_pdf(
     ``created=False`` marks an idempotent replay: re-uploading bytes
     identical to the newest attempt's file returns that version instead
     of stacking a duplicate (double-submit/race safe — all intake
-    serializes on the pdf row lock). ``actor`` + ``staff_override`` +
-    ``late_penalty_exempt`` implement the ADR 0118 staff on-behalf
-    path: the acting user is recorded, the acceptance deadline is
-    bypassed, and the version's penalty is waived when requested.
+    serializes on the pdf row lock). ``actor`` is recorded on the version
+    for both learner self-uploads (group provenance) and the ADR 0118
+    staff on-behalf path; ``staff_override`` + ``late_penalty_exempt``
+    implement the on-behalf deadline bypass and penalty waiver.
     """
     # Cheap unlocked pre-check so out-of-window/malformed ordering gives
     # the deadline error without paying sandboxed parse cost; the locked
@@ -290,7 +290,10 @@ def _uploader_name(version: SubmissionVersion) -> str:
 
 
 def _version_document(
-    version: SubmissionVersion, selection_state: list[dict[str, Any]] | None = None
+    version: SubmissionVersion,
+    selection_state: list[dict[str, Any]] | None = None,
+    *,
+    for_learner: bool = False,
 ) -> dict[str, Any]:
     files = [
         {
@@ -309,20 +312,33 @@ def _version_document(
         # from learner documents by ``_learner_submission_doc``.
         "submitted_on_behalf": version.submitted_on_behalf,
         "late_penalty_exempt": version.late_penalty_exempt,
+        # Learner-facing documents never carry login emails (a group
+        # member's address is not theirs to see, and ADR 0118 hides the
+        # staff actor entirely).
         "submitted_by_email": (
-            version.submitted_by.email
-            if version.submitted_by is not None
-            and not version.submission.assignment.course.anonymous_grading
-            else None
+            None
+            if for_learner
+            else (
+                version.submitted_by.email
+                if version.submitted_by is not None
+                and not version.submission.assignment.course.anonymous_grading
+                else None
+            )
         ),
         # Roster name of the group member who uploaded this attempt.
-        # Empty for LMS imports, staff on-behalf submissions (ADR 0118 —
-        # learners never see which staff account acted), and in
-        # anonymous-grading courses (student identity stays hidden).
+        # Empty for LMS imports and staff on-behalf submissions (ADR 0118
+        # — learners never see which staff account acted). ADR 0065 hides
+        # real names from staff in anonymous-grading courses, but
+        # student-facing views always show the real name — group members
+        # already see each other in group management.
         "submitted_by_name": (
-            ""
-            if version.submission.assignment.course.anonymous_grading
-            else _uploader_name(version)
+            _uploader_name(version)
+            if for_learner
+            else (
+                ""
+                if version.submission.assignment.course.anonymous_grading
+                else _uploader_name(version)
+            )
         ),
         "page_count": files[0]["page_count"] if files else None,
         "files": files,
@@ -342,7 +358,7 @@ def subject_dict(submission: Submission) -> dict[str, Any]:
     return {"kind": _SUBJECT_KIND_INDIVIDUAL, "enrollment_id": submission.enrollment_id}
 
 
-def submission_document(submission: Submission) -> dict[str, Any]:
+def submission_document(submission: Submission, *, for_learner: bool = False) -> dict[str, Any]:
     """Submission + full attempt history (staff and owner-learner shape)."""
     versions = list(submission.versions.prefetch_related("files").order_by("-attempt", "-id"))
     # One outline load + one selection query for the whole history
@@ -354,7 +370,10 @@ def submission_document(submission: Submission) -> dict[str, Any]:
         "subject": subject_dict(submission),
         "attempt_count": len(versions),
         "versions": [
-            _version_document(v, selection_state=selection_map.get(v.pk, [])) for v in versions
+            _version_document(
+                v, selection_state=selection_map.get(v.pk, []), for_learner=for_learner
+            )
+            for v in versions
         ],
     }
 

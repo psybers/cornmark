@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import {
   learnerQuizResponseFileUrl,
@@ -332,6 +332,20 @@ export function QuizQuestionAnswer({
   ) : null;
   const [rejectedFile, setRejectedFile] = useState<string | null>(null);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
+  // Mirror ConfirmAction's keyboard contract for this compact inline
+  // variant: focus moves to Confirm on expansion and back to Remove on
+  // cancellation, with Escape dismissing.
+  const removeTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const removeConfirmRef = useRef<HTMLButtonElement | null>(null);
+  const restoreRemoveFocusRef = useRef(false);
+  useEffect(() => {
+    if (confirmingRemove) {
+      removeConfirmRef.current?.focus();
+    } else if (restoreRemoveFocusRef.current) {
+      restoreRemoveFocusRef.current = false;
+      removeTriggerRef.current?.focus();
+    }
+  }, [confirmingRemove]);
 
   const pickFile = (files: File[], allowed: string[] | null | undefined) => {
     const file = files[0];
@@ -583,9 +597,18 @@ export function QuizQuestionAnswer({
                 ) : null}
                 {!disabled ? (
                   confirmingRemove ? (
-                    <span className="inline-flex items-center gap-2 text-xs">
+                    <span
+                      className="inline-flex items-center gap-2 text-xs"
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape" && !fileBusy) {
+                          restoreRemoveFocusRef.current = true;
+                          setConfirmingRemove(false);
+                        }
+                      }}
+                    >
                       <span className="text-slate-700">Remove this file?</span>
                       <button
+                        ref={removeConfirmRef}
                         type="button"
                         disabled={fileBusy}
                         onClick={() => {
@@ -598,7 +621,10 @@ export function QuizQuestionAnswer({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setConfirmingRemove(false)}
+                        onClick={() => {
+                          restoreRemoveFocusRef.current = true;
+                          setConfirmingRemove(false);
+                        }}
                         className="text-slate-600 hover:underline"
                       >
                         Keep
@@ -608,8 +634,10 @@ export function QuizQuestionAnswer({
                     <>
                       {" "}
                       <button
+                        ref={removeTriggerRef}
                         type="button"
                         disabled={fileBusy}
+                        aria-expanded={confirmingRemove}
                         onClick={() => setConfirmingRemove(true)}
                         className="text-red-700 underline disabled:opacity-50"
                       >

@@ -203,17 +203,18 @@ describe("CodeProjectReviewPage", () => {
     expect(screen.getByText(/Batch #3/)).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "Ada Learner" });
     expect(link).toHaveAttribute("href", "/courses/1/code-projects/2/submissions/7");
-    expect(screen.getByRole("heading", { name: "Regrade" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Test re-evaluation" })).toBeInTheDocument();
+    expect(document.title).toBe("CornMark — Project review & export");
   });
 
-  it("lets staff approve current results and trigger a regrade", async () => {
+  it("lets staff approve current results and trigger test re-evaluation", async () => {
     const requests = stubFetch();
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Approve results" }));
     await waitFor(() =>
       expect(requests.some((r) => r.method === "POST" && r.url.endsWith("/review/approve/"))).toBe(true),
     );
-    await userEvent.click(screen.getByRole("button", { name: "Regrade selected attempts" }));
+    await userEvent.click(screen.getByRole("button", { name: "Re-evaluate selected attempts" }));
     await waitFor(() =>
       expect(requests.some((r) => r.method === "POST" && r.url.endsWith("/regrade/"))).toBe(true),
     );
@@ -248,7 +249,7 @@ describe("CodeProjectReviewPage", () => {
     await screen.findByRole("heading", { name: "Review & export" });
     expect(screen.queryByRole("button", { name: /Approve/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Export grades to LMS" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Regrade selected attempts" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Re-evaluate selected attempts" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Release grades to learners" })).toBeInTheDocument();
   });
 

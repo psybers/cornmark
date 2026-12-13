@@ -2,6 +2,39 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Accessibility remediation — A11Y-05 shared modal focus management (2026-12-12)
+
+### Completed
+
+- New shared hook `frontend/src/lib/useDialogFocus.ts`: moves focus into the dialog on open (first focusable or an explicit `initialFocus`), traps Tab/Shift+Tab, routes Escape through a caller callback, and restores focus to the opener on close. Dialogs keep `role="dialog"`/`aria-modal="true"`, which removes the background from the accessibility tree while the trap handles keyboard focus.
+- Converted every fixed-overlay modal to the hook: grading workspace help/page-selections/unsaved-navigation dialogs (the navigation guard previously had no focus management at all; Escape now means "stay" rather than discarding edits), `OnBehalfSubmitDialog` (previously Escape-only), `AttemptDebugDialog`, `GradingShortcutHelpDialog`, `PdfViewerDialog` (arrow-key page stepping preserved separately), `ScreenshotLightbox`, the AnswerGroups unfinalized-groups warning, and the ExamTemplate add-version wizard.
+- Naming normalized: dialogs reference their visible heading with `aria-labelledby` where one exists (`aria-label` retained for the heading-less PDF viewer).
+- `MarkdownEditor`'s floating annotation editor was audited and deliberately excluded — it is a non-modal popover (no backdrop, no aria-modal, background stays interactive), not a modal dialog.
+- Converged with the `ModalDialog` card primitive (introduced for the duplicate-exam/project workflows on main): it now consumes `useDialogFocus` internally, so there is exactly one focus-management implementation; custom-layout overlays (full-screen viewer, lightbox) use the hook directly.
+- Deep-review hardening: focusable detection now includes `<summary>` and uses `:disabled` semantics (so fieldset-disabled controls are excluded); a module-level open-dialog stack makes only the topmost dialog handle Tab/Escape; annotation j/k/arrow selection keys in the code-project attempt view no longer act behind open modals; dialog naming normalized to `aria-labelledby` on visible headings (including OnBehalfSubmit and the grading-page dialogs).
+- Removed completed issue A11Y-05 from `ADA-PLAN.md`.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-a11y-modals`)
+
+- `cd frontend && pnpm typecheck` — clean; `pnpm lint` — clean.
+- New regression coverage: `useDialogFocus.test.tsx` (7 hook tests: initial focus, explicit target, both trap directions, Escape, restoration, closed-passivity) plus per-dialog focus/trap/Escape/restore tests in AnswerGroupsPage, ExamTemplatePage, ScreenshotLightbox, GradingWorkspaceShortcuts, PdfViewerDialog, GradingPage (unsaved-changes dialog), and CodeProjectAttemptPage (debug dialog) suites.
+## Accessibility remediation — A11Y-02 keyboard-operable PDF panning (2026-12-12)
+
+### Completed
+
+- `PdfPane`'s viewport is now a focusable named region (`role="group"`, `aria-label` via the new `viewerLabel` prop, visible focus ring) — keyboard users can reach it by Tab.
+- Keyboard panning inside the focused viewer: arrow keys pan in small steps, Shift+arrows and PageUp/PageDown pan in large steps, Home returns to the initial centred position, and +/- zoom. Handled keys stop propagating, so the grading workspace's global arrow shortcuts do not fire while panning — the shortcut-help dialogs in GradingPage, QuizQuestionGradePage, and ProjectManualGradePage document the viewer-scoped keys.
+- Single-pointer pan controls (WCAG 2.5.7 dragging-movement alternative): a compact directional pad floats at the viewport's bottom-left, so panning no longer requires a drag gesture.
+- Plain wheel/trackpad scrolling is no longer unconditionally intercepted: when the whole page fits inside the viewport there is nothing to pan and the browser's normal scroll behavior is preserved.
+- Keyboard instructions are available both as screen-reader-only text and as a subtle visible hint inside the viewport.
+- Review hardening: pointer presses on the pan pad are excluded from the viewport's drag capture (clicks could otherwise be retargeted or double-pan), modified browser/system shortcuts (Ctrl/⌘+±, Alt+arrows) pass through untouched, the wheel-intercept fit check only trusts measurements keyed to the current render and never fires during a zoom gesture, and the help entries live only on pages that actually embed `PdfPane` (GradingPage documents the focus-scoped PageUp/PageDown override).
+- Removed completed issue A11Y-02 from `ADA-PLAN.md`.
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-a11y-pdfpan`)
+
+- `cd frontend && pnpm typecheck` — clean.
+- `npx vitest run src/components/PdfPane.test.tsx` — 8 tests passing, including new coverage: focusable named region, arrow/Shift/PageUp/Home pan math, +/- zoom wiring, non-propagation to window-level shortcut listeners, and single-pointer pan-pad controls.
+
 ## 2025 accessibility remediation: A11Y-07 contrast tokens
 
 - Replaced `bg-sky-600` primary-action backgrounds (4.06:1 white text, below 4.5:1) with `bg-sky-700` (≈5.9:1) and adjusted hover states accordingly across staff and learner actions.
@@ -5011,6 +5044,36 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Not applicable / not run** — backend lint/type/tests and API drift checks: no backend/API contract change. Live browser workflow specs were not run locally because they reset shared demo state; CI covers the updated quiz workflow path.
 - **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
 
+### Learner privacy follow-up: uploader email exposure and review fixes (branch `devin/ux-privacy-fix`)
+
+- **Change** — post-merge review follow-up for PR #528 (learner UX batch 3):
+  - **Privacy fix**: the learner PDF assignment-detail endpoint embedded the raw staff-shaped submission document, exposing group members' (and ADR 0118 staff actors') login emails in `submitted_by_email`. The detail endpoint now uses the same learner-sanitized document as the dedicated submission endpoint; learner documents never carry login emails.
+  - **ADR 0065 correction**: `submitted_by_name` was suppressed for everyone in anonymous-grading courses, but the ADR only hides real names from *staff* — learner-facing views keep them. Serialization is now audience-aware (`submission_document(for_learner=…)`): staff views suppress names in anonymous courses, learner views always show roster names.
+  - `LearnerAttemptReview` source-file retry now clears the error on successful refetch (previously the error panel persisted even when the retry succeeded).
+  - Quiz file-removal confirmation now mirrors `ConfirmAction`'s keyboard contract: focus moves to Confirm on expansion, returns to Remove on cancellation, Escape dismisses, and the trigger exposes `aria-expanded`.
+  - Exam grade layout adds an lg minimum height so wide-but-short viewports no longer squeeze panes (CSS `min-height` overrides the fixed viewport height).
+  - Annotation-card body clicks jump again unless the click lands on a link (previously the whole body swallowed clicks).
+  - Stale provenance comments updated: `submitted_by` records ordinary learner uploaders as well as the ADR 0118 staff actor.
+- **Tests** — new regression coverage in `test_pdf_groups.py`: detail endpoint never leaks login emails (`test_group_upload_detail_endpoint_never_leaks_login_emails`) and anonymous-grading courses still name the uploader for learners (`test_anonymous_grading_course_still_names_uploader_for_learners`). New vitest case: source-files retry recovers and clears the error panel.
+- **Verification** — `pytest apps/pdfassignments` → 169 passed; ruff check/format clean; mypy clean (443 files); frontend `tsc`/`eslint` clean; focused vitest suites green.
+- **Not run locally** — live browser workflow specs (reset shared demo state); CI covers them.
+
+### Staff timezone-consistent timestamps (branch `devin/staff-timezones`)
+
+- **Change** — user request: fix medium-priority UX-plan staff issue 8. Staff course-workflow timestamps now consistently use the course/LMS timezone through `formatDateTimeInTimeZone`: quiz preview availability, quiz submission/grading rows, regrade request lists/events/context across exams/PDF assignments/quizzes/projects, grade-release metadata, grading history/conflict timestamps, manual-criterion grading times, outline/project publication times, code-project submission times, and learner join-request created/decision times. Course timezone is threaded from existing course detail responses into shared panels and grading workspaces. Technical operational event times remain browser-local but are explicitly labeled with a `local` suffix through new `formatLocalDateTime`/`formatLocalTime` helpers: LMS/course sync times, export batch creation, grading-progress refresh, answer-analysis run creation, and project runner finish times. A scan of staff-facing pages/components found no remaining direct `toLocaleString`/`toLocaleTimeString` calls outside the timezone helpers/tests.
+- **Tests** — timezone helper tests cover course-zone display formatting, invalid input, and explicit local labels. Quiz preview regression coverage verifies a due instant in `America/Denver` rather than UTC/browser time. Quiz regrade panel regression coverage verifies list/event timestamps in the supplied course timezone. Quiz review regression coverage verifies parent propagation of `lms_time_zone` into release metadata.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/lib/timezone.test.ts src/pages/QuizPreviewPage.test.tsx src/components/QuizRegradeRequestsPanel.test.tsx` → 3 files / 21 tests passed. Affected-surface run across review, grading, roster, submissions, outline, answer-group, course-list, registration-queue, and regrade-panel suites → 15 files / 213 tests passed. Focused grading workspace suite → 55 tests passed. `cd frontend && pnpm typecheck && pnpm lint && pnpm build` — TypeScript/ESLint clean; production build succeeded with only the existing large-chunk warning. First full `pnpm test` attempt had one unrelated flaky learner-exam document-title timing failure; that file passed in isolation (8/8), and the rerun full suite passed: **100 files / 965 tests**. `git diff --check` clean.
+- **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
+- **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
+
+### Staff error/status presentation consistency (branch `devin/status-presentation`)
+
+- **Change** — user request: fix medium-priority UX-plan staff issue 6 in a separate PR. Added shared inline presentation primitives in `frontend/src/components/states.tsx`: `InlineAlert`, `InlineError`, `InlineWarning`, and `InlineLoading`, with consistent alert/status semantics plus compact and panel variants. Expanded `frontend/src/components/StatusBadge.tsx` with tone-based shared badges and domain variants for export items, export batches, code-project attempts, and regrade requests. Consolidated duplicated export, regrade, attempt, packet, answer-analysis, run-state, and publication badge maps across staff review/export, grading, submissions, answer-group, verification, project, and PDF-assignment workflows; the shared learner regrade/attempt presentation uses the same domain badges where it duplicated them. Migrated repeated ad-hoc action/load error markup across staff pages and panels to `InlineError`, preserving field-validation errors in `formErrors.tsx` and retry/actions inside alerts where needed. Replaced bare inline “Loading…” text in help, LTI deep-linking, grading history, and export details with `LoadingState`/`InlineLoading` as appropriate.
+- **Tests** — added `StatusBadge.test.tsx` and `states.test.tsx` covering shared labels, unknown-state fallbacks, caller-provided attempt detail, alert semantics, compact/panel variants, warnings, and compact loading status. Existing affected workflow suites exercise integrated presentation.
+- **Verification** — `cd frontend && pnpm lint && pnpm typecheck` clean. Full `cd frontend && pnpm test` → **102 files / 973 tests passed**. `cd frontend && pnpm build` succeeded with only the existing large-chunk warning. `git diff --check` clean.
+- **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
+- **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
+
 ## Accessibility remediation — A11Y-11 timed-quiz announcements (2026-12-12)
 
 ### Completed
@@ -5072,6 +5135,14 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — focused `pnpm exec vitest run src/components/ModalDialog.test.tsx src/pages/CourseDetailPage.test.tsx src/pages/CodeProjectsPage.test.tsx` → 3 files / 31 tests passed. `cd frontend && pnpm lint && pnpm typecheck` clean. Full `cd frontend && pnpm test` → **102 files / 975 tests passed**. `cd frontend && pnpm build` succeeded with only the existing large-chunk warning. `git diff --check` clean.
 - **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only presentation/interaction change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
 - **Not done / next** — land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
+
+### Staff review terminology and page identity (branch `devin/review-terminology`)
+
+- **Change** — user request: fix medium-priority UX-plan staff issue 1 in a separate PR. Exam/PDF review pages now use the same `Review & export` identity as the section navigation, with document titles distinguishing `Exam review & export` from `PDF assignment review & export`; the project review document title uses the same ampersand terminology. The code-project bulk action that reruns tests on selected attempts is now `Re-evaluate selected attempts`, and its surrounding status/approval/export copy uses `test re-evaluation` so it is not confused with learner `Regrade requests` disputes. Instructor/TA help, workflow Playwright expectations, and the screenshot manifest terminology were aligned with the visible page heading.
+- **Tests** — updated review-page regression coverage for exam/PDF headings and document titles, and project review coverage for the renamed re-evaluation action.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/pages/ReviewPage.test.tsx src/pages/CodeProjectReviewPage.test.tsx src/pages/QuizReviewPage.test.tsx` → 3 files / 28 tests passed. `cd frontend && pnpm lint && pnpm typecheck` clean. Full `cd frontend && pnpm test` → **104 files / 983 tests passed**. `cd frontend && pnpm build` succeeded with only the existing large-chunk warning. `git diff --check` clean.
+- **Not applicable / not run** — backend lint/type/tests and API drift checks: frontend-only terminology change with no API, backend, serializer, URL, or contract artifact change. Live browser workflow specs were not run locally because they reset shared demo state; updated workflow expectations remain covered in CI.
+- **Not done / next** — run full verification, land through review/CI, merge, redeploy, clean up the worktree, and remove the completed UX-plan item.
 
 ## Enumeration-safe password reset (branch `devin/password-reset`, 2026-12-12)
 

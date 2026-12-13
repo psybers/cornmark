@@ -263,6 +263,30 @@ describe("NewVersionDialog page order", () => {
       /comma-separated source page numbers, 1-based/,
     );
   });
+
+  it("moves focus inside on open, traps Tab, closes on Escape, and restores focus", async () => {
+    const { user, dialog } = await openDialog();
+
+    // Focus starts inside the dialog (the × close button is the first
+    // focusable element).
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("button", { name: "Close" }),
+    );
+
+    // Tab from the last focusable element wraps back to the first.
+    within(dialog).getByRole("button", { name: "Create version" }).focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("button", { name: "Close" }),
+    );
+
+    // Escape cancels and focus returns to the Add version opener.
+    const opener = screen.getByRole("button", { name: "Add version" });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(opener);
+  });
 });
 
 describe("parsePagePermutation", () => {

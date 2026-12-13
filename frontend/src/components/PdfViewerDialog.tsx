@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
+import { useDialogFocus } from "../lib/useDialogFocus";
 import { MAX_ZOOM, MIN_ZOOM, rotateRegionRect } from "./PdfPane";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -87,13 +88,15 @@ export function PdfViewerDialog({
     setRotation((r) => (r + ROTATION_STEP) % 360);
   }, []);
 
-  // Keyboard: Escape closes; Left/Right arrow keys step pages.
+  // The dialog mounts only while open, so the shared hook handles focus
+  // (move inside, trap Tab, Escape closes, restore to opener on close)
+  // with `open` always true.
+  useDialogFocus(true, dialogRef, { onEscape: onClose });
+
+  // Keyboard: Left/Right arrow keys step pages. (Escape is handled by
+  // the shared dialog-focus hook above.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-        return;
-      }
       if (e.key === "ArrowLeft") {
         e.preventDefault();
         goToPage(page - 1);
@@ -104,50 +107,15 @@ export function PdfViewerDialog({
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [goToPage, page, onClose]);
+  }, [goToPage, page]);
 
-  // Focus management: move focus inside on open, trap Tab within the
-  // dialog, and restore focus to the opener on close (same convention
-  // as the grading help dialog).
+  // Lock page scroll so wheel events over the backdrop (or past the
+  // end of the PDF pane) can't move the page underneath the dialog.
   useEffect(() => {
-    const opener =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const dialog = dialogRef.current;
-    const focusables = () =>
-      dialog
-        ? Array.from(
-            dialog.querySelectorAll<HTMLElement>(
-              'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-            ),
-          ).filter((el) => !el.hasAttribute("disabled"))
-        : [];
-    focusables()[0]?.focus();
-    const onTab = (e: KeyboardEvent) => {
-      if (e.key !== "Tab" || !dialog) return;
-      const items = focusables();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey) {
-        if (active === first || !dialog.contains(active)) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else if (active === last || !dialog.contains(active)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onTab, true);
-    // Lock page scroll so wheel events over the backdrop (or past the
-    // end of the PDF pane) can't move the page underneath the dialog.
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      document.removeEventListener("keydown", onTab, true);
       document.body.style.overflow = previousOverflow;
-      opener?.focus();
     };
   }, []);
 

@@ -63,33 +63,6 @@ Acceptance evidence:
 
 ---
 
-### A11Y-02 — PDF panning is pointer-dependent and normal scrolling is overridden
-
-**Severity:** critical for keyboard-only users  
-**Affects:** staff and learners  
-**Primary WCAG:** 2.1.1 Keyboard; also relevant to WCAG 2.2 SC 2.5.7 Dragging Movements
-
-In `PdfPane`, viewport panning is implemented through pointer drag and wheel/touch gestures. The viewport is not focusable and has no keyboard panning operation. Once zoomed, keyboard-only users cannot independently reach all portions of the page. Plain wheel events are also intercepted and converted to panning, which can trap or confuse users expecting normal scroll behavior.
-
-Relevant code: `frontend/src/components/PdfPane.tsx`, especially the pointer handlers and wheel listener around lines 386-580.
-
-Required changes:
-
-1. Make the PDF viewport focusable with an accessible name such as “Exam page viewer”.
-2. Add keyboard panning: arrow keys for small movement, Shift+arrows or PageUp/PageDown-compatible behavior for larger movement, Home/End or documented equivalents where appropriate.
-3. Ensure keyboard shortcuts do not conflict with the page navigation shortcuts already used by the grading workspace.
-4. Add visible instructions near the viewer and include them in the grading shortcut help.
-5. Do not unconditionally prevent normal wheel scrolling; either leave plain wheel behavior to the browser or provide a clearly scrollable region with predictable keyboard focus behavior.
-6. Provide non-drag pan controls as a single-pointer alternative, not only drag/pinch gestures.
-7. Announce the visible page/region position only when useful; avoid noisy continuous live-region output.
-
-Acceptance evidence:
-
-- a keyboard-only user can zoom and pan to every part of a multi-page PDF using documented keys;
-- focus is visible inside the viewer;
-- browser/page scrolling remains predictable outside intentional viewer interaction.
-
----
 
 ### A11Y-03 — Exam/PDF template region creation and resizing are mouse-only
 
@@ -155,42 +128,6 @@ Acceptance evidence:
 
 ---
 
-### A11Y-05 — Several modal dialogs do not fully manage focus
-
-**Severity:** high  
-**Affects:** staff and learners  
-**Primary WCAG:** 2.1.2 No Keyboard Trap, 2.4.3 Focus Order, 4.1.2 Name/Role/Value
-
-Some dialogs implement focus trapping/restoration, but others do not. Examples:
-
-- `OnBehalfSubmitDialog` handles Escape but has no initial focus movement, Tab trap, inert background, or focus restoration.
-- the exam “Add exam version” dialog has `role="dialog"`/`aria-modal` but no equivalent complete focus management.
-- the grading workspace unsaved-navigation dialog is not passed through the existing `useDialogFocus` helper used by other dialogs.
-
-Relevant code:
-
-- `frontend/src/components/OnBehalfSubmitDialog.tsx` around lines 66-105
-- `frontend/src/pages/ExamTemplatePage.tsx` around lines 685-725
-- `frontend/src/pages/GradingPage.tsx` around lines 1607-1665
-
-Required changes:
-
-1. Create one shared accessible modal-dialog implementation and use it consistently.
-2. On open, move focus to the dialog container or the first meaningful control.
-3. Trap Tab/Shift+Tab while the modal is open.
-4. Close consistently with Escape unless the action is intentionally destructive and requires an explicit choice.
-5. Return focus to the invoking control on close.
-6. Make the background inert or otherwise prevent keyboard interaction behind the modal.
-7. Use `aria-labelledby` pointing at the visible heading rather than only `aria-label` where practical.
-8. Cover creation/edit/regrade/debug/export/confirm/PDF dialogs in one regression-test matrix.
-
-Acceptance evidence:
-
-- keyboard focus never escapes a modal while it is open;
-- screen readers announce the dialog title/purpose on open;
-- closing every dialog returns focus predictably.
-
----
 
 ### A11Y-06 — Single-character keyboard shortcuts cannot be disabled or remapped
 
@@ -339,10 +276,8 @@ To avoid fixing the same defects repeatedly, implement these shared primitives f
 ### Phase A — severe keyboard/screen-reader blockers
 
 1. A11Y-01 PDF/scan accessible content alternative.
-2. A11Y-02 keyboard-operable PDF panning.
 3. A11Y-03 keyboard-operable template region editing.
 4. A11Y-04 keyboard/focus-accessible source annotations.
-5. A11Y-05 shared modal focus management.
 6. A11Y-06 shortcut disable/remap support.
 
 ### Phase B — high-confidence WCAG failures with broad impact

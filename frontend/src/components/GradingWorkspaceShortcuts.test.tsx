@@ -1,7 +1,11 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { useGradingWorkspaceShortcuts } from "./GradingWorkspaceShortcuts";
+import {
+  GradingShortcutHelpDialog,
+  useGradingWorkspaceShortcuts,
+} from "./GradingWorkspaceShortcuts";
 
 function ShortcutHarness({
   onNext = vi.fn(),
@@ -68,5 +72,44 @@ describe("useGradingWorkspaceShortcuts", () => {
       ctrlKey: true,
     });
     expect(onSave).toHaveBeenCalledOnce();
+  });
+});
+
+describe("GradingShortcutHelpDialog", () => {
+  function HelpHarness() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Open help
+        </button>
+        <GradingShortcutHelpDialog
+          open={open}
+          entries={[{ keys: "→", description: "Next" }]}
+          onClose={() => setOpen(false)}
+        />
+      </>
+    );
+  }
+
+  it("moves focus inside on open, traps Tab, closes on Escape, and restores focus", () => {
+    render(<HelpHarness />);
+    const opener = screen.getByRole("button", { name: "Open help" });
+    opener.focus();
+    fireEvent.click(opener);
+
+    const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
+    const closeButton = within(dialog).getByRole("button", { name: "Close" });
+    expect(document.activeElement).toBe(closeButton);
+
+    // The close button is the only focusable element; Tab wraps onto it.
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(document.activeElement).toBe(closeButton);
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(closeButton);
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(opener);
   });
 });
