@@ -173,7 +173,7 @@ export function PdfAssignmentsPage() {
                   Open / Due
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
-                  Sections
+                  Actions
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Submissions

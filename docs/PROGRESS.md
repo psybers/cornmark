@@ -2,6 +2,26 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## UX consistency — assessment list table actions (2026-12-13)
+
+### Completed
+
+- Renamed assessment-list entity columns for clarity: the code-projects first column is **Code Project**, and the exams first column is **Exam**.
+- Renamed workflow-link columns to **Actions** on exams and PDF assignments, avoiding the duplicate **Exam** header on the exams table.
+- Removed the code-projects **Attempts** column; attempt limits remain editable in project settings.
+- Added **Actions** columns before **Submissions** on quizzes and code projects. Quiz rows link to Outline, Submissions, Grading, and Review; code-project rows link to Tests, Submissions, Grading, and Review, matching the existing staff section workflow routes.
+- Regression coverage asserts the renamed/removed columns and representative action destinations on the exams, PDF-assignment, quiz, and code-project list pages.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-staff-table-headers`)
+
+- `cd frontend && pnpm vitest run src/pages/CodeProjectsPage.test.tsx src/pages/CourseDetailPage.test.tsx src/pages/PdfAssignmentsPage.test.tsx src/pages/QuizzesPage.test.tsx` — 4 files / 42 tests passed.
+- `cd frontend && pnpm typecheck && pnpm lint` — TypeScript and ESLint clean.
+- `cd frontend && pnpm test && pnpm build` — 116 files / 1064 tests passed; production build completed with the existing large-chunk warning only.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only presentation/navigation with no API, backend, serializer, URL, or contract artifact change.
+
 ## CI reliability — grading keyboard-shortcut test (2026-12-13)
 
 ### Completed

@@ -297,11 +297,26 @@ describe("CodeProjectsPage", () => {
     expect(await screen.findByText("Project 1")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Code projects", level: 1 })).toBeInTheDocument();
     expect(screen.getByText("Draft")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Code Project" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Attempts" })).not.toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Points" })).toBeInTheDocument();
     expect(
       screen.queryByRole("columnheader", { name: "Configured / LMS max" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("10.00 pts")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Tests" })).toHaveAttribute(
+      "href",
+      "/courses/1/code-projects/2/tests",
+    );
+    expect(screen.getByRole("link", { name: "Grading" })).toHaveAttribute(
+      "href",
+      "/courses/1/code-projects/2/grading",
+    );
+    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
+      "href",
+      "/courses/1/code-projects/2/review",
+    );
     expect(screen.getByText("2 / 5")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Submissions progress" })).toHaveAttribute(
       "aria-valuenow",

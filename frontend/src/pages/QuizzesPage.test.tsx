@@ -180,6 +180,19 @@ describe("QuizzesPage", () => {
     expect(await screen.findByText("Chapter 3 quiz")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Quizzes", level: 1 })).toBeInTheDocument();
     expect(screen.getByText("20.00 pts")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Outline" })).toHaveAttribute(
+      "href",
+      "/courses/1/quizzes/7/outline",
+    );
+    expect(screen.getByRole("link", { name: "Grading" })).toHaveAttribute(
+      "href",
+      "/courses/1/quizzes/7/grading",
+    );
+    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
+      "href",
+      "/courses/1/quizzes/7/review",
+    );
     expect(screen.getByText("3 / 10")).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "Chapter 3 quiz" });
     expect(link).toHaveAttribute("href", "/courses/1/quizzes/7");

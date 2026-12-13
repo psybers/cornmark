@@ -23,6 +23,7 @@ import {
   NEW_LOCAL_ASSIGNMENT,
 } from "../components/LocalAssignmentFields";
 import { PageHeader, PageState } from "../components/PageHeader";
+import { PhaseLink } from "../components/PhaseLink";
 import { DuplicateProjectDialog } from "../components/DuplicateProjectDialog";
 import { StatusBadge } from "../components/StatusBadge";
 import { SubmissionProgress } from "../components/SubmissionProgress";
@@ -226,7 +227,7 @@ export function CodeProjectsPage() {
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
-                  Assignment
+                  Code Project
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Points
@@ -235,7 +236,7 @@ export function CodeProjectsPage() {
                   Open / Due
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
-                  Attempts
+                  Actions
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Submissions
@@ -261,7 +262,20 @@ export function CodeProjectsPage() {
                     {p.due_at ? formatDateTimeInTimeZone(p.due_at, lmsTimeZone) : "—"}
                   </td>
                   <td className="px-3 py-2">
-                    {p.attempt_limit === null ? "Unlimited" : p.attempt_limit}
+                    <span className="flex gap-3">
+                      <PhaseLink to={`/courses/${courseId}/code-projects/${p.id}/tests`}>
+                        Tests
+                      </PhaseLink>
+                      <PhaseLink to={`/courses/${courseId}/code-projects/${p.id}/submissions`}>
+                        Submissions
+                      </PhaseLink>
+                      <PhaseLink to={`/courses/${courseId}/code-projects/${p.id}/grading`}>
+                        Grading
+                      </PhaseLink>
+                      <PhaseLink to={`/courses/${courseId}/code-projects/${p.id}/review`}>
+                        Review
+                      </PhaseLink>
+                    </span>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     <SubmissionProgress

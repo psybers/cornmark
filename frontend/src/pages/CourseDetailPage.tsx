@@ -184,13 +184,13 @@ export function CourseDetailPage() {
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
-                  Name
+                  Exam
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Points
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
-                  Exam
+                  Actions
                 </th>
               </tr>
             </thead>

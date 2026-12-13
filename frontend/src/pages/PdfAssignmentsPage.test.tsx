@@ -186,6 +186,7 @@ describe("PdfAssignmentsPage", () => {
     renderPage();
     expect(await screen.findByText("Lab report")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "PDF assignments", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
     expect(screen.getByText("25.00 pts")).toBeInTheDocument();
     // Fixture's effective due date is in the past, so the badge shows Closed.
     expect(screen.getByText("Closed")).toBeInTheDocument();
