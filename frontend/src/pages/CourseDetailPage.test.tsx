@@ -157,8 +157,9 @@ describe("CourseDetailPage exams", () => {
     // Non-exam assignments and code projects are not listed as exams.
     expect(screen.queryByText("Quiz 1")).not.toBeInTheDocument();
     expect(screen.queryByText("Lab report")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Duplicate" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "New exam" })).toBeInTheDocument();
+    const duplicate = screen.getByRole("button", { name: "Duplicate" });
+    const create = screen.getByRole("button", { name: "New exam" });
+    expect(duplicate.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("links the exam name to the furthest enabled phase", async () => {

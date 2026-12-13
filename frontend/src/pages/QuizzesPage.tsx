@@ -38,6 +38,7 @@ import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { DuplicateQuizDialog } from "../components/DuplicateQuizDialog";
 import { formatPoints } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -68,6 +69,7 @@ export function QuizzesPage() {
   const [showCreate, setShowCreate] = useState(
     () => searchParams.get("new") === "1",
   );
+  const [showDuplicate, setShowDuplicate] = useState(false);
   const initialAssignmentId = searchParams.get("assignment") ?? undefined;
 
   const load = useCallback(async () => {
@@ -129,12 +131,19 @@ export function QuizzesPage() {
         title="Quizzes"
         description="Quizzes linked to existing LMS assignments. Students answer online; instructors author questions and publish grades."
         actions={
-          isStaff && !showCreate ? (
-            <Button variant="primary" size="lg"
-              onClick={() => setShowCreate(true)}
-            >
-              New quiz
-            </Button>
+          isStaff && !showCreate && !showDuplicate ? (
+            <>
+              <Button variant="secondary" size="lg" className="border-sky-700 text-sky-700 hover:bg-sky-50"
+                onClick={() => setShowDuplicate(true)}
+              >
+                Duplicate
+              </Button>
+              <Button variant="primary" size="lg"
+                onClick={() => setShowCreate(true)}
+              >
+                New quiz
+              </Button>
+            </>
           ) : null
         }
       />
@@ -166,6 +175,17 @@ export function QuizzesPage() {
           onCreated={(quiz) => {
             setShowCreate(false);
             void navigate(`/courses/${courseId}/quizzes/${quiz.id}`);
+          }}
+        />
+      ) : null}
+
+      {showDuplicate && courseId ? (
+        <DuplicateQuizDialog
+          currentCourseId={courseId}
+          onCancel={() => setShowDuplicate(false)}
+          onDuplicated={(quiz, targetCourseId) => {
+            setShowDuplicate(false);
+            void navigate(`/courses/${targetCourseId}/quizzes/${quiz.id}`);
           }}
         />
       ) : null}

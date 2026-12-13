@@ -14,6 +14,7 @@ instructors *and* TAs for this domain per the M5 broadening) is
 enforced at the API layer.
 """
 
+import copy
 import re
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -36,6 +37,7 @@ from apps.quizzes.models import (
     QuizQuestionMatchItem,
     QuizQuestionOption,
 )
+from apps.storage import default_store
 from config.exceptions import ConflictError
 
 # Markdown description bound (same as the code-project/PDF descriptions).
@@ -182,6 +184,113 @@ def create_quiz(
     except IntegrityError as exc:
         # The exists() race: the assignment OneToOne is the authoritative guard.
         raise ConflictError("This assignment already has a quiz.") from exc
+
+
+def _image_url(course_id: int, quiz_id: int, image_id: int) -> str:
+    return f"/api/v1/courses/{course_id}/quizzes/{quiz_id}/images/{image_id}/"
+
+
+@transaction.atomic
+def duplicate_quiz(
+    *,
+    source: Quiz,
+    course: Course,
+    assignment: Assignment,
+    actor: Any,
+) -> Quiz:
+    """Clone a quiz's configuration and question tree onto a fresh assignment.
+
+    Copies the profile settings, every draft question with its options,
+    matching pairs, expected answers, and quiz images. Image serving URLs in
+    the description and question Markdown are rewritten to the copied rows.
+    The copy is always an unpublished draft: no attempts, responses, grades,
+    releases, extensions, sync prompts, exports, or history carry over.
+    """
+    from apps.quizzes.images import upload_quiz_image
+
+    quiz = create_quiz(
+        course=course,
+        assignment=assignment,
+        open_at=source.open_at,
+        due_at=source.due_at,
+        allow_late_submissions=source.allow_late_submissions,
+        late_cutoff_at=source.late_cutoff_at,
+        late_penalty=copy.deepcopy(source.late_penalty),
+        regrade_request_window_days=source.regrade_request_window_days,
+        regrade_request_window_unlimited=source.regrade_request_window_unlimited,
+        description="",
+        time_limit_minutes=source.time_limit_minutes,
+        paginate_by_group=source.paginate_by_group,
+        shuffle_questions=source.shuffle_questions,
+    )
+
+    image_ids: dict[int, int] = {}
+    for image in source.images.all():
+        data = default_store.open(image.object_key).read()
+        copied = upload_quiz_image(
+            quiz=quiz,
+            data=data,
+            filename=image.filename,
+            content_type=image.content_type,
+            user=actor,
+        )
+        image_ids[image.pk] = copied.pk
+
+    def rewrite_image_refs(text: str) -> str:
+        for source_image_id, copied_image_id in image_ids.items():
+            text = text.replace(
+                _image_url(source.course_id, source.pk, source_image_id),
+                _image_url(course.id, quiz.pk, copied_image_id),
+            )
+        return text
+
+    quiz.description = rewrite_image_refs(source.description)
+    quiz.save(update_fields=["description", "updated_at"])
+
+    source_questions = list(source.questions.all())
+    question_map: dict[int, QuizQuestion] = {}
+    remaining = {q.id: q for q in source_questions}
+    while remaining:
+        ready = [
+            qid
+            for qid, q in remaining.items()
+            if q.parent_id is None or q.parent_id in question_map
+        ]
+        if not ready:
+            raise ConflictError("Source quiz question tree contains a cycle.")
+        for qid in ready:
+            src = remaining.pop(qid)
+            question_map[qid] = QuizQuestion.objects.create(
+                quiz=quiz,
+                parent=question_map[src.parent_id] if src.parent_id is not None else None,
+                position=src.position,
+                title=src.title,
+                body=rewrite_image_refs(src.body),
+                question_type=src.question_type,
+                selection_mode=src.selection_mode,
+                randomize_options=src.randomize_options,
+                points=src.points,
+                expected=copy.deepcopy(src.expected),
+                allowed_file_types=copy.deepcopy(src.allowed_file_types),
+            )
+
+    for src in source_questions:
+        copied_question = question_map[src.pk]
+        for option in src.options.all():
+            QuizQuestionOption.objects.create(
+                question=copied_question,
+                position=option.position,
+                text=option.text,
+                is_correct=option.is_correct,
+            )
+        for item in src.match_items.all():
+            QuizQuestionMatchItem.objects.create(
+                question=copied_question,
+                position=item.position,
+                left=item.left,
+                right=item.right,
+            )
+    return quiz
 
 
 def update_quiz(

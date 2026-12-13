@@ -18,7 +18,7 @@ from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
-from rest_framework import serializers, status
+from rest_framework import exceptions, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -137,6 +137,11 @@ class PdfAssignmentCreateSerializer(_PdfFieldsMixin):
 
 class PdfAssignmentUpdateSerializer(_PdfFieldsMixin):
     pass
+
+
+class PdfAssignmentDuplicateSerializer(serializers.Serializer[dict[str, Any]]):
+    source_pdf_assignment_id = serializers.IntegerField(min_value=1)
+    assignment_id = serializers.IntegerField(min_value=1)
 
 
 class RevisionOnlySerializer(serializers.Serializer[dict[str, Any]]):
@@ -303,6 +308,48 @@ class PdfAssignmentListCreateView(APIView):
             late_penalty=data.get("late_penalty"),
             description=data.get("description"),
             submission_format=str(data.get("submission_format") or SubmissionFormat.VARIABLE),
+        )
+        pdf = services.pdf_for(course, pdf.id)
+        return Response(pdf_document(pdf), status=status.HTTP_201_CREATED)
+
+
+class PdfAssignmentDuplicateView(APIView):
+    """POST clones another PDF assignment's configuration into this course.
+
+    Instructors only: duplication copies the instructor-owned outline/rubric
+    setup and, for fixed-length assignments, the instructor-owned template
+    chain. The requester must be an instructor in both the source and target
+    courses. No submissions, grades, or history are copied.
+    """
+
+    serializer_class = PdfAssignmentSerializer
+
+    @extend_schema(
+        request=PdfAssignmentDuplicateSerializer, responses={201: PdfAssignmentSerializer}
+    )
+    def post(self, request: Request, course_id: str) -> Response:
+        course, membership = _course_and_member(request, course_id)
+        if membership.role != CourseMember.Role.INSTRUCTOR:
+            raise exceptions.PermissionDenied(
+                "Only course instructors can duplicate PDF assignments."
+            )
+        serializer = PdfAssignmentDuplicateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        source = get_object_or_404(
+            PdfAssignment.objects.select_related("course", "assignment"),
+            pk=data["source_pdf_assignment_id"],
+        )
+        source_membership = course_services.membership_for(cast(User, request.user), source.course)
+        if source_membership is None:
+            raise Http404
+        if source_membership.role != CourseMember.Role.INSTRUCTOR:
+            raise exceptions.PermissionDenied(
+                "Only course instructors can duplicate PDF assignments."
+            )
+        assignment = get_object_or_404(Assignment, pk=data["assignment_id"], course=course)
+        pdf = services.duplicate_pdf_assignment(
+            source=source, course=course, assignment=assignment, actor=request.user
         )
         pdf = services.pdf_for(course, pdf.id)
         return Response(pdf_document(pdf), status=status.HTTP_201_CREATED)

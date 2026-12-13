@@ -142,6 +142,11 @@ class QuizUpdateSerializer(_QuizFieldsMixin):
     pass
 
 
+class QuizDuplicateSerializer(serializers.Serializer[dict[str, Any]]):
+    source_quiz_id = serializers.IntegerField(min_value=1)
+    assignment_id = serializers.IntegerField(min_value=1)
+
+
 class RevisionOnlySerializer(serializers.Serializer[dict[str, Any]]):
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
@@ -262,6 +267,36 @@ class QuizListCreateView(APIView):
             allow_late_submissions=bool(data.get("allow_late_submissions") or False),
             late_cutoff_at=data.get("late_cutoff_at"),
             late_penalty=data.get("late_penalty"),
+        )
+        quiz = services.quiz_for(course, quiz.id)
+        return Response(quiz_document(quiz), status=status.HTTP_201_CREATED)
+
+
+class QuizDuplicateView(APIView):
+    """POST clones another quiz's settings and question tree into this course.
+
+    The requester must be a course member on both sides (instructors and TAs
+    both hold quiz authoring rights). Only draft configuration is copied —
+    never attempts, responses, grades, releases, or history.
+    """
+
+    serializer_class = QuizSerializer
+
+    @extend_schema(request=QuizDuplicateSerializer, responses={201: QuizSerializer})
+    def post(self, request: Request, course_id: str) -> Response:
+        course, _membership = _course_and_member(request, course_id)
+        serializer = QuizDuplicateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        source = get_object_or_404(
+            Quiz.objects.select_related("course", "assignment"),
+            pk=data["source_quiz_id"],
+        )
+        if course_services.membership_for(cast(User, request.user), source.course) is None:
+            raise Http404
+        assignment = get_object_or_404(Assignment, pk=data["assignment_id"], course=course)
+        quiz = services.duplicate_quiz(
+            source=source, course=course, assignment=assignment, actor=request.user
         )
         quiz = services.quiz_for(course, quiz.id)
         return Response(quiz_document(quiz), status=status.HTTP_201_CREATED)

@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from apps.quizzes.api import QuizDetailView, QuizListCreateView
+from apps.quizzes.api import QuizDetailView, QuizDuplicateView, QuizListCreateView
 from apps.quizzes.attempts_api import (
     LearnerAttemptSubmitView,
     LearnerAttemptView,
@@ -99,6 +99,11 @@ urlpatterns = [
         "courses/<str:course_id>/quizzes/",
         QuizListCreateView.as_view(),
         name="quiz-list-create",
+    ),
+    path(
+        "courses/<str:course_id>/quizzes/duplicate/",
+        QuizDuplicateView.as_view(),
+        name="quiz-duplicate",
     ),
     path(
         "courses/<str:course_id>/quizzes/<int:quiz_id>/",

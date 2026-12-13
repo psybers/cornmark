@@ -3443,6 +3443,7 @@ export function startProjectReexport(
 export type PdfAssignment = components["schemas"]["PdfAssignment"];
 export type PdfAssignmentListItem = components["schemas"]["PdfAssignmentListItem"];
 export type PdfAssignmentCreateBody = components["schemas"]["PdfAssignmentCreate"];
+export type PdfAssignmentDuplicateBody = components["schemas"]["PdfAssignmentDuplicate"];
 export type PdfAssignmentUpdateBody = components["schemas"]["PatchedPdfAssignmentUpdate"];
 export type StaffSubmissionListItem = components["schemas"]["StaffSubmissionListItem"];
 export type SubmissionDocument = components["schemas"]["SubmissionDocument"];
@@ -3467,6 +3468,16 @@ export function createPdfAssignment(
   body: PdfAssignmentCreateBody,
 ): Promise<PdfAssignment> {
   return apiFetch<PdfAssignment>(`${pdfAssignmentsBase(courseId)}/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function duplicatePdfAssignment(
+  courseId: string,
+  body: PdfAssignmentDuplicateBody,
+): Promise<PdfAssignment> {
+  return apiFetch<PdfAssignment>(`${pdfAssignmentsBase(courseId)}/duplicate/`, {
     method: "POST",
     body: JSON.stringify(body),
   });
@@ -3932,6 +3943,7 @@ export function createLearnerPdfRegradeRequest(
 export type Quiz = components["schemas"]["Quiz"];
 export type QuizListItem = components["schemas"]["QuizListItem"];
 export type QuizCreateBody = components["schemas"]["QuizCreate"];
+export type QuizDuplicateBody = components["schemas"]["QuizDuplicate"];
 export type QuizUpdateBody = components["schemas"]["PatchedQuizUpdate"];
 export type QuizSyncPrompt = components["schemas"]["QuizSyncPrompt"];
 export type QuizSyncPromptResolveBody = components["schemas"]["QuizSyncPromptResolve"];
@@ -3956,6 +3968,13 @@ export function getQuizPreview(courseId: string, quizId: number): Promise<Learne
 
 export function createQuiz(courseId: string, body: QuizCreateBody): Promise<Quiz> {
   return apiFetch<Quiz>(`${quizzesBase(courseId)}/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function duplicateQuiz(courseId: string, body: QuizDuplicateBody): Promise<Quiz> {
+  return apiFetch<Quiz>(`${quizzesBase(courseId)}/duplicate/`, {
     method: "POST",
     body: JSON.stringify(body),
   });
