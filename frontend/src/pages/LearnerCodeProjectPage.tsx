@@ -1118,17 +1118,12 @@ export function LearnerCodeProjectPage() {
                       <AttemptHeaderTotals attempt={a} />
                     </span>
                   </span>
-                  <StatusText
-                    as="span"
-                    tone={a.state === "failed" ? "assertive" : "polite"}
-                  >
-                    <AttemptStateBadge state={a.state}>
-                      {ATTEMPT_STATE_LABEL[a.state] ?? a.state}
-                      {a.state === "failed" && a.failure_kind
-                        ? ` (${a.failure_kind.replaceAll("_", " ")})`
-                        : ""}
-                    </AttemptStateBadge>
-                  </StatusText>
+                  <AttemptStateBadge state={a.state}>
+                    {ATTEMPT_STATE_LABEL[a.state] ?? a.state}
+                    {a.state === "failed" && a.failure_kind
+                      ? ` (${a.failure_kind.replaceAll("_", " ")})`
+                      : ""}
+                  </AttemptStateBadge>
                 </button>
                 {selectedAttempt === a.id ? (
                   <div className="border-t border-slate-100 px-4 py-4">

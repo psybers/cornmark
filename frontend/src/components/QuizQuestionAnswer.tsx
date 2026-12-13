@@ -281,18 +281,22 @@ function SaveBadge({ status }: { status: QuizAnswerSaveStatus }) {
       ? "text-amber-700"
       : "text-slate-600";
   if (status === "conflict") {
+    // Interactive content must not live inside a live region: the alert
+    // carries the message text and the reload action sits beside it.
     return (
-      <StatusText tone="assertive" className={`text-xs ${cls}`}>
-        Changed elsewhere —{" "}
+      <span className={`text-xs ${cls}`}>
+        <StatusText as="span" tone="assertive" className="inline">
+          Changed elsewhere — reload to continue (unsaved edits in other
+          questions will be lost)
+        </StatusText>{" "}
         <button
           type="button"
           onClick={() => window.location.reload()}
           className="hover:underline"
         >
           reload
-        </button>{" "}
-        to continue (unsaved edits in other questions will be lost)
-      </StatusText>
+        </button>
+      </span>
     );
   }
   const text =

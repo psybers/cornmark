@@ -114,12 +114,12 @@ function ExportBatchRow({
             </span>
           ) : null}
         </span>
-        <StatusText as="span" className="text-xs text-slate-600">
+        <span className="text-xs text-slate-600">
           {formatLocalDateTime(batch.created_at)} ·{" "}
           {Object.entries(batch.outcome_counts)
             .map(([k, v]) => `${k}: ${v}`)
             .join(", ") || "no items"}
-        </StatusText>
+        </span>
       </button>
       {error ? (
         <InlineError className="mt-2">{error}</InlineError>

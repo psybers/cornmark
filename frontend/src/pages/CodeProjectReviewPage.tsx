@@ -378,11 +378,18 @@ export function CodeProjectReviewPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
           <div>
             <h2 className="font-semibold text-slate-900">Test re-evaluation</h2>
-            <StatusText className="text-xs text-slate-600">
-              {review.regrade.active
-                ? `Test re-evaluation running: ${review.regrade.completed_items}/${review.regrade.total_items} complete`
-                : `${review.regrade.pending_attempts} attempt${review.regrade.pending_attempts === 1 ? "" : "s"} pending test re-evaluation`}
-            </StatusText>
+            {review.regrade.active ? (
+              <p className="text-xs text-slate-600">
+                <StatusText as="span" className="inline">
+                  Test re-evaluation running.
+                </StatusText>{" "}
+                {review.regrade.completed_items}/{review.regrade.total_items} complete
+              </p>
+            ) : (
+              <StatusText className="text-xs text-slate-600">
+                {`${review.regrade.pending_attempts} attempt${review.regrade.pending_attempts === 1 ? "" : "s"} pending test re-evaluation`}
+              </StatusText>
+            )}
           </div>
           <button
             type="button"
