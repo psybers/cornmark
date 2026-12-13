@@ -2,6 +2,25 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## UX cleanup — small copy consistency (branch `devin/copy-consistency`, 2026-12-12)
+
+### Completed
+
+- Corrected `a LMS` to `an LMS` in staff empty-state copy and its regression expectation.
+- Standardized the authentication verb as `log in` in visible copy and learner/help text, matching the existing `Log in` page/button labels while leaving `login` as a noun/identifier.
+- Standardized metadata labels as capitalized `Opens`/`Due` after separators on quiz/PDF settings and learner PDF pages, and removed the anomalous trailing period from the `No review data` empty-state title (state titles remain unpunctuated; descriptions remain complete sentences).
+
+### Verified commands (run 2026-12-12, macOS, worktree `/tmp/cornmark-copy-consistency`)
+
+- `cd frontend && pnpm typecheck && pnpm lint` — clean.
+- `cd frontend && pnpm exec vitest run src/pages/CoursesPage.test.tsx src/pages/ReviewPage.test.tsx src/pages/LearnerPdfAssignmentPage.test.tsx src/pages/QuizPage.test.tsx src/pages/PdfAssignmentPage.test.tsx src/pages/LoginPage.test.tsx` — **87 passed** across 6 files.
+- `cd frontend && pnpm test` — **1018 passed** across 108 test files.
+- `cd frontend && pnpm build` — production build succeeded with only the existing large-chunk warning.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only copy with no API, backend, serializer, URL, or contract artifact change.
+
 ## UI fix — required-field marker layout and password-form alignment (2026-12-12)
 
 ### Completed

@@ -676,7 +676,7 @@ describe("CourseExamsPage", () => {
 
     expect(await screen.findByText("No exams yet")).toBeInTheDocument();
     expect(
-      screen.getByText("Use New exam to map a LMS assignment to CornMark exam grading."),
+      screen.getByText("Use New exam to map an LMS assignment to CornMark exam grading."),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New exam" })).toBeInTheDocument();
   });

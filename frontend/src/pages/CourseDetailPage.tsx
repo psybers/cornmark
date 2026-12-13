@@ -167,8 +167,8 @@ export function CourseDetailPage() {
             assignments.length === 0
               ? "Assignments appear here after a sync imports them from the LMS."
               : isInstructor
-                ? "Use New exam to map a LMS assignment to CornMark exam grading."
-                : "An instructor can map a LMS assignment to CornMark exam grading."
+                ? "Use New exam to map an LMS assignment to CornMark exam grading."
+                : "An instructor can map an LMS assignment to CornMark exam grading."
           }
         />
       ) : (

@@ -34,7 +34,7 @@ When a roster sync detects a changed name, institutional ID, enrollment state, o
 
 Students self-register for course access with one reusable account per email:
 
-1. Register with an email address, or sign in if you already have an account. Registering does not grant course access by itself.
+1. Register with an email address, or log in if you already have an account. Registering does not grant course access by itself.
 2. Open the course's **invite code** link or enter the code on the join page, then provide your institutional student ID. A student ID is required on every join request. A student who registered before receiving the invite reuses the same email and password so the request attaches to the existing registration.
 3. The invite controls approval:
    - **Manual approval** sends the request to the instructor, who links it to an active roster enrollment (or, on a disconnected course with no LMS roster, approves the learner directly) or rejects it.
