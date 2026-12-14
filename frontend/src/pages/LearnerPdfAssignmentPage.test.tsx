@@ -346,6 +346,9 @@ describe("LearnerPdfAssignmentPage", () => {
     const post = requests.find((r) => r.method === "POST");
     const form = post?.body as FormData;
     expect((form.get("file") as File).name).toBe("report.pdf");
+    // The completion is announced in a polite live region (LA-08).
+    const notice = await screen.findByText(/Upload complete/);
+    expect(notice.closest("[role='status']")).not.toBeNull();
   });
 
   it("hides the upload form and explains when uploads are closed", async () => {

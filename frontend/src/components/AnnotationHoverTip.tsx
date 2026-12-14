@@ -1,4 +1,9 @@
-import { useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
+import {
+  useState,
+  type FocusEvent as ReactFocusEvent,
+  type MouseEvent as ReactMouseEvent,
+  type RefObject,
+} from "react";
 
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
 
@@ -32,13 +37,12 @@ export function useMarkHoverTip<A extends HoverTipAnnotation>(
 ) {
   const [tip, setTip] = useState<HoverTipState<A> | null>(null);
 
-  function onMouseOver(e: ReactMouseEvent<HTMLElement>) {
+  function showForMark(mark: Element) {
     const pre = preRef.current;
     const wrap = wrapRef.current;
-    const mark = (e.target as HTMLElement).closest?.("mark");
-    if (!pre || !wrap || !mark || !pre.contains(mark)) return;
-    const s = Number(mark.dataset.s);
-    const en = Number(mark.dataset.e);
+    if (!pre || !wrap || !pre.contains(mark)) return;
+    const s = Number((mark as HTMLElement).dataset.s);
+    const en = Number((mark as HTMLElement).dataset.e);
     if (!Number.isFinite(s) || !Number.isFinite(en)) return;
     const items = (annotations ?? []).filter(
       (a) => a.start_offset < en && a.end_offset > s,
@@ -67,6 +71,33 @@ export function useMarkHoverTip<A extends HoverTipAnnotation>(
     );
   }
 
+  function onMouseOver(e: ReactMouseEvent<HTMLElement>) {
+    const mark = (e.target as HTMLElement).closest?.("mark");
+    if (!mark) return;
+    showForMark(mark);
+  }
+
+  // Keyboard parity (WCAG 2.1.1): focusable marks reveal the same tip on
+  // focus as on hover. React focus events bubble, so the handlers live on
+  // the pre; blur hides the tip unless focus moves to another mark inside.
+  function onFocusIn(e: ReactFocusEvent<HTMLElement>) {
+    const mark = (e.target as HTMLElement).closest?.("mark");
+    if (!mark) return;
+    showForMark(mark);
+  }
+
+  function onFocusOut(e: ReactFocusEvent<HTMLElement>) {
+    const next = e.relatedTarget;
+    if (
+      next instanceof Element &&
+      next.closest("mark") &&
+      preRef.current?.contains(next)
+    ) {
+      return; // moving into another mark; onFocusIn updates the tip
+    }
+    setTip(null);
+  }
+
   function onMouseOut(e: ReactMouseEvent<HTMLElement>) {
     const next = e.relatedTarget;
     if (
@@ -83,7 +114,7 @@ export function useMarkHoverTip<A extends HoverTipAnnotation>(
     setTip(null);
   }
 
-  return { tip, onMouseOver, onMouseOut, dismiss };
+  return { tip, onMouseOver, onMouseOut, onFocusIn, onFocusOut, dismiss };
 }
 
 /**
@@ -94,13 +125,24 @@ export function useMarkHoverTip<A extends HoverTipAnnotation>(
 export function AnnotationHoverTip<A extends HoverTipAnnotation>({
   tip,
   authorOf,
+  id,
 }: {
   tip: HoverTipState<A> | null;
   authorOf?: (item: A) => string | null | undefined;
+  /** Stable id referenced by focusable marks' aria-describedby. The
+   * container is always rendered (empty when no tip is shown) so the
+   * reference never dangles. */
+  id?: string;
 }) {
-  if (!tip) return null;
+  if (!tip) {
+    // Keep the description target mounted so aria-describedby on marks
+    // never points at a missing element.
+    return <div id={id} role="tooltip" className="absolute" />;
+  }
   return (
     <div
+      id={id}
+      role="tooltip"
       className="pointer-events-none absolute z-20 w-72 overflow-hidden rounded-md border border-slate-200 bg-white text-xs shadow-lg"
       style={{
         left: tip.left,

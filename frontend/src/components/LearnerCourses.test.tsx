@@ -225,6 +225,10 @@ describe("LearnerCourses", () => {
     expect(
       screen.getByText(/Cancel this join request\?/),
     ).toBeInTheDocument();
+    // Focus moves into the confirmation when it opens (LA-07).
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Yes, cancel request" }),
+    );
 
     await userEvent.click(
       screen.getByRole("button", { name: "Yes, cancel request" }),

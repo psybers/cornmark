@@ -32,6 +32,7 @@ import {
 import {
   RegradeDisputeForm,
   RegradeRequestStatus,
+  useRegradeDisputeFocus,
 } from "../components/RegradeRequestStatus";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { InstructorComment } from "../components/feedback";
@@ -182,6 +183,8 @@ function ReleasedQuestionGrade({
   const [disputing, setDisputing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [disputeError, setDisputeError] = useState<unknown>(null);
+  const { refs: disputeFocusRefs, onClosed: disputeClosed } =
+    useRegradeDisputeFocus(disputing);
 
   async function submitDispute(reason: string) {
     setBusy(true);
@@ -191,6 +194,7 @@ function ReleasedQuestionGrade({
         question_id: questionId,
         reason,
       });
+      disputeClosed();
       onFiled(questionId, created);
       setDisputing(false);
     } catch (e) {
@@ -210,6 +214,7 @@ function ReleasedQuestionGrade({
           error={disputeError}
           onSubmit={(reason) => void submitDispute(reason)}
           onCancel={() => {
+            disputeClosed();
             setDisputing(false);
             setDisputeError(null);
           }}
@@ -220,6 +225,7 @@ function ReleasedQuestionGrade({
           canDispute={canDispute}
           onDispute={() => setDisputing(true)}
           timeZone={timeZone}
+          focusRefs={disputeFocusRefs}
         />
       )}
     </div>
@@ -500,10 +506,12 @@ export function LearnerQuizPage() {
     [cid, qid],
   );
 
+  const startInitiatedRef = useRef(false);
   const onStart = useCallback(async () => {
     try {
       const res = await startLearnerQuizAttempt(cid, qid);
       if (res.attempt) {
+        startInitiatedRef.current = true;
         setAttempt(res.attempt);
         const savedDrafts: Record<number, Draft> = {};
         for (const node of detail?.questions ?? []) {
@@ -769,6 +777,25 @@ export function LearnerQuizPage() {
     }
     prevDeadlineRef.current = autoSubmitAt;
   }, [autoSubmitAt, announceTime]);
+
+  // After a user-initiated start, the start button unmounts and the
+  // questions appear — move focus to the first section heading so keyboard
+  // and screen-reader users land in the new content instead of the
+  // document body (WCAG 2.4.3). Resumed in-progress attempts on page load
+  // do not steal focus because the ref is only set by the start action.
+  useEffect(() => {
+    if (
+      startInitiatedRef.current &&
+      attempt !== null &&
+      attempt.state === "in_progress"
+    ) {
+      startInitiatedRef.current = false;
+      // Paginated quizzes land on the first section heading; unpaginated
+      // quizzes render no section heading, so focus falls back to the
+      // always-present attempt status line.
+      (sectionHeadingRef.current ?? statusRef.current)?.focus();
+    }
+  }, [attempt]);
 
   // After any transition to submitted — automatic expiry, the server
   // sweep, or a close from another tab — move focus to the submission

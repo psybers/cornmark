@@ -307,7 +307,10 @@ describe("LearnerQuizPage", () => {
     const start = await screen.findByRole("button", { name: "Start quiz" });
     await userEvent.click(start);
 
+    // Focus moves into the quiz content when the start button unmounts (LA-07).
     const box = await screen.findByRole("textbox", { name: "Define osmosis" });
+    expect(document.activeElement?.tagName).toBe("P");
+    expect(document.activeElement?.textContent).toContain("In progress");
     await userEvent.type(box, "water");
     expect(screen.getByText("Not saved — autosave pending")).toBeInTheDocument();
 

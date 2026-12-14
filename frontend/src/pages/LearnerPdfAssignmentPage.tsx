@@ -26,6 +26,7 @@ import { LearnerPdfGroupSection } from "../components/LearnerPdfGroupSection";
 import { LearnerPdfSelectionsSection } from "../components/LearnerPdfSelectionsSection";
 import { NewTabLink } from "../components/NewTabLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { StatusText } from "../components/StatusText";
 import { pdfSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -66,6 +67,7 @@ export function LearnerPdfAssignmentPage() {
   const [file, setFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const fieldTargets: FieldErrorTargets = {
     file: { id: "pdf-submission-file", label: "PDF file" },
   };
@@ -97,12 +99,16 @@ export function LearnerPdfAssignmentPage() {
     if (!file || !courseId || !Number.isInteger(pid)) return;
     setSubmitting(true);
     clearErrors();
+    setUploadNotice(null);
     try {
       await uploadLearnerPdfSubmission(courseId, pid, file);
       // Clear the picker only on success — a failed upload keeps the
       // selected file so the student can fix and retry without re-picking.
       setFile(null);
       setFileName("");
+      setUploadNotice(
+        "Upload complete — your submission was received and appears in the submission history.",
+      );
       await load();
     } catch (e) {
       applyApiError(e, fieldTargets, "Upload failed.");
@@ -240,6 +246,11 @@ export function LearnerPdfAssignmentPage() {
               >
                 {submitting ? "Uploading…" : "Upload PDF"}
               </Button>
+              {uploadNotice ? (
+                <StatusText tone="polite" className="text-sm font-medium text-emerald-700">
+                  {uploadNotice}
+                </StatusText>
+              ) : null}
             </form>
           </>
         ) : (

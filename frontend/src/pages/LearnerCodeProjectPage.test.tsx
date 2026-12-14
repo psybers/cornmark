@@ -919,6 +919,9 @@ describe("LearnerCodeProjectPage", () => {
       expect(form.get("file")).toBeInstanceOf(File);
       expect(form.get("requirements")).toBe("requests>=2");
     });
+    // The completion is announced in a polite live region (LA-08).
+    const notice = await screen.findByText(/Submission received/);
+    expect(notice.closest("[role='status']")).not.toBeNull();
   });
 
   it("hides the dependencies input when the project disallows them", async () => {
@@ -1010,6 +1013,18 @@ describe("LearnerCodeProjectPage", () => {
     expect(tip?.className).toContain("shadow-lg");
     expect(tip?.textContent).toContain("Nice start.");
 
+    // Keyboard parity (LA-06): the first fragment of an annotated range is
+    // focusable, carries the tooltip as its description, and reveals the
+    // same tip on focus; Escape dismisses it.
+    const focusable = container.querySelector('.source-viewer mark[tabindex="0"]');
+    expect(focusable).not.toBeNull();
+    fireEvent.focus(focusable as Element);
+    expect(tip?.textContent).toContain("Nice start.");
+    expect(focusable?.getAttribute("aria-describedby")).toBe(tip?.id || null);
+    fireEvent.keyDown(container.querySelector(".source-viewer") as Element, {
+      key: "Escape",
+    });
+
     // Escape deselects the annotation.
     fireEvent.keyDown(document.body, { key: "Escape" });
     await waitFor(() => {
@@ -1047,9 +1062,12 @@ describe("LearnerCodeProjectPage", () => {
     const select = screen.getByLabelText("Add a classmate");
     await userEvent.selectOptions(select, "10");
     await userEvent.click(screen.getByRole("button", { name: "Start group" }));
-    // After the POST the refreshed document lists both members.
+    // After the POST the refreshed document lists both members, and the
+    // outcome is announced in a polite live region (LA-08).
     expect(await screen.findByText("Ben")).toBeInTheDocument();
     expect(screen.getByText("(you)")).toBeInTheDocument();
+    const notice = await screen.findByText("Ben added to your group.");
+    expect(notice.closest("[role='status']")).not.toBeNull();
   });
 
   it("hides the group section when group submissions are disabled", async () => {
@@ -1087,12 +1105,19 @@ describe("LearnerCodeProjectPage", () => {
     expect(
       screen.queryByRole("button", { name: /Remove Learner/ }),
     ).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Remove Ben/ }));
+    const removeTrigger = screen.getByRole("button", { name: /Remove Ben/ });
+    await userEvent.click(removeTrigger);
     expect(screen.getByText("Remove Ben?")).toBeInTheDocument();
+    // Focus moves into the confirmation when it opens (LA-07).
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Confirm" }));
     await userEvent.click(screen.getByRole("button", { name: "Keep" }));
     expect(
       requests.some((r) => r.method === "DELETE"),
     ).toBe(false);
+    // Cancelling restores focus to the trigger (LA-07).
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: /Remove Ben/ }),
+    );
     await userEvent.click(screen.getByRole("button", { name: /Remove Ben/ }));
     await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => {
@@ -1160,8 +1185,19 @@ describe("LearnerCodeProjectPage", () => {
 
     // Dispute a hidden-safe test by its opaque ref — the test row's
     // button renders before the manual-criterion table's.
+    const disputeTrigger = (await screen.findAllByRole("button", { name: "Request a regrade" }))[0];
+    await userEvent.click(disputeTrigger);
+    // The form autofocuses its textarea while open; cancelling returns
+    // focus to the trigger (LA-07).
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(/Why should this grade be reviewed/),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Cancel regrade request" }));
+    expect(document.activeElement).toBe(
+      screen.getAllByRole("button", { name: "Request a regrade" })[0],
+    );
     await userEvent.click(
-      (await screen.findAllByRole("button", { name: "Request a regrade" }))[0],
+      screen.getAllByRole("button", { name: "Request a regrade" })[0],
     );
     await userEvent.type(
       screen.getByLabelText(/Why should this grade be reviewed/),
