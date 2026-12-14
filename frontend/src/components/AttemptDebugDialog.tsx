@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   ApiError,
@@ -6,8 +6,8 @@ import {
   type AttemptDebug,
   type AttemptDebugContainer,
 } from "../api/client";
-import { useDialogFocus } from "../lib/useDialogFocus";
 import { InlineError, LoadingState } from "./states";
+import { ModalDialog } from "./ModalDialog";
 
 interface InspectInfo {
   runtime?: string | null;
@@ -395,7 +395,6 @@ export function AttemptDebugDialog({
   attemptId: number;
   onClose: () => void;
 }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
   const [debug, setDebug] = useState<AttemptDebug | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -419,139 +418,125 @@ export function AttemptDebugDialog({
     };
   }, [courseId, projectId, attemptId]);
 
-  // The dialog mounts only while open, so focus management (move focus
-  // inside, trap Tab, close on Escape, restore focus to the opener on
-  // unmount) uses the shared hook with `open` always true.
-  useDialogFocus(true, dialogRef, { onEscape: onClose });
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <ModalDialog
+      ariaLabelledBy="attempt-debug-title"
+      onClose={onClose}
+      className="max-h-[85vh] w-full max-w-3xl overflow-x-auto p-6"
     >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="attempt-debug-title"
-        className="max-h-[85vh] w-full max-w-3xl overflow-auto rounded-lg bg-white p-6 shadow-xl"
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 id="attempt-debug-title" className="text-lg font-semibold">
-              Debug — attempt {attemptId}
-            </h2>
-            <p className="mt-1 text-xs text-slate-600">
-              Runner diagnostics for the most recent execution of this attempt. Log output
-              may contain student code; staff only.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close debug dialog"
-            className="rounded px-1.5 py-0.5 text-sm leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-700"
-          >
-            ×
-          </button>
-        </div>
-
-        {error ? (
-          <InlineError panel className="mt-4">{error}</InlineError>
-        ) : null}
-        {notFound ? (
-          <p className="mt-4 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-            No debug record is available for this attempt. Records are captured for
-            runs executed after this feature shipped and expire after the runner&apos;s
-            retention window.
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 id="attempt-debug-title" className="text-lg font-semibold">
+            Debug — attempt {attemptId}
+          </h2>
+          <p className="mt-1 text-xs text-slate-600">
+            Runner diagnostics for the most recent execution of this attempt. Log output
+            may contain student code; staff only.
           </p>
-        ) : null}
-        {!debug && !error && !notFound ? <LoadingState label="Loading debug info…" /> : null}
-
-        {debug ? (
-          <div className="mt-4 space-y-4">
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
-              <div>
-                <dt className="text-xs text-slate-600">status</dt>
-                <dd className="font-medium">{debug.status}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-600">kind</dt>
-                <dd>{debug.kind}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-600">language</dt>
-                <dd>
-                  {debug.language ?? "—"}
-                  {debug.runtime_version ? ` ${debug.runtime_version}` : ""}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-600">runtime</dt>
-                <dd>{debug.runtime ?? "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-600">image</dt>
-                <dd
-                  className="truncate font-mono text-xs"
-                  title={debug.image ?? undefined}
-                >
-                  {debug.image ?? "—"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-600">recorded</dt>
-                <dd>{debug.recorded_at}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-600">package</dt>
-                <dd>{debug.package_seconds != null ? `${debug.package_seconds}s` : "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-600">execution</dt>
-                <dd>{debug.execution_seconds != null ? `${debug.execution_seconds}s` : "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-600">total</dt>
-                <dd>{debug.total_seconds != null ? `${debug.total_seconds}s` : "—"}</dd>
-              </div>
-            </dl>
-            {debug.error ? (
-              <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-                {String((debug.error as { code?: unknown }).code ?? "error")}:{" "}
-                {String((debug.error as { message?: unknown }).message ?? "")}
-              </p>
-            ) : null}
-            {debug.resolved_requirements ? (
-              <details className="text-sm">
-                <summary className="cursor-pointer text-sky-700">
-                  Resolved requirements
-                </summary>
-                <pre className="mt-2 max-h-48 overflow-auto rounded bg-slate-50 p-3 text-xs whitespace-pre-wrap">
-                  {debug.resolved_requirements}
-                </pre>
-              </details>
-            ) : null}
-            {debug.containers.length === 0 ? (
-              <p className="text-sm text-slate-600">
-                No containers were launched for this run (failed before sandbox start).
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {debug.containers.map((container, index) => (
-                  <ContainerSection
-                    key={`${container.stage}-${container.name}-${index}`}
-                    container={container}
-                    language={debug.language ?? ""}
-                  />
-                ))}
-              </ul>
-            )}
-          </div>
-        ) : null}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close debug dialog"
+          className="rounded px-1.5 py-0.5 text-sm leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-700"
+        >
+          ×
+        </button>
       </div>
-    </div>
+
+      {error ? (
+        <InlineError panel className="mt-4">{error}</InlineError>
+      ) : null}
+      {notFound ? (
+        <p className="mt-4 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+          No debug record is available for this attempt. Records are captured for
+          runs executed after this feature shipped and expire after the runner&apos;s
+          retention window.
+        </p>
+      ) : null}
+      {!debug && !error && !notFound ? <LoadingState label="Loading debug info…" /> : null}
+
+      {debug ? (
+        <div className="mt-4 space-y-4">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
+            <div>
+              <dt className="text-xs text-slate-600">status</dt>
+              <dd className="font-medium">{debug.status}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-600">kind</dt>
+              <dd>{debug.kind}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-600">language</dt>
+              <dd>
+                {debug.language ?? "—"}
+                {debug.runtime_version ? ` ${debug.runtime_version}` : ""}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-600">runtime</dt>
+              <dd>{debug.runtime ?? "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-600">image</dt>
+              <dd
+                className="truncate font-mono text-xs"
+                title={debug.image ?? undefined}
+              >
+                {debug.image ?? "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-600">recorded</dt>
+              <dd>{debug.recorded_at}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-600">package</dt>
+              <dd>{debug.package_seconds != null ? `${debug.package_seconds}s` : "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-600">execution</dt>
+              <dd>{debug.execution_seconds != null ? `${debug.execution_seconds}s` : "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-600">total</dt>
+              <dd>{debug.total_seconds != null ? `${debug.total_seconds}s` : "—"}</dd>
+            </div>
+          </dl>
+          {debug.error ? (
+            <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+              {String((debug.error as { code?: unknown }).code ?? "error")}:{" "}
+              {String((debug.error as { message?: unknown }).message ?? "")}
+            </p>
+          ) : null}
+          {debug.resolved_requirements ? (
+            <details className="text-sm">
+              <summary className="cursor-pointer text-sky-700">
+                Resolved requirements
+              </summary>
+              <pre className="mt-2 max-h-48 overflow-auto rounded bg-slate-50 p-3 text-xs whitespace-pre-wrap">
+                {debug.resolved_requirements}
+              </pre>
+            </details>
+          ) : null}
+          {debug.containers.length === 0 ? (
+            <p className="text-sm text-slate-600">
+              No containers were launched for this run (failed before sandbox start).
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {debug.containers.map((container, index) => (
+                <ContainerSection
+                  key={`${container.stage}-${container.name}-${index}`}
+                  container={container}
+                  language={debug.language ?? ""}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
+    </ModalDialog>
   );
 }

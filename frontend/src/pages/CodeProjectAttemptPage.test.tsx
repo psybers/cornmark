@@ -688,8 +688,10 @@ describe("CodeProjectAttemptPage", () => {
     expect(within(dialog).getByText("test(5, 7)")).toBeInTheDocument();
     expect(within(dialog).getByText(/=\s*42/)).toBeInTheDocument();
     expect(within(dialog).queryByText(/"ok":\s*true/)).not.toBeInTheDocument();
-    // Escape closes the dialog.
-    await userEvent.keyboard("{Escape}");
+    // Pressing the backdrop closes the dialog.
+    fireEvent.mouseDown(dialog);
+    expect(screen.getByRole("dialog", { name: /Debug — attempt/ })).toBeInTheDocument();
+    fireEvent.mouseDown(dialog.parentElement as HTMLElement);
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });

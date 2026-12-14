@@ -2,6 +2,25 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## UI consistency — remaining centered staff modal cards (2026-12-13)
+
+### Completed
+
+- Converted the exam-version creation wizard and code-project attempt-debug dialog to compose `ModalDialog`, removing their duplicate overlay, dialog semantics, and direct `useDialogFocus` wiring.
+- Both dialogs now use the shared centered-card behavior: initial focus inside the dialog, Tab trapping, focus restoration to the opener, Escape close, and backdrop-press close. The exam-version wizard's width, padding, and vertical scrolling and the debug dialog's wider maximum size, padding, vertical scrolling, and horizontal overflow handling are preserved through card class overrides.
+- Added page-level regression coverage that pressing inside the exam-version card does not close it while pressing the backdrop does. The attempt-debug coverage now verifies the same backdrop/card distinction, while its existing focus-trap test continues to cover Escape and opener-focus restoration.
+- `OnBehalfSubmitDialog` remains custom for now because submission-in-progress dismissal is intentionally conditional; the full-screen PDF viewer, screenshot lightbox, and floating Markdown annotation editor remain specialized non-card or non-modal implementations.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-modal-second-pass`)
+
+- `cd frontend && pnpm exec vitest run src/pages/ExamTemplatePage.test.tsx src/pages/CodeProjectAttemptPage.test.tsx src/components/ModalDialog.test.tsx` — 3 files / 40 tests passed.
+- `cd frontend && pnpm typecheck && pnpm lint` — TypeScript and ESLint clean.
+- `cd frontend && pnpm test && pnpm build && cd .. && git diff --check` — 117 files / 1074 tests passed; production build completed with the existing large-chunk warning only; diff whitespace check clean.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only component composition, dismissal behavior, and tests with no API, backend, serializer, URL, or contract artifact change.
+
 ## TA permissions — student join-request decisions (2026-12-13)
 
 ### Completed

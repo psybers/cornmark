@@ -287,6 +287,16 @@ describe("NewVersionDialog page order", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(document.activeElement).toBe(opener);
   });
+
+  it("closes when the backdrop is pressed, but not when the card is pressed", async () => {
+    const { dialog } = await openDialog();
+
+    fireEvent.mouseDown(dialog);
+    expect(screen.getByRole("dialog", { name: "Add exam version" })).toBeInTheDocument();
+
+    fireEvent.mouseDown(dialog.parentElement as HTMLElement);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });
 
 describe("parsePagePermutation", () => {
