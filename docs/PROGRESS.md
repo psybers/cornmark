@@ -13,7 +13,8 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - Manual/connectionless students remain locally gradable but cannot be written as LMS people. PDF-assignment, project, and quiz export item rechecks terminate those items as `NOT_SENT` before any provider write, and gradebook-import CSV output omits their generated local keys because Canvas cannot match them.
 - Revoking an approved join no longer deactivates a staff-entered manual student row. `apps/accounts/services.py` preserves active manual enrollments because they are instructor-managed roster data rather than access rows created solely by join approval.
 - The roster UI has a manual-add dialog, manual provenance badges, and updated empty/disconnected-course approval affordances. OpenAPI and generated TypeScript artifacts were regenerated from the backend contract.
-- Documentation updated across PLAN.md, ARCHITECTURE.md, DEVELOPMENT.md, TESTING.md, AGENTS.md, operations guidance, ADR 0003, the ADR index, and the roster help article. ADR 0130 is now marked accepted with implementation evidence recorded here.
+- Documentation updated across PLAN.md, ARCHITECTURE.md, DEVELOPMENT.md, TESTING.md, AGENTS.md, operations guidance, ADR 0003, the ADR index, and the roster help article. The manual-roster decision is ADR 0130 (renumbered after the independent TA scan-ingestion decision claimed 0129 on `main`) and is marked accepted with implementation evidence recorded here.
+- Manual learner rows show the Manual provenance badge but do not display their generated internal `manual-…` key as a Provider ID; that column uses an em dash for rows with no provider identity.
 - Test hygiene fixes: the fake `compilepy` language registration in `backend/tests/runner/test_service.py` is removed after the test module, preventing global runner-language pollution in xdist workers; the environment-build test now asserts the configured Python runtime rather than assuming the default when local `.env` overrides it.
 
 ### Verified commands (run 2026-12-14, macOS, worktree `/tmp/cornmark-manual-roster`)
@@ -24,10 +25,10 @@ Backend commands were run after exporting the worktree `.env` (`set -a; . ./.env
 - `cd backend && DJANGO_DEBUG=1 uv run ruff format --check .` — 446 files already formatted.
 - `cd backend && DJANGO_DEBUG=1 uv run mypy .` — no issues in 446 source files.
 - `cd backend && DJANGO_DEBUG=1 uv run python manage.py check` — clean; `uv run python manage.py makemigrations --check --dry-run` — no changes detected.
-- `cd backend && uv run pytest -q -n auto --dist loadfile` — **3331 passed, 34 skipped** on the final review-fix code; warnings were existing non-fatal Django/pagination/staticfiles warnings.
+- `cd backend && uv run pytest -q -n auto --dist loadfile` — **3331 passed, 34 skipped** on the final post-merge/review-fix code (with `origin/main` at `1114d10e` merged); warnings were existing non-fatal Django/pagination/staticfiles warnings.
 - Focused post-review regression coverage passed: export recheck/CSV tests across PDF assignments, projects, and quizzes (**60 passed**), manual roster/member boundary tests (**14 passed**), learner/inactive/manual-staff lock-order tests (**4 passed**), and direct roster-sync non-reconciliation coverage for connectionless manual rows.
 - `cd frontend && pnpm typecheck` — clean; `pnpm lint` — clean.
-- `cd frontend && pnpm test` — **118 files / 1086 tests passed**.
+- `cd frontend && pnpm test` — **118 files / 1091 tests passed** on the final post-merge code; focused `RosterPage` coverage (**22 passed**) verifies the internal manual key is not displayed.
 - `cd frontend && pnpm build` — production build succeeded with only the existing large-chunk warning.
 - `./scripts/check-api-drift.sh` — artifacts up to date after regeneration/staging; schema generation emitted the repository's pre-existing spectacular collision/unserializer warnings but no drift.
 

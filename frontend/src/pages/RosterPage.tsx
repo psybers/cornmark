@@ -370,7 +370,9 @@ export function RosterPage() {
                         {roleLabel("student")}
                       </span>
                     </td>
-                    <td className="px-3 py-2 font-mono text-xs">{r.provider_user_id}</td>
+                    <td className="px-3 py-2 font-mono text-xs">
+                      {r.manually_added ? "—" : r.provider_user_id}
+                    </td>
                     <td className="px-3 py-2 font-mono text-xs">
                       {r.sis_user_id ?? <span className="text-amber-700">missing</span>}
                     </td>

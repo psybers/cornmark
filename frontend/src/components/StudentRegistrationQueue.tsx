@@ -42,7 +42,7 @@ interface StudentRegistrationQueueProps {
   timeZone?: string | null;
   /** Whether the course has an LMS connection. Disconnected courses have
    * no provider roster, so approval creates a CornMark-native enrollment
-   * unless staff explicitly pick an existing active row (ADRs 0109/0129). */
+   * unless staff explicitly pick an existing active row (ADRs 0109/0130). */
   hasLms: boolean;
   /** Called after a join-request action reloads the queue, so the parent
    * page can refresh roster/member data that the action may have changed

@@ -711,6 +711,7 @@ describe("RosterPage", () => {
     ).toBeInTheDocument();
     expect(await screen.findByText("Alex Doe")).toBeInTheDocument();
     expect(screen.getAllByText("Manual").length).toBeGreaterThan(0);
+    expect(screen.queryByText("manual-test-id")).not.toBeInTheDocument();
   });
 
   it("adds staff through the manual dialog and reports reset delivery", async () => {
