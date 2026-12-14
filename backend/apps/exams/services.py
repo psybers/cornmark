@@ -1027,13 +1027,23 @@ def create_revision(
         version = default_version(template)
         if version is None:
             raise TemplateError("Template has no versions.")
-    if expected_revision_id is not None:
-        version = TemplateVersion.objects.select_for_update().get(pk=version.pk)
-        if version.current_revision_id != expected_revision_id:
-            raise ConflictError(
-                "Template version changed since this revision was loaded; reload and retry."
-            )
-    template = version.template
+    # Revision creation updates the version and template. Lock in the same
+    # assignment → template → version hierarchy as exam deletion so a
+    # concurrent delete cannot deadlock behind the version row.
+    template_id = version.template_id
+    current_template = ExamTemplate.objects.filter(pk=template_id).first()
+    if current_template is None:
+        raise ConflictError("The exam template was deleted; reload before editing it.")
+    Assignment.objects.select_for_update().get(pk=current_template.assignment_id)
+    try:
+        template = ExamTemplate.objects.select_for_update().get(pk=template_id)
+    except ExamTemplate.DoesNotExist as exc:
+        raise ConflictError("The exam template was deleted; reload before editing it.") from exc
+    version = TemplateVersion.objects.select_for_update().get(pk=version.pk)
+    if expected_revision_id is not None and version.current_revision_id != expected_revision_id:
+        raise ConflictError(
+            "Template version changed since this revision was loaded; reload and retry."
+        )
     current = version.current_revision
     if current is None:
         raise TemplateError("Template version has no current revision.")
@@ -1256,9 +1266,18 @@ def create_scan_batch(
     of rejecting when its packet size does not divide the scan. Held
     batches validate divisibility when ``set_batch_version`` pins one.
     """
-    # Serialize with exam deletion: a concurrent delete must either win before
-    # this batch is created or observe the batch and refuse deletion.
-    template = ExamTemplate.objects.select_for_update().get(pk=template.pk)
+    # Serialize with exam deletion using the parent/child lock hierarchy
+    # (assignment before template) also used by delete_exam_template. The
+    # deletion either wins before this batch is created or observes the batch
+    # and refuses deletion; the ordering cannot deadlock against the final
+    # assignment grading-revision write below.
+    Assignment.objects.select_for_update().get(pk=template.assignment_id)
+    try:
+        template = ExamTemplate.objects.select_for_update().get(pk=template.pk)
+    except ExamTemplate.DoesNotExist as exc:
+        raise ConflictError(
+            "The exam template was deleted; reload before uploading scans."
+        ) from exc
     resolved_version = version
     if hold_for_version:
         if resolved_version is not None:

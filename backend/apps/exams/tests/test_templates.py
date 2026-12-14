@@ -14,8 +14,6 @@ from django.utils import timezone
 from PIL import Image
 from rest_framework import exceptions
 
-from config.exceptions import ConflictError
-
 from apps.accounts.models import User
 from apps.assignments import services as outline_services
 from apps.courses.models import Course, CourseMember
@@ -25,6 +23,7 @@ from apps.exams.render import RenderError, extract_crops, render_page_png
 from apps.lms.fixtures import EXAM_PDF_3PAGE
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student, Submission
 from apps.storage import default_store
+from config.exceptions import ConflictError
 
 PDF_BYTES = EXAM_PDF_3PAGE
 BASE = "/api/v1/courses/{course}/assignments/{assignment}/exam-template"
@@ -575,6 +574,68 @@ def test_delete_template_blocked_by_submission(
         services.delete_exam_template(template=template)
     assert ExamTemplate.objects.filter(pk=template.pk).exists()
     assert not services.exam_template_can_delete(template)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_delete_races_scan_upload_serializes(
+    template: ExamTemplate, assignment: Assignment, instructor: User
+) -> None:
+    """Deletion and scan upload serialize without a lock-order deadlock.
+
+    If upload wins, deletion must refuse because a batch now exists. If
+    deletion wins, upload must receive a controlled conflict because the
+    template is gone. Neither path may surface a database deadlock/500.
+    """
+    import threading
+
+    from django.db import connection
+
+    barrier = threading.Barrier(2)
+    outcomes: dict[str, str] = {}
+
+    def deleter() -> None:
+        try:
+            barrier.wait(timeout=10)
+            services.delete_exam_template(template=template)
+            outcomes["delete"] = "ok"
+        except ConflictError:
+            outcomes["delete"] = "conflict"
+        except Exception as exc:
+            outcomes["delete"] = f"err:{exc}"
+        finally:
+            connection.close()
+
+    def uploader() -> None:
+        try:
+            barrier.wait(timeout=10)
+            services.create_scan_batch(
+                template=template,
+                actor=instructor,
+                pdf_bytes=PDF_BYTES,
+                filename="scan.pdf",
+            )
+            outcomes["upload"] = "ok"
+        except ConflictError:
+            outcomes["upload"] = "conflict"
+        except Exception as exc:
+            outcomes["upload"] = f"err:{exc}"
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=deleter), threading.Thread(target=uploader)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert not any(value.startswith("err:") for value in outcomes.values())
+    assert sorted(outcomes.values()) == ["conflict", "ok"]
+    if outcomes["delete"] == "ok":
+        assert not ExamTemplate.objects.filter(pk=template.pk).exists()
+        assert not ScanBatch.objects.filter(template_id=template.pk).exists()
+    else:
+        assert ExamTemplate.objects.filter(pk=template.pk).exists()
+        assert ScanBatch.objects.filter(template_id=template.pk).exists()
 
 
 @pytest.mark.django_db
