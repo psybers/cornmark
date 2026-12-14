@@ -202,7 +202,32 @@ class ManualRosterAddSerializer(serializers.Serializer[Any]):
 
 
 class UpdateMemberSerializer(serializers.Serializer[Any]):
-    role = serializers.ChoiceField(choices=CourseMember.Role.choices)
+    role = serializers.ChoiceField(choices=CourseMember.Role.choices, required=False)
+    sis_user_id = serializers.CharField(max_length=255, required=False, allow_blank=True)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if "role" not in attrs and "sis_user_id" not in attrs:
+            raise exceptions.ValidationError("Provide role or sis_user_id.")
+        return attrs
+
+
+class UpdateRosterEnrollmentSerializer(serializers.Serializer[Any]):
+    """Editable fields on a CornMark-native manual student row (ADR 0131)."""
+
+    name = serializers.CharField(max_length=255, required=False)
+    email = serializers.EmailField(max_length=254, required=False)
+    sis_user_id = serializers.CharField(max_length=255, required=False, allow_blank=True)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if "name" not in attrs and "email" not in attrs and "sis_user_id" not in attrs:
+            raise exceptions.ValidationError("Provide name, email, or sis_user_id.")
+        return attrs
+
+
+class UpdateStaffEnrollmentSerializer(serializers.Serializer[Any]):
+    """Local role override for a provider-reported staff row (ADR 0131)."""
+
+    role = serializers.ChoiceField(choices=StaffEnrollment.Role.choices)
 
 
 def _course_and_member(request: Request, course_id: str) -> tuple[Course, CourseMember]:
@@ -388,6 +413,12 @@ class RosterEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
         read_only_fields: ClassVar[list[str]] = fields
 
 
+class RosterEnrollmentDeleteResponseSerializer(serializers.Serializer[Any]):
+    deleted = serializers.BooleanField(read_only=True)
+    deactivated = serializers.BooleanField(read_only=True)
+    enrollment = RosterEnrollmentSerializer(read_only=True, allow_null=True)
+
+
 class ManualRosterAddResponseSerializer(serializers.Serializer[Any]):
     """Created roster/member row plus account-delivery metadata."""
 
@@ -468,6 +499,68 @@ class CourseRosterStaffView(ListAPIView[StaffEnrollment]):
                 | models.Q(provider_user_id__icontains=q)
             )
         return qs
+
+
+class CourseRosterEnrollmentDetailView(APIView):
+    """Edit or locally delete a student roster enrollment (instructor only)."""
+
+    @extend_schema(request=UpdateRosterEnrollmentSerializer, responses=RosterEnrollmentSerializer)
+    def patch(self, request: Request, course_id: str, enrollment_id: str) -> Response:
+        _course, membership, enrollment = _resolve_roster_enrollment(
+            request, course_id, enrollment_id
+        )
+        _require_instructor(membership, detail="Only course instructors can edit roster entries.")
+        serializer = UpdateRosterEnrollmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        updated = services.update_manual_student_enrollment(
+            enrollment=enrollment, data=serializer.validated_data
+        )
+        return Response(RosterEnrollmentSerializer(updated).data)
+
+    @extend_schema(request=None, responses={200: RosterEnrollmentDeleteResponseSerializer})
+    def delete(self, request: Request, course_id: str, enrollment_id: str) -> Response:
+        _course, membership, enrollment = _resolve_roster_enrollment(
+            request, course_id, enrollment_id
+        )
+        _require_instructor(membership, detail="Only course instructors can delete roster entries.")
+        result = services.delete_roster_enrollment(enrollment=enrollment)
+        payload = {
+            "deleted": result.deleted,
+            "deactivated": result.deactivated,
+            "enrollment": (
+                RosterEnrollmentSerializer(result.enrollment).data
+                if result.enrollment is not None
+                else None
+            ),
+        }
+        return Response(payload)
+
+
+class CourseRosterStaffDetailView(APIView):
+    """Override or delete a provider-reported staff roster row (instructor only)."""
+
+    @extend_schema(request=UpdateStaffEnrollmentSerializer, responses=StaffEnrollmentSerializer)
+    def patch(self, request: Request, course_id: str, staff_enrollment_id: str) -> Response:
+        _course, membership, staff_enrollment = _resolve_staff_enrollment(
+            request, course_id, staff_enrollment_id
+        )
+        _require_instructor(membership, detail="Only course instructors can edit roster entries.")
+        serializer = UpdateStaffEnrollmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        updated = services.update_provider_staff_role(
+            staff_enrollment=staff_enrollment,
+            role=serializer.validated_data["role"],
+        )
+        return Response(StaffEnrollmentSerializer(updated).data)
+
+    @extend_schema(request=None, responses={204: None})
+    def delete(self, request: Request, course_id: str, staff_enrollment_id: str) -> Response:
+        _course, membership, staff_enrollment = _resolve_staff_enrollment(
+            request, course_id, staff_enrollment_id
+        )
+        _require_instructor(membership, detail="Only course instructors can delete roster entries.")
+        services.delete_provider_staff_enrollment(staff_enrollment=staff_enrollment)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class RosterReviewRequestSerializer(serializers.Serializer[Any]):
@@ -658,7 +751,7 @@ class CourseMemberDetailView(APIView):
         _require_instructor(membership)
         serializer = UpdateMemberSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        member = services.change_role(member=member, role=serializer.validated_data["role"])
+        member = services.update_member(member=member, data=serializer.validated_data)
         member = CourseMember.objects.select_related("user").get(pk=member.pk)
         return Response(CourseMemberSerializer(member, context={"request": request}).data)
 
@@ -668,6 +761,32 @@ class CourseMemberDetailView(APIView):
         _require_instructor(membership)
         services.remove_member(member=member)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _resolve_roster_enrollment(
+    request: Request, course_id: str, enrollment_id: str
+) -> tuple[Course, CourseMember, Enrollment]:
+    course, membership = _course_and_member(request, course_id)
+    try:
+        pk = int(enrollment_id)
+    except ValueError:
+        raise Http404 from None
+    enrollment = get_object_or_404(
+        Enrollment.objects.select_related("student"), pk=pk, course=course
+    )
+    return course, membership, enrollment
+
+
+def _resolve_staff_enrollment(
+    request: Request, course_id: str, staff_enrollment_id: str
+) -> tuple[Course, CourseMember, StaffEnrollment]:
+    course, membership = _course_and_member(request, course_id)
+    try:
+        pk = int(staff_enrollment_id)
+    except ValueError:
+        raise Http404 from None
+    staff_enrollment = get_object_or_404(StaffEnrollment, pk=pk, course=course)
+    return course, membership, staff_enrollment
 
 
 def _resolve_member(
