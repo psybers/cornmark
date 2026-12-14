@@ -467,6 +467,56 @@ export function reviewRosterChanges(
   });
 }
 
+export type UpdateRosterEnrollment = components["schemas"]["PatchedUpdateRosterEnrollment"];
+export type RosterEnrollmentDeleteResponse = components["schemas"]["RosterEnrollmentDeleteResponse"];
+
+/** Instructor: edit a manually added student roster row. */
+export function updateRosterEnrollment(
+  courseId: string,
+  enrollmentId: string,
+  body: UpdateRosterEnrollment,
+): Promise<RosterEnrollment> {
+  return apiFetch<RosterEnrollment>(
+    `/api/v1/courses/${courseId}/roster/enrollments/${enrollmentId}/`,
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+}
+
+/** Instructor: delete an unused student row or deactivate a history-bearing one. */
+export function deleteRosterEnrollment(
+  courseId: string,
+  enrollmentId: string,
+): Promise<RosterEnrollmentDeleteResponse> {
+  return apiFetch<RosterEnrollmentDeleteResponse>(
+    `/api/v1/courses/${courseId}/roster/enrollments/${enrollmentId}/`,
+    { method: "DELETE" },
+  );
+}
+
+export type UpdateStaffEnrollment = components["schemas"]["PatchedUpdateStaffEnrollment"];
+
+/** Instructor: override the displayed role of an unlinked provider staff row. */
+export function updateRosterStaffEnrollment(
+  courseId: string,
+  staffEnrollmentId: string,
+  body: UpdateStaffEnrollment,
+): Promise<StaffEnrollment> {
+  return apiFetch<StaffEnrollment>(
+    `/api/v1/courses/${courseId}/roster/staff/${staffEnrollmentId}/`,
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+}
+
+/** Instructor: delete a provider staff cache row locally; sync may re-import it. */
+export function deleteRosterStaffEnrollment(
+  courseId: string,
+  staffEnrollmentId: string,
+): Promise<void> {
+  return apiFetch<void>(`/api/v1/courses/${courseId}/roster/staff/${staffEnrollmentId}/`, {
+    method: "DELETE",
+  });
+}
+
 export type ManualRosterAdd = components["schemas"]["ManualRosterAdd"];
 export type ManualRosterAddResponse = components["schemas"]["ManualRosterAddResponse"];
 
@@ -509,6 +559,27 @@ export async function listAllCourseMembers(courseId: string): Promise<CourseMemb
       : null;
   }
   return all;
+}
+
+export type UpdateCourseMember = components["schemas"]["PatchedUpdateMember"];
+
+/** Instructor: edit course-scoped staff membership role/SIS metadata. */
+export function updateCourseMember(
+  courseId: string,
+  memberId: string,
+  body: UpdateCourseMember,
+): Promise<CourseMember> {
+  return apiFetch<CourseMember>(`/api/v1/courses/${courseId}/members/${memberId}/`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+/** Instructor: remove a staff member's course access. */
+export function deleteCourseMember(courseId: string, memberId: string): Promise<void> {
+  return apiFetch<void>(`/api/v1/courses/${courseId}/members/${memberId}/`, {
+    method: "DELETE",
+  });
 }
 
 export function listConnections(): Promise<ConnectionListResponse> {

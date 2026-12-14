@@ -24,6 +24,7 @@ from apps.lms.models import (
     Assignment,
     Enrollment,
     LmsConnection,
+    StaffEnrollment,
     Student,
     Submission,
     SubmissionVersion,
@@ -118,6 +119,14 @@ def _member_detail_url(course: Course, member: CourseMember) -> str:
 
 def _manual_roster_url(course: Course) -> str:
     return f"{COURSES_URL}{course.pk}/roster/manual/"
+
+
+def _roster_enrollment_detail_url(course: Course, enrollment: Enrollment) -> str:
+    return f"{COURSES_URL}{course.pk}/roster/enrollments/{enrollment.pk}/"
+
+
+def _staff_enrollment_detail_url(course: Course, staff_enrollment: StaffEnrollment) -> str:
+    return f"{COURSES_URL}{course.pk}/roster/staff/{staff_enrollment.pk}/"
 
 
 # --- list / detail -------------------------------------------------------
@@ -993,6 +1002,598 @@ def test_concurrent_manual_staff_account_creation_reuses_single_user(
     user = User.objects.get(email="race-staff@example.com")
     assert CourseMember.objects.filter(user=user).count() == 2
     assert PasswordResetRequest.objects.filter(user=user).count() == 1
+
+
+# --- roster edit/delete management (ADR 0131) -------------------------------
+
+
+def _manual_student(course: Course, *, email: str = "manual@example.com") -> Enrollment:
+    student = Student.objects.create(
+        connection=None,
+        provider_user_id=f"manual-{email}",
+        name="Manual Person",
+        login_id=email,
+        sis_user_id="00000001",
+        manually_added=True,
+    )
+    return Enrollment.objects.create(course=course, student=student)
+
+
+@pytest.mark.django_db
+def test_manual_student_edit_updates_native_identity_fields(
+    csrf_client: Client, course: Course
+) -> None:
+    enrollment = _manual_student(course)
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "PATCH",
+        _roster_enrollment_detail_url(course, enrollment),
+        {"name": "Corrected Person", "email": "Corrected@Example.com", "sis_user_id": "00000002"},
+    )
+    assert response.status_code == 200, response.content
+    body = _json(response)
+    assert body["student_name"] == "Corrected Person"
+    assert body["login_id"] == "corrected@example.com"
+    assert body["sis_user_id"] == "00000002"
+    enrollment.student.refresh_from_db()
+    assert enrollment.student.name == "Corrected Person"
+    assert enrollment.student.login_id == "corrected@example.com"
+    assert enrollment.student.sis_user_id == "00000002"
+
+
+@pytest.mark.django_db
+def test_provider_student_edit_is_rejected(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://provider-edit.fake.invalid",
+    )
+    student = Student.objects.create(
+        connection=connection,
+        provider_user_id="provider-1",
+        name="Provider Person",
+        login_id="provider@example.com",
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "PATCH",
+        _roster_enrollment_detail_url(course, enrollment),
+        {"name": "Local Override"},
+    )
+    assert response.status_code == 400
+    assert "Only manually added student roster rows can be edited." in response.json()["detail"]
+    student.refresh_from_db()
+    assert student.name == "Provider Person"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_manual_student_edits_cannot_create_duplicate_login_id(
+    course: Course,
+) -> None:
+    """Concurrent edits serialize on the course row, so only one row can claim an email."""
+    first = _manual_student(course, email="race-first@example.com")
+    second = _manual_student(course, email="race-second@example.com")
+    barrier = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def worker(enrollment_id: int) -> None:
+        try:
+            barrier.wait(timeout=10)
+            enrollment = Enrollment.objects.get(pk=enrollment_id)
+            course_services.update_manual_student_enrollment(
+                enrollment=enrollment, data={"email": "race-target@example.com"}
+            )
+            outcomes.append("ok")
+        except Exception as exc:
+            outcomes.append(type(exc).__name__)
+        finally:
+            db_connection.close()
+
+    threads = [
+        threading.Thread(target=worker, args=(enrollment.pk,)) for enrollment in (first, second)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert all(not t.is_alive() for t in threads)
+    assert sorted(outcomes) == ["ConflictError", "ok"]
+    assert (
+        Enrollment.objects.filter(
+            course=course, student__login_id="race-target@example.com"
+        ).count()
+        == 1
+    )
+
+
+@pytest.mark.django_db
+def test_manual_student_edit_rejects_duplicate_login_id(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    enrollment = _manual_student(course)
+    connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://edit-duplicate.fake.invalid",
+    )
+    other = Student.objects.create(
+        connection=connection,
+        provider_user_id="provider-dup",
+        name="Other Person",
+        login_id="duplicate@example.com",
+    )
+    Enrollment.objects.create(course=course, student=other)
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "PATCH",
+        _roster_enrollment_detail_url(course, enrollment),
+        {"email": "DUPLICATE@example.com"},
+    )
+    assert response.status_code == 409
+    assert response.json()["field_errors"]["email"] == ["A roster row already uses this login ID."]
+    enrollment.student.refresh_from_db()
+    assert enrollment.student.login_id == "manual@example.com"
+
+
+@pytest.mark.django_db
+def test_unused_manual_student_delete_hard_deletes_enrollment_and_student(
+    csrf_client: Client, course: Course
+) -> None:
+    enrollment = _manual_student(course)
+    student_pk = enrollment.student.pk
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(csrf_client, "DELETE", _roster_enrollment_detail_url(course, enrollment))
+    assert response.status_code == 200
+    body = _json(response)
+    assert body["deleted"] is True
+    assert body["deactivated"] is False
+    assert body["enrollment"] is None
+    assert not Enrollment.objects.filter(pk=enrollment.pk).exists()
+    assert not Student.objects.filter(pk=student_pk).exists()
+
+
+@pytest.mark.django_db
+def test_unused_provider_student_delete_hard_deletes_local_row(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://provider-delete.fake.invalid",
+    )
+    student = Student.objects.create(
+        connection=connection,
+        provider_user_id="provider-delete-me",
+        name="Provider Person",
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(csrf_client, "DELETE", _roster_enrollment_detail_url(course, enrollment))
+    assert response.status_code == 200
+    assert _json(response)["deleted"] is True
+    assert not Enrollment.objects.filter(pk=enrollment.pk).exists()
+    assert not Student.objects.filter(pk=student.pk).exists()
+
+
+@pytest.mark.django_db
+def test_student_delete_preserves_shared_student_with_other_course_enrollment(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://shared-student.fake.invalid",
+    )
+    student = Student.objects.create(
+        connection=connection,
+        provider_user_id="shared-student",
+        name="Shared Student",
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    other_course = Course.objects.create(
+        name="Other Course",
+        lms_connection=connection,
+        external_course_id="other-shared-course",
+    )
+    other_enrollment = Enrollment.objects.create(course=other_course, student=student)
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(csrf_client, "DELETE", _roster_enrollment_detail_url(course, enrollment))
+    assert response.status_code == 200
+    assert _json(response)["deleted"] is True
+    assert not Enrollment.objects.filter(pk=enrollment.pk).exists()
+    assert Student.objects.filter(pk=student.pk).exists()
+    assert Enrollment.objects.filter(pk=other_enrollment.pk, student=student).exists()
+
+
+@pytest.mark.django_db
+def test_used_student_delete_deactivates_and_preserves_history(
+    csrf_client: Client, course: Course
+) -> None:
+    enrollment = _manual_student(course)
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="delete-used-assignment",
+        name="Homework",
+        points_possible=Decimal("10"),
+    )
+    submission = Submission.objects.create(assignment=assignment, enrollment=enrollment)
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(csrf_client, "DELETE", _roster_enrollment_detail_url(course, enrollment))
+    assert response.status_code == 200
+    body = _json(response)
+    assert body["deleted"] is False
+    assert body["deactivated"] is True
+    assert body["enrollment"]["state"] == "inactive"
+    enrollment.refresh_from_db()
+    assert enrollment.state == Enrollment.State.INACTIVE
+    assert Submission.objects.filter(pk=submission.pk, enrollment=enrollment).exists()
+
+
+@pytest.mark.django_db
+def test_roster_enrollment_mutations_require_instructor(
+    csrf_client: Client, course: Course, ta: User, outsider: User
+) -> None:
+    enrollment = _manual_student(course)
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    payload = {"name": "Nope"}
+    _login(csrf_client, "ta@example.com")
+    assert (
+        _send(
+            csrf_client,
+            "PATCH",
+            _roster_enrollment_detail_url(course, enrollment),
+            payload,
+        ).status_code
+        == 403
+    )
+    assert (
+        _send(csrf_client, "DELETE", _roster_enrollment_detail_url(course, enrollment)).status_code
+        == 403
+    )
+    _login(csrf_client, "outsider@example.com")
+    assert (
+        _send(
+            csrf_client,
+            "PATCH",
+            _roster_enrollment_detail_url(course, enrollment),
+            payload,
+        ).status_code
+        == 404
+    )
+    assert (
+        _send(csrf_client, "DELETE", _roster_enrollment_detail_url(course, enrollment)).status_code
+        == 404
+    )
+
+
+@pytest.mark.django_db
+def test_roster_detail_mutations_are_scoped_to_the_url_course(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    other_course = Course.objects.create(name="Other Scoped Course")
+    foreign_enrollment = _manual_student(other_course, email="foreign@example.com")
+    connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://foreign-staff.fake.invalid",
+    )
+    foreign_staff = StaffEnrollment.objects.create(
+        course=other_course,
+        connection=connection,
+        provider_user_id="foreign-staff",
+        name="Foreign Staff",
+        role=StaffEnrollment.Role.TA,
+    )
+    _login(csrf_client, "instructor@example.com")
+
+    assert (
+        _send(
+            csrf_client,
+            "PATCH",
+            _roster_enrollment_detail_url(course, foreign_enrollment),
+            {"name": "Nope"},
+        ).status_code
+        == 404
+    )
+    assert (
+        _send(
+            csrf_client, "DELETE", _roster_enrollment_detail_url(course, foreign_enrollment)
+        ).status_code
+        == 404
+    )
+    assert (
+        _send(
+            csrf_client,
+            "PATCH",
+            _staff_enrollment_detail_url(course, foreign_staff),
+            {"role": "instructor"},
+        ).status_code
+        == 404
+    )
+    assert (
+        _send(
+            csrf_client, "DELETE", _staff_enrollment_detail_url(course, foreign_staff)
+        ).status_code
+        == 404
+    )
+
+
+@pytest.mark.django_db
+def test_provider_staff_role_override_and_delete(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://staff-override.fake.invalid",
+    )
+    staff_enrollment = StaffEnrollment.objects.create(
+        course=course,
+        connection=connection,
+        provider_user_id="staff-1",
+        name="Provider Staff",
+        login_id="staff@example.com",
+        role=StaffEnrollment.Role.TA,
+    )
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "PATCH",
+        _staff_enrollment_detail_url(course, staff_enrollment),
+        {"role": "instructor"},
+    )
+    assert response.status_code == 200
+    assert _json(response)["role"] == "instructor"
+    staff_enrollment.refresh_from_db()
+    assert staff_enrollment.role == StaffEnrollment.Role.INSTRUCTOR
+
+    response = _send(csrf_client, "DELETE", _staff_enrollment_detail_url(course, staff_enrollment))
+    assert response.status_code == 204
+    assert not StaffEnrollment.objects.filter(pk=staff_enrollment.pk).exists()
+
+
+@pytest.mark.django_db
+def test_provider_staff_role_override_rejects_rows_linked_to_course_members(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://staff-linked.fake.invalid",
+    )
+    staff_enrollment = StaffEnrollment.objects.create(
+        course=course,
+        connection=connection,
+        provider_user_id="staff-linked",
+        name="Provider Staff",
+        login_id="instructor@example.com",
+        role=StaffEnrollment.Role.TA,
+    )
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "PATCH",
+        _staff_enrollment_detail_url(course, staff_enrollment),
+        {"role": "instructor"},
+    )
+    assert response.status_code == 400
+    assert "course membership role" in response.json()["detail"]
+    staff_enrollment.refresh_from_db()
+    assert staff_enrollment.role == StaffEnrollment.Role.TA
+
+
+@pytest.mark.django_db
+def test_provider_staff_mutations_require_instructor(
+    csrf_client: Client, course: Course, instructor: User, ta: User, outsider: User
+) -> None:
+    connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://staff-auth.fake.invalid",
+    )
+    staff_enrollment = StaffEnrollment.objects.create(
+        course=course,
+        connection=connection,
+        provider_user_id="staff-auth",
+        name="Provider Staff",
+        role=StaffEnrollment.Role.TA,
+    )
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    _login(csrf_client, "ta@example.com")
+    assert (
+        _send(
+            csrf_client,
+            "PATCH",
+            _staff_enrollment_detail_url(course, staff_enrollment),
+            {"role": "instructor"},
+        ).status_code
+        == 403
+    )
+    assert (
+        _send(
+            csrf_client, "DELETE", _staff_enrollment_detail_url(course, staff_enrollment)
+        ).status_code
+        == 403
+    )
+    _login(csrf_client, "outsider@example.com")
+    assert (
+        _send(
+            csrf_client,
+            "PATCH",
+            _staff_enrollment_detail_url(course, staff_enrollment),
+            {"role": "instructor"},
+        ).status_code
+        == 404
+    )
+
+
+@pytest.mark.django_db
+def test_course_member_role_can_change_between_instructor_and_ta(
+    csrf_client: Client, course: Course, ta: User
+) -> None:
+    member = CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "PATCH",
+        _member_detail_url(course, member),
+        {"role": "instructor"},
+    )
+    assert response.status_code == 200
+    assert _json(response)["role"] == "instructor"
+    member.refresh_from_db()
+    assert member.role == CourseMember.Role.INSTRUCTOR
+
+    response = _send(
+        csrf_client,
+        "PATCH",
+        _member_detail_url(course, member),
+        {"role": "ta"},
+    )
+    assert response.status_code == 200
+    member.refresh_from_db()
+    assert member.role == CourseMember.Role.TA
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_instructor_demotions_keep_one_instructor(
+    course: Course, instructor: User, ta: User
+) -> None:
+    """Demotions of the only two instructors serialize; the second sees one must remain."""
+    second_instructor = CourseMember.objects.create(
+        course=course, user=ta, role=CourseMember.Role.INSTRUCTOR
+    )
+    first_member = CourseMember.objects.get(course=course, user=instructor)
+    barrier = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def worker(member_id: int) -> None:
+        try:
+            barrier.wait(timeout=10)
+            member = CourseMember.objects.get(pk=member_id)
+            course_services.update_member(member=member, data={"role": CourseMember.Role.TA})
+            outcomes.append("ok")
+        except Exception as exc:
+            outcomes.append(type(exc).__name__)
+        finally:
+            db_connection.close()
+
+    threads = [
+        threading.Thread(target=worker, args=(member.pk,))
+        for member in (first_member, second_instructor)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert all(not t.is_alive() for t in threads)
+    assert sorted(outcomes) == ["ConflictError", "ok"]
+    assert (
+        CourseMember.objects.filter(course=course, role=CourseMember.Role.INSTRUCTOR).count() == 1
+    )
+
+
+@pytest.mark.django_db
+def test_course_member_role_change_preserves_final_instructor(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    member = CourseMember.objects.get(course=course, user=instructor)
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "PATCH",
+        _member_detail_url(course, member),
+        {"role": "ta"},
+    )
+    assert response.status_code == 409
+    assert "at least one instructor" in response.json()["detail"]
+    member.refresh_from_db()
+    assert member.role == CourseMember.Role.INSTRUCTOR
+
+
+@pytest.mark.django_db
+def test_member_delete_atomically_removes_linked_provider_staff_cache_row(
+    csrf_client: Client, course: Course, instructor: User, ta: User
+) -> None:
+    member = CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://member-delete-linked.fake.invalid",
+    )
+    staff_enrollment = StaffEnrollment.objects.create(
+        course=course,
+        connection=connection,
+        provider_user_id="linked-delete-staff",
+        name="Linked Staff",
+        login_id="TA@example.com",
+        role=StaffEnrollment.Role.TA,
+    )
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(csrf_client, "DELETE", _member_detail_url(course, member))
+    assert response.status_code == 204
+    assert not CourseMember.objects.filter(pk=member.pk).exists()
+    assert not StaffEnrollment.objects.filter(pk=staff_enrollment.pk).exists()
+
+
+@pytest.mark.django_db
+def test_manual_member_sis_edit_and_nonmanual_member_sis_rejection(
+    csrf_client: Client, course: Course, ta: User, outsider: User
+) -> None:
+    manual_member = CourseMember.objects.create(
+        course=course,
+        user=ta,
+        role=CourseMember.Role.TA,
+        sis_user_id="OLD",
+        manually_added=True,
+    )
+    nonmanual_member = CourseMember.objects.create(
+        course=course,
+        user=outsider,
+        role=CourseMember.Role.TA,
+        manually_added=False,
+    )
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "PATCH",
+        _member_detail_url(course, manual_member),
+        {"sis_user_id": "NEW001"},
+    )
+    assert response.status_code == 200
+    assert _json(response)["sis_user_id"] == "NEW001"
+    manual_member.refresh_from_db()
+    assert manual_member.sis_user_id == "NEW001"
+
+    response = _send(
+        csrf_client,
+        "PATCH",
+        _member_detail_url(course, nonmanual_member),
+        {"sis_user_id": "NOPE"},
+    )
+    assert response.status_code == 400
+    assert "sis_user_id" in response.json()["field_errors"]
+    nonmanual_member.refresh_from_db()
+    assert nonmanual_member.sis_user_id is None
 
 
 # --- roster review acknowledgment ------------------------------------------

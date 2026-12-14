@@ -15,7 +15,9 @@ from apps.courses.api import (
     CourseRegistrationListView,
     CourseRegistrationRejectView,
     CourseRegistrationRevokeView,
+    CourseRosterEnrollmentDetailView,
     CourseRosterReviewView,
+    CourseRosterStaffDetailView,
     CourseRosterStaffView,
     CourseRosterView,
     CourseSettingsView,
@@ -50,6 +52,16 @@ urlpatterns = [
         "courses/<str:course_id>/roster/staff/",
         CourseRosterStaffView.as_view(),
         name="course-roster-staff-list",
+    ),
+    path(
+        "courses/<str:course_id>/roster/staff/<str:staff_enrollment_id>/",
+        CourseRosterStaffDetailView.as_view(),
+        name="course-roster-staff-detail",
+    ),
+    path(
+        "courses/<str:course_id>/roster/enrollments/<str:enrollment_id>/",
+        CourseRosterEnrollmentDetailView.as_view(),
+        name="course-roster-enrollment-detail",
     ),
     path(
         "courses/<str:course_id>/roster/review/",

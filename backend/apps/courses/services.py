@@ -9,7 +9,7 @@ on the course row.
 
 import uuid
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from django.db import IntegrityError, transaction
 from rest_framework import exceptions
@@ -19,7 +19,7 @@ from apps.accounts.managers import normalize_email_address
 from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
 from apps.courses import regrade_windows
 from apps.courses.models import Course, CourseMember, CourseMemberRemoval
-from apps.lms.models import Enrollment, Student
+from apps.lms.models import Enrollment, StaffEnrollment, Student
 from config.exceptions import ConflictError
 
 if TYPE_CHECKING:
@@ -355,18 +355,176 @@ def add_manual_roster_entry(
     raise exceptions.ValidationError({"role": "Unknown roster role."})
 
 
-def change_role(*, member: CourseMember, role: str) -> CourseMember:
+def update_manual_student_enrollment(*, enrollment: Enrollment, data: dict[str, Any]) -> Enrollment:
+    """Edit a CornMark-native manual student roster row (ADR 0131).
+
+    Provider-backed rows are deliberately read-only here because roster sync
+    owns their identity fields. Editing is serialized with manual additions
+    on the course row, and login-ID collision detection excludes the row
+    being edited.
+    """
+    with transaction.atomic():
+        locked_course = Course.objects.select_for_update().get(pk=enrollment.course_id)
+        locked = (
+            Enrollment.objects.select_for_update()
+            .select_related("student")
+            .get(pk=enrollment.pk, course=locked_course)
+        )
+        student = locked.student
+        if student.connection_id is not None or not student.manually_added:
+            raise exceptions.ValidationError(
+                "Only manually added student roster rows can be edited."
+            )
+
+        student_updates: list[str] = []
+        if "name" in data:
+            clean_name = str(data["name"]).strip()[:255]
+            if not clean_name:
+                raise exceptions.ValidationError({"name": "Enter a name."})
+            student.name = clean_name
+            student_updates.append("name")
+        if "email" in data:
+            normalized = normalize_email_address(str(data["email"]))
+            duplicate = (
+                Enrollment.objects.filter(
+                    course=locked_course,
+                    student__login_id__iexact=normalized,
+                )
+                .exclude(pk=locked.pk)
+                .first()
+            )
+            if duplicate is not None:
+                detail = "A roster row already uses this login ID."
+                raise ConflictError(detail, payload={"field_errors": {"email": [detail]}})
+            student.login_id = normalized[:255]
+            student_updates.append("login_id")
+        if "sis_user_id" in data:
+            student.sis_user_id = str(data.get("sis_user_id") or "").strip()[:255] or None
+            student_updates.append("sis_user_id")
+        if student_updates:
+            student.save(update_fields=student_updates)
+        return locked
+
+
+def _enrollment_has_dependencies(enrollment: Enrollment) -> bool:
+    """Whether any workflow/history row references this enrollment.
+
+    Reverse relations are introspected rather than enumerated so future
+    enrollment-dependent models cannot accidentally bypass the delete-if-
+    unused rule in ADR 0131.
+    """
+    for relation in Enrollment._meta.related_objects:
+        accessor = relation.get_accessor_name()
+        if accessor and cast(Any, getattr(enrollment, accessor)).exists():
+            return True
+    return False
+
+
+@dataclass(frozen=True)
+class RosterEnrollmentDeleteResult:
+    """Outcome of local roster-enrollment deletion (ADR 0131)."""
+
+    deleted: bool
+    deactivated: bool
+    enrollment: Enrollment | None
+
+
+def delete_roster_enrollment(*, enrollment: Enrollment) -> RosterEnrollmentDeleteResult:
+    """Hard-delete an unused enrollment, otherwise deactivate it.
+
+    The enrollment row lock serializes concurrent roster mutations. Any
+    reverse relation — including audit/history rows whose FK would use
+    ``SET_NULL`` — makes the row "used", so deletion becomes deactivation
+    instead of erasing or rewriting workflow history.
+    """
+    with transaction.atomic():
+        locked_course = Course.objects.select_for_update().get(pk=enrollment.course_id)
+        locked = (
+            Enrollment.objects.select_for_update()
+            .select_related("student")
+            .get(pk=enrollment.pk, course=locked_course)
+        )
+        if _enrollment_has_dependencies(locked):
+            if locked.state != Enrollment.State.INACTIVE:
+                locked.state = Enrollment.State.INACTIVE
+                locked.save(update_fields=["state"])
+            return RosterEnrollmentDeleteResult(
+                deleted=False,
+                deactivated=True,
+                enrollment=locked,
+            )
+
+        # Lock the shared student row before deciding whether it is orphaned:
+        # provider students can be enrolled in multiple courses, and a concurrent
+        # enrollment insert must not race the existence check into a cross-course
+        # cascade delete.
+        student = Student.objects.select_for_update().get(pk=locked.student_id)
+        locked.delete()
+        if not student.enrollments.exists():
+            student.delete()
+        return RosterEnrollmentDeleteResult(deleted=True, deactivated=False, enrollment=None)
+
+
+def update_member(*, member: CourseMember, data: dict[str, Any]) -> CourseMember:
+    """Edit course-scoped staff membership fields (ADR 0131)."""
     with transaction.atomic():
         locked_course = Course.objects.select_for_update().get(pk=member.course_id)
         locked_member = CourseMember.objects.select_for_update().get(pk=member.pk)
+        role = data.get("role", locked_member.role)
         if (
             locked_member.role == CourseMember.Role.INSTRUCTOR
             and role != CourseMember.Role.INSTRUCTOR
         ):
             _assert_instructor_remains(locked_course)
-        locked_member.role = role
-        locked_member.save(update_fields=["role"])
+        update_fields: list[str] = []
+        if role != locked_member.role:
+            locked_member.role = role
+            update_fields.append("role")
+        if "sis_user_id" in data:
+            if not locked_member.manually_added:
+                raise exceptions.ValidationError(
+                    {
+                        "sis_user_id": (
+                            "Only manually added staff members can edit this course-scoped SIS ID."
+                        )
+                    }
+                )
+            locked_member.sis_user_id = str(data.get("sis_user_id") or "").strip()[:255] or None
+            update_fields.append("sis_user_id")
+        if update_fields:
+            locked_member.save(update_fields=update_fields)
         return locked_member
+
+
+def change_role(*, member: CourseMember, role: str) -> CourseMember:
+    return update_member(member=member, data={"role": role})
+
+
+def update_provider_staff_role(*, staff_enrollment: StaffEnrollment, role: str) -> StaffEnrollment:
+    """Locally override an unlinked provider-reported staff role (ADR 0131)."""
+    with transaction.atomic():
+        locked_course = Course.objects.select_for_update().get(pk=staff_enrollment.course_id)
+        locked = StaffEnrollment.objects.select_for_update().get(pk=staff_enrollment.pk)
+        if (
+            locked.login_id
+            and CourseMember.objects.filter(
+                course=locked_course, user__email__iexact=locked.login_id
+            ).exists()
+        ):
+            raise exceptions.ValidationError(
+                "Edit this person's course membership role instead of the provider cache row."
+            )
+        locked.role = role
+        locked.save(update_fields=["role"])
+        return locked
+
+
+def delete_provider_staff_enrollment(*, staff_enrollment: StaffEnrollment) -> None:
+    """Delete the local provider-staff cache row; sync may re-import it."""
+    with transaction.atomic():
+        Course.objects.select_for_update().get(pk=staff_enrollment.course_id)
+        locked = StaffEnrollment.objects.select_for_update().get(pk=staff_enrollment.pk)
+        locked.delete()
 
 
 def update_course_settings(*, course: Course, data: dict[str, Any]) -> Course:
@@ -451,4 +609,12 @@ def remove_member(*, member: CourseMember) -> None:
         CourseMemberRemoval.objects.get_or_create(
             course=locked_member.course, user=locked_member.user
         )
+        # A roster-person deletion must not leave the same provider-reported
+        # person visible as an unlinked staff cache row. The cache is local
+        # provider state only, may be re-imported by sync, and is deleted in
+        # the same transaction as the access removal; the tombstone above
+        # remains what prevents sync from re-granting CornMark access.
+        StaffEnrollment.objects.filter(
+            course=locked_course, login_id__iexact=locked_member.user.email
+        ).delete()
         locked_member.delete()

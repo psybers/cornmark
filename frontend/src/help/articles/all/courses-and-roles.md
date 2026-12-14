@@ -26,6 +26,8 @@ Staff accounts are administered by a superadmin. Instructors can add existing us
 
 The course **roster** is the list of students synced from the institution's LMS, manually added by an instructor, or — for a disconnected course — added through approved join requests. Student roster entries are not login accounts — they are the identities that scanned exam packets are matched against. Manually added rows show a **Manual** badge and are not changed by LMS roster sync. They can be graded in CornMark, but they are not LMS people: grade export does not write their scores to the LMS, and gradebook-import CSV output omits their local generated IDs.
 
+Instructors can use each row's actions to correct or remove people. Manual students allow name, email/login ID, and SIS ID edits. LMS-synced student identity fields stay locked because the LMS owns them. Staff can be switched between instructor and TA, but students cannot be converted into staff from the roster. Deleting an unused student removes the local row; deleting one referenced by grading or workflow history marks it inactive instead so the history remains intact. LMS-backed rows may reappear or regain provider-owned values on the next roster sync.
+
 When a roster sync detects a changed name, institutional ID, enrollment state, or section, the row shows a **Changed — review** badge. Instructors check the row and clear the flag with **Mark reviewed** (or **Mark all reviewed** for the whole list); the flag stays until then.
 
 ![Course roster page](images/course-roster.png)
