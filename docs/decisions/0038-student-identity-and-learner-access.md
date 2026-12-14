@@ -5,7 +5,7 @@
 - Affected phases: 14–18 (M5 code projects); Phase 14 gate (P14-GATE) implements the model.
 - Supersedes: None.
 - Superseded by: None.
-- Amended by: [ADR 0125](0125-matched-work-learner-exam-visibility.md) — exam summaries are exposed only for the learner's active matched exam work, with feedback release controlled separately; [ADR 0128](0128-ta-student-join-request-decisions.md) — course TAs share student join-request decision authority while staff-membership administration remains instructor-only.
+- Amended by: [ADR 0125](0125-matched-work-learner-exam-visibility.md) — exam summaries are exposed only for the learner's active matched exam work, with feedback release controlled separately; [ADR 0128](0128-ta-student-join-request-decisions.md) — course TAs share student join-request decision authority while staff-membership administration remains instructor-only; [ADR 0130](0130-manual-roster-additions-and-staff-account-creation.md) — course instructors may manually add staff with passwordless account creation, while instructor-created student accounts remain prohibited.
 
 ## Context and problem
 
@@ -24,8 +24,9 @@ exam authorization.
   confirmed decision is student self-registration for code projects.
 - **Instructor-created student accounts** — rejected: PLAN.md keeps
   student accounts on a separate approval workflow rather than the
-  superadmin-only staff path, and instructors already cannot create
-  users.
+  staff path. Instructors could not create users when this decision
+  was recorded; ADR 0130 later added only a staff-account exception
+  and did not permit instructor-created student accounts.
 - **Self-registration with email verification** — rejected: PLAN.md
   explicitly confirms registration *without* email verification, with
   out-of-band identity verification performed by the instructor at
