@@ -13,9 +13,10 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - Manual/connectionless students remain locally gradable but cannot be written as LMS people. PDF-assignment, project, and quiz export item rechecks terminate those items as `NOT_SENT` before any provider write, and gradebook-import CSV output omits their generated local keys because Canvas cannot match them.
 - Revoking an approved join no longer deactivates a staff-entered manual student row. `apps/accounts/services.py` preserves active manual enrollments because they are instructor-managed roster data rather than access rows created solely by join approval.
 - The roster UI has a manual-add dialog, manual provenance badges, and updated empty/disconnected-course approval affordances. OpenAPI and generated TypeScript artifacts were regenerated from the backend contract.
-- Documentation updated across PLAN.md, ARCHITECTURE.md, DEVELOPMENT.md, TESTING.md, AGENTS.md, operations guidance, ADR 0003, the ADR index, and the roster help article. The manual-roster decision is ADR 0130 (renumbered after the independent TA scan-ingestion decision claimed 0129 on `main`) and is marked accepted with implementation evidence recorded here.
+- Documentation updated across PLAN.md, ARCHITECTURE.md, DEVELOPMENT.md, TESTING.md, AGENTS.md, operations guidance, ADR 0003, the ADR index, and the roster help article. The manual-roster decision is ADR 0130 (renumbered after the independent TA scan-ingestion decision claimed 0129 on `main`) and is marked accepted with implementation evidence recorded here. A post-review documentation follow-up also amends ADR 0038 so its learner-account boundary explicitly cross-references ADR 0130's narrow staff-only account-creation exception.
 - Manual learner rows show the Manual provenance badge but do not display their generated internal `manual-…` key as a Provider ID; that column uses an em dash for rows with no provider identity.
 - Test hygiene fixes: the fake `compilepy` language registration in `backend/tests/runner/test_service.py` is removed after the test module, preventing global runner-language pollution in xdist workers; the environment-build test now asserts the configured Python runtime rather than assuming the default when local `.env` overrides it.
+- PR #561 was reviewed, corrected, re-reviewed as approve-with-nits, and merged to `main` at 2026-12-14T04:40:56Z as merge commit `b7a3449e`. Post-merge main CI run `49214000283` passed all jobs. The primary checkout fast-forwarded to `b7a3449e`, the Docker Compose stack was rebuilt/redeployed, the web service returned HTTP 200, and the feature worktree/local branch were removed.
 
 ### Verified commands (run 2026-12-14, macOS, worktree `/tmp/cornmark-manual-roster`)
 
@@ -31,6 +32,8 @@ Backend commands were run after exporting the worktree `.env` (`set -a; . ./.env
 - `cd frontend && pnpm test` — **118 files / 1091 tests passed** on the final post-merge code; focused `RosterPage` coverage (**22 passed**) verifies the internal manual key is not displayed.
 - `cd frontend && pnpm build` — production build succeeded with only the existing large-chunk warning.
 - `./scripts/check-api-drift.sh` — artifacts up to date after regeneration/staging; schema generation emitted the repository's pre-existing spectacular collision/unserializer warnings but no drift.
+- `gh run watch 49214000283 --repo psybers/cornmark --exit-status --interval 15` — post-merge main CI completed successfully.
+- `docker compose up -d --build` — running stack rebuilt/redeployed from the merged `main`; web smoke check returned HTTP 200.
 
 ### Not run / limitations
 
@@ -39,7 +42,7 @@ Backend commands were run after exporting the worktree `.env` (`set -a; . ./.env
 
 ### Not done / next
 
-- Push the review-fix commit, obtain updated PR review, wait for CI, merge, redeploy the running stack, and clean up the worktree.
+- No manual-roster implementation follow-up remains. Resume the earliest incomplete phase in PLAN.md as the next roadmap task.
 
 ## Accessibility — learner interaction layer LA-06..LA-08 (2026-12-13)
 
