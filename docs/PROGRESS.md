@@ -42,6 +42,28 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 
 - Backend checks and API drift: frontend-only change, no API/contract impact.
 - Live browser workflow specs: reset shared demo state; remain CI coverage. The axe re-scan validation of the fixed routes is pending against the live stack.
+## Tooling — screenshot regeneration helper (2026-12-13)
+
+### Completed
+
+- Added executable root helper `regenerate-screenshots.sh` for canonical help/landing-page screenshot regeneration. It loads `.env`, verifies the configured database target is local before migrating, applies migrations, runs `reset_demo`, starts a private demo backend on `127.0.0.1:10880`, invokes the manifest capture with arguments forwarded to `pnpm screenshots`, and cleans up the backend on success or failure. Backend/frontend capture ports can be overridden with `CORNMARK_SCREENSHOT_BACKEND_PORT`/`CORNMARK_SCREENSHOT_FRONTEND_PORT`; `--list` passes through without resetting data or starting servers.
+- `frontend/scripts/capture-screenshots.mjs` now accepts `CORNMARK_SCREENSHOT_BASE_URL` as an override for the manifest base URL, allowing the helper to use an isolated Vite capture server on `localhost:15173` instead of whichever server may already occupy the default port.
+- DEVELOPMENT.md's command register and UI-screenshots section now document the helper, its destructive demo-reset behavior, port overrides, and the lower-level direct capture command.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-screenshot-helper`)
+
+- `bash -n regenerate-screenshots.sh` — syntax clean.
+- `./regenerate-screenshots.sh --help` — printed usage successfully.
+- `./regenerate-screenshots.sh --list` — listed all 27 manifest shots without resetting demo data or starting the backend.
+- `cd frontend && CORNMARK_API_ORIGIN=http://127.0.0.1:10880 CORNMARK_SCREENSHOT_BASE_URL=http://localhost:15173 pnpm screenshots -- --filter definitely-no-such-shot` — started the isolated Vite server on the override port, wrote zero shots for the empty filter match, exited successfully, and left no listener on port 15173.
+- `cd frontend && node --check scripts/capture-screenshots.mjs && pnpm lint && pnpm typecheck` — JavaScript syntax, ESLint, and TypeScript clean.
+- `cd frontend && pnpm test` — 118 files / 1080 tests passed.
+- `cd frontend && pnpm build` — production build completed with the existing large-chunk warning only.
+- `git diff --check` — clean.
+
+### Not run
+
+- A full end-to-end regeneration was not run because this worktree shares the development database/demo file state and the task was to add the wrapper, not intentionally reset the current demo dataset. The helper performs that reset only when explicitly invoked.
 
 ## UI consistency — submit-on-behalf modal card (2026-12-13)
 
