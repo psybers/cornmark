@@ -2,6 +2,31 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Accessibility — learner interaction layer LA-06..LA-08 (2026-12-13)
+
+### Completed
+
+- **LA-06** — keyboard/focus access to annotation tooltips in the source viewer (`AnnotatedSourceView`/`AnnotationHoverTip`): the first `<mark>` fragment of each annotated range is now keyboard-focusable (`tabIndex=0`; later fragments of the same annotation would only repeat the same tip) and reveals the same tooltip on focus as on hover, with Escape dismissing. The tooltip container is always mounted with a stable id and `role="tooltip"` so focusable marks can reference it via `aria-describedby` — screen readers announce the annotation body when the mark receives focus. The full annotation list below the viewer already exposed bodies with keyboard jump buttons; this closes the in-context gap for sighted keyboard users and screen-reader users alike.
+- **LA-07** — focus restoration across inline-confirm and trigger↔form swap flows (WCAG 2.4.3):
+  - Regrade dispute forms (exam, quiz, PDF grades, code project): cancelling or submitting now returns focus to the "Request a regrade" trigger, or to the request-history region when a fresh pending request suppresses the trigger. New shared `useRegradeDisputeFocus` hook in `RegradeRequestStatus.tsx` covers the per-instance usages; the code-project results view uses a per-key refs registry because several items can offer the action at once.
+  - Group-member removal (PDF assignment + code project group sections): the compact inline confirm now follows the established `ConfirmAction` keyboard contract — focus moves to Confirm on open, back to the Remove trigger on Keep/Escape, with `aria-expanded` on the trigger. After a completed removal the row is gone, so focus lands on the group heading.
+  - Join-request cancellation (`PendingCoursePanel`): focus moves into the confirmation, restores on cancel/Escape, and moves to the courses heading before the panel unmounts on success.
+  - Quiz start: after a user-initiated start unmounts the start button, focus moves to the first section heading (paginated) or the attempt status line (unpaginated).
+- **LA-08** — outcome announcements (WCAG 4.1.3) for previously silent async completions, rendered as visible text inside polite live regions per the `StatusText` contract: PDF upload completion, code-project submission receipt, and group member add/remove in both group sections. The regions are persistently mounted with text updated in place (rather than conditionally mounted with content), per the `StatusText` mounting contract, so screen readers reliably announce the insertions.
+- **Review refinements** — PR review follow-ups: the three inline-confirm error paths (group removal ×2, join-request cancellation) now keep the confirm open on failure so focus never drops to the body and the learner can retry or back out; the e2e group-member assertion was scoped to the member list item because the LA-08 announcement legitimately names the added member inside the same section.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-a11y-interact`)
+
+- `cd frontend && pnpm typecheck` — clean.
+- `cd frontend && pnpm lint` — clean.
+- `cd frontend && pnpm test` — full Vitest suite passed; new regression assertions cover mark focus/keyboard tooltip, dispute-cancel focus restoration, group confirm focus contract, quiz start focus, and all four new status announcements.
+- `cd frontend && pnpm build` — succeeded.
+
+### Not applicable / not run
+
+- Backend checks and API drift: frontend-only change, no API/contract impact.
+- Live browser workflow specs: reset shared demo state; remain CI coverage. Screen-reader verification of the tooltip description timing (aria-describedby populated on focus) is manual-pass pending.
+
 ## CI — grading pinch-zoom test effect race (2026-12-13)
 
 ### Completed
