@@ -1,0 +1,123 @@
+# Staff permissions: instructor vs TA
+
+Summary of course-staff capabilities as enforced server-side in the backend, cross-checked
+against PLAN.md. Course roles live only on `CourseMember` — never on Django staff/superuser
+flags. Everything listed under "instructor-only" rejects TAs with 403 (`PermissionDenied`);
+non-members receive 404.
+
+## Instructor-only capabilities
+
+### Course administration
+- **Manage course membership** — add staff, change roles, remove members
+  (`CourseMemberListView` / `CourseMemberDetailView`). This staff-membership
+  boundary is unchanged even though TAs can decide student join requests.
+- **Change course settings** — name/description/term/year overrides, anonymous-grading
+  toggle, etc. (ADR 0063)
+- **Manage join invites** — create/update/delete/rotate the course join code and set the
+  approval mode.
+- **Review roster changes** after LMS sync.
+
+### Exam pipeline
+- **Manage later exam-template structure** — upload replacement template PDFs, create
+  versions/revisions, render revision/crop previews, and mark or change name/ID/answer
+  regions after initial setup.
+- **Duplicate exams** into another course where the requester is an instructor.
+- **Correct packet identity after grading** — preview/apply the audited post-grading
+  identity correction that moves existing scores and invalidates review/export.
+- TAs share initial exam creation, assignment-level settings, deletion of unused exam
+  configurations, and the operational scan-ingestion/matching workflow listed below,
+  but not these later structural or post-grading identity-correction controls.
+
+### Grading setup (exams)
+- **Edit the question outline** — create/edit/delete/reorder questions.
+- **Publish grading setup** — the publication step that locks configuration.
+- **Edit rubrics** — entries, point values, copying rubrics between questions/assignments.
+- **Manage submission eligibility** — exclude/include submissions (graded-zero, missing,
+  and excluded remain distinct).
+
+### Review and export (all assignment types)
+- **Approve the review** — the persisted instructor approval bound to a grading revision.
+- **Export grades to the LMS** — start exports, re-export after changes, retry and
+  reconcile uncertain outcomes. Applies to exams, code projects, PDF assignments, and
+  quizzes alike.
+
+### LMS connections and sync
+- **Own and manage LMS connections** — a connection belongs to one instructor-owner;
+  connecting, reconnecting, designating, and connection-level syncing require the
+  instructor. (Either role may download cached submission files.)
+- **Manually trigger course syncs** — the generic job-creation endpoint
+  (`POST /api/v1/courses/{id}/jobs/`, "Only course instructors can manage jobs") backs
+  the UI's on-request refresh actions on the course overview page: syncing
+  course/assignment metadata and re-pulling the roster from the LMS. Any course
+  instructor may use it (not just the connection owner); TAs cannot start these syncs
+  and only see the status of jobs someone else started. (Domain-specific background
+  work — exports, grouping runs, regrades — is triggered through those domains' own
+  endpoints with their own permission rules, not through this endpoint.)
+
+### Miscellaneous
+- **Manage extensions** — for PDF assignments, code projects, and quizzes.
+- **Manage PDF-assignment templates** (M9 fixed-template chain) — the M7 TA broadening
+  explicitly does not extend to template management (ADR 0119).
+
+### Regrade-request resolution (asymmetric)
+- Instructors resolve **any** regrade request. A TA may resolve **only items they
+  personally last saved or graded** (`GradingResultEntry` latest actor for exam questions,
+  `ManualScore.last_grader` for code criteria). The same rule applies across exams,
+  projects, and quizzes. Automated test disputes may be re-run by any course staff.
+
+## What TAs *can* do (shared staff capabilities)
+- Grade confirmed submissions; view PDFs, review totals/statistics, and export previews.
+- **Create and manage the exam operational lifecycle** — create an uploaded-scan exam
+  for an existing LMS assignment by uploading the initial blank template, edit the
+  assignment-level regrade-request window, and delete an unused exam configuration when
+  no scan batches or real submission work exist (ADR 0132). Later template-structure
+  management and post-grading identity correction remain instructor-only.
+- **Operate exam scan ingestion and packet matching** — upload/list scan batches; delete
+  batches when the service invariants permit it; inspect and reorder batch/packet pages;
+  detect or set batch versions; run OCR; view packet evidence and verification state;
+  confirm, unconfirm, override, and bulk-confirm packet matches; and read the
+  template/version metadata needed by the scan UI (ADR 0129). OCR remains advisory and
+  never confirms identity by itself.
+- **Download the review and gradebook-import CSVs** — both are read-only,
+  member-readable artifacts. The gradebook-import file feeds the Canvas gradebook
+  importer, but downloading it grants no LMS write permission and does not authorize
+  CornMark LMS export actions.
+- **Decide student join requests** — list, approve (explicitly linked to a student
+  roster enrollment, never inferred from claimed identity; ADR 0038/0045/0110),
+  reject, or revoke learner access through course invites (ADR 0128). This is
+  student-only roster administration: TAs still cannot add/remove/change instructor
+  or TA memberships and cannot manage the invite code or approval mode.
+- **Release grades/feedback course-wide** — deliberately shared, not instructor-only.
+- Create and configure PDF assignments, code projects, and quizzes; author
+  tests/criteria; publish projects/quizzes (the M5/M7/M8 broadening, ADR 0073).
+- Start, cancel, retry, and view answer-grouping analysis runs; edit groups and use
+  group grading. This lifecycle sharing is feature-specific (ADR 0127); generic course
+  job creation/cancellation remains instructor-only. TAs can also annotate code
+  attempts and resolve automated-test disputes by re-running under the current
+  published version.
+- Read-only access to roster, jobs, and export batch history.
+
+## Notes
+- PLAN.md §1 allows TAs to download review/gradebook-import CSV files while reserving
+  LMS grade export to instructors, but the implementation is broader than that summary:
+  later exam-template structure management, post-grading identity correction, extensions,
+  eligibility overrides, roster-change acknowledgment, invite management,
+  staff-membership management, and review approval are also instructor-only. Student
+  join-request decisions are deliberately shared with TAs under ADR 0128, and operational
+  exam scan ingestion/matching is deliberately shared under ADR 0129, and initial exam
+  creation/settings/unused deletion are deliberately shared under ADR 0132.
+- Enforcement sites: `backend/apps/courses/api.py` (`_require_instructor` for
+  instructor-only staff administration, `_course_and_student_join_manager` for the
+  shared student join-request boundary),
+  `backend/apps/exams/api.py` (`_course_assignment_instructor` for instructor-only
+  later exam structure/identity correction, `_course_assignment_staff` for shared
+  initial creation, deletion, scan ingestion, and matching),
+  `backend/apps/assignments/api.py` (outline/rubric/publish; assignment regrade-window
+  updates are shared with TAs),
+  `backend/apps/grading/api.py` (`_instructor_only` — eligibility and review approval),
+  export APIs in `grading` / `projects/review_api.py` / `quizzes/export_api.py`,
+  `backend/apps/jobs/api.py` (generic job creation/cancellation),
+  `backend/apps/lms/` (connection ownership), and the per-domain `extensions_api.py` /
+  `templates_api.py` modules. `backend/apps/grouping/api.py` enforces the shared
+  instructor/TA answer-grouping role boundary rather than instructor-only lifecycle
+  control.
