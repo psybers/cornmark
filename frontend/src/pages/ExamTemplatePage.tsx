@@ -44,8 +44,8 @@ import {
 } from "../components/templateRegionEditor";
 import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
+import { ModalDialog } from "../components/ModalDialog";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
-import { useDialogFocus } from "../lib/useDialogFocus";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 
@@ -619,13 +619,6 @@ function NewVersionDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
-  // The wizard mounts only while open, so the shared hook manages focus
-  // (move inside, trap Tab, Escape cancels, restore to opener) with
-  // `open` always true. Escape matches the Cancel button, which stays
-  // enabled even while the create request is in flight.
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-  useDialogFocus(true, dialogRef, { onEscape: onClose });
-
   function pickSource(id: number) {
     setSourceId(id);
     const v = versions.find((x) => x.id === id);
@@ -688,176 +681,172 @@ function NewVersionDialog({
   }
 
   return (
-    <div
-      ref={dialogRef}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="new-version-dialog-title"
+    <ModalDialog
+      ariaLabelledBy="new-version-dialog-title"
+      onClose={onClose}
+      className="max-h-[90vh] w-full max-w-2xl p-5"
     >
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg bg-white p-5 shadow-xl">
-        <div className="flex items-start justify-between">
-          <h2 id="new-version-dialog-title" className="text-lg font-semibold">Add exam version</h2>
-          <Button
-            variant="subtle"
-            size="xs"
-            onClick={onClose}
-            aria-label="Close"
-            className="px-2 text-xl leading-none"
+      <div className="flex items-start justify-between">
+        <h2 id="new-version-dialog-title" className="text-lg font-semibold">Add exam version</h2>
+        <Button
+          variant="subtle"
+          size="xs"
+          onClick={onClose}
+          aria-label="Close"
+          className="px-2 text-xl leading-none"
+        >
+          ×
+        </Button>
+      </div>
+      <div className="mt-3 space-y-4 text-sm">
+        <label className="block">
+          How does this version differ?{" "}
+          <select
+            value={mode}
+            onChange={(e) => setMode(e.target.value as typeof mode)}
+            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
           >
-            ×
-          </Button>
-        </div>
-        <div className="mt-3 space-y-4 text-sm">
+            <option value="reorder">Same pages, reordered (auto-maps regions)</option>
+            <option value="index">New PDF — copy regions by page</option>
+            <option value="permutation">New PDF — copy regions via page order</option>
+            <option value="blank">New PDF — mark everything from scratch</option>
+          </select>
+        </label>
+
+        {needsSource ? (
           <label className="block">
-            How does this version differ?{" "}
+            Copy regions from version{" "}
             <select
-              value={mode}
-              onChange={(e) => setMode(e.target.value as typeof mode)}
+              value={sourceId}
+              onChange={(e) => pickSource(Number(e.target.value))}
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
             >
-              <option value="reorder">Same pages, reordered (auto-maps regions)</option>
-              <option value="index">New PDF — copy regions by page</option>
-              <option value="permutation">New PDF — copy regions via page order</option>
-              <option value="blank">New PDF — mark everything from scratch</option>
+              {versions.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                </option>
+              ))}
             </select>
           </label>
+        ) : null}
 
-          {needsSource ? (
-            <label className="block">
-              Copy regions from version{" "}
-              <select
-                value={sourceId}
-                onChange={(e) => pickSource(Number(e.target.value))}
-                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
-              >
-                {versions.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-
-          {mode === "reorder" ? (
-            <fieldset>
-              <legend className="font-medium">New page order</legend>
-              <p className="mt-1 text-xs text-slate-600">
-                For each page of {newLabel}, pick the page of{" "}
-                {source?.label ?? "the source version"} it copies.
-              </p>
-              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-                {order.map((src, i) => (
-                  <div key={i} className="flex items-center gap-1">
-                    <span className="text-slate-600">{source?.label}</span>
-                    <select
-                      value={src}
-                      onChange={(e) =>
-                        setOrder((o) =>
-                          o.map((p, j) => (j === i ? Number(e.target.value) : p)),
-                        )
-                      }
-                      className="rounded border border-slate-300 px-1.5 py-1"
-                      aria-label={`${newLabel} page ${i + 1} source page`}
-                    >
-                      {Array.from({ length: sourcePageCount }, (_, p) => (
-                        <option key={p} value={p}>
-                          {p + 1}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="text-slate-600">
-                      → {newLabel} {i + 1}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              {!orderValid ? (
-                <p className="mt-1 text-xs text-red-700">
-                  Page order must use each source page exactly once.
-                </p>
-              ) : null}
-            </fieldset>
-          ) : null}
-
-          {mode === "permutation" ? (
-            <label className="block">
-              Page permutation (comma-separated source page numbers, 1-based,
-              listed in the new version&apos;s page order){" "}
-              <input
-                value={permText}
-                onChange={(e) => setPermText(e.target.value)}
-                placeholder="3,1,2"
-                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
-              />
-            </label>
-          ) : null}
-
-          {needsFile ? (
-            <FilePicker
-              accept="application/pdf,.pdf"
-              ariaLabel="Version PDF"
-              label="Choose version PDF"
-              fileName={file?.name}
-              onChange={(files) => setFile(files[0] ?? null)}
-            />
-          ) : null}
-
-          <div className="flex flex-wrap gap-3">
-            <label>
-              Label{" "}
-              <input
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                required
-                className="ml-1 w-24 rounded border border-slate-300 px-2 py-1"
-              />
-            </label>
-            <label>
-              Expected marker texts{" "}
-              <input
-                value={markerText}
-                onChange={(e) => setMarkerText(e.target.value)}
-                placeholder="e.g. Version A, Version C"
-                className="ml-1 w-48 rounded border border-slate-300 px-2 py-1"
-              />
-            </label>
-          </div>
-          <p className="text-xs text-slate-600">
-            Marker texts are required once the exam has multiple versions —
-            comma-separate every printed variant when identical forms share
-            this version. They are OCR-matched against the marker region
-            when scans are uploaded. Draw the marker region on the new
-            version's page afterwards.
-          </p>
-
-          {warnings.length > 0 ? (
-            <ul className="list-disc pl-5 text-xs text-amber-700">
-              {warnings.map((w, i) => (
-                <li key={i}>{w}</li>
+        {mode === "reorder" ? (
+          <fieldset>
+            <legend className="font-medium">New page order</legend>
+            <p className="mt-1 text-xs text-slate-600">
+              For each page of {newLabel}, pick the page of{" "}
+              {source?.label ?? "the source version"} it copies.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+              {order.map((src, i) => (
+                <div key={i} className="flex items-center gap-1">
+                  <span className="text-slate-600">{source?.label}</span>
+                  <select
+                    value={src}
+                    onChange={(e) =>
+                      setOrder((o) =>
+                        o.map((p, j) => (j === i ? Number(e.target.value) : p)),
+                      )
+                    }
+                    className="rounded border border-slate-300 px-1.5 py-1"
+                    aria-label={`${newLabel} page ${i + 1} source page`}
+                  >
+                    {Array.from({ length: sourcePageCount }, (_, p) => (
+                      <option key={p} value={p}>
+                        {p + 1}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-slate-600">
+                    → {newLabel} {i + 1}
+                  </span>
+                </div>
               ))}
-            </ul>
-          ) : null}
-          {error ? (
-            <InlineError>{error}</InlineError>
-          ) : null}
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="secondary" size="md" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              disabled={busy || (mode === "reorder" && !orderValid) || (needsFile && !file)}
-              onClick={() => void submit()}
-            >
-              {busy ? "Creating…" : "Create version"}
-            </Button>
-          </div>
+            </div>
+            {!orderValid ? (
+              <p className="mt-1 text-xs text-red-700">
+                Page order must use each source page exactly once.
+              </p>
+            ) : null}
+          </fieldset>
+        ) : null}
+
+        {mode === "permutation" ? (
+          <label className="block">
+            Page permutation (comma-separated source page numbers, 1-based,
+            listed in the new version&apos;s page order){" "}
+            <input
+              value={permText}
+              onChange={(e) => setPermText(e.target.value)}
+              placeholder="3,1,2"
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+            />
+          </label>
+        ) : null}
+
+        {needsFile ? (
+          <FilePicker
+            accept="application/pdf,.pdf"
+            ariaLabel="Version PDF"
+            label="Choose version PDF"
+            fileName={file?.name}
+            onChange={(files) => setFile(files[0] ?? null)}
+          />
+        ) : null}
+
+        <div className="flex flex-wrap gap-3">
+          <label>
+            Label{" "}
+            <input
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              required
+              className="ml-1 w-24 rounded border border-slate-300 px-2 py-1"
+            />
+          </label>
+          <label>
+            Expected marker texts{" "}
+            <input
+              value={markerText}
+              onChange={(e) => setMarkerText(e.target.value)}
+              placeholder="e.g. Version A, Version C"
+              className="ml-1 w-48 rounded border border-slate-300 px-2 py-1"
+            />
+          </label>
+        </div>
+        <p className="text-xs text-slate-600">
+          Marker texts are required once the exam has multiple versions —
+          comma-separate every printed variant when identical forms share
+          this version. They are OCR-matched against the marker region
+          when scans are uploaded. Draw the marker region on the new
+          version's page afterwards.
+        </p>
+
+        {warnings.length > 0 ? (
+          <ul className="list-disc pl-5 text-xs text-amber-700">
+            {warnings.map((w, i) => (
+              <li key={i}>{w}</li>
+            ))}
+          </ul>
+        ) : null}
+        {error ? (
+          <InlineError>{error}</InlineError>
+        ) : null}
+        <div className="flex justify-end gap-2 pt-1">
+          <Button variant="secondary" size="md" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            size="md"
+            disabled={busy || (mode === "reorder" && !orderValid) || (needsFile && !file)}
+            onClick={() => void submit()}
+          >
+            {busy ? "Creating…" : "Create version"}
+          </Button>
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }
 
