@@ -1014,6 +1014,7 @@ def revoke_join_request(*, join_request: CourseJoinRequest, actor: User) -> Cour
         if (
             enrollment is not None
             and enrollment.student.connection_id is None
+            and not enrollment.student.manually_added
             and not CourseJoinRequest.objects.filter(
                 enrollment=enrollment,
                 status=CourseJoinRequest.Status.APPROVED,
@@ -1021,11 +1022,12 @@ def revoke_join_request(*, join_request: CourseJoinRequest, actor: User) -> Cour
             .exclude(pk=locked.pk)
             .exists()
         ):
-            # Native enrollments (ADR 0109) exist only because an approved
-            # join created them — there is no provider roster to keep them
-            # active. Deactivate so revoked learners leave active-roster
-            # surfaces (matching candidates, roster lists); re-approval
-            # reactivates via _native_enrollment.
+            # Join-created native enrollments (ADR 0109) exist only because
+            # an approved join created them — there is no provider roster to
+            # keep them active. Deactivate so revoked learners leave
+            # active-roster surfaces (matching candidates, roster lists);
+            # re-approval reactivates via _native_enrollment. Staff-entered
+            # manual rows (ADR 0130) predate the join and remain active.
             enrollment.state = Enrollment.State.INACTIVE
             enrollment.save(update_fields=["state"])
         registration = _locked_registration(locked.registration)

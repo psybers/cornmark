@@ -8,6 +8,7 @@ import {
   listAllRosterStaff,
   reviewRosterChanges,
   type CourseMember,
+  type ManualRosterAddResponse,
   type RosterEnrollment,
   type RosterReviewRequest,
   type StaffEnrollment,
@@ -15,6 +16,7 @@ import {
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { PageHeader, PageState } from "../components/PageHeader";
 import { CourseInvitePanel } from "../components/CourseInvitePanel";
+import { ManualRosterAddDialog } from "../components/ManualRosterAddDialog";
 import { StudentRegistrationQueue } from "../components/StudentRegistrationQueue";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
@@ -54,6 +56,7 @@ interface StaffRow {
   providerUserId: string | null;
   sisUserId: string | null;
   loginId: string | null;
+  manuallyAdded: boolean;
   state: "active" | "inactive" | null;
 }
 
@@ -97,8 +100,9 @@ function buildStaffRows(
         detail: named ? member.user.email : null,
         role: member?.role ?? s.role,
         providerUserId: s.provider_user_id,
-        sisUserId: s.sis_user_id,
+        sisUserId: s.sis_user_id ?? member?.sis_user_id ?? null,
         loginId: s.login_id,
+        manuallyAdded: member?.manually_added ?? false,
         state: s.state,
       };
     });
@@ -110,8 +114,9 @@ function buildStaffRows(
       detail: memberHasName(member) ? member.user.email : null,
       role: member.role,
       providerUserId: null,
-      sisUserId: null,
+      sisUserId: member.sis_user_id,
       loginId: member.user.email,
+      manuallyAdded: member.manually_added,
       state: null,
     });
   }
@@ -134,6 +139,8 @@ export function RosterPage() {
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [reviewPending, setReviewPending] = useState(false);
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [addSuccess, setAddSuccess] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!courseId) return;
@@ -212,16 +219,32 @@ export function RosterPage() {
           </>
         }
         actions={
-          isInstructor && needsReview.length > 0 && courseId ? (
-            <Button variant="secondary" size="sm"
-              disabled={reviewPending}
-              onClick={() => void acknowledge({ all_flagged: true })}
-            >
-              Mark all reviewed
-            </Button>
+          isInstructor && courseId ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" size="sm" onClick={() => setAddDialogOpen(true)}>
+                Add person
+              </Button>
+              {needsReview.length > 0 ? (
+                <Button variant="secondary" size="sm"
+                  disabled={reviewPending}
+                  onClick={() => void acknowledge({ all_flagged: true })}
+                >
+                  Mark all reviewed
+                </Button>
+              ) : null}
+            </div>
           ) : null
         }
       />
+
+      {addSuccess ? (
+        <p
+          role="status"
+          className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+        >
+          {addSuccess}
+        </p>
+      ) : null}
 
       {actionError ? (
         <p
@@ -244,8 +267,8 @@ export function RosterPage() {
           title="No roster yet"
           description={
             hasLms
-              ? "Students and staff appear here after a roster sync imports them from the LMS."
-              : "Students appear here after you approve their join requests."
+              ? "Students and staff appear here after a roster sync imports them from the LMS, or you can add people manually."
+              : "Students appear here after you approve their join requests, or you can add people manually."
           }
         />
       ) : (
@@ -284,6 +307,11 @@ export function RosterPage() {
                     {s.detail ? (
                       <span className="ml-2 text-xs text-slate-600">{s.detail}</span>
                     ) : null}
+                    {s.manuallyAdded ? (
+                      <span className="ml-2 rounded bg-sky-100 px-2 py-0.5 text-xs text-sky-800">
+                        Manual
+                      </span>
+                    ) : null}
                   </td>
                   <td className="px-3 py-2">
                     <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
@@ -318,6 +346,11 @@ export function RosterPage() {
                           Changed — review
                         </span>
                       ) : null}
+                      {r.manually_added ? (
+                        <span className="ml-2 rounded bg-sky-100 px-2 py-0.5 text-xs text-sky-800">
+                          Manual
+                        </span>
+                      ) : null}
                       {isInstructor && r.needs_review ? (
                         <Button variant="secondary" size="xs" className="ml-2"
                           disabled={reviewPending}
@@ -337,7 +370,9 @@ export function RosterPage() {
                         {roleLabel("student")}
                       </span>
                     </td>
-                    <td className="px-3 py-2 font-mono text-xs">{r.provider_user_id}</td>
+                    <td className="px-3 py-2 font-mono text-xs">
+                      {r.manually_added ? "—" : r.provider_user_id}
+                    </td>
                     <td className="px-3 py-2 font-mono text-xs">
                       {r.sis_user_id ?? <span className="text-amber-700">missing</span>}
                     </td>
@@ -366,6 +401,25 @@ export function RosterPage() {
           </table>
         </div>
       )}
+
+      {addDialogOpen && courseId ? (
+        <ManualRosterAddDialog
+          courseId={courseId}
+          onCancel={() => setAddDialogOpen(false)}
+          onAdded={(result: ManualRosterAddResponse) => {
+            setAddDialogOpen(false);
+            setActionError(null);
+            setAddSuccess(
+              result.role === "student"
+                ? "Manual student roster row added. No login account was created."
+                : result.account_created
+                  ? `${roleLabel(result.role)} added. A password-reset email was queued for the new account.`
+                  : `${roleLabel(result.role)} added using the existing account.`,
+            );
+            void load();
+          }}
+        />
+      ) : null}
 
       {isInstructor && courseId ? (
         <CourseInvitePanel courseId={courseId} hasLms={hasLms} />
