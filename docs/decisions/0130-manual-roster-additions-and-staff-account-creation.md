@@ -5,6 +5,7 @@
 - Affected phases: Phase 1 authorization/account model amendment; Phase 2 roster surfaces; all downstream phases that consume `Enrollment` or `CourseMember`.
 - Supersedes: the account-creation portion of [0003](0003-authentication-strategy.md) only.
 - Superseded by: None.
+- Amended by: [ADR 0131](0131-roster-edit-delete-and-staff-role-overrides.md) — adds bounded edit/delete management while preserving provider ownership and the learner/staff boundary.
 
 ## Context and problem
 

@@ -17,6 +17,13 @@ import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { PageHeader, PageState } from "../components/PageHeader";
 import { CourseInvitePanel } from "../components/CourseInvitePanel";
 import { ManualRosterAddDialog } from "../components/ManualRosterAddDialog";
+import {
+  DeleteRosterPersonDialog,
+  EditStaffRosterDialog,
+  EditStudentRosterDialog,
+  type DeleteRosterTarget,
+  type RosterStaffRow,
+} from "../components/RosterManagementDialogs";
 import { StudentRegistrationQueue } from "../components/StudentRegistrationQueue";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
@@ -47,18 +54,7 @@ function memberHasName(member: CourseMember): boolean {
   return `${member.user.first_name} ${member.user.last_name}`.trim() !== "";
 }
 
-interface StaffRow {
-  key: string;
-  name: string;
-  /** Secondary line under the name (e.g. the linked account email). */
-  detail: string | null;
-  role: string;
-  providerUserId: string | null;
-  sisUserId: string | null;
-  loginId: string | null;
-  manuallyAdded: boolean;
-  state: "active" | "inactive" | null;
-}
+type StaffRow = RosterStaffRow;
 
 /**
  * Merge provider-reported staff (instructor/TA roster rows cached by
@@ -101,9 +97,12 @@ function buildStaffRows(
         role: member?.role ?? s.role,
         providerUserId: s.provider_user_id,
         sisUserId: s.sis_user_id ?? member?.sis_user_id ?? null,
+        memberSisUserId: member?.sis_user_id ?? null,
         loginId: s.login_id,
         manuallyAdded: member?.manually_added ?? false,
         state: s.state,
+        staffEnrollmentId: s.id,
+        memberId: member?.id ?? null,
       };
     });
   for (const member of members) {
@@ -115,9 +114,12 @@ function buildStaffRows(
       role: member.role,
       providerUserId: null,
       sisUserId: member.sis_user_id,
+      memberSisUserId: member.sis_user_id,
       loginId: member.user.email,
       manuallyAdded: member.manually_added,
       state: null,
+      staffEnrollmentId: null,
+      memberId: member.id,
     });
   }
   return {
@@ -141,6 +143,9 @@ export function RosterPage() {
   const [reviewPending, setReviewPending] = useState(false);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [addSuccess, setAddSuccess] = useState<string | null>(null);
+  const [editingEnrollment, setEditingEnrollment] = useState<RosterEnrollment | null>(null);
+  const [editingStaffRow, setEditingStaffRow] = useState<StaffRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteRosterTarget | null>(null);
 
   const load = useCallback(async () => {
     if (!courseId) return;
@@ -297,6 +302,11 @@ export function RosterPage() {
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
                   State
                 </th>
+                {isInstructor ? (
+                  <th scope="col" className="px-3 py-2 text-right font-semibold">
+                    Actions
+                  </th>
+                ) : null}
               </tr>
             </thead>
             <tbody>
@@ -333,6 +343,22 @@ export function RosterPage() {
                       <span className="text-slate-600">—</span>
                     )}
                   </td>
+                  {isInstructor ? (
+                    <td className="px-3 py-2">
+                      <div className="flex justify-end gap-1">
+                        <Button variant="secondary" size="xs" onClick={() => setEditingStaffRow(s)}>
+                          Edit
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="xs"
+                          onClick={() => setDeleteTarget({ kind: "staff", row: s })}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    </td>
+                  ) : null}
                 </tr>
               ))}
               {learnerRows.map((r) => {
@@ -394,6 +420,28 @@ export function RosterPage() {
                         </span>
                       ) : null}
                     </td>
+                    {isInstructor ? (
+                      <td className="px-3 py-2">
+                        <div className="flex justify-end gap-1">
+                          {r.manually_added ? (
+                            <Button
+                              variant="secondary"
+                              size="xs"
+                              onClick={() => setEditingEnrollment(r)}
+                            >
+                              Edit
+                            </Button>
+                          ) : null}
+                          <Button
+                            variant="danger"
+                            size="xs"
+                            onClick={() => setDeleteTarget({ kind: "student", enrollment: r })}
+                          >
+                            Delete
+                          </Button>
+                        </div>
+                      </td>
+                    ) : null}
                   </tr>
                 );
               })}
@@ -401,6 +449,48 @@ export function RosterPage() {
           </table>
         </div>
       )}
+
+      {editingEnrollment && courseId ? (
+        <EditStudentRosterDialog
+          courseId={courseId}
+          enrollment={editingEnrollment}
+          onCancel={() => setEditingEnrollment(null)}
+          onSaved={() => {
+            setEditingEnrollment(null);
+            setActionError(null);
+            setAddSuccess("Manual student roster row updated.");
+            void load();
+          }}
+        />
+      ) : null}
+
+      {editingStaffRow && courseId ? (
+        <EditStaffRosterDialog
+          courseId={courseId}
+          row={editingStaffRow}
+          onCancel={() => setEditingStaffRow(null)}
+          onSaved={() => {
+            setEditingStaffRow(null);
+            setActionError(null);
+            setAddSuccess("Staff roster row updated.");
+            void load();
+          }}
+        />
+      ) : null}
+
+      {deleteTarget && courseId ? (
+        <DeleteRosterPersonDialog
+          courseId={courseId}
+          target={deleteTarget}
+          onCancel={() => setDeleteTarget(null)}
+          onDeleted={(message) => {
+            setDeleteTarget(null);
+            setActionError(null);
+            setAddSuccess(message);
+            void load();
+          }}
+        />
+      ) : null}
 
       {addDialogOpen && courseId ? (
         <ManualRosterAddDialog

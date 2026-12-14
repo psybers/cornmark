@@ -45,6 +45,7 @@ from apps.lms.models import (
     Assignment,
     Enrollment,
     LmsConnection,
+    StaffEnrollment,
     Student,
     Submission,
     SubmissionFile,
@@ -252,6 +253,13 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
             connection=connection, provider_user_id="audit-student-1", name="Audit Student"
         )
         enrollment = Enrollment.objects.create(course=lms_course, student=student)
+        staff_enrollment = StaffEnrollment.objects.create(
+            course=lms_course,
+            connection=connection,
+            provider_user_id="audit-staff-1",
+            name="Audit Staff",
+            role=StaffEnrollment.Role.TA,
+        )
         project_version = ProjectVersion.objects.create(
             project=project,
             version=1,
@@ -428,6 +436,7 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "group_id": str(answer_group.pk),
                 "prompt_id": str(sync_prompt.pk),
                 "enrollment_id": str(enrollment.pk),
+                "staff_enrollment_id": str(staff_enrollment.pk),
                 "extension_id": str(extension.pk),
                 "pdf_id": str(pdf_row.pk),
                 "quiz_id": str(quiz_row.pk),
