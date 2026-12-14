@@ -92,7 +92,7 @@ export function ExamTemplatePage() {
       if (e instanceof ApiError && e.status === 403) {
         setIsInstructor(false);
         setIsStaff(false);
-        setError("Only course instructors can manage exam templates.");
+        setError("Only course instructors can manage later exam-template structure.");
         return;
       }
       setError(e instanceof Error ? e.message : "Failed to load template.");

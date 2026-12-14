@@ -13,7 +13,8 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - **Not run locally** — live browser workflow specs because they reset shared demo state; browser workflow coverage remains in CI.
 - **Review follow-up** — PR review identified a lock-order inversion between deletion and scan upload/revision editing. Scan-batch and revision creation now use the same assignment → template → version hierarchy as deletion, with controlled conflicts if the template disappears; an independent-connection PostgreSQL race test verifies exactly one side wins without a database deadlock. Two pre-existing integrity assertions were updated to refresh the template instance before comparing the current revision id.
 - **Contract verification** — `./scripts/check-api-drift.sh` reported artifacts up to date after generated artifacts were committed.
-- **Not done / next** — push the review follow-up, obtain re-review, wait for CI, merge, redeploy, and clean up.
+- **Re-review follow-up** — documentation now says assignment-level regrade-window settings because the shared endpoint is assignment-scoped; exam workflow/template permission copy was aligned with the initial-creation versus later-structure boundary. Re-review verdict was approve with nits.
+- **Not done / next** — wait for CI, merge, redeploy, and clean up.
 
 ## Roster synchronization lock-ordering follow-up (branch `devin/roster-sync-lock-order`, 2026-12-14)
 

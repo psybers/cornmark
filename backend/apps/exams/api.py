@@ -150,7 +150,7 @@ def _course_assignment_staff(
     course, assignment, membership = _course_assignment_member(request, course_id, assignment_id)
     if membership.role not in (CourseMember.Role.INSTRUCTOR, CourseMember.Role.TA):
         raise exceptions.PermissionDenied(
-            "Only course instructors and TAs can manage exam scans and matches."
+            "Only course instructors and TAs can manage the exam workflow."
         )
     return course, assignment
 
