@@ -135,6 +135,7 @@ function sectionTabs(
   courseId: string,
   section: ResolvedSection,
   pathname: string,
+  includeExamTemplate = true,
 ): { label: string; tabs: SectionTab[] } {
   const aid = section.assignmentId;
   const shared = (sub: string) =>
@@ -251,7 +252,10 @@ function sectionTabs(
         ["Grading", "grading-matrix", true],
         ["Review & export", "review", true],
       ];
-      const tabs: SectionTab[] = defs.map(([label, sub, isShared]) => {
+      const visibleDefs = includeExamTemplate
+        ? defs
+        : defs.filter(([label]) => label !== "Exam template");
+      const tabs: SectionTab[] = visibleDefs.map(([label, sub, isShared]) => {
         const to = `${isShared ? sharedBase : base}/${sub}`;
         const active =
           pathMatches(pathname, to) ||
@@ -480,9 +484,10 @@ export function CourseNav() {
   const context = courseContext(pathname);
   const courseId = context?.courseId ?? null;
 
-  const [courseName, setCourseName] = useState<{
+  const [courseInfo, setCourseInfo] = useState<{
     key: string;
     name: string;
+    role?: string;
   } | null>(null);
   const [resolved, setResolved] = useState<{
     key: string;
@@ -495,7 +500,11 @@ export function CourseNav() {
     void getCourse(courseId)
       .then((course) => {
         if (!cancelled) {
-          setCourseName({ key: courseId, name: course.name ?? "" });
+          setCourseInfo({
+            key: courseId,
+            name: course.name ?? "",
+            role: course.role ?? undefined,
+          });
         }
       })
       .catch(() => {});
@@ -507,7 +516,11 @@ export function CourseNav() {
   // CourseNav persists across in-app navigation, so a rename saved on the
   // settings page would otherwise leave a stale name until reload.
   useEffect(() => onCourseRenamed((id, renamed) => {
-    if (id === courseId) setCourseName({ key: id, name: renamed });
+    if (id === courseId) {
+          setCourseInfo((prev) =>
+            prev && prev.key === id ? { ...prev, name: renamed } : prev,
+          );
+        }
   }), [courseId]);
 
   // Resolution key identifies everything resolveSection() depends on, so
@@ -534,14 +547,22 @@ export function CourseNav() {
 
   if (!context) return null;
 
-  const name = courseName?.key === context.courseId ? courseName.name : "";
+  const name = courseInfo?.key === context.courseId ? courseInfo.name : "";
   const section =
     resolved && resolved.key === sectionKey ? resolved.section : null;
   const activeTab = courseTabFor(context, section);
   const helpSlug = helpSlugFor(section, activeTab);
+  const includeExamTemplate =
+    courseInfo?.key === context.courseId && courseInfo.role === "instructor";
   const sectionNav =
     section && context.segments.length > 1
-      ? sectionTabs(section.kind, context.courseId, section, pathname)
+      ? sectionTabs(
+          section.kind,
+          context.courseId,
+          section,
+          pathname,
+          includeExamTemplate,
+        )
       : null;
 
   return (

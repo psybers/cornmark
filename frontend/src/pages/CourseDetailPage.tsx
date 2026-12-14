@@ -45,13 +45,14 @@ function currentExamPath(
   courseId: string,
   assignment: Assignment,
   isInstructor: boolean,
+  isStaff: boolean,
 ): string {
   const sharedBase = `/courses/${courseId}/assignments/${assignment.id}`;
   const examBase = `/courses/${courseId}/exams/${assignment.id}`;
   if (assignment.has_grades) return `${sharedBase}/review`;
   if (assignment.has_confirmed_matches) return `${sharedBase}/grading-matrix`;
-  if (isInstructor && assignment.has_batches) return `${examBase}/verify-matches`;
-  if (isInstructor && assignment.has_template) return `${examBase}/scan-batches`;
+  if (isStaff && assignment.has_batches) return `${examBase}/verify-matches`;
+  if (isStaff && assignment.has_template) return `${examBase}/scan-batches`;
   if (isInstructor) return `${examBase}/exam-template`;
   return `${examBase}/outline`;
 }
@@ -62,6 +63,7 @@ export function CourseDetailPage() {
   const navigate = useNavigate();
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
+  const [isStaff, setIsStaff] = useState(false);
   const [canCreateLocal, setCanCreateLocal] = useState(false);
   const [hasLms, setHasLms] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +79,7 @@ export function CourseDetailPage() {
       ]);
       setAssignments(a);
       setIsInstructor(course.role === "instructor");
+      setIsStaff(course.role === "instructor" || course.role === "ta");
       setCanCreateLocal(
         course.role === "instructor" &&
           (course.lms_provider === "lti" || !course.has_lms),
@@ -117,7 +120,7 @@ export function CourseDetailPage() {
 
       <PageHeader
         title="Exams"
-        description="Instructors can configure templates, match scans, grade, review, and export."
+        description="Instructors configure templates and exports; instructors and TAs upload scans, match, grade, and review."
         actions={
           isInstructor ? (
             <>
@@ -203,7 +206,7 @@ export function CourseDetailPage() {
                 <tr key={a.id} className="border-b border-slate-100 last:border-0">
                   <td className="px-3 py-2">
                     <InlineRouterLink
-                      to={currentExamPath(courseId ?? "", a, isInstructor)}
+                      to={currentExamPath(courseId ?? "", a, isInstructor, isStaff)}
                     >
                       {a.name}
                     </InlineRouterLink>{" "}
@@ -229,7 +232,7 @@ export function CourseDetailPage() {
                           Template
                         </PhaseLink>
                       ) : null}
-                      {isInstructor ? (
+                      {isStaff ? (
                         <PhaseLink
                           to={`/courses/${courseId}/exams/${a.id}/scan-batches`}
                           enabled={a.has_template}
@@ -238,7 +241,7 @@ export function CourseDetailPage() {
                           Batches
                         </PhaseLink>
                       ) : null}
-                      {isInstructor ? (
+                      {isStaff ? (
                         <PhaseLink
                           to={`/courses/${courseId}/exams/${a.id}/verify-matches`}
                           enabled={a.has_batches}

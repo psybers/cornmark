@@ -1173,6 +1173,25 @@ describe("CourseOverviewPage", () => {
   it("shows join-request stats to TAs while keeping sync and invite controls hidden", async () => {
     const fetchMock = stubApi({
       "/api/v1/courses/c1/": { ...COURSE, role: "ta" },
+      "/api/v1/courses/c1/assignments/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: "a1",
+            name: "Midterm",
+            points_possible: "50.00",
+            published: true,
+            external_assignment_id: "ext-1",
+            has_template: true,
+            has_batches: true,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: false,
+          },
+        ],
+      },
     });
     renderApp("/courses/c1");
 
@@ -1186,6 +1205,10 @@ describe("CourseOverviewPage", () => {
     const called = (fetchMock.mock.calls as unknown as [string][]).map(([u]) => u);
     expect(called.some((u) => u.includes("/registrations/"))).toBe(true);
     expect(called.some((u) => u.includes("/invite/"))).toBe(false);
+    expect(screen.getByRole("link", { name: "Matches" })).toHaveAttribute(
+      "href",
+      "/courses/c1/exams/a1/verify-matches",
+    );
     expect(
       screen.queryByRole("heading", { name: "Student join invite" }),
     ).not.toBeInTheDocument();

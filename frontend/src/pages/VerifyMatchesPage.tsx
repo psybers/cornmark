@@ -56,7 +56,7 @@ export function VerifyMatchesPage() {
     assignmentId: string;
   }>();
   const aid = Number(assignmentId);
-  const [isInstructor, setIsInstructor] = useState(false);
+  const [isStaff, setIsStaff] = useState(false);
   const [packets, setPackets] = useState<ExamPacketMatch[]>([]);
   const [count, setCount] = useState(0);
   const [page, setPage] = useState(1);
@@ -135,7 +135,7 @@ export function VerifyMatchesPage() {
       if (!courseId) return;
       try {
         const course = await getCourse(courseId);
-        setIsInstructor(course.role === "instructor");
+        setIsStaff(course.role === "instructor" || course.role === "ta");
       } catch {
         /* role stays false */
       }
@@ -312,7 +312,7 @@ export function VerifyMatchesPage() {
         <EmptyState title="No packets" description="No packets match this filter." />
       ) : null}
 
-      {selectedPackets.length > 0 && isInstructor ? (
+      {selectedPackets.length > 0 && isStaff ? (
         <div className="fixed inset-x-4 bottom-3 z-20 mx-auto max-h-[60vh] max-w-6xl space-y-2 overflow-y-auto rounded-lg border border-slate-200 bg-white p-3 text-sm shadow-lg">
           <div className="flex flex-wrap items-center gap-2">
             <span>{selectedPackets.length} selected</span>
@@ -483,7 +483,7 @@ export function VerifyMatchesPage() {
             courseId={courseId!}
             aid={aid}
             packet={p}
-            canEdit={isInstructor}
+            canEdit={isStaff}
             ink={ink}
             selected={selected.has(p.id)}
             onToggleSelect={(id, on) =>
@@ -518,7 +518,7 @@ export function VerifyMatchesPage() {
           Next →
         </Button>
       </div>
-      {selectedPackets.length > 0 && isInstructor ? <div className="h-40" /> : null}
+      {selectedPackets.length > 0 && isStaff ? <div className="h-40" /> : null}
     </div>
   );
 }

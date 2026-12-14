@@ -78,7 +78,7 @@ const VERIFICATION = {
   complete: false,
 };
 
-function stubApi(opts: { deferCrops?: boolean } = {}) {
+function stubApi(opts: { deferCrops?: boolean; courseRole?: string } = {}) {
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
@@ -92,7 +92,9 @@ function stubApi(opts: { deferCrops?: boolean } = {}) {
         );
       }
       if (url === "/api/v1/courses/c1/") {
-        return Promise.resolve(jsonResponse(COURSE));
+        return Promise.resolve(
+          jsonResponse({ ...COURSE, role: opts.courseRole ?? "instructor" }),
+        );
       }
       if (url.includes("/exam-verification/")) {
         return Promise.resolve(jsonResponse(VERIFICATION));
@@ -155,6 +157,21 @@ describe("VerifyMatchesPage grading link", () => {
         name: "Full packet PDF opens in a new tab",
       }),
     ).toHaveAttribute("target", "_blank");
+  });
+});
+
+describe("VerifyMatchesPage staff permissions", () => {
+  it("shows packet matching controls to a TA", async () => {
+    stubApi({ courseRole: "ta" });
+    const user = userEvent.setup();
+    renderApp();
+
+    expect(await screen.findByLabelText("Search roster")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Select packet 1" }));
+    expect(await screen.findByText("1 selected")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Confirm selected…" }),
+    ).toBeInTheDocument();
   });
 });
 

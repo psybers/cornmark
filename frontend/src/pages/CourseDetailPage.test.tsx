@@ -172,12 +172,25 @@ describe("CourseDetailPage exams", () => {
     );
   });
 
-  it("hides Duplicate and New exam for non-instructors", async () => {
+  it("hides template management but shows scan and match links for TAs", async () => {
     stubFetch(undefined, "ta");
     renderPage();
     expect(await screen.findByText("Midterm")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Duplicate" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New exam" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Template" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Batches" })).toHaveAttribute(
+      "href",
+      "/courses/1/exams/5/scan-batches",
+    );
+    expect(screen.getByRole("link", { name: "Matches" })).toHaveAttribute(
+      "href",
+      "/courses/1/exams/5/verify-matches",
+    );
+    expect(screen.getByRole("link", { name: "Midterm" })).toHaveAttribute(
+      "href",
+      "/courses/1/exams/5/verify-matches",
+    );
   });
 
   it("duplicates an exam within the same course and opens the template", async () => {

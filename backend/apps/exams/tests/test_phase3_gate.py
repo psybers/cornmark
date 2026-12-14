@@ -321,7 +321,7 @@ def test_phase3_gate_end_to_end_scenario(
 
 
 @pytest.mark.django_db
-def test_phase3_gate_denied_ta_and_cross_course_access(
+def test_phase3_gate_ta_and_cross_course_access(
     client: Client,
     private_root: Any,
     instructor: User,
@@ -334,21 +334,22 @@ def test_phase3_gate_denied_ta_and_cross_course_access(
     packets = _split(template, instructor, SCAN_A)
     base = _base(course, assignment)
 
-    # TA: member of the course but wrong role — every exam endpoint 403.
+    # TA: scan ingestion, verification, matching, and OCR are shared
+    # staff workflow access (ADR 0129).
     ta = User.objects.create_user(email="ta-gate@example.com", password="pw")
     _member(course, ta, CourseMember.Role.TA)
     client.force_login(ta)
-    assert client.get(f"{base}/exam-packets/").status_code == 403
-    assert client.get(f"{base}/exam-verification/").status_code == 403
+    assert client.get(f"{base}/exam-packets/").status_code == 200
+    assert client.get(f"{base}/exam-verification/").status_code == 200
     assert (
         client.post(
             f"{base}/exam-packets/{packets[0].pk}/confirm/",
-            data={"enrollment_id": 1},
+            data={"enrollment_id": _enrollment(roster["alice"], course).pk},
             content_type="application/json",
         ).status_code
-        == 403
+        == 200
     )
-    assert client.post(f"{base}/exam-ocr/").status_code == 403
+    assert client.post(f"{base}/exam-ocr/").status_code in (200, 201)
 
     # Cross-course: instructor of course B cannot reach course A's
     # packets even with a valid packet id.

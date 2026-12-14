@@ -1,11 +1,17 @@
 ---
 title: Grading exams as a TA
-description: What TAs can do in the exam pipeline — grading, review, learner release, and regrade requests.
+description: What TAs can do in the exam pipeline — scan ingestion, matching, grading, review, learner release, and regrade requests.
 category: Exam grading
 order: 10
 ---
 
-As a TA you work inside the same exam pipeline instructors use — **Outline → Template → Batches → Matches → Grading → Review** — but your part is the grading side. Course setup, exam ingestion, student matching, review approval, and LMS export are instructor-only; if a step you need isn't available, ask the course instructor.
+As a TA you work inside the same exam pipeline instructors use — **Outline → Template → Batches → Matches → Grading → Review**. You can upload scan batches, inspect and correct packet/page order, review OCR suggestions, verify or override student matches, grade, review totals, and download CSVs. Exam template management, post-grading identity correction, review approval, and LMS export remain instructor-only.
+
+## Scan batches and matching
+
+Upload scanned exam PDFs from **Batches**. If a batch is held for a version choice, select the matching template version; before packets exist the version can be changed. You can inspect rendered batch and packet pages, correct page order, and delete a batch when CornMark permits it — deletion is refused while processing or once confirmed grading provenance exists. OCR runs automatically after a batch splits.
+
+On **Verify matches**, OCR only suggests identity. Confirm correct suggestions, override incorrect ones, manually resolve unmatched packets, or unconfirm a mistaken match before grading. Confirmed packets become gradable submissions; unconfirmed candidates stay out of grading, review approval, and export.
 
 ## Grading
 
@@ -25,9 +31,9 @@ Once grades are released, learners can dispute a question. Disputes appear under
 
 ## What you can't do
 
-- Edit the outline, rubric setup, or template versions.
-- Upload or manage scan batches, or verify/override student matches.
+- Edit the outline, rubric setup, or assignment settings.
+- Upload or edit exam templates/versions, or perform post-grading identity corrections.
 - Approve review results or export grades to the LMS.
 - Manage course membership or settings.
 
-Deeper dives for the instructor-run steps: [Exam templates and outlines](exam-template-outline.md), [Scan batches and matching](scan-batches-matching.md).
+Deeper dives: [Exam templates and outlines](exam-template-outline.md), [Scan batches and matching](scan-batches-matching.md).

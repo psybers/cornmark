@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, createRoutesFromElements, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -1107,6 +1107,7 @@ describe("GradingPage", () => {
     renderApp();
     await screen.findByText(/Stu Dent/);
     const vp = await screen.findByTestId("pdf-viewport");
+    await act(async () => {});
     vp.dispatchEvent(
       new WheelEvent("wheel", { ctrlKey: true, deltaY: -100, bubbles: true }),
     );

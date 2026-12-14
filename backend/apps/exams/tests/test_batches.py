@@ -431,17 +431,58 @@ def test_api_page_order_put(
 
 
 @pytest.mark.django_db
-def test_api_batches_require_instructor(
+def test_api_ta_can_upload_list_detail_and_reorder_scan_batch(
     client: Client,
+    private_root: Path,
     course: Course,
     assignment: Assignment,
+    template: ExamTemplate,
 ) -> None:
     ta = User.objects.create_user(email="ta2@example.com", password="pw")
     _member(course, ta, CourseMember.Role.TA)
     client.force_login(ta)
     upload = SimpleUploadedFile("scan.pdf", SCAN_6PAGE, content_type="application/pdf")
-    assert client.post(_url(course, assignment), {"file": upload}).status_code == 403
-    assert client.get(_url(course, assignment)).status_code == 403
+    resp = client.post(_url(course, assignment), {"file": upload})
+    assert resp.status_code == 201, resp.content
+    batch_id = resp.json()["id"]
+    assert client.get(_url(course, assignment)).status_code == 200
+
+    batch = ScanBatch.objects.get(pk=batch_id)
+    _run_split(batch)
+    detail_url = f"{_url(course, assignment)}{batch_id}/"
+    detail = client.get(detail_url)
+    assert detail.status_code == 200
+    packet_id = detail.json()["packets"][0]["id"]
+
+    packet_url = (
+        f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}"
+        f"/exam-packets/{packet_id}/page-order/"
+    )
+    reordered = client.put(
+        packet_url, data={"page_map": [2, 0, 1]}, content_type="application/json"
+    )
+    assert reordered.status_code == 200, reordered.content
+    assert reordered.json()["page_map"] == [2, 0, 1]
+
+    batch_order_url = (
+        f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}"
+        f"/exam-batches/{batch_id}/page-order/"
+    )
+    batch_reordered = client.put(
+        batch_order_url,
+        data={"page_order": [0, 1, 2, 3, 4, 5]},
+        content_type="application/json",
+    )
+    # Reordering to the current order is a valid no-op permutation.
+    assert batch_reordered.status_code == 200, batch_reordered.content
+
+    render_url = (
+        f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}"
+        f"/exam-batches/{batch_id}/pages/0/render/"
+    )
+    render = client.get(render_url)
+    assert render.status_code == 200
+    assert render.content.startswith(b"\x89PNG")
 
 
 # --- batch page-order / boundary correction -------------------------------
@@ -980,7 +1021,7 @@ def test_api_batch_delete(
 
 
 @pytest.mark.django_db
-def test_api_batch_delete_forbidden_for_ta(
+def test_api_batch_delete_allowed_for_ta(
     client: Client,
     private_root: Path,
     course: Course,
@@ -991,5 +1032,5 @@ def test_api_batch_delete_forbidden_for_ta(
     _member(course, ta, CourseMember.Role.TA)
     client.force_login(ta)
     url = f"{_url(course, assignment)}{batch.pk}/"
-    assert client.delete(url).status_code == 403
-    assert ScanBatch.objects.filter(pk=batch.pk).exists()
+    assert client.delete(url).status_code == 204
+    assert not ScanBatch.objects.filter(pk=batch.pk).exists()
