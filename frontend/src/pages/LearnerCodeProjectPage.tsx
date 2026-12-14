@@ -188,7 +188,12 @@ function FieldBlock({ label, value }: { label: string; value: unknown }) {
   return (
     <div>
       <p className="font-semibold text-slate-600">{FIELD_LABELS[label] ?? label}</p>
-      <pre className="mt-1 max-h-48 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap">
+      <pre
+        tabIndex={0}
+        role="group"
+        aria-label={FIELD_LABELS[label] ?? label}
+        className="mt-1 max-h-48 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap"
+      >
         {renderValue(value)}
       </pre>
     </div>
@@ -1138,7 +1143,12 @@ export function LearnerCodeProjectPage() {
                             "This attempt could not be graded."}
                         </StatusText>
                         {a.failure_detail ? (
-                          <pre className="mt-2 max-h-64 overflow-auto rounded bg-white/70 p-2 text-xs whitespace-pre-wrap text-red-900">
+                          <pre
+                            tabIndex={0}
+                            role="group"
+                            aria-label="Failure detail"
+                            className="mt-2 max-h-64 overflow-auto rounded bg-white/70 p-2 text-xs whitespace-pre-wrap text-red-900"
+                          >
                             {a.failure_detail}
                           </pre>
                         ) : null}

@@ -229,6 +229,9 @@ export function AnnotatedSourceView({
         onMouseOver={onMouseOver}
         onMouseOut={onMouseOut}
         onScroll={dismissTip}
+        tabIndex={0}
+        role="region"
+        aria-label={`Source code: ${filePath}`}
         className="source-viewer max-h-[32rem] overflow-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-5"
       >
         {sourceContent}

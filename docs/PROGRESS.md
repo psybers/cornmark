@@ -2,6 +2,25 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Accessibility — keyboard-focusable scroll regions LA-11 (2026-12-13)
+
+### Completed
+
+- **LA-11**: scrollable output/code regions in learner attempt review are now keyboard-focusable with accessible names instead of relying on Chromium's non-standard auto-focus behavior for scroll containers (inconsistent in Safari/Firefox + AT combinations). Test/case output `<pre>` blocks (`FieldBlock`) and the failure-detail `<pre>` carry `tabIndex={0}`, `role="group"`, and an `aria-label` matching their visible label; the `AnnotatedSourceView` source viewer carries `tabIndex={0}`, `role="region"`, and `aria-label="Source code: <path>"`. The component is shared, so staff grading views gain the same behavior.
+- Regression coverage in `LearnerCodeProjectPage.test.tsx`: all `pre[tabindex="0"]` regions expose accessible names and the source-viewer region is focusable.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-a11y-scroll`)
+
+- `cd frontend && pnpm typecheck` — clean.
+- `cd frontend && pnpm lint` — clean.
+- `cd frontend && pnpm test` — 118/118 files, 1081/1081 tests passed.
+- `cd frontend && pnpm build` — succeeded.
+
+### Not applicable / not run
+
+- Backend checks and API drift: frontend-only change, no API/contract impact.
+- Live browser workflow specs: reset shared demo state; remain CI coverage.
+
 ## Accessibility — learner quick fixes LA-02..LA-05 (2026-12-13)
 
 ### Completed
