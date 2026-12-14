@@ -233,7 +233,11 @@ test.describe("PDF assignment workflow", () => {
     const startGroup = groupSection.getByRole("button", { name: "Start group" });
     await startGroup.focus();
     await page.keyboard.press("Enter");
-    await expect(groupSection.getByText(/Casey/)).toBeVisible();
+    // Scope to the member list item: the group-change status announcement
+    // also names the added member, and both live inside the section.
+    await expect(
+      groupSection.locator("li", { hasText: /Casey/ }),
+    ).toBeVisible();
     await expect(groupSection.getByText("(you)")).toBeVisible();
 
     // Upload attempt 1 (multipart PDF), then resubmit attempt 2.
