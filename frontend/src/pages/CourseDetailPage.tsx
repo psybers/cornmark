@@ -46,13 +46,14 @@ function currentExamPath(
   assignment: Assignment,
   isInstructor: boolean,
 ): string {
-  const base = `/courses/${courseId}/assignments/${assignment.id}`;
-  if (assignment.has_grades) return `${base}/review`;
-  if (assignment.has_confirmed_matches) return `${base}/grading-matrix`;
-  if (isInstructor && assignment.has_batches) return `${base}/verify-matches`;
-  if (isInstructor && assignment.has_template) return `${base}/scan-batches`;
-  if (isInstructor) return `${base}/exam-template`;
-  return `${base}/outline`;
+  const sharedBase = `/courses/${courseId}/assignments/${assignment.id}`;
+  const examBase = `/courses/${courseId}/exams/${assignment.id}`;
+  if (assignment.has_grades) return `${sharedBase}/review`;
+  if (assignment.has_confirmed_matches) return `${sharedBase}/grading-matrix`;
+  if (isInstructor && assignment.has_batches) return `${examBase}/verify-matches`;
+  if (isInstructor && assignment.has_template) return `${examBase}/scan-batches`;
+  if (isInstructor) return `${examBase}/exam-template`;
+  return `${examBase}/outline`;
 }
 
 export function CourseDetailPage() {
@@ -106,7 +107,7 @@ export function CourseDetailPage() {
     );
   }
 
-  // PDF assignments (M7) can carry an outline but are never exams.
+  // assignments (M7) can carry an outline but are never exams.
   const examAssignments = assignments.filter(
     (a) => isExamMapped(a) && !a.has_pdf_assignment,
   );
@@ -144,8 +145,8 @@ export function CourseDetailPage() {
           onDuplicated={(result, targetCourseId) => {
             void navigate(
               result.template_copied
-                ? `/courses/${targetCourseId}/assignments/${result.assignment_id}/exam-template`
-                : `/courses/${targetCourseId}/assignments/${result.assignment_id}/outline`,
+                ? `/courses/${targetCourseId}/exams/${result.assignment_id}/exam-template`
+                : `/courses/${targetCourseId}/exams/${result.assignment_id}/outline`,
             );
           }}
         />
@@ -161,7 +162,7 @@ export function CourseDetailPage() {
           onContinue={(assignmentId) => {
             if (courseId) {
               void navigate(
-                `/courses/${courseId}/assignments/${assignmentId}/exam-template`,
+                `/courses/${courseId}/exams/${assignmentId}/exam-template`,
               );
             }
           }}
@@ -217,20 +218,20 @@ export function CourseDetailPage() {
                   <td className="px-3 py-2">
                     <span className="flex gap-3">
                       <PhaseLink
-                        to={`/courses/${courseId}/assignments/${a.id}/outline`}
+                        to={`/courses/${courseId}/exams/${a.id}/outline`}
                       >
                         Outline
                       </PhaseLink>
                       {isInstructor ? (
                         <PhaseLink
-                          to={`/courses/${courseId}/assignments/${a.id}/exam-template`}
+                          to={`/courses/${courseId}/exams/${a.id}/exam-template`}
                         >
                           Template
                         </PhaseLink>
                       ) : null}
                       {isInstructor ? (
                         <PhaseLink
-                          to={`/courses/${courseId}/assignments/${a.id}/scan-batches`}
+                          to={`/courses/${courseId}/exams/${a.id}/scan-batches`}
                           enabled={a.has_template}
                           hint="Upload an exam template first"
                         >
@@ -239,7 +240,7 @@ export function CourseDetailPage() {
                       ) : null}
                       {isInstructor ? (
                         <PhaseLink
-                          to={`/courses/${courseId}/assignments/${a.id}/verify-matches`}
+                          to={`/courses/${courseId}/exams/${a.id}/verify-matches`}
                           enabled={a.has_batches}
                           hint="Upload and split a scan batch first"
                         >
@@ -393,8 +394,8 @@ function NewExamForm({
         <p id="new-exam-assignment-hint" className="mt-1 text-xs text-slate-600">
           {hasLms
             ? canCreateLocal
-              ? "Only assignments that are not already exams, quizzes, code projects, or PDF assignments are listed."
-              : "Only LMS assignments that are not already exams, quizzes, code projects, or PDF assignments are listed. Exams link to an existing LMS assignment; CornMark never creates assignments."
+              ? "Only assignments not already used by another workflow are listed."
+              : "Only LMS assignments not already used by another workflow are listed. Exams link to an existing LMS assignment; CornMark never creates assignments."
             : "Create a CornMark assignment for this exam; it can be linked to the LMS later."}
         </p>
         {eligibleAssignments.length === 0 && !canCreateLocal ? (

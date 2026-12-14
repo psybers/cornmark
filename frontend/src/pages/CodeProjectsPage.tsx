@@ -511,7 +511,7 @@ function CreateProjectForm({
                 : exam
                   ? "already an exam"
                   : pdf
-                    ? "already a PDF assignment"
+                    ? "already a direct-upload assignment"
                     : quiz
                       ? "already a quiz"
                       : null;

@@ -7,7 +7,7 @@ order: 2
 
 ## Courses
 
-Everything in CornMark happens inside a **course**. Staff see a list of their courses on the home page; each course has tabs for Overview, Roster, Exams, Assignments, Quizzes, Code projects, Extensions, and Settings, with its own exam templates, PDF assignments, quizzes, projects, and grading data.
+Everything in CornMark happens inside a **course**. Staff see a list of their courses on the home page; each course has tabs for Overview, Roster, Exams, Assignments, Quizzes, Code projects, Extensions, and Settings, with its own exam templates, direct-upload assignments, quizzes, projects, and grading data.
 
 Courses normally come from an LMS sync or an LTI launch, but instructors can also choose **New course** to create a CornMark-native course with no LMS connection. Disconnected courses support the same assignment types; learners join by invite code and LMS sync, submission import, and grade export stay unavailable unless the course is later linked to an LMS.
 

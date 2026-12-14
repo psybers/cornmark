@@ -29,7 +29,7 @@ When a question has a marked answer region, screen-reader users are told which p
 
 ## Authoring guidance for instructors
 
-If you create fixed-template exams or PDF assignments yourself, you control how accessible the source document is:
+If you create fixed-template exams or fixed-length assignments yourself, you control how accessible the source document is:
 
 1. Export tagged PDFs. In Word use *Save as PDF* with "Document structure tags" enabled; in LaTeX use a current kernel with tagging support.
 2. Check the reading order with a screen reader or Acrobat's accessibility checker before uploading.

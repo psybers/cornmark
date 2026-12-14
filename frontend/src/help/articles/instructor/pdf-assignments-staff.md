@@ -1,15 +1,15 @@
 ---
-title: PDF assignments for staff
-description: Creating PDF assignments, outlines and rubrics, groups, submissions, page selections, grading, and export.
-category: PDF assignments
+title: Assignments for staff
+description: Creating assignments, outlines and rubrics, groups, submissions, page selections, grading, and export.
+category: Assignments
 order: 10
 ---
 
-PDF assignments are take-home work where students upload a **PDF** — a problem set, lab report, or scanned worksheet — instead of an in-person exam or a code submission. Each PDF assignment links to one course assignment; on LMS-linked courses it normally comes from the LMS, while LTI-linked and disconnected courses can also create a CornMark assignment inline via **+ New CornMark assignment…**. An assignment already used by an exam, code project, or another PDF assignment can't be linked again.
+Assignments are take-home work where students upload a **PDF** — a problem set, lab report, or scanned worksheet — instead of an in-person exam or a code submission. Behind the scenes, each one is attached to one course assignment record; on LMS-linked courses it normally comes from the LMS, while LTI-linked and disconnected courses can also create a CornMark assignment inline via **+ New CornMark assignment…**. An assignment already used by an exam, code project, or another direct-upload assignment can't be linked again.
 
 ## Creating and configuring
 
-On the course **Assignments** tab, **New PDF assignment** (or the **PDF assignment** card on an unmapped assignment's setup page) links an existing assignment — or creates a new CornMark assignment when that option is offered. You can:
+On the course **Assignments** tab, **New assignment** (or the **Assignment** card on an unmapped assignment's setup page) attaches to an existing course assignment record — or creates a new CornMark assignment when that option is offered. You can:
 
 - Set optional **open/due overrides** — leave blank to inherit the LMS availability dates.
 - Enable **group submissions** with a maximum group size: a group submits one shared PDF and every member receives the group grade.
@@ -19,7 +19,7 @@ New assignments start as **draft** — hidden from students until you **Publish 
 
 The assignment page shows the effective window. A section nav under the course tabs — **Settings**, **Outline**, **Template** for fixed-length assignments, **Submissions**, **Grading**, and **Review & export** — stays visible on every page of the assignment, and (when groups are on) a **Groups** panel where staff create/edit groups and add missing students. Settings can be edited any time; **Delete assignment** is only available while the assignment has no submission work, and removes its outline, groups, and submissions.
 
-![PDF assignments list](images/pdf-assignments.png)
+![Assignments list](images/pdf-assignments.png)
 
 ## Fixed-length assignments
 
@@ -34,7 +34,7 @@ Because every answer has a known region, fixed-length assignments support **answ
 
 ## Outline and rubric
 
-PDF assignments reuse the exam outline and rubric machinery: build a nested question tree down to **leaf questions**, each with points and a rubric (additive, deductive, or manual scoring). Only leaf questions score. Publishing requires the leaf total to match the LMS assignment maximum, and setup locks once grading begins — the same rules as [exam outlines](exam-template-outline.md). Outline and rubric editing is instructor-only; TAs can read the published structure for grading.
+Assignments reuse the exam outline and rubric machinery: build a nested question tree down to **leaf questions**, each with points and a rubric (additive, deductive, or manual scoring). Only leaf questions score. Publishing requires the leaf total to match the LMS assignment maximum, and setup locks once grading begins — the same rules as [exam outlines](exam-template-outline.md). Outline and rubric editing is instructor-only; TAs can read the published structure for grading.
 
 ## Submissions
 
@@ -42,10 +42,10 @@ Students upload a single PDF per attempt and can **resubmit as often as they lik
 
 - The newest attempt becomes active automatically — there is no acknowledgment step.
 - Grading is allowed after the due date; unsubmitted subjects appear as **missing** and excluded work is distinct from graded zero.
-- To give a student (or a whole submission group) more time, create a **PDF assignment extension** on the course **Extensions** tab — it sets a later absolute deadline for that scope only; the upload window, page selections, and learner view all honor it.
+- To give a student (or a whole submission group) more time, create an **assignment extension** on the course **Extensions** tab — it sets a later absolute deadline for that scope only; the upload window, page selections, and learner view all honor it.
 - **Excluding or reinstating a submission** (with a required reason) is instructor-only.
 
-![PDF assignment submissions](images/pdf-submissions.png)
+![Assignment submissions](images/pdf-submissions.png)
 
 ## Question page selections
 

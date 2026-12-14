@@ -421,7 +421,7 @@ function stubApi(opts: StubOptions = {}) {
   return calls;
 }
 
-function renderApp(entry = "/courses/c1/assignments/7/answer-groups?question=5") {
+function renderApp(entry = "/courses/c1/exams/7/answer-groups?question=5") {
   const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
     initialEntries: [entry],
   });
@@ -464,7 +464,7 @@ describe("AnswerGroupsPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("omits the duplicate help link for a PDF assignment", async () => {
+  it("omits the duplicate help link for an assignment", async () => {
     stubApi({
       release: {
         released: false,
@@ -567,7 +567,7 @@ describe("AnswerGroupsPage", () => {
         { rect: [0.3, 0.1, 0.05, 0.05] },
       ],
     });
-    renderApp("/courses/c1/assignments/7/answer-groups?question=6");
+    renderApp("/courses/c1/exams/7/answer-groups?question=6");
 
     expect(await screen.findByText(/Detected 2 option boxes/)).toBeInTheDocument();
     const put = calls.find(
@@ -601,7 +601,7 @@ describe("AnswerGroupsPage", () => {
       ],
       detectOptions: ["1", "2"],
     });
-    renderApp("/courses/c1/assignments/7/answer-groups?question=6");
+    renderApp("/courses/c1/exams/7/answer-groups?question=6");
 
     expect(await screen.findByText(/Detected 2 option boxes/)).toBeInTheDocument();
     const put = calls.find(
@@ -621,7 +621,7 @@ describe("AnswerGroupsPage", () => {
       ],
       detectOptions: ["1", "2"],
     });
-    renderApp("/courses/c1/assignments/7/answer-groups?question=6");
+    renderApp("/courses/c1/exams/7/answer-groups?question=6");
 
     await user.click(await screen.findByText("Answer configuration"));
     await user.click(await screen.findByRole("button", { name: "Auto-detect regions" }));
@@ -639,7 +639,7 @@ describe("AnswerGroupsPage", () => {
       ],
       detectOptions: ["1", "2"],
     });
-    renderApp("/courses/c1/assignments/7/answer-groups?question=6");
+    renderApp("/courses/c1/exams/7/answer-groups?question=6");
 
     await user.click(await screen.findByText("Answer configuration"));
     const input = screen.getByPlaceholderText("A, B, C, D");
@@ -659,7 +659,7 @@ describe("AnswerGroupsPage", () => {
         { rect: [0.3, 0.1, 0.05, 0.05] },
       ],
     });
-    renderApp("/courses/c1/assignments/7/answer-groups?question=6");
+    renderApp("/courses/c1/exams/7/answer-groups?question=6");
 
     await user.click(await screen.findByText("Answer configuration"));
     await user.click(await screen.findByRole("button", { name: "Auto-detect regions" }));
@@ -671,7 +671,7 @@ describe("AnswerGroupsPage", () => {
       outline: TWO_QUESTION_OUTLINE,
       detectRegions: [{ rect: [0.1, 0.1, 0.05, 0.05] }],
     });
-    renderApp("/courses/c1/assignments/7/answer-groups?question=6");
+    renderApp("/courses/c1/exams/7/answer-groups?question=6");
 
     await waitFor(() => {
       expect(
@@ -689,7 +689,7 @@ describe("AnswerGroupsPage", () => {
       outline: TWO_QUESTION_OUTLINE,
       detectStatus: 400,
     });
-    renderApp("/courses/c1/assignments/7/answer-groups?question=6");
+    renderApp("/courses/c1/exams/7/answer-groups?question=6");
 
     await screen.findByText("Answer configuration");
     await waitFor(() => {

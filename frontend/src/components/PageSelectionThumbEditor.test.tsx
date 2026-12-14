@@ -54,7 +54,7 @@ function renderEditor({
       items={items}
       pageCount={pageCount}
       editable={editable}
-      pdfUrl="/api/v1/learner/courses/1/pdf-assignments/7/submission/files/71/"
+      pdfUrl="/api/v1/learner/courses/1/assignments/7/submission/files/71/"
       onSaveAll={saveMock}
     />,
   );
@@ -195,7 +195,7 @@ describe("PageSelectionThumbEditor", () => {
         items={items}
         pageCount={2}
         editable
-        pdfUrl="/api/v1/learner/courses/1/pdf-assignments/7/submission/files/71/"
+        pdfUrl="/api/v1/learner/courses/1/assignments/7/submission/files/71/"
         onSaveAll={vi.fn(async () => items)}
       />,
     );
@@ -209,7 +209,7 @@ describe("PageSelectionThumbEditor", () => {
         items={nextItems}
         pageCount={2}
         editable
-        pdfUrl="/api/v1/learner/courses/1/pdf-assignments/7/submission/files/71/"
+        pdfUrl="/api/v1/learner/courses/1/assignments/7/submission/files/71/"
         onSaveAll={vi.fn(async () => nextItems)}
       />,
     );

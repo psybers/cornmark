@@ -110,7 +110,7 @@ function stubApi() {
 
 function renderApp() {
   const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
-    initialEntries: ["/courses/c1/assignments/7/exam-template"],
+    initialEntries: ["/courses/c1/exams/7/exam-template"],
   });
   return render(<RouterProvider router={router} />);
 }

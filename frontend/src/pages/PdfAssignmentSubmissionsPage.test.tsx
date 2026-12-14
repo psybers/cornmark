@@ -215,6 +215,9 @@ function stubFetch(
     if (url === "/api/v1/courses/1/") {
       return Promise.resolve(jsonResponse(COURSE));
     }
+    if (url === "/api/v1/courses/1/pdf-assignments/" && method === "GET") {
+      return Promise.resolve(jsonResponse([{ id: 7, assignment_id: 5 }]));
+    }
     if (url === "/api/v1/courses/1/pdf-assignments/7/") {
       return Promise.resolve(jsonResponse(pdf));
     }
@@ -311,10 +314,10 @@ describe("PdfAssignmentSubmissionsPage", () => {
   it("lists submission subjects with state and attempt counts", async () => {
     stubFetch();
     render(
-      <MemoryRouter initialEntries={["/courses/1/pdf-assignments/7/submissions"]}>
+      <MemoryRouter initialEntries={["/courses/1/assignments/5/submissions"]}>
         <Routes>
           <Route
-            path="/courses/:courseId/pdf-assignments/:pdfId/submissions"
+            path="/courses/:courseId/assignments/:assignmentId/submissions"
             element={<PdfAssignmentSubmissionsPage />}
           />
         </Routes>
@@ -342,10 +345,10 @@ describe("PdfAssignmentSubmissionsPage", () => {
   it("edits groups through the pdf-assignment endpoints", async () => {
     const requests = stubFetch();
     render(
-      <MemoryRouter initialEntries={["/courses/1/pdf-assignments/7/submissions"]}>
+      <MemoryRouter initialEntries={["/courses/1/assignments/5/submissions"]}>
         <Routes>
           <Route
-            path="/courses/:courseId/pdf-assignments/:pdfId/submissions"
+            path="/courses/:courseId/assignments/:assignmentId/submissions"
             element={<PdfAssignmentSubmissionsPage />}
           />
         </Routes>
@@ -372,10 +375,10 @@ describe("PdfAssignmentSubmissionsPage", () => {
       pdf: { ...PDF, group_submissions: false },
     });
     render(
-      <MemoryRouter initialEntries={["/courses/1/pdf-assignments/7/submissions"]}>
+      <MemoryRouter initialEntries={["/courses/1/assignments/5/submissions"]}>
         <Routes>
           <Route
-            path="/courses/:courseId/pdf-assignments/:pdfId/submissions"
+            path="/courses/:courseId/assignments/:assignmentId/submissions"
             element={<PdfAssignmentSubmissionsPage />}
           />
         </Routes>
@@ -395,10 +398,10 @@ describe("PdfAssignmentSubmissionsPage", () => {
       regradeRequests: REGRADE_REQUESTS,
     });
     render(
-      <MemoryRouter initialEntries={["/courses/1/pdf-assignments/7/submissions"]}>
+      <MemoryRouter initialEntries={["/courses/1/assignments/5/submissions"]}>
         <Routes>
           <Route
-            path="/courses/:courseId/pdf-assignments/:pdfId/submissions"
+            path="/courses/:courseId/assignments/:assignmentId/submissions"
             element={<PdfAssignmentSubmissionsPage />}
           />
         </Routes>
@@ -433,11 +436,11 @@ describe("PdfAssignmentSubmissionPage", () => {
     stubFetch();
     render(
       <MemoryRouter
-        initialEntries={["/courses/1/pdf-assignments/7/submissions/31"]}
+        initialEntries={["/courses/1/assignments/5/submissions/31"]}
       >
         <Routes>
           <Route
-            path="/courses/:courseId/pdf-assignments/:pdfId/submissions/:submissionId"
+            path="/courses/:courseId/assignments/:assignmentId/submissions/:submissionId"
             element={<PdfAssignmentSubmissionPage />}
           />
         </Routes>
@@ -457,11 +460,11 @@ describe("PdfAssignmentSubmissionPage", () => {
     const requests = stubFetch();
     render(
       <MemoryRouter
-        initialEntries={["/courses/1/pdf-assignments/7/submissions/31"]}
+        initialEntries={["/courses/1/assignments/5/submissions/31"]}
       >
         <Routes>
           <Route
-            path="/courses/:courseId/pdf-assignments/:pdfId/submissions/:submissionId"
+            path="/courses/:courseId/assignments/:assignmentId/submissions/:submissionId"
             element={<PdfAssignmentSubmissionPage />}
           />
         </Routes>

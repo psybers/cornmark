@@ -604,7 +604,7 @@ def test_learner_list_hides_draft_and_shows_published(
     learner = User.objects.create_user(email="learner3@example.com", password="pw")
     approved_learner_link(user=learner, enrollment=enrollment)
     client.force_login(learner)
-    base = f"/api/v1/learner/courses/{course.pk}/pdf-assignments"
+    base = f"/api/v1/learner/courses/{course.pk}/assignments"
     resp = client.get(f"{base}/")
     assert resp.status_code == 200
     assert resp.json() == []

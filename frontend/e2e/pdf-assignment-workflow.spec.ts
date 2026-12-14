@@ -86,7 +86,7 @@ test.describe("PDF assignment workflow", () => {
     await login(page, INSTRUCTOR);
     const courseId = await bio101CourseId(page);
 
-    await page.goto(`/courses/${courseId}/pdf-assignments`);
+    await page.goto(`/courses/${courseId}/assignments`);
     await expect(
       page.getByRole("link", { name: "Assignments", exact: true }).first(),
     ).toHaveAttribute("aria-current", "page");
@@ -119,7 +119,7 @@ test.describe("PDF assignment workflow", () => {
 
     // Lands on the assignment detail page — the entity name renders in
     // the course-nav context line (the page h1 is "Settings").
-    await expect(page).toHaveURL(/\/pdf-assignments\/\d+/);
+    await expect(page).toHaveURL(/\/assignments\/\d+/);
     await expect(
       page.getByText(/Biology 101.*· Problem Set 1 - PDF/),
     ).toBeVisible();
@@ -134,7 +134,7 @@ test.describe("PDF assignment workflow", () => {
     // maximum, then publish. Section nav stays visible on every page of
     // the assignment.
     const pdfSections = page.getByRole("navigation", {
-      name: "PDF assignment sections",
+      name: "Assignment sections",
     });
     await pdfSections.getByRole("link", { name: "Outline" }).click();
     await page.getByRole("button", { name: "+ Add question" }).click();
@@ -300,7 +300,7 @@ test.describe("PDF assignment workflow", () => {
     const pdf = pdfs.find((p) => p.assignment_name === "Problem Set 1 - PDF");
     expect(pdf, "created PDF assignment").toBeTruthy();
 
-    await page.goto(`/courses/${courseId}/pdf-assignments/${pdf!.id}/submissions`);
+    await page.goto(`/courses/${courseId}/assignments/${pdf!.assignment_id}/submissions`);
     // One group subject ("Group <id>"), two attempts.
     const row = page.getByRole("link", { name: /Group/ }).first();
     await expect(row).toBeVisible();
@@ -433,7 +433,7 @@ test.describe("PDF assignment workflow", () => {
         password: "cornmark-demo",
       });
       await learnerPage.goto(
-        `/learner/courses/${courseId}/pdf-assignments/${ps1!.id}`,
+        `/learner/courses/${courseId}/assignments/${ps1!.id}`,
       );
       await expect(
         learnerPage.getByRole("heading", { name: "Problem Set 1 - PDF" }),
@@ -556,7 +556,7 @@ test.describe("PDF assignment workflow", () => {
     expect(link, "approved Biology 101 link").toBeTruthy();
     const courseId = link!.course_id;
     const pdfsRes = await page.request.get(
-      `/api/v1/learner/courses/${courseId}/pdf-assignments/`,
+      `/api/v1/learner/courses/${courseId}/assignments/`,
     );
     const pdfs = (await pdfsRes.json()) as {
       id: number;
@@ -566,7 +566,7 @@ test.describe("PDF assignment workflow", () => {
     expect(ps1, "created PDF assignment").toBeTruthy();
 
     await page.goto(
-      `/learner/courses/${courseId}/pdf-assignments/${ps1!.id}`,
+      `/learner/courses/${courseId}/assignments/${ps1!.id}`,
     );
     await expect(
       page.getByRole("heading", { name: "Problem Set 1 - PDF" }),

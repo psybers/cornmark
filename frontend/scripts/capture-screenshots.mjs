@@ -346,7 +346,7 @@ async function resolveShot(page, shot) {
     if (spec.learnerPdf) {
       const pdfs = await apiGetAll(
         page,
-        `/api/v1/learner/courses/${cid}/pdf-assignments/`,
+        `/api/v1/learner/courses/${cid}/assignments/`,
       );
       vars.learnerPdf = pickByName(
         pdfs,

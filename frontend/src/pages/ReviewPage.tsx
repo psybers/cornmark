@@ -109,7 +109,7 @@ export function ReviewPage() {
   const [reexportBusy, setReexportBusy] = useState(false);
   const [release, setRelease] = useState<GradeRelease | null>(null);
   const [isPdfAssignment, setIsPdfAssignment] = useState(false);
-  usePageTitle(isPdfAssignment ? "PDF assignment review & export" : "Exam review & export");
+  usePageTitle(isPdfAssignment ? "Assignment review & export" : "Exam review & export");
   const [releaseBusy, setReleaseBusy] = useState(false);
   const [releaseError, setReleaseError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);

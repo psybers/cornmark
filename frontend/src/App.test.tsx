@@ -97,6 +97,59 @@ describe("AppShell", () => {
     );
   });
 
+  it("redirects legacy exam workflow paths into the exams namespace", async () => {
+    const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
+      initialEntries: ["/courses/1/assignments/7/verify-matches"],
+    });
+    render(<RouterProvider router={router} />);
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/courses/1/exams/7/verify-matches"),
+    );
+  });
+
+  it("redirects legacy learner assignment paths into the assignments namespace", async () => {
+    const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
+      initialEntries: ["/learner/courses/1/pdf-assignments/7"],
+    });
+    render(<RouterProvider router={router} />);
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/learner/courses/1/assignments/7"),
+    );
+  });
+
+  it("redirects legacy staff assignment paths to the underlying assignment id", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/api/v1/courses/1/pdf-assignments/7/") {
+          return Promise.resolve(
+            new Response(JSON.stringify({ id: 7, assignment_id: 5 }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            }),
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ code: "not_found", detail: "not found", request_id: "t" }),
+            { status: 404, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      }),
+    );
+    const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
+      initialEntries: ["/courses/1/pdf-assignments/7/submissions"],
+    });
+    render(<RouterProvider router={router} />);
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/courses/1/assignments/5/submissions"),
+    );
+  });
+
   it("renders the not-found page for unknown deep links", () => {
     renderAt("/no-such-page");
     expect(

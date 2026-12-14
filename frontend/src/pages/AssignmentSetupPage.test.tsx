@@ -98,7 +98,7 @@ afterEach(() => {
 });
 
 describe("AssignmentSetupPage", () => {
-  it("offers exam, PDF assignment, and code project setup for the assignment", async () => {
+  it("offers exam, assignment, and code project setup for the assignment", async () => {
     stubApi();
     renderApp("/courses/c1/assignments/13/setup");
 
@@ -107,13 +107,13 @@ describe("AssignmentSetupPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Set up exam" })).toHaveAttribute(
       "href",
-      "/courses/c1/assignments/13/exam-template",
+      "/courses/c1/exams/13/exam-template",
     );
     expect(
       screen.getByRole("link", { name: "Set up assignment" }),
     ).toHaveAttribute(
       "href",
-      "/courses/c1/pdf-assignments?new=1&assignment=13",
+      "/courses/c1/assignments?new=1&assignment=13",
     );
     expect(screen.getByRole("link", { name: "Set up project" })).toHaveAttribute(
       "href",
@@ -164,7 +164,7 @@ describe("AssignmentSetupPage", () => {
 
   it("renders the exam settings variant without setup cards", async () => {
     stubApi();
-    renderApp("/courses/c1/assignments/13/settings");
+    renderApp("/courses/c1/exams/13/settings");
 
     expect(
       await screen.findByRole("heading", { name: /^Settings/ }),
@@ -179,7 +179,7 @@ describe("AssignmentSetupPage", () => {
 
   it("shows the regrade window read-only to TAs on exam settings", async () => {
     stubApi({ "/api/v1/courses/c1/": { ...COURSE, role: "ta" } });
-    renderApp("/courses/c1/assignments/13/settings");
+    renderApp("/courses/c1/exams/13/settings");
 
     expect(
       await screen.findByRole("heading", { name: "Regrade request window" }),

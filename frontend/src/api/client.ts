@@ -3463,6 +3463,19 @@ export function getPdfAssignment(courseId: string, pdfId: number): Promise<PdfAs
   return apiFetch<PdfAssignment>(`${pdfAssignmentsBase(courseId)}/${pdfId}/`);
 }
 
+/** Resolve a PDF-assignment profile from its underlying course assignment id.
+ * Browser staff routes are assignment-centric; the staff profile API remains
+ * keyed by the profile id. */
+export async function getPdfAssignmentByAssignmentId(
+  courseId: string,
+  assignmentId: number,
+): Promise<PdfAssignment> {
+  const assignments = await listPdfAssignments(courseId);
+  const match = assignments.find((p) => p.assignment_id === assignmentId);
+  if (!match) throw new Error("Assignment not found.");
+  return getPdfAssignment(courseId, match.id);
+}
+
 export function createPdfAssignment(
   courseId: string,
   body: PdfAssignmentCreateBody,
@@ -3637,7 +3650,7 @@ export function pdfTemplateFileUrl(courseId: string, pdfId: number): string {
 
 /** Learner download URL for the current template PDF. */
 export function learnerPdfTemplateFileUrl(courseId: string, pdfId: number): string {
-  return `/api/v1/learner/courses/${courseId}/pdf-assignments/${pdfId}/template/file/`;
+  return `/api/v1/learner/courses/${courseId}/assignments/${pdfId}/template/file/`;
 }
 
 /** Staff: every submission subject (individual + group) on the assignment. */
@@ -3692,7 +3705,7 @@ export type LearnerPdfSubmission = components["schemas"]["LearnerSubmission"];
 export type LearnerPdfGroupDocument = components["schemas"]["LearnerGroupDocument"];
 
 function learnerPdfAssignmentsBase(courseId: string): string {
-  return `/api/v1/learner/courses/${courseId}/pdf-assignments`;
+  return `/api/v1/learner/courses/${courseId}/assignments`;
 }
 
 function learnerPdfGroupBase(courseId: string, pdfId: number): string {

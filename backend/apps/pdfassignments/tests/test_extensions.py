@@ -29,7 +29,7 @@ from apps.pdfassignments.models import (
 )
 
 BASE = "/api/v1/courses/{course}/pdf-assignment-extensions"
-LEARNER_BASE = "/api/v1/learner/courses/{course}/pdf-assignments"
+LEARNER_BASE = "/api/v1/learner/courses/{course}/assignments"
 
 
 @pytest.fixture

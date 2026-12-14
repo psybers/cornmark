@@ -130,11 +130,11 @@ function renderPage() {
       <Routes>
         <Route path="/courses/:courseId/exams" element={<CourseDetailPage />} />
         <Route
-          path="/courses/:courseId/assignments/:assignmentId/exam-template"
+          path="/courses/:courseId/exams/:assignmentId/exam-template"
           element={<div>Exam template</div>}
         />
         <Route
-          path="/courses/:courseId/assignments/:assignmentId/outline"
+          path="/courses/:courseId/exams/:assignmentId/outline"
           element={<div>Outline editor</div>}
         />
       </Routes>
@@ -168,7 +168,7 @@ describe("CourseDetailPage exams", () => {
     const link = await screen.findByRole("link", { name: "Midterm" });
     expect(link).toHaveAttribute(
       "href",
-      "/courses/1/assignments/5/verify-matches",
+      "/courses/1/exams/5/verify-matches",
     );
   });
 

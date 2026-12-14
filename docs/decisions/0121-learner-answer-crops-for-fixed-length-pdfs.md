@@ -22,7 +22,7 @@ ADR 0115 had kept exam-style answer-region framing exam-only, and ADR 0119 intro
 ## Decision
 
 - The learner released-grade document gains `answer_crop_available` per leaf question. It is true only for fixed-length assignments when the learner's active submitted attempt has an imported PDF, a valid pinned template revision belonging to the assignment, and exactly one marked region for that leaf question.
-- A new authenticated learner endpoint, `GET /api/v1/learner/courses/<course_id>/pdf-assignments/<pdf_id>/grades/questions/<question_id>/answer-crop/`, returns the PNG crop for the caller's own active attempt. It is gated by the same published-assignment enrollment scope and course-wide grade release as the grades endpoint; all out-of-scope or unavailable cases are uniform 404s.
+- A new authenticated learner endpoint, `GET /api/v1/learner/courses/<course_id>/assignments/<pdf_id>/grades/questions/<question_id>/answer-crop/`, returns the PNG crop for the caller's own active attempt. It is gated by the same published-assignment enrollment scope and course-wide grade release as the grades endpoint; all out-of-scope or unavailable cases are uniform 404s.
 - Crop geometry uses the submission version's pinned immutable `PdfTemplateRevision`, never the current template revision, and the existing PDFium sandbox alignment/rotation path. No OCR, answer recognition, identity processing, or grouping run is involved.
 - Derived PNGs are cached in private storage under server-generated immutable keys. Responses use private no-store headers because the URL addresses the learner's current active attempt rather than a versioned immutable resource.
 - Variable-length assignments, questions with zero or multiple marked regions, missing pins/files, unreleased grades, non-learners, and other learners' submissions expose no crop.
@@ -40,3 +40,7 @@ The pinned revision and immutable upload already provide the exact provenance ne
 - Cache entries are derived artifacts and may be rebuilt if removed; source PDFs, template revisions, and database provenance remain authoritative. No migration or backfill is required.
 - A rendering failure removes the image rather than blocking access to scores or feedback; the UI shows an unavailable message only if the offered image cannot load.
 - Affected docs/artifacts: PLAN.md M7/M9 scope, the learner/staff help articles, generated OpenAPI/TypeScript contract, backend/frontend tests, and `docs/PROGRESS.md` verification evidence.
+
+## Amendment: assignment terminology normalization (2026-12-13)
+
+The learner PDF-assignment contract and browser namespace were later normalized from `pdf-assignments` to `assignments` as terminology cleanup. The resource semantics, authorization, grade-release behavior, and profile-id keying described in this ADR are unchanged; endpoint examples in this document use the current `assignments` spelling. Staff administration endpoints remain under the PDF-assignment profile namespace.

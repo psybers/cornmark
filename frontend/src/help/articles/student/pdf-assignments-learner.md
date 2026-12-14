@@ -1,17 +1,17 @@
 ---
-title: PDF assignments for students
-description: Uploading a PDF assignment, group submissions, question page selections, and released grades.
-category: PDF assignments
+title: Assignments for students
+description: Uploading an assignment, group submissions, question page selections, and released grades.
+category: Assignments
 order: 10
 ---
 
-PDF assignments are take-home work where you upload a **PDF file** — for example a problem set or report — instead of writing code or sitting an in-person exam. Your instructor links each one to an LMS assignment and sets an open date and due date (or inherits them from the LMS). An assignment only appears in your coursework once your instructor has **published** it.
+Assignments are take-home work where you upload a **PDF file** — for example a problem set or report — instead of writing code or sitting an in-person exam. Your instructor links each one to an LMS assignment and sets an open date and due date (or inherits them from the LMS). An assignment only appears in your coursework once your instructor has **published** it.
 
 ## Submitting
 
 Open the assignment from your coursework list. Before the deadline — and before grades are released — you can upload a single PDF and **resubmit as often as you like** — the newest upload is the one that gets graded, and every attempt stays in your **Your attempts** history. The file must be a valid PDF; uploads close at the effective due time.
 
-![PDF assignment upload page](images/learner-pdf-assignment.png)
+![Assignment upload page](images/learner-pdf-assignment.png)
 
 ## Groups
 
