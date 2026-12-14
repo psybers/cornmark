@@ -113,7 +113,7 @@ Keep immutable submission versions and their files: attempt number, provider sub
 
 Review uses fully graded eligible active submissions and displays its denominator/omissions. Statistics, CSV, and Canvas payloads share authoritative totals. Missing work does not silently become zero. CSV output must escape spreadsheet formulas.
 
-Review approval and export previews bind to current results/identity eligibility. Only an instructor explicitly triggers export of totals to the selected existing Canvas assignment. Persist approved snapshots and per-student outcomes; retry failed items without repeating successful items. Recheck authorization, revisions, and assignment-wide match completion before each remote write. Do not export comments by default.
+Review approval and export previews bind to current results/identity eligibility. Only an instructor explicitly triggers export of totals to the selected existing Canvas assignment. Persist approved snapshots and per-student outcomes; retry failed items without repeating successful items. Recheck authorization, revisions, assignment-wide match completion, and provider-backed roster identity before each remote write. CornMark-native/manual roster people are locally gradable but not LMS people: their export items terminate as `NOT_SENT` without a provider call and their generated local keys are omitted from gradebook-import CSV output. Do not export comments by default.
 
 Local transactions cannot make remote writes atomic. Report uncertain provider outcomes and reconcile before retrying. A correction/new batch blocks remaining writes but cannot undo a write already accepted by Canvas.
 

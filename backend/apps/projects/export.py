@@ -555,6 +555,8 @@ def _export_item_recheck(export_item: ProjectExportItem) -> str | None:
         return "membership_changed"
     if enrollment.student.provider_user_id != export_item.provider_user_id:
         return "target_changed"
+    if enrollment.student.connection_id is None or enrollment.student.manually_added:
+        return "roster_row_not_lms_exportable"
     return None
 
 

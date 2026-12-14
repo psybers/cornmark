@@ -14,7 +14,7 @@ import pytest
 from django.db import connection as db_connection
 from django.test import Client
 
-from apps.accounts.models import PasswordResetRequest, User
+from apps.accounts.models import PasswordResetRequest, StudentRegistration, User
 from apps.assignments.models import Question
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
@@ -410,6 +410,33 @@ def test_instructor_can_add_second_instructor(
 
 
 @pytest.mark.django_db
+def test_add_member_rejects_learner_backed_account(
+    csrf_client: Client, course: Course, outsider: User
+) -> None:
+    """The existing-member path cannot bypass the distinct learner-login
+    boundary either (learner accounts hold no staff privileges)."""
+    StudentRegistration.objects.create(
+        email=outsider.email,
+        name="Learner Person",
+        password_hash="unusable-test-hash",
+        user=outsider,
+    )
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "POST",
+        _member_url(course),
+        {"email": "outsider@example.com", "role": "ta"},
+    )
+    assert response.status_code == 400
+    assert response.json()["field_errors"]["email"] == [
+        "This email belongs to a learner account and cannot be added as course staff."
+    ]
+    assert not CourseMember.objects.filter(course=course, user=outsider).exists()
+
+
+@pytest.mark.django_db
 def test_add_rejects_unknown_email_and_duplicate(
     csrf_client: Client, course: Course, ta: User
 ) -> None:
@@ -796,6 +823,52 @@ def test_manual_add_rejects_inactive_existing_account(
     assert response.status_code == 400
     assert "email" in response.json()["field_errors"]
     assert not CourseMember.objects.filter(course=course, user=outsider).exists()
+
+
+@pytest.mark.django_db
+def test_manual_add_rejects_learner_backed_account(
+    csrf_client: Client, course: Course, outsider: User
+) -> None:
+    """An account that already backs learner registration access cannot
+    cross the boundary into course staff through the roster form."""
+    StudentRegistration.objects.create(
+        email=outsider.email,
+        name="Learner Person",
+        password_hash="unusable-test-hash",
+        user=outsider,
+    )
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "POST",
+        _manual_roster_url(course),
+        {"name": "Learner Person", "role": "ta", "email": "outsider@example.com"},
+    )
+    assert response.status_code == 400
+    assert response.json()["field_errors"]["email"] == [
+        "This email belongs to a learner account and cannot be added as course staff."
+    ]
+    assert not CourseMember.objects.filter(course=course, user=outsider).exists()
+
+
+@pytest.mark.django_db
+def test_manual_add_rejects_overlong_email_before_truncation(
+    csrf_client: Client, course: Course
+) -> None:
+    _login(csrf_client, "instructor@example.com")
+    overlong = f"{'a' * 245}@example.com"  # 257 characters, beyond User.email.
+    for role in ("student", "ta"):
+        response = _send(
+            csrf_client,
+            "POST",
+            _manual_roster_url(course),
+            {"name": "Long Email", "role": role, "email": overlong},
+        )
+        assert response.status_code == 400
+        assert "email" in response.json()["field_errors"]
+    assert not Student.objects.filter(login_id=overlong[:255]).exists()
+    assert not User.objects.filter(email=overlong[:254]).exists()
 
 
 @pytest.mark.django_db

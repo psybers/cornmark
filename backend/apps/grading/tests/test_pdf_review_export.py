@@ -359,6 +359,47 @@ def test_export_fans_group_total_out_to_every_member(
     assert all(i.status == ExportItem.Status.ACCEPTED for i in items)
 
 
+def test_manual_group_member_is_not_sent_or_written_to_gradebook_csv(
+    members: None,
+    instructor: User,
+    course: Course,
+    pdf: PdfAssignment,
+    subjects: dict[str, Any],
+    recorder: _Recorder,
+) -> None:
+    """Manual roster people remain locally gradable but cannot be written
+    as LMS people: their export item terminates NOT_SENT, no adapter write
+    is attempted, and the gradebook import CSV omits their local key."""
+    manual_pid = sorted(subjects["member_ids"])[0]
+    manual_student = Student.objects.get(provider_user_id=manual_pid)
+    manual_student.connection = None
+    manual_student.manually_added = True
+    manual_student.save(update_fields=["connection", "manually_added"])
+
+    services.approve_review(assignment=pdf.assignment, actor=instructor)
+    batch = services.start_export(assignment=pdf.assignment, actor=instructor)
+    _run_batch(batch)
+
+    manual_item = batch.items.get(provider_user_id=manual_pid)
+    assert manual_item.status == ExportItem.Status.NOT_SENT
+    assert "roster_row_not_lms_exportable" in manual_item.error
+    assert manual_pid not in {c["user_id"] for c in recorder.calls}
+    assert len(recorder.calls) == 2  # individual + the provider-backed group member
+
+    rows = list(
+        csv.reader(
+            io.StringIO(
+                services.gradebook_csv(
+                    assignment=pdf.assignment,
+                    dataset=services.review_dataset(assignment=pdf.assignment),
+                )
+            )
+        )
+    )
+    assert manual_pid not in {row[1] for row in rows[2:]}
+    assert subjects["individual_pid"] in {row[1] for row in rows[2:]}
+
+
 def test_export_reconciliation_recovers_uncertain_group_write(
     members: None,
     instructor: User,

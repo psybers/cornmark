@@ -816,6 +816,42 @@ def test_export_requires_instructor_and_current_approval(
     assert item.attempt_id is not None
 
 
+def test_manual_roster_export_item_is_not_sent_to_lms(
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    instructor: User,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+    members: None,
+) -> None:
+    """A complete manual learner is audited as an export item, but the
+    per-write recheck terminates it before any provider write."""
+    student = Student.objects.create(
+        connection=None,
+        provider_user_id="manual-project-learner",
+        name="Manual Learner",
+        login_id="manual-project@example.com",
+        manually_added=True,
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    user = User.objects.create_user(email="manual-project@example.com", password="pw")
+    approved_learner_link(user=user, enrollment=enrollment, name="Manual Learner")
+    _approved_complete_project(private_root, project, (user, enrollment), instructor)
+    from apps.projects import export as export_mod
+
+    batch = export_mod.start_export(project=project, actor=instructor)
+    assert batch.items.count() == 1
+    assert batch.job is not None
+    assert _run_job_body(batch.job.pk) is True
+
+    item = batch.items.get()
+    item.refresh_from_db()
+    assert item.status == ProjectExportItem.Status.NOT_SENT
+    assert "roster_row_not_lms_exportable" in item.error
+    assert recorder.calls == []
+
+
 def test_export_item_writes_approved_total_once(
     private_root: Path,
     project: CodeProject,

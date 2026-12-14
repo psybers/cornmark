@@ -368,6 +368,40 @@ def test_export_writes_approved_totals_once(
     assert all(c["grade"] == Decimal("10.00") for c in recorder.calls)
 
 
+def test_manual_roster_export_item_is_not_sent_to_lms(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+) -> None:
+    """A complete manual learner still appears as an audited export item,
+    but the per-write recheck terminates it before any provider write."""
+    student = Student.objects.create(
+        connection=None,
+        provider_user_id="manual-quiz-learner",
+        name="Manual Learner",
+        login_id="manual-quiz@example.com",
+        manually_added=True,
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    user = User.objects.create_user(email="manual-quiz@example.com", password="pw")
+    approved_learner_link(user=user, enrollment=enrollment, name="Manual Learner")
+    _released_quiz(quiz, instructor, [(user, enrollment)])
+
+    batch = export_mod.start_export(quiz=quiz, actor=instructor)
+    assert batch.items.count() == 1
+    assert batch.job is not None
+    assert _run_job_body(batch.job.pk) is True
+
+    item = batch.items.get()
+    item.refresh_from_db()
+    assert item.status == QuizExportItem.Status.NOT_SENT
+    assert "roster_row_not_lms_exportable" in item.error
+    assert recorder.calls == []
+
+
 def test_export_skips_non_submitters_never_zeroes(
     course: Course,
     quiz: Quiz,

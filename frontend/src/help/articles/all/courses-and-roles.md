@@ -20,11 +20,11 @@ Instructors edit course settings such as name/description/term/year, **anonymous
 - **Instructor** — full control: course setup, membership, exam ingestion and matching, grading setup, review approval, and grade export.
 - **TA** — can grade, review, download review/gradebook-import CSV files, and approve/reject/revoke student join requests, but cannot edit setup, manage instructor/TA membership or invites, manage exam ingestion/matching, approve review for export, or export grades to the LMS.
 
-Staff accounts are administered by a superadmin. Instructors can add existing users to a course or use **Add person** on the roster to add an instructor/TA; when that email has no account, CornMark creates one without a password and emails a reset link. A staff flag alone does not grant access to any course.
+Staff accounts are administered by a superadmin. Instructors can add existing users to a course or use **Add person** on the roster to add an instructor/TA; when that email has no account, CornMark creates one without a password and emails a reset link. An email already used for a learner account cannot be added as staff through this form. A staff flag alone does not grant access to any course.
 
 ## Students and the roster
 
-The course **roster** is the list of students synced from the institution's LMS, manually added by an instructor, or — for a disconnected course — added through approved join requests. Student roster entries are not login accounts — they are the identities that scanned exam packets are matched against. Manually added rows show a **Manual** badge and are not changed by LMS roster sync.
+The course **roster** is the list of students synced from the institution's LMS, manually added by an instructor, or — for a disconnected course — added through approved join requests. Student roster entries are not login accounts — they are the identities that scanned exam packets are matched against. Manually added rows show a **Manual** badge and are not changed by LMS roster sync. They can be graded in CornMark, but they are not LMS people: grade export does not write their scores to the LMS, and gradebook-import CSV output omits their local generated IDs.
 
 When a roster sync detects a changed name, institutional ID, enrollment state, or section, the row shows a **Changed — review** badge. Instructors check the row and clear the flag with **Mark reviewed** (or **Mark all reviewed** for the whole list); the flag stays until then.
 

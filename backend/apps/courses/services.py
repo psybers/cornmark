@@ -121,15 +121,29 @@ def _assert_instructor_remains(course: Course) -> None:
         raise ConflictError("A course must keep at least one instructor.")
 
 
+def _raise_if_learner_backed_account(user: User) -> None:
+    """Keep the distinct learner-login boundary intact for staff grants."""
+    if StudentRegistration.objects.filter(user=user).exists():
+        raise exceptions.ValidationError(
+            {
+                "email": (
+                    "This email belongs to a learner account and cannot be added as course staff."
+                )
+            }
+        )
+
+
 def add_member(*, course: Course, email: str, role: str) -> CourseMember:
     """Add an existing user to a course. Only pre-created accounts qualify."""
-    user = User.objects.filter(email=normalize_email_address(email)).first()
-    if user is None:
-        raise exceptions.ValidationError({"email": "No account exists for this email address."})
     with transaction.atomic():
-        # Serialize on the course row (same lock remove_member and
-        # change_role take) so a concurrent add/remove cannot interleave
-        # between the existence check and the insert.
+        # Serialize on the user row shared with learner-join approval before
+        # checking account type, then on the course row (same lock
+        # remove_member and change_role take) so concurrent add/remove or
+        # approval cannot interleave between the checks and the insert.
+        user = User.objects.select_for_update().filter(email=normalize_email_address(email)).first()
+        if user is None:
+            raise exceptions.ValidationError({"email": "No account exists for this email address."})
+        _raise_if_learner_backed_account(user)
         locked_course = Course.objects.select_for_update().get(pk=course.pk)
         if CourseMember.objects.filter(course=locked_course, user=user).exists():
             raise ConflictError("This user is already a member of the course.")
@@ -271,10 +285,12 @@ def add_manual_staff_member(
     clean_sis = (sis_user_id or "").strip()[:255] or None
     with transaction.atomic():
         user, account_created = _get_or_create_passwordless_user(email=normalized, name=name)
+        user = User.objects.select_for_update().get(pk=user.pk)
         if not user.is_active:
             raise exceptions.ValidationError(
                 {"email": "This account is inactive; ask a superadmin to reactivate it."}
             )
+        _raise_if_learner_backed_account(user)
         locked_course = Course.objects.select_for_update().get(pk=course.pk)
         if CourseMember.objects.filter(course=locked_course, user=user).exists():
             detail = "This user is already a member of the course."

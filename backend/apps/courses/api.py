@@ -197,7 +197,7 @@ class ManualRosterAddSerializer(serializers.Serializer[Any]):
 
     name = serializers.CharField(max_length=255)
     role = serializers.ChoiceField(choices=("student", "instructor", "ta"))
-    email = serializers.EmailField()
+    email = serializers.EmailField(max_length=254)
     sis_user_id = serializers.CharField(max_length=255, required=False, allow_blank=True)
 
 

@@ -140,8 +140,8 @@ export function ManualRosterAddDialog({
           <FieldErrors id="manual-roster-role" messages={fieldErrors.role} />
           <p className="mt-1 text-xs text-slate-600">
             {staffRole
-              ? "Staff get course access. If the email has no account yet, CornMark creates one without a password and emails a reset link; existing accounts keep their current profile name."
-              : "Students are added as roster records only. No login account is created; a student who later registers still needs an approved, explicit roster link."}
+              ? "Staff get course access. If the email has no account yet, CornMark creates one without a password and emails a reset link; existing accounts keep their current profile name. Learner-account emails cannot be added as staff."
+              : "Students are added as roster records only. No login account is created; a student who later registers still needs an approved, explicit roster link. Their scores are not written to the LMS because no LMS person exists for the row."}
           </p>
         </div>
 
@@ -153,6 +153,7 @@ export function ManualRosterAddDialog({
             id="manual-roster-email"
             required
             type="email"
+            maxLength={254}
             value={email}
             autoComplete="off"
             onChange={(event) => {
