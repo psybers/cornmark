@@ -1522,7 +1522,8 @@ def test_concurrent_roster_syncs_lock_shared_students_in_consistent_order(
     first_pause_reached = first_lock_acquired.wait(timeout=10)
     # Give the second sync a chance to return from its first student lock. In
     # the correct global ordering it cannot: both syncs attempt the same
-    # provider student first, so one remains blocked inside the locked select.
+    # provider student first, so one remains blocked on the locked row or
+    # unique insert.
     threading.Event().wait(0.3)
     with state_lock:
         first_lock_count = len(paused_threads)
@@ -1539,6 +1540,115 @@ def test_concurrent_roster_syncs_lock_shared_students_in_consistent_order(
         assert Enrollment.objects.filter(course=course).count() == 2
         course.refresh_from_db()
         assert course.last_roster_sync_at is not None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_sync_reconciliation_locks_shared_students_in_global_order(
+    linked_course: Course,
+    connection: LmsConnection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Complementary present/absent rosters cannot invert propagation locks."""
+    from apps.lms.models import Enrollment, Student
+
+    other_course = Course.objects.create(
+        name="Complementary roster course",
+        lms_connection=connection,
+        external_course_id="c2",
+    )
+    students = {
+        pid: Student.objects.create(
+            connection=connection,
+            provider_user_id=pid,
+            name=f"Original {pid}",
+        )
+        for pid in ("shared-a", "shared-z")
+    }
+    for course in (linked_course, other_course):
+        for student in students.values():
+            Enrollment.objects.create(course=course, student=student)
+
+    adapter = _FakeSyncAdapter(
+        rosters={
+            "c1": [[_student("shared-z", "Updated shared-z")]],
+            "c2": [[_student("shared-a", "Updated shared-a")]],
+        }
+    )
+    _install_adapter(monkeypatch, adapter)
+    first_job, first_item = _roster_job(linked_course)
+    second_job, second_item = _roster_job(other_course)
+
+    original_select = sync._select_locked_roster_student
+    start_barrier = threading.Barrier(2)
+    first_lock_acquired = threading.Event()
+    release_first_sync = threading.Event()
+    state_lock = threading.Lock()
+    seen_threads: set[int] = set()
+    paused_threads: set[int] = set()
+
+    def pausing_select(student_connection: LmsConnection, provider_user_id: str) -> Student | None:
+        ident = threading.get_ident()
+        with state_lock:
+            first_for_thread = ident not in seen_threads
+            if first_for_thread:
+                seen_threads.add(ident)
+        if first_for_thread:
+            try:
+                start_barrier.wait(timeout=10)
+            except threading.BrokenBarrierError as exc:
+                raise RuntimeError("Timed out synchronizing roster reconciliation syncs") from exc
+        result = original_select(student_connection, provider_user_id)
+        if first_for_thread:
+            with state_lock:
+                paused_threads.add(ident)
+            first_lock_acquired.set()
+            if not release_first_sync.wait(timeout=10):
+                raise RuntimeError("Timed out waiting to release reconciliation sync")
+        return result
+
+    monkeypatch.setattr(sync, "_select_locked_roster_student", pausing_select)
+    sync_errors: list[str] = []
+
+    def sync_worker(item: JobItem, job: Job) -> None:
+        try:
+            sync.sync_course_roster(item, job)
+        except Exception as exc:
+            sync_errors.append(type(exc).__name__)
+        finally:
+            db_connection.close()
+
+    threads = [
+        threading.Thread(target=sync_worker, args=(first_item, first_job)),
+        threading.Thread(target=sync_worker, args=(second_item, second_job)),
+    ]
+    for thread in threads:
+        thread.start()
+
+    first_pause_reached = first_lock_acquired.wait(timeout=10)
+    # Both correct syncs attempt shared-a first even though it is present in
+    # only one roster: it sorts before shared-z in each sync's union of
+    # present and reconciled students, so the other sync cannot acquire a
+    # different first student lock.
+    threading.Event().wait(0.3)
+    with state_lock:
+        first_lock_count = len(paused_threads)
+    release_first_sync.set()
+
+    for thread in threads:
+        thread.join(timeout=30)
+    assert all(not thread.is_alive() for thread in threads)
+    assert first_pause_reached
+    assert first_lock_count == 1
+    assert sync_errors == []
+
+    first_a = Enrollment.objects.get(course=linked_course, student=students["shared-a"])
+    first_z = Enrollment.objects.get(course=linked_course, student=students["shared-z"])
+    second_a = Enrollment.objects.get(course=other_course, student=students["shared-a"])
+    second_z = Enrollment.objects.get(course=other_course, student=students["shared-z"])
+    assert first_a.state == Enrollment.State.INACTIVE
+    assert first_z.state == Enrollment.State.ACTIVE
+    assert second_a.state == Enrollment.State.ACTIVE
+    assert second_z.state == Enrollment.State.INACTIVE
 
 
 @pytest.mark.django_db

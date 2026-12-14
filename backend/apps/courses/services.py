@@ -140,7 +140,7 @@ def add_member(*, course: Course, email: str, role: str) -> CourseMember:
     with transaction.atomic():
         # Serialize on the user row shared with learner-join approval before
         # checking account type, then on the course row (same lock
-        # remove_member and change_role take) so concurrent add/remove or
+        # remove_member and update_member take) so concurrent add/remove or
         # approval cannot interleave between the checks and the insert.
         user = User.objects.select_for_update().filter(email=normalize_email_address(email)).first()
         if user is None:

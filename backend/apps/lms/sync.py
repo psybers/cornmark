@@ -378,6 +378,16 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
         JobItem.objects.filter(pk=item.pk).update(error="; ".join(errors)[:500])
 
 
+def _select_locked_roster_student(
+    connection: LmsConnection, provider_user_id: str
+) -> Student | None:
+    return (
+        Student.objects.select_for_update()
+        .filter(connection=connection, provider_user_id=provider_user_id)
+        .first()
+    )
+
+
 def _get_or_create_locked_roster_student(
     connection: LmsConnection, provider_user: ProviderUser
 ) -> tuple[Student, bool]:
@@ -389,11 +399,7 @@ def _get_or_create_locked_roster_student(
     provider-backed identity as the re-import documented by ADR 0131.
     """
     provider_user_id = provider_user.provider_user_id[:255]
-    student = (
-        Student.objects.select_for_update()
-        .filter(connection=connection, provider_user_id=provider_user_id)
-        .first()
-    )
+    student = _select_locked_roster_student(connection, provider_user_id)
     if student is not None:
         return student, False
     defaults = {
@@ -414,11 +420,7 @@ def _get_or_create_locked_roster_student(
                 True,
             )
     except IntegrityError:
-        student = (
-            Student.objects.select_for_update()
-            .filter(connection=connection, provider_user_id=provider_user_id)
-            .first()
-        )
+        student = _select_locked_roster_student(connection, provider_user_id)
         if student is None:
             raise
         return student, False
@@ -502,11 +504,44 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
     now = timezone.now()
     with transaction.atomic():
         Course.objects.select_for_update().get(pk=course.pk)
+        absent_enrollments = list(
+            Enrollment.objects.select_related("student")
+            .filter(
+                course=course,
+                state=Enrollment.State.ACTIVE,
+                student__connection=connection,
+            )
+            .exclude(student__provider_user_id__in=roster.keys())
+            .order_by("student__provider_user_id", "pk")
+        )
+        absent_provider_ids = {
+            enrollment.student.provider_user_id for enrollment in absent_enrollments
+        }
         # Provider students can be shared with other courses synchronizing at
-        # the same time. Process them in provider-id order so concurrent syncs
-        # acquire student/enrollment row locks in a consistent global order.
-        for provider_user in sorted(roster.values(), key=lambda user: user.provider_user_id[:255]):
-            student, created = _get_or_create_locked_roster_student(connection, provider_user)
+        # the same time. Lock the union of present and reconciled students in
+        # provider-id order before touching any enrollment rows. Reconciliation
+        # must not become a multi-row enrollment update that acquires those
+        # child locks in database order: identity propagation can update the
+        # same shared students' enrollments in another course.
+        students_by_provider_id: dict[str, Student] = {}
+        created_provider_ids: set[str] = set()
+        for provider_user_id in sorted(set(roster) | absent_provider_ids):
+            provider_user = roster.get(provider_user_id)
+            if provider_user is None:
+                student = _select_locked_roster_student(connection, provider_user_id)
+                if student is None:
+                    raise Student.DoesNotExist("Roster student disappeared during sync.")
+                created = False
+            else:
+                student, created = _get_or_create_locked_roster_student(connection, provider_user)
+            students_by_provider_id[provider_user_id] = student
+            if created:
+                created_provider_ids.add(provider_user_id)
+
+        for provider_user_id in sorted(roster):
+            provider_user = roster[provider_user_id]
+            student = students_by_provider_id[provider_user_id]
+            created = provider_user_id in created_provider_ids
             identity_changed = False
             if not created:
                 identity_changed = (
