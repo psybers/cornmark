@@ -248,7 +248,7 @@ describe("LearnerCourses", () => {
     );
   });
 
-  it("shows an inline error and resets the confirm when cancel fails", async () => {
+  it("shows an inline error and keeps the confirm open when cancel fails", async () => {
     const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
       if (url === "/api/v1/auth/csrf/") {
         return Promise.resolve(jsonResponse({ csrf_token: "test-token" }));
@@ -300,9 +300,13 @@ describe("LearnerCourses", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "This join request is no longer pending.",
     );
-    // The confirm resets so the learner can retry or keep the request.
+    // The confirm stays open on failure so focus never drops to the body
+    // and the learner can retry or back out with Keep request.
+    const retry = screen.getByRole("button", { name: "Yes, cancel request" });
+    expect(retry).toBeInTheDocument();
+    expect(retry).toHaveFocus();
     expect(
-      screen.getByRole("button", { name: "Cancel request" }),
+      screen.getByRole("button", { name: "Keep request" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("tab", { name: "Pending Course" }),

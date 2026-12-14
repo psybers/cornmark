@@ -144,7 +144,9 @@ export function LearnerPdfGroupSection({
       onChanged?.();
     } catch (e) {
       applyApiError(e, fieldTargets, "Failed to remove member.");
-      setConfirmRemoveId(null);
+      // Keep the confirm open on failure: focus stays on the Confirm
+      // control (which would otherwise unmount and drop focus to the
+      // body) and the member can retry or cancel out with Keep.
       void load();
     } finally {
       setBusy(false);
@@ -170,11 +172,11 @@ export function LearnerPdfGroupSection({
         Groups of up to {doc.group_max_size ?? "—"} submit one shared PDF:
         every member sees the shared attempts, and the group receives one grade.
       </p>
-      {notice ? (
-        <StatusText tone="polite" className="mt-1 text-sm font-medium text-emerald-700">
-          {notice}
-        </StatusText>
-      ) : null}
+      {/* Persistently mounted live region: text updates in place so
+          screen readers reliably announce group changes. */}
+      <StatusText tone="polite" className="mt-1 text-sm font-medium text-emerald-700 empty:m-0">
+        {notice ?? ""}
+      </StatusText>
       {doc.group ? (
         <ul className="mt-3 space-y-1">
           {doc.group.members.map((m) => (

@@ -106,7 +106,8 @@ function PendingCoursePanel({
       setError(
         e instanceof Error ? e.message : "Could not cancel the request.",
       );
-      setConfirming(false);
+      // Keep the confirm open on failure so focus stays on the Confirm
+      // cancellation control and the student can retry or back out.
     } finally {
       setBusy(false);
     }

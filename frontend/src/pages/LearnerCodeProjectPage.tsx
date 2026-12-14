@@ -708,7 +708,8 @@ export function LearnerCodeProjectPage() {
       await load();
     } catch (e) {
       applyGroupApiError(e, groupTargets, "Failed to remove member.");
-      setConfirmRemoveId(null);
+      // Keep the confirm open on failure so focus stays on the Confirm
+      // control and the member can retry or cancel out with Keep.
       void loadGroup();
     } finally {
       setGroupBusy(false);
@@ -946,11 +947,11 @@ export function LearnerCodeProjectPage() {
           <h2 id="group-heading" ref={groupHeadingRef} tabIndex={-1} className="text-lg font-semibold outline-none">
             Your group
           </h2>
-          {groupNotice ? (
-            <StatusText tone="polite" className="mt-1 text-sm font-medium text-emerald-700">
-              {groupNotice}
-            </StatusText>
-          ) : null}
+          {/* Persistently mounted live region: text updates in place so
+              screen readers reliably announce group changes. */}
+          <StatusText tone="polite" className="mt-1 text-sm font-medium text-emerald-700 empty:m-0">
+            {groupNotice ?? ""}
+          </StatusText>
           <p className="mt-1 text-sm text-slate-600">
             Groups of up to {groupDoc.group_max_size ?? "—"} submit together: every member
             sees the shared attempts, and attempt limits apply to the group.
@@ -1090,11 +1091,11 @@ export function LearnerCodeProjectPage() {
               save the attempt. Results appear below after grading completes and your
               instructor releases them.
             </p>
-            {submitNotice ? (
-              <StatusText tone="polite" className="mt-1 text-sm font-medium text-emerald-700">
-                {submitNotice}
-              </StatusText>
-            ) : null}
+            {/* Persistently mounted live region: text updates in place so
+                screen readers reliably announce the submission receipt. */}
+            <StatusText tone="polite" className="mt-1 text-sm font-medium text-emerald-700 empty:m-0">
+              {submitNotice ?? ""}
+            </StatusText>
             <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
               <FieldErrorSummary errors={submissionErrors} targets={submissionTargets} />
               <FormError message={submissionFormError} className="text-sm text-red-700" />

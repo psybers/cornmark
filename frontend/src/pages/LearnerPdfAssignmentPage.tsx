@@ -246,11 +246,11 @@ export function LearnerPdfAssignmentPage() {
               >
                 {submitting ? "Uploading…" : "Upload PDF"}
               </Button>
-              {uploadNotice ? (
-                <StatusText tone="polite" className="text-sm font-medium text-emerald-700">
-                  {uploadNotice}
-                </StatusText>
-              ) : null}
+              {/* Persistently mounted live region: text updates in place so
+                  screen readers reliably announce the completion. */}
+              <StatusText tone="polite" className="text-sm font-medium text-emerald-700 empty:m-0">
+                {uploadNotice ?? ""}
+              </StatusText>
             </form>
           </>
         ) : (
