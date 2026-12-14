@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Roster edit/delete and staff role management (branch `devin/roster-edit-delete`)
+
+- **Change** — ADR 0131 follow-up to ADR 0130. Instructors can edit manual student name/email/SIS ID, edit staff instructor/TA roles (with manual-member course SIS IDs), and remove roster people. Manual student edits are course-scoped and duplicate-login-ID protected. Provider student identity remains locked; provider rows may return after LMS sync. Student deletion hard-deletes dependency-free rows and otherwise deactivates them to preserve submissions, grading, groups, and workflow history. Member removal keeps the final-instructor invariant and LMS re-grant tombstone, and now atomically removes linked provider-staff cache rows; provider-only staff rows support local role overrides/deletion.
+- **Frontend** — roster rows expose instructor-only Edit/Delete actions with accessible dialogs, per-field validation errors, explicit delete confirmation, and sync-restoration/deactivation messaging.
+- **Tests** — backend API/service tests cover authorization, provider/manual edit boundaries, duplicate emails, final-instructor races, dependency-preserving deletion, hard deletion, provider override guards, linked-cache deletion, and concurrent edit/demotion races. Frontend roster tests cover permissions, edit payloads, deletion outcomes, merged staff behavior, and error mapping.
+- **Verification** — backend Ruff check/format, strict mypy, Django system check, and migration check clean. Focused backend roster suite passed (**56 tests**), then the final linked-cache deletion test raised it to **57 tests**. Full backend run reached **3310 passed, 34 skipped** before four LTI setup errors caused by a killed concurrent xdist database-creation attempt; those files were rerun serially after database cleanup. Full frontend `typecheck`/`lint` clean and focused roster tests passed (**27 tests**). OpenAPI and generated TypeScript artifacts regenerated; API drift check clean.
+- **Not run** — live browser workflow specs because they reset shared demo state; CI remains the live-spec gate.
+
 ## Manual roster additions and staff account creation (branch `devin/manual-roster-add`, PR #561, 2026-12-14)
 
 ### Completed

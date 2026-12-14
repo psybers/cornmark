@@ -247,6 +247,102 @@ function stubApiWithManualAdd(options: {
   return { fetchMock, posts };
 }
 
+/**
+ * Stub roster-management detail endpoints while capturing mutation methods,
+ * URLs, and JSON bodies. Collections are mutable so reloads observe edits.
+ */
+function stubApiWithRosterManagement(options: {
+  enrollment?: Record<string, unknown>;
+  staff?: Record<string, unknown>[];
+  members?: Record<string, unknown>[];
+} = {}) {
+  const mutations: { method: string; url: string; body: Record<string, unknown> | null }[] = [];
+  const enrollment = {
+    ...ENROLLMENT,
+    manually_added: true,
+    login_id: "ada@example.com",
+    provider_user_id: "manual-test-id",
+    ...options.enrollment,
+  };
+  const rosterRows = [enrollment];
+  const staffRows = options.staff ?? [];
+  const members = options.members ?? [];
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = (init?.method ?? "GET").toUpperCase();
+    let body: unknown = { detail: "not found", code: "not_found", request_id: "t" };
+    let status = 200;
+    const capture = () => {
+      mutations.push({
+        method,
+        url,
+        body: init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null,
+      });
+    };
+    if (url === "/api/v1/auth/me/") {
+      body = { detail: "unauthenticated", code: "unauthenticated", request_id: "t" };
+      status = 401;
+    } else if (url === "/api/v1/auth/csrf/") {
+      body = { csrf_token: "test-csrf" };
+    } else if (url === `/api/v1/courses/c1/roster/enrollments/${enrollment.id}/`) {
+      capture();
+      if (method === "PATCH") {
+        Object.assign(enrollment, {
+          student_name: mutations.at(-1)?.body?.name,
+          login_id: mutations.at(-1)?.body?.email,
+          sis_user_id: mutations.at(-1)?.body?.sis_user_id || null,
+        });
+        body = enrollment;
+      } else if (method === "DELETE") {
+        enrollment.state = "inactive";
+        body = { deleted: false, deactivated: true, enrollment };
+      }
+    } else if (
+      staffRows.some((row) => url === `/api/v1/courses/c1/roster/staff/${row.id}/`)
+    ) {
+      capture();
+      const row = staffRows.find((candidate) => url.endsWith(`/${candidate.id}/`));
+      if (method === "PATCH" && row) {
+        row.role = String(mutations.at(-1)?.body?.role);
+        body = row;
+      } else if (method === "DELETE" && row) {
+        staffRows.splice(staffRows.indexOf(row), 1);
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+    } else if (members.some((row) => url === `/api/v1/courses/c1/members/${row.id}/`)) {
+      capture();
+      const row = members.find((candidate) => url.endsWith(`/${candidate.id}/`));
+      if (method === "PATCH" && row) {
+        Object.assign(row, mutations.at(-1)?.body);
+        body = row;
+      } else if (method === "DELETE" && row) {
+        members.splice(members.indexOf(row), 1);
+        const memberEmail = String((row.user as { email?: unknown }).email).toLowerCase();
+        const linkedStaff = staffRows.find(
+          (staffRow) => String(staffRow.login_id ?? "").toLowerCase() === memberEmail,
+        );
+        if (linkedStaff) staffRows.splice(staffRows.indexOf(linkedStaff), 1);
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+    } else if (url.startsWith("/api/v1/courses/c1/roster/staff/")) {
+      body = paginated(staffRows);
+    } else if (url.startsWith("/api/v1/courses/c1/roster/")) {
+      body = paginated(rosterRows);
+    } else if (url.startsWith("/api/v1/courses/c1/members/")) {
+      body = paginated(members);
+    } else if (url.startsWith("/api/v1/courses/c1/jobs/")) {
+      body = paginated([]);
+    } else if (url.startsWith("/api/v1/courses/c1/registrations/")) {
+      body = paginated([]);
+    } else if (url === "/api/v1/courses/c1/") {
+      body = { ...COURSE };
+    }
+    return Promise.resolve(jsonResponse(body, status));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { fetchMock, mutations };
+}
+
 beforeEach(() => {
   stubApi();
 });
@@ -770,5 +866,169 @@ describe("RosterPage", () => {
       await within(dialog).findByText("A roster row already uses this login ID."),
     ).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Add person to roster" })).toBeInTheDocument();
+  });
+
+  it("edits a manual student roster row", async () => {
+    const { mutations } = stubApiWithRosterManagement();
+    const user = userEvent.setup();
+    renderApp("/courses/c1/roster");
+
+    const row = (await screen.findByText("Ada Lovelace")).closest("tr");
+    expect(row).not.toBeNull();
+    await user.click(within(row as HTMLElement).getByRole("button", { name: "Edit" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit manual student" });
+    const nameInput = within(dialog).getByLabelText(/^Name/);
+    await user.clear(nameInput);
+    await user.type(nameInput, "Corrected Person");
+    const emailInput = within(dialog).getByLabelText(/Email \(login ID\)/);
+    await user.clear(emailInput);
+    await user.type(emailInput, "corrected@example.com");
+    const sisInput = within(dialog).getByLabelText(/SIS ID/);
+    await user.clear(sisInput);
+    await user.type(sisInput, "00000002");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(mutations).toHaveLength(1));
+    expect(mutations[0]).toMatchObject({
+      method: "PATCH",
+      url: "/api/v1/courses/c1/roster/enrollments/e1/",
+      body: {
+        name: "Corrected Person",
+        email: "corrected@example.com",
+        sis_user_id: "00000002",
+      },
+    });
+    expect(await screen.findByText("Manual student roster row updated.")).toBeInTheDocument();
+    expect(await screen.findByText("Corrected Person")).toBeInTheDocument();
+  });
+
+  it("locks provider student editing but confirms delete-and-deactivate", async () => {
+    const { mutations } = stubApiWithRosterManagement({
+      enrollment: { manually_added: false, provider_user_id: "42" },
+    });
+    const user = userEvent.setup();
+    renderApp("/courses/c1/roster");
+
+    const row = (await screen.findByText("Ada Lovelace")).closest("tr");
+    expect(row).not.toBeNull();
+    expect(within(row as HTMLElement).queryByRole("button", { name: "Edit" })).toBeNull();
+    await user.click(within(row as HTMLElement).getByRole("button", { name: "Delete" }));
+    const dialog = screen.getByRole("dialog", { name: "Remove Ada Lovelace?" });
+    expect(within(dialog).getByText(/marks the row inactive/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Remove person" }));
+
+    await waitFor(() => expect(mutations).toHaveLength(1));
+    expect(mutations[0]).toMatchObject({
+      method: "DELETE",
+      url: "/api/v1/courses/c1/roster/enrollments/e1/",
+      body: null,
+    });
+    expect(
+      await screen.findByText(
+        "Ada Lovelace was marked inactive because grading or workflow history references this roster row.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("edits a member staff role and manual course SIS ID", async () => {
+    const { mutations } = stubApiWithRosterManagement({
+      members: [
+        {
+          ...MEMBER,
+          user: { id: "u1", email: "owner@example.com", first_name: "Ivy", last_name: "Instructor" },
+          manually_added: true,
+          sis_user_id: "00000003",
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderApp("/courses/c1/roster");
+
+    const row = (await screen.findByText("Ivy Instructor")).closest("tr");
+    expect(row).not.toBeNull();
+    await user.click(within(row as HTMLElement).getByRole("button", { name: "Edit" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit staff role" });
+    await user.selectOptions(within(dialog).getByLabelText(/^Role/), "ta");
+    const sisInput = within(dialog).getByLabelText(/SIS ID/);
+    await user.clear(sisInput);
+    await user.type(sisInput, "00000004");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(mutations).toHaveLength(1));
+    expect(mutations[0]).toMatchObject({
+      method: "PATCH",
+      url: "/api/v1/courses/c1/members/m1/",
+      body: { role: "ta", sis_user_id: "00000004" },
+    });
+    expect(await screen.findByText("Staff roster row updated.")).toBeInTheDocument();
+  });
+
+  it("deletes a merged staff person through one atomic member removal", async () => {
+    const { mutations } = stubApiWithRosterManagement({
+      staff: [{ ...STAFF, login_id: "owner@example.com" }],
+      members: [MEMBER],
+    });
+    const user = userEvent.setup();
+    renderApp("/courses/c1/roster");
+
+    const row = (await screen.findByText("Prof Canvas")).closest("tr");
+    expect(row).not.toBeNull();
+    await user.click(within(row as HTMLElement).getByRole("button", { name: "Delete" }));
+    const dialog = screen.getByRole("dialog", { name: "Remove Prof Canvas?" });
+    await user.click(within(dialog).getByRole("button", { name: "Remove person" }));
+
+    await waitFor(() => expect(mutations).toHaveLength(1));
+    expect(mutations[0]).toMatchObject({
+      method: "DELETE",
+      url: "/api/v1/courses/c1/members/m1/",
+      body: null,
+    });
+    expect(mutations[0].url).not.toContain("/roster/staff/");
+    expect(
+      await screen.findByText(
+        "Prof Canvas was removed from the course roster. LMS sync may re-import provider rows.",
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Prof Canvas")).not.toBeInTheDocument());
+  });
+
+
+  it("edits and deletes an unlinked provider staff cache row", async () => {
+    const { mutations } = stubApiWithRosterManagement({ staff: [STAFF], members: [] });
+    const user = userEvent.setup();
+    renderApp("/courses/c1/roster");
+
+    const row = (await screen.findByText("Prof Canvas")).closest("tr");
+    expect(row).not.toBeNull();
+    await user.click(within(row as HTMLElement).getByRole("button", { name: "Edit" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit staff role" });
+    expect(within(dialog).getByText(/does not grant course access/)).toBeInTheDocument();
+    await user.selectOptions(within(dialog).getByLabelText(/^Role/), "ta");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(mutations).toHaveLength(1));
+    expect(mutations[0]).toMatchObject({
+      method: "PATCH",
+      url: "/api/v1/courses/c1/roster/staff/st1/",
+      body: { role: "ta" },
+    });
+    expect(await screen.findByText("Staff roster row updated.")).toBeInTheDocument();
+
+    const updatedRow = (await screen.findByText("Prof Canvas")).closest("tr");
+    expect(updatedRow).not.toBeNull();
+    await user.click(within(updatedRow as HTMLElement).getByRole("button", { name: "Delete" }));
+    const deleteDialog = screen.getByRole("dialog", { name: "Remove Prof Canvas?" });
+    await user.click(within(deleteDialog).getByRole("button", { name: "Remove person" }));
+    await waitFor(() => expect(mutations).toHaveLength(2));
+    expect(mutations[1]).toMatchObject({
+      method: "DELETE",
+      url: "/api/v1/courses/c1/roster/staff/st1/",
+      body: null,
+    });
+    expect(
+      await screen.findByText(
+        "Prof Canvas was removed from the course roster. LMS sync may re-import provider rows.",
+      ),
+    ).toBeInTheDocument();
   });
 });
