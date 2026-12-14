@@ -22,6 +22,7 @@ import {
 import {
   RegradeDisputeForm,
   RegradeRequestStatus,
+  useRegradeDisputeFocus,
 } from "./RegradeRequestStatus";
 import { EmptyState, ErrorState, LoadingState } from "./states";
 import { InstructorComment, ScoreLine } from "./feedback";
@@ -61,6 +62,8 @@ function PdfGradeQuestionResult({
   const [busy, setBusy] = useState(false);
   const [disputeError, setDisputeError] = useState<unknown>(null);
   const [cropFailed, setCropFailed] = useState(false);
+  const { refs: disputeFocusRefs, onClosed: disputeClosed } =
+    useRegradeDisputeFocus(disputing);
 
   async function submitDispute(reason: string) {
     setBusy(true);
@@ -70,6 +73,7 @@ function PdfGradeQuestionResult({
         question_id: question.id,
         reason,
       });
+      disputeClosed();
       onRequestFiled(question.id, {
         id: created.id,
         reason: created.reason,
@@ -166,6 +170,7 @@ function PdfGradeQuestionResult({
           error={disputeError}
           onSubmit={(reason) => void submitDispute(reason)}
           onCancel={() => {
+            disputeClosed();
             setDisputing(false);
             setDisputeError(null);
           }}
@@ -176,6 +181,7 @@ function PdfGradeQuestionResult({
           canDispute={canDispute}
           onDispute={() => setDisputing(true)}
           timeZone={timeZone}
+          focusRefs={disputeFocusRefs}
         />
       )}
     </div>

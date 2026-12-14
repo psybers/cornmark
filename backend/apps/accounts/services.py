@@ -1027,7 +1027,7 @@ def revoke_join_request(*, join_request: CourseJoinRequest, actor: User) -> Cour
             # keep them active. Deactivate so revoked learners leave
             # active-roster surfaces (matching candidates, roster lists);
             # re-approval reactivates via _native_enrollment. Staff-entered
-            # manual rows (ADR 0129) predate the join and remain active.
+            # manual rows (ADR 0130) predate the join and remain active.
             enrollment.state = Enrollment.State.INACTIVE
             enrollment.save(update_fields=["state"])
         registration = _locked_registration(locked.registration)

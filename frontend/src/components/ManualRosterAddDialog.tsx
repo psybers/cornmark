@@ -31,7 +31,7 @@ interface ManualRosterAddDialogProps {
 }
 
 /**
- * Instructor-only manual roster addition (ADR 0129). Students become
+ * Instructor-only manual roster addition (ADR 0130). Students become
  * CornMark-native roster rows only; staff become course members backed by
  * an existing or newly created passwordless login account.
  */

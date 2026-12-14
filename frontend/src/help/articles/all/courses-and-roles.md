@@ -17,8 +17,8 @@ Instructors edit course settings such as name/description/term/year, **anonymous
 
 ## Staff roles
 
-- **Instructor** — full control: course setup, membership, exam ingestion and matching, grading setup, review approval, and grade export.
-- **TA** — can grade, review, download review/gradebook-import CSV files, and approve/reject/revoke student join requests, but cannot edit setup, manage instructor/TA membership or invites, manage exam ingestion/matching, approve review for export, or export grades to the LMS.
+- **Instructor** — full control: course setup, membership, exam templates, grading setup, review approval, post-grading identity corrections, and grade export.
+- **TA** — can upload scan batches, match packets, grade, review, download review/gradebook-import CSV files, and approve/reject/revoke student join requests, but cannot edit setup/templates, perform post-grading identity corrections, manage instructor/TA membership or invites, approve review for export, or export grades to the LMS.
 
 Staff accounts are administered by a superadmin. Instructors can add existing users to a course or use **Add person** on the roster to add an instructor/TA; when that email has no account, CornMark creates one without a password and emails a reset link. An email already used for a learner account cannot be added as staff through this form. A staff flag alone does not grant access to any course.
 

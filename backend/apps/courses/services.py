@@ -165,7 +165,7 @@ def add_member(*, course: Course, email: str, role: str) -> CourseMember:
 
 @dataclass(frozen=True)
 class ManualRosterAddResult:
-    """Outcome of one instructor-entered roster addition (ADR 0129)."""
+    """Outcome of one instructor-entered roster addition (ADR 0130)."""
 
     role: str
     enrollment: Enrollment | None

@@ -25,6 +25,7 @@ import {
 import {
   RegradeDisputeForm,
   RegradeRequestStatus,
+  useRegradeDisputeFocus,
 } from "../components/RegradeRequestStatus";
 import { InkToggle } from "../components/InkToggle";
 import { InstructorComment, ScoreLine } from "../components/feedback";
@@ -74,6 +75,8 @@ function QuestionResult({
   const [disputing, setDisputing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [disputeError, setDisputeError] = useState<unknown>(null);
+  const { refs: disputeFocusRefs, onClosed: disputeClosed } =
+    useRegradeDisputeFocus(disputing);
 
   async function submitDispute(reason: string) {
     setBusy(true);
@@ -83,6 +86,7 @@ function QuestionResult({
         question_id: question.id,
         reason,
       });
+      disputeClosed();
       onRequestFiled(question.id, {
         id: created.id,
         reason: created.reason,
@@ -155,6 +159,7 @@ function QuestionResult({
           error={disputeError}
           onSubmit={(reason) => void submitDispute(reason)}
           onCancel={() => {
+            disputeClosed();
             setDisputing(false);
             setDisputeError(null);
           }}
@@ -165,6 +170,7 @@ function QuestionResult({
           canDispute={canDispute}
           onDispute={() => setDisputing(true)}
           timeZone={timeZone}
+          focusRefs={disputeFocusRefs}
         />
       )}
     </div>

@@ -6,14 +6,14 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 
 ### Completed
 
-- Implemented ADR 0129 end to end. Course instructors can manually add a student, TA, or instructor from the roster page with name, role, email/login ID, and optional SIS ID. TAs and non-members cannot use the endpoint.
+- Implemented ADR 0130 end to end. Course instructors can manually add a student, TA, or instructor from the roster page with name, role, email/login ID, and optional SIS ID. TAs and non-members cannot use the endpoint.
 - Manual students become connectionless CornMark-native `Student`/`Enrollment` rows with generated `manual-…` provider keys, `manually_added=True`, optional course roster SIS/login identifiers, and no login account. They are outside LMS sync reconciliation and provider-backed auto-approval evidence; staff can explicitly select an active manual row when approving a disconnected-course join request.
 - Manual instructors/TAs become course members backed by a new or reused active login account. New accounts are passwordless and queue the existing recoverable reset email; existing accounts keep their global profile and receive no reset; inactive accounts are rejected. Accounts already backing learner self-registration access are also rejected, in both the manual-staff path and the pre-existing add-member path, while serializing on the locked user row.
 - Manual roster email input is schema-validated as an email address of at most 254 characters (the login-user field bound), preventing truncation-based duplicate bypasses or database length errors; the generated OpenAPI/TypeScript artifacts and roster form enforce the same bound.
 - Manual/connectionless students remain locally gradable but cannot be written as LMS people. PDF-assignment, project, and quiz export item rechecks terminate those items as `NOT_SENT` before any provider write, and gradebook-import CSV output omits their generated local keys because Canvas cannot match them.
 - Revoking an approved join no longer deactivates a staff-entered manual student row. `apps/accounts/services.py` preserves active manual enrollments because they are instructor-managed roster data rather than access rows created solely by join approval.
 - The roster UI has a manual-add dialog, manual provenance badges, and updated empty/disconnected-course approval affordances. OpenAPI and generated TypeScript artifacts were regenerated from the backend contract.
-- Documentation updated across PLAN.md, ARCHITECTURE.md, DEVELOPMENT.md, TESTING.md, AGENTS.md, operations guidance, ADR 0003, the ADR index, and the roster help article. ADR 0129 is now marked accepted with implementation evidence recorded here.
+- Documentation updated across PLAN.md, ARCHITECTURE.md, DEVELOPMENT.md, TESTING.md, AGENTS.md, operations guidance, ADR 0003, the ADR index, and the roster help article. ADR 0130 is now marked accepted with implementation evidence recorded here.
 - Test hygiene fixes: the fake `compilepy` language registration in `backend/tests/runner/test_service.py` is removed after the test module, preventing global runner-language pollution in xdist workers; the environment-build test now asserts the configured Python runtime rather than assuming the default when local `.env` overrides it.
 
 ### Verified commands (run 2026-12-14, macOS, worktree `/tmp/cornmark-manual-roster`)
@@ -39,6 +39,64 @@ Backend commands were run after exporting the worktree `.env` (`set -a; . ./.env
 ### Not done / next
 
 - Push the review-fix commit, obtain updated PR review, wait for CI, merge, redeploy the running stack, and clean up the worktree.
+
+## Accessibility — learner interaction layer LA-06..LA-08 (2026-12-13)
+
+### Completed
+
+- **LA-06** — keyboard/focus access to annotation tooltips in the source viewer (`AnnotatedSourceView`/`AnnotationHoverTip`): the first `<mark>` fragment of each annotated range is now keyboard-focusable (`tabIndex=0`; later fragments of the same annotation would only repeat the same tip) and reveals the same tooltip on focus as on hover, with Escape dismissing. The tooltip container is always mounted with a stable id and `role="tooltip"` so focusable marks can reference it via `aria-describedby` — screen readers announce the annotation body when the mark receives focus. The full annotation list below the viewer already exposed bodies with keyboard jump buttons; this closes the in-context gap for sighted keyboard users and screen-reader users alike.
+- **LA-07** — focus restoration across inline-confirm and trigger↔form swap flows (WCAG 2.4.3):
+  - Regrade dispute forms (exam, quiz, PDF grades, code project): cancelling or submitting now returns focus to the "Request a regrade" trigger, or to the request-history region when a fresh pending request suppresses the trigger. New shared `useRegradeDisputeFocus` hook in `RegradeRequestStatus.tsx` covers the per-instance usages; the code-project results view uses a per-key refs registry because several items can offer the action at once.
+  - Group-member removal (PDF assignment + code project group sections): the compact inline confirm now follows the established `ConfirmAction` keyboard contract — focus moves to Confirm on open, back to the Remove trigger on Keep/Escape, with `aria-expanded` on the trigger. After a completed removal the row is gone, so focus lands on the group heading.
+  - Join-request cancellation (`PendingCoursePanel`): focus moves into the confirmation, restores on cancel/Escape, and moves to the courses heading before the panel unmounts on success.
+  - Quiz start: after a user-initiated start unmounts the start button, focus moves to the first section heading (paginated) or the attempt status line (unpaginated).
+- **LA-08** — outcome announcements (WCAG 4.1.3) for previously silent async completions, rendered as visible text inside polite live regions per the `StatusText` contract: PDF upload completion, code-project submission receipt, and group member add/remove in both group sections. The regions are persistently mounted with text updated in place (rather than conditionally mounted with content), per the `StatusText` mounting contract, so screen readers reliably announce the insertions.
+- **Review refinements** — PR review follow-ups: the three inline-confirm error paths (group removal ×2, join-request cancellation) now keep the confirm open on failure so focus never drops to the body and the learner can retry or back out; the e2e group-member assertion was scoped to the member list item because the LA-08 announcement legitimately names the added member inside the same section.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-a11y-interact`)
+
+- `cd frontend && pnpm typecheck` — clean.
+- `cd frontend && pnpm lint` — clean.
+- `cd frontend && pnpm test` — full Vitest suite passed; new regression assertions cover mark focus/keyboard tooltip, dispute-cancel focus restoration, group confirm focus contract, quiz start focus, and all four new status announcements.
+- `cd frontend && pnpm build` — succeeded.
+
+### Not applicable / not run
+
+- Backend checks and API drift: frontend-only change, no API/contract impact.
+- Live browser workflow specs: reset shared demo state; remain CI coverage. Screen-reader verification of the tooltip description timing (aria-describedby populated on focus) is manual-pass pending.
+
+## CI — grading pinch-zoom test effect race (2026-12-13)
+
+### Completed
+
+- Fixed a timing-sensitive `GradingPage` ctrl+wheel test exposed by PR CI: the test now flushes pending React effects before dispatching the wheel gesture, ensuring `PdfPane`'s native non-passive listener is attached. No product behavior changed.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-ta-exams`)
+
+- `cd frontend && pnpm exec vitest run src/pages/GradingPage.test.tsx` — 57 passed in each of three consecutive runs.
+
+## TA permissions — exam scan ingestion and packet matching ADR 0129 (2026-12-13)
+
+### Completed
+
+- **Authorization broadening (user decision)**: course TAs now share the operational uploaded-scan workflow with instructors. They can list/upload/delete scan batches (subject to the existing processing/confirmed-packet deletion guards), inspect batch and packet renders/files/crops, correct batch and packet page order, detect/set batch versions, trigger OCR, read verification state, confirm/override/unconfirm matches, and use bulk matching. Exam duplication, template writes/revision renders/crop previews/version management, post-grading identity correction, review approval, and LMS export remain instructor-only; non-members still receive the hidden-course 404.
+- **Backend**: split the exams API authorization helper into member/instructor/staff variants, moved scan ingestion/matching/evidence routes to the staff boundary, and kept structure/identity-correction routes instructor-only. Authorization sweep coverage now names the shared and instructor-only route sets explicitly; representative TA endpoint tests cover upload/list/detail/reorder/render/delete, OCR, verification, packet evidence, confirm/bulk/unconfirm, and continued template-write/identity-correction rejection.
+- **Frontend**: scan batch upload/reorder/version/delete controls and Verify Matches individual/bulk matching controls now use instructor-or-TA role state. Course exam/overview pipeline links send TAs to Batches/Matches when those stages are present while Template, New exam, and Duplicate remain instructor-only. Review hardening keeps the instructor-only template editor/crop-preview action out of the TA UI, hides the template section tab for TAs, and has the scan page read only the shared version-metadata endpoint.
+- **Documentation/contracts**: added ADR 0129 and amended the scan/OCR/matching ADR chain; updated PLAN.md, ARCHITECTURE.md, TESTING.md, AGENTS.md, DEVELOPMENT.md, help articles, and OpenAPI/TypeScript artifacts for the changed permission boundary.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-ta-exams`)
+
+- `set -a; . ./.env; set +a; cd backend && uv run pytest apps/exams/tests/test_api_authz.py apps/exams/tests/test_batches.py -q -n auto --dist loadfile` — 102 passed.
+- `set -a; . ./.env; set +a; cd backend && uv run pytest apps/exams/tests apps/core/tests -q -n auto --dist loadfile` — 362 passed.
+- `set -a; . ./.env; set +a; cd backend && uv run pytest tests/test_api_authorization_audit.py -q` — 4 passed.
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy . && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run python manage.py check && uv run ruff check . && uv run ruff format --check .` — mypy clean for 446 source files; Django system check clean; Ruff clean; 446 files formatted.
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — typecheck/lint clean; 118 files / 1087 tests passed; production build succeeded with the existing large-chunk warning only.
+- `./scripts/check-api-drift.sh` — artifacts up to date after regenerating `contracts/openapi.json` and `frontend/src/api/schema.d.ts` (the artifact diff is only the intended exam scan/verification description wording).
+- `git diff --check` — clean.
+
+### Not run
+
+- Live Playwright workflow specs: they reset shared demo state in this environment and remain CI coverage. No live LMS or real OCR-provider behavior was changed or exercised.
 
 ## Accessibility — selected-file state in FileTree LA-10 (2026-12-13)
 

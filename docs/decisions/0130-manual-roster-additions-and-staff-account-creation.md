@@ -1,4 +1,4 @@
-# ADR 0129: Manual roster additions and course-staff account creation
+# ADR 0130: Manual roster additions and course-staff account creation
 
 - Status: Accepted.
 - Source: User request and clarification on 2026-12-13: course staff must be able to add students, TAs, or instructors manually from the roster page using name, role, email/login ID, and optional SIS ID; the user explicitly chose instructor-created staff accounts and manual student rows on both LMS-linked and disconnected courses, visibly marked as manual.

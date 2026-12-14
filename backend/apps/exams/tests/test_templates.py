@@ -481,12 +481,12 @@ def test_api_non_member_gets_404(
 
 
 @pytest.mark.django_db
-def test_api_ta_cannot_manage(
-    client: Client, ta: User, course: Course, assignment: Assignment
+def test_api_ta_can_read_but_cannot_manage_template(
+    client: Client, ta: User, course: Course, assignment: Assignment, template: ExamTemplate
 ) -> None:
     _member(course, ta, CourseMember.Role.TA)
     client.force_login(ta)
-    assert client.get(_url(course, assignment)).status_code == 403
+    assert client.get(_url(course, assignment)).status_code == 200
     assert client.post(_url(course, assignment), {"file": _upload()}).status_code == 403
 
 

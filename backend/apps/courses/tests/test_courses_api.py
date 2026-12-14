@@ -630,7 +630,7 @@ def test_concurrent_add_member_serializes_to_single_member(course: Course) -> No
     )
 
 
-# --- manual roster additions (ADR 0129) --------------------------------------
+# --- manual roster additions (ADR 0130) --------------------------------------
 
 
 @pytest.mark.django_db

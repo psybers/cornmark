@@ -141,7 +141,7 @@
   {
    "id": "verify-matches",
    "article": "scan-batches-matching",
-   "description": "Verify Matches page: OCR-suggested roster matches the instructor confirms or overrides before packets become gradable.",
+   "description": "Verify Matches page: OCR-suggested roster matches staff confirm or override before packets become gradable.",
    "login": "instructor",
    "resolve": {
     "course": {

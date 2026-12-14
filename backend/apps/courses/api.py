@@ -193,7 +193,7 @@ class AddMemberSerializer(serializers.Serializer[Any]):
 
 
 class ManualRosterAddSerializer(serializers.Serializer[Any]):
-    """Instructor-entered person to add to the course roster (ADR 0129)."""
+    """Instructor-entered person to add to the course roster (ADR 0130)."""
 
     name = serializers.CharField(max_length=255)
     role = serializers.ChoiceField(choices=("student", "instructor", "ta"))
@@ -530,7 +530,7 @@ class CourseManualRosterAddView(APIView):
     Student rows are CornMark-native roster records only (no login).
     Staff rows grant course membership and create a passwordless account
     plus a queued reset email when the email is not already registered
-    (ADR 0129).
+    (ADR 0130).
     """
 
     @extend_schema(

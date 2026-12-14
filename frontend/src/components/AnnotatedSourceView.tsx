@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 import {
   AnnotationHoverTip,
@@ -99,11 +99,15 @@ export function AnnotatedSourceView({
       : null;
 
   const highlightRanges = useMemo(() => mergeIntervals(ranges ?? []), [ranges]);
-  const { tip, onMouseOver, onMouseOut, dismiss: dismissTip } = useMarkHoverTip(
-    preRef,
-    wrapRef,
-    annotations,
-  );
+  const {
+    tip,
+    onMouseOver,
+    onMouseOut,
+    onFocusIn,
+    onFocusOut,
+    dismiss: dismissTip,
+  } = useMarkHoverTip(preRef, wrapRef, annotations);
+  const tipId = useId();
 
   const sourceContent = useMemo(() => {
     const lines = text.split("\n");
@@ -184,6 +188,14 @@ export function AnnotatedSourceView({
           ) : (
             slice
           );
+        const containingRange = highlightRanges.find(
+          ([rs, re]) => rs <= mid && mid < re,
+        );
+        // Only the first fragment of an annotated range is keyboard-focusable:
+        // fragments of one annotation share a single tip, so tabbing every
+        // token-edge split would multiply stops without adding information.
+        const isRangeStart =
+          containingRange !== undefined && containingRange[0] === start + ls;
         nodes.push(
           marked ? (
             <mark
@@ -195,6 +207,8 @@ export function AnnotatedSourceView({
               }
               data-s={start + ls}
               data-e={start + le}
+              tabIndex={isRangeStart ? 0 : undefined}
+              aria-describedby={isRangeStart ? tipId : undefined}
             >
               {inner}
             </mark>
@@ -210,7 +224,7 @@ export function AnnotatedSourceView({
         </span>
       );
     });
-  }, [text, highlightRanges, selectedRange, segments]);
+  }, [text, highlightRanges, selectedRange, segments, tipId]);
 
   // Scroll to a pending annotation-jump target, then release it.
   useEffect(() => {
@@ -228,6 +242,11 @@ export function AnnotatedSourceView({
         ref={preRef}
         onMouseOver={onMouseOver}
         onMouseOut={onMouseOut}
+        onFocus={onFocusIn}
+        onBlur={onFocusOut}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") dismissTip();
+        }}
         onScroll={dismissTip}
         tabIndex={0}
         role="region"
@@ -236,7 +255,7 @@ export function AnnotatedSourceView({
       >
         {sourceContent}
       </pre>
-      <AnnotationHoverTip tip={tip} />
+      <AnnotationHoverTip tip={tip} id={tipId} />
     </div>
   );
 }

@@ -7,7 +7,7 @@ import {
   deleteScanBatch,
   examPacketFileUrl,
   getCourse,
-  getExamTemplate,
+  listTemplateVersions,
   getScanBatch,
   listScanBatches,
   packetPageImageUrl,
@@ -40,14 +40,16 @@ export function ScanBatchesPage() {
     assignmentId: string;
   }>();
   const aid = Number(assignmentId);
-  const [isInstructor, setIsInstructor] = useState(false);
+  const [isStaff, setIsStaff] = useState(false);
 
   useEffect(() => {
     if (!courseId) return;
     let cancelled = false;
     getCourse(courseId)
       .then((course) => {
-        if (!cancelled) setIsInstructor(course.role === "instructor");
+        if (!cancelled) {
+          setIsStaff(course.role === "instructor" || course.role === "ta");
+        }
       })
       .catch(() => {
         /* role stays false */
@@ -83,7 +85,8 @@ export function ScanBatchesPage() {
         <ScanBatchesPanel
           courseId={courseId}
           aid={aid}
-          canEdit={isInstructor}
+          canEdit={isStaff}
+          canDelete={isStaff}
         />
       ) : null}
     </div>
@@ -96,10 +99,12 @@ function ScanBatchesPanel({
   courseId,
   aid,
   canEdit,
+  canDelete,
 }: {
   courseId: string;
   aid: number;
   canEdit: boolean;
+  canDelete: boolean;
 }) {
   const [batches, setBatches] = useState<ScanBatch[]>([]);
   const [detail, setDetail] = useState<ScanBatchDetail | null>(null);
@@ -112,11 +117,10 @@ function ScanBatchesPanel({
     try {
       const [res, tpl] = await Promise.all([
         listScanBatches(courseId, aid),
-        getExamTemplate(courseId, aid).catch(() => null),
+        listTemplateVersions(courseId, aid).catch(() => []),
       ]);
       setBatches(res.results);
-      const vs = tpl?.versions ?? [];
-      setVersions(vs);
+      setVersions(tpl);
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load batches.");
@@ -240,6 +244,7 @@ function ScanBatchesPanel({
           detail={detail}
           versions={versions}
           canEdit={canEdit}
+          canDelete={canDelete}
           onClose={() => setDetail(null)}
           onDeleted={() => {
             setDetail(null);
@@ -273,6 +278,7 @@ function BatchDetail({
   detail,
   versions,
   canEdit,
+  canDelete,
   onClose,
   onDeleted,
   onChanged,
@@ -282,6 +288,7 @@ function BatchDetail({
   detail: ScanBatchDetail;
   versions: TemplateVersion[];
   canEdit: boolean;
+  canDelete: boolean;
   onClose: () => void;
   onDeleted: () => void;
   onChanged: () => void;
@@ -362,7 +369,7 @@ function BatchDetail({
             <InkToggle value={ink} onChange={setInk} />
           </span>
         </h3>
-        {canEdit ? (
+        {canDelete ? (
           confirmDelete ? (
             <span className="flex items-center gap-2 text-sm">
               <span className="text-red-700">Delete this batch and its packets?</span>

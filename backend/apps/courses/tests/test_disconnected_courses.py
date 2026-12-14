@@ -270,7 +270,7 @@ def test_approve_without_enrollment_creates_native_enrollment(
 def test_manual_enrollment_can_be_explicitly_linked_and_survives_revoke(
     csrf_client: Client, instructor: User
 ) -> None:
-    """A staff-entered manual row is a valid explicit join target (ADR 0129).
+    """A staff-entered manual row is a valid explicit join target (ADR 0130).
 
     Unlike join-created native rows, the manual roster row exists independently
     of the join decision, so revoking that join must not deactivate it.
