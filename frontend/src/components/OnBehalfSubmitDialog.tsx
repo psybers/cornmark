@@ -1,8 +1,8 @@
-import { useId, useRef, useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { ApiError, listAllRoster, type RosterEnrollment } from "../api/client";
 import { FilePicker } from "./FilePicker";
-import { useDialogFocus } from "../lib/useDialogFocus";
+import { ModalDialog } from "./ModalDialog";
 import {
   FieldErrorSummary,
   FieldErrors,
@@ -92,12 +92,6 @@ export function OnBehalfSubmitDialog({
   }, [open, courseId]);
 
   const titleId = useId();
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-  useDialogFocus(open, dialogRef, {
-    onEscape: () => {
-      if (!busy) onClose();
-    },
-  });
 
   if (!open) return null;
 
@@ -114,21 +108,17 @@ export function OnBehalfSubmitDialog({
     });
   }
 
+  function closeIfIdle() {
+    if (!busy) onClose();
+  }
+
   return (
-    <div
-      ref={dialogRef}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      onMouseDown={(e) => {
-        if (!busy && e.target === e.currentTarget) onClose();
-      }}
+    <ModalDialog
+      ariaLabelledBy={titleId}
+      onClose={closeIfIdle}
+      className="w-full max-w-lg"
     >
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-lg space-y-4 rounded-lg bg-white p-6 shadow-xl"
-      >
+      <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <h2 id={titleId} className="text-lg font-semibold text-slate-900">{title}</h2>
           <p className="mt-1 text-sm text-slate-600">{helpText}</p>
@@ -232,6 +222,6 @@ export function OnBehalfSubmitDialog({
           </Button>
         </div>
       </form>
-    </div>
+    </ModalDialog>
   );
 }
