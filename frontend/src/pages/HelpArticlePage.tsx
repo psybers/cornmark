@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import { HelpMarkdown } from "../components/HelpMarkdown";
+import { InlineRouterLink } from "../components/InlineLink";
 import {
   groupHelpArticles,
   HELP_VIEWS,
@@ -89,9 +90,7 @@ export function HelpArticlePage() {
   return (
     <div className="mx-auto max-w-3xl">
       <nav aria-label="Breadcrumb" className="text-sm text-slate-600">
-        <Link to="/help" className="text-sky-700 hover:underline">
-          Help
-        </Link>
+        <InlineRouterLink to="/help">Help</InlineRouterLink>
         <span aria-hidden="true"> / </span>
         <span>{article.category}</span>
       </nav>
@@ -113,16 +112,16 @@ export function HelpArticlePage() {
           <ul className="mt-2 space-y-1">
             {related.map((a) => (
               <li key={a.slug}>
-                <Link
+                <InlineRouterLink
                   to={
                     effectiveView === "all"
                       ? `/help/${a.slug}?role=${a.origin}`
                       : `/help/${a.slug}`
                   }
-                  className="text-sm text-sky-700 hover:underline"
+                  className="text-sm"
                 >
                   {a.title}
-                </Link>
+                </InlineRouterLink>
               </li>
             ))}
           </ul>
