@@ -113,6 +113,9 @@ describe("LearnerSettingsPage", () => {
       await screen.findByRole("heading", { name: "Change password" }),
     ).toBeInTheDocument();
     expect(
+      screen.getByRole("heading", { level: 1, name: "Settings" }),
+    ).toBeInTheDocument();
+    expect(
       await screen.findByRole("heading", { name: "Email notifications" }),
     ).toBeInTheDocument();
     // Learner-only audience: the three learner toggles, no staff group.

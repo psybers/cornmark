@@ -2,6 +2,28 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Accessibility — learner quick fixes LA-02..LA-05 (2026-12-13)
+
+### Completed
+
+- **LA-02**: `/learner/settings` now has a page-level `<h1>Settings</h1>` above the notification-preferences and password sections (previously the page opened at `<h2>` with no h1).
+- **LA-03**: the learner exam page question-detail title is now an `<h2>` under the `<h1>` exam name, removing the h1→h3 heading-level skip flagged by axe `heading-order`.
+- **LA-04**: the help-article breadcrumb "Help" link and related-article links now use the shared `InlineRouterLink` primitive (permanent underline, WCAG 1.4.1) instead of color-only `text-sky-700 hover:underline` styling; axe `link-in-text-block` no longer fires on help articles. Markdown body links were already permanently underlined via `.help-body` CSS.
+- **LA-05**: removed the redundant `# Accessibility and screen readers` heading embedded in the accessibility article's Markdown body, eliminating the duplicate `<h1>` (the page already renders the article title as its h1).
+- Regression coverage: settings h1 presence, exam question-title heading level, and a single-h1-per-help-article test.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-a11y-quickfix`)
+
+- `cd frontend && pnpm typecheck` — clean.
+- `cd frontend && pnpm lint` — clean.
+- `cd frontend && pnpm test` — 118/118 files, 1081/1081 tests passed.
+- `cd frontend && pnpm build` — succeeded.
+
+### Not applicable / not run
+
+- Backend checks and API drift: frontend-only change, no API/contract impact.
+- Live browser workflow specs: reset shared demo state; remain CI coverage. The axe re-scan validation of the fixed routes is pending against the live stack.
+
 ## UI consistency — submit-on-behalf modal card (2026-12-13)
 
 ### Completed

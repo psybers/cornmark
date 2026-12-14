@@ -73,6 +73,17 @@ describe("HelpArticlePage", () => {
     expect(document.cookie).toContain("cornmark_help_role=ta");
   });
 
+  it("renders exactly one level-1 heading per article", async () => {
+    stubMe({ code: "unauthenticated", detail: "no", request_id: "" }, 401);
+    renderAt("/help/accessibility");
+    expect(
+      await screen.findByRole("heading", {
+        name: "Accessibility and screen readers",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
   it("shows a not-found state for unknown slugs", async () => {
     stubMe({ code: "unauthenticated", detail: "no", request_id: "" }, 401);
     renderAt("/help/no-such-article");
