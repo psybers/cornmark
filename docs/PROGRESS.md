@@ -2,6 +2,26 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Code-project annotation editor focus (branch `fix/annotation-dialog-focus`, 2026-12-14)
+
+### Completed
+
+- Fixed the floating source-annotation editor losing usable keyboard focus after a source selection. The page no longer restores the native DOM selection while the editor is open; it clears that selection after capturing offsets and renders the pending annotation range directly in the source viewer with the same sky selection color. This avoids browser-dependent focus/selection interference while preserving the visual indication of the text being annotated.
+- Regression coverage now asserts that the textarea owns focus, keyboard input reaches it without clicking, the native source selection is cleared, and the draft source range remains visibly highlighted.
+
+### Verified commands (run 2026-12-14, macOS, worktree `/tmp/cornmark-annotation-focus`)
+
+- `cd frontend && pnpm exec vitest run src/pages/CodeProjectAttemptPage.test.tsx src/components/MarkdownEditor.test.tsx` — 2 files / 29 tests passed.
+- `cd frontend && pnpm typecheck && pnpm lint` — clean.
+- `cd frontend && pnpm test` — 118 files / 1091 tests passed.
+- `cd frontend && pnpm build` — production build succeeded with only the existing large-chunk warning.
+- `git diff --check` — clean.
+
+### Not run / limitations
+
+- Backend checks and API drift: frontend-only change, no API/contract impact.
+- Live browser workflow specs were not run because they reset shared demo state; the fix is covered by integration-level jsdom regression assertions rather than a manual Safari/WebKit reproduction.
+
 ## Manual roster additions and staff account creation (branch `devin/manual-roster-add`, PR #561, 2026-12-14)
 
 ### Completed

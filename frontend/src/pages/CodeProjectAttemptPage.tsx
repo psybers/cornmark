@@ -414,6 +414,10 @@ function SourceFileView({
         : null,
     [selectedAnnotation, filePath],
   );
+  const draftRange = useMemo(
+    () => (selection ? ([selection.start, selection.end] as [number, number]) : null),
+    [selection],
+  );
 
   // `deleted` records only remain visible while their delete animation
   // runs this session; on reload they never appear.
@@ -453,9 +457,10 @@ function SourceFileView({
           cuts.add(ce - start);
         }
       }
-      if (selectedRange) {
-        const cs = Math.max(selectedRange[0], start);
-        const ce = Math.min(selectedRange[1], end);
+      for (const range of [selectedRange, draftRange]) {
+        if (!range) continue;
+        const cs = Math.max(range[0], start);
+        const ce = Math.min(range[1], end);
         if (ce > cs) {
           cuts.add(cs - start);
           cuts.add(ce - start);
@@ -493,7 +498,12 @@ function SourceFileView({
           selectedRange !== null &&
           selectedRange[0] <= mid &&
           mid < selectedRange[1];
+        const inDraft =
+          draftRange !== null &&
+          draftRange[0] <= mid &&
+          mid < draftRange[1];
         const marked =
+          inDraft ||
           inSelected ||
           highlightRanges.some(([s, e]) => s <= mid && mid < e);
         // Edges include every token boundary, so the midpoint lies
@@ -514,9 +524,11 @@ function SourceFileView({
             <mark
               key={key++}
               className={
-                inSelected
-                  ? "cursor-pointer bg-violet-300"
-                  : "cursor-pointer bg-amber-200"
+                inDraft
+                  ? "draft-selection"
+                  : inSelected
+                    ? "cursor-pointer bg-violet-300"
+                    : "cursor-pointer bg-amber-200"
               }
               data-s={start + ls}
               data-e={start + le}
@@ -535,7 +547,7 @@ function SourceFileView({
         </span>
       );
     });
-  }, [text, highlightRanges, selectedRange, segments]);
+  }, [text, highlightRanges, selectedRange, draftRange, segments]);
 
   // Wrapper-relative position for the floating annotation box, anchored
   // just below the start of the selection (above when near the bottom).
@@ -577,10 +589,12 @@ function SourceFileView({
       setAnchor(null);
       return;
     }
-    setSelection({ start: Math.min(start, end), end: Math.max(start, end) });
     const caret = range.cloneRange();
     caret.collapse(true);
-    setAnchor(computeAnchor(rangeRect(caret)));
+    const nextAnchor = computeAnchor(rangeRect(caret));
+    sel.removeAllRanges();
+    setSelection({ start: Math.min(start, end), end: Math.max(start, end) });
+    setAnchor(nextAnchor);
   }
 
   // Keep the floating box glued to its anchor while the code scrolls.
@@ -685,36 +699,6 @@ function SourceFileView({
       ?.scrollIntoView?.({ block: "center" });
     onJumpComplete();
   }, [jumpOffset, text, onJumpComplete]);
-
-  // Re-apply the native DOM selection from the stored offsets so the
-  // browser paints the real selection highlight (correct color and
-  // line-break extents) even after the input takes focus. Re-runs when
-  // the rendered tokens change, since that rebuilds the text nodes.
-  const appliedSel = useRef(false);
-  useEffect(() => {
-    const pre = preRef.current;
-    if (!selection || !pre) {
-      if (appliedSel.current) {
-        window.getSelection()?.removeAllRanges();
-        appliedSel.current = false;
-      }
-      return;
-    }
-    const s = domPointForOffset(pre, selection.start);
-    const e = domPointForOffset(pre, selection.end);
-    if (!s || !e) return;
-    try {
-      const range = document.createRange();
-      range.setStart(s.node, s.offset);
-      range.setEnd(e.node, e.offset);
-      const domSel = window.getSelection();
-      domSel?.removeAllRanges();
-      domSel?.addRange(range);
-      appliedSel.current = true;
-    } catch {
-      appliedSel.current = false;
-    }
-  }, [selection, text, segments, highlightRanges]);
 
   function cancelAnnotation() {
     setSelection(null);
