@@ -14,6 +14,7 @@
   the `excluded` verification-rollup count was removed with the packet
   exclusion state; the derived-rollup, audit-trail, and
   revision-scoped-evidence decisions stand.
+- Amended by: [ADR 0129](0129-ta-exam-scan-ingestion-and-matching.md) — course TAs share scan-ingestion and packet-matching operational access; template management and post-grading identity correction remain instructor-only.
 
 ## Context and problem
 

@@ -146,6 +146,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0126](0126-ta-gradebook-csv-downloads.md) | TA gradebook-import CSV downloads | Accepted |
 | [0127](0127-ta-answer-grouping-run-lifecycle.md) | TA answer-grouping run lifecycle control | Accepted |
 | [0128](0128-ta-student-join-request-decisions.md) | TA student join-request decisions | Accepted |
+| [0129](0129-ta-exam-scan-ingestion-and-matching.md) | TA exam scan ingestion and packet matching | Accepted |
 
 ## Pending decisions
 

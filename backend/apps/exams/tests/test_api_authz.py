@@ -1,13 +1,12 @@
-"""Course-member authorization sweep across the instructor exam API.
+"""Course-member authorization sweep across the staff exam API.
 
-Every route in ``apps/exams/api_urls.py`` (the instructor exam-management
-surface — learner-facing exam routes live elsewhere and are intentionally
-accessible) is instructor-only: a TA (course member without the
-instructor role) must get 403 and a non-member 404 — including routes
-that serve private PDFs/crops, where a missed check would leak student
-identity evidence. Auth runs before object resolution, so arbitrary
-numeric IDs are sufficient; the sweep pins the status for the whole
-surface so a new route cannot silently skip the role check.
+Every route in ``apps/exams/api_urls.py`` is hidden from non-members
+(404). Scan ingestion, packet matching, OCR, and private packet evidence
+are shared with course TAs (ADR 0129); template/structure management,
+exam duplication, and post-grading identity correction remain
+instructor-only. Auth runs before object resolution, so arbitrary numeric IDs
+are sufficient; the sweep pins the status for the whole surface so a new route
+cannot silently skip the role check.
 """
 
 from decimal import Decimal
@@ -58,6 +57,35 @@ ROUTES = [
     ("get", "exam-packets/1/match-suggestion/"),
     ("get", "exam-packets/1/pages/0/render/"),
 ]
+
+# Routes whose object read/write workflow is now shared with TAs. The
+# complement stays instructor-only even when it shares a URL or helper
+# with a shared route (for example GET vs POST exam-template).
+TA_SHARED_ROUTES = {
+    ("get", "exam-template/"),
+    ("get", "exam-template/versions/"),
+    ("get", "exam-batches/"),
+    ("post", "exam-batches/"),
+    ("get", "exam-batches/1/"),
+    ("delete", "exam-batches/1/"),
+    ("post", "exam-batches/version-suggest/"),
+    ("put", "exam-batches/1/version/"),
+    ("put", "exam-batches/1/page-order/"),
+    ("get", "exam-batches/1/pages/0/render/"),
+    ("put", "exam-packets/1/page-order/"),
+    ("get", "exam-packets/"),
+    ("post", "exam-match-bulk/"),
+    ("get", "exam-verification/"),
+    ("post", "exam-ocr/"),
+    ("post", "exam-packets/1/confirm/"),
+    ("post", "exam-packets/1/unconfirm/"),
+    ("get", "exam-packets/1/file/"),
+    ("get", "exam-packets/1/crops/"),
+    ("get", "exam-packets/1/match-suggestion/"),
+    ("get", "exam-packets/1/pages/0/render/"),
+}
+INSTRUCTOR_ONLY_ROUTES = [route for route in ROUTES if route not in TA_SHARED_ROUTES]
+assert len(INSTRUCTOR_ONLY_ROUTES) + len(TA_SHARED_ROUTES) == len(ROUTES)
 
 _WRITE_METHODS = {"post", "put", "patch"}
 
@@ -115,8 +143,10 @@ def _request(client: Client, method: str, url: str) -> Any:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("method,path", ROUTES, ids=[f"{m} {p}" for m, p in ROUTES])
-def test_ta_gets_403_on_every_exam_route(
+@pytest.mark.parametrize(
+    "method,path", INSTRUCTOR_ONLY_ROUTES, ids=[f"{m} {p}" for m, p in INSTRUCTOR_ONLY_ROUTES]
+)
+def test_ta_gets_403_on_instructor_only_exam_routes(
     client: Client,
     ta: User,
     course: Course,
@@ -124,12 +154,37 @@ def test_ta_gets_403_on_every_exam_route(
     method: str,
     path: str,
 ) -> None:
-    """A course TA is a member but not an instructor — every exam route
-    must reject with 403, including private PDF/crop reads."""
+    """Template/structure management, duplication, and post-grading
+    identity correction remain instructor-only."""
     CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
     client.force_login(ta)
     url = f"{BASE.format(course=course.pk, assignment=assignment.pk)}/{path}"
     assert _request(client, method, url).status_code == 403
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "method,path", sorted(TA_SHARED_ROUTES), ids=[f"{m} {p}" for m, p in sorted(TA_SHARED_ROUTES)]
+)
+def test_ta_is_not_role_rejected_on_shared_exam_routes(
+    client: Client,
+    ta: User,
+    course: Course,
+    assignment: Assignment,
+    method: str,
+    path: str,
+) -> None:
+    """Shared scan/matching routes must pass role authorization for TAs.
+
+    Placeholder object IDs mean most routes then fail object lookup or
+    input validation; endpoint tests prove representative 200/201 TA
+    workflows. This sweep specifically prevents the old blanket 403
+    from returning.
+    """
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    client.force_login(ta)
+    url = f"{BASE.format(course=course.pk, assignment=assignment.pk)}/{path}"
+    assert _request(client, method, url).status_code != 403
 
 
 @pytest.mark.django_db

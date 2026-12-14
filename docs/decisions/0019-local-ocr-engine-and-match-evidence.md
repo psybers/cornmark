@@ -5,6 +5,7 @@
 - Affected phases: 3 (tasks 3B/3C, gate), 6 and 9 (post-grading correction / export integration evidence deferred per the confirmed phase-dependency interpretation).
 - Supersedes: None.
 - Superseded by: [ADR 0037](0037-ocr-engine-rapidocr-v6.md) — engine selection only (PP-OCRv4 → PP-OCRv6); the alignment, normalization, and confidence decisions in this record still stand.
+- Amended by: [ADR 0129](0129-ta-exam-scan-ingestion-and-matching.md) — OCR suggestions are verified/overridden by course instructors or TAs, not instructors alone.
 
 ## Context and problem
 

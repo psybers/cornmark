@@ -249,7 +249,7 @@ def test_verification_complete_requires_a_confirmed_packet(
 
 
 @pytest.mark.django_db
-def test_verification_endpoint_requires_instructor(
+def test_verification_endpoint_allows_ta_and_hides_outsiders(
     client: Client,
     private_root: Any,
     instructor: User,
@@ -267,7 +267,7 @@ def test_verification_endpoint_requires_instructor(
     assert client.get(f"{base}/exam-verification/").status_code == 200
 
     client.force_login(ta)
-    assert client.get(f"{base}/exam-verification/").status_code == 403
+    assert client.get(f"{base}/exam-verification/").status_code == 200
 
     client.force_login(outsider)
     assert client.get(f"{base}/exam-verification/").status_code == 404

@@ -5,6 +5,7 @@
 - Affected phases: 2–3, 6–10.
 - Supersedes: None.
 - Superseded by: None.
+- Amended by: [ADR 0129](0129-ta-exam-scan-ingestion-and-matching.md) — scan ingestion and packet verification/matching are shared by course instructors and TAs; template management and post-grading identity correction remain instructor-only.
 
 ## Context and problem
 

@@ -4904,7 +4904,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-batches/version-suggest/": {
             "post": {
                 "operationId": "courses_assignments_exam_batches_version_suggest_create",
-                "description": "POST a scan PDF (multipart ``file``) → version suggestion via\nmarker-region OCR (ADR 0058). Runs before batch creation so the\ninstructor can pick the version at upload time.",
+                "description": "POST a scan PDF (multipart ``file``) → version suggestion via\nmarker-region OCR (ADR 0058). Runs before batch creation so the\nstaff member can pick the version at upload time.",
                 "parameters": [
                     {
                         "in": "path",
@@ -7936,7 +7936,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-verification/": {
             "get": {
                 "operationId": "courses_assignments_exam_verification_retrieve",
-                "description": "GET the assignment's match-verification rollup.\n\nDerived state (P03-06): ``all_candidates_resolved`` is true when no\ncandidate packets remain; ``complete`` means grading can proceed —\nat least one confirmed student packet and no scan batch still\nqueued/processing or failed mid-split. Candidate packets the\ninstructor never confirms are ignored for grading and do not affect\n``complete`` (PLAN.md §3). Uploading a new batch adds candidates\nwithout invalidating confirmed matches.",
+                "description": "GET the assignment's match-verification rollup.\n\nDerived state (P03-06): ``all_candidates_resolved`` is true when no\ncandidate packets remain; ``complete`` means grading can proceed —\nat least one confirmed student packet and no scan batch still\nqueued/processing or failed mid-split. Candidate packets staff\nnever confirm are ignored for grading and do not affect\n``complete`` (PLAN.md §3). Uploading a new batch adds candidates\nwithout invalidating confirmed matches.",
                 "parameters": [
                     {
                         "in": "path",

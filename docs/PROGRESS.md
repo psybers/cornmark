@@ -27,6 +27,39 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - Backend checks and API drift: frontend-only change, no API/contract impact.
 - Live browser workflow specs: reset shared demo state; remain CI coverage. Screen-reader verification of the tooltip description timing (aria-describedby populated on focus) is manual-pass pending.
 
+## CI — grading pinch-zoom test effect race (2026-12-13)
+
+### Completed
+
+- Fixed a timing-sensitive `GradingPage` ctrl+wheel test exposed by PR CI: the test now flushes pending React effects before dispatching the wheel gesture, ensuring `PdfPane`'s native non-passive listener is attached. No product behavior changed.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-ta-exams`)
+
+- `cd frontend && pnpm exec vitest run src/pages/GradingPage.test.tsx` — 57 passed in each of three consecutive runs.
+
+## TA permissions — exam scan ingestion and packet matching ADR 0129 (2026-12-13)
+
+### Completed
+
+- **Authorization broadening (user decision)**: course TAs now share the operational uploaded-scan workflow with instructors. They can list/upload/delete scan batches (subject to the existing processing/confirmed-packet deletion guards), inspect batch and packet renders/files/crops, correct batch and packet page order, detect/set batch versions, trigger OCR, read verification state, confirm/override/unconfirm matches, and use bulk matching. Exam duplication, template writes/revision renders/crop previews/version management, post-grading identity correction, review approval, and LMS export remain instructor-only; non-members still receive the hidden-course 404.
+- **Backend**: split the exams API authorization helper into member/instructor/staff variants, moved scan ingestion/matching/evidence routes to the staff boundary, and kept structure/identity-correction routes instructor-only. Authorization sweep coverage now names the shared and instructor-only route sets explicitly; representative TA endpoint tests cover upload/list/detail/reorder/render/delete, OCR, verification, packet evidence, confirm/bulk/unconfirm, and continued template-write/identity-correction rejection.
+- **Frontend**: scan batch upload/reorder/version/delete controls and Verify Matches individual/bulk matching controls now use instructor-or-TA role state. Course exam/overview pipeline links send TAs to Batches/Matches when those stages are present while Template, New exam, and Duplicate remain instructor-only. Review hardening keeps the instructor-only template editor/crop-preview action out of the TA UI, hides the template section tab for TAs, and has the scan page read only the shared version-metadata endpoint.
+- **Documentation/contracts**: added ADR 0129 and amended the scan/OCR/matching ADR chain; updated PLAN.md, ARCHITECTURE.md, TESTING.md, AGENTS.md, DEVELOPMENT.md, help articles, and OpenAPI/TypeScript artifacts for the changed permission boundary.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-ta-exams`)
+
+- `set -a; . ./.env; set +a; cd backend && uv run pytest apps/exams/tests/test_api_authz.py apps/exams/tests/test_batches.py -q -n auto --dist loadfile` — 102 passed.
+- `set -a; . ./.env; set +a; cd backend && uv run pytest apps/exams/tests apps/core/tests -q -n auto --dist loadfile` — 362 passed.
+- `set -a; . ./.env; set +a; cd backend && uv run pytest tests/test_api_authorization_audit.py -q` — 4 passed.
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy . && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run python manage.py check && uv run ruff check . && uv run ruff format --check .` — mypy clean for 446 source files; Django system check clean; Ruff clean; 446 files formatted.
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — typecheck/lint clean; 118 files / 1087 tests passed; production build succeeded with the existing large-chunk warning only.
+- `./scripts/check-api-drift.sh` — artifacts up to date after regenerating `contracts/openapi.json` and `frontend/src/api/schema.d.ts` (the artifact diff is only the intended exam scan/verification description wording).
+- `git diff --check` — clean.
+
+### Not run
+
+- Live Playwright workflow specs: they reset shared demo state in this environment and remain CI coverage. No live LMS or real OCR-provider behavior was changed or exercised.
+
 ## Accessibility — selected-file state in FileTree LA-10 (2026-12-13)
 
 ### Completed

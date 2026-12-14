@@ -3,7 +3,7 @@
 Owns the invariants: roster sync must have completed before uploaded
 scans are configured, template revisions are immutable snapshots, and
 region/settings payloads are strictly validated before they can pin a
-revision. Authorization (instructor-only) is enforced at the API layer.
+revision. Role-based authorization is enforced at the API layer.
 """
 
 import contextlib
@@ -857,7 +857,7 @@ def detect_batch_version(
     """Resolve the upload-time version suggestion to a batch decision.
 
     Returns ``(version, detection)``: ``version`` is set only for a
-    unique marker match; otherwise the batch is held for instructor
+    unique marker match; otherwise the batch is held for staff
     selection (ADR 0082). ``detection`` is the small persisted/API
     summary — candidate OCR details stay in ``suggest_batch_version``.
     """
@@ -1193,7 +1193,7 @@ def create_scan_batch(
 
     ``version`` is the exam form the batch's packets belong to (ADR
     0058); it defaults to the template's primary version. ``hold_for_version``
-    stores an unversioned batch for instructor selection when marker
+    stores an unversioned batch for staff selection when marker
     detection cannot pick one version (ADR 0082). Returns
     ``(batch, created)``; ``created=False`` means an identical upload
     already exists and is returned unchanged — re-uploads never
@@ -1453,7 +1453,7 @@ def split_scan_batch(item: JobItem, job: Job) -> None:
         raise
 
     # Queue OCR automatically so identity suggestions are ready before
-    # the instructor reaches Verify Matches. Reached only on success —
+    # staff reach Verify Matches. Reached only on success —
     # both except branches re-raise — and a failure here must not fail
     # the already-split batch.
     try:
@@ -1891,7 +1891,7 @@ def _extract_packet_crops(
     """
     pdf_bytes = default_store.open(packet.object_key).read()
     # Align each scan page to its template page before cropping so
-    # instructor-marked regions track printed content, not raw scan
+    # staff-marked regions track printed content, not raw scan
     # drift (packet PDF page i corresponds to template page i).
     template_pdf = default_store.open(revision.object_key).read()
     rotation = float((revision.settings or {}).get("rotation_degrees", 0.0))

@@ -274,7 +274,7 @@ class ExamPacket(models.Model):
     regenerate the packet PDF from the batch source and append to
     ``page_map_history``.
 
-    ``status`` tracks instructor verification (P03-04): CANDIDATE until
+    ``status`` tracks staff verification (P03-04): CANDIDATE until
     confirmed to a roster enrollment — unconfirmed candidates are simply
     ignored for grading. ``match_version`` increments on every match
     mutation so bulk operations can reject stale revisions;

@@ -22,6 +22,6 @@ Quizzes are timed assessments linked to LMS assignments, with auto-grading plus 
 
 - **Trigger, reconcile, or retry LMS export** — starting an export batch is instructor-only (you can still view batch history).
 - **Resolve regrade requests outside your scope** — instructors resolve any dispute; as a TA you can resolve only items where you saved the latest grade.
-- Manage course membership, exam ingestion/matching, or review approval for exams (unchanged TA limits).
+- Manage course membership, exam templates, post-grading identity corrections, or review approval for exams (unchanged TA limits).
 
 See [Quizzes for students](quizzes-learner.md) for the learner side.

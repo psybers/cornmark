@@ -86,7 +86,7 @@ const DETAIL = {
   page_order_version: 1,
 };
 
-function stubApi() {
+function stubApi({ courseRole = "instructor" }: { courseRole?: string } = {}) {
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
@@ -100,7 +100,7 @@ function stubApi() {
         );
       }
       if (url === "/api/v1/courses/c1/") {
-        return Promise.resolve(jsonResponse(COURSE));
+        return Promise.resolve(jsonResponse({ ...COURSE, role: courseRole }));
       }
       if (url === "/api/v1/courses/c1/assignments/7/exam-batches/1/") {
         return Promise.resolve(jsonResponse(DETAIL));
@@ -164,8 +164,8 @@ function stubUploadApi({
       if (url === "/api/v1/courses/c1/") {
         return Promise.resolve(jsonResponse(COURSE));
       }
-      if (url === "/api/v1/courses/c1/assignments/7/exam-template/") {
-        return Promise.resolve(jsonResponse({ versions: TEMPLATE_VERSIONS }));
+      if (url === "/api/v1/courses/c1/assignments/7/exam-template/versions/") {
+        return Promise.resolve(jsonResponse(TEMPLATE_VERSIONS));
       }
       if (url === BATCHES_URL && method === "GET") {
         return Promise.resolve(jsonResponse({ results: [] }));
@@ -237,6 +237,37 @@ describe("ScanBatchesPage PDF viewer", () => {
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("ScanBatchesPage staff permissions", () => {
+  it("lets a TA upload, reorder, and delete scans", async () => {
+    stubApi({ courseRole: "ta" });
+    const user = userEvent.setup();
+    renderApp();
+
+    expect(
+      await screen.findByLabelText("Scanned exam batch PDF"),
+    ).toBeInTheDocument();
+    await user.click(await screen.findByText("scan-week3.pdf"));
+    await user.click(await screen.findByRole("button", { name: /Packet 1/ }));
+    expect(
+      (await screen.findAllByRole("button", { name: "Move page later" })).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("button", { name: "Delete batch" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps batch deletion visible to instructors", async () => {
+    stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByText("scan-week3.pdf"));
+    expect(
+      await screen.findByRole("button", { name: "Delete batch" }),
+    ).toBeInTheDocument();
   });
 });
 
