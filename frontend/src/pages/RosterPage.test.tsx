@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -146,6 +146,101 @@ function stubApiWithReview(role: string = "instructor", postFails = false) {
         : postFails && url === "/api/v1/courses/c1/roster/review/"
           ? 400
           : 200;
+    return Promise.resolve(jsonResponse(body, status));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { fetchMock, posts };
+}
+
+/**
+ * Stub the roster endpoints while capturing manual-add submissions. Successful
+ * additions update the stubbed collections so the page's post-submit reload
+ * observes the new row, matching production behavior.
+ */
+function stubApiWithManualAdd(options: {
+  postStatus?: number;
+  postBody?: unknown;
+  role?: string;
+} = {}) {
+  const posts: { url: string; body: Record<string, unknown> }[] = [];
+  const rosterRows: Record<string, unknown>[] = [ENROLLMENT];
+  const members: Record<string, unknown>[] = [MEMBER];
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = (init?.method ?? "GET").toUpperCase();
+    let body: unknown = { detail: "not found", code: "not_found", request_id: "t" };
+    let status = 200;
+    if (url === "/api/v1/auth/me/") {
+      body = { detail: "unauthenticated", code: "unauthenticated", request_id: "t" };
+      status = 401;
+    } else if (url === "/api/v1/auth/csrf/") {
+      body = { csrf_token: "test-csrf" };
+    } else if (url === "/api/v1/courses/c1/roster/manual/" && method === "POST") {
+      const payload = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      posts.push({ url, body: payload });
+      if (options.postBody !== undefined || options.postStatus) {
+        body = options.postBody ?? { detail: "Invalid", code: "validation_error", request_id: "t" };
+        status = options.postStatus ?? 400;
+      } else if (payload.role === "student") {
+        const enrollment = {
+          id: "99",
+          student_name: payload.name,
+          provider_user_id: "manual-test-id",
+          sis_user_id: payload.sis_user_id || null,
+          login_id: payload.email,
+          manually_added: true,
+          section: "",
+          state: "active",
+          needs_review: false,
+          last_synced_at: null,
+        };
+        rosterRows.push(enrollment);
+        body = {
+          role: "student",
+          enrollment,
+          member: null,
+          account_created: false,
+          password_reset_queued: false,
+        };
+        status = 201;
+      } else {
+        const [firstName, ...lastParts] = String(payload.name).split(" ");
+        const member = {
+          id: "member-manual",
+          user: {
+            id: "user-manual",
+            email: payload.email,
+            first_name: firstName,
+            last_name: lastParts.join(" "),
+          },
+          role: payload.role,
+          sis_user_id: payload.sis_user_id || null,
+          manually_added: true,
+          created_at: "2026-01-05T00:00:00Z",
+        };
+        members.push(member);
+        body = {
+          role: payload.role,
+          enrollment: null,
+          member,
+          account_created: true,
+          password_reset_queued: true,
+        };
+        status = 201;
+      }
+    } else if (url.startsWith("/api/v1/courses/c1/roster/staff/")) {
+      body = paginated([]);
+    } else if (url.startsWith("/api/v1/courses/c1/roster/")) {
+      body = paginated(rosterRows);
+    } else if (url.startsWith("/api/v1/courses/c1/members/")) {
+      body = paginated(members);
+    } else if (url.startsWith("/api/v1/courses/c1/jobs/")) {
+      body = paginated([]);
+    } else if (url.startsWith("/api/v1/courses/c1/registrations/")) {
+      body = paginated([]);
+    } else if (url === "/api/v1/courses/c1/") {
+      body = { ...COURSE, role: options.role ?? "instructor" };
+    }
     return Promise.resolve(jsonResponse(body, status));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -521,6 +616,7 @@ describe("RosterPage", () => {
     expect(called.some((u) => u.includes("/registrations/"))).toBe(true);
     expect(called.some((u) => u.includes("/invite/"))).toBe(false);
     expect(screen.queryByText("Student join invite")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add person" })).not.toBeInTheDocument();
   });
 
   it("lets an instructor clear a single review flag", async () => {
@@ -581,5 +677,98 @@ describe("RosterPage", () => {
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(await screen.findByRole("alert")).toHaveTextContent("boom");
     expect(screen.getByText("Changed — review")).toBeInTheDocument();
+  });
+
+  it("lets an instructor manually add a marked student roster row", async () => {
+    const { posts } = stubApiWithManualAdd();
+    const user = userEvent.setup();
+    renderApp("/courses/c1/roster");
+
+    await user.click(await screen.findByRole("button", { name: "Add person" }));
+    const dialog = screen.getByRole("dialog", { name: "Add person to roster" });
+    expect(within(dialog).getByLabelText(/^Name/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/^Role/)).toHaveValue("student");
+
+    await user.type(within(dialog).getByLabelText(/^Name/), "Alex Doe");
+    await user.type(
+      within(dialog).getByLabelText(/Email \(login ID\)/),
+      "Alex@Example.com",
+    );
+    await user.type(within(dialog).getByLabelText(/SIS ID/), "00000001");
+    await user.click(within(dialog).getByRole("button", { name: "Add person" }));
+
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0].body).toEqual({
+      name: "Alex Doe",
+      role: "student",
+      email: "Alex@Example.com",
+      sis_user_id: "00000001",
+    });
+    expect(
+      await screen.findByText(
+        "Manual student roster row added. No login account was created.",
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Alex Doe")).toBeInTheDocument();
+    expect(screen.getAllByText("Manual").length).toBeGreaterThan(0);
+    expect(screen.queryByText("manual-test-id")).not.toBeInTheDocument();
+  });
+
+  it("adds staff through the manual dialog and reports reset delivery", async () => {
+    const { posts } = stubApiWithManualAdd();
+    const user = userEvent.setup();
+    renderApp("/courses/c1/roster");
+
+    await user.click(await screen.findByRole("button", { name: "Add person" }));
+    const dialog = screen.getByRole("dialog", { name: "Add person to roster" });
+    await user.type(within(dialog).getByLabelText(/^Name/), "Sam Teacher");
+    await user.selectOptions(within(dialog).getByLabelText(/^Role/), "ta");
+    await user.type(
+      within(dialog).getByLabelText(/Email \(login ID\)/),
+      "sam@example.com",
+    );
+    expect(
+      within(dialog).getByText(/emails a reset link; existing accounts keep/),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Add person" }));
+
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0].body.role).toBe("ta");
+    expect(
+      await screen.findByText(
+        "Teaching assistant added. A password-reset email was queued for the new account.",
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Sam Teacher")).toBeInTheDocument();
+  });
+
+  it("maps manual-add API validation errors to the matching controls", async () => {
+    stubApiWithManualAdd({
+      postStatus: 400,
+      postBody: {
+        code: "validation_error",
+        detail: "Validation failed.",
+        request_id: "t",
+        field_errors: { email: ["A roster row already uses this login ID."] },
+      },
+    });
+    const user = userEvent.setup();
+    renderApp("/courses/c1/roster");
+
+    await user.click(await screen.findByRole("button", { name: "Add person" }));
+    const dialog = screen.getByRole("dialog", { name: "Add person to roster" });
+    await user.type(within(dialog).getByLabelText(/^Name/), "Alex Doe");
+    await user.type(
+      within(dialog).getByLabelText(/Email \(login ID\)/),
+      "ada@example.com",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Add person" }));
+
+    const emailInput = await within(dialog).findByLabelText(/Email \(login ID\)/);
+    expect(emailInput).toHaveAttribute("aria-invalid", "true");
+    expect(
+      await within(dialog).findByText("A roster row already uses this login ID."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Add person to roster" })).toBeInTheDocument();
   });
 });

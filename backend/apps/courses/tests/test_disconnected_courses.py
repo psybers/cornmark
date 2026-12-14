@@ -20,6 +20,7 @@ from apps.accounts.models import (
     StudentRegistration,
     User,
 )
+from apps.courses import services as course_services
 from apps.courses.models import Course, CourseInvite, CourseMember
 from apps.exams.services import require_roster_synced
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
@@ -263,6 +264,47 @@ def test_approve_without_enrollment_creates_native_enrollment(
     learner = client.get("/api/v1/learner/enrollments/")
     assert learner.status_code == 200
     assert [e["student_name"] for e in _json(learner)["results"]] == ["Claimed Name"]
+
+
+@pytest.mark.django_db
+def test_manual_enrollment_can_be_explicitly_linked_and_survives_revoke(
+    csrf_client: Client, instructor: User
+) -> None:
+    """A staff-entered manual row is a valid explicit join target (ADR 0130).
+
+    Unlike join-created native rows, the manual roster row exists independently
+    of the join decision, so revoking that join must not deactivate it.
+    """
+    course = Course.objects.create(name="Study Hall")
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+    manual = course_services.add_manual_student_enrollment(
+        course=course,
+        name="Alex Doe",
+        email="alex@example.com",
+        sis_user_id="00000001",
+    )
+    _registration, join_request = _pending_join(course)
+
+    _login(csrf_client, "instructor@example.com")
+    response = _send(
+        csrf_client,
+        "POST",
+        f"{COURSES_URL}{course.pk}/registrations/{join_request.pk}/approve/",
+        {"enrollment_id": manual.pk},
+    )
+    assert response.status_code == 200, response.content
+    join_request.refresh_from_db()
+    assert join_request.enrollment_id == manual.pk
+    manual.refresh_from_db()
+    manual.student.refresh_from_db()
+    assert manual.student.manually_added is True
+    assert manual.student.name == "Alex Doe"
+    assert manual.student.login_id == "alex@example.com"
+    assert manual.student.sis_user_id == "00000001"
+
+    registration_services.revoke_join_request(join_request=join_request, actor=instructor)
+    manual.refresh_from_db()
+    assert manual.state == Enrollment.State.ACTIVE
 
 
 @pytest.mark.django_db

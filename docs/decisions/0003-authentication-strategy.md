@@ -4,7 +4,7 @@
 - Source: [PLAN.md](../../PLAN.md), sections 2–4 and 6–8; established user decisions reflected there.
 - Affected phases: 0–1, 10.
 - Supersedes: None.
-- Superseded by: None.
+- Superseded by: account-creation portion superseded by [0130](0130-manual-roster-additions-and-staff-account-creation.md); session and course-authorization decisions remain active.
 
 ## Context and problem
 
@@ -16,7 +16,7 @@ The discussion considered administrator invitations, public registration with co
 
 ## Decision
 
-Use Django authentication and database-backed sessions, Argon2id hashing, secure cookies, and CSRF protection including login. Only the Django superadmin creates login users. Instructor/TA permissions belong to course membership; instructors add existing users.
+Use Django authentication and database-backed sessions, Argon2id hashing, secure cookies, and CSRF protection including login. As originally decided, only the Django superadmin created login users and instructors added existing users; ADR 0130 later authorizes a narrow instructor-initiated passwordless course-staff account path. Instructor/TA permissions belong to course membership.
 
 ## Rationale
 
@@ -24,4 +24,4 @@ This implements the confirmed onboarding policy and uses the selected framework�
 
 ## Consequences and tradeoffs
 
-No signup or account-creating invitations. Imported students remain separate. Every course API/file/job action requires authorization; staff/superuser flags do not imply ordinary course access. Session lifetimes, throttles, and operational credential handoff details remain to be configured.
+No public signup or account-creating invitations. Imported students remain separate. ADR 0130 permits only the authenticated course-instructor manual-staff path to create passwordless login accounts; it is not public signup. Every course API/file/job action requires authorization; staff/superuser flags do not imply ordinary course access. Session lifetimes, throttles, and operational credential handoff details remain to be configured.

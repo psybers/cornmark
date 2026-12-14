@@ -12,6 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from django.conf import settings
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -190,7 +191,7 @@ def test_env_build_item_success_records_image_and_enqueues_prune(
     assert "pytest==9.2.0" in version.environment["resolved_requirements"]
     # Build request carried instructor requirements + language/runtime.
     assert calls[0]["language"] == "python"
-    assert calls[0]["runtime_version"] == "3.13"
+    assert calls[0]["runtime_version"] == settings.CODE_PROJECT_PYTHON_VERSION
     assert "requests" in calls[0]["requirements"] or calls[0]["requirements"] == ""
     # A prune job was enqueued for the course.
     assert Job.objects.filter(course=course, kind=envbuild.KIND_ENV_PRUNE).exists()

@@ -1637,6 +1637,8 @@ def gradebook_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
     for submission in submissions:
         total = totals[submission.pk]
         for student in _export_subject_students(submission):
+            if student.connection_id is None or student.manually_added:
+                continue
             rows.append((student.name.lower(), student, total))
     rows.sort(key=lambda r: (r[0], r[1].provider_user_id))
 
@@ -2214,9 +2216,15 @@ def _export_item_recheck(export_item: ExportItem) -> str | None:
     # accept any current member's provider id.
     submission = export_item.submission
     if submission is not None:
-        valid_targets = {s.provider_user_id for s in _export_subject_students(submission)}
+        subjects = _export_subject_students(submission)
+        valid_targets = {s.provider_user_id for s in subjects}
         if export_item.provider_user_id not in valid_targets:
             return "target_changed"
+        target = next(
+            (s for s in subjects if s.provider_user_id == export_item.provider_user_id), None
+        )
+        if target is not None and (target.connection_id is None or target.manually_added):
+            return "roster_row_not_lms_exportable"
     return None
 
 

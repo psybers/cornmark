@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 
 from cornmark_runner import contract, languages, literals, service
 from cornmark_runner.languages.python import PythonRuntime
@@ -1148,7 +1149,21 @@ class _CompilePythonRuntime(PythonRuntime):
         return ["fake-compile", src_dir, "-o", build_dir]
 
 
-languages.register(_CompilePythonRuntime())
+@pytest.fixture(scope="module", autouse=True)
+def _compilepy_runtime_registration() -> Any:
+    """Keep the synthetic compile-language registration scoped to this module.
+
+    pytest-xdist workers import every test module during collection; an
+    import-time global registration leaks into unrelated tests that enumerate
+    runner languages on the same worker. Fixture teardown removes it after
+    this module's compile-stage tests finish.
+    """
+    runtime = _CompilePythonRuntime()
+    languages.register(runtime)
+    yield
+    registry = languages._REGISTRY
+    if registry.get("compilepy") is runtime:
+        registry.pop("compilepy")
 
 
 def test_compile_stage_runs_before_exec_and_exposes_build_dir() -> None:

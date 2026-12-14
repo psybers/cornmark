@@ -1041,6 +1041,29 @@ def test_auto_invite_does_not_match_inactive_or_sis_only_wrong_course(
 
 
 @pytest.mark.django_db
+def test_auto_invite_never_uses_manual_roster_rows_as_evidence(course: Course) -> None:
+    """Manual rows are instructor-entered, not provider-verified identity
+    evidence; even an exact email/SIS match stays in the manual queue."""
+    student = Student.objects.create(
+        connection=None,
+        provider_user_id="manual-auto-evidence",
+        name="Manual Student",
+        login_id="manual.auto@example.com",
+        sis_user_id="S555",
+        manually_added=True,
+    )
+    Enrollment.objects.create(course=course, student=student)
+    _invite, token = _make_invite(course, mode="auto")
+
+    _registration, join_request = _join(
+        token, email="manual.auto@example.com", name="Manual Claim", student_id="S555"
+    )
+    assert join_request.status == CourseJoinRequest.Status.PENDING
+    assert join_request.auto_approved is False
+    assert join_request.enrollment is None
+
+
+@pytest.mark.django_db
 def test_auto_invite_roster_match_is_case_insensitive(
     course: Course, connection: LmsConnection
 ) -> None:

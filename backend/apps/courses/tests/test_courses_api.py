@@ -14,7 +14,7 @@ import pytest
 from django.db import connection as db_connection
 from django.test import Client
 
-from apps.accounts.models import User
+from apps.accounts.models import PasswordResetRequest, StudentRegistration, User
 from apps.assignments.models import Question
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
@@ -114,6 +114,10 @@ def _member_url(course: Course) -> str:
 
 def _member_detail_url(course: Course, member: CourseMember) -> str:
     return f"{_member_url(course)}{member.pk}/"
+
+
+def _manual_roster_url(course: Course) -> str:
+    return f"{COURSES_URL}{course.pk}/roster/manual/"
 
 
 # --- list / detail -------------------------------------------------------
@@ -406,6 +410,33 @@ def test_instructor_can_add_second_instructor(
 
 
 @pytest.mark.django_db
+def test_add_member_rejects_learner_backed_account(
+    csrf_client: Client, course: Course, outsider: User
+) -> None:
+    """The existing-member path cannot bypass the distinct learner-login
+    boundary either (learner accounts hold no staff privileges)."""
+    StudentRegistration.objects.create(
+        email=outsider.email,
+        name="Learner Person",
+        password_hash="unusable-test-hash",
+        user=outsider,
+    )
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "POST",
+        _member_url(course),
+        {"email": "outsider@example.com", "role": "ta"},
+    )
+    assert response.status_code == 400
+    assert response.json()["field_errors"]["email"] == [
+        "This email belongs to a learner account and cannot be added as course staff."
+    ]
+    assert not CourseMember.objects.filter(course=course, user=outsider).exists()
+
+
+@pytest.mark.django_db
 def test_add_rejects_unknown_email_and_duplicate(
     csrf_client: Client, course: Course, ta: User
 ) -> None:
@@ -597,6 +628,371 @@ def test_concurrent_add_member_serializes_to_single_member(course: Course) -> No
         CourseMember.objects.filter(course=course, user__email="race-member@example.com").count()
         == 1
     )
+
+
+# --- manual roster additions (ADR 0130) --------------------------------------
+
+
+@pytest.mark.django_db
+def test_manual_add_student_creates_marked_native_enrollment(
+    csrf_client: Client, course: Course
+) -> None:
+    _login(csrf_client, "instructor@example.com")
+    response = _send(
+        csrf_client,
+        "POST",
+        _manual_roster_url(course),
+        {
+            "name": "Alex Doe",
+            "role": "student",
+            "email": "Alex.Student@Example.com",
+            "sis_user_id": "00000001",
+        },
+    )
+    assert response.status_code == 201, response.content
+    body = _json(response)
+    assert body["role"] == "student"
+    assert body["member"] is None
+    assert body["account_created"] is False
+    row = body["enrollment"]
+    assert row["student_name"] == "Alex Doe"
+    assert row["login_id"] == "alex.student@example.com"
+    assert row["sis_user_id"] == "00000001"
+    assert row["state"] == "active"
+    assert row["manually_added"] is True
+    assert row["provider_user_id"].startswith("manual-")
+
+    enrollment = Enrollment.objects.select_related("student").get(pk=int(row["id"]))
+    assert enrollment.student.connection is None
+    assert enrollment.student.manually_added is True
+    # Manual roster records are not login accounts.
+    assert not User.objects.filter(email="alex.student@example.com").exists()
+
+
+@pytest.mark.django_db
+def test_manual_add_student_conflicts_with_existing_login_id_case_insensitively(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://manual-duplicate.fake.invalid",
+    )
+    student = Student.objects.create(
+        connection=connection,
+        provider_user_id="provider-student-1",
+        name="Provider Person",
+        login_id="duplicate@example.com",
+    )
+    Enrollment.objects.create(course=course, student=student)
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "POST",
+        _manual_roster_url(course),
+        {
+            "name": "Manual Person",
+            "role": "student",
+            "email": "DUPLICATE@example.com",
+        },
+    )
+    assert response.status_code == 409
+    body = response.json()
+    assert body["code"] == "conflict"
+    assert body["field_errors"]["email"] == ["A roster row already uses this login ID."]
+    assert Student.objects.filter(connection__isnull=True).count() == 0
+
+
+@pytest.mark.django_db
+def test_manual_add_student_reactivates_inactive_manual_row(
+    csrf_client: Client, course: Course
+) -> None:
+    student = Student.objects.create(
+        connection=None,
+        provider_user_id="manual-existing",
+        name="Old Name",
+        login_id="manual@example.com",
+        manually_added=True,
+    )
+    enrollment = Enrollment.objects.create(
+        course=course, student=student, state=Enrollment.State.INACTIVE
+    )
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "POST",
+        _manual_roster_url(course),
+        {
+            "name": "Corrected Name",
+            "role": "student",
+            "email": "manual@example.com",
+            "sis_user_id": "00000002",
+        },
+    )
+    assert response.status_code == 201, response.content
+    enrollment.refresh_from_db()
+    student.refresh_from_db()
+    assert enrollment.state == Enrollment.State.ACTIVE
+    assert student.name == "Corrected Name"
+    assert student.sis_user_id == "00000002"
+    assert Enrollment.objects.filter(course=course, student=student).count() == 1
+
+
+@pytest.mark.django_db
+def test_manual_add_new_staff_account_queues_password_reset(
+    csrf_client: Client, course: Course
+) -> None:
+    _login(csrf_client, "instructor@example.com")
+    response = _send(
+        csrf_client,
+        "POST",
+        _manual_roster_url(course),
+        {
+            "name": "Sam Assistant",
+            "role": "ta",
+            "email": "Sam.TA@Example.com",
+            "sis_user_id": "STAFF001",
+        },
+    )
+    assert response.status_code == 201, response.content
+    body = _json(response)
+    assert body["role"] == "ta"
+    assert body["enrollment"] is None
+    assert body["account_created"] is True
+    assert body["password_reset_queued"] is True
+    assert body["member"]["role"] == "ta"
+    assert body["member"]["sis_user_id"] == "STAFF001"
+    assert body["member"]["manually_added"] is True
+
+    user = User.objects.get(email="sam.ta@example.com")
+    assert user.first_name == "Sam"
+    assert user.last_name == "Assistant"
+    assert not user.has_usable_password()
+    member = CourseMember.objects.get(course=course, user=user)
+    assert member.role == CourseMember.Role.TA
+    assert member.sis_user_id == "STAFF001"
+    assert member.manually_added is True
+    reset = PasswordResetRequest.objects.get(user=user)
+    assert reset.dispatch_pending is True
+
+
+@pytest.mark.django_db
+def test_manual_add_existing_staff_preserves_profile_and_sends_no_reset(
+    csrf_client: Client, course: Course, outsider: User
+) -> None:
+    outsider.first_name = "Existing"
+    outsider.last_name = "Person"
+    outsider.save(update_fields=["first_name", "last_name"])
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "POST",
+        _manual_roster_url(course),
+        {
+            "name": "Different Typed Name",
+            "role": "instructor",
+            "email": "outsider@example.com",
+        },
+    )
+    assert response.status_code == 201, response.content
+    body = _json(response)
+    assert body["account_created"] is False
+    assert body["password_reset_queued"] is False
+    assert body["member"]["user"]["first_name"] == "Existing"
+    assert body["member"]["user"]["last_name"] == "Person"
+    assert not PasswordResetRequest.objects.filter(user=outsider).exists()
+
+
+@pytest.mark.django_db
+def test_manual_add_rejects_inactive_existing_account(
+    csrf_client: Client, course: Course, outsider: User
+) -> None:
+    outsider.is_active = False
+    outsider.save(update_fields=["is_active"])
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "POST",
+        _manual_roster_url(course),
+        {"name": "Inactive Person", "role": "ta", "email": "outsider@example.com"},
+    )
+    assert response.status_code == 400
+    assert "email" in response.json()["field_errors"]
+    assert not CourseMember.objects.filter(course=course, user=outsider).exists()
+
+
+@pytest.mark.django_db
+def test_manual_add_rejects_learner_backed_account(
+    csrf_client: Client, course: Course, outsider: User
+) -> None:
+    """An account that already backs learner registration access cannot
+    cross the boundary into course staff through the roster form."""
+    StudentRegistration.objects.create(
+        email=outsider.email,
+        name="Learner Person",
+        password_hash="unusable-test-hash",
+        user=outsider,
+    )
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "POST",
+        _manual_roster_url(course),
+        {"name": "Learner Person", "role": "ta", "email": "outsider@example.com"},
+    )
+    assert response.status_code == 400
+    assert response.json()["field_errors"]["email"] == [
+        "This email belongs to a learner account and cannot be added as course staff."
+    ]
+    assert not CourseMember.objects.filter(course=course, user=outsider).exists()
+
+
+@pytest.mark.django_db
+def test_manual_add_rejects_overlong_email_before_truncation(
+    csrf_client: Client, course: Course
+) -> None:
+    _login(csrf_client, "instructor@example.com")
+    overlong = f"{'a' * 245}@example.com"  # 257 characters, beyond User.email.
+    for role in ("student", "ta"):
+        response = _send(
+            csrf_client,
+            "POST",
+            _manual_roster_url(course),
+            {"name": "Long Email", "role": role, "email": overlong},
+        )
+        assert response.status_code == 400
+        assert "email" in response.json()["field_errors"]
+    assert not Student.objects.filter(login_id=overlong[:255]).exists()
+    assert not User.objects.filter(email=overlong[:254]).exists()
+
+
+@pytest.mark.django_db
+def test_manual_add_member_duplicate_conflicts(
+    csrf_client: Client, course: Course, ta: User
+) -> None:
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    _login(csrf_client, "instructor@example.com")
+    response = _send(
+        csrf_client,
+        "POST",
+        _manual_roster_url(course),
+        {"name": "Duplicate Person", "role": "instructor", "email": "ta@example.com"},
+    )
+    assert response.status_code == 409
+    body = response.json()
+    assert body["code"] == "conflict"
+    assert body["field_errors"]["email"] == ["This user is already a member of the course."]
+
+
+@pytest.mark.django_db
+def test_manual_add_requires_instructor(
+    csrf_client: Client, course: Course, ta: User, outsider: User
+) -> None:
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    payload = {"name": "Alex Doe", "role": "student", "email": "alex@example.com"}
+    _login(csrf_client, "ta@example.com")
+    assert _send(csrf_client, "POST", _manual_roster_url(course), payload).status_code == 403
+    _login(csrf_client, "outsider@example.com")
+    assert _send(csrf_client, "POST", _manual_roster_url(course), payload).status_code == 404
+    assert not Enrollment.objects.filter(course=course).exists()
+
+
+@pytest.mark.django_db
+def test_manual_add_rejects_invalid_payload(csrf_client: Client, course: Course) -> None:
+    _login(csrf_client, "instructor@example.com")
+    response = _send(
+        csrf_client,
+        "POST",
+        _manual_roster_url(course),
+        {"name": "", "role": "student", "email": "not-an-email"},
+    )
+    assert response.status_code == 400
+    errors = response.json()["field_errors"]
+    assert "name" in errors
+    assert "email" in errors
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_manual_student_add_serializes_to_single_enrollment(course: Course) -> None:
+    """Concurrent identical manual student adds cannot create duplicate rows."""
+    barrier = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def worker() -> None:
+        try:
+            barrier.wait(timeout=10)
+            course_services.add_manual_student_enrollment(
+                course=course,
+                name="Alex Doe",
+                email="race-student@example.com",
+                sis_user_id=None,
+            )
+            outcomes.append("ok")
+        except Exception as exc:
+            outcomes.append(type(exc).__name__)
+        finally:
+            db_connection.close()
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert all(not t.is_alive() for t in threads)
+    assert sorted(outcomes) == ["ConflictError", "ok"]
+    assert (
+        Enrollment.objects.filter(
+            course=course, student__login_id="race-student@example.com"
+        ).count()
+        == 1
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_manual_staff_account_creation_reuses_single_user(
+    course: Course, instructor: User
+) -> None:
+    """Concurrent first staff adds in different courses must not duplicate
+    the globally unique login account or queue multiple first-reset emails."""
+    other_course = Course.objects.create(name="Other manual staff course")
+    CourseMember.objects.create(
+        course=other_course, user=instructor, role=CourseMember.Role.INSTRUCTOR
+    )
+    barrier = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def worker(target_course: Course) -> None:
+        try:
+            barrier.wait(timeout=10)
+            _member, created = course_services.add_manual_staff_member(
+                course=target_course,
+                name="Race Staff",
+                email="race-staff@example.com",
+                role=CourseMember.Role.TA,
+                sis_user_id=None,
+                app_origin="http://testserver",
+            )
+            outcomes.append("created" if created else "reused")
+        except Exception as exc:
+            outcomes.append(type(exc).__name__)
+        finally:
+            db_connection.close()
+
+    threads = [threading.Thread(target=worker, args=(c,)) for c in (course, other_course)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert all(not t.is_alive() for t in threads)
+    assert sorted(outcomes) == ["created", "reused"]
+    user = User.objects.get(email="race-staff@example.com")
+    assert CourseMember.objects.filter(user=user).count() == 2
+    assert PasswordResetRequest.objects.filter(user=user).count() == 1
 
 
 # --- roster review acknowledgment ------------------------------------------

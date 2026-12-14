@@ -132,9 +132,11 @@ First deploy:
 ```sh
 docker compose up -d --build
 docker compose exec web python manage.py migrate
-docker compose exec web python manage.py createsuperuser   # Django admin only; no app signup
+docker compose exec web python manage.py createsuperuser   # Django admin only; no public app signup
 docker compose exec web python manage.py check --deploy    # review warnings
 ```
+
+Course instructors can additionally create passwordless login accounts only while manually adding instructors/TAs from a course roster (ADR 0130). Those accounts cannot authenticate until the recipient completes the queued reset flow; operators retain full account administration and can deactivate or reset accounts through Django admin.
 
 Upgrade:
 

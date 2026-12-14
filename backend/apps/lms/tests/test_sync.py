@@ -1232,6 +1232,34 @@ def test_roster_sync_reconciles_and_flags_changes(
 
 
 @pytest.mark.django_db
+def test_roster_sync_does_not_reconcile_manual_rows(
+    linked_course: Course, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.lms.models import Enrollment, Student
+
+    manual_student = Student.objects.create(
+        connection=None,
+        provider_user_id="manual-sync-check",
+        name="Manual Learner",
+        login_id="manual@example.com",
+        manually_added=True,
+    )
+    manual_enrollment = Enrollment.objects.create(course=linked_course, student=manual_student)
+    adapter = _FakeSyncAdapter(rosters={"c1": []})
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+
+    sync.sync_course_roster(item, job)
+
+    manual_enrollment.refresh_from_db()
+    manual_student.refresh_from_db()
+    assert manual_enrollment.state == Enrollment.State.ACTIVE
+    assert manual_enrollment.needs_review is False
+    assert manual_student.name == "Manual Learner"
+    assert manual_student.manually_added is True
+
+
+@pytest.mark.django_db
 def test_roster_sync_identity_change_flags_enrollments_in_other_courses(
     linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
 ) -> None:
