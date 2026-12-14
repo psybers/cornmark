@@ -520,10 +520,19 @@ def update_provider_staff_role(*, staff_enrollment: StaffEnrollment, role: str) 
 
 
 def delete_provider_staff_enrollment(*, staff_enrollment: StaffEnrollment) -> None:
-    """Delete the local provider-staff cache row; sync may re-import it."""
+    """Delete an unlinked local provider-staff cache row; sync may re-import it."""
     with transaction.atomic():
-        Course.objects.select_for_update().get(pk=staff_enrollment.course_id)
+        locked_course = Course.objects.select_for_update().get(pk=staff_enrollment.course_id)
         locked = StaffEnrollment.objects.select_for_update().get(pk=staff_enrollment.pk)
+        if (
+            locked.login_id
+            and CourseMember.objects.filter(
+                course=locked_course, user__email__iexact=locked.login_id
+            ).exists()
+        ):
+            raise exceptions.ValidationError(
+                "Remove this person's course membership instead of the provider cache row."
+            )
         locked.delete()
 
 
