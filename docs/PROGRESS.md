@@ -2,6 +2,25 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Accessibility — selected-file state in FileTree LA-10 (2026-12-13)
+
+### Completed
+
+- **LA-10**: the currently selected file in the shared `FileTree` component (used by the learner attempt-review and staff code-project attempt viewers) now exposes `aria-current="true"` on the active file button instead of relying on color styling alone, so screen-reader users can tell which file's contents are displayed.
+- Regression coverage in `FileTree.test.tsx`: the selected file button carries `aria-current="true"` and unselected siblings carry none.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-a11y-filetree`)
+
+- `cd frontend && pnpm typecheck` — clean.
+- `cd frontend && pnpm lint` — clean.
+- `cd frontend && pnpm test` — full Vitest suite passed.
+- `cd frontend && pnpm build` — succeeded.
+
+### Not applicable / not run
+
+- Backend checks and API drift: frontend-only change, no API/contract impact.
+- Live browser workflow specs: reset shared demo state; remain CI coverage.
+
 ## Accessibility — keyboard-focusable scroll regions LA-11 (2026-12-13)
 
 ### Completed

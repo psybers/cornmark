@@ -63,6 +63,7 @@ function DirListing({
               type="button"
               onClick={() => onSelect(item.path)}
               title={item.path}
+              aria-current={item.selected || undefined}
               className={`flex w-full items-baseline gap-2 rounded px-2 py-1 text-left font-mono text-xs hover:bg-slate-100 ${
                 item.selected ? "bg-sky-100 text-sky-900" : "text-slate-700"
               }`}
