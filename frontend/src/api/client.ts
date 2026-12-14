@@ -467,6 +467,20 @@ export function reviewRosterChanges(
   });
 }
 
+export type ManualRosterAdd = components["schemas"]["ManualRosterAdd"];
+export type ManualRosterAddResponse = components["schemas"]["ManualRosterAddResponse"];
+
+/** Instructor: manually add a student roster row or course staff member. */
+export function addManualRosterEntry(
+  courseId: string,
+  body: ManualRosterAdd,
+): Promise<ManualRosterAddResponse> {
+  return apiFetch<ManualRosterAddResponse>(`/api/v1/courses/${courseId}/roster/manual/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 /** Start (or return the active) roster sync for a course. */
 export function syncCourseRoster(courseId: string): Promise<Job> {
   return apiFetch<Job>(`/api/v1/courses/${courseId}/jobs/`, {

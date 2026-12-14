@@ -1,21 +1,25 @@
 """Course-membership domain rules.
 
 All membership mutations go through these services so the API, admin, and
-future management commands share the same invariants: only existing users
-can be members, the final instructor cannot be removed or demoted, and
-mutations serialize on the course row.
+future management commands share the same invariants: staff membership is
+course-scoped, manual account creation uses passwordless reset delivery,
+the final instructor cannot be removed or demoted, and mutations serialize
+on the course row.
 """
 
+import uuid
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from django.db import IntegrityError, transaction
 from rest_framework import exceptions
 
+from apps.accounts import services as account_services
 from apps.accounts.managers import normalize_email_address
 from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
 from apps.courses import regrade_windows
 from apps.courses.models import Course, CourseMember, CourseMemberRemoval
-from apps.lms.models import Enrollment
+from apps.lms.models import Enrollment, Student
 from config.exceptions import ConflictError
 
 if TYPE_CHECKING:
@@ -133,11 +137,206 @@ def add_member(*, course: Course, email: str, role: str) -> CourseMember:
         # so LMS sync may manage this membership again.
         CourseMemberRemoval.objects.filter(course=locked_course, user=user).delete()
         try:
-            return CourseMember.objects.create(course=locked_course, user=user, role=role)
+            return CourseMember.objects.create(
+                course=locked_course,
+                user=user,
+                role=role,
+                manually_added=True,
+            )
         except IntegrityError as exc:
             # A member row created outside the course lock (e.g. LMS
             # sync) raced us; surface the same conflict as the check above.
             raise ConflictError("This user is already a member of the course.") from exc
+
+
+@dataclass(frozen=True)
+class ManualRosterAddResult:
+    """Outcome of one instructor-entered roster addition (ADR 0129)."""
+
+    role: str
+    enrollment: Enrollment | None
+    member: CourseMember | None
+    account_created: bool
+    password_reset_queued: bool
+
+
+def _split_display_name(name: str) -> tuple[str, str]:
+    """Initialize Django first/last names from one display-name input."""
+    parts = name.strip().split(None, 1)
+    first = parts[0][:150] if parts else ""
+    last = parts[1][:150] if len(parts) > 1 else ""
+    return first, last
+
+
+def _get_or_create_passwordless_user(*, email: str, name: str) -> tuple[User, bool]:
+    """Return an active-account candidate, creating it without a password.
+
+    User email uniqueness is global rather than course-scoped, so the
+    course-row lock cannot serialize concurrent first adds of the same
+    staff email in different courses. The nested savepoint plus retry
+    handles both race outcomes: if the concurrent creator commits we use
+    that row; if it rolls back we retry the insert ourselves.
+    """
+    normalized = normalize_email_address(email)
+    for _attempt in range(2):
+        existing = User.objects.filter(email=normalized).first()
+        if existing is not None:
+            return existing, False
+        first_name, last_name = _split_display_name(name)
+        user = User(email=normalized, first_name=first_name, last_name=last_name)
+        user.set_password(None)
+        try:
+            with transaction.atomic():
+                user.save()
+            return user, True
+        except IntegrityError:
+            continue
+    existing = User.objects.filter(email=normalized).first()
+    if existing is not None:
+        return existing, False
+    raise ConflictError("Could not create the staff account; please try again.")
+
+
+def add_manual_student_enrollment(
+    *, course: Course, name: str, email: str, sis_user_id: str | None
+) -> Enrollment:
+    """Create or reactivate a staff-entered CornMark-native learner row.
+
+    Manual rows deliberately use ``connection=None`` like join-created
+    native learners, but carry ``manually_added=True`` and a random
+    ``manual-…`` provider key rather than a login-user-derived key. The
+    course-row lock makes duplicate detection/insertion atomic against
+    concurrent manual additions in the same course. Provider-synced rows
+    are never rewritten here; LMS sync remains their owner.
+    """
+    normalized = normalize_email_address(email)
+    clean_name = name.strip()[:255]
+    clean_sis = (sis_user_id or "").strip()[:255] or None
+    with transaction.atomic():
+        locked_course = Course.objects.select_for_update().get(pk=course.pk)
+        duplicate = (
+            Enrollment.objects.filter(
+                course=locked_course,
+                student__login_id__iexact=normalized,
+            )
+            .select_related("student")
+            .first()
+        )
+        if duplicate is not None:
+            student = duplicate.student
+            detail = "A roster row already uses this login ID."
+            if student.connection_id is None and student.manually_added:
+                if duplicate.state == Enrollment.State.ACTIVE:
+                    raise ConflictError(detail, payload={"field_errors": {"email": [detail]}})
+                student.name = clean_name
+                student.login_id = normalized[:255]
+                student.sis_user_id = clean_sis
+                student.save(update_fields=["name", "login_id", "sis_user_id"])
+                duplicate.state = Enrollment.State.ACTIVE
+                duplicate.save(update_fields=["state"])
+                return duplicate
+            raise ConflictError(detail, payload={"field_errors": {"email": [detail]}})
+        student = Student.objects.create(
+            connection=None,
+            provider_user_id=f"manual-{uuid.uuid4().hex}",
+            name=clean_name,
+            login_id=normalized[:255],
+            sis_user_id=clean_sis,
+            manually_added=True,
+        )
+        return Enrollment.objects.create(
+            course=locked_course,
+            student=student,
+            state=Enrollment.State.ACTIVE,
+        )
+
+
+def add_manual_staff_member(
+    *,
+    course: Course,
+    name: str,
+    email: str,
+    role: str,
+    sis_user_id: str | None,
+    app_origin: str,
+) -> tuple[CourseMember, bool]:
+    """Add course staff, creating a passwordless login account if needed.
+
+    Returns ``(member, account_created)``. New accounts cannot authenticate
+    until the recipient completes the queued reset flow. Existing account
+    profile names are deliberately not overwritten by one course's
+    instructor: the supplied name initializes only a newly created user.
+    """
+    normalized = normalize_email_address(email)
+    clean_sis = (sis_user_id or "").strip()[:255] or None
+    with transaction.atomic():
+        user, account_created = _get_or_create_passwordless_user(email=normalized, name=name)
+        if not user.is_active:
+            raise exceptions.ValidationError(
+                {"email": "This account is inactive; ask a superadmin to reactivate it."}
+            )
+        locked_course = Course.objects.select_for_update().get(pk=course.pk)
+        if CourseMember.objects.filter(course=locked_course, user=user).exists():
+            detail = "This user is already a member of the course."
+            raise ConflictError(detail, payload={"field_errors": {"email": [detail]}})
+        CourseMemberRemoval.objects.filter(course=locked_course, user=user).delete()
+        try:
+            member = CourseMember.objects.create(
+                course=locked_course,
+                user=user,
+                role=role,
+                sis_user_id=clean_sis,
+                manually_added=True,
+            )
+        except IntegrityError as exc:
+            detail = "This user is already a member of the course."
+            raise ConflictError(detail, payload={"field_errors": {"email": [detail]}}) from exc
+        if account_created:
+            account_services.queue_password_reset(email=user.email, app_origin=app_origin)
+        return member, account_created
+
+
+def add_manual_roster_entry(
+    *,
+    course: Course,
+    name: str,
+    role: str,
+    email: str,
+    sis_user_id: str | None,
+    app_origin: str,
+) -> ManualRosterAddResult:
+    """Add the instructor-entered person in the requested course role."""
+    name = name.strip()
+    if not name:
+        raise exceptions.ValidationError({"name": "Enter a name."})
+    if role == "student":
+        enrollment = add_manual_student_enrollment(
+            course=course, name=name, email=email, sis_user_id=sis_user_id
+        )
+        return ManualRosterAddResult(
+            role=role,
+            enrollment=enrollment,
+            member=None,
+            account_created=False,
+            password_reset_queued=False,
+        )
+    if role in CourseMember.Role.values:
+        member, account_created = add_manual_staff_member(
+            course=course,
+            name=name,
+            email=email,
+            role=role,
+            sis_user_id=sis_user_id,
+            app_origin=app_origin,
+        )
+        return ManualRosterAddResult(
+            role=role,
+            enrollment=None,
+            member=member,
+            account_created=account_created,
+            password_reset_queued=account_created,
+        )
+    raise exceptions.ValidationError({"role": "Unknown roster role."})
 
 
 def change_role(*, member: CourseMember, role: str) -> CourseMember:

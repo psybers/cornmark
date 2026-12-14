@@ -4046,6 +4046,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/roster/manual/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Instructor-only manual addition of a student, TA, or instructor.
+         *
+         *     Student rows are CornMark-native roster records only (no login).
+         *     Staff rows grant course membership and create a passwordless account
+         *     plus a queued reset email when the email is not already registered
+         *     (ADR 0129).
+         */
+        post: operations["courses_roster_manual_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/roster/review/": {
         parameters: {
             query?: never;
@@ -5800,6 +5824,8 @@ export interface components {
              * @enum {string}
              */
             role: "instructor" | "ta";
+            readonly sis_user_id: string | null;
+            readonly manually_added: boolean;
             /** Format: date-time */
             readonly created_at: string;
         };
@@ -6925,6 +6951,34 @@ export interface components {
             readonly name: string;
             readonly max_points: string;
             readonly position: number;
+        };
+        /** @description Instructor-entered person to add to the course roster (ADR 0129). */
+        ManualRosterAdd: {
+            name: string;
+            /**
+             * @description * `student` - student
+             *     * `instructor` - instructor
+             *     * `ta` - ta
+             * @enum {string}
+             */
+            role: "student" | "instructor" | "ta";
+            /** Format: email */
+            email: string;
+            sis_user_id?: string;
+        };
+        /** @description Created roster/member row plus account-delivery metadata. */
+        ManualRosterAddResponse: {
+            /**
+             * @description * `student` - student
+             *     * `instructor` - instructor
+             *     * `ta` - ta
+             * @enum {string}
+             */
+            readonly role: "student" | "instructor" | "ta";
+            readonly enrollment: components["schemas"]["RosterEnrollment"] | null;
+            readonly member: components["schemas"]["CourseMember"] | null;
+            readonly account_created: boolean;
+            readonly password_reset_queued: boolean;
         };
         ManualScore: {
             readonly id: number;
@@ -9005,6 +9059,7 @@ export interface components {
             readonly provider_user_id: string;
             readonly sis_user_id: string;
             readonly login_id: string;
+            readonly manually_added: boolean;
             readonly section: string;
             /**
              * @description * `active` - Active
@@ -32624,6 +32679,105 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_roster_manual_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualRosterAdd"];
+                "application/x-www-form-urlencoded": components["schemas"]["ManualRosterAdd"];
+                "multipart/form-data": components["schemas"]["ManualRosterAdd"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualRosterAddResponse"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

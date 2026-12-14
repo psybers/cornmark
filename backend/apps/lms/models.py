@@ -101,6 +101,10 @@ class Student(models.Model):
     name = models.CharField(max_length=255)
     sis_user_id = models.CharField(max_length=255, null=True, blank=True)
     login_id = models.CharField(max_length=255, null=True, blank=True)
+    # True only for roster identities explicitly entered by course staff
+    # (ADR 0129). Native join-created students and provider-synced students
+    # remain false; manual rows are outside provider roster reconciliation.
+    manually_added = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

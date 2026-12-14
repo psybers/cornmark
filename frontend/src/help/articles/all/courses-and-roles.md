@@ -20,11 +20,11 @@ Instructors edit course settings such as name/description/term/year, **anonymous
 - **Instructor** — full control: course setup, membership, exam ingestion and matching, grading setup, review approval, and grade export.
 - **TA** — can grade, review, download review/gradebook-import CSV files, and approve/reject/revoke student join requests, but cannot edit setup, manage instructor/TA membership or invites, manage exam ingestion/matching, approve review for export, or export grades to the LMS.
 
-Only a superadmin creates staff accounts. Instructors add existing users to a course and choose their role; a staff flag alone does not grant access to any course.
+Staff accounts are administered by a superadmin. Instructors can add existing users to a course or use **Add person** on the roster to add an instructor/TA; when that email has no account, CornMark creates one without a password and emails a reset link. A staff flag alone does not grant access to any course.
 
 ## Students and the roster
 
-The course **roster** is the list of students synced from the institution's LMS — or, for a disconnected course, the learners added through approved join requests. Roster entries are not login accounts — they are the identities that scanned exam packets are matched against.
+The course **roster** is the list of students synced from the institution's LMS, manually added by an instructor, or — for a disconnected course — added through approved join requests. Student roster entries are not login accounts — they are the identities that scanned exam packets are matched against. Manually added rows show a **Manual** badge and are not changed by LMS roster sync.
 
 When a roster sync detects a changed name, institutional ID, enrollment state, or section, the row shows a **Changed — review** badge. Instructors check the row and clear the flag with **Mark reviewed** (or **Mark all reviewed** for the whole list); the flag stays until then.
 
@@ -37,8 +37,8 @@ Students self-register for course access with one reusable account per email:
 1. Register with an email address, or log in if you already have an account. Registering does not grant course access by itself.
 2. Open the course's **invite code** link or enter the code on the join page, then provide your institutional student ID. A student ID is required on every join request. A student who registered before receiving the invite reuses the same email and password so the request attaches to the existing registration.
 3. The invite controls approval:
-   - **Manual approval** sends the request to the course staff queue, where an instructor or TA links it to an active roster enrollment (or, on a disconnected course with no LMS roster, approves the learner directly) or rejects it.
-   - **Auto-approve on roster match** approves the request immediately only when exactly one active roster student has a login ID or SIS ID equal to either the claimed email or the claimed student ID; zero, multiple, or conflicting matches stay in the manual queue. This mode needs an LMS-linked course — disconnected courses always use manual approval.
+   - **Manual approval** sends the request to the course staff queue, where an instructor or TA links it to an active roster enrollment (including a manually added row) or rejects it. On a disconnected course, staff may instead leave the enrollment choice empty to create the learner's native roster row directly.
+   - **Auto-approve on roster match** approves the request immediately only when exactly one active LMS-synced roster student has a login ID or SIS ID equal to either the claimed email or the claimed student ID; zero, multiple, or conflicting matches stay in the manual queue. This mode needs an LMS-linked course — disconnected courses always use manual approval.
 
 An instructor or TA may revoke approved access later. Access is never inferred from a claimed email or name alone except under the exact auto-approve rule above.
 

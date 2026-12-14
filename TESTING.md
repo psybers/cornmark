@@ -38,7 +38,7 @@ Email notification tests (ADR 0095) assert on Django's locmem `mail.outbox` with
 ### Authorization and security
 
 - Reject unauthorized list/detail access, mutations, job actions, PDF/crop downloads, and cross-course IDs. Test server rejection directly, not just hidden UI controls.
-- Superadmin-only account creation; no signup/account-creation invitations; instructor membership management only among existing users; final-instructor protection; no TA promotion, setup, generic job-management, or LMS-export permissions. Review and gradebook-import CSV downloads remain member-readable, and answer-grouping run start/cancel/retry is available to instructors and TAs per ADR 0127.
+- Superadmin-only account administration; no public signup/account-creation invitations; instructor membership management among existing users plus the ADR 0129 passwordless manual-staff account path (instructor-only, no password collection, reset queued only for new active accounts, existing profile preservation, inactive-account rejection); final-instructor protection; no TA promotion, staff manual-add use, setup, generic job-management, or LMS-export permissions. Review and gradebook-import CSV downloads remain member-readable, and answer-grouping run start/cancel/retry is available to instructors and TAs per ADR 0127.
 - Session expiry/logout/revocation, secure deployment cookie settings, CSRF on login and other unsafe endpoints, throttling, and safe error responses.
 - LMS host restrictions, redirect/download destination validation, credential forwarding boundaries, and sanitized errors/logs.
 - PDF content/signature and byte/page limits, encrypted/unprocessable files, path traversal prevention, private file/crop delivery, and processing time/resource limits.
@@ -48,7 +48,7 @@ Email notification tests (ADR 0095) assert on Django's locmem `mail.outbox` with
 
 ### Sync and jobs
 
-- Course roster sync is independent of assignment import; missing institutional IDs permit manual matches; no learner account creation.
+- Course roster sync is independent of assignment import; missing institutional IDs permit manual matches; provider sync does not reconcile connectionless manual rows and no learner account creation occurs for manual students. Manual student duplicate/reactivation, staff-account creation/reuse, reset-intent queuing, revocation behavior, and instructor/TA authorization need direct coverage.
 - Pagination, throttling/backoff, revoked tokens, partial reconciliation, duplicate requests, source URL expiry, and immutable replacement versions.
 - Real Celery/RabbitMQ dispatch after database commit, rolled-back job creation, failed publication and dispatch recovery, duplicate/redelivered messages, concurrent duplicate guards, worker/broker restart, bounded retries, cancellation between units, and idempotency. Inject failure after partial processing and retry.
 - Verify configured acknowledgment/redelivery, durable queue/message and publisher-confirm behavior under failures; preserve progress/audit in PostgreSQL rather than relying on Celery result state. Test database commit followed by publication failure/crash explicitly.

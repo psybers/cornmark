@@ -174,6 +174,13 @@ class CourseMember(models.Model):
     course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="members")
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="course_memberships")
     role = models.CharField(max_length=20, choices=Role.choices)
+    # Course-scoped institutional identifier captured when staff are added
+    # manually (ADR 0129). It is not global account identity and is never
+    # synchronized back to a provider.
+    sis_user_id = models.CharField(max_length=255, null=True, blank=True)
+    # True for membership grants explicitly entered through course roster/
+    # member management rather than provider sync or an LTI launch.
+    manually_added = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

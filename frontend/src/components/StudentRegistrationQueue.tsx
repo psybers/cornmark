@@ -41,8 +41,8 @@ interface StudentRegistrationQueueProps {
   /** Course/LMS timezone for registration workflow timestamps. */
   timeZone?: string | null;
   /** Whether the course has an LMS connection. Disconnected courses have
-   * no roster, so approval creates a CornMark-native enrollment instead
-   * of requiring an enrollment pick (ADR 0109). */
+   * no provider roster, so approval creates a CornMark-native enrollment
+   * unless staff explicitly pick an existing active row (ADRs 0109/0129). */
   hasLms: boolean;
   /** Called after a join-request action reloads the queue, so the parent
    * page can refresh roster/member data that the action may have changed
@@ -55,8 +55,8 @@ interface StudentRegistrationQueueProps {
  * (P14-03, ADR 0038 + multi-course amendment + ADR 0128). Each row is a request to
  * join *this* course; approval requires an explicit roster-enrollment
  * selection on LMS-linked courses — the claimed email/name is never used
- * to infer the link. Disconnected courses approve without a roster pick;
- * the service creates the learner's native enrollment.
+ * to infer the link. Disconnected courses may approve without a roster pick
+ * (creating the learner's native enrollment) or explicitly pick an existing row.
  * Rendered for instructors and TAs; the API independently enforces that
  * course-staff boundary and rejects non-members.
  */
@@ -120,13 +120,13 @@ export function StudentRegistrationQueue({
   }
 
   function approve(joinRequest: CourseJoinRequest) {
-    if (!hasLms) {
+    const selected = selections[joinRequest.id];
+    if (!hasLms && !selected) {
       void runAction(joinRequest, () =>
         approveCourseJoinRequest(courseId, joinRequest.id),
       );
       return;
     }
-    const selected = selections[joinRequest.id];
     const enrollmentId = selected ? Number(selected) : NaN;
     if (!Number.isInteger(enrollmentId)) return;
     void runAction(joinRequest, () =>
@@ -233,30 +233,43 @@ export function StudentRegistrationQueue({
                           {formatDateTimeInTimeZone(r.created_at, timeZone)}
                         </td>
                         <td className="px-3 py-2">
-                          {!hasLms ? (
+                          {linkable.length > 0 ? (
+                            <div className="space-y-1">
+                              <select
+                                aria-label={`Roster enrollment for ${r.name}`}
+                                value={selected}
+                                disabled={busy}
+                                onChange={(e) =>
+                                  setSelections((prev) => ({
+                                    ...prev,
+                                    [r.id]: e.target.value,
+                                  }))
+                                }
+                                className="rounded border border-slate-300 px-2 py-1 text-sm"
+                              >
+                                <option value="">
+                                  {hasLms
+                                    ? "Select an enrollment…"
+                                    : "Create a new native enrollment…"}
+                                </option>
+                                {linkable.map((e) => (
+                                  <option key={e.id} value={e.id}>
+                                    {e.student_name}
+                                    {e.manually_added ? " (manual)" : ""}
+                                  </option>
+                                ))}
+                              </select>
+                              {!hasLms ? (
+                                <p className="max-w-xs text-xs text-slate-600">
+                                  Choose an existing row only after verifying identity;
+                                  otherwise approval creates a new native row.
+                                </p>
+                              ) : null}
+                            </div>
+                          ) : !hasLms ? (
                             <span className="text-slate-600">
                               No LMS roster — approval adds the learner directly.
                             </span>
-                          ) : linkable.length > 0 ? (
-                            <select
-                              aria-label={`Roster enrollment for ${r.name}`}
-                              value={selected}
-                              disabled={busy}
-                              onChange={(e) =>
-                                setSelections((prev) => ({
-                                  ...prev,
-                                  [r.id]: e.target.value,
-                                }))
-                              }
-                              className="rounded border border-slate-300 px-2 py-1 text-sm"
-                            >
-                              <option value="">Select an enrollment…</option>
-                              {linkable.map((e) => (
-                                <option key={e.id} value={e.id}>
-                                  {e.student_name}
-                                </option>
-                              ))}
-                            </select>
                           ) : (
                             <span className="text-amber-700">
                               No active roster enrollments — sync the roster first.

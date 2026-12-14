@@ -19,6 +19,7 @@ const ENROLLMENTS: RosterEnrollment[] = [
     provider_user_id: "42",
     sis_user_id: "00123",
     login_id: "ada",
+    manually_added: false,
     section: "",
     state: "active",
     needs_review: false,
@@ -30,6 +31,7 @@ const ENROLLMENTS: RosterEnrollment[] = [
     provider_user_id: "43",
     sis_user_id: "00456",
     login_id: "grace",
+    manually_added: false,
     section: "",
     state: "inactive",
     needs_review: false,
@@ -136,11 +138,15 @@ function stubFetch(options: StubOptions = {}) {
   return { fetchMock, posts };
 }
 
-function renderQueue(hasLms = true, onChanged?: () => void) {
+function renderQueue(
+  hasLms = true,
+  onChanged?: () => void,
+  enrollments: RosterEnrollment[] = ENROLLMENTS,
+) {
   return render(
     <StudentRegistrationQueue
       courseId="c1"
-      enrollments={ENROLLMENTS}
+      enrollments={enrollments}
       hasLms={hasLms}
       onChanged={onChanged}
     />,
@@ -333,10 +339,10 @@ describe("StudentRegistrationQueue", () => {
     expect(await screen.findByText("No join requests")).toBeInTheDocument();
   });
 
-  it("approves without an enrollment pick on disconnected courses", async () => {
+  it("approves without an enrollment pick on disconnected courses with no active rows", async () => {
     const user = userEvent.setup();
     const { posts } = stubFetch();
-    renderQueue(false);
+    renderQueue(false, undefined, []);
 
     expect(
       await screen.findByText(/approval adds the learner directly/),
@@ -351,6 +357,40 @@ describe("StudentRegistrationQueue", () => {
           (p) =>
             p.url.endsWith("/registrations/5/approve/") &&
             (p.body as { enrollment_id?: number }).enrollment_id === undefined,
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("lets disconnected courses explicitly link an existing active roster row", async () => {
+    const user = userEvent.setup();
+    const { posts } = stubFetch();
+    const manualEnrollment: RosterEnrollment = {
+      ...ENROLLMENTS[0],
+      manually_added: true,
+    };
+    renderQueue(false, undefined, [manualEnrollment]);
+
+    expect(
+      await screen.findByText(/otherwise approval creates a new native row/),
+    ).toBeInTheDocument();
+    const approve = screen.getByRole("button", { name: "Approve" });
+    expect(approve).toBeEnabled();
+
+    await user.selectOptions(
+      screen.getByRole("combobox", {
+        name: "Roster enrollment for Claimed Student",
+      }),
+      "11",
+    );
+    await user.click(approve);
+
+    await waitFor(() =>
+      expect(
+        posts.some(
+          (p) =>
+            p.url.endsWith("/registrations/5/approve/") &&
+            (p.body as { enrollment_id?: number }).enrollment_id === 11,
         ),
       ).toBe(true),
     );

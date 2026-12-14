@@ -32897,6 +32897,142 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/roster/manual/": {
+            "post": {
+                "operationId": "courses_roster_manual_create",
+                "description": "Instructor-only manual addition of a student, TA, or instructor.\n\nStudent rows are CornMark-native roster records only (no login).\nStaff rows grant course membership and create a passwordless account\nplus a queued reset email when the email is not already registered\n(ADR 0129).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ManualRosterAdd"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ManualRosterAdd"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ManualRosterAdd"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ManualRosterAddResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/roster/review/": {
             "post": {
                 "operationId": "courses_roster_review_create",
@@ -42186,6 +42322,15 @@
                         "description": "* `instructor` - Instructor\n* `ta` - Teaching assistant",
                         "x-spec-enum-id": "20f570b0b31fbc01"
                     },
+                    "sis_user_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "manually_added": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -42195,7 +42340,9 @@
                 "required": [
                     "created_at",
                     "id",
+                    "manually_added",
                     "role",
+                    "sis_user_id",
                     "user"
                 ]
             },
@@ -46276,6 +46423,89 @@
                     "name",
                     "position",
                     "stable_key"
+                ]
+            },
+            "ManualRosterAdd": {
+                "type": "object",
+                "description": "Instructor-entered person to add to the course roster (ADR 0129).",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "role": {
+                        "enum": [
+                            "student",
+                            "instructor",
+                            "ta"
+                        ],
+                        "type": "string",
+                        "description": "* `student` - student\n* `instructor` - instructor\n* `ta` - ta",
+                        "x-spec-enum-id": "8845520726f4d58f"
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "sis_user_id": {
+                        "type": "string",
+                        "maxLength": 255
+                    }
+                },
+                "required": [
+                    "email",
+                    "name",
+                    "role"
+                ]
+            },
+            "ManualRosterAddResponse": {
+                "type": "object",
+                "description": "Created roster/member row plus account-delivery metadata.",
+                "properties": {
+                    "role": {
+                        "enum": [
+                            "student",
+                            "instructor",
+                            "ta"
+                        ],
+                        "type": "string",
+                        "description": "* `student` - student\n* `instructor` - instructor\n* `ta` - ta",
+                        "x-spec-enum-id": "8845520726f4d58f",
+                        "readOnly": true
+                    },
+                    "enrollment": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/RosterEnrollment"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "member": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CourseMember"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "account_created": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "password_reset_queued": {
+                        "type": "boolean",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "account_created",
+                    "enrollment",
+                    "member",
+                    "password_reset_queued",
+                    "role"
                 ]
             },
             "ManualScore": {
@@ -53628,6 +53858,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "manually_added": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "section": {
                         "type": "string",
                         "readOnly": true
@@ -53657,6 +53891,7 @@
                     "id",
                     "last_synced_at",
                     "login_id",
+                    "manually_added",
                     "needs_review",
                     "provider_user_id",
                     "section",

@@ -168,8 +168,21 @@ class CourseMemberSerializer(serializers.ModelSerializer[CourseMember]):
 
     class Meta:
         model = CourseMember
-        fields: ClassVar[list[str]] = ["id", "user", "role", "created_at"]
-        read_only_fields: ClassVar[list[str]] = ["id", "user", "created_at"]
+        fields: ClassVar[list[str]] = [
+            "id",
+            "user",
+            "role",
+            "sis_user_id",
+            "manually_added",
+            "created_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = [
+            "id",
+            "user",
+            "sis_user_id",
+            "manually_added",
+            "created_at",
+        ]
 
 
 class AddMemberSerializer(serializers.Serializer[Any]):
@@ -177,6 +190,15 @@ class AddMemberSerializer(serializers.Serializer[Any]):
 
     email = serializers.EmailField()
     role = serializers.ChoiceField(choices=CourseMember.Role.choices)
+
+
+class ManualRosterAddSerializer(serializers.Serializer[Any]):
+    """Instructor-entered person to add to the course roster (ADR 0129)."""
+
+    name = serializers.CharField(max_length=255)
+    role = serializers.ChoiceField(choices=("student", "instructor", "ta"))
+    email = serializers.EmailField()
+    sis_user_id = serializers.CharField(max_length=255, required=False, allow_blank=True)
 
 
 class UpdateMemberSerializer(serializers.Serializer[Any]):
@@ -346,6 +368,7 @@ class RosterEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
     provider_user_id = serializers.CharField(source="student.provider_user_id", read_only=True)
     sis_user_id = serializers.CharField(source="student.sis_user_id", read_only=True)
     login_id = serializers.CharField(source="student.login_id", read_only=True)
+    manually_added = serializers.BooleanField(source="student.manually_added", read_only=True)
     section = serializers.CharField(read_only=True)
 
     class Meta:
@@ -356,12 +379,23 @@ class RosterEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
             "provider_user_id",
             "sis_user_id",
             "login_id",
+            "manually_added",
             "section",
             "state",
             "needs_review",
             "last_synced_at",
         ]
         read_only_fields: ClassVar[list[str]] = fields
+
+
+class ManualRosterAddResponseSerializer(serializers.Serializer[Any]):
+    """Created roster/member row plus account-delivery metadata."""
+
+    role = serializers.ChoiceField(choices=("student", "instructor", "ta"), read_only=True)
+    enrollment = RosterEnrollmentSerializer(read_only=True, allow_null=True)
+    member = CourseMemberSerializer(read_only=True, allow_null=True)
+    account_created = serializers.BooleanField(read_only=True)
+    password_reset_queued = serializers.BooleanField(read_only=True)
 
 
 class CourseRosterView(ListAPIView[Enrollment]):
@@ -488,6 +522,53 @@ class CourseRosterReviewView(APIView):
             enrollment_ids=None if data["all_flagged"] else data["enrollment_ids"],
         )
         return Response({"cleared": cleared})
+
+
+class CourseManualRosterAddView(APIView):
+    """Instructor-only manual addition of a student, TA, or instructor.
+
+    Student rows are CornMark-native roster records only (no login).
+    Staff rows grant course membership and create a passwordless account
+    plus a queued reset email when the email is not already registered
+    (ADR 0129).
+    """
+
+    @extend_schema(
+        request=ManualRosterAddSerializer,
+        responses={201: ManualRosterAddResponseSerializer},
+    )
+    def post(self, request: Request, course_id: str) -> Response:
+        course, membership = _course_and_member(request, course_id)
+        _require_instructor(
+            membership, detail="Only course instructors can manually add roster entries."
+        )
+        serializer = ManualRosterAddSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        result = services.add_manual_roster_entry(
+            course=course,
+            name=data["name"],
+            role=data["role"],
+            email=data["email"],
+            sis_user_id=data.get("sis_user_id"),
+            app_origin=settings.APP_ORIGIN or request.build_absolute_uri("/").rstrip("/"),
+        )
+        enrollment = result.enrollment
+        member = result.member
+        payload = {
+            "role": result.role,
+            "enrollment": (
+                RosterEnrollmentSerializer(enrollment).data if enrollment is not None else None
+            ),
+            "member": (
+                CourseMemberSerializer(member, context={"request": request}).data
+                if member is not None
+                else None
+            ),
+            "account_created": result.account_created,
+            "password_reset_queued": result.password_reset_queued,
+        }
+        return Response(payload, status=status.HTTP_201_CREATED)
 
 
 def _assignment_exam_annotations() -> dict[str, Any]:

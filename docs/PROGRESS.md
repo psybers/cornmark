@@ -2,6 +2,41 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Manual roster additions and staff account creation (branch `devin/manual-roster-add`, 2026-12-14)
+
+### Completed
+
+- Implemented ADR 0129 end to end. Course instructors can manually add a student, TA, or instructor from the roster page with name, role, email/login ID, and optional SIS ID. TAs and non-members cannot use the endpoint.
+- Manual students become connectionless CornMark-native `Student`/`Enrollment` rows with generated `manual-…` provider keys, `manually_added=True`, optional course roster SIS/login identifiers, and no login account. They are outside LMS sync reconciliation and provider-backed auto-approval evidence; staff can explicitly select an active manual row when approving a disconnected-course join request.
+- Manual instructors/TAs become course members backed by a new or reused active login account. New accounts are passwordless and queue the existing recoverable reset email; existing accounts keep their global profile and receive no reset; inactive accounts are rejected. Memberships expose `manually_added` and optional course-scoped `sis_user_id`.
+- Revoking an approved join no longer deactivates a staff-entered manual student row. `apps/accounts/services.py` preserves active manual enrollments because they are instructor-managed roster data rather than access rows created solely by join approval.
+- The roster UI has a manual-add dialog, manual provenance badges, and updated empty/disconnected-course approval affordances. OpenAPI and generated TypeScript artifacts were regenerated from the backend contract.
+- Documentation updated across PLAN.md, ARCHITECTURE.md, DEVELOPMENT.md, TESTING.md, AGENTS.md, operations guidance, ADR 0003, the ADR index, and the roster help article. ADR 0129 is now marked accepted with implementation evidence recorded here.
+- Test hygiene fix: the fake `compilepy` language registration in `backend/tests/runner/test_service.py` is removed after the test module, preventing global runner-language pollution in xdist workers.
+
+### Verified commands (run 2026-12-14, macOS, worktree `/tmp/cornmark-manual-roster`)
+
+Backend commands were run after exporting the worktree `.env` (`set -a; . ./.env; set +a`) so the documented local database/broker settings were used.
+
+- `cd backend && DJANGO_DEBUG=1 uv run ruff check .` — clean.
+- `cd backend && DJANGO_DEBUG=1 uv run ruff format --check .` — 446 files already formatted.
+- `cd backend && DJANGO_DEBUG=1 uv run mypy .` — no issues in 446 source files.
+- `cd backend && DJANGO_DEBUG=1 uv run python manage.py check` — clean; `uv run python manage.py makemigrations --check --dry-run` — no changes detected.
+- `cd backend && uv run pytest -q -n auto --dist loadfile` — **3324 passed, 34 skipped**; warnings were existing non-fatal Django/pagination/staticfiles warnings.
+- `cd frontend && pnpm typecheck` — clean; `pnpm lint` — clean.
+- `cd frontend && pnpm test` — **118 files / 1084 tests passed**.
+- `cd frontend && pnpm build` — production build succeeded with only the existing large-chunk warning.
+- Focused authorization/API/concurrency, roster synchronization, join-approval, registration-revocation, and roster-page tests passed during implementation before the full runs above.
+
+### Not run / limitations
+
+- Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
+- The API drift script compares regenerated artifacts with the committed/index state, so its final clean result must be checked after staging the intentional regenerated artifacts and before commit.
+
+### Not done / next
+
+- Stage artifacts, run the API drift check, commit and push this branch, obtain PR review/CI, merge, redeploy the running stack, and clean up the worktree.
+
 ## UI consistency — submit-on-behalf modal card (2026-12-13)
 
 ### Completed
