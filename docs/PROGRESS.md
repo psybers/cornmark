@@ -2,6 +2,16 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## CI — grading pinch-zoom test effect race (2026-12-13)
+
+### Completed
+
+- Fixed a timing-sensitive `GradingPage` ctrl+wheel test exposed by PR CI: the test now flushes pending React effects before dispatching the wheel gesture, ensuring `PdfPane`'s native non-passive listener is attached. No product behavior changed.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-ta-exams`)
+
+- `cd frontend && pnpm exec vitest run src/pages/GradingPage.test.tsx` — 57 passed in each of three consecutive runs.
+
 ## TA permissions — exam scan ingestion and packet matching ADR 0129 (2026-12-13)
 
 ### Completed
