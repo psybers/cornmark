@@ -36,6 +36,7 @@ from apps.pdfassignments.selections_api import (
 from apps.pdfassignments.submissions_api import (
     LearnerPdfAssignmentDetailView,
     LearnerPdfAssignmentListView,
+    LearnerPdfSubmissionFilePageTextView,
     LearnerPdfSubmissionFileView,
     LearnerPdfSubmissionView,
     StaffPdfOnBehalfSubmissionView,
@@ -124,6 +125,11 @@ urlpatterns = [
         "learner/courses/<str:course_id>/assignments/<int:pdf_id>/submission/files/<int:file_id>/",
         LearnerPdfSubmissionFileView.as_view(),
         name="learner-pdf-submission-file",
+    ),
+    path(
+        "learner/courses/<str:course_id>/assignments/<int:pdf_id>/submission/files/<int:file_id>/page-text/",
+        LearnerPdfSubmissionFilePageTextView.as_view(),
+        name="learner-pdf-submission-file-page-text",
     ),
     # P22-01 (ADR 0074): per-attempt question page selections.
     path(

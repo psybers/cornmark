@@ -134,6 +134,16 @@ function stubFetch(detail: unknown = EXAM_DETAIL, status = 200) {
       if (url === "/api/v1/learner/courses/1/exams/11/") {
         return Promise.resolve(jsonResponse(detail, status));
       }
+      if (url === "/api/v1/learner/courses/1/exams/11/files/101/page-text/") {
+        return Promise.resolve(
+          jsonResponse({
+            status: "complete",
+            pages: [
+              { page: 1, text: "Midterm answers in plain text", source: "ocr" },
+            ],
+          }),
+        );
+      }
       if (
         url === "/api/v1/learner/courses/1/exams/11/regrade-requests/" &&
         method === "POST"
@@ -337,5 +347,24 @@ describe("LearnerExamPage", () => {
     expect(
       screen.queryByRole("button", { name: "Request a regrade" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("LearnerExamPage — LA-01 transcript", () => {
+  it("renders the extracted page-text transcript disclosure", async () => {
+    stubFetch();
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { name: "Midterm" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("Text transcript of the scanned PDF"),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("Midterm answers in plain text"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Page 1" }),
+    ).toBeInTheDocument();
   });
 });

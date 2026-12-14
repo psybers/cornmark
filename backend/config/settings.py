@@ -276,6 +276,7 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_ROUTES = {
     "accounts.*": {"queue": "sync"},
     "jobs.run_job_heavy": {"queue": "heavy"},
+    "lms.extract_page_texts": {"queue": "heavy"},
     "jobs.run_job_runner": {"queue": "runner"},
     "jobs.*": {"queue": "sync"},
 }

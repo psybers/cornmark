@@ -30,6 +30,7 @@ from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course
 from apps.lms.models import Enrollment, Submission, SubmissionFile
+from apps.lms.page_text import page_text_document
 from apps.pdfassignments import extensions, uploads
 from apps.pdfassignments.api import _pdf
 from apps.pdfassignments.groups_api import _learner_scope
@@ -380,6 +381,36 @@ class LearnerPdfSubmissionFileView(APIView):
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
         return response
+
+
+class LearnerPdfSubmissionFilePageTextSerializer(serializers.Serializer[dict[str, Any]]):
+    status = serializers.CharField(read_only=True)
+    pages = serializers.ListField(child=serializers.DictField(), read_only=True)
+
+
+class LearnerPdfSubmissionFilePageTextView(APIView):
+    """GET the per-page text alternative for one of the caller's files.
+
+    Same subject scoping as the file stream — a learner only ever reads
+    their own submission's text. Extraction is lazy-triggered on first
+    read so pre-existing uploads gain the alternative on first view
+    (LA-01/LA-09).
+    """
+
+    @extend_schema(responses={200: LearnerPdfSubmissionFilePageTextSerializer})
+    def get(self, request: Request, course_id: str, pdf_id: int, file_id: int) -> Response:
+        _course, pdf, enrollment = _learner_scope(request, course_id, pdf_id)
+        submission = uploads.learner_submission_for(pdf, enrollment)
+        if submission is None:
+            raise Http404
+        submission_file = get_object_or_404(
+            SubmissionFile,
+            pk=file_id,
+            version__submission=submission,
+            status=SubmissionFile.Status.IMPORTED,
+            object_key__isnull=False,
+        )
+        return Response(page_text_document(submission_file))
 
 
 # --- Staff views ----------------------------------------------------------

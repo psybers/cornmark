@@ -42,11 +42,13 @@ function renderEditor({
   pageCount = 3,
   editable = true,
   onSaveAll,
+  pageTexts,
 }: {
   items?: SelectionItem[];
   pageCount?: number;
   editable?: boolean;
   onSaveAll?: (changes: PageSelectionChange[]) => Promise<SelectionItem[]>;
+  pageTexts?: { page: number; text: string; source: string }[];
 } = {}) {
   const saveMock = onSaveAll ?? vi.fn(async () => items);
   render(
@@ -56,6 +58,7 @@ function renderEditor({
       editable={editable}
       pdfUrl="/api/v1/learner/courses/1/assignments/7/submission/files/71/"
       onSaveAll={saveMock}
+      pageTexts={pageTexts}
     />,
   );
   return saveMock;
@@ -272,5 +275,39 @@ describe("PageSelectionThumbEditor", () => {
     expect(
       screen.getByText("This assignment has no graded outline questions yet."),
     ).toBeInTheDocument();
+  });
+});
+
+describe("PageSelectionThumbEditor — LA-09 page text", () => {
+  const TEXTS = [
+    { page: 1, text: "Answer to problem one: x equals 4", source: "embedded" },
+    { page: 2, text: "Work for problem two", source: "ocr" },
+  ];
+
+  it("exposes a text digest in each thumb's accessible description", () => {
+    renderEditor({ pageTexts: TEXTS });
+    const thumb = screen.getByRole("button", { name: /^Page 1 —/ });
+    expect(thumb).toHaveAccessibleDescription(/Answer to problem one/);
+  });
+
+  it("renders an expandable page-text disclosure per thumbnail", async () => {
+    renderEditor({ pageTexts: TEXTS });
+    const summaries = screen.getAllByText("Page text");
+    expect(summaries.length).toBe(3);
+    expect(screen.getByText("Work for problem two")).toBeInTheDocument();
+  });
+
+  it("notes pages with no recoverable text", () => {
+    renderEditor({
+      pageTexts: [{ page: 3, text: "", source: "none" }],
+    });
+    expect(
+      screen.getAllByText(/No text could be recovered from this page/).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("renders no disclosures when page text is unavailable", () => {
+    renderEditor();
+    expect(screen.queryByText("Page text")).not.toBeInTheDocument();
   });
 });

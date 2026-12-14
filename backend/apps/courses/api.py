@@ -52,6 +52,7 @@ from apps.lms.models import (
     SubmissionFile,
     SubmissionVersion,
 )
+from apps.lms.page_text import page_text_document
 from apps.pdfassignments.models import PdfAssignment
 from apps.projects.models import CodeProject, ProjectSyncPrompt
 from apps.quizzes.models import Quiz
@@ -1721,6 +1722,43 @@ class LearnerExamFileView(APIView):
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
         return response
+
+
+class LearnerExamFilePageTextSerializer(serializers.Serializer[dict[str, Any]]):
+    status = serializers.CharField(read_only=True)
+    pages = serializers.ListField(child=serializers.DictField(), read_only=True)
+
+
+class LearnerExamFilePageTextView(APIView):
+    """GET the per-page text alternative for the learner's own exam file.
+
+    Same release-gated, active-version scoping as the file stream. The
+    scan's text comes from the shared extraction pipeline (embedded
+    text layer when present, OCR otherwise) so screen-reader users can
+    read their graded exam as text (LA-01). First read lazy-triggers
+    extraction for content created before the pipeline existed.
+    """
+
+    @extend_schema(responses={200: LearnerExamFilePageTextSerializer})
+    def get(self, request: Request, course_id: str, assignment_id: int, file_id: int) -> Response:
+        _course, enrollment, assignment = _learner_released_exam_context(
+            request, course_id, assignment_id
+        )
+        version = _learner_active_version(assignment, enrollment)
+        if version is None:
+            raise Http404
+        submission_file = get_object_or_404(
+            SubmissionFile,
+            pk=file_id,
+            version=version,
+            status=SubmissionFile.Status.IMPORTED,
+        )
+        if not submission_file.object_key:
+            raise Http404
+        # ADR 0066 redaction of handwritten identity regions is scoped to
+        # staff surfaces; this endpoint only ever serves the owning
+        # learner their own scan, so the raw-scan OCR text is safe here.
+        return Response(page_text_document(submission_file))
 
 
 class LearnerEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):

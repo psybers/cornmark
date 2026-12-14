@@ -23,6 +23,7 @@ from apps.courses.api import (
     CourseSettingsView,
     LearnerEnrollmentListView,
     LearnerExamDetailView,
+    LearnerExamFilePageTextView,
     LearnerExamFileView,
     LearnerExamListView,
     LearnerExamRegradeRequestCreateView,
@@ -127,6 +128,11 @@ urlpatterns = [
         "learner/courses/<str:course_id>/exams/<int:assignment_id>/files/<int:file_id>/",
         LearnerExamFileView.as_view(),
         name="learner-exam-file",
+    ),
+    path(
+        "learner/courses/<str:course_id>/exams/<int:assignment_id>/files/<int:file_id>/page-text/",
+        LearnerExamFilePageTextView.as_view(),
+        name="learner-exam-file-page-text",
     ),
     path(
         "learner/courses/<str:course_id>/exams/<int:assignment_id>/regrade-requests/",

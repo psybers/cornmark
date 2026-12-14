@@ -540,6 +540,20 @@ class SubmissionFile(models.Model):
         UNSUPPORTED = "unsupported", _("Unsupported")
         FAILED = "failed", _("Failed")
 
+    class PageTextStatus(models.TextChoices):
+        """Extraction lifecycle for the per-page text alternative (LA-01).
+
+        NONE: never dispatched (pre-existing or not yet triggered).
+        PENDING: extraction dispatched/in flight. COMPLETE: ``page_texts``
+        is authoritative. FAILED: extraction failed; the lazy learner-read
+        path re-dispatches so transient worker loss self-heals.
+        """
+
+        NONE = "none", _("Not extracted")
+        PENDING = "pending", _("Extraction pending")
+        COMPLETE = "complete", _("Extraction complete")
+        FAILED = "failed", _("Extraction failed")
+
     version = models.ForeignKey(SubmissionVersion, on_delete=models.CASCADE, related_name="files")
     position = models.PositiveIntegerField()
     provider_file_id = models.CharField(max_length=255)
@@ -555,6 +569,15 @@ class SubmissionFile(models.Model):
     # file PENDING and record the last attempt's error here instead.
     import_error = models.CharField(max_length=500, null=True, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.IMPORTED)
+    # Per-page plain-text alternative (LA-01/LA-09): a list of
+    # {"page", "text", "source"} entries written by the heavy-queue
+    # extraction task — embedded text for born-digital pages, OCR for
+    # scanned ones. Empty until extraction completes.
+    page_texts = models.JSONField(default=list, blank=True)
+    page_text_status = models.CharField(
+        max_length=20, choices=PageTextStatus.choices, default=PageTextStatus.NONE
+    )
+    page_text_dispatched_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

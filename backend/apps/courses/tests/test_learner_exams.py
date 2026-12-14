@@ -570,3 +570,76 @@ def test_exam_file_canvas_import_serves_raw_under_anonymous(
     response = client.get(url)
     assert response.status_code == 200
     assert b"".join(cast(Any, response).streaming_content) == b"%PDF-1.4 canvas"
+
+
+@pytest.mark.django_db
+def test_exam_file_page_text_end_to_end(
+    client: Client, course: Course, instructor: User, learner: Any, private_root: Path
+) -> None:
+    """LA-01: the page-text endpoint mirrors the file stream's release
+    gating and ownership scope; first read lazy-dispatches extraction,
+    which completes inline under eager test execution."""
+    from apps.lms.pdf_fixtures import PdfPage, build_pdf
+
+    user, enrollment = learner
+    assignment = _exam_assignment(course)
+    version = _graded_version(_submission(enrollment, assignment), assignment)
+    data = build_pdf(
+        [
+            PdfPage(
+                "Midterm answers",
+                lines=("My answer to question one is long enough to be embedded text.",),
+            )
+        ]
+    )
+    exam_file = _exam_file(version, "learner-exams/pt-own.pdf")
+    default_store.put("learner-exams/pt-own.pdf", data)
+    url = (
+        f"/api/v1/learner/courses/{course.pk}/exams/{assignment.pk}/files/{exam_file.pk}/page-text/"
+    )
+
+    client.force_login(user)
+    # Unreleased: hidden, same as the file stream.
+    assert client.get(url).status_code == 404
+
+    release_exam_grades(assignment=assignment, actor=instructor)
+    response = client.get(url)
+    assert response.status_code == 200, response.content
+    body = response.json()
+    assert body["status"] == "complete"
+    assert len(body["pages"]) == 1
+    assert body["pages"][0]["source"] == "embedded"
+    assert "My answer to question one" in body["pages"][0]["text"]
+
+
+@pytest.mark.django_db
+def test_exam_file_page_text_scoped_to_own_version(
+    client: Client,
+    course: Course,
+    connection: LmsConnection,
+    instructor: User,
+    learner: Any,
+    private_root: Path,
+) -> None:
+    user, enrollment = learner
+    assignment = _exam_assignment(course)
+    version = _graded_version(_submission(enrollment, assignment), assignment)
+    exam_file = _exam_file(version, "learner-exams/pt-scope.pdf")
+    default_store.put("learner-exams/pt-scope.pdf", b"%PDF-1.4 scope")
+
+    other_student = Student.objects.create(
+        connection=connection, provider_user_id="stu-pt2", name="Other Student"
+    )
+    other_enrollment = Enrollment.objects.create(course=course, student=other_student)
+    other_version = _graded_version(_submission(other_enrollment, assignment), assignment)
+    other_file = _exam_file(other_version, "learner-exams/pt-other.pdf")
+    release_exam_grades(assignment=assignment, actor=instructor)
+
+    client.force_login(user)
+    base = f"/api/v1/learner/courses/{course.pk}/exams/{assignment.pk}/files"
+    # Another student's file id is out of scope even on the same exam.
+    assert client.get(f"{base}/{other_file.pk}/page-text/").status_code == 404
+
+    outsider = User.objects.create_user(email="pt-outsider@example.com", password="pw")
+    client.force_login(outsider)
+    assert client.get(f"{base}/{exam_file.pk}/page-text/").status_code == 404

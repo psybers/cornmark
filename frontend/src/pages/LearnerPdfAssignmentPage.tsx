@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useParams } from "react-router";
 
 import {
+  getLearnerPdfFilePageText,
   ApiError,
   getLearnerPdfAssignment,
   learnerPdfSubmissionFileUrl,
@@ -24,6 +25,10 @@ import { HelpLink } from "../components/HelpLink";
 import { LearnerPdfGradesSection } from "../components/LearnerPdfGradesSection";
 import { LearnerPdfGroupSection } from "../components/LearnerPdfGroupSection";
 import { LearnerPdfSelectionsSection } from "../components/LearnerPdfSelectionsSection";
+import {
+  PageTextTranscript,
+  usePageTextDocument,
+} from "../components/PageTextTranscript";
 import { NewTabLink } from "../components/NewTabLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { StatusText } from "../components/StatusText";
@@ -68,6 +73,24 @@ export function LearnerPdfAssignmentPage() {
   const [fileName, setFileName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+
+  // LA-01: per-page text transcript of the active attempt's first file —
+  // the same document the page-selection thumbnails render.
+  const activeFileId = (() => {
+    if (!pdf) return null;
+    const detail = asSubmissionDetail(pdf.submission_detail);
+    return detail?.versions?.[0]?.files?.[0]?.id ?? null;
+  })();
+  const pageTextFetcher = useCallback(() => {
+    if (!courseId || activeFileId === null) {
+      return Promise.reject(new Error("no file"));
+    }
+    return getLearnerPdfFilePageText(courseId, pid, activeFileId);
+  }, [courseId, pid, activeFileId]);
+  const { doc: pageTextDoc, error: pageTextError } = usePageTextDocument(
+    activeFileId !== null ? pageTextFetcher : null,
+    [activeFileId],
+  );
   const fieldTargets: FieldErrorTargets = {
     file: { id: "pdf-submission-file", label: "PDF file" },
   };
@@ -199,6 +222,16 @@ export function LearnerPdfAssignmentPage() {
           pageCount={versions[0]?.page_count ?? null}
           fileId={versions[0]?.files[0]?.id ?? null}
         />
+      ) : null}
+
+      {activeFileId !== null ? (
+        <section aria-label="Text transcript of your submission">
+          <PageTextTranscript
+            doc={pageTextDoc}
+            error={pageTextError}
+            headingLevel="h2"
+          />
+        </section>
       ) : null}
 
       <section

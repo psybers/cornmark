@@ -4491,6 +4491,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/learner/courses/{course_id}/assignments/{pdf_id}/submission/files/{file_id}/page-text/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET the per-page text alternative for one of the caller's files.
+         *
+         *     Same subject scoping as the file stream — a learner only ever reads
+         *     their own submission's text. Extraction is lazy-triggered on first
+         *     read so pre-existing uploads gain the alternative on first view
+         *     (LA-01/LA-09).
+         */
+        get: operations["learner_courses_assignments_submission_files_page_text_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/learner/courses/{course_id}/assignments/{pdf_id}/template/file/": {
         parameters: {
             query?: never;
@@ -4771,6 +4795,31 @@ export interface paths {
          *     LMS-imported files carry no marked regions and serve unchanged.
          */
         get: operations["learner_courses_exams_files_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learner/courses/{course_id}/exams/{assignment_id}/files/{file_id}/page-text/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET the per-page text alternative for the learner's own exam file.
+         *
+         *     Same release-gated, active-version scoping as the file stream. The
+         *     scan's text comes from the shared extraction pipeline (embedded
+         *     text layer when present, OCR otherwise) so screen-reader users can
+         *     read their graded exam as text (LA-01). First read lazy-triggers
+         *     extraction for content created before the pipeline existed.
+         */
+        get: operations["learner_courses_exams_files_page_text_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6618,6 +6667,12 @@ export interface components {
             readonly page_count: number | null;
             readonly status: string;
         };
+        LearnerExamFilePageText: {
+            readonly status: string;
+            readonly pages: {
+                [key: string]: unknown;
+            }[];
+        };
         /** @description One leaf question on the learner's exam with its result. */
         LearnerExamQuestion: {
             readonly id: number;
@@ -6821,6 +6876,12 @@ export interface components {
             readonly description: string;
             readonly points: string | null;
             readonly group: string | null;
+        };
+        LearnerPdfSubmissionFilePageText: {
+            readonly status: string;
+            readonly pages: {
+                [key: string]: unknown;
+            }[];
         };
         /** @description Minimal published-project discovery for approved learners. */
         LearnerProject: {
@@ -35021,6 +35082,74 @@ export interface operations {
             };
         };
     };
+    learner_courses_assignments_submission_files_page_text_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                file_id: number;
+                pdf_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnerPdfSubmissionFilePageText"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     learner_courses_assignments_template_file_retrieve: {
         parameters: {
             query?: never;
@@ -36113,6 +36242,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": string;
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    learner_courses_exams_files_page_text_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnerExamFilePageText"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */

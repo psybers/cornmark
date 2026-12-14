@@ -61,6 +61,11 @@ interface PageSelectionThumbEditorProps {
   pdfUrl: string;
   /** Persists all changed questions at once; resolves to the updated items. */
   onSaveAll: (changes: PageSelectionChange[]) => Promise<SelectionItem[]>;
+  /** Per-page extracted text (LA-09): exposed as a digest in each
+   * thumbnail's accessible description and an expandable disclosure
+   * beneath it, so page content can be identified without reading the
+   * thumbnail visually. */
+  pageTexts?: { page: number; text: string; source: string }[];
 }
 
 interface QuestionDraft {
@@ -137,6 +142,8 @@ interface PageThumbProps {
   chips: PageChip[];
   disabled: boolean;
   onToggle: () => void;
+  /** Extracted page text for the LA-09 digest + disclosure. */
+  pageText?: string;
   children: ReactNode;
 }
 
@@ -147,41 +154,73 @@ function PageThumb({
   chips,
   disabled,
   onToggle,
+  pageText,
   children,
 }: PageThumbProps) {
   const chipLabel =
     chips.length > 0
       ? `; also marked for ${chips.map((c) => `Q${c.number}`).join(", ")}`
       : "";
+  // LA-09: the thumbnail image is the only way to tell what a page
+  // contains visually — expose the extracted text as a screen-reader
+  // digest on the toggle itself and as an expandable disclosure below
+  // it (native <details> is keyboard/AT operable). Interactive content
+  // cannot nest inside the toggle button, so the two are siblings in a
+  // fixed-width container.
+  const digest =
+    pageText && pageText.trim()
+      ? pageText.trim().slice(0, 200) + (pageText.trim().length > 200 ? "…" : "")
+      : "";
+  const digestId = `page-thumb-digest-${page}`;
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      aria-label={`Page ${page} — ${stateLabel}${chipLabel}`}
-      aria-pressed={pressed}
-      onClick={onToggle}
-      className={`relative block w-[144px] shrink-0 rounded-md border bg-white p-1 text-left focus-visible:outline-2 focus-visible:outline-sky-600 ${
-        pressed ? "border-sky-500 ring-1 ring-sky-400" : "border-slate-200 hover:border-sky-300"
-      } ${disabled ? "cursor-default" : "cursor-pointer"}`}
-    >
-      {children}
-      <span className="absolute left-1.5 top-1.5 rounded bg-slate-900/70 px-1 py-0.5 text-[10px] font-medium text-white">
-        p{page}
-      </span>
-      {chips.length > 0 ? (
-        <span className="absolute bottom-1.5 left-1.5 flex flex-wrap gap-0.5">
-          {chips.map((chip) => (
-            <span
-              key={chip.questionId}
-              title={chip.title}
-              className={`rounded px-1 py-0.5 text-[10px] font-semibold leading-none text-white ${chip.colorClass}`}
-            >
-              Q{chip.number}
-            </span>
-          ))}
+    <div className="w-[144px] shrink-0">
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label={`Page ${page} — ${stateLabel}${chipLabel}`}
+        aria-describedby={digest ? digestId : undefined}
+        aria-pressed={pressed}
+        onClick={onToggle}
+        className={`relative block w-full rounded-md border bg-white p-1 text-left focus-visible:outline-2 focus-visible:outline-sky-600 ${
+          pressed ? "border-sky-500 ring-1 ring-sky-400" : "border-slate-200 hover:border-sky-300"
+        } ${disabled ? "cursor-default" : "cursor-pointer"}`}
+      >
+        {children}
+        <span className="absolute left-1.5 top-1.5 rounded bg-slate-900/70 px-1 py-0.5 text-[10px] font-medium text-white">
+          p{page}
         </span>
+        {chips.length > 0 ? (
+          <span className="absolute bottom-1.5 left-1.5 flex flex-wrap gap-0.5">
+            {chips.map((chip) => (
+              <span
+                key={chip.questionId}
+                title={chip.title}
+                className={`rounded px-1 py-0.5 text-[10px] font-semibold leading-none text-white ${chip.colorClass}`}
+              >
+                Q{chip.number}
+              </span>
+            ))}
+          </span>
+        ) : null}
+      </button>
+      {pageText !== undefined ? (
+        <>
+          <span id={digestId} className="sr-only">
+            {digest ? `Page content: ${digest}` : ""}
+          </span>
+          <details className="mt-0.5">
+            <summary className="cursor-pointer text-[11px] text-slate-600 hover:text-slate-800">
+              Page text
+            </summary>
+            <p className="mt-0.5 max-h-40 overflow-y-auto whitespace-pre-wrap rounded border border-slate-100 bg-slate-50 p-1 text-[11px] text-slate-700">
+              {pageText.trim()
+                ? pageText.trim()
+                : "No text could be recovered from this page — it may be blank or handwritten."}
+            </p>
+          </details>
+        </>
       ) : null}
-    </button>
+    </div>
   );
 }
 
@@ -191,6 +230,7 @@ export function PageSelectionThumbEditor({
   editable,
   pdfUrl,
   onSaveAll,
+  pageTexts,
 }: PageSelectionThumbEditorProps) {
   const [drafts, setDrafts] = useState<Record<number, QuestionDraft>>(() =>
     buildDrafts(items, pageCount),
@@ -376,6 +416,9 @@ export function PageSelectionThumbEditor({
         stateLabel={stateLabel}
         chips={chips}
         disabled={thumbDisabled}
+        pageText={
+          pageTexts ? (pageTexts.find((t) => t.page === page)?.text ?? "") : undefined
+        }
         onToggle={() => {
           if (activeItem) togglePage(activeItem.question_id, page);
         }}
