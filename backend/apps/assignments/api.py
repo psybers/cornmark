@@ -1,7 +1,7 @@
 """Assignment outline API (P04-01).
 
 Reads are open to any course member (instructors and TAs both need the
-outline for grading); every mutation is instructor-only — TAs grade
+outline for grading); outline/rubric mutations are instructor-only — TAs grade
 confirmed submissions but do not edit setup (PLAN.md §3, AGENTS.md).
 Non-members get the same 404 as unrelated users; TA writes get 403.
 
@@ -315,9 +315,9 @@ class AssignmentRegradeWindowView(APIView):
     )
     def patch(self, request: Request, course_id: str, assignment_id: int) -> Response:
         course, assignment, membership = _course_assignment(request, course_id, assignment_id)
-        if membership.role != CourseMember.Role.INSTRUCTOR:
+        if membership.role not in (CourseMember.Role.INSTRUCTOR, CourseMember.Role.TA):
             raise exceptions.PermissionDenied(
-                "Only course instructors can edit assignment settings."
+                "Only course instructors and TAs can edit assignment settings."
             )
         serializer = AssignmentRegradeWindowUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)

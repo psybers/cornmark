@@ -6728,7 +6728,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-template/": {
             "get": {
                 "operationId": "courses_assignments_exam_template_retrieve",
-                "description": "GET current template; POST upload blank PDF (multipart ``file``).",
+                "description": "GET/POST/DELETE the uploaded-scan exam configuration.\n\nPOST creates the exam by uploading its initial blank PDF. DELETE removes\nthe configuration before scan/submission work exists.",
                 "parameters": [
                     {
                         "in": "path",
@@ -6820,7 +6820,7 @@
             },
             "post": {
                 "operationId": "courses_assignments_exam_template_create",
-                "description": "GET current template; POST upload blank PDF (multipart ``file``).",
+                "description": "GET/POST/DELETE the uploaded-scan exam configuration.\n\nPOST creates the exam by uploading its initial blank PDF. DELETE removes\nthe configuration before scan/submission work exists.",
                 "parameters": [
                     {
                         "in": "path",
@@ -6875,6 +6875,121 @@
                             }
                         },
                         "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "exam_template_destroy",
+                "description": "GET/POST/DELETE the uploaded-scan exam configuration.\n\nPOST creates the exam by uploading its initial blank PDF. DELETE removes\nthe configuration before scan/submission work exists.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
                     },
                     "401": {
                         "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
@@ -43293,6 +43408,10 @@
                         },
                         "readOnly": true
                     },
+                    "can_delete": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -43306,6 +43425,7 @@
                 },
                 "required": [
                     "assignment_id",
+                    "can_delete",
                     "created_at",
                     "current_revision",
                     "id",

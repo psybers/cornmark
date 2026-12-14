@@ -28,6 +28,7 @@ ROUTES = [
     ("post", "exam-duplicate/"),
     ("get", "exam-template/"),
     ("post", "exam-template/"),
+    ("delete", "exam-template/"),
     ("get", "exam-template/versions/"),
     ("post", "exam-template/versions/"),
     ("patch", "exam-template/versions/1/"),
@@ -60,9 +61,11 @@ ROUTES = [
 
 # Routes whose object read/write workflow is now shared with TAs. The
 # complement stays instructor-only even when it shares a URL or helper
-# with a shared route (for example GET vs POST exam-template).
+# with a shared route (for example GET vs POST exam-template versions).
 TA_SHARED_ROUTES = {
     ("get", "exam-template/"),
+    ("post", "exam-template/"),
+    ("delete", "exam-template/"),
     ("get", "exam-template/versions/"),
     ("get", "exam-batches/"),
     ("post", "exam-batches/"),

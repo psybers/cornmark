@@ -711,6 +711,15 @@ export function uploadExamTemplate(
   });
 }
 
+export function deleteExamTemplate(
+  courseId: string,
+  assignmentId: number,
+): Promise<void> {
+  return apiFetch<void>(`${examBase(courseId, assignmentId)}/`, {
+    method: "DELETE",
+  });
+}
+
 export function updateExamTemplateRevision(
   courseId: string,
   assignmentId: number,

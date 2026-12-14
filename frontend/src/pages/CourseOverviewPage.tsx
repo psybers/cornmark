@@ -70,18 +70,17 @@ function assignmentMapping(a: Assignment, project: CodeProjectListItem | undefin
 
 // The overview action is the last enabled phase link on the exams page:
 // Review needs grades, Grading confirmed matches, Matches batches,
-// Batches a template; Outline and Template (instructor-only) are always
-// enabled when shown. Returns [label, path suffix].
+// Batches a template; Outline and initial Template setup are always
+// enabled for staff when shown. Returns [label, path suffix].
 function examStage(
   a: Assignment,
-  isInstructor: boolean,
   isStaff: boolean,
 ): readonly [string, string] {
   if (a.has_grades) return ["Review", "review"];
   if (a.has_confirmed_matches) return ["Grading", "grading-matrix"];
   if (isStaff && a.has_batches) return ["Matches", "verify-matches"];
   if (isStaff && a.has_template) return ["Batches", "scan-batches"];
-  if (isInstructor) return ["Template", "exam-template"];
+  if (isStaff) return ["Template", "exam-template"];
   return ["Outline", "outline"];
 }
 
@@ -593,7 +592,7 @@ export function CourseOverviewPage() {
                   const quiz = quizByAssignmentId.get(a.id);
                   const mapping = assignmentMapping(a, project);
                   const stage =
-                    mapping === "exam" ? examStage(a, isInstructor, isStaff) : null;
+                    mapping === "exam" ? examStage(a, isStaff) : null;
                   const chip = assignmentStateChip(a, project, pdf, quiz);
                   return (
                     <tr key={a.id} className="border-b border-slate-100 last:border-0">

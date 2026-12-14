@@ -120,10 +120,19 @@ def test_patch_rejects_negative_days(
     assert response.status_code == 400
 
 
-def test_patch_is_instructor_only(
+def test_ta_can_patch_override(
     course: Course, assignment: Assignment, ta: User, members: None
 ) -> None:
     client = Client()
     client.force_login(ta)
     response = _patch(client, _url(course, assignment), {"regrade_request_window_days": 3})
-    assert response.status_code == 403
+    assert response.status_code == 200
+    assert response.json()["regrade_request_window_days"] == 3
+
+
+def test_patch_non_member_gets_404(course: Course, assignment: Assignment) -> None:
+    outsider = User.objects.create_user(email="outsider@example.com", password="pw")
+    client = Client()
+    client.force_login(outsider)
+    response = _patch(client, _url(course, assignment), {"regrade_request_window_days": 3})
+    assert response.status_code == 404

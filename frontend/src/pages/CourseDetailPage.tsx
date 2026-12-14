@@ -44,7 +44,6 @@ function isExamMapped(assignment: Assignment): boolean {
 function currentExamPath(
   courseId: string,
   assignment: Assignment,
-  isInstructor: boolean,
   isStaff: boolean,
 ): string {
   const sharedBase = `/courses/${courseId}/assignments/${assignment.id}`;
@@ -53,7 +52,7 @@ function currentExamPath(
   if (assignment.has_confirmed_matches) return `${sharedBase}/grading-matrix`;
   if (isStaff && assignment.has_batches) return `${examBase}/verify-matches`;
   if (isStaff && assignment.has_template) return `${examBase}/scan-batches`;
-  if (isInstructor) return `${examBase}/exam-template`;
+  if (isStaff) return `${examBase}/exam-template`;
   return `${examBase}/outline`;
 }
 
@@ -122,13 +121,15 @@ export function CourseDetailPage() {
         title="Exams"
         description="Instructors configure templates and exports; instructors and TAs upload scans, match, grade, and review."
         actions={
-          isInstructor ? (
+          isStaff ? (
             <>
-              <Button variant="secondary" size="lg" className="border-sky-700 text-sky-700 hover:bg-sky-50"
-                onClick={() => setShowDuplicate(true)}
-              >
-                Duplicate
-              </Button>
+              {isInstructor ? (
+                <Button variant="secondary" size="lg" className="border-sky-700 text-sky-700 hover:bg-sky-50"
+                  onClick={() => setShowDuplicate(true)}
+                >
+                  Duplicate
+                </Button>
+              ) : null}
               {!showNewExam ? (
                 <Button variant="primary" size="lg"
                   onClick={() => setShowNewExam(true)}
@@ -180,7 +181,7 @@ export function CourseDetailPage() {
               ? "Assignments appear here after a sync imports them from the LMS."
               : isInstructor
                 ? "Use New exam to map an LMS assignment to CornMark exam grading."
-                : "An instructor can map an LMS assignment to CornMark exam grading."
+                : "An instructor or TA can map an LMS assignment to CornMark exam grading."
           }
         />
       ) : (
@@ -206,7 +207,7 @@ export function CourseDetailPage() {
                 <tr key={a.id} className="border-b border-slate-100 last:border-0">
                   <td className="px-3 py-2">
                     <InlineRouterLink
-                      to={currentExamPath(courseId ?? "", a, isInstructor, isStaff)}
+                      to={currentExamPath(courseId ?? "", a, isStaff)}
                     >
                       {a.name}
                     </InlineRouterLink>{" "}
@@ -225,7 +226,7 @@ export function CourseDetailPage() {
                       >
                         Outline
                       </PhaseLink>
-                      {isInstructor ? (
+                      {isStaff ? (
                         <PhaseLink
                           to={`/courses/${courseId}/exams/${a.id}/exam-template`}
                         >

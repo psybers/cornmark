@@ -914,12 +914,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description GET current template; POST upload blank PDF (multipart ``file``). */
+        /**
+         * @description GET/POST/DELETE the uploaded-scan exam configuration.
+         *
+         *     POST creates the exam by uploading its initial blank PDF. DELETE removes
+         *     the configuration before scan/submission work exists.
+         */
         get: operations["courses_assignments_exam_template_retrieve"];
         put?: never;
-        /** @description GET current template; POST upload blank PDF (multipart ``file``). */
+        /**
+         * @description GET/POST/DELETE the uploaded-scan exam configuration.
+         *
+         *     POST creates the exam by uploading its initial blank PDF. DELETE removes
+         *     the configuration before scan/submission work exists.
+         */
         post: operations["courses_assignments_exam_template_create"];
-        delete?: never;
+        /**
+         * @description GET/POST/DELETE the uploaded-scan exam configuration.
+         *
+         *     POST creates the exam by uploading its initial blank PDF. DELETE removes
+         *     the configuration before scan/submission work exists.
+         */
+        delete: operations["exam_template_destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6004,6 +6020,7 @@ export interface components {
             readonly assignment_id: number;
             readonly current_revision: components["schemas"]["Revision"];
             readonly versions: components["schemas"]["TemplateVersion"][];
+            readonly can_delete: boolean;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -14492,6 +14509,99 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ExamTemplate"];
                 };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    exam_template_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {

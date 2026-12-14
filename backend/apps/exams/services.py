@@ -45,7 +45,7 @@ from apps.exams.render import (
 from apps.jobs.models import Job, JobItem
 from apps.jobs.services import create_job
 from apps.jobs.tasks import JobAborted
-from apps.lms.models import Assignment, Enrollment, SubmissionFile, SubmissionVersion
+from apps.lms.models import Assignment, Enrollment, Submission, SubmissionFile, SubmissionVersion
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.storage import default_store
 from config.exceptions import ConflictError
@@ -257,6 +257,59 @@ def create_template(*, assignment: Assignment, actor: Any, pdf_bytes: bytes) -> 
     Assignment.objects.filter(pk=assignment.pk).update(ingestion_mode="uploaded_scans")
     assignment.ingestion_mode = "uploaded_scans"
     return template
+
+
+def _assignment_has_submission_work(assignment: Assignment) -> bool:
+    """Whether the assignment carries real submission history.
+
+    Placeholder ``missing`` rows are bookkeeping and may be removed;
+    submitted/excluded rows or any versioned attempt pin the exam.
+    """
+    submissions = assignment.submissions.all()
+    return (
+        submissions.exclude(state=Submission.State.MISSING).exists()
+        or submissions.filter(versions__isnull=False).exists()
+    )
+
+
+def exam_template_can_delete(template: ExamTemplate) -> bool:
+    """Whether the exam configuration currently satisfies the delete guard."""
+    return not template.scan_batches.exists() and not _assignment_has_submission_work(
+        template.assignment
+    )
+
+
+def delete_exam_template(*, template: ExamTemplate) -> None:
+    """Delete an uploaded-scan exam configuration before scan/submission work.
+
+    Mirrors PDF-assignment profile deletion: the shared outline/rubric draft
+    belongs to the LMS assignment and intentionally remains. Scan batches are
+    not cascaded implicitly because they are learner-work evidence; staff can
+    delete eligible batches first, then delete the exam configuration.
+    """
+    object_keys: list[str] = []
+    with transaction.atomic():
+        assignment = Assignment.objects.select_for_update().get(pk=template.assignment_id)
+        locked = ExamTemplate.objects.select_for_update().get(pk=template.pk)
+        if locked.scan_batches.exists():
+            raise ConflictError("Delete the exam's scan batches before deleting the exam.")
+        if _assignment_has_submission_work(assignment):
+            raise ConflictError("Exams with submissions cannot be deleted.")
+        object_keys = list(locked.revisions.values_list("object_key", flat=True))
+        # ``current_revision`` links are PROTECTed; detach them before the
+        # template cascade removes versions/revisions.
+        TemplateVersion.objects.filter(template=locked).update(current_revision=None)
+        locked.current_revision = None
+        locked.save(update_fields=["current_revision", "updated_at"])
+        assignment.submissions.filter(state=Submission.State.MISSING).delete()
+        assignment_id = assignment.pk
+        locked.delete()
+        Assignment.objects.filter(pk=assignment_id).update(ingestion_mode="lms_submissions")
+    # Orphaned objects are also collected by cleanup_private_files; delete
+    # eagerly after commit-shaped service completion, matching batch deletion.
+    for key in object_keys:
+        with contextlib.suppress(Exception):
+            default_store.delete(key)
 
 
 def _leaf_question_ids(assignment: Assignment) -> list[int]:
@@ -1203,6 +1256,9 @@ def create_scan_batch(
     of rejecting when its packet size does not divide the scan. Held
     batches validate divisibility when ``set_batch_version`` pins one.
     """
+    # Serialize with exam deletion: a concurrent delete must either win before
+    # this batch is created or observe the batch and refuse deletion.
+    template = ExamTemplate.objects.select_for_update().get(pk=template.pk)
     resolved_version = version
     if hold_for_version:
         if resolved_version is not None:

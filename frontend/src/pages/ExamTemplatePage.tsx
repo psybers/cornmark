@@ -59,6 +59,7 @@ export function ExamTemplatePage() {
   }>();
   const aid = Number(assignmentId);
   const [isInstructor, setIsInstructor] = useState(false);
+  const [isStaff, setIsStaff] = useState(false);
   const [template, setTemplate] = useState<ExamTemplate | null>(null);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +72,7 @@ export function ExamTemplatePage() {
         getExamTemplate(courseId, aid),
       ]);
       setIsInstructor(course.role === "instructor");
+      setIsStaff(course.role === "instructor" || course.role === "ta");
       setTemplate(tpl);
       setMissing(false);
       setError(null);
@@ -80,6 +82,7 @@ export function ExamTemplatePage() {
         try {
           const course = await getCourse(courseId);
           setIsInstructor(course.role === "instructor");
+          setIsStaff(course.role === "instructor" || course.role === "ta");
         } catch {
           /* role stays false */
         }
@@ -88,6 +91,7 @@ export function ExamTemplatePage() {
       }
       if (e instanceof ApiError && e.status === 403) {
         setIsInstructor(false);
+        setIsStaff(false);
         setError("Only course instructors can manage exam templates.");
         return;
       }
@@ -136,7 +140,7 @@ export function ExamTemplatePage() {
         <UploadPanel
           courseId={courseId!}
           aid={aid}
-          canEdit={isInstructor}
+          canEdit={isStaff}
           onUploaded={() => void load()}
         />
       ) : template && !isInstructor ? (
@@ -213,7 +217,7 @@ function UploadPanel({
       ) : (
         <EmptyState
           title="No template configured"
-          description="An instructor must upload a blank exam PDF before uploaded scans can be matched."
+          description="An instructor or TA must upload a blank exam PDF before uploaded scans can be matched."
         />
       )}
     </section>

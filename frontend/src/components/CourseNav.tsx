@@ -553,7 +553,8 @@ export function CourseNav() {
   const activeTab = courseTabFor(context, section);
   const helpSlug = helpSlugFor(section, activeTab);
   const includeExamTemplate =
-    courseInfo?.key === context.courseId && courseInfo.role === "instructor";
+    courseInfo?.key === context.courseId &&
+    (courseInfo.role === "instructor" || courseInfo.role === "ta");
   const sectionNav =
     section && context.segments.length > 1
       ? sectionTabs(

@@ -5,7 +5,7 @@ category: Exam grading
 order: 10
 ---
 
-As a TA you work inside the same exam pipeline instructors use — **Outline → Template → Batches → Matches → Grading → Review**. You can upload scan batches, inspect and correct packet/page order, review OCR suggestions, verify or override student matches, grade, review totals, and download CSVs. Exam template management, post-grading identity correction, review approval, and LMS export remain instructor-only.
+As a TA you work inside the same exam pipeline instructors use — **Outline → Template → Batches → Matches → Grading → Review**. You can create an exam for an existing assignment by uploading its initial blank PDF, edit its regrade-request window, delete the configuration while it has no scan batches or learner submission work, upload scan batches, inspect and correct packet/page order, review OCR suggestions, verify or override student matches, grade, review totals, and download CSVs. Later template replacement/region/version management, post-grading identity correction, review approval, and LMS export remain instructor-only.
 
 ## Scan batches and matching
 
@@ -31,8 +31,8 @@ Once grades are released, learners can dispute a question. Disputes appear under
 
 ## What you can't do
 
-- Edit the outline, rubric setup, or assignment settings.
-- Upload or edit exam templates/versions, or perform post-grading identity corrections.
+- Edit the outline, rubric setup, course settings, or non-exam assignment structure.
+- Replace the blank template or edit template regions/revisions/versions after creation, or perform post-grading identity corrections.
 - Approve review results or export grades to the LMS.
 - Manage course membership or settings.
 

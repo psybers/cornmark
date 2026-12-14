@@ -149,6 +149,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0129](0129-ta-exam-scan-ingestion-and-matching.md) | TA exam scan ingestion and packet matching | Accepted |
 | [0130](0130-manual-roster-additions-and-staff-account-creation.md) | Manual roster additions and course-staff account creation | Accepted |
 | [0131](0131-roster-edit-delete-and-staff-role-overrides.md) | Roster edit/delete and staff role overrides | Accepted |
+| [0132](0132-ta-exam-creation-settings-and-deletion.md) | TA exam creation, regrade-window settings, and deletion | Accepted |
 
 ## Pending decisions
 

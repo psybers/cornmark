@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import {
+  ApiError,
+  deleteExamTemplate,
   getAssignmentRegradeWindow,
   getCourse,
+  getExamTemplate,
   listAllAssignments,
   updateAssignmentRegradeWindow,
   type Assignment,
   type AssignmentRegradeWindow,
   type CourseDetail,
+  type ExamTemplate,
 } from "../api/client";
 import {
   assessmentWindowPayload,
@@ -95,6 +99,10 @@ export function AssignmentSetupPage({
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [assignment, setAssignment] = useState<Assignment | null>(null);
   const [windowDoc, setWindowDoc] = useState<AssignmentRegradeWindow | null>(null);
+  const [examTemplate, setExamTemplate] = useState<ExamTemplate | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [windowMode, setWindowMode] = useState<RegradeWindowMode>("inherit");
   const [windowDays, setWindowDays] = useState("");
   const [windowSaving, setWindowSaving] = useState(false);
@@ -109,6 +117,7 @@ export function AssignmentSetupPage({
   const [windowSaved, setWindowSaved] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const navigate = useNavigate();
 
   const load = useCallback(async () => {
     if (!courseId || !assignmentId) return;
@@ -125,9 +134,25 @@ export function AssignmentSetupPage({
         setWindowDoc(doc);
         setWindowMode(windowModeFromAssessment(doc.regrade_request_window_days, doc.regrade_request_window_unlimited));
         setWindowDays(doc.regrade_request_window_days === null ? "" : String(doc.regrade_request_window_days));
+        if (variant === "settings") {
+          try {
+            setExamTemplate(await getExamTemplate(courseId, Number(found.id)));
+          } catch (e) {
+            if (e instanceof ApiError && e.status === 404) {
+              setExamTemplate(null);
+            } else {
+              throw e;
+            }
+          }
+        } else {
+          setExamTemplate(null);
+        }
       } else {
         setWindowDoc(null);
+        setExamTemplate(null);
       }
+      setConfirmingDelete(false);
+      setDeleteError(null);
       clearWindowErrors();
       setWindowSaved(false);
       setError(null);
@@ -136,7 +161,7 @@ export function AssignmentSetupPage({
     } finally {
       setLoaded(true);
     }
-  }, [courseId, assignmentId, clearWindowErrors]);
+  }, [courseId, assignmentId, variant, clearWindowErrors]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
@@ -178,6 +203,20 @@ export function AssignmentSetupPage({
       applyWindowApiError(e, ASSIGNMENT_WINDOW_FIELD_TARGETS, "Could not save regrade window.");
     } finally {
       setWindowSaving(false);
+    }
+  }
+
+  async function handleDeleteExam() {
+    if (!courseId || !assignment || deleteBusy) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await deleteExamTemplate(courseId, Number(assignment.id));
+      navigate(`/courses/${courseId}`);
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : "Failed to delete exam.");
+      setDeleteBusy(false);
+      setConfirmingDelete(false);
     }
   }
 
@@ -228,7 +267,7 @@ export function AssignmentSetupPage({
         ) : null}
       </div>
 
-      {(isInstructor || variant === "settings") && windowDoc ? (
+      {(isStaff || variant === "settings") && windowDoc ? (
         <section className="rounded-lg border border-slate-200 bg-white p-4">
           <h2 className="text-lg font-semibold">Regrade request window</h2>
           <p className="mt-1 text-sm text-slate-600">
@@ -244,12 +283,7 @@ export function AssignmentSetupPage({
               : ` (course default: ${windowDoc.course_regrade_request_window_days} day${windowDoc.course_regrade_request_window_days === 1 ? "" : "s"})`}
             .
           </p>
-          {!isInstructor ? (
-            <p className="mt-3 text-sm text-slate-600">
-              Only course instructors can change the regrade request window.
-            </p>
-          ) : null}
-          {isInstructor ? (
+          {isStaff ? (
             <form
               className="mt-3 grid gap-4 sm:grid-cols-2"
               onSubmit={(event) => {
@@ -306,9 +340,7 @@ export function AssignmentSetupPage({
             to={`/courses/${courseId}/exams/${assignmentId}/exam-template`}
             linkLabel="Set up exam"
             disabledReason={
-              isInstructor
-                ? undefined
-                : "Exam setup is instructor-only."
+              isStaff ? undefined : "Exam setup requires staff access."
             }
           />
           <SetupOption
@@ -339,6 +371,48 @@ export function AssignmentSetupPage({
             }
           />
         </div>
+      ) : null}
+
+      {variant === "settings" && isStaff && examTemplate?.can_delete ? (
+        <section className="rounded-lg border border-red-200 bg-red-50 p-4">
+          <h2 className="text-sm font-semibold text-red-800">Danger zone</h2>
+          {deleteError ? (
+            <p className="mt-2 text-sm text-red-700">{deleteError}</p>
+          ) : null}
+          {confirmingDelete ? (
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <span className="text-sm text-red-800">
+                Delete this exam? Its blank template and exam versions are removed.
+                The assignment outline and rubric draft remain.
+              </span>
+              <Button
+                variant="danger"
+                size="md"
+                type="button"
+                disabled={deleteBusy}
+                onClick={() => void handleDeleteExam()}
+              >
+                {deleteBusy ? "Deleting…" : "Confirm delete"}
+              </Button>
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(false)}
+                className="text-sm text-slate-600 hover:underline"
+              >
+                Keep
+              </button>
+            </div>
+          ) : (
+            <Button
+              variant="secondary"
+              size="md"
+              className="mt-2 border-red-300 text-red-700 hover:bg-red-100"
+              onClick={() => setConfirmingDelete(true)}
+            >
+              Delete exam
+            </Button>
+          )}
+        </section>
       ) : null}
     </div>
   );
