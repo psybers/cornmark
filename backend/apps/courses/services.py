@@ -435,7 +435,7 @@ def _enrollment_dependency_fields() -> list[tuple[type[Model], str]]:
 def _enrollment_has_dependencies(enrollment: Enrollment) -> bool:
     """Whether any workflow/history row references this enrollment."""
     return any(
-        model._default_manager.filter(**{lookup: enrollment.pk}).exists()
+        model._base_manager.filter(**{lookup: enrollment.pk}).exists()
         for model, lookup in _enrollment_dependency_fields()
     )
 
