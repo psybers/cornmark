@@ -316,3 +316,38 @@ class TestLazyDispatch:
                 maybe_dispatch_lazy(submission_file)
             except Exception:
                 pytest.fail("stale pending re-dispatch must not raise")
+
+    def test_freshly_failed_does_not_redispatch(self, enrollment: Any, assignment: Any) -> None:
+        # Regression for the review should-fix: a corrupt/OCR-hostile file
+        # must not re-run the heavy extraction pipeline on every read.
+        from django.utils import timezone
+
+        submission_file = SubmissionFile(
+            status=SubmissionFile.Status.IMPORTED,
+            object_key="x.pdf",
+            page_text_status=SubmissionFile.PageTextStatus.FAILED,
+            page_text_dispatched_at=timezone.now(),
+        )
+        with mock.patch("apps.lms.tasks.extract_page_texts_task.delay") as delay:
+            maybe_dispatch_lazy(submission_file)
+        assert delay.call_count == 0
+
+    def test_stale_failed_redispatches(self, enrollment: Any, assignment: Any) -> None:
+        # Transient failures still self-heal: once the window expires the
+        # next read retries extraction.
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        submission_file = SubmissionFile(
+            id=1,
+            status=SubmissionFile.Status.IMPORTED,
+            object_key="x.pdf",
+            page_text_status=SubmissionFile.PageTextStatus.FAILED,
+            page_text_dispatched_at=timezone.now() - timedelta(hours=1),
+        )
+        with mock.patch("apps.lms.tasks.extract_page_texts_task.delay"):
+            try:
+                maybe_dispatch_lazy(submission_file)
+            except Exception:
+                pytest.fail("stale failed re-dispatch must not raise")

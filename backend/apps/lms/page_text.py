@@ -255,7 +255,11 @@ def maybe_dispatch_lazy(submission_file: SubmissionFile) -> None:
     status = submission_file.page_text_status
     if status == SubmissionFile.PageTextStatus.COMPLETE:
         return
-    if status == SubmissionFile.PageTextStatus.PENDING:
+    # The freshness window covers FAILED as well as PENDING: a corrupt or
+    # OCR-hostile scan must not re-run the heavy extraction pipeline on
+    # every read. Transient failures still self-heal — at most one retry
+    # per window per file — and each dispatch refreshes the timestamp.
+    if status in (SubmissionFile.PageTextStatus.PENDING, SubmissionFile.PageTextStatus.FAILED):
         dispatched = submission_file.page_text_dispatched_at
         if dispatched is not None:
             age = (timezone.now() - dispatched).total_seconds()

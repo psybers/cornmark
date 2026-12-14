@@ -1755,6 +1755,9 @@ class LearnerExamFilePageTextView(APIView):
         )
         if not submission_file.object_key:
             raise Http404
+        # ADR 0066 redaction of handwritten identity regions is scoped to
+        # staff surfaces; this endpoint only ever serves the owning
+        # learner their own scan, so the raw-scan OCR text is safe here.
         return Response(page_text_document(submission_file))
 
 
