@@ -50,6 +50,7 @@ export function LearnerSettingsPage() {
   }
   return (
     <div className="space-y-8">
+      <h1 className="text-2xl font-bold">Settings</h1>
       <NotificationPreferencesSection />
       <PasswordChangeForm />
     </div>
