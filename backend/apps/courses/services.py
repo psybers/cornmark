@@ -9,9 +9,11 @@ on the course row.
 
 import uuid
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
+from django.apps import apps
 from django.db import IntegrityError, transaction
+from django.db.models import ForeignKey, ManyToManyField, Model, OneToOneField
 from rest_framework import exceptions
 
 from apps.accounts import services as account_services
@@ -406,18 +408,36 @@ def update_manual_student_enrollment(*, enrollment: Enrollment, data: dict[str, 
         return locked
 
 
-def _enrollment_has_dependencies(enrollment: Enrollment) -> bool:
-    """Whether any workflow/history row references this enrollment.
+def _enrollment_dependency_fields() -> list[tuple[type[Model], str]]:
+    """All concrete forward fields that reference ``Enrollment``.
 
-    Reverse relations are introspected rather than enumerated so future
-    enrollment-dependent models cannot accidentally bypass the delete-if-
-    unused rule in ADR 0131.
+    ``Model._meta.related_objects`` omits relations hidden with
+    ``related_name="+"``, but those references are exactly the kind of
+    match/export/audit evidence ADR 0131 must preserve. Scanning forward
+    fields catches hidden and future dependencies alike; reverse objects
+    are skipped so hidden relations do not need a public accessor.
     """
-    for relation in Enrollment._meta.related_objects:
-        accessor = relation.get_accessor_name()
-        if accessor and cast(Any, getattr(enrollment, accessor)).exists():
-            return True
-    return False
+    dependencies: list[tuple[type[Model], str]] = []
+    for model in apps.get_models(include_auto_created=True):
+        for field in model._meta.get_fields(include_hidden=True):
+            if field.auto_created:
+                continue
+            remote = getattr(field, "remote_field", None)
+            if remote is None or remote.model is not Enrollment:
+                continue
+            if isinstance(field, (ForeignKey, OneToOneField)):
+                dependencies.append((model, field.attname))
+            elif isinstance(field, ManyToManyField):
+                dependencies.append((model, field.name))
+    return dependencies
+
+
+def _enrollment_has_dependencies(enrollment: Enrollment) -> bool:
+    """Whether any workflow/history row references this enrollment."""
+    return any(
+        model._default_manager.filter(**{lookup: enrollment.pk}).exists()
+        for model, lookup in _enrollment_dependency_fields()
+    )
 
 
 @dataclass(frozen=True)
