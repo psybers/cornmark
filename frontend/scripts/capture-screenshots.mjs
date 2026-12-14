@@ -61,7 +61,10 @@ if (listOnly) {
 
 const { chromium } = await import("@playwright/test");
 
-const baseURL = manifest.baseURL ?? "http://localhost:5173";
+const baseURL =
+  process.env.CORNMARK_SCREENSHOT_BASE_URL ??
+  manifest.baseURL ??
+  "http://localhost:5173";
 const outputDir = resolve(FRONTEND_ROOT, manifest.outputDir ?? "src/help/images");
 mkdirSync(outputDir, { recursive: true });
 

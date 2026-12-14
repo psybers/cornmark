@@ -102,7 +102,7 @@ function QuestionResult({
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-900">{question.title}</h3>
+        <h2 className="text-sm font-semibold text-slate-900">{question.title}</h2>
         <span className="text-sm text-slate-600">
           {result ? (
 <ScoreLine score={result.score} maxPoints={question.points} />

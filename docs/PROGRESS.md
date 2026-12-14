@@ -27,15 +27,96 @@ Backend commands were run after exporting the worktree `.env` (`set -a; . ./.env
 - `cd frontend && pnpm test` — **118 files / 1084 tests passed**.
 - `cd frontend && pnpm build` — production build succeeded with only the existing large-chunk warning.
 - Focused authorization/API/concurrency, roster synchronization, join-approval, registration-revocation, and roster-page tests passed during implementation before the full runs above.
+- `./scripts/check-api-drift.sh` — artifacts up to date after staging the intentional regenerated contract files.
 
 ### Not run / limitations
 
 - Live browser workflow specs were not run locally because they reset shared demo state; workflow coverage remains in CI.
-- The API drift script compares regenerated artifacts with the committed/index state, so its final clean result must be checked after staging the intentional regenerated artifacts and before commit.
 
 ### Not done / next
 
-- Stage artifacts, run the API drift check, commit and push this branch, obtain PR review/CI, merge, redeploy the running stack, and clean up the worktree.
+- Address PR review, wait for CI, merge, redeploy the running stack, and clean up the worktree.
+## Accessibility — selected-file state in FileTree LA-10 (2026-12-13)
+
+### Completed
+
+- **LA-10**: the currently selected file in the shared `FileTree` component (used by the learner attempt-review and staff code-project attempt viewers) now exposes `aria-current="true"` on the active file button instead of relying on color styling alone, so screen-reader users can tell which file's contents are displayed.
+- Regression coverage in `FileTree.test.tsx`: the selected file button carries `aria-current="true"` and unselected siblings carry none.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-a11y-filetree`)
+
+- `cd frontend && pnpm typecheck` — clean.
+- `cd frontend && pnpm lint` — clean.
+- `cd frontend && pnpm test` — full Vitest suite passed.
+- `cd frontend && pnpm build` — succeeded.
+
+### Not applicable / not run
+
+- Backend checks and API drift: frontend-only change, no API/contract impact.
+- Live browser workflow specs: reset shared demo state; remain CI coverage.
+
+## Accessibility — keyboard-focusable scroll regions LA-11 (2026-12-13)
+
+### Completed
+
+- **LA-11**: scrollable output/code regions in learner attempt review are now keyboard-focusable with accessible names instead of relying on Chromium's non-standard auto-focus behavior for scroll containers (inconsistent in Safari/Firefox + AT combinations). Test/case output `<pre>` blocks (`FieldBlock`) and the failure-detail `<pre>` carry `tabIndex={0}`, `role="group"`, and an `aria-label` matching their visible label; the `AnnotatedSourceView` source viewer carries `tabIndex={0}`, `role="region"`, and `aria-label="Source code: <path>"`. The component is shared, so staff grading views gain the same behavior.
+- Regression coverage in `LearnerCodeProjectPage.test.tsx`: all `pre[tabindex="0"]` regions expose accessible names and the source-viewer region is focusable.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-a11y-scroll`)
+
+- `cd frontend && pnpm typecheck` — clean.
+- `cd frontend && pnpm lint` — clean.
+- `cd frontend && pnpm test` — 118/118 files, 1081/1081 tests passed.
+- `cd frontend && pnpm build` — succeeded.
+
+### Not applicable / not run
+
+- Backend checks and API drift: frontend-only change, no API/contract impact.
+- Live browser workflow specs: reset shared demo state; remain CI coverage.
+
+## Accessibility — learner quick fixes LA-02..LA-05 (2026-12-13)
+
+### Completed
+
+- **LA-02**: `/learner/settings` now has a page-level `<h1>Settings</h1>` above the notification-preferences and password sections (previously the page opened at `<h2>` with no h1).
+- **LA-03**: the learner exam page question-detail title is now an `<h2>` under the `<h1>` exam name, removing the h1→h3 heading-level skip flagged by axe `heading-order`.
+- **LA-04**: the help-article breadcrumb "Help" link and related-article links now use the shared `InlineRouterLink` primitive (permanent underline, WCAG 1.4.1) instead of color-only `text-sky-700 hover:underline` styling; axe `link-in-text-block` no longer fires on help articles. Markdown body links were already permanently underlined via `.help-body` CSS.
+- **LA-05**: removed the redundant `# Accessibility and screen readers` heading embedded in the accessibility article's Markdown body, eliminating the duplicate `<h1>` (the page already renders the article title as its h1).
+- Regression coverage: settings h1 presence, exam question-title heading level, and a single-h1-per-help-article test.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-a11y-quickfix`)
+
+- `cd frontend && pnpm typecheck` — clean.
+- `cd frontend && pnpm lint` — clean.
+- `cd frontend && pnpm test` — 118/118 files, 1081/1081 tests passed.
+- `cd frontend && pnpm build` — succeeded.
+
+### Not applicable / not run
+
+- Backend checks and API drift: frontend-only change, no API/contract impact.
+- Live browser workflow specs: reset shared demo state; remain CI coverage. The axe re-scan validation of the fixed routes is pending against the live stack.
+## Tooling — screenshot regeneration helper (2026-12-13)
+
+### Completed
+
+- Added executable root helper `regenerate-screenshots.sh` for canonical help/landing-page screenshot regeneration. It loads `.env`, verifies the configured database target is local before migrating, applies migrations, runs `reset_demo`, starts a private demo backend on `127.0.0.1:10880`, invokes the manifest capture with arguments forwarded to `pnpm screenshots`, and cleans up the backend on success or failure. Backend/frontend capture ports can be overridden with `CORNMARK_SCREENSHOT_BACKEND_PORT`/`CORNMARK_SCREENSHOT_FRONTEND_PORT`; `--list` passes through without resetting data or starting servers.
+- `frontend/scripts/capture-screenshots.mjs` now accepts `CORNMARK_SCREENSHOT_BASE_URL` as an override for the manifest base URL, allowing the helper to use an isolated Vite capture server on `localhost:15173` instead of whichever server may already occupy the default port.
+- DEVELOPMENT.md's command register and UI-screenshots section now document the helper, its destructive demo-reset behavior, port overrides, and the lower-level direct capture command.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-screenshot-helper`)
+
+- `bash -n regenerate-screenshots.sh` — syntax clean.
+- `./regenerate-screenshots.sh --help` — printed usage successfully.
+- `./regenerate-screenshots.sh --list` — listed all 27 manifest shots without resetting demo data or starting the backend.
+- `cd frontend && CORNMARK_API_ORIGIN=http://127.0.0.1:10880 CORNMARK_SCREENSHOT_BASE_URL=http://localhost:15173 pnpm screenshots -- --filter definitely-no-such-shot` — started the isolated Vite server on the override port, wrote zero shots for the empty filter match, exited successfully, and left no listener on port 15173.
+- `cd frontend && node --check scripts/capture-screenshots.mjs && pnpm lint && pnpm typecheck` — JavaScript syntax, ESLint, and TypeScript clean.
+- `cd frontend && pnpm test` — 118 files / 1080 tests passed.
+- `cd frontend && pnpm build` — production build completed with the existing large-chunk warning only.
+- `git diff --check` — clean.
+
+### Not run
+
+- A full end-to-end regeneration was not run because this worktree shares the development database/demo file state and the task was to add the wrapper, not intentionally reset the current demo dataset. The helper performs that reset only when explicitly invoked.
 
 ## UI consistency — submit-on-behalf modal card (2026-12-13)
 

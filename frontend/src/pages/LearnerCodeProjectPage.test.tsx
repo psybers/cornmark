@@ -347,6 +347,15 @@ describe("LearnerCodeProjectPage", () => {
     );
     expect(await screen.findByText(/Case 1 · test_ok · passed/)).toBeInTheDocument();
     expect(screen.getByText(/Case 2 · test_bad · failed/)).toBeInTheDocument();
+
+    // Scrollable output/source regions are keyboard-focusable and named (LA-11):
+    // browsers other than Chromium do not auto-focus scroll containers.
+    const scrollables = document.querySelectorAll('pre[tabindex="0"]');
+    expect(scrollables.length).toBeGreaterThan(0);
+    scrollables.forEach((el) => expect(el).toHaveAccessibleName());
+    expect(
+      screen.getByRole("region", { name: "Source code: solution.py" }),
+    ).toHaveAttribute("tabindex", "0");
   });
 
   it("shows available totals in the collapsed attempt row", async () => {

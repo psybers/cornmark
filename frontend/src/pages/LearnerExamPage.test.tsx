@@ -210,8 +210,12 @@ describe("LearnerExamPage", () => {
       );
     });
 
-    // Selected question panel shows rubric items and comment.
+    // Selected question panel shows rubric items and comment; the question
+    // title is a level-2 heading under the h1 exam name (WCAG heading order).
     expect(await screen.findByText("Setup")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Question 1" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Good work overall.")).toBeInTheDocument();
   });
 

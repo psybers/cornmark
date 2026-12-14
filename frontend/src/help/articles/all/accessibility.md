@@ -5,8 +5,6 @@ category: Getting started
 order: 30
 ---
 
-# Accessibility and screen readers
-
 ## Reading PDF content
 
 CornMark displays scanned exams and PDF submissions in a built-in viewer.
