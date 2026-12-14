@@ -107,7 +107,7 @@ export function CourseDetailPage() {
     );
   }
 
-  // PDF assignments (M7) can carry an outline but are never exams.
+  // assignments (M7) can carry an outline but are never exams.
   const examAssignments = assignments.filter(
     (a) => isExamMapped(a) && !a.has_pdf_assignment,
   );
@@ -394,8 +394,8 @@ function NewExamForm({
         <p id="new-exam-assignment-hint" className="mt-1 text-xs text-slate-600">
           {hasLms
             ? canCreateLocal
-              ? "Only assignments that are not already exams, quizzes, code projects, or PDF assignments are listed."
-              : "Only LMS assignments that are not already exams, quizzes, code projects, or PDF assignments are listed. Exams link to an existing LMS assignment; CornMark never creates assignments."
+              ? "Only assignments not already used by another workflow are listed."
+              : "Only LMS assignments not already used by another workflow are listed. Exams link to an existing LMS assignment; CornMark never creates assignments."
             : "Create a CornMark assignment for this exam; it can be linked to the LMS later."}
         </p>
         {eligibleAssignments.length === 0 && !canCreateLocal ? (

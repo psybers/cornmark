@@ -98,7 +98,7 @@ afterEach(() => {
 });
 
 describe("AssignmentSetupPage", () => {
-  it("offers exam, PDF assignment, and code project setup for the assignment", async () => {
+  it("offers exam, assignment, and code project setup for the assignment", async () => {
     stubApi();
     renderApp("/courses/c1/assignments/13/setup");
 

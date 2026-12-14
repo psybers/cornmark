@@ -125,7 +125,7 @@ export function PdfTemplatePage() {
       {notFixed ? (
         <EmptyState
           title="Not a fixed-length assignment"
-          description="Templates only apply to fixed-length PDF assignments. The submission length is chosen at creation time and cannot be changed."
+          description="Templates only apply to fixed-length assignments. The submission length is chosen at creation time and cannot be changed."
         />
       ) : forbidden ? (
         <EmptyState

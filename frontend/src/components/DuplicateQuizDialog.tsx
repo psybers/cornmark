@@ -284,7 +284,7 @@ export function DuplicateQuizDialog({
                   : exam
                     ? "already an exam"
                     : pdf
-                      ? "already a PDF assignment"
+                      ? "already a direct-upload assignment"
                       : null;
               return (
                 <option key={a.id} value={a.id} disabled={reason !== null}>

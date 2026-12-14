@@ -180,7 +180,7 @@ function renderPage(path = "/courses/1/assignments") {
         <Route path="/courses/:courseId/assignments" element={<PdfAssignmentsPage />} />
         <Route
           path="/courses/:courseId/assignments/:assignmentId"
-          element={<div>PDF assignment detail</div>}
+          element={<div>assignment detail</div>}
         />
       </Routes>
     </MemoryRouter>,
@@ -192,7 +192,7 @@ afterEach(() => {
 });
 
 describe("PdfAssignmentsPage", () => {
-  it("lists PDF assignments with the Assignments tab active", async () => {
+  it("lists assignments with the Assignments tab active", async () => {
     stubFetch();
     renderPage();
     expect(await screen.findByText("Lab report")).toBeInTheDocument();
@@ -213,7 +213,7 @@ describe("PdfAssignmentsPage", () => {
     expect(screen.getByText("Review")).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("creates a PDF assignment linked to an existing LMS assignment", async () => {
+  it("creates an assignment linked to an existing LMS assignment", async () => {
     const requests = stubFetch((body) => jsonResponse({ id: 9, ...(body as object) }, 201), []);
     renderPage();
     await screen.findByText("No assignments yet");
@@ -236,10 +236,10 @@ describe("PdfAssignmentsPage", () => {
       group_max_size: 4,
       submission_format: "variable",
     });
-    expect(await screen.findByText("PDF assignment detail")).toBeInTheDocument();
+    expect(await screen.findByText("assignment detail")).toBeInTheDocument();
   });
 
-  it("creates a fixed-length PDF assignment when that format is chosen", async () => {
+  it("creates a fixed-length assignment when that format is chosen", async () => {
     const requests = stubFetch((body) => jsonResponse({ id: 9, ...(body as object) }, 201), []);
     renderPage();
     await screen.findByText("No assignments yet");
@@ -261,7 +261,7 @@ describe("PdfAssignmentsPage", () => {
     });
   });
 
-  it("creates a PDF assignment with a new CornMark assignment on a disconnected course", async () => {
+  it("creates an assignment with a new CornMark assignment on a disconnected course", async () => {
     const requests = stubFetch(undefined, [], {
       ...COURSE,
       has_lms: false,
@@ -294,7 +294,7 @@ describe("PdfAssignmentsPage", () => {
       );
       expect(post?.body).toMatchObject({ assignment_id: 42 });
     });
-    expect(await screen.findByText("PDF assignment detail")).toBeInTheDocument();
+    expect(await screen.findByText("assignment detail")).toBeInTheDocument();
   });
 
   it("prefills open/due dates from the selected LMS assignment", async () => {
@@ -347,7 +347,7 @@ describe("PdfAssignmentsPage", () => {
     const select = screen.getByLabelText(/LMS assignment/) as HTMLSelectElement;
     const byId = (v: string) => Array.from(select.options).find((o) => o.value === v);
     expect(byId("5")?.disabled).toBe(true);
-    expect(byId("5")?.textContent).toContain("already a PDF assignment");
+    expect(byId("5")?.textContent).toContain("already a direct-upload assignment");
     expect(byId("7")?.disabled).toBe(true);
     expect(byId("7")?.textContent).toContain("already an exam");
     expect(byId("8")?.disabled).toBe(true);
@@ -386,8 +386,8 @@ describe("PdfAssignmentsPage", () => {
     expect(duplicate.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     fireEvent.click(duplicate);
-    expect(screen.getByRole("dialog", { name: "Duplicate a PDF assignment" })).toBeInTheDocument();
-    const sourceSelect = (await screen.findByLabelText(/PDF assignment to copy/)) as HTMLSelectElement;
+    expect(screen.getByRole("dialog", { name: "Duplicate an assignment" })).toBeInTheDocument();
+    const sourceSelect = (await screen.findByLabelText(/Assignment to copy/)) as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(sourceSelect.options).some((o) => o.value === "7")).toBe(true),
     );
@@ -404,10 +404,10 @@ describe("PdfAssignmentsPage", () => {
     );
     const post = requests.find((r) => r.url.endsWith("/duplicate/"));
     expect(post?.body).toEqual({ source_pdf_assignment_id: 7, assignment_id: 6 });
-    expect(await screen.findByText("PDF assignment detail")).toBeInTheDocument();
+    expect(await screen.findByText("assignment detail")).toBeInTheDocument();
   });
 
-  it("hides PDF assignment duplication from TAs", async () => {
+  it("hides assignment duplication from TAs", async () => {
     stubFetch(undefined, [PDF_LIST_ITEM], { ...COURSE, role: "ta" });
     renderPage();
     await screen.findByText("Lab report");

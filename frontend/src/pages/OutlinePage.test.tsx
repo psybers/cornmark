@@ -161,7 +161,7 @@ describe("OutlinePage", () => {
       await screen.findByRole("heading", { name: "Outline", level: 1 }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Help: PDF assignments for staff" }),
+      screen.queryByRole("link", { name: "Help: assignments for staff" }),
     ).not.toBeInTheDocument();
   });
 

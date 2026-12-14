@@ -562,7 +562,7 @@ export function CourseOverviewPage() {
             description={
               course.has_lms
                 ? "Assignments appear here after a sync imports them from the LMS."
-                : "Create an assignment above, then set up a quiz, code project, PDF assignment, or exam on it."
+                : "Create an assignment above, then set up a quiz, code project, direct-upload assignment, or exam on it."
             }
           />
         ) : (
@@ -614,7 +614,7 @@ export function CourseOverviewPage() {
                         {mapping === "code-project" ? (
                           <span className="text-emerald-700">Code project</span>
                         ) : mapping === "pdf-assignment" ? (
-                          <span className="text-violet-700">PDF assignment</span>
+                          <span className="text-violet-700">Assignment</span>
                         ) : mapping === "exam" ? (
                           <span className="text-sky-700">Exam</span>
                         ) : mapping === "quiz" ? (

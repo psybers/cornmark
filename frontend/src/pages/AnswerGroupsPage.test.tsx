@@ -464,7 +464,7 @@ describe("AnswerGroupsPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("omits the duplicate help link for a PDF assignment", async () => {
+  it("omits the duplicate help link for an assignment", async () => {
     stubApi({
       release: {
         released: false,

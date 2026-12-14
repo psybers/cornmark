@@ -178,7 +178,7 @@ export function PdfAssignmentsPage() {
           title="No assignments yet"
           description={
             isStaff
-              ? "Create an assignment to link an LMS assignment to PDF upload grading."
+              ? "Create an assignment to grade PDF uploads for an LMS assignment."
               : "No assignments have been configured for this course."
           }
         />
@@ -401,9 +401,9 @@ function CreatePdfAssignmentForm({
     <form
       onSubmit={(e) => void handleSubmit(e)}
       className="space-y-4 rounded-lg border border-slate-200 bg-white p-6"
-      aria-label="New PDF assignment"
+      aria-label="New assignment"
     >
-      <h2 className="text-lg font-semibold">New PDF assignment</h2>
+      <h2 className="text-lg font-semibold">New assignment</h2>
       <FieldErrorSummary errors={fieldErrors} targets={CREATE_PDF_FIELD_TARGETS} />
       <FormError message={formError} className="text-sm text-red-700" />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -437,9 +437,9 @@ function CreatePdfAssignmentForm({
             {assignments.map((a) => {
               const linked = linkedAssignmentIds.has(Number(a.id));
               const reason = linked
-                ? "already a PDF assignment"
+                ? "already a direct-upload assignment"
                 : a.has_pdf_assignment
-                  ? "already a PDF assignment"
+                  ? "already a direct-upload assignment"
                   : a.has_code_project
                     ? "already a project"
                     : a.has_quiz
@@ -462,9 +462,9 @@ function CreatePdfAssignmentForm({
           <p className="mt-1 text-xs text-slate-600">
             {hasLms
               ? canCreateLocal
-                ? "PDF assignments link to an existing LMS assignment or a new CornMark assignment. LMS dates are shown in the course timezone."
-                : "PDF assignments link to an existing LMS assignment; CornMark never creates assignments. LMS dates are shown in the course timezone."
-              : "PDF assignments link to a CornMark assignment. Dates are shown in the course timezone."}
+                ? "Direct-upload assignments link to an existing LMS assignment or a new CornMark assignment. LMS dates are shown in the course timezone."
+                : "Direct-upload assignments link to an existing LMS assignment; CornMark never creates LMS assignments. LMS dates are shown in the course timezone."
+              : "Direct-upload assignments link to a CornMark assignment. Dates are shown in the course timezone."}
           </p>
           {isNewLocalAssignment(assignmentId) ? (
             <div className="mt-3">

@@ -312,7 +312,7 @@ export function AssignmentSetupPage({
             }
           />
           <SetupOption
-            title="PDF assignment"
+            title="Assignment"
             description="Students upload a single PDF per attempt (worksheets, problem sets). Optional group submissions; instructors grade each submission against an outline and rubric."
             to={`/courses/${courseId}/assignments?new=1&assignment=${assignmentId}`}
             linkLabel="Set up assignment"

@@ -825,6 +825,6 @@ describe("ReviewPage", () => {
     expect(
       screen.queryByRole("link", { name: "Help: Grading, review, and export" }),
     ).not.toBeInTheDocument();
-    expect(document.title).toBe("CornMark — PDF assignment review & export");
+    expect(document.title).toBe("CornMark — Assignment review & export");
   });
 });

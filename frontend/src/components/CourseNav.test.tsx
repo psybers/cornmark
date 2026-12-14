@@ -142,13 +142,13 @@ describe("CourseNav", () => {
     expect(screen.getAllByRole("navigation")).toHaveLength(1);
   });
 
-  it("keeps course tabs and adds PDF assignment sections on a pdf sub-page", async () => {
+  it("keeps course tabs and adds assignment sections on a pdf sub-page", async () => {
     stubApi();
     renderNav("/courses/1/assignments/5/submissions");
     // Entity pages render the course and entity names as context, not a second h1.
     expect(await screen.findByText(/Bio 101 · Lab report/)).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Help: PDF assignments for staff" }),
+      screen.getByRole("link", { name: "Help: Assignments for staff" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
       "aria-current",
@@ -365,7 +365,7 @@ describe("CourseNav", () => {
       name: "Assignment sections",
     });
     expect(
-      screen.getByRole("link", { name: "Help: PDF assignments for staff" }),
+      screen.getByRole("link", { name: "Help: Assignments for staff" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
       "aria-current",

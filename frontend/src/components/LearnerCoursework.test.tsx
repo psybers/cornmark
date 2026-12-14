@@ -248,7 +248,7 @@ describe("LearnerCoursework", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("lists PDF assignments with attempt status and a View link", async () => {
+  it("lists assignments with attempt status and a View link", async () => {
     stubFetch({ pdfs: [PDF_ASSIGNMENT] });
     renderCoursework();
     const card = (await screen.findByRole("heading", { name: "Lab report" })).closest(

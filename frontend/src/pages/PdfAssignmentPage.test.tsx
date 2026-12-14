@@ -203,7 +203,7 @@ function renderPage() {
         />
         <Route
           path="/courses/:courseId/assignments"
-          element={<div>PDF assignments list</div>}
+          element={<div>assignments list</div>}
         />
       </Routes>
     </MemoryRouter>,
@@ -388,7 +388,7 @@ describe("PdfAssignmentPage", () => {
     );
     const del = requests.find((r) => r.method === "DELETE");
     expect(del?.body).toEqual({ expected_revision: 2 });
-    expect(await screen.findByText("PDF assignments list")).toBeInTheDocument();
+    expect(await screen.findByText("assignments list")).toBeInTheDocument();
   });
 
   it("keeps edited settings when the save conflicts", async () => {

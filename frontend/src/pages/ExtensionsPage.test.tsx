@@ -278,7 +278,7 @@ describe("ExtensionsPage", () => {
     renderPage();
     expect(await screen.findByText("Ada")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New project extension" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "New PDF assignment extension" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New assignment extension" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New quiz extension" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
@@ -288,10 +288,10 @@ describe("ExtensionsPage", () => {
     const requests = stubFetch({ pdfExtensions: [PDF_EXTENSION] });
     renderPage();
     expect(await screen.findByText("Worksheet 3")).toBeInTheDocument();
-    expect(screen.getByText("PDF assignments")).toBeInTheDocument();
+    expect(screen.getByText("Assignments")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "New PDF assignment extension" }));
-    fireEvent.change(screen.getByLabelText("PDF assignment"), { target: { value: "4" } });
+    fireEvent.click(screen.getByRole("button", { name: "New assignment extension" }));
+    fireEvent.change(screen.getByLabelText("Assignment"), { target: { value: "4" } });
     fireEvent.change(screen.getByLabelText("Student"), { target: { value: "11" } });
     fireEvent.change(screen.getByLabelText("Extended due date/time"), {
       target: { value: "2026-02-17T10:00" },

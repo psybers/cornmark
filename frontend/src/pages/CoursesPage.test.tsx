@@ -1086,7 +1086,7 @@ describe("CourseOverviewPage", () => {
       screen.getAllByRole("cell", { name: "Code project" }),
     ).toHaveLength(2);
     expect(screen.getByRole("cell", { name: "Quiz" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "PDF assignment" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Assignment" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Unmapped" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Quiz 1 Draft" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Lab report Open" })).toBeInTheDocument();

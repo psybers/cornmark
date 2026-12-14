@@ -405,34 +405,34 @@ export function LearnerCoursework({ courseId }: { courseId: string }) {
       {items.length === 0 ? (
         <EmptyState
           title="No coursework yet"
-          description="Quizzes, code projects, PDF assignments, and matched exams for your course will appear here."
+          description="Quizzes, code projects, assignments, and matched exams for your course will appear here."
         />
       ) : (
         <>
           <CourseworkSection
             title="Currently open"
-            description="Quizzes, projects, and PDF assignments you can work on now."
+            description="Quizzes, projects, and assignments you can work on now."
             items={openNow}
             courseId={courseId}
             now={now}
           />
           <CourseworkSection
             title="Upcoming"
-            description="Quizzes, projects, and PDF assignments that are published but not yet open."
+            description="Quizzes, projects, and assignments that are published but not yet open."
             items={upcoming}
             courseId={courseId}
             now={now}
           />
           <CourseworkSection
             title="Grades pending"
-            description="Exams, quizzes, PDF assignments, and past-due projects whose grade has not been released yet."
+            description="Exams, quizzes, assignments, and past-due projects whose grade has not been released yet."
             items={pending}
             courseId={courseId}
             now={now}
           />
           <CourseworkSection
             title="Grades released"
-            description="Exams, quizzes, PDF assignments, and projects closed by course-wide grade release."
+            description="Exams, quizzes, assignments, and projects closed by course-wide grade release."
             items={graded}
             courseId={courseId}
             now={now}
