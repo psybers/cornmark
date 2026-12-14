@@ -35,6 +35,25 @@ describe("FileTree", () => {
     expect(onSelect).toHaveBeenCalledWith("a/b/deep.py");
   });
 
+  it("exposes the selected file as the current item to assistive tech", () => {
+    render(
+      <FileTree
+        items={[
+          { path: "a/b/deep.py", selected: true },
+          { path: "a/shallow.py" },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /deep\.py/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: /shallow\.py/ })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+
   it("sorts directories before files and renders labels", () => {
     render(
       <FileTree
