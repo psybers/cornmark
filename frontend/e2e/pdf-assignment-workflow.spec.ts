@@ -134,7 +134,7 @@ test.describe("PDF assignment workflow", () => {
     // maximum, then publish. Section nav stays visible on every page of
     // the assignment.
     const pdfSections = page.getByRole("navigation", {
-      name: "PDF assignment sections",
+      name: "Assignment sections",
     });
     await pdfSections.getByRole("link", { name: "Outline" }).click();
     await page.getByRole("button", { name: "+ Add question" }).click();
