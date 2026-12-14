@@ -164,8 +164,8 @@ function stubUploadApi({
       if (url === "/api/v1/courses/c1/") {
         return Promise.resolve(jsonResponse(COURSE));
       }
-      if (url === "/api/v1/courses/c1/assignments/7/exam-template/") {
-        return Promise.resolve(jsonResponse({ versions: TEMPLATE_VERSIONS }));
+      if (url === "/api/v1/courses/c1/assignments/7/exam-template/versions/") {
+        return Promise.resolve(jsonResponse(TEMPLATE_VERSIONS));
       }
       if (url === BATCHES_URL && method === "GET") {
         return Promise.resolve(jsonResponse({ results: [] }));

@@ -139,6 +139,11 @@ export function ExamTemplatePage() {
           canEdit={isInstructor}
           onUploaded={() => void load()}
         />
+      ) : template && !isInstructor ? (
+        <EmptyState
+          title="Template managed by instructors"
+          description="You can upload and match scans from Scan batches; exam template management is instructor-only."
+        />
       ) : template ? (
         <TemplateEditor
           courseId={courseId!}
@@ -1274,56 +1279,58 @@ function VersionEditor({
         <InlineError>{error}</InlineError>
       ) : null}
 
-      <section className="max-w-xl space-y-3 rounded-lg border border-slate-200 bg-white p-4">
-        <h2 className="font-semibold">Preview crops against a scan</h2>
-        <p className="text-sm text-slate-600">
-          Upload a sample scan PDF to preview the identity crops for page{" "}
-          {page + 1} using this revision's regions and rotation.
-        </p>
-        <FilePicker
-          accept="application/pdf,.pdf"
-          ariaLabel="Sample scan PDF for crop preview"
-          label="Choose sample scan PDF"
-          fileName={scanFile?.name}
-          onChange={(files) => setScanFile(files[0] ?? null)}
-        />
-        <div className="flex items-center gap-3">
-          <Button
-            variant="primary"
-            size="lg"
-            disabled={!scanFile || busy}
-            onClick={() => void runPreview()}
-          >
-            {busy ? "Working…" : "Preview crops"}
-          </Button>
-          {preview ? (
-            <InkToggle value={previewInk} onChange={setPreviewInk} />
-          ) : null}
-        </div>
-        {preview ? (
-          <div className="flex flex-wrap gap-3">
-            {preview.crops.map((c, i) => (
-              <figure key={i} className="space-y-1">
-                <img
-                  src={
-                    previewInk === "enhance" && c.image_enhanced
-                      ? c.image_enhanced
-                      : c.image
-                  }
-                  alt={`${c.kind} crop`}
-                  className="rounded border border-slate-300"
-                />
-                <figcaption className="text-xs text-slate-600">{c.kind}</figcaption>
-              </figure>
-            ))}
-            {preview.crops.length === 0 ? (
-              <p className="text-sm text-slate-600">
-                No regions marked on this page.
-              </p>
+      {canEdit ? (
+        <section className="max-w-xl space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+          <h2 className="font-semibold">Preview crops against a scan</h2>
+          <p className="text-sm text-slate-600">
+            Upload a sample scan PDF to preview the identity crops for page{" "}
+            {page + 1} using this revision's regions and rotation.
+          </p>
+          <FilePicker
+            accept="application/pdf,.pdf"
+            ariaLabel="Sample scan PDF for crop preview"
+            label="Choose sample scan PDF"
+            fileName={scanFile?.name}
+            onChange={(files) => setScanFile(files[0] ?? null)}
+          />
+          <div className="flex items-center gap-3">
+            <Button
+              variant="primary"
+              size="lg"
+              disabled={!scanFile || busy}
+              onClick={() => void runPreview()}
+            >
+              {busy ? "Working…" : "Preview crops"}
+            </Button>
+            {preview ? (
+              <InkToggle value={previewInk} onChange={setPreviewInk} />
             ) : null}
           </div>
-        ) : null}
-      </section>
+          {preview ? (
+            <div className="flex flex-wrap gap-3">
+              {preview.crops.map((c, i) => (
+                <figure key={i} className="space-y-1">
+                  <img
+                    src={
+                      previewInk === "enhance" && c.image_enhanced
+                        ? c.image_enhanced
+                        : c.image
+                    }
+                    alt={`${c.kind} crop`}
+                    className="rounded border border-slate-300"
+                  />
+                  <figcaption className="text-xs text-slate-600">{c.kind}</figcaption>
+                </figure>
+              ))}
+              {preview.crops.length === 0 ? (
+                <p className="text-sm text-slate-600">
+                  No regions marked on this page.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
     </div>
   );
 }

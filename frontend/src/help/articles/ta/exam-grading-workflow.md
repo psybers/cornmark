@@ -5,11 +5,11 @@ category: Exam grading
 order: 10
 ---
 
-As a TA you work inside the same exam pipeline instructors use — **Outline → Template → Batches → Matches → Grading → Review**. You can upload scan batches, inspect and correct packet/page order, run OCR, verify or override student matches, grade, review totals, and download CSVs. Exam template management, post-grading identity correction, review approval, and LMS export remain instructor-only.
+As a TA you work inside the same exam pipeline instructors use — **Outline → Template → Batches → Matches → Grading → Review**. You can upload scan batches, inspect and correct packet/page order, review OCR suggestions, verify or override student matches, grade, review totals, and download CSVs. Exam template management, post-grading identity correction, review approval, and LMS export remain instructor-only.
 
 ## Scan batches and matching
 
-Upload scanned exam PDFs from **Batches**. If a batch is held for a version choice, select the matching template version; before packets exist the version can be changed. You can inspect rendered batch and packet pages, correct page order, trigger OCR, and delete a batch when CornMark permits it — deletion is refused while processing or once confirmed grading provenance exists.
+Upload scanned exam PDFs from **Batches**. If a batch is held for a version choice, select the matching template version; before packets exist the version can be changed. You can inspect rendered batch and packet pages, correct page order, and delete a batch when CornMark permits it — deletion is refused while processing or once confirmed grading provenance exists. OCR runs automatically after a batch splits.
 
 On **Verify matches**, OCR only suggests identity. Confirm correct suggestions, override incorrect ones, manually resolve unmatched packets, or unconfirm a mistaken match before grading. Confirmed packets become gradable submissions; unconfirmed candidates stay out of grading, review approval, and export.
 

@@ -7,7 +7,7 @@ import {
   deleteScanBatch,
   examPacketFileUrl,
   getCourse,
-  getExamTemplate,
+  listTemplateVersions,
   getScanBatch,
   listScanBatches,
   packetPageImageUrl,
@@ -117,11 +117,10 @@ function ScanBatchesPanel({
     try {
       const [res, tpl] = await Promise.all([
         listScanBatches(courseId, aid),
-        getExamTemplate(courseId, aid).catch(() => null),
+        listTemplateVersions(courseId, aid).catch(() => []),
       ]);
       setBatches(res.results);
-      const vs = tpl?.versions ?? [];
-      setVersions(vs);
+      setVersions(tpl);
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load batches.");

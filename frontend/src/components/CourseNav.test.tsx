@@ -64,15 +64,17 @@ function stubApi({
   assignments = [],
   pdfs = [PDF],
   pdf = PDF,
+  course = COURSE,
 }: {
   assignments?: unknown[];
   pdfs?: unknown[];
   pdf?: unknown;
+  course?: typeof COURSE;
 } = {}) {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input.toString();
     if (url === "/api/v1/courses/1/") {
-      return Promise.resolve(jsonResponse(COURSE));
+      return Promise.resolve(jsonResponse(course));
     }
     if (url === "/api/v1/courses/1/pdf-assignments/7/") {
       return Promise.resolve(jsonResponse(pdf));
@@ -303,6 +305,27 @@ describe("CourseNav", () => {
     ]) {
       expect(within(sectionNav).getByRole("link", { name: label })).toBeInTheDocument();
     }
+  });
+
+
+  it("omits the Exam template tab for TAs while keeping scan workflow tabs", async () => {
+    stubApi({
+      course: { ...COURSE, role: "ta" },
+      assignments: [assignment({ id: "7", name: "Exam 1", has_grades: true })],
+    });
+    renderNav("/courses/1/exams/7/verify-matches");
+    const sectionNav = await screen.findByRole("navigation", {
+      name: "Exam sections",
+    });
+    expect(
+      within(sectionNav).queryByRole("link", { name: "Exam template" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(sectionNav).getByRole("link", { name: "Scan batches" }),
+    ).toBeInTheDocument();
+    expect(
+      within(sectionNav).getByRole("link", { name: "Verify matches" }),
+    ).toBeInTheDocument();
   });
 
   it("omits the PDF Template tab for variable-length assignments", async () => {
