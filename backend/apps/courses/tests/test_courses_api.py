@@ -1355,6 +1355,77 @@ def test_student_delete_hidden_registration_audit_deactivates_instead_of_erasing
     assert event.enrollment == enrollment
 
 
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_student_deletes_one_gets_controlled_not_found(course: Course) -> None:
+    """A double-delete race is a controlled 404, never an unhandled DoesNotExist."""
+    enrollment = _manual_student(course)
+    barrier = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def worker() -> None:
+        try:
+            barrier.wait(timeout=10)
+            course_services.delete_roster_enrollment(enrollment=enrollment)
+            outcomes.append("ok")
+        except Exception as exc:
+            outcomes.append(type(exc).__name__)
+        finally:
+            db_connection.close()
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert all(not t.is_alive() for t in threads)
+    assert sorted(outcomes) == ["NotFound", "ok"]
+    assert not Enrollment.objects.filter(pk=enrollment.pk).exists()
+
+
+@pytest.mark.django_db
+def test_stale_roster_mutation_rows_raise_controlled_not_found(
+    course: Course, instructor: User, ta: User
+) -> None:
+    """Rows deleted between URL resolution and row locking map to a 404."""
+    from rest_framework.exceptions import NotFound
+
+    enrollment = _manual_student(course)
+    staff_connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://stale-row.fake.invalid",
+    )
+    staff_enrollment = StaffEnrollment.objects.create(
+        course=course,
+        connection=staff_connection,
+        provider_user_id="stale-staff",
+        name="Stale Staff",
+        role=StaffEnrollment.Role.TA,
+    )
+    member = CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+
+    enrollment.delete()
+    staff_enrollment.delete()
+    member.delete()
+
+    with pytest.raises(NotFound):
+        course_services.update_manual_student_enrollment(
+            enrollment=enrollment, data={"name": "Corrected"}
+        )
+    with pytest.raises(NotFound):
+        course_services.delete_roster_enrollment(enrollment=enrollment)
+    with pytest.raises(NotFound):
+        course_services.update_provider_staff_role(
+            staff_enrollment=staff_enrollment, role=StaffEnrollment.Role.INSTRUCTOR
+        )
+    with pytest.raises(NotFound):
+        course_services.delete_provider_staff_enrollment(staff_enrollment=staff_enrollment)
+    with pytest.raises(NotFound):
+        course_services.update_member(member=member, data={"role": CourseMember.Role.INSTRUCTOR})
+    with pytest.raises(NotFound):
+        course_services.remove_member(member=member)
+
+
 @pytest.mark.django_db
 def test_roster_enrollment_mutations_require_instructor(
     csrf_client: Client, course: Course, ta: User, outsider: User

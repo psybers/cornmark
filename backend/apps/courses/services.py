@@ -140,7 +140,7 @@ def add_member(*, course: Course, email: str, role: str) -> CourseMember:
     with transaction.atomic():
         # Serialize on the user row shared with learner-join approval before
         # checking account type, then on the course row (same lock
-        # remove_member and change_role take) so concurrent add/remove or
+        # remove_member and update_member take) so concurrent add/remove or
         # approval cannot interleave between the checks and the insert.
         user = User.objects.select_for_update().filter(email=normalize_email_address(email)).first()
         if user is None:
@@ -357,6 +357,31 @@ def add_manual_roster_entry(
     raise exceptions.ValidationError({"role": "Unknown roster role."})
 
 
+def _lock_enrollment_row(enrollment: Enrollment, course: Course) -> Enrollment:
+    try:
+        return (
+            Enrollment.objects.select_for_update()
+            .select_related("student")
+            .get(pk=enrollment.pk, course=course)
+        )
+    except Enrollment.DoesNotExist as exc:
+        raise exceptions.NotFound("Roster enrollment not found.") from exc
+
+
+def _lock_staff_enrollment_row(staff_enrollment: StaffEnrollment) -> StaffEnrollment:
+    try:
+        return StaffEnrollment.objects.select_for_update().get(pk=staff_enrollment.pk)
+    except StaffEnrollment.DoesNotExist as exc:
+        raise exceptions.NotFound("Provider staff roster row not found.") from exc
+
+
+def _lock_member_row(member: CourseMember) -> CourseMember:
+    try:
+        return CourseMember.objects.select_for_update().get(pk=member.pk)
+    except CourseMember.DoesNotExist as exc:
+        raise exceptions.NotFound("Course member not found.") from exc
+
+
 def update_manual_student_enrollment(*, enrollment: Enrollment, data: dict[str, Any]) -> Enrollment:
     """Edit a CornMark-native manual student roster row (ADR 0131).
 
@@ -367,11 +392,7 @@ def update_manual_student_enrollment(*, enrollment: Enrollment, data: dict[str, 
     """
     with transaction.atomic():
         locked_course = Course.objects.select_for_update().get(pk=enrollment.course_id)
-        locked = (
-            Enrollment.objects.select_for_update()
-            .select_related("student")
-            .get(pk=enrollment.pk, course=locked_course)
-        )
+        locked = _lock_enrollment_row(enrollment, locked_course)
         student = locked.student
         if student.connection_id is not None or not student.manually_added:
             raise exceptions.ValidationError(
@@ -459,11 +480,16 @@ def delete_roster_enrollment(*, enrollment: Enrollment) -> RosterEnrollmentDelet
     """
     with transaction.atomic():
         locked_course = Course.objects.select_for_update().get(pk=enrollment.course_id)
-        locked = (
-            Enrollment.objects.select_for_update()
-            .select_related("student")
-            .get(pk=enrollment.pk, course=locked_course)
-        )
+        # Provider students can be shared across courses, and roster sync
+        # locks the shared student before propagating identity flags to
+        # enrollments. Use the same student-before-enrollment order here.
+        try:
+            student = Student.objects.select_for_update().get(pk=enrollment.student_id)
+        except Student.DoesNotExist as exc:
+            raise exceptions.NotFound("Roster enrollment not found.") from exc
+        locked = _lock_enrollment_row(enrollment, locked_course)
+        if locked.student_id != student.pk:
+            raise exceptions.NotFound("Roster enrollment not found.")
         if _enrollment_has_dependencies(locked):
             if locked.state != Enrollment.State.INACTIVE:
                 locked.state = Enrollment.State.INACTIVE
@@ -474,11 +500,9 @@ def delete_roster_enrollment(*, enrollment: Enrollment) -> RosterEnrollmentDelet
                 enrollment=locked,
             )
 
-        # Lock the shared student row before deciding whether it is orphaned:
-        # provider students can be enrolled in multiple courses, and a concurrent
-        # enrollment insert must not race the existence check into a cross-course
-        # cascade delete.
-        student = Student.objects.select_for_update().get(pk=locked.student_id)
+        # The shared student row was locked before the enrollment, matching
+        # roster-sync ordering. A concurrent enrollment insert therefore
+        # cannot race the orphan check into a cross-course cascade delete.
         locked.delete()
         if not student.enrollments.exists():
             student.delete()
@@ -489,7 +513,7 @@ def update_member(*, member: CourseMember, data: dict[str, Any]) -> CourseMember
     """Edit course-scoped staff membership fields (ADR 0131)."""
     with transaction.atomic():
         locked_course = Course.objects.select_for_update().get(pk=member.course_id)
-        locked_member = CourseMember.objects.select_for_update().get(pk=member.pk)
+        locked_member = _lock_member_row(member)
         role = data.get("role", locked_member.role)
         if (
             locked_member.role == CourseMember.Role.INSTRUCTOR
@@ -516,15 +540,11 @@ def update_member(*, member: CourseMember, data: dict[str, Any]) -> CourseMember
         return locked_member
 
 
-def change_role(*, member: CourseMember, role: str) -> CourseMember:
-    return update_member(member=member, data={"role": role})
-
-
 def update_provider_staff_role(*, staff_enrollment: StaffEnrollment, role: str) -> StaffEnrollment:
     """Locally override an unlinked provider-reported staff role (ADR 0131)."""
     with transaction.atomic():
         locked_course = Course.objects.select_for_update().get(pk=staff_enrollment.course_id)
-        locked = StaffEnrollment.objects.select_for_update().get(pk=staff_enrollment.pk)
+        locked = _lock_staff_enrollment_row(staff_enrollment)
         if (
             locked.login_id
             and CourseMember.objects.filter(
@@ -543,7 +563,7 @@ def delete_provider_staff_enrollment(*, staff_enrollment: StaffEnrollment) -> No
     """Delete an unlinked local provider-staff cache row; sync may re-import it."""
     with transaction.atomic():
         locked_course = Course.objects.select_for_update().get(pk=staff_enrollment.course_id)
-        locked = StaffEnrollment.objects.select_for_update().get(pk=staff_enrollment.pk)
+        locked = _lock_staff_enrollment_row(staff_enrollment)
         if (
             locked.login_id
             and CourseMember.objects.filter(
@@ -632,7 +652,7 @@ def acknowledge_roster_review(*, course: Course, enrollment_ids: list[int] | Non
 def remove_member(*, member: CourseMember) -> None:
     with transaction.atomic():
         locked_course = Course.objects.select_for_update().get(pk=member.course_id)
-        locked_member = CourseMember.objects.select_for_update().get(pk=member.pk)
+        locked_member = _lock_member_row(member)
         if locked_member.role == CourseMember.Role.INSTRUCTOR:
             _assert_instructor_remains(locked_course)
         CourseMemberRemoval.objects.get_or_create(
