@@ -2,6 +2,24 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## UI consistency — submit-on-behalf modal card (2026-12-13)
+
+### Completed
+
+- Converted the staff submit-on-behalf dialog to compose `ModalDialog`, removing its duplicate overlay, dialog semantics, and direct `useDialogFocus` wiring while preserving its form layout and width.
+- Dismissal remains conditional during submission: the close callback passed to the shared primitive no-ops while `busy`, so neither Escape nor a backdrop press can strand an in-flight staff submission. The Cancel button remains disabled in that state, as before.
+- Added component regression coverage for idle Escape/backdrop dismissal versus in-card presses, busy Escape/backdrop suppression, focus containment, and opener-focus restoration.
+- With this conversion, the centered-card staff dialogs share `ModalDialog`; direct `useDialogFocus` use is limited to that primitive, the specialized full-screen PDF viewer, the screenshot lightbox, and the hook's own tests.
+
+### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-onbehalf-modal`)
+
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm exec vitest run src/components/OnBehalfSubmitDialog.test.tsx src/components/ModalDialog.test.tsx src/pages/PdfAssignmentSubmissionsPage.test.tsx src/pages/CodeProjectSubmissionsPage.test.tsx` — TypeScript and ESLint clean; 4 files / 17 tests passed.
+- `cd frontend && pnpm test && pnpm build && cd .. && git diff --check` — 118 files / 1080 tests passed; production build completed with the existing large-chunk warning only; diff whitespace check clean.
+
+### Not applicable / not run
+
+- Backend lint/type/tests and API drift checks were not run because the change is frontend-only component composition, dismissal behavior, and tests with no API, backend, serializer, URL, or contract artifact change.
+
 ## UI consistency — remaining centered staff modal cards (2026-12-13)
 
 ### Completed
@@ -9,7 +27,7 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - Converted the exam-version creation wizard and code-project attempt-debug dialog to compose `ModalDialog`, removing their duplicate overlay, dialog semantics, and direct `useDialogFocus` wiring.
 - Both dialogs now use the shared centered-card behavior: initial focus inside the dialog, Tab trapping, focus restoration to the opener, Escape close, and backdrop-press close. The exam-version wizard's width, padding, and vertical scrolling and the debug dialog's wider maximum size, padding, vertical scrolling, and horizontal overflow handling are preserved through card class overrides.
 - Added page-level regression coverage that pressing inside the exam-version card does not close it while pressing the backdrop does. The attempt-debug coverage now verifies the same backdrop/card distinction, while its existing focus-trap test continues to cover Escape and opener-focus restoration.
-- `OnBehalfSubmitDialog` remains custom for now because submission-in-progress dismissal is intentionally conditional; the full-screen PDF viewer, screenshot lightbox, and floating Markdown annotation editor remain specialized non-card or non-modal implementations.
+- In that slice, `OnBehalfSubmitDialog` remained custom because submission-in-progress dismissal is intentionally conditional; the full-screen PDF viewer, screenshot lightbox, and floating Markdown annotation editor remain specialized non-card or non-modal implementations.
 
 ### Verified commands (run 2026-12-13, macOS, worktree `/tmp/cornmark-modal-second-pass`)
 
