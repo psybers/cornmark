@@ -18,11 +18,12 @@ from apps.accounts.models import User
 from apps.assignments import services as outline_services
 from apps.courses.models import Course, CourseMember
 from apps.exams import services
-from apps.exams.models import ExamTemplate, RegionKind, TemplateRevision
+from apps.exams.models import ExamTemplate, RegionKind, ScanBatch, TemplateRevision
 from apps.exams.render import RenderError, extract_crops, render_page_png
 from apps.lms.fixtures import EXAM_PDF_3PAGE
-from apps.lms.models import Assignment, LmsConnection
+from apps.lms.models import Assignment, Enrollment, LmsConnection, Student, Submission
 from apps.storage import default_store
+from config.exceptions import ConflictError
 
 PDF_BYTES = EXAM_PDF_3PAGE
 BASE = "/api/v1/courses/{course}/assignments/{assignment}/exam-template"
@@ -481,13 +482,175 @@ def test_api_non_member_gets_404(
 
 
 @pytest.mark.django_db
-def test_api_ta_can_read_but_cannot_manage_template(
+def test_api_ta_can_create_and_delete_template(
+    client: Client,
+    private_root: Path,
+    ta: User,
+    course: Course,
+    assignment: Assignment,
+) -> None:
+    _member(course, ta, CourseMember.Role.TA)
+    client.force_login(ta)
+
+    assert client.get(_url(course, assignment)).status_code == 404
+    response = client.post(_url(course, assignment), {"file": _upload()})
+    assert response.status_code == 201, response.content
+    assert response.json()["can_delete"] is True
+    assignment.refresh_from_db()
+    assert assignment.ingestion_mode == "uploaded_scans"
+
+    assert client.delete(_url(course, assignment)).status_code == 204
+    assert client.get(_url(course, assignment)).status_code == 404
+    assignment.refresh_from_db()
+    assert assignment.ingestion_mode == "lms_submissions"
+
+
+@pytest.mark.django_db
+def test_api_ta_can_read_but_cannot_manage_template_revisions(
     client: Client, ta: User, course: Course, assignment: Assignment, template: ExamTemplate
 ) -> None:
     _member(course, ta, CourseMember.Role.TA)
     client.force_login(ta)
     assert client.get(_url(course, assignment)).status_code == 200
-    assert client.post(_url(course, assignment), {"file": _upload()}).status_code == 403
+    revision = template.current_revision
+    assert revision is not None
+    response = client.put(
+        _rev_url(course, assignment, revision.pk),
+        data={"settings": {"rotation_degrees": 1.0}},
+        content_type="application/json",
+    )
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_delete_template_removes_versions_revisions_and_file(
+    private_root: Path, template: ExamTemplate, assignment: Assignment
+) -> None:
+    revision = template.current_revision
+    assert revision is not None
+    object_key = revision.object_key
+    assert default_store.exists(object_key)
+
+    services.delete_exam_template(template=template)
+
+    assert not ExamTemplate.objects.filter(pk=template.pk).exists()
+    assert not TemplateRevision.objects.filter(pk=revision.pk).exists()
+    assert not default_store.exists(object_key)
+    assignment.refresh_from_db()
+    assert assignment.ingestion_mode == "lms_submissions"
+
+
+@pytest.mark.django_db
+def test_delete_template_blocked_by_scan_batch(
+    template: ExamTemplate, assignment: Assignment, instructor: User
+) -> None:
+    ScanBatch.objects.create(
+        template=template,
+        version=template.versions.first(),
+        uploaded_by=instructor,
+        object_key="scan-batches/test.pdf",
+        sha256="0" * 64,
+        page_count=3,
+        packet_size=3,
+    )
+    with pytest.raises(ConflictError, match="scan batches"):
+        services.delete_exam_template(template=template)
+    assert ExamTemplate.objects.filter(pk=template.pk).exists()
+    assert not services.exam_template_can_delete(template)
+
+
+@pytest.mark.django_db
+def test_delete_template_blocked_by_submission(
+    template: ExamTemplate, assignment: Assignment, course: Course, connection: LmsConnection
+) -> None:
+    student = Student.objects.create(
+        connection=connection, provider_user_id="s-delete", name="Alex Doe"
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    Submission.objects.create(
+        assignment=assignment, enrollment=enrollment, state=Submission.State.SUBMITTED
+    )
+    with pytest.raises(ConflictError, match="submissions"):
+        services.delete_exam_template(template=template)
+    assert ExamTemplate.objects.filter(pk=template.pk).exists()
+    assert not services.exam_template_can_delete(template)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_delete_races_scan_upload_serializes(
+    template: ExamTemplate, assignment: Assignment, instructor: User
+) -> None:
+    """Deletion and scan upload serialize without a lock-order deadlock.
+
+    If upload wins, deletion must refuse because a batch now exists. If
+    deletion wins, upload must receive a controlled conflict because the
+    template is gone. Neither path may surface a database deadlock/500.
+    """
+    import threading
+
+    from django.db import connection
+
+    barrier = threading.Barrier(2)
+    outcomes: dict[str, str] = {}
+
+    def deleter() -> None:
+        try:
+            barrier.wait(timeout=10)
+            services.delete_exam_template(template=template)
+            outcomes["delete"] = "ok"
+        except ConflictError:
+            outcomes["delete"] = "conflict"
+        except Exception as exc:
+            outcomes["delete"] = f"err:{exc}"
+        finally:
+            connection.close()
+
+    def uploader() -> None:
+        try:
+            barrier.wait(timeout=10)
+            services.create_scan_batch(
+                template=template,
+                actor=instructor,
+                pdf_bytes=PDF_BYTES,
+                filename="scan.pdf",
+            )
+            outcomes["upload"] = "ok"
+        except ConflictError:
+            outcomes["upload"] = "conflict"
+        except Exception as exc:
+            outcomes["upload"] = f"err:{exc}"
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=deleter), threading.Thread(target=uploader)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert not any(value.startswith("err:") for value in outcomes.values())
+    assert sorted(outcomes.values()) == ["conflict", "ok"]
+    if outcomes["delete"] == "ok":
+        assert not ExamTemplate.objects.filter(pk=template.pk).exists()
+        assert not ScanBatch.objects.filter(template_id=template.pk).exists()
+    else:
+        assert ExamTemplate.objects.filter(pk=template.pk).exists()
+        assert ScanBatch.objects.filter(template_id=template.pk).exists()
+
+
+@pytest.mark.django_db
+def test_delete_template_removes_missing_placeholder(
+    template: ExamTemplate, assignment: Assignment, course: Course, connection: LmsConnection
+) -> None:
+    student = Student.objects.create(
+        connection=connection, provider_user_id="s-missing", name="Alex Doe"
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    Submission.objects.create(
+        assignment=assignment, enrollment=enrollment, state=Submission.State.MISSING
+    )
+    services.delete_exam_template(template=template)
+    assert not Submission.objects.filter(assignment=assignment).exists()
 
 
 @pytest.mark.django_db

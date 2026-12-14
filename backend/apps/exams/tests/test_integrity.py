@@ -398,6 +398,7 @@ def test_reprocess_requeues_candidates_but_not_confirmed(
     _run_ocr_item(packet_b)
     packet_b.refresh_from_db()
     assert packet_b.suggestion["status"] == "suggested"
+    template.refresh_from_db()
     assert all(
         r.template_revision_id == template.current_revision_id
         for r in packet_b.identity_reads.all()
@@ -450,6 +451,7 @@ def test_suggestion_stale_flag_in_packet_list(
 
     # The match-suggestion detail endpoint exposes the same audit fields.
     detail = client.get(f"{base}/exam-packets/{packets[0].pk}/match-suggestion/").json()
+    template.refresh_from_db()
     assert detail["suggestion"]["template_revision"] != template.current_revision_id
 
 

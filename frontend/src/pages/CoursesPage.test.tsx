@@ -820,14 +820,15 @@ describe("CourseExamsPage", () => {
     );
   });
 
-  it("hides the New exam action from TAs", async () => {
+  it("shows the New exam action to TAs while hiding duplication", async () => {
     stubApi({
       "/api/v1/courses/c1/": { ...COURSE, role: "ta" },
     });
     renderApp("/courses/c1/exams");
 
     expect(await screen.findByRole("cell", { name: "Quiz 1 Open" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "New exam" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New exam" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Duplicate" })).not.toBeInTheDocument();
   });
 });
 

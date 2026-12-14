@@ -152,12 +152,13 @@ describe("AssignmentSetupPage", () => {
     });
   });
 
-  it("disables the exam option for non-instructors", async () => {
+  it("offers exam setup to TAs", async () => {
     stubApi({ "/api/v1/courses/c1/": { ...COURSE, role: "ta" } });
     renderApp("/courses/c1/assignments/13/setup");
 
-    expect(await screen.findByText("Exam setup is instructor-only.")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Set up exam" })).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", { name: "Set up exam" }),
+    ).toHaveAttribute("href", "/courses/c1/exams/13/exam-template");
     expect(screen.getByRole("link", { name: "Set up assignment" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Set up project" })).toBeInTheDocument();
   });
@@ -177,18 +178,56 @@ describe("AssignmentSetupPage", () => {
     expect(screen.queryByRole("link", { name: "Set up assignment" })).not.toBeInTheDocument();
   });
 
-  it("shows the regrade window read-only to TAs on exam settings", async () => {
-    stubApi({ "/api/v1/courses/c1/": { ...COURSE, role: "ta" } });
+  it("lets TAs edit the regrade window on exam settings", async () => {
+    const calls = stubApi({ "/api/v1/courses/c1/": { ...COURSE, role: "ta" } });
     renderApp("/courses/c1/exams/13/settings");
 
     expect(
       await screen.findByRole("heading", { name: "Regrade request window" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Effective now: 14 days after grade release/)).toBeInTheDocument();
-    expect(
-      screen.getByText("Only course instructors can change the regrade request window."),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Save regrade window" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Regrade request window"), {
+      target: { value: "days" },
+    });
+    fireEvent.change(screen.getByLabelText("Days after grade release"), {
+      target: { value: "7" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save regrade window" }));
+
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "PATCH" &&
+            c.url === "/api/v1/courses/c1/assignments/13/regrade-window/" &&
+            (c.body as Record<string, unknown>).regrade_request_window_days === 7,
+        ),
+      ).toBe(true);
+    });
+  });
+
+  it("deletes a deletable exam from settings after confirmation", async () => {
+    const calls = stubApi({
+      "/api/v1/courses/c1/assignments/13/exam-template/": {
+        id: 40,
+        assignment_id: 13,
+        can_delete: true,
+      },
+    });
+    renderApp("/courses/c1/exams/13/settings");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Delete exam" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "DELETE" &&
+            c.url === "/api/v1/courses/c1/assignments/13/exam-template/",
+        ),
+      ).toBe(true);
+    });
   });
 
   it("shows an empty state when the assignment is not synced", async () => {

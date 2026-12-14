@@ -308,7 +308,7 @@ describe("CourseNav", () => {
   });
 
 
-  it("omits the Exam template tab for TAs while keeping scan workflow tabs", async () => {
+  it("keeps the Exam template tab visible for TAs with scan workflow tabs", async () => {
     stubApi({
       course: { ...COURSE, role: "ta" },
       assignments: [assignment({ id: "7", name: "Exam 1", has_grades: true })],
@@ -318,8 +318,8 @@ describe("CourseNav", () => {
       name: "Exam sections",
     });
     expect(
-      within(sectionNav).queryByRole("link", { name: "Exam template" }),
-    ).not.toBeInTheDocument();
+      within(sectionNav).getByRole("link", { name: "Exam template" }),
+    ).toHaveAttribute("href", "/courses/1/exams/7/exam-template");
     expect(
       within(sectionNav).getByRole("link", { name: "Scan batches" }),
     ).toBeInTheDocument();

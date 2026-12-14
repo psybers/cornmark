@@ -150,7 +150,7 @@ def _course_assignment_staff(
     course, assignment, membership = _course_assignment_member(request, course_id, assignment_id)
     if membership.role not in (CourseMember.Role.INSTRUCTOR, CourseMember.Role.TA):
         raise exceptions.PermissionDenied(
-            "Only course instructors and TAs can manage exam scans and matches."
+            "Only course instructors and TAs can manage the exam workflow."
         )
     return course, assignment
 
@@ -243,6 +243,7 @@ class ExamTemplateSerializer(serializers.ModelSerializer[ExamTemplate]):
     current_revision = RevisionSerializer(read_only=True)
     versions = TemplateVersionSerializer(many=True, read_only=True)
     assignment_id = serializers.IntegerField(read_only=True)
+    can_delete = serializers.SerializerMethodField()
 
     class Meta:
         model = ExamTemplate
@@ -251,10 +252,14 @@ class ExamTemplateSerializer(serializers.ModelSerializer[ExamTemplate]):
             "assignment_id",
             "current_revision",
             "versions",
+            "can_delete",
             "created_at",
             "updated_at",
         ]
         read_only_fields: ClassVar[list[str]] = fields
+
+    def get_can_delete(self, obj: ExamTemplate) -> bool:
+        return services.exam_template_can_delete(obj)
 
 
 class RevisionUpdateSerializer(serializers.Serializer[Any]):
@@ -304,7 +309,11 @@ class ExamDuplicateView(APIView):
 
 
 class ExamTemplateDetailView(APIView):
-    """GET current template; POST upload blank PDF (multipart ``file``)."""
+    """GET/POST/DELETE the uploaded-scan exam configuration.
+
+    POST creates the exam by uploading its initial blank PDF. DELETE removes
+    the configuration before scan/submission work exists.
+    """
 
     serializer_class = ExamTemplateSerializer
 
@@ -327,7 +336,7 @@ class ExamTemplateDetailView(APIView):
     )
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
         _reject_oversized_upload_request(request)
-        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         upload = request.FILES.get("file")
         if upload is None:
             raise exceptions.ValidationError({"file": "A PDF file is required."})
@@ -336,6 +345,13 @@ class ExamTemplateDetailView(APIView):
             assignment=assignment, actor=request.user, pdf_bytes=data
         )
         return Response(_serialized_template(template), status=status.HTTP_201_CREATED)
+
+    @extend_schema(operation_id="exam_template_destroy", responses={204: None})
+    def delete(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
+        template = _template_for(assignment)
+        services.delete_exam_template(template=template)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class RevisionCreateView(APIView):

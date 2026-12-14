@@ -172,13 +172,16 @@ describe("CourseDetailPage exams", () => {
     );
   });
 
-  it("hides template management but shows scan and match links for TAs", async () => {
+  it("shows exam creation and template links but hides duplication for TAs", async () => {
     stubFetch(undefined, "ta");
     renderPage();
     expect(await screen.findByText("Midterm")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Duplicate" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "New exam" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Template" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New exam" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Template" })).toHaveAttribute(
+      "href",
+      "/courses/1/exams/5/exam-template",
+    );
     expect(screen.getByRole("link", { name: "Batches" })).toHaveAttribute(
       "href",
       "/courses/1/exams/5/scan-batches",
