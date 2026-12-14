@@ -14,10 +14,16 @@ import pytest
 from django.db import connection as db_connection
 from django.test import Client
 
-from apps.accounts.models import PasswordResetRequest, StudentRegistration, User
+from apps.accounts.models import (
+    PasswordResetRequest,
+    StudentRegistration,
+    StudentRegistrationEvent,
+    User,
+)
 from apps.assignments.models import Question
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
+from apps.exams.models import ExamPacket, ExamTemplate, ScanBatch
 from apps.grading.models import GradingResult
 from apps.jobs.models import Job
 from apps.lms.models import (
@@ -29,7 +35,12 @@ from apps.lms.models import (
     Submission,
     SubmissionVersion,
 )
-from apps.projects.models import CodeProject, ProjectSyncPrompt
+from apps.projects.models import (
+    CodeProject,
+    ProjectExportBatch,
+    ProjectExportItem,
+    ProjectSyncPrompt,
+)
 
 COURSES_URL = "/api/v1/courses/"
 CSRF_URL = "/api/v1/auth/csrf/"
@@ -1240,6 +1251,108 @@ def test_used_student_delete_deactivates_and_preserves_history(
     enrollment.refresh_from_db()
     assert enrollment.state == Enrollment.State.INACTIVE
     assert Submission.objects.filter(pk=submission.pk, enrollment=enrollment).exists()
+
+
+@pytest.mark.django_db
+def test_student_delete_hidden_exam_suggestion_deactivates_instead_of_erasing_evidence(
+    csrf_client: Client, course: Course
+) -> None:
+    enrollment = _manual_student(course)
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="hidden-suggestion-assignment",
+        name="Hidden Suggestion Exam",
+        points_possible=Decimal("10"),
+    )
+    template = ExamTemplate.objects.create(assignment=assignment)
+    batch = ScanBatch.objects.create(
+        template=template,
+        object_key="hidden-suggestion-scan.pdf",
+        sha256="a" * 64,
+        page_count=1,
+    )
+    packet = ExamPacket.objects.create(
+        template=template,
+        assignment=assignment,
+        batch=batch,
+        packet_index=0,
+        page_map=[0],
+        object_key="hidden-suggestion-packet.pdf",
+        sha256="b" * 64,
+        size_bytes=8,
+        suggested_enrollment=enrollment,
+    )
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(csrf_client, "DELETE", _roster_enrollment_detail_url(course, enrollment))
+    assert response.status_code == 200
+    assert _json(response)["deactivated"] is True
+    enrollment.refresh_from_db()
+    packet.refresh_from_db()
+    assert enrollment.state == Enrollment.State.INACTIVE
+    assert packet.suggested_enrollment == enrollment
+
+
+@pytest.mark.django_db
+def test_student_delete_hidden_export_item_deactivates_instead_of_erasing_evidence(
+    csrf_client: Client, course: Course
+) -> None:
+    enrollment = _manual_student(course)
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="hidden-export-assignment",
+        name="Hidden Export Project",
+        points_possible=Decimal("10"),
+    )
+    project = CodeProject.objects.create(course=course, assignment=assignment)
+    batch = ProjectExportBatch.objects.create(
+        project=project,
+        results_revision=0,
+        version=1,
+        destination={"provider": "fake"},
+    )
+    item = ProjectExportItem.objects.create(
+        batch=batch,
+        enrollment=enrollment,
+        student_name="Manual Person",
+        provider_user_id="manual-export-target",
+        intended_total=Decimal("0.00"),
+    )
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(csrf_client, "DELETE", _roster_enrollment_detail_url(course, enrollment))
+    assert response.status_code == 200
+    assert _json(response)["deactivated"] is True
+    enrollment.refresh_from_db()
+    item.refresh_from_db()
+    assert enrollment.state == Enrollment.State.INACTIVE
+    assert item.enrollment == enrollment
+
+
+@pytest.mark.django_db
+def test_student_delete_hidden_registration_audit_deactivates_instead_of_erasing_evidence(
+    csrf_client: Client, course: Course
+) -> None:
+    enrollment = _manual_student(course)
+    registration = StudentRegistration.objects.create(
+        email="audit-hidden@example.com",
+        name="Audit Person",
+        password_hash="not-a-live-password-hash",
+    )
+    event = StudentRegistrationEvent.objects.create(
+        registration=registration,
+        action=StudentRegistrationEvent.Action.APPROVED,
+        enrollment=enrollment,
+    )
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(csrf_client, "DELETE", _roster_enrollment_detail_url(course, enrollment))
+    assert response.status_code == 200
+    assert _json(response)["deactivated"] is True
+    enrollment.refresh_from_db()
+    event.refresh_from_db()
+    assert enrollment.state == Enrollment.State.INACTIVE
+    assert event.enrollment == enrollment
 
 
 @pytest.mark.django_db
