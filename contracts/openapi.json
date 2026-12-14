@@ -46445,7 +46445,8 @@
                     },
                     "email": {
                         "type": "string",
-                        "format": "email"
+                        "format": "email",
+                        "maxLength": 254
                     },
                     "sis_user_id": {
                         "type": "string",
