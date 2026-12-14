@@ -73,7 +73,7 @@ const TEMPLATE = {
   updated_at: "2026-01-01T00:00:00Z",
 };
 
-function stubApi() {
+function stubApi(course = COURSE) {
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
@@ -90,7 +90,7 @@ function stubApi() {
         return Promise.resolve(jsonResponse({ results: [COURSE] }));
       }
       if (url === "/api/v1/courses/c1/") {
-        return Promise.resolve(jsonResponse(COURSE));
+        return Promise.resolve(jsonResponse(course));
       }
       if (url === "/api/v1/courses/c1/assignments/7/exam-template/") {
         return Promise.resolve(jsonResponse(TEMPLATE));
@@ -119,6 +119,23 @@ async function renderTemplatePage() {
   renderApp();
   await screen.findByRole("img", { name: "Template page 1" });
 }
+
+
+describe("ExamTemplatePage staff permissions", () => {
+  it("does not render the template editor or crop preview action to a TA", async () => {
+    stubApi({ ...COURSE, role: "ta" });
+    renderApp();
+
+    expect(
+      await screen.findByText("Template managed by instructors"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Template page 1" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Preview crops" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Scan batches →" })).toBeInTheDocument();
+  });
+});
 
 describe("ExamTemplatePage versions", () => {
   it("shows version settings cards collapsed by default and expands on click", async () => {

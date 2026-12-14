@@ -27,7 +27,7 @@ Upload scanned exam PDFs and split them into packets using the template's page c
 
 ## 4. Verify matches
 
-OCR suggests which roster student each packet belongs to — it never confirms identity. Instructors verify every match, can override suggestions, resolve unmatched packets, and correct packet page order or batch version before packets exist. Only **confirmed** packets are gradable; unconfirmed candidates are ignored and don't block review or export.
+OCR suggests which roster student each packet belongs to — it never confirms identity. Instructors and TAs verify every match, can override suggestions, resolve unmatched packets, and correct packet page order or batch version before packets exist. Only **confirmed** packets are gradable; unconfirmed candidates are ignored and don't block review or export.
 
 ## 5. Grading
 

@@ -533,34 +533,62 @@ def test_api_packet_file_and_crops(
 
 
 @pytest.mark.django_db
-def test_api_match_endpoints_require_instructor(
+def test_api_ta_can_match_packets_and_read_evidence(
     client: Client,
     private_root: Any,
     course: Course,
     assignment: Assignment,
     packets: list[ExamPacket],
+    student_a: Student,
+    student_b: Student,
 ) -> None:
     ta = User.objects.create_user(email="ta3@example.com", password="pw")
     _member(course, ta, CourseMember.Role.TA)
     client.force_login(ta)
+    enr_a = _enrollment(student_a, course)
+    enr_b = _enrollment(student_b, course)
     base = _base(course, assignment)
-    assert client.get(f"{base}/exam-packets/").status_code == 403
-    assert (
-        client.post(
-            f"{base}/exam-packets/{packets[0].pk}/confirm/",
-            data={"enrollment_id": 1},
-            content_type="application/json",
-        ).status_code
-        == 403
+
+    assert client.get(f"{base}/exam-packets/").status_code == 200
+    assert client.get(f"{base}/exam-verification/").status_code == 200
+    assert client.get(f"{base}/exam-packets/{packets[0].pk}/file/").status_code == 200
+    assert client.get(f"{base}/exam-packets/{packets[0].pk}/crops/").status_code == 200
+    assert client.get(f"{base}/exam-packets/{packets[0].pk}/match-suggestion/").status_code == 200
+
+    resp = client.post(
+        f"{base}/exam-packets/{packets[0].pk}/confirm/",
+        data={"enrollment_id": enr_a.pk},
+        content_type="application/json",
     )
-    assert (
-        client.post(
-            f"{base}/exam-match-bulk/",
-            data={"items": []},
-            content_type="application/json",
-        ).status_code
-        == 403
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["status"] == "confirmed"
+
+    packet1 = ExamPacket.objects.get(pk=packets[1].pk)
+    bulk = client.post(
+        f"{base}/exam-match-bulk/",
+        data={
+            "items": [
+                {
+                    "packet_id": packet1.pk,
+                    "action": "confirm",
+                    "enrollment_id": enr_b.pk,
+                    "expected_match_version": packet1.match_version,
+                }
+            ]
+        },
+        content_type="application/json",
     )
+    assert bulk.status_code == 200, bulk.content
+    assert bulk.json()["applied"] == 1
+    assert bulk.json()["failed"] == 0
+
+    unconfirm = client.post(
+        f"{base}/exam-packets/{packets[1].pk}/unconfirm/",
+        data={"expected_match_version": packet1.match_version + 1},
+        content_type="application/json",
+    )
+    assert unconfirm.status_code == 200, unconfirm.content
+    assert unconfirm.json()["status"] == "candidate"
 
 
 @pytest.mark.django_db(transaction=True)

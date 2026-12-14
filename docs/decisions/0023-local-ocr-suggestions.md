@@ -11,6 +11,7 @@
   submissions only — suggestions never bypass verification.
 - Supersedes: None.
 - Superseded by: None.
+- Amended by: [ADR 0129](0129-ta-exam-scan-ingestion-and-matching.md) — course TAs share scan-ingestion and packet-matching operational access; template management and post-grading identity correction remain instructor-only.
 
 ## Context and problem
 

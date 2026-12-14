@@ -638,7 +638,7 @@ export interface paths {
         /**
          * @description POST a scan PDF (multipart ``file``) → version suggestion via
          *     marker-region OCR (ADR 0058). Runs before batch creation so the
-         *     instructor can pick the version at upload time.
+         *     staff member can pick the version at upload time.
          */
         post: operations["courses_assignments_exam_batches_version_suggest_create"];
         delete?: never;
@@ -1065,8 +1065,8 @@ export interface paths {
          *     Derived state (P03-06): ``all_candidates_resolved`` is true when no
          *     candidate packets remain; ``complete`` means grading can proceed —
          *     at least one confirmed student packet and no scan batch still
-         *     queued/processing or failed mid-split. Candidate packets the
-         *     instructor never confirms are ignored for grading and do not affect
+         *     queued/processing or failed mid-split. Candidate packets staff
+         *     never confirm are ignored for grading and do not affect
          *     ``complete`` (PLAN.md §3). Uploading a new batch adds candidates
          *     without invalidating confirmed matches.
          */

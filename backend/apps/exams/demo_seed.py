@@ -3,7 +3,7 @@
 Invoked by ``apps.lms.demo.seed_demo`` so the demo environment exercises
 the Phase 3 uploaded-exam workflow — template revision with identity
 regions, two READY scan batches, and candidate packets awaiting
-instructor matching on Verify Matches. Everything is created at the
+staff matching on Verify Matches. Everything is created at the
 model layer (no job dispatch, no OCR), so the demo needs no workers;
 packets stay ``candidate`` for the walkthrough. Object keys live under
 the ``demo/`` prefix so ``reset_demo`` removes them with the rest of

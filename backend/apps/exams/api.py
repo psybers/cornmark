@@ -1,9 +1,10 @@
-"""Exam template API (P03-02).
+"""Exam template, scan ingestion, and packet-matching API.
 
-All endpoints are instructor-only: TAs grade confirmed submissions but
-do not manage exam ingestion (PLAN.md §3, AGENTS.md). Non-members get
-the same 404 as any unrelated user; members without the instructor role
-get 403.
+Template/structure management and post-grading identity correction
+remain instructor-only. Scan upload/deletion, batch/page inspection
+and ordering, OCR, packet matching, and private packet evidence are
+shared with course TAs (ADR 0129). Non-members get the
+same 404 as any unrelated user; members without a required role get 403.
 """
 
 import base64
@@ -119,9 +120,9 @@ def _read_pdf_upload_bounded(upload: Any) -> bytes:
     return data
 
 
-def _course_assignment_instructor(
+def _course_assignment_member(
     request: Request, course_id: str, assignment_id: int
-) -> tuple[Course, Assignment]:
+) -> tuple[Course, Assignment, CourseMember]:
     try:
         pk = int(course_id)
     except ValueError:
@@ -130,9 +131,27 @@ def _course_assignment_instructor(
     membership = course_services.membership_for(cast(User, request.user), course)
     if membership is None:
         raise Http404
+    assignment = get_object_or_404(Assignment, pk=assignment_id, course=course)
+    return course, assignment, membership
+
+
+def _course_assignment_instructor(
+    request: Request, course_id: str, assignment_id: int
+) -> tuple[Course, Assignment]:
+    course, assignment, membership = _course_assignment_member(request, course_id, assignment_id)
     if membership.role != CourseMember.Role.INSTRUCTOR:
         raise exceptions.PermissionDenied("Only course instructors can manage exam templates.")
-    assignment = get_object_or_404(Assignment, pk=assignment_id, course=course)
+    return course, assignment
+
+
+def _course_assignment_staff(
+    request: Request, course_id: str, assignment_id: int
+) -> tuple[Course, Assignment]:
+    course, assignment, membership = _course_assignment_member(request, course_id, assignment_id)
+    if membership.role not in (CourseMember.Role.INSTRUCTOR, CourseMember.Role.TA):
+        raise exceptions.PermissionDenied(
+            "Only course instructors and TAs can manage exam scans and matches."
+        )
     return course, assignment
 
 
@@ -290,7 +309,7 @@ class ExamTemplateDetailView(APIView):
     serializer_class = ExamTemplateSerializer
 
     def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
-        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         template = services.template_for_assignment(assignment)
         if template is None:
             return Response({"detail": "No exam template configured."}, status=404)
@@ -494,7 +513,7 @@ class TemplateVersionListCreateView(APIView):
 
     @extend_schema(responses={200: TemplateVersionSerializer(many=True)})
     def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
-        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         template = _template_for(assignment)
         versions = template.versions.select_related("current_revision").order_by("position", "id")
         return Response(TemplateVersionSerializer(versions, many=True).data)
@@ -679,7 +698,7 @@ class TemplateVersionQuestionsView(APIView):
 class ScanBatchVersionSuggestView(APIView):
     """POST a scan PDF (multipart ``file``) → version suggestion via
     marker-region OCR (ADR 0058). Runs before batch creation so the
-    instructor can pick the version at upload time."""
+    staff member can pick the version at upload time."""
 
     @extend_schema(
         request={
@@ -693,7 +712,7 @@ class ScanBatchVersionSuggestView(APIView):
     )
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
         _reject_oversized_upload_request(request)
-        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         template = _template_for(assignment)
         upload = request.FILES.get("file")
         if upload is None:
@@ -717,7 +736,7 @@ class ScanBatchVersionView(APIView):
         assignment_id: int,
         batch_id: int,
     ) -> Response:
-        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         template = _template_for(assignment)
         batch = get_object_or_404(ScanBatch, pk=batch_id, template=template)
         payload = cast(dict[str, Any], request.data)
@@ -838,7 +857,7 @@ class ScanBatchListCreateView(APIView):
 
     @extend_schema(operation_id="exam_batch_list")
     def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
-        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         template = _template_for_assignment_strict(assignment)
         batches = ScanBatch.objects.filter(template=template).prefetch_related("packets", "version")
         return Response({"results": ScanBatchSerializer(batches, many=True).data})
@@ -858,7 +877,7 @@ class ScanBatchListCreateView(APIView):
     )
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
         _reject_oversized_upload_request(request)
-        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         services.require_roster_synced(assignment.course)
         template = _template_for_assignment_strict(assignment)
         upload = request.FILES.get("file")
@@ -914,7 +933,7 @@ class ScanBatchListCreateView(APIView):
             raise exceptions.ValidationError({"file": exc.detail}) from exc
         # Enqueue whenever the batch still needs processing: new uploads,
         # plus dedup hits on QUEUED batches stranded by cancellation and
-        # FAILED batches an instructor retries by re-uploading. Held
+        # FAILED batches staff retry by re-uploading. Held
         # batches wait for ``set_batch_version`` (ADR 0082).
         if not batch.version_hold and batch.status in (BatchStatus.QUEUED, BatchStatus.FAILED):
             services.enqueue_batch_split(batch, actor=request.user)
@@ -931,7 +950,7 @@ class ScanBatchDetailView(APIView):
 
     @extend_schema(operation_id="exam_batch_retrieve")
     def get(self, request: Request, course_id: str, assignment_id: int, batch_id: int) -> Response:
-        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         template = _template_for_assignment_strict(assignment)
         batch = get_object_or_404(
             ScanBatch.objects.prefetch_related(
@@ -946,7 +965,7 @@ class ScanBatchDetailView(APIView):
     def delete(
         self, request: Request, course_id: str, assignment_id: int, batch_id: int
     ) -> Response:
-        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         template = _template_for_assignment_strict(assignment)
         batch = get_object_or_404(ScanBatch, pk=batch_id, template=template)
         try:
@@ -967,7 +986,7 @@ class PacketPageOrderView(APIView):
         assignment_id: int,
         packet_id: int,
     ) -> Response:
-        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         template = _template_for_assignment_strict(assignment)
         packet = get_object_or_404(
             ExamPacket.objects.select_related(
@@ -1005,7 +1024,7 @@ class ScanBatchPageOrderView(APIView):
         assignment_id: int,
         batch_id: int,
     ) -> Response:
-        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         template = _template_for_assignment_strict(assignment)
         batch = get_object_or_404(
             ScanBatch.objects.prefetch_related("packets"), pk=batch_id, template=template
@@ -1041,7 +1060,7 @@ class ScanBatchPageRenderView(APIView):
         batch_id: int,
         page: int,
     ) -> HttpResponse:
-        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         template = _template_for_assignment_strict(assignment)
         batch = get_object_or_404(
             ScanBatch.objects.select_related(
@@ -1088,7 +1107,7 @@ class PacketPageRenderView(APIView):
         packet_id: int,
         page: int,
     ) -> HttpResponse:
-        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         template = _template_for_assignment_strict(assignment)
         packet = get_object_or_404(
             ExamPacket.objects.select_related(
@@ -1229,7 +1248,7 @@ class ExamPacketListView(generics.ListAPIView[ExamPacket]):
 
     def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
         super().initial(request, *args, **kwargs)
-        self.course, self.assignment = _course_assignment_instructor(
+        self.course, self.assignment = _course_assignment_staff(
             request, str(kwargs["course_id"]), kwargs["assignment_id"]
         )
 
@@ -1278,15 +1297,15 @@ class ExamVerificationView(APIView):
     Derived state (P03-06): ``all_candidates_resolved`` is true when no
     candidate packets remain; ``complete`` means grading can proceed —
     at least one confirmed student packet and no scan batch still
-    queued/processing or failed mid-split. Candidate packets the
-    instructor never confirms are ignored for grading and do not affect
+    queued/processing or failed mid-split. Candidate packets staff
+    never confirm are ignored for grading and do not affect
     ``complete`` (PLAN.md §3). Uploading a new batch adds candidates
     without invalidating confirmed matches.
     """
 
     @extend_schema(responses={200: ExamVerificationSerializer})
     def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
-        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         counts = ExamPacket.objects.filter(assignment=assignment).aggregate(
             total=Count("pk"),
             candidate=Count("pk", filter=Q(status=PacketStatus.CANDIDATE)),
@@ -1302,9 +1321,17 @@ class ExamVerificationView(APIView):
 
 
 def _packet_for_assignment(
-    request: Request, course_id: str, assignment_id: int, packet_id: int
+    request: Request,
+    course_id: str,
+    assignment_id: int,
+    packet_id: int,
+    *,
+    instructor_only: bool = False,
 ) -> ExamPacket:
-    _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+    if instructor_only:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+    else:
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
     return get_object_or_404(
         ExamPacket.objects.select_related(
             "batch",
@@ -1383,7 +1410,7 @@ class ExamMatchBulkView(APIView):
 
     @extend_schema(request=BulkMatchSerializer, responses={200: OpenApiTypes.OBJECT})
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
-        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         serializer = BulkMatchSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         items = [dict(i) for i in serializer.validated_data["items"]]
@@ -1449,7 +1476,9 @@ class ExamPacketIdentityCorrectionView(APIView):
         responses={200: IdentityCorrectionPreviewSerializer},
     )
     def get(self, request: Request, course_id: str, assignment_id: int, packet_id: int) -> Response:
-        packet = _packet_for_assignment(request, course_id, assignment_id, packet_id)
+        packet = _packet_for_assignment(
+            request, course_id, assignment_id, packet_id, instructor_only=True
+        )
         raw = request.query_params.get("enrollment_id")
         try:
             enrollment_id = int(raw) if raw is not None else None
@@ -1469,7 +1498,9 @@ class ExamPacketIdentityCorrectionView(APIView):
     def post(
         self, request: Request, course_id: str, assignment_id: int, packet_id: int
     ) -> Response:
-        packet = _packet_for_assignment(request, course_id, assignment_id, packet_id)
+        packet = _packet_for_assignment(
+            request, course_id, assignment_id, packet_id, instructor_only=True
+        )
         serializer = IdentityCorrectionApplySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         enrollment = get_object_or_404(
@@ -1584,7 +1615,7 @@ class ExamOcrRunView(APIView):
 
     @extend_schema(request=None, responses={201: JobSerializer, 200: JobSerializer})
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
-        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         job, created = services.enqueue_ocr(assignment, actor=request.user)
         return Response(
             JobSerializer(job, context={"request": request}).data,

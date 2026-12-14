@@ -12,6 +12,7 @@
   the `excluded` packet status, exclusion reason fields, exclude
   endpoint/bulk action, and exclusion UI were removed; the
   confirmation/collision/audit model stands.
+- Amended by: [ADR 0129](0129-ta-exam-scan-ingestion-and-matching.md) — course TAs share scan-ingestion and packet-matching operational access; template management and post-grading identity correction remain instructor-only.
 
 ## Context and problem
 

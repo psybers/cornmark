@@ -22,7 +22,7 @@ On **Verify Matches**, each candidate card shows the name/ID crop images, OCR te
 - Search the roster to resolve collisions; unresolved duplicate-student conflicts block grading until fixed.
 - Bulk confirmation applies to an explicitly identified set of reviewed candidates and skips conflicts.
 
-Scores follow the packet: if an instructor later corrects an identity, results move with it through an audited correction — history is preserved and review/export are invalidated.
+Scores follow the packet: if an instructor later corrects an identity after grading, results move with it through an audited instructor-only correction — history is preserved and review/export are invalidated.
 
 Only confirmed packets become gradable submissions.
 
