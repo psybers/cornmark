@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 
 import {
+  getLearnerExamFilePageText,
   ApiError,
   createLearnerExamRegradeRequest,
   getLearnerExam,
@@ -35,6 +36,10 @@ import {
   PdfPane,
   rotateRegionRect,
 } from "../components/PdfPane";
+import {
+  PageTextTranscript,
+  usePageTextDocument,
+} from "../components/PageTextTranscript";
 import { QuestionRegionDescription } from "../components/QuestionRegionDescription";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
@@ -449,6 +454,15 @@ export function LearnerExamPage() {
     return learnerExamFileUrl(courseId, aid, fileId, enhance ? "enhance" : "");
   }, [exam, ink, fileId, currentFile, courseId, aid]);
 
+  const pageTextFetcher = useCallback(() => {
+    if (!courseId || fileId === null) return Promise.reject(new Error("no file"));
+    return getLearnerExamFilePageText(courseId, aid, fileId);
+  }, [courseId, aid, fileId]);
+  const { doc: pageTextDoc, error: pageTextError } = usePageTextDocument(
+    fileId !== null && currentFile ? pageTextFetcher : null,
+    [fileId],
+  );
+
   const hasQuestionRegion = regionsForQuestion.length > 0;
 
   if (loading) {
@@ -660,6 +674,11 @@ export function LearnerExamPage() {
                   </p>
                 )}
               </div>
+              {fileId !== null && currentFile ? (
+                <div className="border-t border-slate-200 px-3 py-2">
+                  <PageTextTranscript doc={pageTextDoc} error={pageTextError} />
+                </div>
+              ) : null}
             </section>
 
             {/* Right pane: per-question grade detail. */}

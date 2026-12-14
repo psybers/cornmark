@@ -1,0 +1,282 @@
+"""Per-page text extraction for submission PDFs (LA-01/LA-09).
+
+Born-digital PDFs carry a text layer; scanned or handwritten pages do
+not, which leaves screen-reader users with no way to read their own
+work. This module builds a per-page plain-text alternative:
+
+1. Embedded text is extracted with pypdf inside the resource-limited
+   ``apps.lms.page_text_sandbox`` subprocess.
+2. Pages whose embedded text is missing or thinner than
+   ``EMBEDDED_TEXT_MIN_CHARS`` (scans are raster images) are rendered
+   through the Phase-3 render sandbox and OCR'd full-page through the
+   Phase-3 OCR sandbox (RapidOCR, ``mode="full"``), capped at
+   ``MAX_OCR_PAGES`` pages per file so a large scan cannot monopolize
+   the heavy worker.
+
+Extraction runs in the ``lms.extract_page_texts`` Celery task on the
+heavy queue — never in a request — and persists onto the shared
+``SubmissionFile`` so every learner surface (exam review, PDF-assignment
+review, page selection) reads one consistent result. OCR quality is a
+best-effort reading-order approximation: printed text OCRs reliably,
+handwriting does not; the UI labels OCR'd text accordingly.
+"""
+
+import json
+import logging
+import sys
+from pathlib import Path
+from typing import Any
+
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+
+from apps.core.proc import (
+    SandboxMemoryError,
+    SandboxTimeoutError,
+    run_sandboxed,
+)
+from apps.lms.models import SubmissionFile
+
+logger = logging.getLogger(__name__)
+
+_BACKEND_ROOT = Path(__file__).resolve().parents[2]
+
+# Pages whose embedded text layer is thinner than this are treated as
+# scanned/raster and fall back to OCR. A born-digital page with real
+# content virtually always exceeds it; a scan yields nothing.
+EMBEDDED_TEXT_MIN_CHARS = 40
+
+# OCR is the expensive path (~seconds per page of CPU). The cap bounds
+# worst-case heavy-worker time per file; pages beyond it keep whatever
+# embedded text they have (usually none) and the UI reports the gap.
+MAX_OCR_PAGES = 40
+
+# Pages per OCR sandbox call: the engine's wall-clock timeout is
+# per-call, so batches stay small enough to finish inside it.
+OCR_BATCH_SIZE = 4
+
+# Re-dispatch guard for the lazy endpoint path: a pending extraction
+# older than this is presumed lost (worker died mid-task) and is
+# dispatched again. The task itself is idempotent, so a duplicate
+# delivery only repeats identical work.
+REDISPATCH_AFTER_SECONDS = 15 * 60
+
+
+class PageTextError(ValueError):
+    """Page-text extraction could not be completed within its bounds."""
+
+
+def extract_embedded_texts(data: bytes) -> list[str]:
+    """Per-page embedded text layer via the rlimited pypdf sandbox."""
+    timeout = settings.LMS_PDF_TIMEOUT_SECONDS
+    max_memory = settings.LMS_PDF_MAX_MEMORY_BYTES
+    cmd = [
+        sys.executable,
+        "-m",
+        "apps.lms.page_text_sandbox",
+        str(settings.LMS_MAX_FILE_PAGES),
+        str(max_memory),
+        str(timeout),
+    ]
+    try:
+        stdout, _stderr, returncode = run_sandboxed(
+            cmd,
+            data,
+            timeout=timeout,
+            max_rss_bytes=max_memory,
+            cwd=_BACKEND_ROOT,
+        )
+    except SandboxTimeoutError:
+        raise PageTextError(f"PDF processing exceeded the {timeout}-second limit.") from None
+    except SandboxMemoryError:
+        raise PageTextError("PDF processing exceeded the memory limit.") from None
+    result: object = None
+    lines = [line for line in stdout.decode(errors="replace").splitlines() if line.strip()]
+    if lines:
+        try:
+            result = json.loads(lines[-1])
+        except ValueError:
+            result = None
+    if returncode != 0 or not isinstance(result, dict):
+        raise PageTextError("PDF is corrupt or unreadable.")
+    if not result.get("ok"):
+        raise PageTextError(str(result.get("error") or "PDF is corrupt or unreadable."))
+    texts = result.get("texts")
+    if not isinstance(texts, list):
+        raise PageTextError("PDF text extraction returned an inconsistent result.")
+    return [str(t) for t in texts]
+
+
+def _ocr_pages(data: bytes, page_indexes: list[int]) -> dict[int, str]:
+    """OCR full pages (0-based indexes); returns ``{index: text}``.
+
+    Rendering and recognition both run in their resource-limited
+    sandboxes. Detection order is the engine's reading-order
+    approximation; per-page failures yield no entry so the page keeps
+    whatever embedded text it had.
+    """
+    from apps.exams.ocr import recognize_crops
+    from apps.exams.render import render_page_png
+
+    out: dict[int, str] = {}
+    for batch_start in range(0, len(page_indexes), OCR_BATCH_SIZE):
+        batch = page_indexes[batch_start : batch_start + OCR_BATCH_SIZE]
+        pngs: list[bytes] = []
+        kept: list[int] = []
+        for index in batch:
+            try:
+                pngs.append(render_page_png(data, index))
+                kept.append(index)
+            except Exception:
+                logger.warning("page-text render failed for page %s", index + 1, exc_info=True)
+        if not pngs:
+            continue
+        try:
+            results = recognize_crops(pngs, tag="page-text", mode="full")
+        except Exception:
+            logger.warning("page-text OCR batch failed", exc_info=True)
+            continue
+        for index, result in zip(kept, results, strict=True):
+            text = str(result.get("text") or "").strip()
+            if text:
+                out[index] = text
+    return out
+
+
+def extract_page_texts(data: bytes) -> list[dict[str, Any]]:
+    """Build the per-page text list for a validated PDF.
+
+    Returns ``[{page, text, source}]`` with 1-based ``page`` and
+    ``source`` of ``"embedded"`` (born-digital text layer),
+    ``"ocr"`` (recognized from the raster), or ``"none"`` (no text
+    could be recovered — e.g. blank pages, or OCR-capped overflow).
+    """
+    embedded = extract_embedded_texts(data)
+    thin = [
+        index for index, text in enumerate(embedded) if len(text.strip()) < EMBEDDED_TEXT_MIN_CHARS
+    ]
+    ocr_indexes = thin[:MAX_OCR_PAGES]
+    ocr_texts: dict[int, str] = {}
+    if ocr_indexes:
+        try:
+            ocr_texts = _ocr_pages(data, ocr_indexes)
+        except Exception:
+            # OCR is the enhancement path — a wholesale engine failure
+            # must not lose the embedded text already extracted.
+            logger.warning("page-text OCR pass failed", exc_info=True)
+    pages: list[dict[str, Any]] = []
+    for index, text in enumerate(embedded):
+        cleaned = text.strip()
+        if len(cleaned) >= EMBEDDED_TEXT_MIN_CHARS:
+            pages.append({"page": index + 1, "text": cleaned, "source": "embedded"})
+        elif index in ocr_texts:
+            pages.append({"page": index + 1, "text": ocr_texts[index], "source": "ocr"})
+        else:
+            pages.append({"page": index + 1, "text": cleaned, "source": "none"})
+    return pages
+
+
+def extract_and_store(file_id: int) -> str:
+    """Extract and persist page texts for one submission file.
+
+    Idempotent and redelivery-safe: files already ``complete`` are
+    skipped, and concurrent duplicate executions write identical
+    content. Returns the resulting status.
+    """
+    from apps.storage import UnsafeObjectKeyError, default_store
+
+    submission_file = SubmissionFile.objects.filter(pk=file_id).first()
+    if submission_file is None:
+        return "missing"
+    if submission_file.page_text_status == SubmissionFile.PageTextStatus.COMPLETE:
+        return "complete"
+    if submission_file.status != SubmissionFile.Status.IMPORTED or not submission_file.object_key:
+        # Nothing to extract from yet — a redelivery after the import
+        # finalizes will pick it up via the lazy dispatch path.
+        return submission_file.page_text_status
+    try:
+        data = default_store.open(submission_file.object_key).read()
+    except (FileNotFoundError, UnsafeObjectKeyError):
+        logger.warning("page-text extraction: bytes missing for file %s", file_id)
+        SubmissionFile.objects.filter(pk=file_id).update(
+            page_text_status=SubmissionFile.PageTextStatus.FAILED,
+        )
+        return "failed"
+    try:
+        pages = extract_page_texts(data)
+    except Exception:
+        logger.warning("page-text extraction failed for file %s", file_id, exc_info=True)
+        SubmissionFile.objects.filter(pk=file_id).update(
+            page_text_status=SubmissionFile.PageTextStatus.FAILED,
+        )
+        return "failed"
+    SubmissionFile.objects.filter(pk=file_id).update(
+        page_texts=pages,
+        page_text_status=SubmissionFile.PageTextStatus.COMPLETE,
+    )
+    return "complete"
+
+
+def dispatch_extraction(file_id: int, *, post_commit: bool = True) -> None:
+    """Publish the extraction task for one file.
+
+    ``post_commit`` defers the publish to after the surrounding
+    transaction commits (recoverable-dispatch-intent pattern); the lazy
+    endpoint path is already outside any write transaction.
+    """
+    from apps.lms.tasks import extract_page_texts_task
+
+    def _publish() -> None:
+        SubmissionFile.objects.filter(pk=file_id).update(
+            page_text_status=SubmissionFile.PageTextStatus.PENDING,
+            page_text_dispatched_at=timezone.now(),
+        )
+        extract_page_texts_task.delay(file_id)
+
+    if post_commit:
+        transaction.on_commit(_publish)
+    else:
+        _publish()
+
+
+def maybe_dispatch_lazy(submission_file: SubmissionFile) -> None:
+    """Lazy extraction trigger for learner-facing reads.
+
+    Covers content created before extraction existed (and any lost
+    dispatch): when the file has no completed extraction and is not
+    freshly pending, dispatch now. Extraction only runs for files a
+    learner actually opens, so historical scans never bulk-OCR.
+    """
+    if submission_file.status != SubmissionFile.Status.IMPORTED:
+        return
+    if not submission_file.object_key:
+        return
+    status = submission_file.page_text_status
+    if status == SubmissionFile.PageTextStatus.COMPLETE:
+        return
+    if status == SubmissionFile.PageTextStatus.PENDING:
+        dispatched = submission_file.page_text_dispatched_at
+        if dispatched is not None:
+            age = (timezone.now() - dispatched).total_seconds()
+            if age < REDISPATCH_AFTER_SECONDS:
+                return
+    dispatch_extraction(submission_file.pk, post_commit=False)
+
+
+def page_text_document(submission_file: SubmissionFile) -> dict[str, Any]:
+    """Learner API document for one file's page-text extraction state.
+
+    Triggers the lazy dispatch first, so the first view of pre-existing
+    content starts extraction and later polls pick up the result.
+    ``pages`` is empty until extraction completes; the UI distinguishes
+    pending/failed/empty states from the status field.
+    """
+    maybe_dispatch_lazy(submission_file)
+    submission_file.refresh_from_db(fields=["page_text_status", "page_texts"])
+    return {
+        "status": submission_file.page_text_status,
+        "pages": submission_file.page_texts
+        if submission_file.page_text_status == SubmissionFile.PageTextStatus.COMPLETE
+        else [],
+    }

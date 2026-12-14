@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 
 import {
   ApiError,
+  getLearnerPdfFilePageText,
   getLearnerPdfSelections,
   learnerPdfSubmissionFileUrl,
   putLearnerPdfSelection,
   type PageSelectionsDocument,
 } from "../api/client";
 import { PageSelectionThumbEditor } from "./PageSelectionThumbEditor";
+import { usePageTextDocument } from "./PageTextTranscript";
 import { ErrorState } from "./states";
 
 interface LearnerPdfSelectionsSectionProps {
@@ -53,6 +55,15 @@ export function LearnerPdfSelectionsSection({
     void Promise.resolve().then(load);
   }, [load]);
 
+  const pageTextFetcher = useCallback(
+    () => getLearnerPdfFilePageText(courseId, pdfId, fileId ?? -1),
+    [courseId, pdfId, fileId],
+  );
+  const { doc: pageTextDoc } = usePageTextDocument(
+    fileId !== null ? pageTextFetcher : null,
+    [fileId],
+  );
+
   if (loadError) {
     return (
       <section
@@ -90,6 +101,9 @@ export function LearnerPdfSelectionsSection({
           items={doc.selections}
           pageCount={pageCount ?? 0}
           editable={doc.editable}
+          pageTexts={
+            pageTextDoc?.status === "complete" ? pageTextDoc.pages : undefined
+          }
           pdfUrl={learnerPdfSubmissionFileUrl(courseId, pdfId, fileId)}
           onSaveAll={async (changes) => {
             // The API persists one question per PUT; fan out in order

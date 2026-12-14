@@ -216,6 +216,14 @@ function stubFetch({
       }
       return Promise.resolve(jsonResponse({ detail: "nf" }, 404));
     }
+    if (url === "/api/v1/learner/courses/1/assignments/7/submission/files/71/page-text/") {
+      return Promise.resolve(
+        jsonResponse({
+          status: "complete",
+          pages: [{ page: 1, text: "Report answers in plain text", source: "embedded" }],
+        }),
+      );
+    }
     if (url === "/api/v1/learner/courses/1/assignments/7/selections/") {
       if (method === "PUT") {
         const body = requests[requests.length - 1]?.body as {
@@ -656,5 +664,21 @@ describe("LearnerPdfAssignmentPage", () => {
     expect(
       screen.queryByRole("link", { name: "blank template PDF" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("LearnerPdfAssignmentPage — LA-01 transcript", () => {
+  it("renders the extracted page-text transcript for the active attempt", async () => {
+    stubFetch();
+    renderPage();
+    expect(
+      await screen.findByText("Text transcript of the scanned PDF"),
+    ).toBeInTheDocument();
+    // The text appears both in the transcript disclosure and in the
+    // LA-09 page-selection thumbnail digest — both surfaces share the
+    // same extraction.
+    expect(
+      (await screen.findAllByText("Report answers in plain text")).length,
+    ).toBeGreaterThanOrEqual(1);
   });
 });

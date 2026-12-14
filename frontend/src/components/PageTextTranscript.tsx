@@ -1,0 +1,145 @@
+/**
+ * Accessible per-page text alternative for a submission PDF (LA-01).
+ *
+ * Scanned and handwritten pages have no text layer, so the visual PDF
+ * is the only representation — screen-reader users get nothing. This
+ * disclosure renders the extraction pipeline's per-page plain text
+ * (embedded text layer for born-digital pages, OCR for scanned ones)
+ * as ordinary navigable HTML, with per-page headings so assistive
+ * technology can jump straight to a page.
+ *
+ * The extraction state machine is visible rather than silent: pending
+ * extractions say so in a polite live region (and the caller re-polls
+ * via ``usePageTextDocument``), failures say the text could not be
+ * recovered, and OCR-sourced text is labelled as imperfect — OCR of
+ * handwriting in particular is a best-effort reading-order
+ * approximation, never a faithful transcript.
+ */
+
+import { useEffect, useState } from "react";
+
+import type { PageTextDocument } from "../api/client";
+import { StatusText } from "./StatusText";
+
+const POLL_INTERVAL_MS = 4000;
+
+/** Fetch a file's page-text document, re-polling while extraction is
+ * pending so the transcript appears without a reload. */
+export function usePageTextDocument(
+  fetcher: (() => Promise<PageTextDocument>) | null,
+  deps: readonly unknown[],
+): { doc: PageTextDocument | null; error: string | null } {
+  const [doc, setDoc] = useState<PageTextDocument | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!fetcher) {
+      return;
+    }
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const load = () => {
+      fetcher()
+        .then((result) => {
+          if (cancelled) return;
+          setDoc(result);
+          setError(null);
+          if (result.status === "pending" || result.status === "none") {
+            timer = setTimeout(load, POLL_INTERVAL_MS);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setError("The text alternative could not be loaded.");
+        });
+    };
+    load();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fetcher, ...deps]);
+  return { doc: fetcher ? doc : null, error };
+}
+
+function pageNote(source: string): string | null {
+  if (source === "ocr") {
+    return "Recognized by OCR from the scanned page — reading order and wording are approximate, especially for handwriting.";
+  }
+  return null;
+}
+
+export function PageTextTranscript({
+  doc,
+  error,
+  headingLevel: Heading = "h3",
+}: {
+  doc: PageTextDocument | null;
+  error: string | null;
+  headingLevel?: "h2" | "h3" | "h4";
+}) {
+  return (
+    <details className="rounded-lg border border-slate-200 bg-white p-4">
+      <summary className="cursor-pointer text-sm font-medium text-slate-800">
+        Text transcript of the scanned PDF
+      </summary>
+      <div className="mt-3 space-y-4">
+        <p className="text-sm text-slate-600">
+          A plain-text alternative to the page images, for screen readers and
+          text-only reading.
+        </p>
+        {error ? <p className="text-sm text-red-700">{error}</p> : null}
+        {!doc && !error ? (
+          <StatusText tone="polite" className="text-sm text-slate-600">
+            Loading text transcript…
+          </StatusText>
+        ) : null}
+        {doc && (doc.status === "pending" || doc.status === "none") ? (
+          <StatusText tone="polite" className="text-sm text-slate-600">
+            Text extraction is in progress — the transcript will appear here
+            shortly.
+          </StatusText>
+        ) : null}
+        {doc && doc.status === "failed" ? (
+          <p className="text-sm text-slate-600">
+            Text could not be extracted automatically for this document. Ask
+            your instructor for an accessible copy.
+          </p>
+        ) : null}
+        {doc && doc.status === "complete" && doc.pages.length === 0 ? (
+          <p className="text-sm text-slate-600">
+            No text could be recovered from this document.
+          </p>
+        ) : null}
+        {doc && doc.status === "complete"
+          ? doc.pages.map((page) => (
+              <section key={page.page} aria-labelledby={`page-text-${page.page}`}>
+                <Heading
+                  id={`page-text-${page.page}`}
+                  className="text-sm font-semibold text-slate-800"
+                >
+                  Page {page.page}
+                </Heading>
+                {page.text ? (
+                  <>
+                    <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">
+                      {page.text}
+                    </p>
+                    {pageNote(page.source) ? (
+                      <p className="mt-1 text-xs text-slate-600">
+                        {pageNote(page.source)}
+                      </p>
+                    ) : null}
+                  </>
+                ) : (
+                  <p className="mt-1 text-sm text-slate-600">
+                    No text could be recovered from this page — it may be blank
+                    or entirely handwritten.
+                  </p>
+                )}
+              </section>
+            ))
+          : null}
+      </div>
+    </details>
+  );
+}

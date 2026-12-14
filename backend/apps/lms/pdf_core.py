@@ -61,3 +61,28 @@ def _declared_page_count(reader: PdfReader) -> int | None:
     except Exception:
         return None
     return count if isinstance(count, int) and not isinstance(count, bool) else None
+
+
+def extract_page_texts(data: bytes, max_pages: int) -> list[str]:
+    """Extract the embedded text layer of each page (born-digital PDFs).
+
+    Scanned/raster pages simply yield empty strings here — callers fall
+    back to OCR for those. Uses the same parse validation as
+    ``parse_pdf_page_count`` so corrupt/encrypted input raises
+    ``PdfParseError`` identically.
+    """
+    page_count = parse_pdf_page_count(data, max_pages)
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        texts: list[str] = []
+        for index in range(page_count):
+            try:
+                texts.append(reader.pages[index].extract_text() or "")
+            except (PyPdfError, ValueError, IndexError, KeyError):
+                # A single unreadable page must not lose the rest of the
+                # document's text — treat it like a scanned page so the
+                # OCR fallback covers it.
+                texts.append("")
+        return texts
+    except (PyPdfError, ValueError, OSError) as exc:
+        raise PdfParseError("PDF is corrupt or unreadable.") from exc

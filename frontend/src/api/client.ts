@@ -2732,6 +2732,38 @@ export function getLearnerExam(
   );
 }
 
+/** Per-page text alternative for a submission file (LA-01/LA-09).
+ * ``status`` is the extraction lifecycle: ``pending``/``none`` mean the
+ * alternative is being built, ``complete`` means ``pages`` is
+ * authoritative, ``failed`` means extraction could not complete. Each
+ * page carries ``source``: ``embedded`` (born-digital text layer),
+ * ``ocr`` (recognized from a scan — imperfect, especially handwriting),
+ * or ``none`` (no text recoverable). */
+export interface PageTextDocument {
+  status: string;
+  pages: { page: number; text: string; source: string }[];
+}
+
+export function getLearnerExamFilePageText(
+  courseId: string,
+  assignmentId: number,
+  fileId: number,
+): Promise<PageTextDocument> {
+  return apiFetch<PageTextDocument>(
+    `/api/v1/learner/courses/${courseId}/exams/${assignmentId}/files/${fileId}/page-text/`,
+  );
+}
+
+export function getLearnerPdfFilePageText(
+  courseId: string,
+  pdfId: number,
+  fileId: number,
+): Promise<PageTextDocument> {
+  return apiFetch<PageTextDocument>(
+    `/api/v1/learner/courses/${courseId}/assignments/${pdfId}/submission/files/${fileId}/page-text/`,
+  );
+}
+
 /** Same-origin URL for one of the learner's own exam files. */
 export function learnerExamFileUrl(
   courseId: string,

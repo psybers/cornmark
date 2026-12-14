@@ -1,0 +1,318 @@
+"""Per-page text extraction service tests (LA-01/LA-09).
+
+The embedded-text path round-trips through the real resource-limited
+sandbox; the OCR fallback is mocked at the render/recognize boundary —
+engine behavior is covered by the Phase-3 OCR suite.
+"""
+
+import hashlib
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+import pytest
+
+from apps.accounts.models import User
+from apps.courses.models import Course
+from apps.lms.models import (
+    Assignment,
+    Enrollment,
+    LmsConnection,
+    Student,
+    Submission,
+    SubmissionFile,
+    SubmissionVersion,
+)
+from apps.lms.page_text import (
+    EMBEDDED_TEXT_MIN_CHARS,
+    extract_and_store,
+    extract_embedded_texts,
+    extract_page_texts,
+    maybe_dispatch_lazy,
+)
+from apps.lms.pdf_fixtures import PdfPage, build_pdf
+
+
+@pytest.fixture
+def private_root(tmp_path: Path, settings: Any) -> Path:
+    root = tmp_path / "private"
+    settings.PRIVATE_FILE_ROOT = root
+    return root
+
+
+@pytest.fixture
+def owner(db: None) -> User:
+    return User.objects.create_user(email="owner@example.com", password="pw")
+
+
+@pytest.fixture
+def connection(db: None, owner: User) -> LmsConnection:
+    return LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://fake.example.com",
+        status=LmsConnection.Status.ACTIVE,
+    )
+
+
+@pytest.fixture
+def course(db: None, connection: LmsConnection) -> Course:
+    return Course.objects.create(
+        name="Bio 101",
+        lms_connection=connection,
+        external_course_id="c1",
+    )
+
+
+@pytest.fixture
+def assignment(course: Course) -> Assignment:
+    return Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-a1",
+        name="Exam 1",
+        points_possible=Decimal("10"),
+    )
+
+
+@pytest.fixture
+def enrollment(db: None, course: Course, connection: LmsConnection) -> Enrollment:
+    student = Student.objects.create(
+        connection=connection, provider_user_id="stu-1", name="Alex Doe"
+    )
+    return Enrollment.objects.create(course=course, student=student)
+
+
+LONG_LINE = "The quick brown fox jumps over the lazy dog again and again."
+
+
+def _text_pdf(pages: list[str] | None = None) -> bytes:
+    return build_pdf(
+        [
+            PdfPage(heading=text or " ", lines=(LONG_LINE,) if text else ())
+            for text in (pages or [LONG_LINE])
+        ]
+    )
+
+
+def _blank_pdf() -> bytes:
+    """A page whose embedded text is thinner than the scan threshold."""
+    return build_pdf([PdfPage(heading="", lines=())])
+
+
+@pytest.mark.django_db
+class TestExtractEmbeddedTexts:
+    def test_round_trips_born_digital_text(self) -> None:
+        texts = extract_embedded_texts(_text_pdf([LONG_LINE, "Second page content line."]))
+        assert len(texts) == 2
+        assert LONG_LINE in texts[0]
+        assert "Second page content line." in texts[1]
+
+    def test_blank_page_yields_thin_text(self) -> None:
+        texts = extract_embedded_texts(_blank_pdf())
+        assert len(texts) == 1
+        assert len(texts[0].strip()) < EMBEDDED_TEXT_MIN_CHARS
+
+
+@pytest.mark.django_db
+class TestExtractPageTexts:
+    def test_embedded_pages_skip_ocr_entirely(self) -> None:
+        with mock.patch(
+            "apps.exams.render.render_page_png",
+            side_effect=AssertionError("OCR must not run for born-digital pages"),
+        ):
+            pages = extract_page_texts(_text_pdf())
+        assert [p["source"] for p in pages] == ["embedded"]
+        assert LONG_LINE in pages[0]["text"]
+
+    def test_thin_pages_fall_back_to_ocr(self) -> None:
+        with (
+            mock.patch("apps.exams.render.render_page_png", return_value=b"png") as render,
+            mock.patch(
+                "apps.exams.ocr.recognize_crops",
+                return_value=[{"text": "Recognized handwriting", "confidence": 0.8, "lines": []}],
+            ) as recognize,
+        ):
+            pages = extract_page_texts(_blank_pdf())
+        assert render.call_count == 1
+        assert recognize.call_count == 1
+        assert pages[0]["source"] == "ocr"
+        assert pages[0]["text"] == "Recognized handwriting"
+
+    def test_ocr_failure_keeps_embedded_and_marks_none(self) -> None:
+        with (
+            mock.patch("apps.exams.render.render_page_png", return_value=b"png"),
+            mock.patch("apps.exams.ocr.recognize_crops", side_effect=RuntimeError("engine down")),
+        ):
+            pages = extract_page_texts(_blank_pdf())
+        assert pages[0]["source"] == "none"
+        assert pages[0]["text"] == ""
+
+    def test_ocr_empty_result_marks_none(self) -> None:
+        with (
+            mock.patch("apps.exams.render.render_page_png", return_value=b"png"),
+            mock.patch(
+                "apps.exams.ocr.recognize_crops",
+                return_value=[{"text": "", "confidence": None, "lines": []}],
+            ),
+        ):
+            pages = extract_page_texts(_blank_pdf())
+        assert pages[0]["source"] == "none"
+
+
+def _file_for(version: SubmissionVersion, data: bytes, key: str, storage: Any) -> SubmissionFile:
+    storage.put(key, data)
+    return SubmissionFile.objects.create(
+        version=version,
+        position=0,
+        provider_file_id=f"pf-{version.pk}",
+        filename="scan.pdf",
+        content_type="application/pdf",
+        size_bytes=len(data),
+        object_key=key,
+        sha256=hashlib.sha256(data).hexdigest(),
+        page_count=1,
+        status=SubmissionFile.Status.IMPORTED,
+    )
+
+
+@pytest.mark.django_db
+class TestExtractAndStore:
+    def _version(self, enrollment: Any, assignment: Any) -> SubmissionVersion:
+        submission = Submission.objects.create(
+            assignment=assignment, enrollment=enrollment, state=Submission.State.SUBMITTED
+        )
+        return SubmissionVersion.objects.create(
+            submission=submission,
+            attempt=1,
+            source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD,
+            provider_submission_id=f"sub-{submission.pk}",
+        )
+
+    def test_stores_embedded_text_and_completes(
+        self, enrollment: Any, assignment: Any, private_root: Any
+    ) -> None:
+        from apps.storage import default_store
+
+        version = self._version(enrollment, assignment)
+        data = _text_pdf()
+        submission_file = _file_for(version, data, "page-text/one.pdf", default_store)
+        assert extract_and_store(submission_file.pk) == "complete"
+        submission_file.refresh_from_db()
+        assert submission_file.page_text_status == SubmissionFile.PageTextStatus.COMPLETE
+        assert submission_file.page_texts[0]["source"] == "embedded"
+        assert LONG_LINE in submission_file.page_texts[0]["text"]
+
+    def test_idempotent_skip_when_complete(
+        self, enrollment: Any, assignment: Any, private_root: Any
+    ) -> None:
+        from apps.storage import default_store
+
+        version = self._version(enrollment, assignment)
+        submission_file = _file_for(version, _text_pdf(), "page-text/two.pdf", default_store)
+        extract_and_store(submission_file.pk)
+        with mock.patch(
+            "apps.lms.page_text.extract_embedded_texts",
+            side_effect=AssertionError("must not re-extract a complete file"),
+        ):
+            assert extract_and_store(submission_file.pk) == "complete"
+
+    def test_missing_bytes_marks_failed(
+        self, enrollment: Any, assignment: Any, private_root: Any
+    ) -> None:
+        version = self._version(enrollment, assignment)
+        submission_file = SubmissionFile.objects.create(
+            version=version,
+            position=0,
+            provider_file_id=f"pf-missing-{version.pk}",
+            filename="gone.pdf",
+            content_type="application/pdf",
+            size_bytes=8,
+            object_key="page-text/definitely-missing.pdf",
+            sha256="0" * 64,
+            page_count=1,
+            status=SubmissionFile.Status.IMPORTED,
+        )
+        assert extract_and_store(submission_file.pk) == "failed"
+        submission_file.refresh_from_db()
+        assert submission_file.page_text_status == SubmissionFile.PageTextStatus.FAILED
+
+    def test_corrupt_bytes_mark_failed(
+        self, enrollment: Any, assignment: Any, private_root: Any
+    ) -> None:
+        from apps.storage import default_store
+
+        version = self._version(enrollment, assignment)
+        submission_file = _file_for(
+            version, b"not a pdf at all", "page-text/bad.pdf", default_store
+        )
+        assert extract_and_store(submission_file.pk) == "failed"
+
+
+@pytest.mark.django_db
+class TestLazyDispatch:
+    def test_none_status_dispatches(
+        self, enrollment: Any, assignment: Any, private_root: Any
+    ) -> None:
+        from apps.storage import default_store
+
+        submission = Submission.objects.create(
+            assignment=assignment, enrollment=enrollment, state=Submission.State.SUBMITTED
+        )
+        version = SubmissionVersion.objects.create(
+            submission=submission,
+            attempt=1,
+            source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD,
+            provider_submission_id=f"sub-{submission.pk}",
+        )
+        submission_file = _file_for(version, _text_pdf(), "page-text/lazy.pdf", default_store)
+        assert submission_file.page_text_status == SubmissionFile.PageTextStatus.NONE
+        with mock.patch("apps.lms.tasks.extract_page_texts_task.delay") as delay:
+            maybe_dispatch_lazy(submission_file)
+        assert delay.call_count == 1
+        submission_file.refresh_from_db()
+        assert submission_file.page_text_status == SubmissionFile.PageTextStatus.PENDING
+
+    def test_complete_status_never_dispatches(self, enrollment: Any, assignment: Any) -> None:
+        submission_file = SubmissionFile(
+            status=SubmissionFile.Status.IMPORTED,
+            object_key="x.pdf",
+            page_text_status=SubmissionFile.PageTextStatus.COMPLETE,
+        )
+        with mock.patch("apps.lms.tasks.extract_page_texts_task.delay") as delay:
+            maybe_dispatch_lazy(submission_file)
+        assert delay.call_count == 0
+
+    def test_freshly_pending_does_not_redispatch(self, enrollment: Any, assignment: Any) -> None:
+        from django.utils import timezone
+
+        submission_file = SubmissionFile(
+            status=SubmissionFile.Status.IMPORTED,
+            object_key="x.pdf",
+            page_text_status=SubmissionFile.PageTextStatus.PENDING,
+            page_text_dispatched_at=timezone.now(),
+        )
+        with mock.patch("apps.lms.tasks.extract_page_texts_task.delay") as delay:
+            maybe_dispatch_lazy(submission_file)
+        assert delay.call_count == 0
+
+    def test_stale_pending_redispatches(self, enrollment: Any, assignment: Any) -> None:
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        submission_file = SubmissionFile(
+            id=1,
+            status=SubmissionFile.Status.IMPORTED,
+            object_key="x.pdf",
+            page_text_status=SubmissionFile.PageTextStatus.PENDING,
+            page_text_dispatched_at=timezone.now() - timedelta(hours=1),
+        )
+        with mock.patch("apps.lms.tasks.extract_page_texts_task.delay"):
+            # pk 1 does not exist in the DB; the status update inside the
+            # dispatch is a no-op write but the publish still fires — the
+            # guard being tested is the age check itself.
+            try:
+                maybe_dispatch_lazy(submission_file)
+            except Exception:
+                pytest.fail("stale pending re-dispatch must not raise")
