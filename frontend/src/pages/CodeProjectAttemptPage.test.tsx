@@ -861,7 +861,11 @@ describe("CodeProjectAttemptPage", () => {
     renderPage();
     const dialog = await openAnnotationEditorFromSelection();
     const input = within(dialog).getByPlaceholderText("Annotation comment");
-    await userEvent.type(input, "Nice code");
+    expect(input).toHaveFocus();
+    expect(window.getSelection()?.toString()).toBe("");
+    expect(document.querySelector("mark.draft-selection")?.textContent).toBe("def");
+    await userEvent.keyboard("Nice code");
+    expect(input).toHaveValue("Nice code");
     await userEvent.keyboard("{Enter}");
     await waitFor(() => {
       const post = requests.find(
