@@ -9,7 +9,16 @@
  * allows it (no open request; any resolved request may be re-disputed).
  */
 
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from "react";
 
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { RegradeStatusBadge } from "./StatusBadge";
@@ -30,6 +39,39 @@ export interface RegradeRequestSummaryLike {
   resolution_note: string;
   created_at: string;
   resolved_at: string | null;
+}
+
+/**
+ * Focus restoration for the regrade trigger ↔ dispute-form swap
+ * (WCAG 2.4.3). The form autofocuses its textarea while open; when it
+ * closes — cancel or successful submit — focus must not fall to the
+ * document body. Parents wire `onClosed` into every path that dismisses
+ * the form and pass `refs` to RegradeRequestStatus; the effect then
+ * focuses the trigger when it is still offered, or the request-history
+ * region otherwise (a fresh pending request suppresses the trigger).
+ */
+export interface RegradeFocusRefs {
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  regionRef: RefObject<HTMLDivElement | null>;
+}
+
+export function useRegradeDisputeFocus(disputing: boolean): {
+  refs: RegradeFocusRefs;
+  onClosed: () => void;
+} {
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const regionRef = useRef<HTMLDivElement | null>(null);
+  const restoreRef = useRef(false);
+  useEffect(() => {
+    if (!disputing && restoreRef.current) {
+      restoreRef.current = false;
+      (triggerRef.current ?? regionRef.current)?.focus();
+    }
+  }, [disputing]);
+  const onClosed = useCallback(() => {
+    restoreRef.current = true;
+  }, []);
+  return { refs: { triggerRef, regionRef }, onClosed };
 }
 
 export function hasRegradeRequestContent(
@@ -78,6 +120,7 @@ export function RegradeRequestStatus({
   canDispute,
   onDispute,
   timeZone = null,
+  focusRefs,
 }: {
   /** Full request history for the item, oldest first. */
   summaries: RegradeRequestSummaryLike[] | null | undefined;
@@ -85,13 +128,20 @@ export function RegradeRequestStatus({
   onDispute: () => void;
   /** Course timezone used for learner-visible request timestamps. */
   timeZone?: string | null;
+  /** Focus targets for the trigger ↔ dispute-form swap; see
+   * useRegradeDisputeFocus. */
+  focusRefs?: RegradeFocusRefs;
 }) {
   const history = summaries ?? [];
   const latest = history.length > 0 ? history[history.length - 1] : null;
   const mayDispute = canDispute && (latest === null || latest.status !== "pending");
   if (!hasRegradeRequestContent(history, canDispute)) return null;
   return (
-    <div className="mt-2 space-y-1.5">
+    <div
+      ref={focusRefs?.regionRef}
+      tabIndex={focusRefs ? -1 : undefined}
+      className="mt-2 space-y-1.5"
+    >
       {history.length > 0 ? (
         <div className="space-y-2">
           {history.length > 1 ? (
@@ -106,6 +156,7 @@ export function RegradeRequestStatus({
       ) : null}
       {mayDispute ? (
         <button
+          ref={focusRefs?.triggerRef}
           type="button"
           onClick={onDispute}
           className="text-xs text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"

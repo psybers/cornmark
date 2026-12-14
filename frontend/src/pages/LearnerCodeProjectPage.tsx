@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 
 import {
@@ -23,6 +23,7 @@ import {
   RegradeDisputeForm,
   RegradeRequestStatus,
   hasRegradeRequestContent,
+  useRegradeDisputeFocus,
 } from "../components/RegradeRequestStatus";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { LearnerAttemptReview } from "../components/LearnerAttemptReview";
@@ -268,6 +269,17 @@ function AttemptResults({
   const [disputeBusy, setDisputeBusy] = useState(false);
   const [disputeError, setDisputeError] = useState<unknown>(null);
 
+  // Focus restoration for the trigger ↔ dispute-form swap (WCAG 2.4.3).
+  // Several items can offer the dispute action at once, so the shared
+  // refs pair is passed only to the item whose trigger opened the form
+  // (tracked in state — refs may not be read during render). When the
+  // form closes, focus returns to that item's trigger, or its
+  // request-history region when a fresh pending request suppresses the
+  // trigger.
+  const { refs: disputeFocusRefs, onClosed: disputeClosed } =
+    useRegradeDisputeFocus(disputing !== null);
+  const [disputeFocusKey, setDisputeFocusKey] = useState<string | null>(null);
+
   // Filing requires the course-wide results release and an open request
   // window (same gates as the endpoint); any resolved request may be
   // re-disputed while the window remains open.
@@ -287,6 +299,7 @@ function AttemptResults({
         attemptId,
         { target_kind: kind, target_ref: ref, reason },
       );
+      disputeClosed();
       onRequestFiled(attemptId, kind, ref, created);
       setDisputing(null);
     } catch (e) {
@@ -318,6 +331,7 @@ function AttemptResults({
             error={disputeError}
             onSubmit={(reason) => void submitDispute(kind, ref, reason)}
             onCancel={() => {
+              disputeClosed();
               setDisputing(null);
               setDisputeError(null);
             }}
@@ -332,8 +346,10 @@ function AttemptResults({
         timeZone={results.time_zone}
         onDispute={() => {
           setDisputeError(null);
+          setDisputeFocusKey(key);
           setDisputing(key);
         }}
+        focusRefs={key === disputeFocusKey ? disputeFocusRefs : undefined}
       />
     );
   }
@@ -590,6 +606,25 @@ export function LearnerCodeProjectPage() {
   const [groupBusy, setGroupBusy] = useState(false);
   const [candidateId, setCandidateId] = useState("");
   const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
+  const [groupNotice, setGroupNotice] = useState<string | null>(null);
+  const [submitNotice, setSubmitNotice] = useState<string | null>(null);
+  // Inline confirm keyboard contract (mirroring ConfirmAction): focus moves
+  // to the confirm control when the prompt opens and back to the Remove
+  // trigger on cancel; Escape cancels. After a completed removal the row is
+  // gone, so focus lands on the group heading instead of the document body.
+  const removeTriggerRefs = useRef(new Map<number, HTMLButtonElement>());
+  const removeConfirmRef = useRef<HTMLButtonElement | null>(null);
+  const restoreRemoveFocusRef = useRef<number | null>(null);
+  const groupHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => {
+    if (confirmRemoveId !== null) {
+      removeConfirmRef.current?.focus();
+    } else if (restoreRemoveFocusRef.current !== null) {
+      const id = restoreRemoveFocusRef.current;
+      restoreRemoveFocusRef.current = null;
+      removeTriggerRefs.current.get(id)?.focus();
+    }
+  }, [confirmRemoveId]);
 
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid)) return;
@@ -637,9 +672,13 @@ export function LearnerCodeProjectPage() {
     if (!courseId || !Number.isInteger(pid) || !Number.isInteger(enrollmentId)) return;
     setGroupBusy(true);
     clearGroupErrors();
+    setGroupNotice(null);
     try {
-      setGroupDoc(await addLearnerGroupMember(courseId, pid, enrollmentId));
+      const added = await addLearnerGroupMember(courseId, pid, enrollmentId);
+      setGroupDoc(added);
       setCandidateId("");
+      const addedName = added.group?.members.find((m) => m.enrollment_id === enrollmentId)?.name;
+      setGroupNotice(addedName ? `${addedName} added to your group.` : "Member added to your group.");
       await load();
     } catch (e) {
       applyGroupApiError(e, groupTargets, "Failed to add member.");
@@ -653,11 +692,24 @@ export function LearnerCodeProjectPage() {
     if (!courseId || !Number.isInteger(pid)) return;
     setGroupBusy(true);
     clearGroupErrors();
+    setGroupNotice(null);
+    const removedName = groupDoc?.group?.members.find(
+      (m) => m.enrollment_id === enrollmentId,
+    )?.name;
     try {
       setGroupDoc(await removeLearnerGroupMember(courseId, pid, enrollmentId));
+      setConfirmRemoveId(null);
+      setGroupNotice(
+        removedName
+          ? `${removedName} removed from your group.`
+          : "Member removed from your group.",
+      );
+      groupHeadingRef.current?.focus();
       await load();
     } catch (e) {
       applyGroupApiError(e, groupTargets, "Failed to remove member.");
+      // Keep the confirm open on failure so focus stays on the Confirm
+      // control and the member can retry or cancel out with Keep.
       void loadGroup();
     } finally {
       setGroupBusy(false);
@@ -786,6 +838,7 @@ export function LearnerCodeProjectPage() {
     if (!courseId || !Number.isInteger(pid) || files.length === 0 || submitting) return;
     setSubmitting(true);
     clearSubmissionErrors();
+    setSubmitNotice(null);
     try {
       const archive = await buildSubmissionArchive(files);
       const attempt = await submitLearnerAttempt(
@@ -796,6 +849,9 @@ export function LearnerCodeProjectPage() {
       );
       setFiles([]);
       setRequirements("");
+      setSubmitNotice(
+        `Submission received — attempt ${attempt.id} is being graded. Results appear in the attempts list.`,
+      );
       setSelectedAttempt(attempt.id);
       loadAttemptDetails(attempt.id);
       await load();
@@ -888,9 +944,14 @@ export function LearnerCodeProjectPage() {
           aria-labelledby="group-heading"
           className="rounded-lg border border-slate-200 bg-white p-6"
         >
-          <h2 id="group-heading" className="text-lg font-semibold">
+          <h2 id="group-heading" ref={groupHeadingRef} tabIndex={-1} className="text-lg font-semibold outline-none">
             Your group
           </h2>
+          {/* Persistently mounted live region: text updates in place so
+              screen readers reliably announce group changes. */}
+          <StatusText tone="polite" className="mt-1 text-sm font-medium text-emerald-700 empty:m-0">
+            {groupNotice ?? ""}
+          </StatusText>
           <p className="mt-1 text-sm text-slate-600">
             Groups of up to {groupDoc.group_max_size ?? "—"} submit together: every member
             sees the shared attempts, and attempt limits apply to the group.
@@ -910,13 +971,21 @@ export function LearnerCodeProjectPage() {
                   </span>
                   {m.enrollment_id !== groupDoc.enrollment_id ? (
                     confirmRemoveId === m.enrollment_id ? (
-                      <span className="flex items-center gap-2 text-xs">
+                      <span
+                        className="flex items-center gap-2 text-xs"
+                        onKeyDown={(event) => {
+                          if (event.key === "Escape" && !groupBusy) {
+                            restoreRemoveFocusRef.current = m.enrollment_id;
+                            setConfirmRemoveId(null);
+                          }
+                        }}
+                      >
                         <span className="text-red-700">Remove {m.name}?</span>
                         <button
+                          ref={removeConfirmRef}
                           type="button"
                           disabled={groupBusy}
                           onClick={() => {
-                            setConfirmRemoveId(null);
                             void handleGroupRemove(m.enrollment_id);
                           }}
                           className="font-medium text-red-700 hover:underline disabled:opacity-50"
@@ -925,7 +994,10 @@ export function LearnerCodeProjectPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setConfirmRemoveId(null)}
+                          onClick={() => {
+                            restoreRemoveFocusRef.current = m.enrollment_id;
+                            setConfirmRemoveId(null);
+                          }}
                           className="text-slate-600 hover:underline"
                         >
                           Keep
@@ -934,9 +1006,14 @@ export function LearnerCodeProjectPage() {
                     ) : (
                       <button
                         type="button"
+                        ref={(el) => {
+                          if (el) removeTriggerRefs.current.set(m.enrollment_id, el);
+                          else removeTriggerRefs.current.delete(m.enrollment_id);
+                        }}
                         disabled={groupBusy}
                         onClick={() => setConfirmRemoveId(m.enrollment_id)}
                         aria-label={`Remove ${m.name}`}
+                        aria-expanded={confirmRemoveId === m.enrollment_id}
                         className="text-xs text-red-600 hover:underline disabled:opacity-50"
                       >
                         Remove
@@ -1014,6 +1091,11 @@ export function LearnerCodeProjectPage() {
               save the attempt. Results appear below after grading completes and your
               instructor releases them.
             </p>
+            {/* Persistently mounted live region: text updates in place so
+                screen readers reliably announce the submission receipt. */}
+            <StatusText tone="polite" className="mt-1 text-sm font-medium text-emerald-700 empty:m-0">
+              {submitNotice ?? ""}
+            </StatusText>
             <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
               <FieldErrorSummary errors={submissionErrors} targets={submissionTargets} />
               <FormError message={submissionFormError} className="text-sm text-red-700" />

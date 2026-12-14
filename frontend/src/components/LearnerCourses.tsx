@@ -79,18 +79,35 @@ function PendingCoursePanel({
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Confirmation keyboard contract: focus moves into the confirmation when
+  // it opens and back to the trigger on cancel; Escape cancels. The panel
+  // unmounts entirely after a successful cancel, so focus is first moved
+  // to the stable courses heading outside the panel.
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const confirmRef = useRef<HTMLButtonElement | null>(null);
+  const restoreFocusRef = useRef(false);
+  useEffect(() => {
+    if (confirming) {
+      confirmRef.current?.focus();
+    } else if (restoreFocusRef.current) {
+      restoreFocusRef.current = false;
+      triggerRef.current?.focus();
+    }
+  }, [confirming]);
 
   async function handleCancel() {
     setBusy(true);
     setError(null);
     try {
       await cancelLearnerJoinRequest(link.id);
+      (document.getElementById("learner-courses-heading") as HTMLElement | null)?.focus();
       onCancelled();
     } catch (e) {
       setError(
         e instanceof Error ? e.message : "Could not cancel the request.",
       );
-      setConfirming(false);
+      // Keep the confirm open on failure so focus stays on the Confirm
+      // cancellation control and the student can retry or back out.
     } finally {
       setBusy(false);
     }
@@ -117,10 +134,19 @@ function PendingCoursePanel({
               tabs, and you&apos;ll need a new invite code to request access
               again.
             </p>
-            <div className="flex gap-2">
+            <div
+              className="flex gap-2"
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && !busy) {
+                  restoreFocusRef.current = true;
+                  setConfirming(false);
+                }
+              }}
+            >
               {/* Reversible — a fresh invite code rejoins — so the confirm
                   step is neutral rather than destructive-red. */}
               <Button
+                ref={confirmRef}
                 variant="secondary"
                 size="md"
                 type="button"
@@ -134,7 +160,10 @@ function PendingCoursePanel({
                 size="md"
                 type="button"
                 disabled={busy}
-                onClick={() => setConfirming(false)}
+                onClick={() => {
+                  restoreFocusRef.current = true;
+                  setConfirming(false);
+                }}
               >
                 Keep request
               </Button>
@@ -142,9 +171,11 @@ function PendingCoursePanel({
           </div>
         ) : (
           <Button
+            ref={triggerRef}
             variant="secondary"
             size="md"
             type="button"
+            aria-expanded={confirming}
             onClick={() => setConfirming(true)}
           >
             Cancel request
@@ -284,7 +315,7 @@ export function LearnerCourses() {
   return (
     <section aria-labelledby="learner-courses-heading" className="space-y-6">
       <div className="flex items-center gap-2">
-        <h2 id="learner-courses-heading" className="text-xl font-bold">
+        <h2 id="learner-courses-heading" tabIndex={-1} className="text-xl font-bold outline-none">
           Your courses
         </h2>
         <HelpLink slug="courses-and-roles" />

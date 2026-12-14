@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   ApiError,
@@ -16,6 +16,7 @@ import {
   type FieldErrorTargets,
 } from "./formErrors";
 import { Button } from "./Button";
+import { StatusText } from "./StatusText";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -53,6 +54,24 @@ export function LearnerPdfGroupSection({
   const [candidateId, setCandidateId] = useState("");
   const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  // Inline confirm keyboard contract (mirroring ConfirmAction): focus moves
+  // to the confirm control when the prompt opens and back to the Remove
+  // trigger on cancel; Escape cancels. After a completed removal the row is
+  // gone, so focus lands on the section heading instead of the body.
+  const removeTriggerRefs = useRef(new Map<number, HTMLButtonElement>());
+  const removeConfirmRef = useRef<HTMLButtonElement | null>(null);
+  const restoreRemoveFocusRef = useRef<number | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => {
+    if (confirmRemoveId !== null) {
+      removeConfirmRef.current?.focus();
+    } else if (restoreRemoveFocusRef.current !== null) {
+      const id = restoreRemoveFocusRef.current;
+      restoreRemoveFocusRef.current = null;
+      removeTriggerRefs.current.get(id)?.focus();
+    }
+  }, [confirmRemoveId]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const fieldTargets: FieldErrorTargets = {
     enrollment_id: { id: "pdf-group-candidate", label: "Add a classmate" },
@@ -90,9 +109,13 @@ export function LearnerPdfGroupSection({
     if (!Number.isInteger(enrollmentId)) return;
     setBusy(true);
     clearErrors();
+    setNotice(null);
     try {
-      setDoc(await addLearnerPdfGroupMember(courseId, pdfId, enrollmentId));
+      const added = await addLearnerPdfGroupMember(courseId, pdfId, enrollmentId);
+      setDoc(added);
       setCandidateId("");
+      const addedName = added.group?.members.find((m) => m.enrollment_id === enrollmentId)?.name;
+      setNotice(addedName ? `${addedName} added to your group.` : "Member added to your group.");
       onChanged?.();
     } catch (e) {
       applyApiError(e, fieldTargets, "Failed to add member.");
@@ -105,13 +128,25 @@ export function LearnerPdfGroupSection({
   async function handleRemove(enrollmentId: number) {
     setBusy(true);
     clearErrors();
+    setNotice(null);
+    const removedName = doc?.group?.members.find(
+      (m) => m.enrollment_id === enrollmentId,
+    )?.name;
     try {
       setDoc(await removeLearnerPdfGroupMember(courseId, pdfId, enrollmentId));
       setConfirmRemoveId(null);
+      setNotice(
+        removedName
+          ? `${removedName} removed from your group.`
+          : "Member removed from your group.",
+      );
+      headingRef.current?.focus();
       onChanged?.();
     } catch (e) {
       applyApiError(e, fieldTargets, "Failed to remove member.");
-      setConfirmRemoveId(null);
+      // Keep the confirm open on failure: focus stays on the Confirm
+      // control (which would otherwise unmount and drop focus to the
+      // body) and the member can retry or cancel out with Keep.
       void load();
     } finally {
       setBusy(false);
@@ -130,13 +165,18 @@ export function LearnerPdfGroupSection({
       aria-labelledby="pdf-group-heading"
       className="rounded-lg border border-slate-200 bg-white p-6"
     >
-      <h2 id="pdf-group-heading" className="text-lg font-semibold">
+      <h2 id="pdf-group-heading" ref={headingRef} tabIndex={-1} className="text-lg font-semibold outline-none">
         Your group
       </h2>
       <p className="mt-1 text-sm text-slate-600">
         Groups of up to {doc.group_max_size ?? "—"} submit one shared PDF:
         every member sees the shared attempts, and the group receives one grade.
       </p>
+      {/* Persistently mounted live region: text updates in place so
+          screen readers reliably announce group changes. */}
+      <StatusText tone="polite" className="mt-1 text-sm font-medium text-emerald-700 empty:m-0">
+        {notice ?? ""}
+      </StatusText>
       {doc.group ? (
         <ul className="mt-3 space-y-1">
           {doc.group.members.map((m) => (
@@ -152,13 +192,21 @@ export function LearnerPdfGroupSection({
               </span>
               {m.enrollment_id !== doc.enrollment_id ? (
                 confirmRemoveId === m.enrollment_id ? (
-                  <span className="flex items-center gap-2 text-xs">
+                  <span
+                    className="flex items-center gap-2 text-xs"
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape" && !busy) {
+                        restoreRemoveFocusRef.current = m.enrollment_id;
+                        setConfirmRemoveId(null);
+                      }
+                    }}
+                  >
                     <span className="text-red-700">Remove {m.name}?</span>
                     <button
+                      ref={removeConfirmRef}
                       type="button"
                       disabled={busy}
                       onClick={() => {
-                        setConfirmRemoveId(null);
                         void handleRemove(m.enrollment_id);
                       }}
                       className="font-medium text-red-700 hover:underline disabled:opacity-50"
@@ -167,7 +215,10 @@ export function LearnerPdfGroupSection({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setConfirmRemoveId(null)}
+                      onClick={() => {
+                        restoreRemoveFocusRef.current = m.enrollment_id;
+                        setConfirmRemoveId(null);
+                      }}
                       className="text-slate-600 hover:underline"
                     >
                       Keep
@@ -176,9 +227,14 @@ export function LearnerPdfGroupSection({
                 ) : (
                   <button
                     type="button"
+                    ref={(el) => {
+                      if (el) removeTriggerRefs.current.set(m.enrollment_id, el);
+                      else removeTriggerRefs.current.delete(m.enrollment_id);
+                    }}
                     disabled={busy}
                     onClick={() => setConfirmRemoveId(m.enrollment_id)}
                     aria-label={`Remove ${m.name}`}
+                    aria-expanded={confirmRemoveId === m.enrollment_id}
                     className="text-xs text-red-600 hover:underline disabled:opacity-50"
                   >
                     Remove
