@@ -75,11 +75,12 @@ function assignmentMapping(a: Assignment, project: CodeProjectListItem | undefin
 function examStage(
   a: Assignment,
   isInstructor: boolean,
+  isStaff: boolean,
 ): readonly [string, string] {
   if (a.has_grades) return ["Review", "review"];
   if (a.has_confirmed_matches) return ["Grading", "grading-matrix"];
-  if (isInstructor && a.has_batches) return ["Matches", "verify-matches"];
-  if (isInstructor && a.has_template) return ["Batches", "scan-batches"];
+  if (isStaff && a.has_batches) return ["Matches", "verify-matches"];
+  if (isStaff && a.has_template) return ["Batches", "scan-batches"];
   if (isInstructor) return ["Template", "exam-template"];
   return ["Outline", "outline"];
 }
@@ -348,6 +349,7 @@ export function CourseOverviewPage() {
   const canViewJoinStats = course.role === "instructor" || course.role === "ta";
   const canSync = course.role === "instructor";
   const isInstructor = course.role === "instructor";
+  const isStaff = course.role === "instructor" || course.role === "ta";
   const assignmentSyncJob = latestJobForKind(jobs, ASSIGNMENT_SYNC_KIND);
   const rosterSyncJob = latestJobForKind(jobs, ROSTER_SYNC_KIND);
   const termLabel = course.term
@@ -591,7 +593,7 @@ export function CourseOverviewPage() {
                   const quiz = quizByAssignmentId.get(a.id);
                   const mapping = assignmentMapping(a, project);
                   const stage =
-                    mapping === "exam" ? examStage(a, isInstructor) : null;
+                    mapping === "exam" ? examStage(a, isInstructor, isStaff) : null;
                   const chip = assignmentStateChip(a, project, pdf, quiz);
                   return (
                     <tr key={a.id} className="border-b border-slate-100 last:border-0">

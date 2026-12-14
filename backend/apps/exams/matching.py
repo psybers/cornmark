@@ -1,6 +1,6 @@
 """Verify Matches services (P03-04).
 
-Owns the instructor verification invariants: a packet is confirmed to a
+Owns the staff verification invariants: a packet is confirmed to a
 course enrollment, transactionally creating/updating the Submission, a
 SubmissionVersion (``source_type=uploaded_exam``, packet provenance),
 and the imported SubmissionFile pointing at the packet PDF. Two

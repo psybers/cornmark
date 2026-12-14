@@ -519,7 +519,7 @@ def test_api_run_ocr_and_suggestion_endpoint(
 
 
 @pytest.mark.django_db
-def test_api_ocr_requires_instructor(
+def test_api_ta_can_run_ocr(
     private_root: Any,
     packets: list[ExamPacket],
     course: Course,
@@ -529,7 +529,8 @@ def test_api_ocr_requires_instructor(
     ta = User.objects.create_user(email="ta3@example.com", password="pw")
     _member(course, ta, CourseMember.Role.TA)
     resp = _client(ta).post(f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}/exam-ocr/")
-    assert resp.status_code == 403
+    assert resp.status_code in (200, 201), resp.content
+    assert resp.json()["kind"] == services.KIND_OCR_MATCH
 
 
 @pytest.mark.django_db
