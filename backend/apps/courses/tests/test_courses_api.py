@@ -1367,6 +1367,35 @@ def test_provider_staff_role_override_and_delete(
 
 
 @pytest.mark.django_db
+def test_provider_staff_delete_rejects_rows_linked_to_course_members(
+    csrf_client: Client, course: Course, instructor: User, ta: User
+) -> None:
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://staff-delete-linked.fake.invalid",
+    )
+    staff_enrollment = StaffEnrollment.objects.create(
+        course=course,
+        connection=connection,
+        provider_user_id="linked-delete-guard",
+        name="Linked Staff",
+        login_id="ta@example.com",
+        role=StaffEnrollment.Role.TA,
+    )
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "DELETE",
+        _staff_enrollment_detail_url(course, staff_enrollment),
+    )
+    assert response.status_code == 400
+    assert StaffEnrollment.objects.filter(pk=staff_enrollment.pk).exists()
+
+
+@pytest.mark.django_db
 def test_provider_staff_role_override_rejects_rows_linked_to_course_members(
     csrf_client: Client, course: Course, instructor: User
 ) -> None:
