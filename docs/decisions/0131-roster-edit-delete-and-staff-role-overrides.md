@@ -46,3 +46,4 @@ This provides the requested operational control without weakening the ownership 
 - Staff account names/emails remain global identity data. A wrong staff email cannot be rewritten in place from the course roster; the safe correction is remove/re-add, which also ensures passwordless reset delivery goes to the intended account.
 - Provider-only staff role overrides are display/cache state rather than access grants. Actual course access continues to require a `CourseMember` row.
 - The API, generated contract, roster UI, and authorization/tests must make the manual/provider distinction visible rather than hiding why some fields are locked.
+- Roster synchronization and roster mutations share a locking discipline: writers lock the course before roster child rows, and operations involving a shared provider student lock that student before enrollment rows. This prevents parent/child lock-order deadlocks while keeping deletion and sync serialization explicit.

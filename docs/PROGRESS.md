@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Roster synchronization lock-ordering follow-up (branch `devin/roster-sync-lock-order`, 2026-12-14)
+
+- **Change** — ADR 0131 concurrency follow-up. Roster sync now locks the course row before roster child rows, matching roster edit/delete mutations and removing the parent/child lock-order inversion. Provider students are locked before enrollment rows; sync processes shared students in provider-ID order and uses a locked select/create with a savepoint retry so a cross-course orphan deletion either serializes behind re-import or commits first and is followed by provider-backed re-creation.
+- **Mutation errors** — roster row instances that disappear between URL resolution and row locking now produce controlled 404s for enrollment, course-member, and provider-staff mutations. The dead `change_role` wrapper was removed in favor of direct `update_member` calls.
+- **Tests** — PostgreSQL threaded regression coverage exercises student/member deletion overlapping roster sync, cross-course shared-student deletion followed by re-import, reversed-provider-order concurrent roster syncs, double-delete disappearance, and stale row mutation. A red check with provider-ID ordering removed made the concurrent-order regression fail as expected; restoring the ordering made it pass.
+- **Verification** — `cd backend && DJANGO_DEBUG=1 uv run ruff check .`, `ruff format --check .`, `mypy .`, `python manage.py check`, and `python manage.py makemigrations --check --dry-run` all clean. Focused roster race/disappearance tests passed (**6 tests**). With the local `DATABASE_URL` host rewritten from `localhost` to `127.0.0.1` to avoid a machine-local resolution failure, `uv run pytest -q -n auto --dist loadfile` passed fully (**3359 passed, 34 skipped**). Frontend `pnpm typecheck`, `pnpm lint`, `pnpm test` (**1096 passed**), and `pnpm build` passed despite being unchanged by this backend-only follow-up. `./scripts/check-api-drift.sh` reported artifacts up to date.
+- **Not run** — live browser workflow specs, because this backend-only concurrency fix has no browser-flow change and those specs reset shared demo state.
+
 ## Code-project annotation editor focus (branch `fix/annotation-dialog-focus`, 2026-12-14)
 
 ### Completed

@@ -52,6 +52,7 @@ from apps.lms.adapter import (
     LMSProviderError,
     LMSRateLimitError,
     ProviderRole,
+    ProviderUser,
     ensure_point_precision,
 )
 from apps.lms.models import (
@@ -377,6 +378,52 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
         JobItem.objects.filter(pk=item.pk).update(error="; ".join(errors)[:500])
 
 
+def _get_or_create_locked_roster_student(
+    connection: LmsConnection, provider_user: ProviderUser
+) -> tuple[Student, bool]:
+    """Return the provider student with its row lock held, creating it if absent.
+
+    Roster deletion can remove an orphaned shared ``Student``. Locking the row
+    before the enrollment write means a deletion either waits until this sync's
+    enrollment exists or commits first, in which case sync re-creates the
+    provider-backed identity as the re-import documented by ADR 0131.
+    """
+    provider_user_id = provider_user.provider_user_id[:255]
+    student = (
+        Student.objects.select_for_update()
+        .filter(connection=connection, provider_user_id=provider_user_id)
+        .first()
+    )
+    if student is not None:
+        return student, False
+    defaults = {
+        "name": provider_user.name[:255],
+        "sis_user_id": (provider_user.sis_user_id or "")[:255] or None,
+        "login_id": (provider_user.login_id or "")[:255] or None,
+    }
+    try:
+        # Nested atomic is a savepoint: an insert racing another sync can be
+        # retried as a locked select without aborting the outer roster write.
+        with transaction.atomic():
+            return (
+                Student.objects.create(
+                    connection=connection,
+                    provider_user_id=provider_user_id,
+                    **defaults,
+                ),
+                True,
+            )
+    except IntegrityError:
+        student = (
+            Student.objects.select_for_update()
+            .filter(connection=connection, provider_user_id=provider_user_id)
+            .first()
+        )
+        if student is None:
+            raise
+        return student, False
+
+
 def sync_course_roster(item: JobItem, job: Job) -> None:
     """Sync the course roster into Student/Enrollment cache (P02-04).
 
@@ -448,19 +495,18 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
     for provider_user_id in staff:
         roster.pop(provider_user_id, None)
 
-    # Phase 2: apply upserts + reconcile atomically.
+    # Phase 2: apply upserts + reconcile atomically. Lock the course before
+    # touching any roster child rows: roster edit/delete mutations use that
+    # same parent-first order, so taking the lock here prevents row/course
+    # lock-order inversion deadlocks (ADR 0131 follow-up).
     now = timezone.now()
     with transaction.atomic():
-        for provider_user in roster.values():
-            student, created = Student.objects.get_or_create(
-                connection=connection,
-                provider_user_id=provider_user.provider_user_id[:255],
-                defaults={
-                    "name": provider_user.name[:255],
-                    "sis_user_id": (provider_user.sis_user_id or "")[:255] or None,
-                    "login_id": (provider_user.login_id or "")[:255] or None,
-                },
-            )
+        Course.objects.select_for_update().get(pk=course.pk)
+        # Provider students can be shared with other courses synchronizing at
+        # the same time. Process them in provider-id order so concurrent syncs
+        # acquire student/enrollment row locks in a consistent global order.
+        for provider_user in sorted(roster.values(), key=lambda user: user.provider_user_id[:255]):
+            student, created = _get_or_create_locked_roster_student(connection, provider_user)
             identity_changed = False
             if not created:
                 identity_changed = (
