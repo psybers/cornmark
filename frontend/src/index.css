@@ -55,7 +55,8 @@
 }
 
 /* Selection highlight inside the source viewer. */
-.source-viewer ::selection {
+.source-viewer ::selection,
+.source-viewer mark.draft-selection {
   background-color: rgb(14 165 233 / 0.4);
 }
 
