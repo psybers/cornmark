@@ -82,7 +82,7 @@
      ]
     }
    },
-   "url": "/courses/{course.id}/assignments/{assignment.id}/exam-template",
+   "url": "/courses/{course.id}/exams/{assignment.id}/exam-template",
    "waitFor": {
     "text": "Exam template"
    },
@@ -107,7 +107,7 @@
      ]
     }
    },
-   "url": "/courses/{course.id}/assignments/{assignment.id}/outline",
+   "url": "/courses/{course.id}/exams/{assignment.id}/outline",
    "waitFor": {
     "text": "Outline"
    },
@@ -132,7 +132,7 @@
      ]
     }
    },
-   "url": "/courses/{course.id}/assignments/{assignment.id}/scan-batches",
+   "url": "/courses/{course.id}/exams/{assignment.id}/scan-batches",
    "waitFor": {
     "text": "Scan batches"
    },
@@ -157,7 +157,7 @@
      ]
     }
    },
-   "url": "/courses/{course.id}/assignments/{assignment.id}/verify-matches",
+   "url": "/courses/{course.id}/exams/{assignment.id}/verify-matches",
    "waitFor": {
     "text": "Verify matches"
    },
@@ -382,7 +382,7 @@
   {
    "id": "learner-coursework",
    "article": "code-projects-learner",
-   "description": "Learner homepage coursework tab: exams, quizzes, PDF assignments, and code projects grouped into open, upcoming, and grade sections.",
+   "description": "Learner homepage coursework tab: exams, quizzes, assignments, and code projects grouped into open, upcoming, and grade sections.",
    "login": "learner",
    "resolve": {
     "learnerCourse": {
@@ -474,7 +474,7 @@
      "titleContains": "Question 1"
     }
    },
-   "url": "/courses/{course.id}/assignments/{assignment.id}/answer-groups?question={question.id}",
+   "url": "/courses/{course.id}/exams/{assignment.id}/answer-groups?question={question.id}",
    "waitFor": {
     "text": "Similar-answer review"
    },
@@ -587,7 +587,7 @@
   {
    "id": "pdf-assignments",
    "article": "pdf-assignments-staff",
-   "description": "PDF assignments course tab: direct-upload assignments linked to Canvas assignments with group settings and submission counts.",
+   "description": "Assignments course tab: direct-upload assignments linked to Canvas assignments with group settings and submission counts.",
    "login": "instructor",
    "resolve": {
     "course": {
@@ -597,7 +597,7 @@
      ]
     }
    },
-   "url": "/courses/{course.id}/pdf-assignments",
+   "url": "/courses/{course.id}/assignments",
    "waitFor": {
     "text": "New assignment"
    },
@@ -606,7 +606,7 @@
   {
    "id": "pdf-submissions",
    "article": "pdf-assignments-staff",
-   "description": "PDF assignment submissions: every submission subject \u2014 individual learners and shared groups \u2014 with attempt history and page selections.",
+   "description": "Assignment submissions: every submission subject \u2014 individual learners and shared groups \u2014 with attempt history and page selections.",
    "login": "instructor",
    "resolve": {
     "course": {
@@ -623,7 +623,7 @@
      ]
     }
    },
-   "url": "/courses/{course.id}/pdf-assignments/{pdf.id}/submissions",
+   "url": "/courses/{course.id}/assignments/{pdf.assignment_id}/submissions",
    "waitFor": {
     "text": "Submissions"
    },
@@ -676,7 +676,7 @@
      ]
     }
    },
-   "url": "/learner/courses/{learnerCourse.id}/pdf-assignments/{learnerPdf.id}",
+   "url": "/learner/courses/{learnerCourse.id}/assignments/{learnerPdf.id}",
    "waitFor": {
     "selector": "h1"
    },

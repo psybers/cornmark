@@ -672,7 +672,7 @@ def _learner_assignment_path(course: Course, assignment: Assignment) -> str | No
         return f"/learner/courses/{cid}/quizzes/{quiz.pk}"
     pdf = PdfAssignment.objects.filter(assignment=assignment).only("pk").first()
     if pdf is not None:
-        return f"/learner/courses/{cid}/pdf-assignments/{pdf.pk}"
+        return f"/learner/courses/{cid}/assignments/{pdf.pk}"
     project = CodeProject.objects.filter(assignment=assignment).only("pk").first()
     if project is not None:
         return f"/learner/courses/{cid}/code-projects/{project.pk}"

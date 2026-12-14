@@ -80,13 +80,13 @@ PDF assignments gain the exam-parity learner grade surface:
   fan out to all current group members plus the filer — ADR 0064/project
   parity. The one-pending-per-(submission, question) constraint is
   subject-scoped, so members share a single dispute queue per item.
-- Learner surfaces: `GET .../pdf-assignments/<id>/grades/` returns the
+- Learner surfaces: `GET .../assignments/<id>/grades/` returns the
   released per-question document (scores, selected rubric items,
   adjustments, comments, full request history, total/all-graded) and 404s
   until release; `POST .../regrade-requests/` files a dispute. Learner
   assignment documents gain `grade_released` so coursework grouping can
   place released PDF work under "Grades released".
-- Staff surfaces: `.../pdf-assignments/<id>/regrade-requests/` list,
+- Staff surfaces: `.../assignments/<id>/regrade-requests/` list,
   detail, and resolve endpoints mirror the exam queue; the shared Review
   page renders the PDF panel when the release document reports `pdf_id`.
 - Notifications reuse the existing preference kinds: instructors + last
@@ -123,3 +123,7 @@ which request queue renders.
 - New tables require a migration; no data backfill (feature is new).
 - Affected docs: PLAN.md M7/Phase-19 lines, this ADR index,
   `docs/PROGRESS.md`, learner/staff help articles.
+
+## Amendment: assignment terminology normalization (2026-12-13)
+
+The learner PDF-assignment contract and browser namespace were later normalized from `pdf-assignments` to `assignments` as terminology cleanup. The resource semantics, authorization, grade-release behavior, and profile-id keying described in this ADR are unchanged; endpoint examples in this document use the current `assignments` spelling. Staff administration endpoints remain under the PDF-assignment profile namespace.

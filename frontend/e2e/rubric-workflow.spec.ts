@@ -97,7 +97,7 @@ test.describe("rubric workflow", () => {
     test.setTimeout(120_000);
     await login(page, INSTRUCTOR);
     const { courseId, assignmentId } = await demoCourseAndAssignment(page);
-    const outlineUrl = `/courses/${courseId}/assignments/${assignmentId}/outline`;
+    const outlineUrl = `/courses/${courseId}/exams/${assignmentId}/outline`;
 
     // Two leaves summing to the LMS maximum (60 + 40 = 100).
     await seedLeaves(page, courseId, assignmentId, [
@@ -252,7 +252,7 @@ test.describe("rubric workflow", () => {
       await instructorContext.close();
     }
 
-    await page.goto(`/courses/${courseId}/assignments/${assignmentId}/outline`);
+    await page.goto(`/courses/${courseId}/exams/${assignmentId}/outline`);
     await row(page, "TA leaf").getByRole("button", { name: "Rubric" }).click();
     const panel = rubricPanel(page, "TA leaf");
     await expect(panel.getByText("TA item")).toBeVisible();

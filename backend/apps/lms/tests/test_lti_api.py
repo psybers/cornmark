@@ -767,6 +767,35 @@ class TestLaunch:
         assert response.status_code == 302
         assert response["Location"] == (f"/learner/courses/{link.course_id}/quizzes/{quiz.pk}")
 
+    def test_lineitem_claim_learner_pdf_assignment_uses_assignment_namespace(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+        student: User,
+    ) -> None:
+        from apps.pdfassignments import services as pdf_services
+
+        assignment = Assignment.objects.create(
+            course=link.course,
+            external_assignment_id="lti-li-pdf",
+            name="Problem Set PDF",
+            points_possible="10.00",
+        )
+        pdf = pdf_services.create_pdf_assignment(course=link.course, assignment=assignment)
+        LtiLineItem.objects.create(
+            link=link,
+            assignment=assignment,
+            lineitem_id=f"https://{PLATFORM_HOST}/ags/lineitems/li-1",
+            label="Problem Set PDF",
+            score_maximum="10.00",
+        )
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(_launch_claims(nonce=nonce, **self._lineitem_claims(link)))
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assert response["Location"] == (f"/learner/courses/{link.course_id}/assignments/{pdf.pk}")
+
     def test_lineitem_claim_unmatched_falls_back_to_course(
         self,
         client: Client,

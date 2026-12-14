@@ -294,7 +294,7 @@ export function GradingMatrixPage() {
                       </button>
                       {matrix.supports_answer_groups ? (
                         <Link
-                          to={`/courses/${courseId}/assignments/${aid}/answer-groups?question=${q.id}`}
+                          to={`/courses/${courseId}/exams/${aid}/answer-groups?question=${q.id}`}
                           className="block text-xs font-normal text-slate-600 hover:underline"
                         >
                           Answer groups

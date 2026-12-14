@@ -4,7 +4,7 @@ import { useNavigate, useParams } from "react-router";
 import {
   ApiError,
   getCourse,
-  getPdfAssignment,
+  getPdfAssignmentByAssignmentId,
   listPdfAssignmentSubmissions,
   submitPdfAssignmentOnBehalf,
   type PdfAssignment,
@@ -36,12 +36,12 @@ function subjectKind(subject: { [key: string]: unknown }): string {
 
 export function PdfAssignmentSubmissionsPage() {
   usePageTitle("Submissions");
-  const { courseId: courseIdParam, pdfId } = useParams<{
+  const { courseId: courseIdParam, assignmentId } = useParams<{
     courseId: string;
-    pdfId: string;
+    assignmentId: string;
   }>();
   const courseId = courseIdParam ?? "";
-  const pid = Number(pdfId ?? "");
+  const aid = Number(assignmentId ?? "");
   const navigate = useNavigate();
 
   const [pdf, setPdf] = useState<PdfAssignment | null>(null);
@@ -54,13 +54,13 @@ export function PdfAssignmentSubmissionsPage() {
   const [behalfError, setBehalfError] = useState<unknown>(null);
 
   const load = useCallback(async () => {
-    if (!courseId || Number.isNaN(pid)) return;
+    if (!courseId || Number.isNaN(aid)) return;
     try {
-      const [p, s, c] = await Promise.all([
-        getPdfAssignment(courseId, pid),
-        listPdfAssignmentSubmissions(courseId, pid),
+      const [p, c] = await Promise.all([
+        getPdfAssignmentByAssignmentId(courseId, aid),
         getCourse(courseId),
       ]);
+      const s = await listPdfAssignmentSubmissions(courseId, p.id);
       setPdf(p);
       setSubmissions(s);
       setLmsTimeZone(c.lms_time_zone ?? null);
@@ -69,7 +69,7 @@ export function PdfAssignmentSubmissionsPage() {
     } catch (e) {
       setError(errorDetail(e, "Failed to load submissions."));
     }
-  }, [courseId, pid]);
+  }, [courseId, aid]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
@@ -80,18 +80,19 @@ export function PdfAssignmentSubmissionsPage() {
     enrollmentId: number;
     applyLatePenalty: boolean;
   }) {
+    if (!pdf) return;
     setBehalfBusy(true);
     setBehalfError(null);
     try {
       const doc = await submitPdfAssignmentOnBehalf(
         courseId,
-        pid,
+        pdf.id,
         values.file,
         values.enrollmentId,
         values.applyLatePenalty,
       );
       navigate(
-        `/courses/${courseId}/pdf-assignments/${pid}/submissions/${doc.id}`,
+        `/courses/${courseId}/assignments/${aid}/submissions/${doc.id}`,
       );
     } catch (e) {
       setBehalfError(e);
@@ -196,7 +197,7 @@ export function PdfAssignmentSubmissionsPage() {
                 <tr key={s.id} className="border-b border-slate-100 last:border-0">
                   <th scope="row" className="px-3 py-2 text-left font-normal">
                     <InlineRouterLink
-                      to={`/courses/${courseId}/pdf-assignments/${pdf.id}/submissions/${s.id}`}
+                      to={`/courses/${courseId}/assignments/${aid}/submissions/${s.id}`}
                     >
                       {s.display_name}
                     </InlineRouterLink>

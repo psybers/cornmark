@@ -87,9 +87,9 @@ describe("HelpPage", () => {
       .map((heading) => heading.textContent);
     expect(categories).toEqual([
       "Getting started",
+      "Assignments",
       "Code projects",
       "Exam grading",
-      "PDF assignments",
       "Quizzes",
     ]);
   });

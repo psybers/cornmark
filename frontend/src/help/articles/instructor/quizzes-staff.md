@@ -5,7 +5,7 @@ category: Quizzes
 order: 10
 ---
 
-Quizzes are timed, auto-graded assessments linked to a course assignment — the in-app counterpart to PDF assignments and code projects. Each quiz links to one assignment, inherits its availability dates unless you override them, and has its own publish lifecycle. On LMS-linked courses the assignment normally comes from the LMS; on LTI-linked or disconnected courses you can also pick **+ New CornMark assignment…** in the create form to make the assignment inline. An assignment already used by an exam, code project, PDF assignment, or another quiz can't be linked.
+Quizzes are timed, auto-graded assessments linked to a course assignment — the in-app counterpart to assignments and code projects. Each quiz links to one assignment, inherits its availability dates unless you override them, and has its own publish lifecycle. On LMS-linked courses the assignment normally comes from the LMS; on LTI-linked or disconnected courses you can also pick **+ New CornMark assignment…** in the create form to make the assignment inline. An assignment already used by an exam, code project, direct-upload assignment, or another quiz can't be linked.
 
 ## Creating and settings
 

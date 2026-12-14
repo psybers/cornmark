@@ -61,7 +61,7 @@ export function LearnerPdfAssignmentPage() {
   const pid = Number(pdfId);
 
   const [pdf, setPdf] = useState<LearnerPdfAssignmentDetail | null>(null);
-  usePageTitle(pdf ? `${pdf.name} — Assignment` : "PDF assignment");
+  usePageTitle(pdf ? `${pdf.name} — Assignment` : "Assignment");
   const [error, setError] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState("");

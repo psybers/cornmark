@@ -4,7 +4,7 @@ import { useParams } from "react-router";
 import {
   ApiError,
   getCourse,
-  getPdfAssignment,
+  getPdfAssignmentByAssignmentId,
   getPdfAssignmentSubmission,
   putPdfVersionSelection,
   submissionFileUrl,
@@ -38,13 +38,13 @@ function errorDetail(e: unknown, fallback: string): string {
 
 export function PdfAssignmentSubmissionPage() {
   usePageTitle("Submission");
-  const { courseId: courseIdParam, pdfId, submissionId } = useParams<{
+  const { courseId: courseIdParam, assignmentId, submissionId } = useParams<{
     courseId: string;
-    pdfId: string;
+    assignmentId: string;
     submissionId: string;
   }>();
   const courseId = courseIdParam ?? "";
-  const pid = Number(pdfId ?? "");
+  const aid = Number(assignmentId ?? "");
   const sid = Number(submissionId ?? "");
 
   const [pdf, setPdf] = useState<PdfAssignment | null>(null);
@@ -54,13 +54,13 @@ export function PdfAssignmentSubmissionPage() {
   const [viewing, setViewing] = useState<SubmissionVersionFile | null>(null);
 
   const load = useCallback(async () => {
-    if (!courseId || Number.isNaN(pid) || Number.isNaN(sid)) return;
+    if (!courseId || Number.isNaN(aid) || Number.isNaN(sid)) return;
     try {
-      const [p, s, c] = await Promise.all([
-        getPdfAssignment(courseId, pid),
-        getPdfAssignmentSubmission(courseId, pid, sid),
+      const [p, c] = await Promise.all([
+        getPdfAssignmentByAssignmentId(courseId, aid),
         getCourse(courseId),
       ]);
+      const s = await getPdfAssignmentSubmission(courseId, p.id, sid);
       setPdf(p);
       setSubmission(s);
       setLmsTimeZone(c.lms_time_zone ?? null);
@@ -68,7 +68,7 @@ export function PdfAssignmentSubmissionPage() {
     } catch (e) {
       setError(errorDetail(e, "Failed to load submission."));
     }
-  }, [courseId, pid, sid]);
+  }, [courseId, aid, sid]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
@@ -163,7 +163,7 @@ export function PdfAssignmentSubmissionPage() {
                         for (const change of changes) {
                           const doc = await putPdfVersionSelection(
                             courseId,
-                            pid,
+                            pdf.id,
                             sid,
                             v.id,
                             change.question_id,

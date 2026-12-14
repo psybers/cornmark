@@ -193,7 +193,7 @@ function stubUploadApi({
 
 function renderApp() {
   const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
-    initialEntries: ["/courses/c1/assignments/7/scan-batches"],
+    initialEntries: ["/courses/c1/exams/7/scan-batches"],
   });
   return render(<RouterProvider router={router} />);
 }

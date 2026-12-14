@@ -86,7 +86,7 @@ function parseAttempts(value: string): number | null {
   return Number.isInteger(parsed) && parsed >= 1 ? parsed : null;
 }
 
-// --- Normalized due-only extension rows (PDF assignments + quizzes) ---------
+// --- Normalized due-only extension rows (assignments + quizzes) ---------
 
 type DueExtensionKind = "pdf" | "quiz";
 
@@ -134,9 +134,9 @@ const DUE_KIND_CONFIG: Record<
   { noun: string; sectionTitle: string; linkBase: string; emptyHint: string }
 > = {
   pdf: {
-    noun: "PDF assignment",
-    sectionTitle: "PDF assignments",
-    linkBase: "pdf-assignments",
+    noun: "assignment",
+    sectionTitle: "Assignments",
+    linkBase: "assignments",
     emptyHint: "Create an extension to give a student or group a later PDF deadline.",
   },
   quiz: {
@@ -262,14 +262,18 @@ export function ExtensionsPage() {
   }
 
   const isInstructor = role === "instructor";
-  const pdfRows = toDueRows("pdf", pdfExtensions);
+  const pdfAssignmentIds = new Map(pdfAssignments.map((p) => [p.id, p.assignment_id]));
+  const pdfRows = toDueRows("pdf", pdfExtensions).map((row) => ({
+    ...row,
+    assignmentId: pdfAssignmentIds.get(row.assignmentId) ?? row.assignmentId,
+  }));
   const quizRows = toDueRows("quiz", quizExtensions);
 
   return (
     <div className="space-y-8">
       <PageHeader
         title="Extensions"
-        description="Grant per-student or per-group accommodations: extra attempts and/or a later deadline on code projects, and a later due date on PDF assignments and quizzes. For grouped work the extension applies to the whole group; otherwise just that student. Instructors manage extensions; TAs can view them."
+        description="Grant per-student or per-group accommodations: extra attempts and/or a later deadline on code projects, and a later due date on assignments and quizzes. For grouped work the extension applies to the whole group; otherwise just that student. Instructors manage extensions; TAs can view them."
       />
 
       {actionError ? (
@@ -437,7 +441,7 @@ export function ExtensionsPage() {
         )}
       </section>
 
-      {/* --- PDF assignments + quizzes (due-date only) --------------------- */}
+      {/* --- assignments + quizzes (due-date only) --------------------- */}
       <DueExtensionSection
         courseId={courseId}
         kind="pdf"
@@ -565,7 +569,7 @@ function DueExtensionSection({
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
-                  {config.noun === "quiz" ? "Quiz" : "PDF assignment"}
+                  {config.noun === "quiz" ? "Quiz" : "Assignment"}
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Target
@@ -715,7 +719,7 @@ function DueExtensionForm({
   } = useFormErrors("Failed to create extension.");
   const fieldTargets: FieldErrorTargets = kind === "pdf"
     ? {
-        pdf_assignment_id: { id: `due-ext-${kind}-assignment`, label: "PDF assignment" },
+        pdf_assignment_id: { id: `due-ext-${kind}-assignment`, label: "Assignment" },
         target_id: { id: `due-ext-${kind}-student`, label: "Student" },
         extended_due_at: { id: `due-ext-${kind}-due`, label: "Extended due date/time" },
       }
@@ -775,7 +779,7 @@ function DueExtensionForm({
       <div className="grid gap-4 sm:grid-cols-3">
         <div>
           <label htmlFor={`due-ext-${kind}-assignment`} className="block text-sm font-medium">
-            {config.noun === "quiz" ? "Quiz" : "PDF assignment"}
+            {config.noun === "quiz" ? "Quiz" : "Assignment"}
           </label>
           <select
             id={`due-ext-${kind}-assignment`}

@@ -5,7 +5,7 @@ import {
   ApiError,
   getCourse,
   getOutline,
-  getPdfAssignment,
+  getPdfAssignmentByAssignmentId,
   getPdfTemplate,
   pdfTemplateFileUrl,
   pdfTemplatePageImageUrl,
@@ -43,32 +43,34 @@ type RegionDraft = PdfTemplateRegion & { id: number };
  * upload their own PDFs and identity needs no matching. */
 export function PdfTemplatePage() {
   usePageTitle("PDF template");
-  const { courseId, pdfId } = useParams<{ courseId: string; pdfId: string }>();
-  const pid = Number(pdfId);
+  const { courseId, assignmentId } = useParams<{ courseId: string; assignmentId: string }>();
+  const aid = Number(assignmentId);
   const [canEdit, setCanEdit] = useState(false);
   const [template, setTemplate] = useState<PdfTemplate | null>(null);
   const [missing, setMissing] = useState(false);
   const [notFixed, setNotFixed] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [assignmentTitle, setAssignmentTitle] = useState("");
+  const [pdfProfileId, setPdfProfileId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!courseId || !pid) return;
+    if (!courseId || !aid) return;
     try {
       const [course, pdf] = await Promise.all([
         getCourse(courseId),
-        getPdfAssignment(courseId, pid),
+        getPdfAssignmentByAssignmentId(courseId, aid),
       ]);
       setCanEdit(course.role === "instructor");
       setAssignmentTitle(pdf.assignment_name);
+      setPdfProfileId(pdf.id);
       if (pdf.submission_format !== "fixed") {
         setNotFixed(true);
         return;
       }
       setNotFixed(false);
       try {
-        const tpl = await getPdfTemplate(courseId, pid);
+        const tpl = await getPdfTemplate(courseId, pdf.id);
         setTemplate(tpl);
         setMissing(false);
       } catch (e) {
@@ -86,7 +88,7 @@ export function PdfTemplatePage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load template.");
     }
-  }, [courseId, pid]);
+  }, [courseId, aid]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
@@ -106,7 +108,7 @@ export function PdfTemplatePage() {
         <p className="mt-1 text-sm text-slate-600">
           Upload the blank template PDF for{" "}
           <InlineRouterLink
-            to={`/courses/${courseId}/pdf-assignments/${pid}`}
+            to={`/courses/${courseId}/assignments/${aid}`}
           >
             {assignmentTitle || "this assignment"}
           </InlineRouterLink>{" "}
@@ -123,24 +125,24 @@ export function PdfTemplatePage() {
       {notFixed ? (
         <EmptyState
           title="Not a fixed-length assignment"
-          description="Templates only apply to fixed-length PDF assignments. The submission length is chosen at creation time and cannot be changed."
+          description="Templates only apply to fixed-length assignments. The submission length is chosen at creation time and cannot be changed."
         />
       ) : forbidden ? (
         <EmptyState
           title="Instructors only"
           description="Only course instructors can manage PDF templates, matching exam template management."
         />
-      ) : missing ? (
+      ) : missing && pdfProfileId !== null ? (
         <UploadPanel
           courseId={courseId!}
-          pid={pid}
+          pid={pdfProfileId}
           canEdit={canEdit}
           onUploaded={() => void load()}
         />
-      ) : template?.current_revision ? (
+      ) : template?.current_revision && pdfProfileId !== null ? (
         <TemplateEditor
           courseId={courseId!}
-          pid={pid}
+          pid={pdfProfileId}
           template={template}
           canEdit={canEdit}
           onChanged={() => void load()}

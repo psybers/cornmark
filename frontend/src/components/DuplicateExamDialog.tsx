@@ -296,7 +296,7 @@ export function DuplicateExamDialog({
                 : project
                   ? "already a project"
                   : pdf
-                    ? "already a PDF assignment"
+                    ? "already a direct-upload assignment"
                     : quiz
                       ? "already a quiz"
                       : null;

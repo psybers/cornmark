@@ -379,7 +379,7 @@ async function pickGroup(page: Page) {
 }
 
 function groupsUrl() {
-  return `/courses/${courseId}/assignments/${assignmentId}/answer-groups?question=${questionId}&run=${runId}`;
+  return `/courses/${courseId}/exams/${assignmentId}/answer-groups?question=${questionId}&run=${runId}`;
 }
 
 function gradingUrl(versionId: number) {

@@ -5,12 +5,12 @@ category: Getting started
 order: 1
 ---
 
-CornMark is a grading workspace for courses that combine **written exams**, **PDF assignments**, **quizzes**, and **code projects**.
+CornMark is a grading workspace for courses that combine **written exams**, **direct-upload assignments**, **quizzes**, and **code projects**.
 
 ## What it does
 
 - **Exam grading:** import scanned exam PDFs (or pull submissions from the LMS), match each scanned packet to a student on the roster, grade question-by-question against a rubric, review results, and export approved totals back to the LMS.
-- **PDF assignments:** students upload a PDF (problem sets, reports), pick which pages answer each question, and staff grade the newest attempt through the same rubric pipeline.
+- **Direct-upload assignments:** students upload a PDF (problem sets, reports), pick which pages answer each question, and staff grade the newest attempt through the same rubric pipeline.
 - **Quizzes:** publish timed assessments with auto-graded and manually graded question types, review attempts, release scores, and export totals to the LMS.
 - **Code projects:** publish programming assignments with automated tests, let students submit code, run submissions through a sandboxed test harness, and release per-test feedback.
 
@@ -22,5 +22,5 @@ CornMark is a grading workspace for courses that combine **written exams**, **PD
 
 ## Where to start
 
-- Instructors and TAs: read [Courses, roles, and joining](courses-and-roles.md) and the [exam grading workflow](exam-grading-workflow.md) overview. Staff guides also cover [PDF assignments](pdf-assignments-staff.md) and [quizzes](quizzes-staff.md).
-- Students: see [Coursework for students](code-projects-learner.md), plus [PDF assignments](pdf-assignments-learner.md) and [quizzes](quizzes-learner.md).
+- Instructors and TAs: read [Courses, roles, and joining](courses-and-roles.md) and the [exam grading workflow](exam-grading-workflow.md) overview. Staff guides also cover [assignments](pdf-assignments-staff.md) and [quizzes](quizzes-staff.md).
+- Students: see [Coursework for students](code-projects-learner.md), plus [assignments](pdf-assignments-learner.md) and [quizzes](quizzes-learner.md).

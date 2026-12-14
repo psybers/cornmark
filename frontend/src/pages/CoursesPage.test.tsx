@@ -1086,7 +1086,7 @@ describe("CourseOverviewPage", () => {
       screen.getAllByRole("cell", { name: "Code project" }),
     ).toHaveLength(2);
     expect(screen.getByRole("cell", { name: "Quiz" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "PDF assignment" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Assignment" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Unmapped" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Quiz 1 Draft" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Lab report Open" })).toBeInTheDocument();
@@ -1102,7 +1102,7 @@ describe("CourseOverviewPage", () => {
     expect(gradeLinks).toEqual(["/courses/c1/code-projects/8/submissions"]);
     expect(screen.getByRole("link", { name: "Matches" })).toHaveAttribute(
       "href",
-      "/courses/c1/assignments/11/verify-matches",
+      "/courses/c1/exams/11/verify-matches",
     );
     const viewLinks = screen
       .getAllByRole("link", { name: "View" })
@@ -1110,7 +1110,7 @@ describe("CourseOverviewPage", () => {
     expect(viewLinks).toEqual([
       "/courses/c1/code-projects/7",
       "/courses/c1/quizzes/9",
-      "/courses/c1/pdf-assignments/4",
+      "/courses/c1/assignments/15",
       "/courses/c1/code-projects/8",
     ]);
     expect(screen.getByRole("link", { name: "Set up" })).toHaveAttribute(

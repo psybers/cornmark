@@ -104,7 +104,10 @@ function stubApi({
       if (url === "/api/v1/courses/c1/") {
         return Promise.resolve(jsonResponse(COURSE));
       }
-      if (url === "/api/v1/courses/c1/pdf-assignments/7/") {
+      if (url === "/api/v1/courses/c1/pdf-assignments/" && method === "GET") {
+      return Promise.resolve(jsonResponse([{ id: 7, assignment_id: 5 }]));
+    }
+    if (url === "/api/v1/courses/c1/pdf-assignments/7/") {
         return Promise.resolve(jsonResponse(pdf));
       }
       if (url === "/api/v1/courses/c1/pdf-assignments/7/template/") {
@@ -129,10 +132,10 @@ function stubApi({
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={["/courses/c1/pdf-assignments/7/template"]}>
+    <MemoryRouter initialEntries={["/courses/c1/assignments/5/template"]}>
       <Routes>
         <Route
-          path="/courses/:courseId/pdf-assignments/:pdfId/template"
+          path="/courses/:courseId/assignments/:assignmentId/template"
           element={<PdfTemplatePage />}
         />
       </Routes>

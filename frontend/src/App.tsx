@@ -1,4 +1,7 @@
-import { Navigate, Route, Routes, useParams } from "react-router";
+import { useEffect, useState } from "react";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
+
+import { getPdfAssignment, listAllAssignments } from "./api/client";
 
 import { CodeProjectAttemptPage } from "./pages/CodeProjectAttemptPage";
 import { CodeProjectGradingPage } from "./pages/CodeProjectGradingPage";
@@ -66,12 +69,113 @@ function LegacyQuizRubricRedirect() {
   );
 }
 
+function legacyRedirect(pathname: string, from: string, to: string) {
+  return pathname.replace(from, to);
+}
+
+function LegacyLearnerPdfAssignmentsRedirect() {
+  const location = useLocation();
+  return (
+    <Navigate
+      to={`${legacyRedirect(location.pathname, "/pdf-assignments", "/assignments")}${location.search}${location.hash}`}
+      replace
+    />
+  );
+}
+
+function LegacyStaffPdfAssignmentRedirect() {
+  const { courseId } = useParams<{ courseId: string }>();
+  const location = useLocation();
+  const simpleTarget = `${legacyRedirect(location.pathname, "/pdf-assignments", "/assignments")}${location.search}${location.hash}`;
+  const marker = courseId ? `/courses/${courseId}/pdf-assignments` : "";
+  const suffix = marker && location.pathname.startsWith(marker)
+    ? location.pathname.slice(marker.length)
+    : "";
+  const pdfId = suffix.split("/").filter(Boolean)[0];
+  const canResolve = Boolean(pdfId && !Number.isNaN(Number(pdfId)));
+  const [target, setTarget] = useState<string | null>(
+    canResolve ? null : simpleTarget,
+  );
+
+  useEffect(() => {
+    if (!courseId || !pdfId || !canResolve) return;
+    let cancelled = false;
+    void getPdfAssignment(courseId, Number(pdfId))
+      .then((pdf) => {
+        if (cancelled) return;
+        const resolvedPath = location.pathname.replace(
+          `/pdf-assignments/${pdfId}`,
+          `/assignments/${pdf.assignment_id}`,
+        );
+        setTarget(`${resolvedPath}${location.search}${location.hash}`);
+      })
+      .catch(() => {
+        if (!cancelled) setTarget(simpleTarget);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canResolve, courseId, location.hash, location.pathname, location.search, pdfId, simpleTarget]);
+
+  if (!target) return null;
+  return <Navigate to={target} replace />;
+}
+
+function LegacyExamAssignmentRedirect() {
+  const location = useLocation();
+  return (
+    <Navigate
+      to={`${legacyRedirect(location.pathname, "/assignments/", "/exams/")}${location.search}${location.hash}`}
+      replace
+    />
+  );
+}
+
+function AssignmentOutlineRoute() {
+  const { courseId, assignmentId } = useParams<{
+    courseId: string;
+    assignmentId: string;
+  }>();
+  const location = useLocation();
+  const [hasPdfAssignment, setHasPdfAssignment] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!courseId || !assignmentId) return;
+    let cancelled = false;
+    void listAllAssignments(courseId)
+      .then((assignments) => {
+        if (cancelled) return;
+        const assignment = assignments.find(
+          (a) => a.id === assignmentId || String(a.id) === assignmentId,
+        );
+        setHasPdfAssignment(assignment?.has_pdf_assignment === true);
+      })
+      .catch(() => {
+        if (!cancelled) setHasPdfAssignment(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, assignmentId]);
+
+  if (hasPdfAssignment === null) return null;
+  if (hasPdfAssignment) return <PdfAssignmentOutlinePage />;
+  return (
+    <Navigate
+      to={`/courses/${courseId}/exams/${assignmentId}/outline${location.search}${location.hash}`}
+      replace
+    />
+  );
+}
+
 export const appRoutes = (
   <Route element={<AppShell />}>
     <Route index element={<HomePage />} />
     <Route path="courses/:courseId" element={<CourseOverviewPage />} />
     <Route path="courses/:courseId/exams" element={<CourseDetailPage />} />
-    <Route path="courses/:courseId/pdf-assignments" element={<PdfAssignmentsPage />} />
+    <Route path="courses/:courseId/assignments" element={<PdfAssignmentsPage />} />
+    <Route path="courses/:courseId/pdf-assignments" element={<LegacyStaffPdfAssignmentRedirect />} />
+    <Route path="courses/:courseId/pdf-assignments/*" element={<LegacyStaffPdfAssignmentRedirect />} />
     <Route path="courses/:courseId/quizzes" element={<QuizzesPage />} />
     <Route path="courses/:courseId/quizzes/:quizId" element={<QuizPage />} />
     <Route
@@ -103,23 +207,23 @@ export const appRoutes = (
       element={<QuizReviewPage />}
     />
     <Route
-      path="courses/:courseId/pdf-assignments/:pdfId"
+      path="courses/:courseId/assignments/:assignmentId"
       element={<PdfAssignmentPage />}
     />
     <Route
-      path="courses/:courseId/pdf-assignments/:pdfId/template"
+      path="courses/:courseId/assignments/:assignmentId/template"
       element={<PdfTemplatePage />}
     />
     <Route
-      path="courses/:courseId/pdf-assignments/:pdfId/outline"
-      element={<PdfAssignmentOutlinePage />}
+      path="courses/:courseId/assignments/:assignmentId/outline"
+      element={<AssignmentOutlineRoute />}
     />
     <Route
-      path="courses/:courseId/pdf-assignments/:pdfId/submissions"
+      path="courses/:courseId/assignments/:assignmentId/submissions"
       element={<PdfAssignmentSubmissionsPage />}
     />
     <Route
-      path="courses/:courseId/pdf-assignments/:pdfId/submissions/:submissionId"
+      path="courses/:courseId/assignments/:assignmentId/submissions/:submissionId"
       element={<PdfAssignmentSubmissionPage />}
     />
     <Route path="courses/:courseId/roster" element={<RosterPage />} />
@@ -163,8 +267,12 @@ export const appRoutes = (
       element={<LearnerCodeProjectPage />}
     />
     <Route
-      path="learner/courses/:courseId/pdf-assignments/:pdfId"
+      path="learner/courses/:courseId/assignments/:pdfId"
       element={<LearnerPdfAssignmentPage />}
+    />
+    <Route
+      path="learner/courses/:courseId/pdf-assignments/*"
+      element={<LegacyLearnerPdfAssignmentsRedirect />}
     />
     <Route
       path="learner/courses/:courseId/exams/:assignmentId"
@@ -180,31 +288,51 @@ export const appRoutes = (
       element={<AssignmentSetupPage />}
     />
     <Route
-      path="courses/:courseId/assignments/:assignmentId/settings"
+      path="courses/:courseId/exams/:assignmentId/settings"
       element={<AssignmentSetupPage variant="settings" />}
     />
     <Route
-      path="courses/:courseId/assignments/:assignmentId/exam-template"
+      path="courses/:courseId/exams/:assignmentId/exam-template"
       element={<ExamTemplatePage />}
     />
     <Route
-      path="courses/:courseId/assignments/:assignmentId/outline"
+      path="courses/:courseId/exams/:assignmentId/outline"
       element={<OutlinePage />}
     />
     <Route
-      path="courses/:courseId/assignments/:assignmentId/scan-batches"
+      path="courses/:courseId/exams/:assignmentId/scan-batches"
       element={<ScanBatchesPage />}
     />
     <Route
-      path="courses/:courseId/assignments/:assignmentId/verify-matches"
+      path="courses/:courseId/exams/:assignmentId/verify-matches"
       element={<VerifyMatchesPage />}
+    />
+    <Route
+      path="courses/:courseId/assignments/:assignmentId/settings"
+      element={<LegacyExamAssignmentRedirect />}
+    />
+    <Route
+      path="courses/:courseId/assignments/:assignmentId/exam-template"
+      element={<LegacyExamAssignmentRedirect />}
+    />
+    <Route
+      path="courses/:courseId/assignments/:assignmentId/scan-batches"
+      element={<LegacyExamAssignmentRedirect />}
+    />
+    <Route
+      path="courses/:courseId/assignments/:assignmentId/verify-matches"
+      element={<LegacyExamAssignmentRedirect />}
+    />
+    <Route
+      path="courses/:courseId/assignments/:assignmentId/answer-groups"
+      element={<LegacyExamAssignmentRedirect />}
     />
     <Route
       path="courses/:courseId/assignments/:assignmentId/grading-matrix"
       element={<GradingMatrixPage />}
     />
     <Route
-      path="courses/:courseId/assignments/:assignmentId/answer-groups"
+      path="courses/:courseId/exams/:assignmentId/answer-groups"
       element={<AnswerGroupsPage />}
     />
     <Route

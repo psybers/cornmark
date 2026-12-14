@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 
-import { ApiError, getPdfAssignment, type PdfAssignment } from "../api/client";
+import { ApiError, getPdfAssignmentByAssignmentId, type PdfAssignment } from "../api/client";
 import { ErrorState, LoadingState } from "../components/states";
 import { OutlinePage } from "./OutlinePage";
 
@@ -12,19 +12,19 @@ import { OutlinePage } from "./OutlinePage";
  * assignment-tab chrome (no exam template link).
  */
 export function PdfAssignmentOutlinePage() {
-  const { courseId = "", pdfId = "" } = useParams<{
+  const { courseId = "", assignmentId = "" } = useParams<{
     courseId: string;
-    pdfId: string;
+    assignmentId: string;
   }>();
-  const pid = Number(pdfId);
+  const aid = Number(assignmentId);
   const [pdf, setPdf] = useState<PdfAssignment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    if (!courseId || Number.isNaN(pid)) return;
+    if (!courseId || Number.isNaN(aid)) return;
     let cancelled = false;
-    getPdfAssignment(courseId, pid)
+    getPdfAssignmentByAssignmentId(courseId, aid)
       .then((p) => {
         if (!cancelled) setPdf(p);
       })
@@ -41,7 +41,7 @@ export function PdfAssignmentOutlinePage() {
     return () => {
       cancelled = true;
     };
-  }, [courseId, pid, reloadKey]);
+  }, [courseId, aid, reloadKey]);
 
   if (error) {
     return (

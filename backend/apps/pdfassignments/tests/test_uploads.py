@@ -36,7 +36,7 @@ from apps.storage import default_store
 from config.exceptions import ConflictError
 
 BASE = "/api/v1/courses/{course}/pdf-assignments"
-LEARNER_BASE = "/api/v1/learner/courses/{course}/pdf-assignments"
+LEARNER_BASE = "/api/v1/learner/courses/{course}/assignments"
 
 
 @pytest.fixture

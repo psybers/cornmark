@@ -103,7 +103,7 @@ function stubFetch(
       );
     }
     const match = url.match(
-      /^\/api\/v1\/learner\/courses\/([^/]+)\/(code-projects|exams|pdf-assignments|quizzes)\/$/,
+      /^\/api\/v1\/learner\/courses\/([^/]+)\/(code-projects|exams|assignments|quizzes)\/$/,
     );
     if (match) {
       const [, courseId, kind] = match;
@@ -189,7 +189,7 @@ describe("LearnerCourses", () => {
         return Promise.resolve(jsonResponse(cancelledLink));
       }
       const match = url.match(
-        /^\/api\/v1\/learner\/courses\/([^/]+)\/(code-projects|exams|pdf-assignments|quizzes)\/$/,
+        /^\/api\/v1\/learner\/courses\/([^/]+)\/(code-projects|exams|assignments|quizzes)\/$/,
       );
       if (match) {
         const [, , kind] = match;

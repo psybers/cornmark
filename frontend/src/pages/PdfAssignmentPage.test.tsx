@@ -93,6 +93,9 @@ function stubFetch(
     if (url === "/api/v1/courses/1/" && method === "GET") {
       return Promise.resolve(jsonResponse(COURSE));
     }
+    if (url === "/api/v1/courses/1/pdf-assignments/" && method === "GET") {
+      return Promise.resolve(jsonResponse([{ id: 7, assignment_id: 5 }]));
+    }
     if (url === "/api/v1/courses/1/pdf-assignments/7/" && method === "GET") {
       return Promise.resolve(
         jsonResponse(unpublishFailed ? (opts.refreshedPdf ?? pdf) : pdf),
@@ -192,15 +195,15 @@ function stubFetch(
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={["/courses/1/pdf-assignments/7"]}>
+    <MemoryRouter initialEntries={["/courses/1/assignments/5"]}>
       <Routes>
         <Route
-          path="/courses/:courseId/pdf-assignments/:pdfId"
+          path="/courses/:courseId/assignments/:assignmentId"
           element={<PdfAssignmentPage />}
         />
         <Route
-          path="/courses/:courseId/pdf-assignments"
-          element={<div>PDF assignments list</div>}
+          path="/courses/:courseId/assignments"
+          element={<div>assignments list</div>}
         />
       </Routes>
     </MemoryRouter>,
@@ -351,7 +354,7 @@ describe("PdfAssignmentPage", () => {
     expect(await screen.findByText(/revision 2, 2 pages/i)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Edit template regions" }),
-    ).toHaveAttribute("href", "/courses/1/pdf-assignments/7/template");
+    ).toHaveAttribute("href", "/courses/1/assignments/5/template");
     expect(
       screen.getByRole("link", { name: "Download template PDF" }),
     ).toHaveAttribute(
@@ -385,7 +388,7 @@ describe("PdfAssignmentPage", () => {
     );
     const del = requests.find((r) => r.method === "DELETE");
     expect(del?.body).toEqual({ expected_revision: 2 });
-    expect(await screen.findByText("PDF assignments list")).toBeInTheDocument();
+    expect(await screen.findByText("assignments list")).toBeInTheDocument();
   });
 
   it("keeps edited settings when the save conflicts", async () => {

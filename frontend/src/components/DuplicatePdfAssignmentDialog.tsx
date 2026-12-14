@@ -42,7 +42,7 @@ function errorDetail(e: unknown, fallback: string): string {
 
 
 const DUPLICATE_PDF_FIELD_TARGETS = {
-  source_pdf_assignment_id: { id: "dup-pdf-source-assignment", label: "PDF assignment to copy" },
+  source_pdf_assignment_id: { id: "dup-pdf-source-assignment", label: "Assignment to copy" },
   assignment_id: { id: "dup-target-assignment", label: "LMS assignment" },
 } satisfies FieldErrorTargets;
 
@@ -55,7 +55,7 @@ interface DuplicatePdfAssignmentDialogProps {
 }
 
 /** Inline "Duplicate assignment" panel: pick any course → one of its
- * PDF assignments → the target course → one of its LMS assignments. Only the
+ * assignments → the target course → one of its LMS assignments. Only the
  * draft setup is copied; submissions and history never are. */
 export function DuplicatePdfAssignmentDialog({
   currentCourseId,
@@ -107,7 +107,7 @@ export function DuplicatePdfAssignmentDialog({
         if (!cancelled) setSourcePdfs(rows);
       })
       .catch((e) => {
-        if (!cancelled) setFormError(errorDetail(e, "Failed to load PDF assignments."));
+        if (!cancelled) setFormError(errorDetail(e, "Failed to load assignments."));
       });
     return () => {
       cancelled = true;
@@ -141,7 +141,7 @@ export function DuplicatePdfAssignmentDialog({
       });
       onDuplicated(pdf, targetCourseId);
     } catch (e) {
-      applyApiError(e, DUPLICATE_PDF_FIELD_TARGETS, "Failed to duplicate PDF assignment.");
+      applyApiError(e, DUPLICATE_PDF_FIELD_TARGETS, "Failed to duplicate assignment.");
       setSubmitting(false);
     }
   }
@@ -162,11 +162,11 @@ export function DuplicatePdfAssignmentDialog({
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
       <div>
         <h2 id="duplicate-pdf-title" className="text-lg font-semibold">
-          Duplicate a PDF assignment
+          Duplicate an assignment
         </h2>
         <p className="mt-1 text-sm text-slate-600">
           Copies the assignment's settings, outline, rubrics, and fixed-length
-          template (when present) into a new draft PDF assignment. Submissions,
+          template (when present) into a new draft assignment. Submissions,
           grades, groups, and history are never copied.
         </p>
       </div>
@@ -199,7 +199,7 @@ export function DuplicatePdfAssignmentDialog({
         </div>
         <div>
           <label htmlFor="dup-pdf-source-assignment" className="block text-sm font-medium">
-            PDF assignment to copy
+            Assignment to copy
           </label>
           <select
             id="dup-pdf-source-assignment"
@@ -214,7 +214,7 @@ export function DuplicatePdfAssignmentDialog({
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50"
           >
             <option value="">
-              {sourcePdfs === null ? "Loading…" : "Select a PDF assignment…"}
+              {sourcePdfs === null ? "Loading…" : "Select an assignment…"}
             </option>
             {(sourcePdfs ?? []).map((p) => (
               <option key={p.id} value={p.id}>
@@ -225,7 +225,7 @@ export function DuplicatePdfAssignmentDialog({
           <FieldErrors id="dup-pdf-source-assignment" messages={fieldErrors.source_pdf_assignment_id} />
           {sourcePdfs !== null && sourcePdfs.length === 0 ? (
             <p className="mt-1 text-xs text-slate-600">
-              This course has no PDF assignments to copy.
+              This course has no assignments to copy.
             </p>
           ) : null}
         </div>
@@ -278,7 +278,7 @@ export function DuplicatePdfAssignmentDialog({
               const exam = a.has_template;
               const quiz = a.has_quiz;
               const reason = linked
-                ? "already a PDF assignment"
+                ? "already a direct-upload assignment"
                 : project
                   ? "already a code project"
                   : exam
@@ -295,8 +295,8 @@ export function DuplicatePdfAssignmentDialog({
           </select>
           <FieldErrors id="dup-target-assignment" messages={fieldErrors.assignment_id} />
           <p className="mt-1 text-xs text-slate-600">
-            The new PDF assignment links to an existing LMS assignment; CornMark never creates
-            assignments. Copied outline points must be rebalanced to match the assignment before
+            The copied assignment links to an existing LMS assignment; CornMark never creates
+            LMS assignments. Copied outline points must be rebalanced to match the assignment before
             publishing.
           </p>
         </div>

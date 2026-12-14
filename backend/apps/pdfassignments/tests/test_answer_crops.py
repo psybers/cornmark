@@ -24,7 +24,7 @@ TEMPLATE_PDF = build_pdf([PdfPage("Fixed worksheet template")])
 STUDENT_PDF = build_pdf([PdfPage("Fixed worksheet template", ("student answer",))])
 FAKE_PNG = b"\x89PNG\r\n\x1a\nanswer-crop"
 
-LEARNER_BASE = "/api/v1/learner/courses/{course}/pdf-assignments/{pdf}"
+LEARNER_BASE = "/api/v1/learner/courses/{course}/assignments/{pdf}"
 
 
 @pytest.fixture

@@ -17,10 +17,10 @@ Your approved courses appear as tabs on the home page. The selected course is ke
 
 The coursework panel groups items into four sections:
 
-- **Currently open** — quizzes, projects, and PDF assignments you can work on now (see [Quizzes for students](quizzes-learner.md) and [PDF assignments for students](pdf-assignments-learner.md)).
+- **Currently open** — quizzes, projects, and assignments you can work on now (see [Quizzes for students](quizzes-learner.md) and [Assignments for students](pdf-assignments-learner.md)).
 - **Upcoming** — published items whose open date is still in the future; they are listed but have no **View** link until then.
-- **Grades pending** — matched exams, quizzes, PDF assignments, and past-due projects whose grade has not been released yet.
-- **Grades released** — exams, quizzes, PDF assignments, and projects whose grade has been released to you.
+- **Grades pending** — matched exams, quizzes, assignments, and past-due projects whose grade has not been released yet.
+- **Grades released** — exams, quizzes, assignments, and projects whose grade has been released to you.
 
 Exams appear only after your instructor matches exam work to you — normally a confirmed scanned exam packet. Before grades are released, the exam appears under **Grades pending** with no **View** link. Once your instructor releases its grades, the card moves to **Grades released** and gains a **View** link. If no exam work is matched to you, the exam does not appear.
 

@@ -115,7 +115,7 @@ export function ExamTemplatePage() {
             <HelpLink slug="exam-template-outline" />
           </div>
           <Link
-            to={`/courses/${courseId}/assignments/${aid}/scan-batches`}
+            to={`/courses/${courseId}/exams/${aid}/scan-batches`}
             className="rounded bg-sky-700 px-3 py-1.5 text-sm text-white hover:bg-sky-800"
           >
             Scan batches →

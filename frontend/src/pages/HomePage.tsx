@@ -50,7 +50,7 @@ const FEATURES: { title: string; body: string; icon: ReactNode }[] = [
     ),
   },
   {
-    title: "Direct-upload PDF assignments",
+    title: "Direct-upload assignments",
     body: "Students submit PDFs individually or as a group and resubmit until the deadline. Grade them with the same outline, rubric, and review pipeline as scanned exams.",
     icon: (
       <FeatureIcon>
@@ -344,7 +344,7 @@ function SignedOutLanding() {
             <p className="font-semibold text-slate-900">Prepare</p>
             <p className="mt-1 text-sm text-slate-600">
               Match scanned exams to students, build outlines and rubrics,
-              and publish quizzes and PDF assignments.
+              and publish quizzes and assignments.
             </p>
           </li>
           <li>

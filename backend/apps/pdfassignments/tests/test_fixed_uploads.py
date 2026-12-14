@@ -40,7 +40,7 @@ WRONG_COUNT_PDF = build_pdf([PdfPage("Only one page")])
 WRONG_SIZE_PDF = build_pdf([PdfPage("A4-ish"), PdfPage("A4-ish 2")], media_box=(595.0, 842.0))
 
 BASE = "/api/v1/courses/{course}/pdf-assignments"
-LEARNER_BASE = "/api/v1/learner/courses/{course}/pdf-assignments"
+LEARNER_BASE = "/api/v1/learner/courses/{course}/assignments"
 
 
 @pytest.fixture

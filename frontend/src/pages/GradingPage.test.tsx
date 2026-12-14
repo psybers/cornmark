@@ -497,7 +497,7 @@ describe("GradingPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("omits the duplicate help link for a PDF assignment", async () => {
+  it("omits the duplicate help link for an assignment", async () => {
     stubApi({
       release: {
         released: false,
@@ -532,7 +532,7 @@ describe("GradingPage", () => {
       screen.getByRole("link", { name: "Answer groups" }),
     ).toHaveAttribute(
       "href",
-      "/courses/c1/assignments/7/answer-groups?question=2",
+      "/courses/c1/exams/7/answer-groups?question=2",
     );
   });
 

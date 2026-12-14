@@ -51,7 +51,7 @@ function learnerCourseworkRoutes(courseId = "c1"): Record<string, unknown> {
   return {
     [`${base}/code-projects/`]: [],
     [`${base}/exams/`]: [],
-    [`${base}/pdf-assignments/`]: [],
+    [`${base}/assignments/`]: [],
     [`${base}/quizzes/`]: { quizzes: [] },
   };
 }
