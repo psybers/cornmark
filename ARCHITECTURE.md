@@ -65,6 +65,7 @@ Code execution (P16-01, per [ADR 0039](docs/decisions/0039-code-runner-isolation
 - Errors follow `{code, detail, field_errors?, request_id}`. Grading writes carry `expected_revision`; stale edits return HTTP 409 with the current authorized result/revision.
 - Generate an OpenAPI schema using drf-spectacular and TypeScript types from that schema with openapi-typescript (ADR 0012). Commit both artifacts and detect drift in CI.
 - Preserve unsaved local edits on session expiry, failed requests, and revision conflicts. Only server acknowledgment warrants the saved indicator.
+- Accessibility is part of the browser contract: WCAG 2.1 Level AA is the ADA Title II floor and WCAG 2.2 Level AA remains the internal core-workflow target. React/shared components own semantic, keyboard, focus, status-announcement, contrast, target-size, and reflow behavior; backend/API work must expose the text alternatives, structured state, timing/accommodation data, and document metadata those interfaces need. PLAN.md §4 is the normative requirement set and TESTING.md defines evidence.
 
 ## Authorization and trust boundaries
 

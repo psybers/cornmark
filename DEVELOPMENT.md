@@ -173,6 +173,21 @@ Live Canvas read and passback tests are separate, explicit, optional smoke tests
 5. Review the diff for unrelated edits, secrets, generated artifacts, migration safety, and documentation drift.
 6. Record exact verification, limitations, demo steps, and the next task. Commit only when requested/authorized, with small phase-scoped commits.
 
+### Accessibility implementation checklist
+
+PLAN.md §4 contains the normative accessibility requirements and TESTING.md defines evidence. For every new or changed user-facing workflow, incorporate accessibility during implementation rather than retrofitting it:
+
+- Start with native semantic HTML (`button`, `a`, form controls, tables, headings, landmarks, `details`) and existing shared primitives such as `Button`, `InlineLink`/`InlineRouterLink`, `ModalDialog`, `StatusText`, and the shared form-error components. Use ARIA only to fill genuine gaps, and implement the complete interaction model for any custom role.
+- Provide keyboard operation for every mouse/pointer capability, including drag-and-drop, spatial creation/resizing, text selection, hover disclosure, panning/zooming, and clipped scroll regions. Keep visible controls for every shortcut action.
+- Manage focus deliberately across route transitions, dialogs/popovers/transient editors, dynamic insertion, validation, cancellation, deletion, and pagination. Focus must remain visible and return to a logical place.
+- Use persistent visible labels/instructions and programmatically associated validation errors. Do not use placeholders, `title`, tooltips, color, visual position, or truncated text as the only way to convey essential information.
+- Announce asynchronous state changes with the appropriate live-region/status pattern while avoiding continuous announcements and unexpected focus movement.
+- Preserve text contrast, non-color state indicators, permanently distinguishable inline links, minimum target sizes, and usable layouts at high zoom/narrow widths. Reuse approved tokens and hit-area patterns rather than inventing one-off compact controls.
+- Provide meaningful text or data equivalents for document images, scans, crops, charts, annotations, spatial regions, and icon-only controls. Treat OCR/browser PDF viewers as mitigations; where content such as handwriting remains unreliable, surface the supported accommodation path honestly.
+- Add or update the accessibility tests required by TESTING.md in the same slice. Do not hide a known barrier behind a broad test suppression or claim compliance from an automated scan alone.
+
+Known legacy accessibility gaps do not justify repeating an inaccessible pattern. Preserve existing accessible behavior, remediate barriers that are within the touched workflow's scope, and record any remaining out-of-scope gap explicitly rather than implying the workflow is fully accessible.
+
 Do not silently introduce new infrastructure or dependencies outside the plan. Record consequential implementation choices as numbered ADRs using the [ADR index and template](docs/decisions/README.md). Include context/problem, actual options considered, decision, rationale, and consequences/tradeoffs. Propose unresolved choices before implementation; accepted ADRs must conform to PLAN.md. Update the index and affected docs/tests in the same change, and supersede past decisions by linked replacement records rather than erasing history. Ask about unresolved behavior before implementing the dependent behavior; continue independent work where possible.
 
 ## Database and API changes

@@ -13,6 +13,7 @@ This document defines verification methods and required evidence. [PLAN.md](PLAN
 | Broker/worker integration | Real RabbitMQ + Celery workers with Django/PostgreSQL | Post-commit dispatch, duplicate delivery, worker loss, retries, cancellation, and recovery |
 | Frontend components | Vitest + React Testing Library | Input/save states, accessibility interactions, matching controls, conflict preservation |
 | Browser | Playwright | Real React + Django + PostgreSQL workflows with fake Canvas and deterministic OCR |
+| Accessibility | Playwright + axe-core, keyboard-only browser tests, semantic component assertions, and manual assistive-technology/zoom review | WCAG 2.1 AA floor, WCAG 2.2 AA core-flow target, keyboard/focus/semantics/status/content alternatives/reflow |
 | Contract | OpenAPI validation and generated-type drift checks | API/client agreement, decimal representation, error schema, documented pagination |
 | Live integration | Authorized Canvas test course; local OCR engine smoke/evaluation | Provider and engine behavior that test doubles cannot verify |
 | Code-runner boundary (M5, P16-01) | `backend/tests/runner/` — real subprocess harness execution plus `tests/runner/test_live.py` for the gVisor boundary (`RUNNER_LIVE=1`, Linux/runsc host only — skipped on macOS/other hosts) | Network denial, resource limits, descendant kill, evaluator separation — genuine boundary tests, never mocks |
@@ -143,7 +144,23 @@ Maintain both golden paths as their phases become available:
 1. Superadmin-created instructor logs in → connects fake Canvas → syncs roster/imports PDFs → publishes outline/rubrics → TA grades → instructor reviews → previews/exports to fake Canvas.
 2. Instructor selects existing Canvas assignment → configures template/identity regions → uploads two batches → verifies/overrides/resolves matches → grades → reviews/exports.
 
-Exercise saved PDF views, file/page navigation, graded zero, reload/resume, failed save/retry, typing shortcuts inside comments, session expiry, next-ungraded exhaustion, and independent grader sessions. Include keyboard-only navigation, move alternatives to drag/drop, focus handling, labels, status announcements, non-color states, and narrow-screen usability. Target WCAG 2.2 AA for core flows; tooling does not replace manual interaction review.
+Exercise saved PDF views, file/page navigation, graded zero, reload/resume, failed save/retry, typing shortcuts inside comments, session expiry, next-ungraded exhaustion, and independent grader sessions. Include keyboard-only navigation, move alternatives to drag/drop, focus handling, labels, status announcements, non-color states, and narrow-screen usability. WCAG 2.1 Level AA is the minimum compliance baseline; the project target remains WCAG 2.2 Level AA for core flows. Tooling does not replace manual interaction review.
+
+For every new or changed user-facing workflow, add proportionate accessibility evidence rather than treating accessibility as a final audit:
+
+- component assertions for accessible names, roles, states, headings/landmarks, labels, described errors, table structure, disclosure state, and non-color state indicators;
+- keyboard-only operation of every pointer, drag, hover, selection, spatial editing, scroll-container, and shortcut workflow, including focus order, visible focus, focus trapping/restoration, and no keyboard traps;
+- live-region/status assertions for asynchronous loading, progress, completion, validation, autosave, timers, and failures, without continuous or disruptive announcements;
+- persistence of user input and predictable focus after failed saves, validation errors, cancellation, deletion, pagination, and dynamic insertion;
+- text/data equivalents for images, icons, charts, PDFs, scans, crops, annotations, and spatial regions; generic alternative text is insufficient for content-bearing document images;
+- narrow-viewport/reflow checks, with document-level horizontal overflow limited to content that genuinely requires two-dimensional layout and keyboard access to any necessary scroll container;
+- shortcut coverage proving character-key shortcuts can be disabled/remapped or are properly scoped, never fire inside editable/conflicting controls, and have visible non-shortcut controls.
+
+Add and maintain automated axe-core scans for representative authenticated staff and learner routes. Keep scans passing for covered routes affected by a change, and add proportionate route coverage when introducing a high-risk workflow. Serious/critical WCAG A/AA violations are release-blocking; moderate violations must be explicitly tracked rather than silently ignored. Suppress only verified false positives with the narrowest selector and a documented reason. Until the automated suite covers all representative routes, uncovered high-risk interactions require the manual/browser evidence below and the automation gap must be recorded. An axe pass is necessary evidence but is never sufficient by itself.
+
+High-risk or custom interactions — template region editing, PDF/page navigation, source annotations, drag/reorder controls, grading matrices, dialogs/popovers/transient editors, paginated quiz navigation, timed behavior, and document review — require keyboard-only browser tests plus periodic manual screen-reader review. Maintain manual evidence for VoiceOver/Safari on macOS and preferably NVDA/Chrome or NVDA/Firefox on Windows when release-critical accessibility behavior changes. Verify representative flows at 200% and 400% browser zoom, at a 320 CSS-pixel viewport, and with WCAG text-spacing overrides.
+
+A workflow is not accessibility-complete merely because automated scans pass. Completion requires keyboard operability, predictable visible focus, correct semantics, perceivable validation/status changes, non-color state, adequate contrast/targets, surviving zoom/reflow, and a genuine text/data equivalent or documented accommodation path for document content. Best-effort OCR—especially handwriting OCR—and opening a PDF in a browser viewer are mitigations, not proof that scanned handwritten content has an equivalent.
 
 ## ADR verification
 
