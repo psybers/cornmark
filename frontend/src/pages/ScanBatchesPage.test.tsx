@@ -102,6 +102,9 @@ function stubApi({ courseRole = "instructor" }: { courseRole?: string } = {}) {
       if (url === "/api/v1/courses/c1/") {
         return Promise.resolve(jsonResponse({ ...COURSE, role: courseRole }));
       }
+      if (url === "/api/v1/courses/c1/assignments/7/") {
+        return Promise.resolve(jsonResponse({ id: "7" }));
+      }
       if (url === "/api/v1/courses/c1/assignments/7/exam-batches/1/") {
         return Promise.resolve(jsonResponse(DETAIL));
       }
@@ -163,6 +166,9 @@ function stubUploadApi({
       }
       if (url === "/api/v1/courses/c1/") {
         return Promise.resolve(jsonResponse(COURSE));
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/") {
+        return Promise.resolve(jsonResponse({ id: "7" }));
       }
       if (url === "/api/v1/courses/c1/assignments/7/exam-template/versions/") {
         return Promise.resolve(jsonResponse(TEMPLATE_VERSIONS));
@@ -305,7 +311,7 @@ describe("ScanBatchesPage upload version detection", () => {
     expect(screen.queryByLabelText("Exam version")).not.toBeInTheDocument();
 
     await user.upload(
-      screen.getByLabelText("Scanned exam batch PDF"),
+      await screen.findByLabelText("Scanned exam batch PDF"),
       new File(["pdf"], "scan.pdf", { type: "application/pdf" }),
     );
     await user.click(screen.getByRole("button", { name: "Upload batch" }));
@@ -360,7 +366,7 @@ describe("ScanBatchesPage upload version detection", () => {
 
     expect(await screen.findByText("No batches uploaded yet.")).toBeInTheDocument();
     await user.upload(
-      screen.getByLabelText("Scanned exam batch PDF"),
+      await screen.findByLabelText("Scanned exam batch PDF"),
       new File(["pdf"], "scan.pdf", { type: "application/pdf" }),
     );
     await user.click(screen.getByRole("button", { name: "Upload batch" }));

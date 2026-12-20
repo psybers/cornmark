@@ -331,6 +331,36 @@ describe("CourseNav", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows no exam section nav for a quiz assignment id", async () => {
+    stubApi({ assignments: [assignment({ id: "7", has_quiz: true })] });
+    renderNav("/courses/1/exams/7/verify-matches");
+
+    expect(await screen.findByText("Bio 101")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "Exam sections" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows no exam section nav for a nonexistent exam assignment", async () => {
+    stubApi({ assignments: [] });
+    renderNav("/courses/1/exams/999/verify-matches");
+
+    expect(await screen.findByText("Bio 101")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "Exam sections" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows no exam section nav for a nonexistent shared assignment", async () => {
+    stubApi({ assignments: [] });
+    renderNav("/courses/1/assignments/999/review");
+
+    expect(await screen.findByText("Bio 101")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "Exam sections" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("omits the PDF Template tab for variable-length assignments", async () => {
     stubApi({
       pdfs: [{ ...PDF, submission_format: "variable" }],

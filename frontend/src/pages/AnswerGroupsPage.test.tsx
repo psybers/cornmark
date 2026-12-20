@@ -299,6 +299,9 @@ function stubApi(opts: StubOptions = {}) {
         );
       }
       if (url === "/api/v1/courses/c1/") return Promise.resolve(jsonResponse(course));
+      if (url === "/api/v1/courses/c1/assignments/7/") {
+        return Promise.resolve(jsonResponse({ id: "7" }));
+      }
       if (url === "/api/v1/courses/c1/assignments/7/outline/") {
         return Promise.resolve(jsonResponse(outline));
       }

@@ -3,6 +3,7 @@
 from django.urls import path
 
 from apps.courses.api import (
+    CourseAssignmentDetailView,
     CourseAssignmentListView,
     CourseDetailView,
     CourseInviteDetailView,
@@ -38,6 +39,11 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/",
         CourseAssignmentListView.as_view(),
         name="course-assignment-list",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/",
+        CourseAssignmentDetailView.as_view(),
+        name="course-assignment-detail",
     ),
     path(
         "courses/<str:course_id>/roster/",

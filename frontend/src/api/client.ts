@@ -313,6 +313,11 @@ export function listAssignments(courseId: string): Promise<AssignmentListRespons
   return apiFetch<AssignmentListResponse>(`/api/v1/courses/${courseId}/assignments/`);
 }
 
+/** Retrieve one course-scoped assignment and its workflow-mapping signals. */
+export function getAssignment(courseId: string, assignmentId: number): Promise<Assignment> {
+  return apiFetch<Assignment>(`/api/v1/courses/${courseId}/assignments/${assignmentId}/`);
+}
+
 /** Fetch every assignment page for a course; the API paginates at 50 rows. */
 export async function listAllAssignments(
   courseId: string,

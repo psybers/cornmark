@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
+import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router";
 
-import { getPdfAssignment, listAllAssignments } from "./api/client";
+import { ApiError, getAssignment, getPdfAssignment } from "./api/client";
 
 import { CodeProjectAttemptPage } from "./pages/CodeProjectAttemptPage";
 import { CodeProjectGradingPage } from "./pages/CodeProjectGradingPage";
@@ -45,6 +45,8 @@ import { ScanBatchesPage } from "./pages/ScanBatchesPage";
 import { VerifyMatchesPage } from "./pages/VerifyMatchesPage";
 
 import { AppShell } from "./components/AppShell";
+import { ErrorState, LoadingState } from "./components/states";
+import { usePageTitle } from "./lib/usePageTitle";
 import { CourseDetailPage } from "./pages/CourseDetailPage";
 import { CourseOverviewPage } from "./pages/CourseOverviewPage";
 import { CourseSettingsPage } from "./pages/CourseSettingsPage";
@@ -131,35 +133,161 @@ function LegacyExamAssignmentRedirect() {
   );
 }
 
+function routeErrorDetail(e: unknown, fallback: string): string {
+  return e instanceof ApiError ? e.message : e instanceof Error ? e.message : fallback;
+}
+
+function decimalRouteId(value: string | undefined): number {
+  return value && /^\d+$/.test(value) ? Number(value) : NaN;
+}
+
+function RouteErrorState({
+  title,
+  detail,
+  onRetry,
+}: {
+  title: string;
+  detail: string;
+  onRetry?: () => void;
+}) {
+  usePageTitle(title);
+  return <ErrorState detail={detail} onRetry={onRetry} />;
+}
+
+/** Validate the assignment object shared by canonical exam workflow routes
+ * before rendering any workflow chrome. Exams do not have a separate profile
+ * row during initial setup, but their routes are always scoped to a real
+ * course assignment id. */
+function ExamAssignmentRoute() {
+  const { courseId, assignmentId } = useParams<{
+    courseId: string;
+    assignmentId: string;
+  }>();
+  const aid = decimalRouteId(assignmentId);
+  const invalidParams = !courseId || !Number.isSafeInteger(aid) || aid < 1;
+  const key = `${courseId ?? ""}:${assignmentId ?? ""}`;
+  const [result, setResult] = useState<
+    { key: string; error: string | null } | null
+  >(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (invalidParams) return;
+    void getAssignment(courseId, aid)
+      .then((assignment) => {
+        if (cancelled) return;
+        if (
+          assignment.has_pdf_assignment ||
+          assignment.has_quiz ||
+          assignment.has_code_project
+        ) {
+          setResult({
+            key,
+            error: "This assignment is configured for another workflow.",
+          });
+        } else {
+          setResult({ key, error: null });
+        }
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          setResult({ key, error: routeErrorDetail(e, "Failed to load exam.") });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, aid, key, invalidParams, reloadKey]);
+
+  if (invalidParams) {
+    return <RouteErrorState title="Exam workflow error" detail="Exam not found." />;
+  }
+  if (!result || result.key !== key) {
+    return <LoadingState label="Loading exam…" />;
+  }
+  if (result.error) {
+    return (
+      <RouteErrorState
+        title="Exam workflow error"
+        detail={result.error}
+        onRetry={() => {
+          setResult(null);
+          setReloadKey((n) => n + 1);
+        }}
+      />
+    );
+  }
+  return <Outlet />;
+}
+
 function AssignmentOutlineRoute() {
   const { courseId, assignmentId } = useParams<{
     courseId: string;
     assignmentId: string;
   }>();
   const location = useLocation();
-  const [hasPdfAssignment, setHasPdfAssignment] = useState<boolean | null>(null);
+  const aid = decimalRouteId(assignmentId);
+  const invalidParams = !courseId || !Number.isSafeInteger(aid) || aid < 1;
+  const key = `${courseId ?? ""}:${assignmentId ?? ""}`;
+  const [resolution, setResolution] = useState<
+    | { key: string; kind: "pdf" | "exam" }
+    | { key: string; kind: "error"; error: string }
+    | null
+  >(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    if (!courseId || !assignmentId) return;
     let cancelled = false;
-    void listAllAssignments(courseId)
-      .then((assignments) => {
+    if (invalidParams) return;
+    void getAssignment(courseId, aid)
+      .then((assignment) => {
         if (cancelled) return;
-        const assignment = assignments.find(
-          (a) => a.id === assignmentId || String(a.id) === assignmentId,
-        );
-        setHasPdfAssignment(assignment?.has_pdf_assignment === true);
+        if (assignment.has_pdf_assignment) {
+          setResolution({ key, kind: "pdf" });
+        } else if (assignment.has_quiz || assignment.has_code_project) {
+          setResolution({
+            key,
+            kind: "error",
+            error: "This assignment does not use the exam or PDF assignment workflow.",
+          });
+        } else {
+          setResolution({ key, kind: "exam" });
+        }
       })
-      .catch(() => {
-        if (!cancelled) setHasPdfAssignment(false);
+      .catch((e) => {
+        if (!cancelled) {
+          setResolution({
+            key,
+            kind: "error",
+            error: routeErrorDetail(e, "Failed to load assignment."),
+          });
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [courseId, assignmentId]);
+  }, [courseId, aid, key, invalidParams, reloadKey]);
 
-  if (hasPdfAssignment === null) return null;
-  if (hasPdfAssignment) return <PdfAssignmentOutlinePage />;
+  if (invalidParams) {
+    return <RouteErrorState title="Assignment outline error" detail="Assignment not found." />;
+  }
+  if (!resolution || resolution.key !== key) {
+    return <LoadingState label="Loading assignment…" />;
+  }
+  if (resolution.kind === "error") {
+    return (
+      <RouteErrorState
+        title="Assignment outline error"
+        detail={resolution.error}
+        onRetry={() => {
+          setResolution(null);
+          setReloadKey((n) => n + 1);
+        }}
+      />
+    );
+  }
+  if (resolution.kind === "pdf") return <PdfAssignmentOutlinePage />;
   return (
     <Navigate
       to={`/courses/${courseId}/exams/${assignmentId}/outline${location.search}${location.hash}`}
@@ -288,25 +416,20 @@ export const appRoutes = (
       element={<AssignmentSetupPage />}
     />
     <Route
-      path="courses/:courseId/exams/:assignmentId/settings"
-      element={<AssignmentSetupPage variant="settings" />}
-    />
-    <Route
-      path="courses/:courseId/exams/:assignmentId/exam-template"
-      element={<ExamTemplatePage />}
-    />
-    <Route
-      path="courses/:courseId/exams/:assignmentId/outline"
-      element={<OutlinePage />}
-    />
-    <Route
-      path="courses/:courseId/exams/:assignmentId/scan-batches"
-      element={<ScanBatchesPage />}
-    />
-    <Route
-      path="courses/:courseId/exams/:assignmentId/verify-matches"
-      element={<VerifyMatchesPage />}
-    />
+      path="courses/:courseId/exams/:assignmentId"
+      element={<ExamAssignmentRoute />}
+    >
+      <Route
+        path="settings"
+        element={<AssignmentSetupPage variant="settings" />}
+      />
+      <Route path="exam-template" element={<ExamTemplatePage />} />
+      <Route path="outline" element={<OutlinePage />} />
+      <Route index element={<NotFoundPage />} />
+      <Route path="scan-batches" element={<ScanBatchesPage />} />
+      <Route path="verify-matches" element={<VerifyMatchesPage />} />
+      <Route path="answer-groups" element={<AnswerGroupsPage />} />
+    </Route>
     <Route
       path="courses/:courseId/assignments/:assignmentId/settings"
       element={<LegacyExamAssignmentRedirect />}
@@ -330,10 +453,6 @@ export const appRoutes = (
     <Route
       path="courses/:courseId/assignments/:assignmentId/grading-matrix"
       element={<GradingMatrixPage />}
-    />
-    <Route
-      path="courses/:courseId/exams/:assignmentId/answer-groups"
-      element={<AnswerGroupsPage />}
     />
     <Route
       path="courses/:courseId/assignments/:assignmentId/review"

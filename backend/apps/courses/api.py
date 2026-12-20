@@ -20,7 +20,7 @@ from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import exceptions, serializers, status
-from rest_framework.generics import ListAPIView
+from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -703,6 +703,29 @@ class CourseAssignmentListView(ListAPIView[Assignment]):
     """List cached assignments for a course (any member)."""
 
     serializer_class = AssignmentSerializer
+
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        super().initial(request, *args, **kwargs)
+        self.course, _membership = _course_and_member(request, str(kwargs["course_id"]))
+
+    def get_queryset(self) -> QuerySet[Assignment]:
+        return Assignment.objects.filter(course=self.course).annotate(
+            **_assignment_exam_annotations()
+        )
+
+
+class CourseAssignmentDetailView(RetrieveAPIView[Assignment]):
+    """Retrieve one cached assignment for a course (any member).
+
+    Browser workflows are keyed by assignment id even when the concrete
+    assessment profile (exam signals, PDF assignment, quiz, or project)
+    is separate. This detail read carries the same mapping annotations
+    as the assignment list so clients can fail closed instead of guessing
+    a workflow for an unknown id.
+    """
+
+    serializer_class = AssignmentSerializer
+    lookup_url_kwarg = "assignment_id"
 
     def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
         super().initial(request, *args, **kwargs)

@@ -379,7 +379,15 @@ async function resolveSection(
     const assignment = assignments.find(
       (a) => a.id === entity || String(a.id) === entity,
     );
-    return { kind: "exam", entityId: entity, entityName: assignment?.name };
+    if (!assignment) return null;
+    if (
+      assignment.has_pdf_assignment ||
+      assignment.has_quiz ||
+      assignment.has_code_project
+    ) {
+      return null;
+    }
+    return { kind: "exam", entityId: entity, entityName: assignment.name };
   }
 
   if (head === "quizzes" && entity) {
@@ -414,15 +422,9 @@ async function resolveSection(
       (a) => a.id === entity || String(a.id) === entity,
     );
 
+    if (!assignment) return null;
     if (examOnly) {
-      return { kind: "exam", entityId: entity, entityName: assignment?.name };
-    }
-    if (!assignment) {
-      // Unknown/missing assignment: keep the exam workflow nav as the
-      // default for shared grading/review paths.
-      return SHARED_SUBS.has(sub ?? "")
-        ? { kind: "exam", entityId: entity }
-        : null;
+      return { kind: "exam", entityId: entity, entityName: assignment.name };
     }
 
     const mapped =
