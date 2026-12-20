@@ -96,6 +96,9 @@ function stubApi(opts: { deferCrops?: boolean; courseRole?: string } = {}) {
           jsonResponse({ ...COURSE, role: opts.courseRole ?? "instructor" }),
         );
       }
+      if (url === "/api/v1/courses/c1/assignments/7/") {
+        return Promise.resolve(jsonResponse({ id: "7" }));
+      }
       if (url.includes("/exam-verification/")) {
         return Promise.resolve(jsonResponse(VERIFICATION));
       }

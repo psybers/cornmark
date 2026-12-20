@@ -99,6 +99,9 @@ function stubApi(opts: {
     if (url === "/api/v1/courses/c1/") {
       return Promise.resolve(jsonResponse(course));
     }
+    if (url === "/api/v1/courses/c1/assignments/7/") {
+      return Promise.resolve(jsonResponse({ id: "7" }));
+    }
     if (url === "/api/v1/courses/c1/pdf-assignments/" && method === "GET") {
       return Promise.resolve(jsonResponse([{ id: 8, assignment_id: 7 }]));
     }
@@ -296,6 +299,8 @@ describe("OutlinePage", () => {
         return Promise.resolve(jsonResponse({ csrf_token: "test-token" }));
       }
       if (url === "/api/v1/courses/c1/") return Promise.resolve(jsonResponse(COURSE));
+      if (url === "/api/v1/courses/c1/assignments/7/")
+        return Promise.resolve(jsonResponse({ id: "7" }));
       if (url === "/api/v1/courses/c1/assignments/7/outline/")
         return Promise.resolve(jsonResponse(OUTLINE));
       return Promise.resolve(

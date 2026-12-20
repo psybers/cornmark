@@ -92,6 +92,9 @@ function stubApi(course = COURSE) {
       if (url === "/api/v1/courses/c1/") {
         return Promise.resolve(jsonResponse(course));
       }
+      if (url === "/api/v1/courses/c1/assignments/7/") {
+        return Promise.resolve(jsonResponse({ id: "7" }));
+      }
       if (url === "/api/v1/courses/c1/assignments/7/exam-template/") {
         return Promise.resolve(jsonResponse(TEMPLATE));
       }
@@ -120,6 +123,95 @@ async function renderTemplatePage() {
   await screen.findByRole("img", { name: "Template page 1" });
 }
 
+
+describe("ExamTemplatePage route validation", () => {
+  it("shows an error instead of the workflow for a nonexistent assignment", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/courses/c1/") {
+          return Promise.resolve(jsonResponse(COURSE));
+        }
+        return Promise.resolve(
+          jsonResponse(
+            { detail: "not found", code: "not_found", request_id: "t" },
+            404,
+          ),
+        );
+      }),
+    );
+    const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
+      initialEntries: ["/courses/c1/exams/999/exam-template"],
+    });
+    render(<RouterProvider router={router} />);
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByText("not found")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Exam template" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Choose blank template PDF")).not.toBeInTheDocument();
+  });
+
+  it("shows an error instead of the exam workflow for a quiz assignment", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/courses/c1/assignments/7/") {
+          return Promise.resolve(
+            jsonResponse({
+              id: "7",
+              has_pdf_assignment: false,
+              has_quiz: true,
+              has_code_project: false,
+            }),
+          );
+        }
+        return Promise.resolve(
+          jsonResponse(
+            { detail: "not found", code: "not_found", request_id: "t" },
+            404,
+          ),
+        );
+      }),
+    );
+    renderApp();
+
+    expect(
+      await screen.findByText("This assignment is configured for another workflow."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Exam template" })).not.toBeInTheDocument();
+  });
+
+  it("still offers initial template upload for a real unconfigured assignment", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/courses/c1/") {
+          return Promise.resolve(jsonResponse(COURSE));
+        }
+        if (url === "/api/v1/courses/c1/assignments/7/") {
+          return Promise.resolve(jsonResponse({ id: "7" }));
+        }
+        return Promise.resolve(
+          jsonResponse(
+            { detail: "No exam template configured.", code: "not_found", request_id: "t" },
+            404,
+          ),
+        );
+      }),
+    );
+    renderApp();
+
+    expect(
+      await screen.findByLabelText("Blank template PDF"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Exam template" })).toBeInTheDocument();
+  });
+});
 
 describe("ExamTemplatePage staff permissions", () => {
   it("does not render the template editor or crop preview action to a TA", async () => {

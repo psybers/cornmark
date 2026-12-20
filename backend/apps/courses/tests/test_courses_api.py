@@ -308,6 +308,64 @@ def test_assignment_list_marks_outline_setup(csrf_client: Client, course: Course
 
 
 @pytest.mark.django_db
+def test_assignment_detail_is_course_scoped_and_annotated(
+    csrf_client: Client, course: Course
+) -> None:
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-detail",
+        name="Detail exam",
+        points_possible=Decimal("10.00"),
+    )
+    Question.objects.create(
+        assignment=assignment,
+        title="Question 1",
+        points=Decimal("10.00"),
+        position=0,
+    )
+
+    _login(csrf_client, "instructor@example.com")
+    response = csrf_client.get(f"{COURSES_URL}{course.pk}/assignments/{assignment.pk}/")
+
+    assert response.status_code == 200
+    body = _json(response)
+    assert body["id"] == str(assignment.pk)
+    assert body["name"] == "Detail exam"
+    assert body["has_outline"] is True
+    assert body["has_pdf_assignment"] is False
+    assert body["has_quiz"] is False
+    assert body["has_code_project"] is False
+
+
+@pytest.mark.django_db
+def test_assignment_detail_hides_unknown_cross_course_and_nonmember_rows(
+    csrf_client: Client, course: Course, outsider: User
+) -> None:
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-detail-hidden",
+        name="Hidden exam",
+        points_possible=Decimal("10.00"),
+    )
+    other_course = Course.objects.create(name="Other")
+    CourseMember.objects.create(
+        course=other_course, user=outsider, role=CourseMember.Role.INSTRUCTOR
+    )
+
+    _login(csrf_client, "instructor@example.com")
+    assert csrf_client.get(f"{COURSES_URL}{course.pk}/assignments/999999/").status_code == 404
+    assert (
+        csrf_client.get(f"{COURSES_URL}{other_course.pk}/assignments/{assignment.pk}/").status_code
+        == 404
+    )
+
+    _login(csrf_client, "outsider@example.com")
+    response = csrf_client.get(f"{COURSES_URL}{course.pk}/assignments/{assignment.pk}/")
+    assert response.status_code == 404
+    assert _json(response)["code"] == "not_found"
+
+
+@pytest.mark.django_db
 def test_assignment_list_has_grades_ignores_superseded_versions(
     csrf_client: Client, course: Course, instructor: User
 ) -> None:
