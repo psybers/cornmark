@@ -14,7 +14,9 @@ import {
 } from "../api/client";
 import { MatrixPagination, MATRIX_PAGE_SIZE, totalMatrixPages } from "../components/MatrixPagination";
 import { quizGradeSummary } from "../components/QuizGradeEditor";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatAttempts, formatCount } from "../lib/points";
 
@@ -157,7 +159,10 @@ export function QuizGradingPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Grading</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-semibold text-slate-900">Grading</h1>
+          <HelpLink {...STAFF_HELP.quizGrading} />
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           {formatAttempts(rows.length)} · {fullyGraded} fully
           graded · {formatCount(leafQuestions.length, "question")}. Select a question column to

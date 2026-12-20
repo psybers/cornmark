@@ -48,12 +48,14 @@ import { ProjectRegradeResolveControls } from "../components/ProjectRegradeResol
 import { RegradeRequestContext } from "../components/RegradeRequestContext";
 import { AttemptStateBadge } from "../components/StatusBadge";
 import { StatusText } from "../components/StatusText";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import {
   highlightFile,
   type HighlightSegment,
 } from "../lib/codeHighlight";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
@@ -1198,9 +1200,12 @@ export function CodeProjectAttemptPage() {
       <div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h1 className="text-2xl font-bold">
-              {attempt.student_name} — attempt {attempt.attempt_number}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-bold">
+                {attempt.student_name} — attempt {attempt.attempt_number}
+              </h1>
+              <HelpLink {...STAFF_HELP.projectAttempt} />
+            </div>
             <p className="text-sm text-slate-600">
               {projectName ? `${projectName} · ` : ""}
               <StatusText
@@ -1215,7 +1220,7 @@ export function CodeProjectAttemptPage() {
               {selectedElsewhere !== null ? " · selected for review" : ""}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="emphasis" size="lg"
               onClick={() => setDebugOpen(true)}
             >

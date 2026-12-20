@@ -246,16 +246,16 @@ function renderMatrixOnly() {
 }
 
 describe("GradingMatrixPage", () => {
-  it("keeps the contextual help link in the exam grading workflow", async () => {
+  it("keeps task-specific contextual help in the grading matrix", async () => {
     stubApi();
     renderMatrixOnly();
     expect(await screen.findByText("Amy First")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Help: The exam grading workflow" }),
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: /Help: the grading matrix and workspace/ }),
+    ).toHaveAttribute("href", "/help/grading-review-export#grading-matrix-and-workspace");
   });
 
-  it("omits the duplicate help link for an assignment", async () => {
+  it("keeps the same task-specific help link for an assignment", async () => {
     stubApi({
       release: {
         released: false,
@@ -268,8 +268,8 @@ describe("GradingMatrixPage", () => {
     renderMatrixOnly();
     expect(await screen.findByText("Amy First")).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Help: The exam grading workflow" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", { name: /Help: the grading matrix and workspace/ }),
+    ).toBeInTheDocument();
   });
 
   it("renders rows, cell statuses, and the summary strip", async () => {

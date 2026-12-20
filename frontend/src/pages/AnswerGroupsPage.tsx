@@ -24,7 +24,6 @@ import {
   getAnswerGroupRun,
   getAnswerQuestionConfig,
   getCourse,
-  getGradeRelease,
   getNextUngraded,
   getOutline,
   listAnswerGroupRuns,
@@ -56,6 +55,7 @@ import { StatusBadge, type StatusTone } from "../components/StatusBadge";
 import { StatusText } from "../components/StatusText";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { applyRangeToggle } from "../lib/rangeSelection";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatLocalDateTime } from "../lib/timezone";
 import { Button } from "../components/Button";
@@ -99,7 +99,6 @@ export function AnswerGroupsPage() {
     { id: number; title: string; points: string | null }[] | null
   >(null);
   const [canEdit, setCanEdit] = useState(false);
-  const [isPdfAssignment, setIsPdfAssignment] = useState(false);
   const [config, setConfig] = useState<AnswerQuestionConfig | null>(null);
   const [runs, setRuns] = useState<AnswerGroupRunListResponse["results"] | null>(null);
   const [run, setRun] = useState<AnswerGroupRun | null>(null);
@@ -157,10 +156,9 @@ export function AnswerGroupsPage() {
 
   const loadShell = useCallback(async () => {
     if (!courseId || !aid) return;
-    const [outline, course, release] = await Promise.all([
+    const [outline, course] = await Promise.all([
       getOutline(courseId, aid),
       getCourse(courseId),
-      getGradeRelease(courseId, aid).catch(() => null),
     ]);
     const all = outline.questions;
     const leaves = all
@@ -168,7 +166,6 @@ export function AnswerGroupsPage() {
       .map((q) => ({ id: q.id, title: q.title, points: q.points }));
     setLeafQuestions(leaves);
     setCanEdit(course.role === "instructor" || course.role === "ta");
-    setIsPdfAssignment(release?.pdf_id != null);
   }, [courseId, aid]);
 
   /**
@@ -836,9 +833,9 @@ export function AnswerGroupsPage() {
             {gradingNav ? "Opening grading…" : "Grade this question →"}
           </button>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <h1 className="mt-1 text-2xl font-bold">Answer groups</h1>
-          {isPdfAssignment ? null : <HelpLink slug="grading-review-export" />}
+          <HelpLink {...STAFF_HELP.answerGroups} />
         </div>
         <p className="mt-1 text-sm text-slate-600">
           Similar-answer review for uploaded exams. Groups are proposals until

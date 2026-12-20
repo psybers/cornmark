@@ -324,6 +324,9 @@ describe("PdfAssignmentSubmissionsPage", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText("Alex Doe")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Help: assignment submissions and groups/ }),
+    ).toHaveAttribute("href", "/help/pdf-assignments-staff#submissions");
     const heading = screen.getByRole("heading", {
       level: 1,
       name: "Submissions",
@@ -331,8 +334,8 @@ describe("PdfAssignmentSubmissionsPage", () => {
     const behalfButton = screen.getByRole("button", {
       name: "Submit on behalf of a student",
     });
-    expect(behalfButton.parentElement).toBe(heading.parentElement);
-    expect(heading.parentElement).toHaveClass("justify-between");
+    expect(behalfButton.parentElement).toContainElement(heading);
+    expect(behalfButton.parentElement).toHaveClass("justify-between");
     expect(screen.getByText("Group 11")).toBeInTheDocument();
     expect(screen.getAllByText("Individual").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Group").length).toBeGreaterThan(0);
@@ -447,6 +450,9 @@ describe("PdfAssignmentSubmissionPage", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText("Alex Doe")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Help: question page selections/ }),
+    ).toHaveAttribute("href", "/help/pdf-assignments-staff#question-page-selections");
     expect(screen.getByText("Attempt 2")).toBeInTheDocument();
     expect(screen.getByText("Attempt 1")).toBeInTheDocument();
     expect(screen.getByText("Selected for grade")).toBeInTheDocument();

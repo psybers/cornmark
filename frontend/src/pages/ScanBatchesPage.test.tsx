@@ -204,6 +204,9 @@ describe("ScanBatchesPage PDF viewer", () => {
     const user = userEvent.setup();
     renderApp();
 
+    expect(
+      screen.getByRole("link", { name: /Help: uploading scan batches/ }),
+    ).toHaveAttribute("href", "/help/scan-batches-matching#uploading-scans");
     await user.click(await screen.findByText("scan-week3.pdf"));
     await user.click(await screen.findByRole("button", { name: /Packet 1/ }));
 

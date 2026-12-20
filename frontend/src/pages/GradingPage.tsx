@@ -29,7 +29,6 @@ import {
   ApiError,
   examPacketFileUrl,
   getExamRegradeRequest,
-  getGradeRelease,
   getGradingProgress,
   getGradingQueue,
   getGradingWorkspace,
@@ -65,6 +64,7 @@ import {
 } from "../components/PdfPane";
 import { QuestionRegionDescription } from "../components/QuestionRegionDescription";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatLocalDateTime, formatLocalTime } from "../lib/timezone";
 import { Button } from "../components/Button";
@@ -216,7 +216,6 @@ export function GradingPage() {
   const navigate = useNavigate();
   const [queue, setQueue] = useState<GradingQueue | null>(null);
   const [timeZone, setTimeZone] = useState<string | null>(null);
-  const [isPdfAssignment, setIsPdfAssignment] = useState(false);
   // Assignment-wide progress (P08-03): refreshed on save, window focus,
   // and a periodic poll — no WebSockets or claiming.
   const [progress, setProgress] = useState<GradingProgress | null>(null);
@@ -263,14 +262,12 @@ export function GradingPage() {
         getGradingWorkspace(courseId, aid, vid),
         getOutline(courseId, aid),
         getGradingQueue(courseId, aid),
-        getGradeRelease(courseId, aid).catch(() => null),
         getCourse(courseId).catch(() => null),
       ])
-        .then(([ws, outline, q, release, course]) => {
+        .then(([ws, outline, q, course]) => {
           if (cancelled) return;
           setWorkspace(ws);
           setQueue(q);
-          setIsPdfAssignment(release?.pdf_id != null);
           setTimeZone(course?.lms_time_zone ?? null);
           const all = outline.questions;
           const leaves = all
@@ -970,11 +967,11 @@ export function GradingPage() {
   return (
     <div className="flex h-[calc(100vh-4rem)] min-h-0 flex-col gap-3 p-4">
       <header className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-lg font-semibold text-slate-900">
             Grading — {workspace.version.student_name}
           </h1>
-          {isPdfAssignment ? null : <HelpLink slug="grading-review-export" />}
+          <HelpLink {...STAFF_HELP.gradingWorkspace} />
         </div>
         {workspace.version.attempt > 1 || workspace.version.superseded ? (
           <span className="text-sm text-slate-600">
@@ -1060,10 +1057,9 @@ export function GradingPage() {
         )}
         <Button variant="secondary" size="sm" className="px-2"
           onClick={() => setHelpOpen(true)}
-          aria-label="Keyboard shortcuts"
           title="Keyboard shortcuts (?)"
         >
-          ?
+          Shortcuts (?)
         </Button>
         {questionId !== null && supportsAnswerGroups ? (
           <span className="ml-auto flex gap-4">

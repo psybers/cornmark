@@ -15,9 +15,11 @@ import {
   type QuizAnswerDraft,
 } from "../components/QuizQuestionAnswer";
 import { QuizSectionNav } from "../components/QuizSectionNav";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { buildQuizSections } from "../lib/quizSections";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatPoints } from "../lib/points";
 
@@ -218,6 +220,7 @@ export function QuizPreviewPage() {
         <p className="text-sm font-medium text-slate-600">{preview.title}</p>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">Student preview</h1>
+          <HelpLink {...STAFF_HELP.quizPreview} />
           <span className="text-sm text-slate-600">{formatPoints(preview.points_possible)}</span>
           <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
             {STATE_LABELS[preview.state] ?? preview.state}

@@ -139,6 +139,9 @@ describe("QuizPreviewPage", () => {
     renderPage();
 
     expect(await screen.findByRole("heading", { name: "Student preview" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Help: the learner quiz experience/ }),
+    ).toHaveAttribute("href", "/help/quizzes-staff#taking-the-quiz-what-learners-do");
     expect(screen.getByText(/learner-safe quiz document/)).toBeInTheDocument();
     expect(screen.getByText(/Students cannot open this quiz until it is published/)).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Define osmosis" })).toBeInTheDocument();

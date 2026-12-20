@@ -493,11 +493,11 @@ describe("GradingPage", () => {
     await waitFor(() => expect(select).toHaveValue("2"));
     expect(await screen.findByTestId("pdf-page")).toHaveAttribute("data-page", "1");
     expect(
-      screen.getByRole("link", { name: "Help: Grading, review, and export" }),
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: /Help: the grading workspace/ }),
+    ).toHaveAttribute("href", "/help/grading-review-export#grading-matrix-and-workspace");
   });
 
-  it("omits the duplicate help link for an assignment", async () => {
+  it("keeps the same task-specific help link for an assignment", async () => {
     stubApi({
       release: {
         released: false,
@@ -510,8 +510,8 @@ describe("GradingPage", () => {
     renderApp();
     expect(await screen.findByText(/Stu Dent/)).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Help: Grading, review, and export" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", { name: /Help: the grading workspace/ }),
+    ).toBeInTheDocument();
   });
 
   it("shows the answer-groups link only when the assignment supports it", async () => {
@@ -1389,7 +1389,7 @@ describe("GradingPage", () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByText(/Stu Dent/);
-    const opener = screen.getByRole("button", { name: "Keyboard shortcuts" });
+    const opener = screen.getByRole("button", { name: "Shortcuts (?)" });
     await user.click(opener);
 
     const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });

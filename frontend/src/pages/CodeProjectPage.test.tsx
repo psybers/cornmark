@@ -167,8 +167,10 @@ describe("CodeProjectPage", () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "Settings", level: 1 })).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Help: Code projects for staff" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", {
+        name: /Help: creating and configuring code projects/,
+      }),
+    ).toHaveAttribute("href", "/help/code-projects-staff#projects");
     const publish = screen.getByRole("button", { name: /Publish version 2/ });
     expect(publish).toBeEnabled();
     // Draft state shown; version list rendered.

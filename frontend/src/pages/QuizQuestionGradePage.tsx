@@ -32,8 +32,10 @@ import {
   GradingShortcutHelpDialog,
   useGradingWorkspaceShortcuts,
 } from "../components/GradingWorkspaceShortcuts";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { formatAttempts, formatPoints, formatScoreOutOf } from "../lib/points";
@@ -402,6 +404,7 @@ export function QuizQuestionGradePage() {
       <div>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">{question.title}</h1>
+          <HelpLink {...STAFF_HELP.quizQuestionGrading} />
           <span className="text-sm text-slate-600">
             {question.points !== null ? formatPoints(question.points) : "—"} · {TYPE_LABELS[question.question_type ?? ""] ?? question.question_type}
           </span>

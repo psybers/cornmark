@@ -150,6 +150,9 @@ describe("VerifyMatchesPage grading link", () => {
 
     await screen.findByRole("button", { name: "Show packet pages" });
     expect(
+      screen.getByRole("link", { name: /Help: verifying packet matches/ }),
+    ).toHaveAttribute("href", "/help/scan-batches-matching#verifying-matches");
+    expect(
       screen.queryByRole("link", { name: "Grading →" }),
     ).not.toBeInTheDocument();
     expect(

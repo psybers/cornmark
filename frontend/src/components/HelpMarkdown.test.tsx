@@ -25,7 +25,7 @@ describe("HelpMarkdown links", () => {
     renderMd("[a](guides/other.md#section) [b](other.md?x=1)");
     expect(screen.getByRole("link", { name: "a" })).toHaveAttribute(
       "href",
-      "/help/other",
+      "/help/other#section",
     );
     expect(screen.getByRole("link", { name: "b" })).toHaveAttribute(
       "href",
@@ -67,6 +67,16 @@ describe("HelpMarkdown links", () => {
     expect(link).not.toHaveAttribute("target");
   });
 });
+
+
+  it("adds stable anchor ids to headings", () => {
+    renderMd("## Review, release, and export\n\nBody.");
+    const heading = screen.getByRole("heading", {
+      name: "Review, release, and export",
+    });
+    expect(heading).toHaveAttribute("id", "review-release-and-export");
+    expect(heading).toHaveAttribute("tabindex", "-1");
+  });
 
 describe("HelpMarkdown images", () => {
   it("resolves bundled help images to their asset URL", () => {

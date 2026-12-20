@@ -344,6 +344,9 @@ describe("QuizQuestionGradePage", () => {
     renderPage();
 
     expect(await screen.findByText("Define osmosis")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Help: grading quiz answer groups/ }),
+    ).toHaveAttribute("href", "/help/quizzes-staff#grading");
     expect(screen.getByText(/2 students gave this answer/)).toBeInTheDocument();
     expect(screen.getByText("water")).toBeInTheDocument();
     // Right/wrong markup: status badge on the shared answer.
@@ -421,7 +424,7 @@ describe("QuizQuestionGradePage", () => {
       screen.getByRole("navigation", { name: "Question navigation" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Question 1 of 1")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Keyboard shortcuts" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Shortcuts (?)" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /→/ })).not.toBeInTheDocument();
   });
 

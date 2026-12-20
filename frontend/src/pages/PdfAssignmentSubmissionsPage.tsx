@@ -13,8 +13,10 @@ import {
 import { InlineRouterLink } from "../components/InlineLink";
 import { OnBehalfSubmitDialog } from "../components/OnBehalfSubmitDialog";
 import { PdfAssignmentGroupsPanel } from "../components/PdfAssignmentGroupsPanel";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 
@@ -119,7 +121,10 @@ export function PdfAssignmentSubmissionsPage() {
     <div className="space-y-6">
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-semibold text-slate-900">Submissions</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold text-slate-900">Submissions</h1>
+            <HelpLink {...STAFF_HELP.pdfSubmissions} />
+          </div>
           {isStaff && (
             <Button
               variant="secondary"

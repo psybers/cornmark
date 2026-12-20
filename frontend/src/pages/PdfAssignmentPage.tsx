@@ -40,8 +40,10 @@ import {
 } from "../components/formErrors";
 import { StatusBadge } from "../components/StatusBadge";
 import { StatusText } from "../components/StatusText";
+import { HelpLink } from "../components/HelpLink";
 import { ErrorState, InlineError, InlineLoading, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { useSavedFeedback } from "../lib/useSavedFeedback";
 import { Button } from "../components/Button";
@@ -155,6 +157,7 @@ export function PdfAssignmentPage() {
         <div>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-semibold text-slate-900">Settings</h1>
+            <HelpLink {...STAFF_HELP.pdfSettings} />
             <span className="text-sm text-slate-600">{formatPoints(pdf.points_possible)}</span>
             <StatusBadge
               state={pdf.state}

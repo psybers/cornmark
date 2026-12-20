@@ -149,8 +149,10 @@ describe("CodeProjectTestsPage", () => {
     expect(screen.getByText("Combined total matches the LMS maximum.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Tests", level: 1 })).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Help: Code projects for staff" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", {
+        name: /Help: project tests and manual criteria/,
+      }),
+    ).toHaveAttribute("href", "/help/code-projects-staff#tests-and-criteria");
     expect(screen.getByText("Publication is managed on the Settings tab.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Publish version/ })).not.toBeInTheDocument();
   });

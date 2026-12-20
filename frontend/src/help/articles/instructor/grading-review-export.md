@@ -35,7 +35,7 @@ If groups are still unfinalized, the page warns before opening the grading works
 
 ![Answer groups](images/answer-groups.png)
 
-## Review and learner release
+## Review, learner release, and export
 
 **Review & export** summarizes eligible submissions, complete/incomplete/missing/excluded counts, per-question statistics, and downloadable review/gradebook-import CSV files. Statistics cover only fully graded eligible submissions — missing and incomplete work is never counted as zero. Course staff, including TAs, may download either CSV.
 

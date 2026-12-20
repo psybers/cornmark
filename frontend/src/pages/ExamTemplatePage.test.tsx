@@ -129,6 +129,9 @@ describe("ExamTemplatePage staff permissions", () => {
     expect(
       await screen.findByText("Template managed by instructors"),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Help: exam templates/ }),
+    ).toHaveAttribute("href", "/help/exam-template-outline#exam-templates");
     expect(screen.queryByRole("img", { name: "Template page 1" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Preview crops" }),

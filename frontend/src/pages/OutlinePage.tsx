@@ -46,6 +46,8 @@ import {
   type FieldErrorMap,
 } from "../components/formErrors";
 import { HelpLink } from "../components/HelpLink";
+import { STAFF_HELP } from "../lib/helpTargets";
+import type { ContextualHelpTarget } from "../lib/helpTargets";
 import { RubricPanel } from "../components/RubricPanel";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
@@ -517,6 +519,8 @@ function TreeView({
 export interface OutlineChrome {
   /** Hide the exam-template link when null/undefined under a chrome override. */
   templateTo?: string | null;
+  /** Contextual help for this workflow's outline page. */
+  help?: ContextualHelpTarget;
 }
 
 export function OutlinePage({
@@ -726,9 +730,9 @@ export function OutlinePage({
       <div>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-semibold text-slate-900">Outline</h1>
-              {chrome ? null : <HelpLink slug="exam-template-outline" />}
+              <HelpLink {...(chrome?.help ?? STAFF_HELP.examOutline)} />
             </div>
           </div>
           {isInstructor && (chrome ? chrome.templateTo != null : true) ? (

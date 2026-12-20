@@ -35,11 +35,16 @@ Each leaf has a point value, Markdown body, and an expected-answer configuration
 
 Learners get one attempt per quiz. They start it from their coursework list inside the open window; answers **autosave** as they work and the server freezes them at the deadline — the due time, or the per-attempt time limit for timed quizzes (which also auto-submits the attempt). They submit explicitly to finalize — after submitting, answers can't change. File-upload answers go through validated private storage. Unsubmitted attempts stay visible to staff as in-progress work.
 
+## Submissions
+
+**Submissions** lists every learner attempt with per-question responses (Markdown, images, ordering/matching displays, file downloads). On a quiz with a **time limit**, each attempt also shows an **Extra time** row: enter minutes and **Grant extra time** to extend that learner's deadline — grants add up, can run past the due date for that attempt, and granting to a submitted attempt re-opens it. A re-opened attempt's clock starts when the learner next opens it, and they get the granted minutes only to revise and resubmit. Enter a **negative** number and **Revoke** to take minutes back — revoking the full grant on a re-opened attempt closes it again as submitted.
+
+To give a learner more calendar time instead, create a **quiz extension** on the course **Extensions** tab — a later absolute due date for that learner only, which also feeds the timed-attempt deadline clamp. Quiz extensions are separate from the per-attempt extra-time grants above.
+
 ## Grading
 
-- **Submissions** lists every learner attempt with per-question responses (Markdown, images, ordering/matching displays, file downloads). On a quiz with a **time limit**, each attempt also shows an **Extra time** row: enter minutes and **Grant extra time** to extend that learner's deadline — grants add up, can run past the due date for that attempt, and granting to a submitted attempt re-opens it. A re-opened attempt's clock starts when the learner next opens it, and they get the granted minutes only to revise and resubmit. Enter a **negative** number and **Revoke** to take minutes back — revoking the full grant on a re-opened attempt closes it again as submitted.
-- To give a learner more calendar time instead, create a **quiz extension** on the course **Extensions** tab — a later absolute due date for that learner only, which also feeds the timed-attempt deadline clamp. Quiz extensions are separate from the per-attempt extra-time grants above.
-- **Grading** is a per-question matrix showing grading progress across attempts. Like the other grading matrices, it has separate submission-state and grading-state filters and pages large rosters 50 submissions at a time. Selecting a question opens its **answer groups**: students with identical answers are grouped so you can apply a shared score/comment/exclusion to the whole group or to selected members — each member keeps an individual grade underneath.
+**Grading** is a per-question matrix showing grading progress across attempts. Like the other grading matrices, it has separate submission-state and grading-state filters and pages large rosters 50 submissions at a time. Selecting a question opens its **answer groups**: students with identical answers are grouped so you can apply a shared score/comment/exclusion to the whole group or to selected members — each member keeps an individual grade underneath.
+
 - Per attempt and question, staff set a manual score, comment, or exclusion through a revision-checked editor. Auto-gradable types (short answer, numeric, choice, ordering, matching, T/F) are scored automatically on save; essay and file-upload questions — and any manual override — stay staff-graded.
 - Under **anonymous grading**, staff surfaces show random identifiers instead of learner names.
 

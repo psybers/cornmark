@@ -14,7 +14,9 @@ import { InlineRouterLink } from "../components/InlineLink";
 import { OnBehalfSubmitDialog } from "../components/OnBehalfSubmitDialog";
 import { ProjectGroupsPanel } from "../components/ProjectGroupsPanel";
 import { AttemptStateBadge } from "../components/StatusBadge";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
 import { Button } from "../components/Button";
@@ -123,7 +125,10 @@ export function CodeProjectSubmissionsPage() {
     <div className="space-y-8">
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-bold">Submissions</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold">Submissions</h1>
+            <HelpLink {...STAFF_HELP.projectSubmissions} />
+          </div>
           {isStaff ? (
             <Button
               variant="secondary"

@@ -7,6 +7,10 @@ order: 10
 
 As a TA you work inside the same exam pipeline instructors use — **Outline → Template → Batches → Matches → Grading → Review**. You can create an exam for an existing assignment by uploading its initial blank PDF, edit its regrade-request window, delete the configuration while it has no scan batches or learner submission work, upload scan batches, inspect and correct packet/page order, review OCR suggestions, verify or override student matches, grade, review totals, and download CSVs. Later template replacement/region/version management, post-grading identity correction, review approval, and LMS export remain instructor-only.
 
+## Settings
+
+The **Settings** tab holds assignment-level exam settings, including the regrade-request window. Instructors and TAs can edit that window and delete an unused exam configuration after any scan batches have been removed; later structural/template changes remain instructor-only.
+
 ## Scan batches and matching
 
 Upload scanned exam PDFs from **Batches**. If a batch is held for a version choice, select the matching template version; before packets exist the version can be changed. You can inspect rendered batch and packet pages, correct page order, and delete a batch when CornMark permits it — deletion is refused while processing or once confirmed grading provenance exists. OCR runs automatically after a batch splits.
@@ -15,7 +19,7 @@ On **Verify matches**, OCR only suggests identity. Confirm correct suggestions, 
 
 ## Grading
 
-Open submissions from the grading matrix and grade leaf-by-leaf in the workspace. For written answers, the answer-groups page can group similar responses so one grade applies to a finalized group while preserving per-member overrides. Every saved result is graded on save; graded zero, missing, and excluded are distinct states. See [Grading and review](grading-review-export.md).
+Open submissions from the grading matrix and grade leaf-by-leaf in the workspace. For written answers, the answer-groups page can group similar responses so one grade applies to a finalized group while preserving per-member overrides. Every saved result is graded on save; graded zero, missing, and excluded are distinct states. See [Grading and review](grading-review-export.md#grading-matrix-and-workspace).
 
 ![Grading workspace](images/grading-workspace.png)
 

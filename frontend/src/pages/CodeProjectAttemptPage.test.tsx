@@ -374,8 +374,8 @@ describe("CodeProjectAttemptPage", () => {
       await screen.findByRole("heading", { name: /Ada Learner — attempt 2/ }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Help: Code projects for staff" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", { name: /Help: inspecting project attempts/ }),
+    ).toHaveAttribute("href", "/help/code-projects-staff#submissions");
     expect(await screen.findByText(/selected for review/)).toBeInTheDocument();
     expect(screen.getByText(/Program 1/)).toBeInTheDocument();
     // Run row expands to show bounded output (a11y: aria-expanded).

@@ -15,8 +15,10 @@ import {
 } from "../api/client";
 import { PageSelectionThumbEditor } from "../components/PageSelectionThumbEditor";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatAttempts } from "../lib/points";
 
@@ -85,9 +87,12 @@ export function PdfAssignmentSubmissionPage() {
     <div className="space-y-6">
       <div>
         <p className="text-sm font-medium text-slate-600">{pdf.assignment_name}</p>
-        <h1 className="mt-1 text-2xl font-semibold text-slate-900">
-          {submission.display_name}
-        </h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="mt-1 text-2xl font-semibold text-slate-900">
+            {submission.display_name}
+          </h1>
+          <HelpLink {...STAFF_HELP.pdfPageSelections} />
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           State: {submission.state} · {formatAttempts(submission.attempt_count)}
         </p>

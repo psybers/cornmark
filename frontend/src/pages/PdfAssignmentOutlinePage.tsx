@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 
 import { ApiError, getPdfAssignmentByAssignmentId, type PdfAssignment } from "../api/client";
 import { ErrorState, LoadingState } from "../components/states";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { OutlinePage } from "./OutlinePage";
 
 /**
@@ -61,7 +62,7 @@ export function PdfAssignmentOutlinePage() {
   return (
     <OutlinePage
       assignmentId={pdf.assignment_id}
-      chrome={{ templateTo: null }}
+      chrome={{ templateTo: null, help: STAFF_HELP.pdfOutline }}
     />
   );
 }

@@ -33,12 +33,18 @@ When **Group submissions** is enabled, students can form groups up to the config
 
 The course **Extensions** tab lets instructors grant accommodations on one assignment: extra attempts and/or a later absolute due date on a code project, and a later due date on a direct-upload assignment or quiz. Extra attempts add to the project limit, and due overrides can only move the deadline later. Assignment and quiz extensions target a single student (or an assignment submission group, which applies to the whole group); quiz extensions are enrollment-only. If that student is in a project group, the extension applies to the whole group; otherwise it applies to that student's individual scope. TAs can view extensions but cannot create, edit, or delete them.
 
-## Submissions, grading, and review
+## Submissions
 
-- The **Submissions** tab tracks upload processing, attempt state, groups, and staff submissions on behalf of students. Upload intake stores a canonical archive: wrapper folders are normalized and language-specific disposable noise (OS metadata, caches, virtual environments, dependency directories, and build artifacts) is omitted. Submissions run through a sandboxed harness; per-test automated results honor visibility rules. Some infrastructure or dependency failures do not count against attempt limits.
+The **Submissions** tab tracks upload processing, attempt state, groups, and staff submissions on behalf of students. Upload intake stores a canonical archive: wrapper folders are normalized and language-specific disposable noise (OS metadata, caches, virtual environments, dependency directories, and build artifacts) is omitted. Submissions run through a sandboxed harness; per-test automated results honor visibility rules. Some infrastructure or dependency failures do not count against attempt limits.
+
+## Grading
+
 - The **Grading** tab shows a roster matrix with the same submission-state/grading-state filters and 50-row pagination used by exam and quiz matrices: rows are students, automated-test columns show current-version outcomes, and manual-criterion columns show grading progress. Select a student or automated-test cell to inspect and grade the student's whole project; select a manual-entry cell for a focused one-student-at-a-time grading form with previous/next navigation. Manual scores use revision checks, and missing work is never converted to zero.
 - Instructors and TAs can also annotate source ranges in the whole-project read-only viewer.
 - Publishing a new test/rubric version can trigger regrading of existing attempts with progress tracking.
+
+## Review, release, and export
+
 - The **Review & export** tab shows completion counts, total/automated/manual distributions, per-test and per-criterion statistics, and a total-score histogram. It is also where staff release results, resolve regrade requests, re-evaluate selected attempts when tests change, approve the current grading revision, and export or re-export approved totals.
 - **Release grades to learners** publishes grades course-wide so students see outcomes, automated totals, and released feedback. The action requires inline confirmation. Release also closes learner submissions even if time or attempts would otherwise remain. Release is permanent and idempotent.
 - **Regrade requests** on the review page lists learner disputes. Criterion disputes are upheld or denied directly, or adjusted by re-saving the manual score with a revision check; test disputes can be denied directly or trigger a forced whole-attempt re-execution under the current version, resolving automatically once the new run lands. New requests are accepted only within the regrade-request window set in the project's settings (inheriting the course default unless overridden).

@@ -9,6 +9,8 @@ Grading an uploaded exam in CornMark follows the assignment's section links: **S
 
 The **Duplicate** button copies an existing exam's outline (questions, points, and rubrics) and its exam template — every version's current layout, marked regions, and applicable-question sets — onto an unmapped LMS assignment in any course you instruct, as an unpublished draft. Scan batches, packet matches, grades, and history are never copied; the target course's roster must already be synced, and the copy still needs publication and its own scan uploads.
 
+## Settings
+
 The **Settings** tab configures assignment-level exam settings, including the regrade-request window, and allows staff to delete an unused exam configuration after any scan batches have been removed. Availability and points still come from the assignment itself.
 
 ## 1. Outline
@@ -31,7 +33,7 @@ OCR suggests which roster student each packet belongs to — it never confirms i
 
 ## 5. Grading
 
-Open submissions from the grading matrix and grade leaf-by-leaf in the workspace. For written answers, the answer-groups page can group similar responses so one grade applies to a finalized group while preserving per-member overrides. Every saved result is graded on save; graded zero, missing, and excluded are distinct states. See [Grading, review, and export](grading-review-export.md).
+Open submissions from the grading matrix and grade leaf-by-leaf in the workspace. For written answers, the answer-groups page can group similar responses so one grade applies to a finalized group while preserving per-member overrides. Every saved result is graded on save; graded zero, missing, and excluded are distinct states. See [Grading, review, and export](grading-review-export.md#grading-matrix-and-workspace).
 
 ![Grading workspace](images/grading-workspace.png)
 

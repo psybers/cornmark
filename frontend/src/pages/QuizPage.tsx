@@ -34,8 +34,10 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
+import { HelpLink } from "../components/HelpLink";
 import { ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { useSavedFeedback } from "../lib/useSavedFeedback";
 import { Button } from "../components/Button";
@@ -144,6 +146,7 @@ export function QuizPage() {
         <div>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-semibold text-slate-900">Settings</h1>
+            <HelpLink {...STAFF_HELP.quizSettings} />
             <span className="text-sm text-slate-600">{formatPoints(quiz.points_possible)}</span>
             <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
               {STATE_LABELS[quiz.state] ?? quiz.state}

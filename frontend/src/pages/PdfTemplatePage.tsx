@@ -30,7 +30,9 @@ import {
   type Point,
   type Rect,
 } from "../components/templateRegionEditor";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { InlineLink, InlineRouterLink } from "../components/InlineLink";
@@ -104,7 +106,10 @@ export function PdfTemplatePage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="mt-2 text-2xl font-bold">PDF template</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="mt-2 text-2xl font-bold">PDF template</h1>
+          <HelpLink {...STAFF_HELP.pdfTemplate} />
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           Upload the blank template PDF for{" "}
           <InlineRouterLink

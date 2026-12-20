@@ -193,8 +193,8 @@ describe("CodeProjectReviewPage", () => {
       await screen.findByRole("heading", { name: "Review & export" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Help: Code projects for staff" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", { name: /Help: project review, release, and export/ }),
+    ).toHaveAttribute("href", "/help/code-projects-staff#review-release-and-export");
     expect(screen.getByText("Adjusted total distribution")).toBeInTheDocument();
     expect(screen.getByText("Automated test statistics")).toBeInTheDocument();
     expect(screen.getByText("Manual entry statistics")).toBeInTheDocument();

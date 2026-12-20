@@ -141,6 +141,9 @@ describe("CourseNav", () => {
       "href",
       "/courses/1",
     );
+    expect(
+      screen.getByRole("link", { name: "Help: The exam grading workflow" }),
+    ).toBeInTheDocument();
     expect(screen.getAllByRole("navigation")).toHaveLength(1);
   });
 
@@ -150,8 +153,8 @@ describe("CourseNav", () => {
     // Entity pages render the course and entity names as context, not a second h1.
     expect(await screen.findByText(/Bio 101 · Lab report/)).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Help: Assignments for staff" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("link", { name: "Help: Assignments for staff" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -217,8 +220,8 @@ describe("CourseNav", () => {
     renderNav("/courses/1/code-projects/4/submissions/9");
     expect(await screen.findByText(/Bio 101 · Program 1/)).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Help: Code projects for staff" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("link", { name: "Help: Code projects for staff" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Code projects" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -388,8 +391,8 @@ describe("CourseNav", () => {
       name: "Assignment sections",
     });
     expect(
-      screen.getByRole("link", { name: "Help: Assignments for staff" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("link", { name: "Help: Assignments for staff" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
       "aria-current",
       "page",
