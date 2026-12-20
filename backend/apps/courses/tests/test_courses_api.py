@@ -354,12 +354,16 @@ def test_assignment_detail_hides_unknown_cross_course_and_nonmember_rows(
 
     _login(csrf_client, "instructor@example.com")
     assert csrf_client.get(f"{COURSES_URL}{course.pk}/assignments/999999/").status_code == 404
+
+    # The outsider belongs to ``other_course``: this 404 must come from the
+    # assignment queryset being scoped to the path course, not merely from
+    # failing course-membership resolution.
+    _login(csrf_client, "outsider@example.com")
     assert (
         csrf_client.get(f"{COURSES_URL}{other_course.pk}/assignments/{assignment.pk}/").status_code
         == 404
     )
 
-    _login(csrf_client, "outsider@example.com")
     response = csrf_client.get(f"{COURSES_URL}{course.pk}/assignments/{assignment.pk}/")
     assert response.status_code == 404
     assert _json(response)["code"] == "not_found"

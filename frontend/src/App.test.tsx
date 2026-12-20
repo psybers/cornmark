@@ -135,7 +135,39 @@ describe("AppShell", () => {
     render(<RouterProvider router={router} />);
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(document.title).toBe("CornMark — Assignment outline error");
     expect(router.state.location.pathname).toBe("/courses/1/assignments/999/outline");
+  });
+
+  it("rejects a non-decimal shared assignment outline id", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/api/v1/courses/1/assignments/7/") {
+          return Promise.resolve(
+            new Response(JSON.stringify({ id: "7" }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            }),
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ code: "not_found", detail: "not found", request_id: "t" }),
+            { status: 404, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      }),
+    );
+    const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
+      initialEntries: ["/courses/1/assignments/7.0/outline"],
+    });
+    render(<RouterProvider router={router} />);
+
+    expect(await screen.findByText("Assignment not found.")).toBeInTheDocument();
+    expect(document.title).toBe("CornMark — Assignment outline error");
+    expect(router.state.location.pathname).toBe("/courses/1/assignments/7.0/outline");
   });
 
   it("keeps the exam workflow root on the not-found page", async () => {

@@ -46,6 +46,7 @@ import { VerifyMatchesPage } from "./pages/VerifyMatchesPage";
 
 import { AppShell } from "./components/AppShell";
 import { ErrorState, LoadingState } from "./components/states";
+import { usePageTitle } from "./lib/usePageTitle";
 import { CourseDetailPage } from "./pages/CourseDetailPage";
 import { CourseOverviewPage } from "./pages/CourseOverviewPage";
 import { CourseSettingsPage } from "./pages/CourseSettingsPage";
@@ -136,6 +137,23 @@ function routeErrorDetail(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : e instanceof Error ? e.message : fallback;
 }
 
+function decimalRouteId(value: string | undefined): number {
+  return value && /^\d+$/.test(value) ? Number(value) : NaN;
+}
+
+function RouteErrorState({
+  title,
+  detail,
+  onRetry,
+}: {
+  title: string;
+  detail: string;
+  onRetry?: () => void;
+}) {
+  usePageTitle(title);
+  return <ErrorState detail={detail} onRetry={onRetry} />;
+}
+
 /** Validate the assignment object shared by canonical exam workflow routes
  * before rendering any workflow chrome. Exams do not have a separate profile
  * row during initial setup, but their routes are always scoped to a real
@@ -145,8 +163,8 @@ function ExamAssignmentRoute() {
     courseId: string;
     assignmentId: string;
   }>();
-  const aid = Number(assignmentId);
-  const invalidParams = !courseId || !Number.isInteger(aid) || aid < 1;
+  const aid = decimalRouteId(assignmentId);
+  const invalidParams = !courseId || !Number.isSafeInteger(aid) || aid < 1;
   const key = `${courseId ?? ""}:${assignmentId ?? ""}`;
   const [result, setResult] = useState<
     { key: string; error: string | null } | null
@@ -183,14 +201,15 @@ function ExamAssignmentRoute() {
   }, [courseId, aid, key, invalidParams, reloadKey]);
 
   if (invalidParams) {
-    return <ErrorState detail="Exam not found." />;
+    return <RouteErrorState title="Exam workflow error" detail="Exam not found." />;
   }
   if (!result || result.key !== key) {
     return <LoadingState label="Loading exam…" />;
   }
   if (result.error) {
     return (
-      <ErrorState
+      <RouteErrorState
+        title="Exam workflow error"
         detail={result.error}
         onRetry={() => {
           setResult(null);
@@ -208,8 +227,8 @@ function AssignmentOutlineRoute() {
     assignmentId: string;
   }>();
   const location = useLocation();
-  const aid = Number(assignmentId);
-  const invalidParams = !courseId || !Number.isInteger(aid) || aid < 1;
+  const aid = decimalRouteId(assignmentId);
+  const invalidParams = !courseId || !Number.isSafeInteger(aid) || aid < 1;
   const key = `${courseId ?? ""}:${assignmentId ?? ""}`;
   const [resolution, setResolution] = useState<
     | { key: string; kind: "pdf" | "exam" }
@@ -251,14 +270,15 @@ function AssignmentOutlineRoute() {
   }, [courseId, aid, key, invalidParams, reloadKey]);
 
   if (invalidParams) {
-    return <ErrorState detail="Assignment not found." />;
+    return <RouteErrorState title="Assignment outline error" detail="Assignment not found." />;
   }
   if (!resolution || resolution.key !== key) {
     return <LoadingState label="Loading assignment…" />;
   }
   if (resolution.kind === "error") {
     return (
-      <ErrorState
+      <RouteErrorState
+        title="Assignment outline error"
         detail={resolution.error}
         onRetry={() => {
           setResolution(null);

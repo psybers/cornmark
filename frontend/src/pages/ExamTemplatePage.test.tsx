@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   createMemoryRouter,
@@ -148,10 +148,57 @@ describe("ExamTemplatePage route validation", () => {
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.getByText("not found")).toBeInTheDocument();
+    expect(document.title).toBe("CornMark — Exam workflow error");
     expect(
       screen.queryByRole("heading", { name: "Exam template" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Choose blank template PDF")).not.toBeInTheDocument();
+  });
+
+  it("rejects non-decimal exam assignment IDs instead of coercing them", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/courses/c1/assignments/7/") {
+          return Promise.resolve(jsonResponse({ id: "7" }));
+        }
+        return Promise.resolve(
+          jsonResponse(
+            { detail: "not found", code: "not_found", request_id: "t" },
+            404,
+          ),
+        );
+      }),
+    );
+    const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
+      initialEntries: ["/courses/c1/exams/7.0/exam-template"],
+    });
+    render(<RouterProvider router={router} />);
+
+    expect(await screen.findByText("Exam not found.")).toBeInTheDocument();
+    expect(document.title).toBe("CornMark — Exam workflow error");
+    expect(screen.queryByRole("heading", { name: "Exam template" })).not.toBeInTheDocument();
+  });
+
+  it("replaces a child page title when SPA navigation reaches an invalid exam", async () => {
+    stubApi();
+    const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
+      initialEntries: ["/courses/c1/exams/7/exam-template"],
+    });
+    render(<RouterProvider router={router} />);
+
+    await screen.findByRole("img", { name: "Template page 1" });
+    await waitFor(() => expect(document.title).toBe("CornMark — Exam template"));
+
+    act(() => {
+      void router.navigate("/courses/c1/exams/999/exam-template");
+    });
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(document.title).toBe("CornMark — Exam workflow error"),
+    );
   });
 
   it("shows an error instead of the exam workflow for a quiz assignment", async () => {
