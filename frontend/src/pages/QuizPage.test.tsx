@@ -111,6 +111,9 @@ describe("QuizPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Settings", level: 1 }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Help: creating and configuring quizzes/ }),
+    ).toHaveAttribute("href", "/help/quizzes-staff#creating-and-settings");
     expect(screen.getByText("20.00 pts")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save settings" })).toBeInTheDocument();
   });

@@ -213,8 +213,8 @@ describe("CodeProjectGradingPage", () => {
     renderMatrix();
     expect(await screen.findByRole("heading", { name: "Grading" })).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Help: Code projects for staff" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", { name: /Help: grading code projects/ }),
+    ).toHaveAttribute("href", "/help/code-projects-staff#grading");
     expect(screen.getByText("test_parse")).toBeInTheDocument();
     expect(screen.getByText("Style")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Style graded progress" })).toBeInTheDocument();
@@ -277,7 +277,7 @@ describe("ProjectManualGradePage", () => {
     expect(await screen.findByRole("heading", { name: "Style" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Back to matrix/i })).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }));
+    await userEvent.click(screen.getByRole("button", { name: "Shortcuts (?)" }));
     const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
     expect(dialog).toHaveTextContent("Previous / next student");
     expect(dialog).toHaveTextContent("Save and go to next ungraded student");

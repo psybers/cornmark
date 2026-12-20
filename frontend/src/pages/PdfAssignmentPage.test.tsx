@@ -219,6 +219,9 @@ describe("PdfAssignmentPage", () => {
     stubFetch();
     renderPage();
     expect(await screen.findByRole("heading", { name: "Settings", level: 1 })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Help: creating and configuring assignments/ }),
+    ).toHaveAttribute("href", "/help/pdf-assignments-staff#creating-and-configuring");
     expect(screen.getByText("25.00 pts")).toBeInTheDocument();
     // Groups panel loads the staff groups document.
     expect(await screen.findByText("Group #11")).toBeInTheDocument();

@@ -155,14 +155,14 @@ afterEach(() => {
 });
 
 describe("OutlinePage", () => {
-  it("omits the duplicate help link on a PDF-assignment outline", async () => {
+  it("uses assignment-specific help on a PDF-assignment outline", async () => {
     renderPdfOutline();
     expect(
       await screen.findByRole("heading", { name: "Outline", level: 1 }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Help: assignments for staff" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", { name: /Help: assignment outlines and rubrics/ }),
+    ).toHaveAttribute("href", "/help/pdf-assignments-staff#outline-and-rubric");
   });
 
   it("renders the hierarchy, running totals, and completion status", async () => {

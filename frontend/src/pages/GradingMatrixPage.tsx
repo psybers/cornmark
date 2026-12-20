@@ -6,7 +6,6 @@ import {
   acknowledgeAttempt,
   ApiError,
   getCourse,
-  getGradeRelease,
   getGradingMatrix,
   getGradingProgress,
   getNextUngraded,
@@ -21,6 +20,7 @@ import {
 import { HelpLink } from "../components/HelpLink";
 import { MatrixPagination } from "../components/MatrixPagination";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 
@@ -85,7 +85,6 @@ export function GradingMatrixPage() {
 
   const [matrix, setMatrix] = useState<GradingMatrix | null>(null);
   const [progress, setProgress] = useState<GradingProgress | null>(null);
-  const [isPdfAssignment, setIsPdfAssignment] = useState(false);
   const [canManage, setCanManage] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -103,7 +102,7 @@ export function GradingMatrixPage() {
   const load = useCallback(async () => {
     if (!courseId || !aid) return;
     try {
-      const [m, course, p, release] = await Promise.all([
+      const [m, course, p] = await Promise.all([
         getGradingMatrix(courseId, aid, {
           state,
           result_status: resultStatus,
@@ -112,11 +111,9 @@ export function GradingMatrixPage() {
         getCourse(courseId),
         // Progress is advisory — a failure must not block the matrix.
         getGradingProgress(courseId, aid).catch(() => null),
-        getGradeRelease(courseId, aid).catch(() => null),
       ]);
       setMatrix(m);
       setProgress(p);
-      setIsPdfAssignment(release?.pdf_id != null);
       setCanManage(course.role === "instructor");
       setError(null);
     } catch (e) {
@@ -199,9 +196,9 @@ export function GradingMatrixPage() {
   return (
     <div className="space-y-4">
       <div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <h1 className="mt-1 text-2xl font-bold">Grading</h1>
-          {isPdfAssignment ? null : <HelpLink slug="exam-grading-workflow" />}
+          <HelpLink {...STAFF_HELP.gradingMatrix} />
         </div>
         <p className="mt-1 text-sm text-slate-600">
           {s.eligible} gradable · {s.missing} missing · {s.excluded} excluded ·{" "}

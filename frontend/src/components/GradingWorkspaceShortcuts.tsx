@@ -86,10 +86,9 @@ export function GradingShortcutHelpButton({ onOpen }: { onOpen: () => void }) {
       variant="secondary"
       size="sm"
       onClick={onOpen}
-      aria-label="Keyboard shortcuts"
       title="Keyboard shortcuts (?)"
     >
-      ?
+      Shortcuts (?)
     </Button>
   );
 }

@@ -32,6 +32,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { StatusText } from "../components/StatusText";
 import { EmptyState, InlineError, InlineLoading, LoadingState } from "../components/states";
 import { formatPageRanges } from "../lib/pageRanges";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 
@@ -199,9 +200,9 @@ export function VerifyMatchesPage() {
       <div>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="mt-2 text-2xl font-bold">Verify matches</h1>
-              <HelpLink slug="scan-batches-matching" />
+              <HelpLink {...STAFF_HELP.verifyMatches} />
             </div>
             <p className="mt-1 text-sm text-slate-600">
               Review every exam packet across all batches. Confirm each packet
@@ -700,7 +701,7 @@ function PacketCard({
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-3">
       <header className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             type="checkbox"
             checked={selected}

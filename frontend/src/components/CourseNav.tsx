@@ -552,6 +552,10 @@ export function CourseNav() {
     resolved && resolved.key === sectionKey ? resolved.section : null;
   const activeTab = courseTabFor(context, section);
   const helpSlug = helpSlugFor(section, activeTab);
+  // Entity workflow pages carry one deep, task-specific HelpLink beside
+  // their h1. Keep this overview link on course/list pages only so the
+  // header does not show two visually identical "?" affordances.
+  const entityWorkflowPage = Boolean(context.segments[1]);
   const includeExamTemplate =
     courseInfo?.key === context.courseId &&
     (courseInfo.role === "instructor" || courseInfo.role === "ta");
@@ -574,7 +578,7 @@ export function CourseNav() {
           {name || "Course"}
           {section?.entityName ? ` · ${section.entityName}` : ""}
         </p>
-        {helpSlug ? <HelpLink slug={helpSlug} /> : null}
+        {helpSlug && !entityWorkflowPage ? <HelpLink slug={helpSlug} /> : null}
       </div>
       <nav aria-label="Course sections" className="mt-4 border-b border-slate-200">
         <div className="flex flex-wrap gap-x-4 gap-y-1">

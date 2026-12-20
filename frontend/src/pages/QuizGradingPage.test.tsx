@@ -164,6 +164,9 @@ describe("QuizGradingPage", () => {
     renderPage();
 
     expect(await screen.findByText("Learner One")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Help: grading quizzes/ }),
+    ).toHaveAttribute("href", "/help/quizzes-staff#grading");
     expect(screen.getByText("Learner Two")).toBeInTheDocument();
     // Question columns link into per-question grading.
     const qLink = screen.getByRole("link", { name: "Define osmosis" });

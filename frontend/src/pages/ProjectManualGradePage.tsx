@@ -17,8 +17,10 @@ import {
   useGradingWorkspaceShortcuts,
 } from "../components/GradingWorkspaceShortcuts";
 import { StatusText } from "../components/StatusText";
+import { HelpLink } from "../components/HelpLink";
 import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
@@ -261,9 +263,12 @@ export function ProjectManualGradePage() {
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">
-            {matrixCriterion.name}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold text-slate-900">
+              {matrixCriterion.name}
+            </h1>
+            <HelpLink {...STAFF_HELP.projectManualGrading} />
+          </div>
           <p className="mt-1 text-sm text-slate-600">
             {row.student_name}
             {row.group_id !== null ? ` · group #${row.group_id}` : ""} · attempt{" "}

@@ -38,9 +38,11 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
+import { HelpLink } from "../components/HelpLink";
 import { ErrorState, InlineError, InlineLoading, LoadingState } from "../components/states";
 import { getLanguageUi } from "../lib/languages";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { useSavedFeedback } from "../lib/useSavedFeedback";
 import { Button } from "../components/Button";
@@ -187,7 +189,10 @@ export function CodeProjectPage() {
       <div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h1 className="text-2xl font-bold">Settings</h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-bold">Settings</h1>
+              <HelpLink {...STAFF_HELP.projectSettings} />
+            </div>
             <p className="text-sm text-slate-600">
               {project.state === "published" ? (
                 <StatusText as="span" className="text-emerald-700">

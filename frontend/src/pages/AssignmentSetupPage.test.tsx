@@ -105,6 +105,9 @@ describe("AssignmentSetupPage", () => {
     expect(
       await screen.findByRole("heading", { name: /Set up Quiz 1/ }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Help: choosing an assessment type/ }),
+    ).toHaveAttribute("href", "/help/welcome#what-it-does");
     expect(screen.getByRole("link", { name: "Set up exam" })).toHaveAttribute(
       "href",
       "/courses/c1/exams/13/exam-template",
@@ -170,6 +173,9 @@ describe("AssignmentSetupPage", () => {
     expect(
       await screen.findByRole("heading", { name: /^Settings/ }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Help: exam settings/ }),
+    ).toHaveAttribute("href", "/help/exam-grading-workflow#settings");
     expect(
       screen.getByRole("heading", { name: "Regrade request window" }),
     ).toBeInTheDocument();

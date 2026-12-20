@@ -30,7 +30,7 @@ When creating the assignment you choose a **submission length**, which cannot ch
 
 For a fixed-length assignment, open the **Template** tab (also linked from the settings page's **Fixed-length template** section) and upload the blank template PDF, then drag to mark **where each leaf question's answer appears** — the same region-marking interaction as [exam templates](exam-template-outline.md), but without name/ID regions or exam versions. Every save creates a new immutable revision; you can also upload a replacement PDF (which starts a fresh revision chain). Students see a download link for the blank template and their uploads are **rejected unless the page count and every page size match the template exactly** — page selections do not apply, since the template already fixes each answer's location. Until a template is configured, student uploads are rejected.
 
-Because every answer has a known region, fixed-length assignments support **answer grouping** in the grading matrix, exactly like scanned exams — see [Grading, review, and export](grading-review-export.md). After grades are released, learners also see their own answer-region crop beside each question's rubric outcome and score. Variable-length assignments have neither feature.
+Because every answer has a known region, fixed-length assignments support **answer grouping** in the grading matrix, exactly like scanned exams — see [Grading, review, and export](grading-review-export.md#grading-matrix-and-workspace). After grades are released, learners also see their own answer-region crop beside each question's rubric outcome and score. Variable-length assignments have neither feature.
 
 ## Outline and rubric
 
@@ -53,7 +53,7 @@ After uploading, students pick which PDF pages belong to each leaf question — 
 
 ## Grading, review, and export
 
-Grading works through the same pipeline as exams — see [Grading, review, and export](grading-review-export.md):
+Grading works through the same pipeline as exams — see [Grading, review, and export](grading-review-export.md#grading-matrix-and-workspace):
 
 - **Grading** opens the submission matrix and workspace: PDF on the left, question picker/rubric/comments on the right, autosaving results.
 - **Review & export** shows review totals and statistics and records instructor **review approval** bound to the current results revision.

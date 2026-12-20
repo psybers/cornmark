@@ -330,8 +330,8 @@ describe("ReviewPage", () => {
     // Eligibility denominator and distinct non-eligible counts.
     expect(await screen.findByText("Eligible:")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Help: Grading, review, and export" }),
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: /Help: review, release, and export/ }),
+    ).toHaveAttribute("href", "/help/grading-review-export#review-learner-release-and-export");
     expect(screen.getByText("Fully graded:")).toBeInTheDocument();
     expect(screen.getByText("Incomplete:")).toBeInTheDocument();
     expect(screen.getByText("Missing:")).toBeInTheDocument();
@@ -823,8 +823,8 @@ describe("ReviewPage", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Help: Grading, review, and export" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", { name: /Help: review, release, and export/ }),
+    ).toBeInTheDocument();
     expect(document.title).toBe("CornMark — Assignment review & export");
   });
 });

@@ -1,16 +1,60 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { isValidElement } from "react";
 import ReactMarkdown from "react-markdown";
 import { Link } from "react-router";
 
 import { HELP_IMAGES } from "../lib/help";
+import { helpHeadingSlug } from "../lib/helpHeadings";
 import { NewTabLink } from "./NewTabLink";
 import { ZoomableImage } from "./ScreenshotLightbox";
+
+function markdownText(node: ReactNode): string {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(markdownText).join("");
+  if (isValidElement<{ children?: ReactNode }>(node)) {
+    return markdownText(node.props.children);
+  }
+  return "";
+}
+
+type HeadingTag = "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+
+type HelpHeadingProps = ComponentProps<"h1"> & { node?: unknown };
+
+function createHelpHeading(Tag: HeadingTag) {
+  return function HelpHeading(props: HelpHeadingProps) {
+    const rest = { ...props };
+    delete rest.node;
+    const { children, ...headingProps } = rest;
+    return (
+      <Tag
+        {...headingProps}
+        id={helpHeadingSlug(markdownText(children))}
+        tabIndex={-1}
+      >
+        {children}
+      </Tag>
+    );
+  };
+}
+
+const components = {
+  a: HelpLink,
+  img: HelpImage,
+  h1: createHelpHeading("h1"),
+  h2: createHelpHeading("h2"),
+  h3: createHelpHeading("h3"),
+  h4: createHelpHeading("h4"),
+  h5: createHelpHeading("h5"),
+  h6: createHelpHeading("h6"),
+};
 
 /** Render help-article Markdown. Internal `/…` links use SPA navigation. */
 export function HelpMarkdown({ text }: { text: string }) {
   return (
     <div className="help-body">
-      <ReactMarkdown components={{ a: HelpLink, img: HelpImage }}>{text}</ReactMarkdown>
+      <ReactMarkdown components={components}>{text}</ReactMarkdown>
     </div>
   );
 }
@@ -45,8 +89,10 @@ function HelpLink(props: ComponentProps<"a"> & { node?: unknown }) {
   // `?`/`#` suffix); resolve relative .md links to the SPA route for that
   // article. Absolute URLs — including external .md files — are untouched.
   const mdMatch = rawHref ? /^([^\s/?#]+\/)*[^\s/?#]+\.md(?:[?#].*)?$/.exec(rawHref) : null;
+  const hashIndex = mdMatch ? mdMatch[0].indexOf("#") : -1;
+  const hashSuffix = hashIndex >= 0 ? mdMatch?.[0].slice(hashIndex) : "";
   const href = mdMatch
-    ? `/help/${mdMatch[0].split(/[?#]/)[0].split("/").pop()!.replace(/\.md$/, "")}`
+    ? `/help/${mdMatch[0].split(/[?#]/)[0].split("/").pop()!.replace(/\.md$/, "")}${hashSuffix}`
     : rawHref;
   if (href?.startsWith("/") && !href.startsWith("//")) {
     return (

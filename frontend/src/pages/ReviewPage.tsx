@@ -42,6 +42,7 @@ import { HelpLink } from "../components/HelpLink";
 import { ExportBatchStatusBadge, StatusBadge } from "../components/StatusBadge";
 import { StatusText } from "../components/StatusText";
 import { EmptyState, ErrorState, InlineError, InlineLoading, LoadingState } from "../components/states";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
 import { formatPoints } from "../lib/points";
@@ -354,13 +355,11 @@ export function ReviewPage() {
     <div className="mx-auto space-y-6">
       <header>
         <div className="mt-1 flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold text-slate-900">
               Review &amp; export
             </h1>
-            {isPdfAssignment ? null : (
-              <HelpLink slug="grading-review-export" />
-            )}
+            <HelpLink {...STAFF_HELP.reviewExport} />
           </div>
           <a
             href={reviewExportUrl(courseId!, aid)}
@@ -798,7 +797,7 @@ export function ReviewPage() {
         aria-labelledby="regrade-requests-heading"
         className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
       >
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <h2
             id="regrade-requests-heading"
             className="text-sm font-semibold text-slate-800"

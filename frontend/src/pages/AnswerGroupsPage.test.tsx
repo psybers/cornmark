@@ -460,11 +460,11 @@ describe("AnswerGroupsPage", () => {
     // Non-comparable answers still offer a manual "move to" override.
     expect(screen.getByLabelText("Move answer 506 to group")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Help: Grading, review, and export" }),
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: /Help: answer groups/ }),
+    ).toHaveAttribute("href", "/help/grading-review-export#answer-groups");
   });
 
-  it("omits the duplicate help link for an assignment", async () => {
+  it("keeps the same task-specific help link for an assignment", async () => {
     stubApi({
       release: {
         released: false,
@@ -480,8 +480,8 @@ describe("AnswerGroupsPage", () => {
       await screen.findByRole("article", { name: "Group Hand grouped" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Help: Grading, review, and export" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", { name: /Help: answer groups/ }),
+    ).toBeInTheDocument();
   });
 
   it("shows the selected question's template crop", async () => {

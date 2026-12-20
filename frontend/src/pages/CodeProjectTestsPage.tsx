@@ -19,7 +19,9 @@ import {
 import { ManualCriteriaEditor } from "../components/ManualCriteriaEditor";
 import { ProjectTestForm } from "../components/ProjectTestForm";
 import { useFormErrors, type FieldErrorTargets } from "../components/formErrors";
+import { HelpLink } from "../components/HelpLink";
 import { ErrorState, LoadingState } from "../components/states";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import type { TestPayload } from "../lib/caseForms";
 import { Button } from "../components/Button";
@@ -218,7 +220,10 @@ export function CodeProjectTestsPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold">Tests</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-bold">Tests</h1>
+          <HelpLink {...STAFF_HELP.projectTests} />
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           Publication is managed on the Settings tab.
         </p>

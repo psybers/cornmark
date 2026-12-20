@@ -20,6 +20,24 @@ describe("HelpLink", () => {
     expect(link).toHaveAttribute("title", "Welcome to CornMark");
   });
 
+
+  it("deep-links to a labelled topic inside an article", () => {
+    render(
+      <MemoryRouter>
+        <HelpLink
+          slug="quizzes-staff"
+          hash="grading"
+          topic="grading quizzes"
+        />
+      </MemoryRouter>,
+    );
+    const link = screen.getByRole("link", {
+      name: "Help: grading quizzes in Quizzes for staff",
+    });
+    expect(link).toHaveAttribute("href", "/help/quizzes-staff#grading");
+    expect(link).toHaveAttribute("title", "grading quizzes — Quizzes for staff");
+  });
+
   it("renders nothing for an unknown slug", () => {
     const { container } = renderLink("no-such-article");
     expect(container).toBeEmptyDOMElement();

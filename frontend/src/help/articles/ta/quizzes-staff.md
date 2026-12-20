@@ -5,23 +5,50 @@ category: Quizzes
 order: 10
 ---
 
-Quizzes are timed assessments linked to LMS assignments, with auto-grading plus staff review. The M5 broadening gives TAs the same configuration rights as instructors on this domain — you can create and edit quizzes, author the whole question tree, and manage the publish lifecycle.
+Quizzes are timed assessments linked to course assignments, with auto-grading plus staff review. TAs have the same configuration rights as instructors on this domain — you can create and edit quizzes, author the whole question tree, and manage the publish lifecycle.
 
-## What you can do
+## Creating and settings
 
-- **Create and configure quizzes** on the course **Quizzes** tab — link an existing LMS assignment, set open/due overrides and an optional per-attempt time limit, and write the student-facing description. **Preview as student** shows the learner view.
-- **Author questions** on the Outline page: groups and leaf questions in all eight types (short answer, essay, numeric, file upload, multiple choice, ordering, matching, true/false), expected-answer configuration, points, Markdown bodies, and private images. File-upload questions can restrict accepted file types to a subset of the supported set via removable chips — learners only see and can upload those types. Publishing requires the leaf total to match the LMS maximum; the tree locks while published and permanently once attempts exist.
-- **Review attempts** on Submissions — every learner's responses, including file uploads. On timed quizzes you can also **grant extra time** per attempt: it extends that learner's deadline (possibly past the due date) and re-opens a submitted attempt — the clock starts when they reopen it, with the granted minutes only. Enter a negative number to **revoke** minutes; revoking the whole grant on a re-opened attempt closes it again.
-- **Grade** on the Grading page: the matrix uses the same submission-state/grading-state filters and 50-row pagination as exam and project matrices. Per-question answer groups let you apply one score/comment/exclusion to students who gave the same answer, and per-attempt manual scores, comments, and exclusions use revision-checked saves. Auto-gradable types score themselves on save; essay and file-upload questions are always manual.
-- **Release grades to learners** — a course-staff action that permanently shows learners their per-question scores and comments.
-- **Download the responses CSV** and inspect export batches.
+On the course **Quizzes** tab, **New quiz** links an unmapped assignment. You can set open/due overrides and an optional per-attempt time limit, choose pagination/shuffling behavior, publish or unpublish the quiz, and write the student-facing Markdown description. **Preview as student** shows the learner view.
+
+When LMS assignment metadata changes, review prompts on the quizzes page let you adopt the LMS value, keep an override, or dismiss the prompt.
+
+## Questions (the Outline page)
+
+The Outline page authors groups and leaf questions in all eight types: short answer, essay, numeric, file upload, multiple choice, ordering, matching, and true/false. Leaves carry expected-answer configuration where the type supports one, points, Markdown bodies, and private images. File-upload questions can restrict accepted file types to a subset of the supported set via removable chips — learners only see and can upload those types.
+
+Publishing requires the leaf total to match the LMS maximum. The tree locks while published and permanently once attempts exist.
+
+## Taking the quiz (what learners do)
+
+Learners get one attempt per quiz. Answers autosave as they work, timed attempts auto-submit at their deadline, and explicit submission makes answers read-only. Staff preview uses the same learner-safe presentation but does not create an attempt.
+
+## Submissions
+
+**Submissions** lists every learner attempt with per-question responses, including file uploads. On timed quizzes you can **grant extra time** per attempt: it extends that learner's deadline (possibly past the due date) and re-opens a submitted attempt — the clock starts when they reopen it, with the granted minutes only. Enter a negative number to **revoke** minutes; revoking the whole grant on a re-opened attempt closes it again.
+
+To give a learner more calendar time instead, an instructor can create a **quiz extension** on the course **Extensions** tab. TAs can view extensions but cannot manage them.
+
+## Grading
+
+The Grading page is a per-question matrix using the same submission-state/grading-state filters and 50-row pagination as exam and project matrices. Per-question answer groups let you apply one score/comment/exclusion to students who gave the same answer, while each member keeps an individual grade underneath.
+
+Per attempt and question, staff set manual scores, comments, and exclusions through revision-checked editors. Auto-gradable types score themselves on save; essay and file-upload questions — and any manual override — stay staff-graded. Under **anonymous grading**, staff surfaces show random identifiers instead of learner names.
 
 ![Quiz grading matrix](images/quiz-grading.png)
 
+## Review, release, and export
+
+**Review & export** is where you inspect review outcomes, release grades, and handle regrade requests:
+
+- **Release grades to learners** — a course-staff action that permanently shows learners their per-question scores, comments, and released answer keys. Release also closes quiz starts, answer edits, and submissions.
+- **Regrade requests** — instructors can resolve any dispute; as a TA you can resolve only items where you saved the latest grade.
+- **Responses CSV and export history** — you can download the responses CSV and inspect export batches.
+
 ## What you can't do
 
-- **Trigger, reconcile, or retry LMS export** — starting an export batch is instructor-only (you can still view batch history).
-- **Resolve regrade requests outside your scope** — instructors resolve any dispute; as a TA you can resolve only items where you saved the latest grade.
+- **Trigger, reconcile, or retry LMS export** — starting an export batch is instructor-only.
+- **Resolve regrade requests outside your scope** — instructors resolve any dispute.
 - Manage course membership, exam templates, post-grading identity corrections, or review approval for exams (unchanged TA limits).
 
 See [Quizzes for students](quizzes-learner.md) for the learner side.

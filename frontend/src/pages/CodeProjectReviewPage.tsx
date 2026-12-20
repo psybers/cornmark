@@ -23,8 +23,10 @@ import { ConfirmAction } from "../components/ConfirmAction";
 import { ProjectExportBatchList } from "../components/ProjectExportBatchList";
 import { ProjectRegradeRequestsPanel } from "../components/ProjectRegradeRequestsPanel";
 import { StatusText } from "../components/StatusText";
+import { HelpLink } from "../components/HelpLink";
 import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { formatAttempts, formatPoints } from "../lib/points";
@@ -219,7 +221,10 @@ export function CodeProjectReviewPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Review &amp; export</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold text-slate-900">Review &amp; export</h1>
+            <HelpLink {...STAFF_HELP.projectReview} />
+          </div>
           <p className="mt-1 text-sm text-slate-600">
             Review complete scores and statistics, approve the current grading
             revision, resolve regrade requests, and export approved totals.

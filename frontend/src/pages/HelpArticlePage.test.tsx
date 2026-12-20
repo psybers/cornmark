@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -82,6 +82,18 @@ describe("HelpArticlePage", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
+
+  it("scrolls and moves focus to a deep-linked article section", async () => {
+    stubMe({ code: "unauthenticated", detail: "no", request_id: "" }, 401);
+    renderAt("/help/quizzes-staff#grading");
+    const heading = await screen.findByRole("heading", {
+      name: "Grading",
+      level: 2,
+    });
+    expect(heading).toHaveAttribute("id", "grading");
+    await waitFor(() => expect(heading).toHaveFocus());
   });
 
   it("shows a not-found state for unknown slugs", async () => {

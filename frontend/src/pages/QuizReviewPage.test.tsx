@@ -109,6 +109,9 @@ describe("QuizReviewPage", () => {
     renderPage();
 
     expect(await screen.findByText("Learner grade release")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Help: quiz review, release, and export/ }),
+    ).toHaveAttribute("href", "/help/quizzes-staff#review-release-and-export");
     // QuizExportsPanel renders its own section + CSV link.
     expect(await screen.findByText("LMS export")).toBeInTheDocument();
     expect(

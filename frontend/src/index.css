@@ -217,6 +217,17 @@
 .help-body th {
   background: #f8fafc;
 }
+/* Deep contextual links move focus to the target heading. Unlike the
+   route-level main landmark, that destination needs a visible focus ring so
+   keyboard and screen-reader users can tell exactly where they landed. */
+.help-body :is(h1, h2, h3, h4, h5, h6):focus {
+  border-radius: 0.25rem;
+  outline: 2px solid var(--color-sky-600);
+  outline-offset: 2px;
+}
+.help-body :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: 0.75rem;
+}
 
 
 /* Systematic keyboard focus language. Interactive elements that do not

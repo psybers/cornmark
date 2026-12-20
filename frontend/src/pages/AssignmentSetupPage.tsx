@@ -26,7 +26,9 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
@@ -246,12 +248,19 @@ export function AssignmentSetupPage({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">
-          {variant === "settings" ? "Settings" : `Set up ${assignment.name}`}
-          <span className="ml-2 text-sm font-normal text-slate-600">
-            {formatPoints(assignment.points_possible)}
-          </span>
-        </h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-semibold">
+            {variant === "settings" ? "Settings" : `Set up ${assignment.name}`}
+            <span className="ml-2 text-sm font-normal text-slate-600">
+              {formatPoints(assignment.points_possible)}
+            </span>
+          </h1>
+          <HelpLink
+            {...(variant === "settings"
+              ? STAFF_HELP.examSettings
+              : STAFF_HELP.assessmentSetup)}
+          />
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           {variant === "settings"
             ? "Configure assignment-level settings that apply across the exam workflow."

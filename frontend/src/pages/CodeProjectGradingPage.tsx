@@ -11,7 +11,9 @@ import {
   type ProjectMatrixTestCell,
 } from "../api/client";
 import { MatrixPagination, MATRIX_PAGE_SIZE, totalMatrixPages } from "../components/MatrixPagination";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatPoints } from "../lib/points";
 
@@ -174,7 +176,10 @@ export function CodeProjectGradingPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Grading</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-semibold text-slate-900">Grading</h1>
+          <HelpLink {...STAFF_HELP.projectGrading} />
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           {num("complete")} fully graded · {num("incomplete")} incomplete ·{" "}
           {num("missing")} missing · {num("regrade_pending")} regrade pending ·{" "}

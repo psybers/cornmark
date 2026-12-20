@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useParams, useSearchParams } from "react-router";
 
 import { HelpMarkdown } from "../components/HelpMarkdown";
 import { InlineRouterLink } from "../components/InlineLink";
@@ -29,6 +29,7 @@ const ORIGIN_LABELS = {
 } as const;
 
 export function HelpArticlePage() {
+  const location = useLocation();
   const { slug } = useParams<{ slug: string }>();
   const [searchParams] = useSearchParams();
 
@@ -49,6 +50,22 @@ export function HelpArticlePage() {
   const effectiveView: HelpView = paramView ?? view;
   const article = ready && slug ? resolveHelpArticle(slug, effectiveView) : undefined;
   usePageTitle(article?.title ?? "Help");
+
+  // Deep contextual links target headings inside an article. SPA route
+  // changes otherwise focus the main landmark at the top (see AppShell), so
+  // after the article commits, move visual and keyboard focus to the target
+  // heading. requestAnimationFrame runs after the shell's route-focus effect.
+  useEffect(() => {
+    if (!article || !location.hash) return;
+    const id = location.hash.slice(1);
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById(id);
+      if (!(target instanceof HTMLElement)) return;
+      target.scrollIntoView?.({ block: "start" });
+      target.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [article, location.hash]);
 
   if (!ready) {
     return <div className="mx-auto max-w-3xl"><LoadingState /></div>;

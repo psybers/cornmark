@@ -3,7 +3,9 @@ import { useParams } from "react-router";
 
 import { ApiError, getCourse, getQuiz, type Quiz } from "../api/client";
 import { QuizAttemptsPanel } from "../components/QuizAttemptsPanel";
+import { HelpLink } from "../components/HelpLink";
 import { ErrorState, InlineError, LoadingState } from "../components/states";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -59,7 +61,10 @@ export function QuizSubmissionsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Submissions</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-semibold text-slate-900">Submissions</h1>
+          <HelpLink {...STAFF_HELP.quizSubmissions} />
+        </div>
       </div>
 
       {error ? (

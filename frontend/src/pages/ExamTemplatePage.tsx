@@ -46,6 +46,7 @@ import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
 import { ModalDialog } from "../components/ModalDialog";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 
@@ -114,9 +115,9 @@ export function ExamTemplatePage() {
     <div className="space-y-6">
       <div>
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="mt-2 text-2xl font-bold">Exam template</h1>
-            <HelpLink slug="exam-template-outline" />
+            <HelpLink {...STAFF_HELP.examTemplate} />
           </div>
           <Link
             to={`/courses/${courseId}/exams/${aid}/scan-batches`}

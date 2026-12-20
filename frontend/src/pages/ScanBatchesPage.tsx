@@ -29,6 +29,7 @@ import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { RetryableImage } from "../components/RetryableImage";
 import { StatusText } from "../components/StatusText";
 import { formatPageRanges } from "../lib/pageRanges";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { InlineError } from "../components/states";
 import { Button } from "../components/Button";
@@ -63,9 +64,9 @@ export function ScanBatchesPage() {
     <div className="space-y-6">
       <div>
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="mt-2 text-2xl font-bold">Scan batches</h1>
-            <HelpLink slug="scan-batches-matching" />
+            <HelpLink {...STAFF_HELP.scanBatches} />
           </div>
           <Link
             to={`/courses/${courseId}/exams/${aid}/verify-matches`}
