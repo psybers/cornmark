@@ -1772,7 +1772,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description POST publishes / DELETE unpublishes grading setup (instructor only).
+         * @description POST publishes / DELETE unpublishes grading setup (policy-gated staff).
          *
          *     Publishing validates the whole assignment — leaf structure,
          *     per-leaf points, rubric/manual readiness on every leaf, and exact
@@ -1783,7 +1783,7 @@ export interface paths {
          */
         post: operations["courses_assignments_outline_publish_create"];
         /**
-         * @description POST publishes / DELETE unpublishes grading setup (instructor only).
+         * @description POST publishes / DELETE unpublishes grading setup (policy-gated staff).
          *
          *     Publishing validates the whole assignment — leaf structure,
          *     per-leaf points, rubric/manual readiness on every leaf, and exact

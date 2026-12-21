@@ -12444,7 +12444,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/outline/publish/": {
             "post": {
                 "operationId": "courses_assignments_outline_publish_create",
-                "description": "POST publishes / DELETE unpublishes grading setup (instructor only).\n\nPublishing validates the whole assignment — leaf structure,\nper-leaf points, rubric/manual readiness on every leaf, and exact\nLMS-total agreement — then appends an immutable configuration\nrevision (P05-03, ADR 0029). While published, outline mutations are\nlocked until unpublish; unpublish is refused once grading exists\n(P06-02 wires the check).",
+                "description": "POST publishes / DELETE unpublishes grading setup (policy-gated staff).\n\nPublishing validates the whole assignment — leaf structure,\nper-leaf points, rubric/manual readiness on every leaf, and exact\nLMS-total agreement — then appends an immutable configuration\nrevision (P05-03, ADR 0029). While published, outline mutations are\nlocked until unpublish; unpublish is refused once grading exists\n(P06-02 wires the check).",
                 "parameters": [
                     {
                         "in": "path",
@@ -12585,7 +12585,7 @@
             },
             "delete": {
                 "operationId": "courses_assignments_outline_publish_destroy",
-                "description": "POST publishes / DELETE unpublishes grading setup (instructor only).\n\nPublishing validates the whole assignment — leaf structure,\nper-leaf points, rubric/manual readiness on every leaf, and exact\nLMS-total agreement — then appends an immutable configuration\nrevision (P05-03, ADR 0029). While published, outline mutations are\nlocked until unpublish; unpublish is refused once grading exists\n(P06-02 wires the check).",
+                "description": "POST publishes / DELETE unpublishes grading setup (policy-gated staff).\n\nPublishing validates the whole assignment — leaf structure,\nper-leaf points, rubric/manual readiness on every leaf, and exact\nLMS-total agreement — then appends an immutable configuration\nrevision (P05-03, ADR 0029). While published, outline mutations are\nlocked until unpublish; unpublish is refused once grading exists\n(P06-02 wires the check).",
                 "parameters": [
                     {
                         "in": "path",
