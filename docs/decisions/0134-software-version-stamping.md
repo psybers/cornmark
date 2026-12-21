@@ -21,9 +21,9 @@ Constraints: the reference deployment builds one Docker image (backend + fronten
 
 ## Decision
 
-Git tags (`v0.x.y`, pre-1.0 while phases complete) are the authoritative software version. The version string is `git describe --tags --always --dirty` output:
+Git tags (`v0.x.y`, pre-1.0 while phases complete) are the authoritative software version. The version string is `git describe --tags --always --dirty` output with the commit hash dropped — on linear main the commits-since-tag count already pins the commit, so `v0.4.0-16` is as precise as `v0.4.0-16-g91075176` for deployment purposes (clarified 2026-12-21 per user decision; `scripts/version.sh` is the canonical formatter):
 
-- Docker/Compose deployments stamp the image via the `CORNMARK_VERSION` build arg; the redeploy command is `CORNMARK_VERSION=$(git describe --tags --always --dirty) docker compose up -d --build`.
+- Docker/Compose deployments stamp the image via the `CORNMARK_VERSION` build arg; the redeploy command is `CORNMARK_VERSION=$(./scripts/version.sh) docker compose up -d --build`.
 - In a source checkout (development, tests) Django falls back to running `git describe` itself; `dev` is the last-resort default when neither is available.
 - `GET /api/v1/config/` gains a `version` field; the SPA footer renders it as plain text. The version is diagnostic information only, never essential workflow content.
 - `pyproject.toml`/`package.json` version fields remain decorative and are not the runtime source of truth.
