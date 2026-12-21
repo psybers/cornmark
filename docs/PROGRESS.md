@@ -2,6 +2,13 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Course settings permission section (branch `devin/course-settings-sections`, 2026-12-21)
+
+- **Change** — user-requested course-settings information architecture: the page now presents four sections in order — **Course settings** (name/description/term/year and LMS reset), **Course permissions**, **Grading settings**, and **Rubric defaults**. The grading-setup editing policy and four staff-action policies moved out of the grading form into a separately saved Course permissions form; grading settings now PATCHes only anonymous grading and the course regrade window. TA read-only output is split across the same four sections. Saving one section no longer overwrites unsaved local edits in another section; in particular, the vestigial grading-state refresh was removed from course-detail saves. No backend, permission, or API-contract behavior changed.
+- **Help/tests** — the staff-permissions matrix now points readers to the Course permissions section. `CourseSettingsPage.test.tsx` asserts the exact section order, exact partial-save payloads, TA read-only splitting, and preservation of unsaved grading edits across course-detail or permission saves.
+- **Verification** — in `frontend`: `pnpm typecheck` clean; `pnpm lint` clean; `pnpm test` passed (**121 files / 1152 tests**); `pnpm build` succeeded with only the existing large-chunk warning; `git diff --check` clean.
+- **Not run / limitations** — backend checks and API drift not run because this is a frontend-only reorganization with no serializer, URL, backend logic, dependency, or contract artifact change. Live browser specs not run; semantic section ordering and form behavior are covered by the full component suite.
+
 ## Extensions page section order (branch `ext-section-order`, 2026-12-21)
 
 - **Change** — user-requested UI reorder: the extensions page now lists sections in top-nav order — Assignments, Quizzes, then Code projects last (previously code projects were first). Pure JSX reorder in `frontend/src/pages/ExtensionsPage.tsx`; no behavior change.

@@ -95,6 +95,9 @@ const GRADING_FIELD_TARGETS = {
     id: "course-regrade-window-mode",
     label: "Regrade request window",
   },
+} satisfies FieldErrorTargets;
+
+const PERMISSION_FIELD_TARGETS = {
   grading_setup_edit_policy: {
     id: "course-grading-setup-edit-policy",
     label: "Outline and rubric editing",
@@ -205,6 +208,7 @@ export function CourseSettingsPage() {
   const [rubricAllowNegative, setRubricAllowNegative] = useState(false);
   const [rubricAllowOverMax, setRubricAllowOverMax] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingPermissions, setSavingPermissions] = useState(false);
   const [savingGrading, setSavingGrading] = useState(false);
   const [savingRubricDefaults, setSavingRubricDefaults] = useState(false);
   const {
@@ -215,6 +219,13 @@ export function CourseSettingsPage() {
     clearErrors: clearDetailErrors,
     applyApiError: applyDetailApiError,
   } = useFormErrors("Failed to save course settings.");
+  const {
+    fieldErrors: permissionFieldErrors,
+    formError: permissionFormError,
+    clearFieldError: clearPermissionFieldError,
+    clearErrors: clearPermissionErrors,
+    applyApiError: applyPermissionApiError,
+  } = useFormErrors("Failed to save course permissions.");
   const {
     fieldErrors: gradingFieldErrors,
     formError: gradingFormError,
@@ -232,13 +243,16 @@ export function CourseSettingsPage() {
   } = useFormErrors("Failed to save rubric defaults.");
   const detailValues = [name, description, term, year];
   const detailSavedFeedback = useSavedFeedback(detailValues);
-  const gradingValues = [
-    anonymousGrading,
+  const permissionValues = [
     gradingSetupPolicy,
     gradeReleasePolicy,
     gradeExportPolicy,
     extensionManagementPolicy,
     rosterUpdatePolicy,
+  ];
+  const permissionSavedFeedback = useSavedFeedback(permissionValues);
+  const gradingValues = [
+    anonymousGrading,
     regradeWindowMode,
     regradeWindowDays,
   ];
@@ -309,12 +323,15 @@ export function CourseSettingsPage() {
     setRubricAllowNegative(false);
     setRubricAllowOverMax(false);
     clearDetailErrors();
+    clearPermissionErrors();
     clearGradingErrors();
     clearRubricErrors();
     detailSavedFeedback.reset();
+    permissionSavedFeedback.reset();
     gradingSavedFeedback.reset();
     rubricSavedFeedback.reset();
     setSaving(false);
+    setSavingPermissions(false);
     setSavingGrading(false);
     setSavingRubricDefaults(false);
     setConfirmingReset(false);
@@ -373,9 +390,6 @@ export function CourseSettingsPage() {
       setDescription(updated.description);
       setTerm((updated.term as TermValue | null) ?? "");
       setYear(updated.year === null ? "" : String(updated.year));
-      setAnonymousGrading(updated.anonymous_grading);
-      setRegradeWindowMode(windowModeFromCourse(updated.regrade_request_window_unlimited));
-      setRegradeWindowDays(String(updated.regrade_request_window_days));
       notifyCourseRenamed(courseId, updated.name);
       detailSavedFeedback.markSaved([
         updated.name,
@@ -408,11 +422,6 @@ export function CourseSettingsPage() {
     }
     const payload: CourseSettingsUpdate = {
       anonymous_grading: anonymousGrading,
-      grading_setup_edit_policy: gradingSetupPolicy,
-      grade_release_policy: gradeReleasePolicy,
-      grade_export_policy: gradeExportPolicy,
-      extension_management_policy: extensionManagementPolicy,
-      roster_update_policy: rosterUpdatePolicy,
       ...regradeWindow,
     };
     setSavingGrading(true);
@@ -420,20 +429,10 @@ export function CourseSettingsPage() {
       const updated = await updateCourseSettings(courseId, payload);
       setSettings(updated);
       setAnonymousGrading(updated.anonymous_grading);
-      setGradingSetupPolicy(updated.grading_setup_edit_policy);
-      setGradeReleasePolicy(updated.grade_release_policy);
-      setGradeExportPolicy(updated.grade_export_policy);
-      setExtensionManagementPolicy(updated.extension_management_policy);
-      setRosterUpdatePolicy(updated.roster_update_policy);
       setRegradeWindowMode(windowModeFromCourse(updated.regrade_request_window_unlimited));
       setRegradeWindowDays(String(updated.regrade_request_window_days));
       gradingSavedFeedback.markSaved([
         updated.anonymous_grading,
-        updated.grading_setup_edit_policy,
-        updated.grade_release_policy,
-        updated.grade_export_policy,
-        updated.extension_management_policy,
-        updated.roster_update_policy,
         windowModeFromCourse(updated.regrade_request_window_unlimited),
         String(updated.regrade_request_window_days),
       ]);
@@ -441,6 +440,41 @@ export function CourseSettingsPage() {
       applyGradingApiError(e, GRADING_FIELD_TARGETS, "Failed to save grading settings.");
     } finally {
       setSavingGrading(false);
+    }
+  }
+
+  async function handleSavePermissions(event: FormEvent) {
+    event.preventDefault();
+    if (!courseId || !isInstructor || savingPermissions) return;
+    clearPermissionErrors();
+    permissionSavedFeedback.reset();
+    const payload: CourseSettingsUpdate = {
+      grading_setup_edit_policy: gradingSetupPolicy,
+      grade_release_policy: gradeReleasePolicy,
+      grade_export_policy: gradeExportPolicy,
+      extension_management_policy: extensionManagementPolicy,
+      roster_update_policy: rosterUpdatePolicy,
+    };
+    setSavingPermissions(true);
+    try {
+      const updated = await updateCourseSettings(courseId, payload);
+      setSettings(updated);
+      setGradingSetupPolicy(updated.grading_setup_edit_policy);
+      setGradeReleasePolicy(updated.grade_release_policy);
+      setGradeExportPolicy(updated.grade_export_policy);
+      setExtensionManagementPolicy(updated.extension_management_policy);
+      setRosterUpdatePolicy(updated.roster_update_policy);
+      permissionSavedFeedback.markSaved([
+        updated.grading_setup_edit_policy,
+        updated.grade_release_policy,
+        updated.grade_export_policy,
+        updated.extension_management_policy,
+        updated.roster_update_policy,
+      ]);
+    } catch (e) {
+      applyPermissionApiError(e, PERMISSION_FIELD_TARGETS, "Failed to save course permissions.");
+    } finally {
+      setSavingPermissions(false);
     }
   }
 
@@ -493,9 +527,6 @@ export function CourseSettingsPage() {
       setDescription(updated.description);
       setTerm((updated.term as TermValue | null) ?? "");
       setYear(updated.year === null ? "" : String(updated.year));
-      setAnonymousGrading(updated.anonymous_grading);
-      setRegradeWindowMode(windowModeFromCourse(updated.regrade_request_window_unlimited));
-      setRegradeWindowDays(String(updated.regrade_request_window_days));
       notifyCourseRenamed(courseId, updated.name);
       detailSavedFeedback.markSaved([
         updated.name,
@@ -533,7 +564,7 @@ export function CourseSettingsPage() {
       <section aria-labelledby="course-settings-heading" className="space-y-4">
         <div>
           <h2 id="course-settings-heading" className="text-lg font-semibold">
-            Course details
+            Course settings
           </h2>
           <p className="mt-1 text-sm text-slate-600">
             These values are shown across CornMark. Fields default to what
@@ -729,6 +760,165 @@ export function CourseSettingsPage() {
         )}
       </section>
 
+      <section aria-labelledby="course-permissions-heading" className="space-y-4">
+        <div>
+          <h2 id="course-permissions-heading" className="text-lg font-semibold">
+            Course permissions
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            These policies control which course staff can perform authoring
+            and staff actions. Instructors always retain every permission.
+          </p>
+        </div>
+
+        {isInstructor ? (
+          <form
+            className="max-w-2xl space-y-4 rounded-lg border border-slate-200 bg-white p-4"
+            onSubmit={(event) => void handleSavePermissions(event)}
+          >
+            <FieldErrorSummary errors={permissionFieldErrors} targets={PERMISSION_FIELD_TARGETS} />
+            <div>
+              <label className="block text-sm">
+                <span className="mb-1 block text-slate-600">
+                  Who can create and edit outlines and rubrics
+                </span>
+                <select
+                  id="course-grading-setup-edit-policy"
+                  value={gradingSetupPolicy}
+                  onChange={(e) => {
+                    setGradingSetupPolicy(e.target.value as GradingSetupPolicy);
+                    clearPermissionFieldError("grading_setup_edit_policy");
+                  }}
+                  {...fieldErrorProps("course-grading-setup-edit-policy", permissionFieldErrors.grading_setup_edit_policy)}
+                  className="rounded border border-slate-300 px-3 py-2"
+                >
+                  {GRADING_SETUP_POLICIES.map((policy) => (
+                    <option key={policy.value} value={policy.value}>
+                      {policy.label}
+                    </option>
+                  ))}
+                </select>
+                <FieldErrors id="course-grading-setup-edit-policy" messages={permissionFieldErrors.grading_setup_edit_policy} />
+              </label>
+              <span className="mt-1 block text-xs text-slate-600">
+                This is the course-wide default. Each assignment can override
+                it from its own settings; only instructors can change either
+                setting.
+              </span>
+            </div>
+
+            <fieldset className="space-y-4 rounded border border-slate-200 p-3">
+              <legend className="px-1 text-sm font-medium text-slate-700">
+                Staff action permissions
+              </legend>
+              <p className="text-xs text-slate-600">
+                Instructors can always perform these actions. “All staff” also
+                allows course TAs. These policies apply to exams, direct-upload assignments,
+                code projects, and quizzes; changing them does not change review
+                approval or staff-membership management, which remain instructor-only.
+              </p>
+              <StaffActionPolicyField
+                id="course-grade-release-policy"
+                label="Who can release grades to learners"
+                description="Controls the permanent learner-visible grade release action for every graded assessment kind."
+                value={gradeReleasePolicy}
+                error={permissionFieldErrors.grade_release_policy}
+                onChange={(value) => {
+                  setGradeReleasePolicy(value);
+                  clearPermissionFieldError("grade_release_policy");
+                }}
+              />
+              <StaffActionPolicyField
+                id="course-grade-export-policy"
+                label="Who can export grades to the LMS"
+                description="Controls starting, re-exporting, reconciling, and retrying LMS grade export batches. Review approval itself remains instructor-only."
+                value={gradeExportPolicy}
+                error={permissionFieldErrors.grade_export_policy}
+                onChange={(value) => {
+                  setGradeExportPolicy(value);
+                  clearPermissionFieldError("grade_export_policy");
+                }}
+              />
+              <StaffActionPolicyField
+                id="course-extension-management-policy"
+                label="Who can manage student extensions"
+                description="Controls creating, editing, and deleting due-date or extra-attempt extensions. All staff can view existing extensions."
+                value={extensionManagementPolicy}
+                error={permissionFieldErrors.extension_management_policy}
+                onChange={(value) => {
+                  setExtensionManagementPolicy(value);
+                  clearPermissionFieldError("extension_management_policy");
+                }}
+              />
+              <StaffActionPolicyField
+                id="course-roster-update-policy"
+                label="Who can update the learner roster"
+                description="Controls manual student rows, learner enrollment edit/delete, and roster-review acknowledgment. Staff membership and invites remain instructor-only."
+                value={rosterUpdatePolicy}
+                error={permissionFieldErrors.roster_update_policy}
+                onChange={(value) => {
+                  setRosterUpdatePolicy(value);
+                  clearPermissionFieldError("roster_update_policy");
+                }}
+              />
+            </fieldset>
+
+            <div className="flex items-center gap-3">
+              <Button
+                variant="primary"
+                size="lg"
+                type="submit"
+                disabled={savingPermissions}
+              >
+                {savingPermissions ? "Saving…" : "Save course permissions"}
+              </Button>
+              {permissionSavedFeedback.saved ? (
+                <p role="status" className="text-sm font-medium text-emerald-700">
+                  Course permissions saved.
+                </p>
+              ) : null}
+            </div>
+            <FormError message={permissionFormError} className="text-sm font-medium text-red-700" />
+          </form>
+        ) : (
+          <dl className="max-w-2xl space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+            <div>
+              <dt className="text-slate-600">Outline and rubric editing</dt>
+              <dd className="font-medium">
+                {gradingSetupPolicyLabel(settings.grading_setup_edit_policy)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-600">Grade release</dt>
+              <dd className="font-medium">
+                {staffActionPolicyLabel(settings.grade_release_policy)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-600">LMS grade export</dt>
+              <dd className="font-medium">
+                {staffActionPolicyLabel(settings.grade_export_policy)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-600">Extension management</dt>
+              <dd className="font-medium">
+                {staffActionPolicyLabel(settings.extension_management_policy)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-600">Learner roster updates</dt>
+              <dd className="font-medium">
+                {staffActionPolicyLabel(settings.roster_update_policy)}
+              </dd>
+            </div>
+            <p className="text-xs text-slate-600">
+              Only course instructors can change these settings.
+            </p>
+          </dl>
+        )}
+      </section>
+
       <section aria-labelledby="grading-settings-heading" className="space-y-4">
         <div>
           <h2 id="grading-settings-heading" className="text-lg font-semibold">
@@ -787,92 +977,6 @@ export function CourseSettingsPage() {
               daysErrors={gradingFieldErrors.regrade_request_window_days}
             />
 
-            <div>
-              <label className="block text-sm">
-                <span className="mb-1 block text-slate-600">
-                  Who can create and edit outlines and rubrics
-                </span>
-                <select
-                  id="course-grading-setup-edit-policy"
-                  value={gradingSetupPolicy}
-                  onChange={(e) => {
-                    setGradingSetupPolicy(e.target.value as GradingSetupPolicy);
-                    clearGradingFieldError("grading_setup_edit_policy");
-                  }}
-                  {...fieldErrorProps("course-grading-setup-edit-policy", gradingFieldErrors.grading_setup_edit_policy)}
-                  className="rounded border border-slate-300 px-3 py-2"
-                >
-                  {GRADING_SETUP_POLICIES.map((policy) => (
-                    <option key={policy.value} value={policy.value}>
-                      {policy.label}
-                    </option>
-                  ))}
-                </select>
-                <FieldErrors id="course-grading-setup-edit-policy" messages={gradingFieldErrors.grading_setup_edit_policy} />
-              </label>
-              <span className="mt-1 block text-xs text-slate-600">
-                This is the course-wide default. Each assignment can override
-                it from its own settings; only instructors can change either
-                setting.
-              </span>
-            </div>
-
-            <fieldset className="space-y-4 rounded border border-slate-200 p-3">
-              <legend className="px-1 text-sm font-medium text-slate-700">
-                Staff action permissions
-              </legend>
-              <p className="text-xs text-slate-600">
-                Instructors can always perform these actions. “All staff” also
-                allows course TAs. These policies apply to exams, direct-upload assignments,
-                code projects, and quizzes; changing them does not change review
-                approval or staff-membership management, which remain instructor-only.
-              </p>
-              <StaffActionPolicyField
-                id="course-grade-release-policy"
-                label="Who can release grades to learners"
-                description="Controls the permanent learner-visible grade release action for every graded assessment kind."
-                value={gradeReleasePolicy}
-                error={gradingFieldErrors.grade_release_policy}
-                onChange={(value) => {
-                  setGradeReleasePolicy(value);
-                  clearGradingFieldError("grade_release_policy");
-                }}
-              />
-              <StaffActionPolicyField
-                id="course-grade-export-policy"
-                label="Who can export grades to the LMS"
-                description="Controls starting, re-exporting, reconciling, and retrying LMS grade export batches. Review approval itself remains instructor-only."
-                value={gradeExportPolicy}
-                error={gradingFieldErrors.grade_export_policy}
-                onChange={(value) => {
-                  setGradeExportPolicy(value);
-                  clearGradingFieldError("grade_export_policy");
-                }}
-              />
-              <StaffActionPolicyField
-                id="course-extension-management-policy"
-                label="Who can manage student extensions"
-                description="Controls creating, editing, and deleting due-date or extra-attempt extensions. All staff can view existing extensions."
-                value={extensionManagementPolicy}
-                error={gradingFieldErrors.extension_management_policy}
-                onChange={(value) => {
-                  setExtensionManagementPolicy(value);
-                  clearGradingFieldError("extension_management_policy");
-                }}
-              />
-              <StaffActionPolicyField
-                id="course-roster-update-policy"
-                label="Who can update the learner roster"
-                description="Controls manual student rows, learner enrollment edit/delete, and roster-review acknowledgment. Staff membership and invites remain instructor-only."
-                value={rosterUpdatePolicy}
-                error={gradingFieldErrors.roster_update_policy}
-                onChange={(value) => {
-                  setRosterUpdatePolicy(value);
-                  clearGradingFieldError("roster_update_policy");
-                }}
-              />
-            </fieldset>
-
             <div className="flex items-center gap-3">
               <Button
                 variant="primary"
@@ -907,36 +1011,6 @@ export function CourseSettingsPage() {
                     ? "Disabled"
                     : `${settings.regrade_request_window_days} day${settings.regrade_request_window_days === 1 ? "" : "s"}`}{" "}
                 after grade release
-              </dd>
-            </div>
-            <div>
-              <dt className="text-slate-600">Outline and rubric editing</dt>
-              <dd className="font-medium">
-                {gradingSetupPolicyLabel(settings.grading_setup_edit_policy)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-slate-600">Grade release</dt>
-              <dd className="font-medium">
-                {staffActionPolicyLabel(settings.grade_release_policy)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-slate-600">LMS grade export</dt>
-              <dd className="font-medium">
-                {staffActionPolicyLabel(settings.grade_export_policy)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-slate-600">Extension management</dt>
-              <dd className="font-medium">
-                {staffActionPolicyLabel(settings.extension_management_policy)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-slate-600">Learner roster updates</dt>
-              <dd className="font-medium">
-                {staffActionPolicyLabel(settings.roster_update_policy)}
               </dd>
             </div>
             <p className="text-xs text-slate-600">

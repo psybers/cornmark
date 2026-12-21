@@ -121,6 +121,14 @@ describe("CourseSettingsPage", () => {
     expect(await screen.findByLabelText("Course name")).toHaveValue("Bio 101");
     expect(screen.getByRole("heading", { name: "Course settings", level: 1 })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual([
+      "Course settings",
+      "Course permissions",
+      "Grading settings",
+      "Rubric defaults",
+    ]);
     expect(screen.getByLabelText("Description")).toHaveValue(
       "Cells and genetics (from Canvas).",
     );
@@ -178,8 +186,10 @@ describe("CourseSettingsPage", () => {
     const patch = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(
       ([, init]) => init?.method === "PATCH",
     );
-    expect(JSON.parse(String(patch?.[1].body))).toMatchObject({
+    expect(JSON.parse(String(patch?.[1].body))).toEqual({
       anonymous_grading: true,
+      regrade_request_window_days: 14,
+      regrade_request_window_unlimited: false,
     });
     fireEvent.click(checkbox);
     expect(screen.queryByText("Grading settings saved.")).not.toBeInTheDocument();
@@ -194,15 +204,19 @@ describe("CourseSettingsPage", () => {
     expect(select).toHaveValue("instructors_only");
     fireEvent.change(select, { target: { value: "all_staff" } });
     fireEvent.click(
-      screen.getByRole("button", { name: "Save grading settings" }),
+      screen.getByRole("button", { name: "Save course permissions" }),
     );
 
-    expect(await screen.findByText("Grading settings saved.")).toBeInTheDocument();
+    expect(await screen.findByText("Course permissions saved.")).toBeInTheDocument();
     const patch = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(
       ([, init]) => init?.method === "PATCH",
     );
-    expect(JSON.parse(String(patch?.[1].body))).toMatchObject({
+    expect(JSON.parse(String(patch?.[1].body))).toEqual({
       grading_setup_edit_policy: "all_staff",
+      grade_release_policy: "all_staff",
+      grade_export_policy: "all_staff",
+      extension_management_policy: "instructors_only",
+      roster_update_policy: "all_staff",
     });
   });
 
@@ -222,18 +236,52 @@ describe("CourseSettingsPage", () => {
     fireEvent.change(screen.getByLabelText(/who can update the learner roster/i), {
       target: { value: "instructors_only" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save grading settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save course permissions" }));
 
-    expect(await screen.findByText("Grading settings saved.")).toBeInTheDocument();
+    expect(await screen.findByText("Course permissions saved.")).toBeInTheDocument();
     const patch = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(
       ([, init]) => init?.method === "PATCH",
     );
-    expect(JSON.parse(String(patch?.[1].body))).toMatchObject({
+    expect(JSON.parse(String(patch?.[1].body))).toEqual({
+      grading_setup_edit_policy: "instructors_only",
       grade_release_policy: "instructors_only",
       grade_export_policy: "instructors_only",
       extension_management_policy: "all_staff",
       roster_update_policy: "instructors_only",
     });
+  });
+
+  it("keeps unsaved grading edits when course details are saved", async () => {
+    renderApp("/courses/c1/settings");
+    const checkbox = await screen.findByRole("checkbox", {
+      name: /anonymous grading/i,
+    });
+    fireEvent.click(checkbox);
+    fireEvent.change(await screen.findByLabelText("Course name"), {
+      target: { value: "Bio 101 (renamed)" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+
+    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+    expect(checkbox).toBeChecked();
+    expect(screen.queryByText("Grading settings saved.")).not.toBeInTheDocument();
+  });
+
+  it("keeps unsaved grading edits when course permissions are saved", async () => {
+    renderApp("/courses/c1/settings");
+    const checkbox = await screen.findByRole("checkbox", {
+      name: /anonymous grading/i,
+    });
+    fireEvent.click(checkbox);
+    fireEvent.change(
+      screen.getByLabelText(/who can create and edit outlines and rubrics/i),
+      { target: { value: "all_staff" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save course permissions" }));
+
+    expect(await screen.findByText("Course permissions saved.")).toBeInTheDocument();
+    expect(checkbox).toBeChecked();
+    expect(screen.queryByText("Grading settings saved.")).not.toBeInTheDocument();
   });
 
   it("lets an instructor save rubric defaults", async () => {
@@ -315,7 +363,7 @@ describe("CourseSettingsPage", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.getAllByText("Only course instructors can change these settings."),
-    ).toHaveLength(3);
+    ).toHaveLength(4);
   });
 
   it("shows an error state when settings cannot load", async () => {
