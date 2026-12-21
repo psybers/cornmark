@@ -103,7 +103,7 @@ function stubFetch(
       return Promise.resolve(jsonResponse(OTHER_COURSE_ASSIGNMENTS));
     }
     if (
-      url === "/api/v1/courses/1/assignments/6/exam-duplicate/" &&
+      /^\/api\/v1\/courses\/1\/assignments\/\d+\/exam-duplicate\/$/.test(url) &&
       method === "POST"
     ) {
       return Promise.resolve(jsonResponse(duplicateResponse, 201));
@@ -396,5 +396,59 @@ describe("CourseDetailPage exams", () => {
     expect(project?.textContent).toContain("already a project");
     const free = Array.from(targetSelect.options).find((o) => o.value === "6");
     expect(free?.disabled).toBe(false);
+  });
+
+  it("duplicates an exam into a new CornMark assignment on a disconnected course", async () => {
+    const disconnectedCourse = { ...COURSE, has_lms: false, lms_provider: null };
+    const requests = stubFetch(
+      { assignment_id: 42, questions: 4, template_copied: true, versions: 1 },
+      "instructor",
+      disconnectedCourse,
+      { results: [disconnectedCourse], next: null },
+    );
+    renderPage();
+    await screen.findByText("Midterm");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+
+    const sourceSelect = (await screen.findByLabelText(/Exam to copy/)) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(sourceSelect.options).some((o) => o.value === "5")).toBe(true),
+    );
+    fireEvent.change(sourceSelect, { target: { value: "5" } });
+
+    const targetSelect = screen.getByLabelText("Assignment") as HTMLSelectElement;
+    expect(screen.queryByLabelText("LMS assignment")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
+    );
+    fireEvent.change(screen.getByLabelText("Assignment name"), {
+      target: { value: "Copied final exam" },
+    });
+    fireEvent.change(screen.getByLabelText("Points possible"), {
+      target: { value: "100" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate exam" }));
+
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/assignments/local/" &&
+            r.method === "POST" &&
+            (r.body as { name?: string }).name === "Copied final exam",
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/assignments/42/exam-duplicate/" &&
+            r.method === "POST" &&
+            (r.body as { source_assignment_id?: number }).source_assignment_id === 5,
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("Exam template")).toBeInTheDocument();
   });
 });

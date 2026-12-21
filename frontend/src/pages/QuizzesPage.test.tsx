@@ -414,4 +414,108 @@ describe("QuizzesPage", () => {
     );
   });
 
+
+  it("duplicates a quiz into a new CornMark assignment on a disconnected course", async () => {
+    const disconnectedCourse = { ...COURSE, has_lms: false, lms_provider: null };
+    const requests = stubFetch(undefined, [QUIZ_LIST_ITEM], [], disconnectedCourse, {
+      results: [disconnectedCourse],
+      next: null,
+    });
+    renderPage();
+    await screen.findByText("Chapter 3 quiz");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+
+    const sourceSelect = (await screen.findByLabelText(/Quiz to copy/)) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(sourceSelect.options).some((o) => o.value === "7")).toBe(true),
+    );
+    fireEvent.change(sourceSelect, { target: { value: "7" } });
+
+    const targetSelect = screen.getByLabelText("Assignment") as HTMLSelectElement;
+    expect(screen.queryByLabelText("LMS assignment")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
+    );
+    expect(
+      Array.from(targetSelect.options).some((o) => o.textContent === "+ New CornMark assignment…"),
+    ).toBe(true);
+    expect(targetSelect.value).not.toBe("");
+    fireEvent.change(screen.getByLabelText("Assignment name"), {
+      target: { value: "Copied chapter quiz" },
+    });
+    fireEvent.change(screen.getByLabelText("Points possible"), {
+      target: { value: "30" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate quiz" }));
+
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/assignments/local/" &&
+            r.method === "POST" &&
+            (r.body as { name?: string }).name === "Copied chapter quiz" &&
+            (r.body as { points_possible?: string }).points_possible === "30",
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/quizzes/duplicate/" &&
+            r.method === "POST" &&
+            (r.body as { assignment_id?: number }).assignment_id === 42,
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("Quiz detail")).toBeInTheDocument();
+  });
+
+  it("does not offer inline assignment creation to a TA target on a disconnected course", async () => {
+    const disconnectedTaCourse = {
+      ...COURSE,
+      role: "ta",
+      has_lms: false,
+      lms_provider: null,
+    };
+    stubFetch(undefined, [QUIZ_LIST_ITEM], [], disconnectedTaCourse, {
+      results: [
+        disconnectedTaCourse,
+        { ...COURSE, id: "2", name: "Bio 102", role: "instructor" },
+      ],
+      next: null,
+    });
+    renderPage();
+    await screen.findByText("Chapter 3 quiz");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+
+    const targetSelect = (await screen.findByLabelText("Assignment")) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
+    );
+    expect(
+      Array.from(targetSelect.options).some((o) => o.textContent === "+ New CornMark assignment…"),
+    ).toBe(false);
+    expect(screen.queryByLabelText("Assignment name")).not.toBeInTheDocument();
+  });
+
+  it("offers inline assignment creation when duplicating into an LTI-linked course", async () => {
+    const ltiCourse = { ...COURSE, has_lms: true, lms_provider: "lti" };
+    stubFetch(undefined, [QUIZ_LIST_ITEM], [], ltiCourse, {
+      results: [ltiCourse],
+      next: null,
+    });
+    renderPage();
+    await screen.findByText("Chapter 3 quiz");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+
+    const targetSelect = (await screen.findByLabelText("LMS assignment")) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
+    );
+    expect(
+      Array.from(targetSelect.options).some((o) => o.textContent === "+ New CornMark assignment…"),
+    ).toBe(true);
+  });
 });

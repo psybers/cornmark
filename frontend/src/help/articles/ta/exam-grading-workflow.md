@@ -11,7 +11,7 @@ As a TA you work inside the same exam pipeline instructors use — **Outline →
 
 The **Settings** tab holds assignment-level exam settings, including the regrade-request window. Instructors and TAs can edit that window and delete an unused exam configuration after any scan batches have been removed; later structural/template changes remain instructor-only.
 
-You can also use **Duplicate** to copy an exam into this course when the source exam belongs to another course where you are an instructor. Courses where you are only a TA do not appear as sources, and duplication is disabled if you have no instructor role anywhere. The copy is an unpublished draft only: scan batches, packet matches, grades, and history never carry over.
+You can also use **Duplicate** to copy an exam into this course when the source exam belongs to another course where you are an instructor. Courses where you are only a TA do not appear as sources, and duplication is disabled if you have no instructor role anywhere. The copy is an unpublished draft only: scan batches, packet matches, grades, and history never carry over. When the target is an LTI-linked or disconnected course you instruct, the target picker also offers **+ New CornMark assignment…**; otherwise choose an existing unmapped assignment.
 
 ## Scan batches and matching
 
