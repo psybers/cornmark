@@ -25,8 +25,13 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev
 COPY backend/ ./
 COPY --from=frontend /build/frontend/dist /app/frontend-dist
+# Software version stamp (ADR 0134): compose passes CORNMARK_VERSION as a
+# build arg (git describe output); "dev" when unstamped.
+ARG CORNMARK_VERSION=dev
 ENV DJANGO_FRONTEND_DIST=/app/frontend-dist \
-    PATH="/app/backend/.venv/bin:$PATH"
+    PATH="/app/backend/.venv/bin:$PATH" \
+    CORNMARK_VERSION=${CORNMARK_VERSION}
+
 
 EXPOSE 8000
 # Collect static assets (WhiteNoise) then serve Django. The worker service

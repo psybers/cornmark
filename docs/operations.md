@@ -127,10 +127,11 @@ implementation open). Before production:
 
 ## 4. Deploy and upgrade
 
-First deploy:
+First deploy (the version arg stamps the image — ADR 0134; see
+DEVELOPMENT.md "Versioning and releases"):
 
 ```sh
-docker compose up -d --build
+CORNMARK_VERSION=$(git describe --tags --always --dirty) docker compose up -d --build
 docker compose exec web python manage.py migrate
 docker compose exec web python manage.py createsuperuser   # Django admin only; no public app signup
 docker compose exec web python manage.py check --deploy    # review warnings
@@ -142,7 +143,7 @@ Upgrade:
 
 ```sh
 git pull --ff-only            # or checkout the release tag
-docker compose build
+CORNMARK_VERSION=$(git describe --tags --always --dirty) docker compose build
 # Recreate ONLY web on the new image; workers/beat keep running the
 # previous image until migrations have run.
 docker compose up -d web

@@ -5650,6 +5650,7 @@ export interface components {
         /** @description Public deployment flags the SPA needs before authentication. */
         AppConfig: {
             demo_mode: boolean;
+            version: string;
             lms_providers: components["schemas"]["LmsProvider"][];
         };
         Approval: {

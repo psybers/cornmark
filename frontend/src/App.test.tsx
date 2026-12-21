@@ -54,6 +54,39 @@ describe("AppShell", () => {
     ).toHaveAttribute("target", "_blank");
   });
 
+  it("shows the backend-reported version stamp in the footer", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/api/v1/config/") {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                demo_mode: false,
+                version: "v0.9.0-3-gabcdef1",
+                lms_providers: [],
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            ),
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              code: "unauthenticated",
+              detail: "Authentication credentials were not provided.",
+              request_id: "test",
+            }),
+            { status: 401, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      }),
+    );
+    renderAt("/");
+    expect(await screen.findByText(/Version v0\.9\.0-3-gabcdef1/)).toBeInTheDocument();
+  });
+
   it("shows a static overview instead of course errors when logged out", async () => {
     renderAt("/");
     expect(
