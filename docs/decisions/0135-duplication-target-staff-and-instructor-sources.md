@@ -1,4 +1,4 @@
-# ADR 0134: Duplication target staff and instructor-only sources
+# ADR 0135: Duplication target staff and instructor-only sources
 
 - Status: Accepted.
 - Source: User decision on 2026-12-20 — duplication should be available to any course staff member, but duplication sources must be limited to courses where that user is an instructor; users with no instructor role anywhere cannot duplicate.

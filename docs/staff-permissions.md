@@ -106,7 +106,7 @@ non-members receive 404.
   The source assessment must come from a course where the requester is an
   instructor; TA-only source courses are forbidden, non-membership remains hidden,
   and the duplication action is disabled for users with no instructor role in any
-  course (ADR 0134). Copying produces inactive/draft configuration only — never
+  course (ADR 0135). Copying produces inactive/draft configuration only — never
   submissions, attempts, grades, scan/match state, review/export state, or history.
 - Start, cancel, retry, and view answer-grouping analysis runs; edit groups and use
   group grading. This lifecycle sharing is feature-specific (ADR 0127); generic course
@@ -124,7 +124,7 @@ non-members receive 404.
   join-request decisions are deliberately shared with TAs under ADR 0128, and operational
   exam scan ingestion/matching is deliberately shared under ADR 0129, and initial exam
   creation/settings/unused deletion are deliberately shared under ADR 0132, and
-  duplication uses shared target-staff/instructor-source scoping under ADR 0134.
+  duplication uses shared target-staff/instructor-source scoping under ADR 0135.
 - Enforcement sites: `backend/apps/courses/api.py` (`_require_instructor` for
   instructor-only staff administration, `_course_and_student_join_manager` for the
   shared student join-request boundary),
