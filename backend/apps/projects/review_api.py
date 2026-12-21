@@ -32,7 +32,7 @@ from apps.projects.models import (
 def _instructor_only(membership: CourseMember) -> None:
     if membership.role != CourseMember.Role.INSTRUCTOR:
         raise exceptions.PermissionDenied(
-            "Only course instructors can approve reviews or export grades."
+            "Only course instructors can approve reviews."
         )
 
 

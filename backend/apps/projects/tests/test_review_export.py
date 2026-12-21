@@ -885,6 +885,37 @@ def test_export_item_writes_approved_total_once(
     assert call["comment"] is None  # total-only passback
 
 
+def test_ta_delegated_export_job_is_processed_by_worker(
+    private_root: Path,
+    project: CodeProject,
+    learner: Any,
+    instructor: User,
+    ta: User,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+    members: None,
+) -> None:
+    """ADR 0136: under the default all-staff grade-export policy a fresh
+    TA-requested export job must be processed by the worker, not revoked
+    by the requester-authorization check (no instructor-owned job is
+    involved)."""
+    _approved_complete_project(private_root, project, learner, instructor)
+    from apps.projects import export as export_mod
+
+    batch = export_mod.start_export(project=project, actor=ta)
+    assert batch.items.count() == 1
+    job = batch.job
+    assert job is not None
+    assert _run_job_body(job.pk) is True
+
+    job.refresh_from_db()
+    assert job.status == Job.Status.SUCCEEDED
+    item = batch.items.get()
+    item.refresh_from_db()
+    assert item.status == ProjectExportItem.Status.ACCEPTED
+    assert len(recorder.calls) == 1
+
+
 def test_export_item_recheck_blocks_write_after_revision_change(
     private_root: Path,
     project: CodeProject,

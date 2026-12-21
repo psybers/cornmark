@@ -19,7 +19,7 @@ from django.test import Client
 from apps.accounts.models import User
 from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
-from apps.jobs.models import JobItem
+from apps.jobs.models import Job, JobItem
 from apps.jobs.tasks import _run_job_body
 from apps.lms.adapter import LMSAmbiguousError, ProviderPage, ProviderSubmission
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
@@ -368,6 +368,34 @@ def test_export_writes_approved_totals_once(
     assert call["comment"] is None  # total-only passback
     assert {c["user_id"] for c in recorder.calls} == {"s1", "s2"}
     assert all(c["grade"] == Decimal("10.00") for c in recorder.calls)
+
+
+def test_ta_delegated_export_job_is_processed_by_worker(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    ta: User,
+    members: None,
+    learner: Any,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+) -> None:
+    """ADR 0136: under the default all-staff grade-export policy a fresh
+    TA-requested export job must be processed by the worker, not revoked
+    by the requester-authorization check (no instructor-owned job is
+    involved)."""
+    _released_quiz(quiz, instructor, [learner])
+    batch = export_mod.start_export(quiz=quiz, actor=ta)
+    assert batch.job is not None
+
+    assert _run_job_body(batch.job.pk) is True
+
+    batch.job.refresh_from_db()
+    assert batch.job.status == Job.Status.SUCCEEDED
+    item = batch.items.get()
+    item.refresh_from_db()
+    assert item.status == QuizExportItem.Status.ACCEPTED
+    assert len(recorder.calls) == 1
 
 
 def test_manual_roster_export_item_is_not_sent_to_lms(

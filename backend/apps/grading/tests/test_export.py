@@ -413,6 +413,42 @@ def test_export_writes_approved_totals_only(
 
 
 @pytest.mark.django_db
+def test_ta_delegated_export_job_is_processed_by_worker(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    ta: User,
+    members: None,
+    published: None,
+    recorder: _Recorder,
+) -> None:
+    """ADR 0136: under the default all-staff grade-export policy a fresh
+    TA-requested export job must be processed by the worker, not revoked
+    by the requester-authorization check (no instructor-owned job is
+    involved)."""
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf, instructor, "8.00")
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+
+    client.force_login(ta)
+    resp = client.post(_export_url(course, assignment))
+    assert resp.status_code == 202, resp.content
+    batch = ExportBatch.objects.get(pk=resp.json()["id"])
+
+    _run_batch(batch)
+
+    batch.refresh_from_db()
+    assert batch.job is not None
+    assert batch.job.status == Job.Status.SUCCEEDED
+    item = batch.items.get()
+    assert item.status == ExportItem.Status.ACCEPTED
+    assert len(recorder.calls) == 1
+
+
+@pytest.mark.django_db
 def test_export_job_is_deduped_per_course(
     client: Client,
     course: Course,
