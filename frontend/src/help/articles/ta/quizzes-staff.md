@@ -11,6 +11,8 @@ Quizzes are timed assessments linked to course assignments, with auto-grading pl
 
 On the course **Quizzes** tab, **New quiz** links an unmapped assignment. You can set open/due overrides and an optional per-attempt time limit, choose pagination/shuffling behavior, publish or unpublish the quiz, and write the student-facing Markdown description. **Preview as student** shows the learner view.
 
+You can use **Duplicate** to copy a quiz's settings and question tree into a new draft in this course when its source belongs to a course where you are an instructor. Courses where you are only a TA do not appear as sources, and duplication is disabled if you have no instructor role anywhere. Attempts, responses, grades, releases, and history never carry over.
+
 When LMS assignment metadata changes, review prompts on the quizzes page let you adopt the LMS value, keep an override, or dismiss the prompt.
 
 ## Questions

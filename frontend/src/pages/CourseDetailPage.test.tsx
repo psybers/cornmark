@@ -86,6 +86,7 @@ function stubFetch(
   },
   courseRole = "instructor",
   course: unknown = COURSE,
+  courseRows: unknown = COURSES,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -96,7 +97,7 @@ function stubFetch(
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
     if (url === "/api/v1/courses/" && method === "GET") {
-      return Promise.resolve(jsonResponse(COURSES));
+      return Promise.resolve(jsonResponse(courseRows));
     }
     if (url === "/api/v1/courses/2/assignments/" && method === "GET") {
       return Promise.resolve(jsonResponse(OTHER_COURSE_ASSIGNMENTS));
@@ -172,11 +173,15 @@ describe("CourseDetailPage exams", () => {
     );
   });
 
-  it("shows exam creation and template links but hides duplication for TAs", async () => {
-    stubFetch(undefined, "ta");
+  it("shows exam creation and template links but disables duplication for a TA with no instructor roles", async () => {
+    stubFetch(undefined, "ta", COURSE, {
+      results: [{ ...COURSE, id: "1", role: "ta" }],
+      next: null,
+    });
     renderPage();
     expect(await screen.findByText("Midterm")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Duplicate" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Duplicate" })).toBeDisabled();
+    expect(screen.getByText("Requires an instructor role in at least one course.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New exam" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Template" })).toHaveAttribute(
       "href",
@@ -193,6 +198,45 @@ describe("CourseDetailPage exams", () => {
     expect(screen.getByRole("link", { name: "Midterm" })).toHaveAttribute(
       "href",
       "/courses/1/exams/5/verify-matches",
+    );
+  });
+
+  it("lets a TA duplicate from another course they instruct into the current course", async () => {
+    const requests = stubFetch(undefined, "ta", COURSE, {
+      results: [
+        { ...COURSE, id: "1", name: "Bio 101", role: "ta" },
+        { ...COURSE, id: "2", name: "Bio 102", role: "instructor" },
+      ],
+      next: null,
+    });
+    renderPage();
+    expect(await screen.findByText("Midterm")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+
+    const sourceCourse = screen.getByLabelText("Source course") as HTMLSelectElement;
+    expect(sourceCourse.value).toBe("2");
+    expect(Array.from(sourceCourse.options).map((o) => o.value)).toEqual(["2"]);
+    const targetCourse = screen.getByLabelText("Target course") as HTMLSelectElement;
+    expect(targetCourse.value).toBe("1");
+    expect(Array.from(targetCourse.options).map((o) => o.value)).toEqual(["1", "2"]);
+
+    const sourceSelect = (await screen.findByLabelText(/Exam to copy/)) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(sourceSelect.options).some((o) => o.value === "21")).toBe(true),
+    );
+    fireEvent.change(sourceSelect, { target: { value: "21" } });
+    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    fireEvent.change(targetSelect, { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate exam" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/assignments/6/exam-duplicate/" &&
+            r.method === "POST" &&
+            (r.body as { source_assignment_id?: number }).source_assignment_id === 21,
+        ),
+      ).toBe(true),
     );
   });
 

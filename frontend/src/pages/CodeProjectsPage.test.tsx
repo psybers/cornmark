@@ -210,6 +210,7 @@ function stubFetch(
   syncPrompts: unknown[] = [],
   projects: unknown[] = [PROJECT_LIST_ITEM],
   course: unknown = COURSE,
+  courseRows: unknown = COURSES,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const remainingPrompts = [...syncPrompts];
@@ -221,7 +222,7 @@ function stubFetch(
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
     if (url === "/api/v1/courses/" && method === "GET") {
-      return Promise.resolve(jsonResponse(COURSES));
+      return Promise.resolve(jsonResponse(courseRows));
     }
     if (url === "/api/v1/courses/2/code-projects/" && method === "GET") {
       return Promise.resolve(jsonResponse(OTHER_COURSE_PROJECTS));
@@ -581,6 +582,58 @@ describe("CodeProjectsPage", () => {
       /LMS assignment/,
     )) as HTMLSelectElement;
     expect(select.value).toBe("");
+  });
+
+  it("disables project duplication for a TA with no instructor roles", async () => {
+    stubFetch(undefined, DEFAULT_LANGUAGES, [], [PROJECT_LIST_ITEM], { ...COURSE, role: "ta" }, {
+      results: [{ ...COURSE, id: "1", role: "ta" }],
+      next: null,
+    });
+    renderPage();
+    await screen.findByText("Project 1");
+    expect(screen.getByRole("button", { name: "Duplicate" })).toBeDisabled();
+    expect(screen.getByText("Requires an instructor role in at least one course.")).toBeInTheDocument();
+  });
+
+  it("lets a TA duplicate from another course they instruct", async () => {
+    const requests = stubFetch(undefined, DEFAULT_LANGUAGES, [], [PROJECT_LIST_ITEM], { ...COURSE, role: "ta" }, {
+      results: [
+        { ...COURSE, id: "1", name: "Bio 101", role: "ta" },
+        { ...COURSE, id: "2", name: "Bio 102", role: "instructor" },
+      ],
+      next: null,
+    });
+    renderPage();
+    await screen.findByText("Project 1");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+
+    const sourceCourse = screen.getByLabelText("Source course") as HTMLSelectElement;
+    expect(sourceCourse.value).toBe("2");
+    expect(Array.from(sourceCourse.options).map((o) => o.value)).toEqual(["2"]);
+    const targetCourse = screen.getByLabelText("Target course") as HTMLSelectElement;
+    expect(targetCourse.value).toBe("1");
+
+    const sourceSelect = (await screen.findByLabelText(/Code project to copy/)) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(sourceSelect.options).some((o) => o.value === "8")).toBe(true),
+    );
+    fireEvent.change(sourceSelect, { target: { value: "8" } });
+    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
+    );
+    fireEvent.change(targetSelect, { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate project" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/code-projects/duplicate/" &&
+            r.method === "POST" &&
+            (r.body as { source_project_id?: number }).source_project_id === 8,
+        ),
+      ).toBe(true),
+    );
   });
 
   it("duplicates a project within the same course", async () => {

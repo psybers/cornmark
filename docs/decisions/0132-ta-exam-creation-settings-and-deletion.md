@@ -4,7 +4,7 @@
 - Source: User decision on 2026-12-14 — TAs should be able to change exam regrade windows and manage the exam lifecycle analogously to PDF assignments: create an exam for an existing LMS assignment, edit its settings, and delete it when service rules allow.
 - Affected phases: Phase 3 exam setup/scan ingestion, Phase 19 regrade requests, and Phase 6/9 data-integrity interactions; no review-approval, LMS-export, staff-administration, template-revision, or post-grading identity-correction permission is widened.
 - Supersedes: None.
-- Superseded by: None.
+- Superseded by: Partially superseded by [ADR 0135](0135-duplication-target-staff-and-instructor-sources.md) for exam-duplication target membership only.
 - Amends: [ADR 0129](0129-ta-exam-scan-ingestion-and-matching.md) by moving initial exam creation, assignment-level regrade-window edits, and guarded exam deletion into the shared instructor/TA boundary while leaving subsequent template-structure management instructor-only.
 
 ## Context and problem
@@ -27,7 +27,7 @@ Course instructors and TAs may edit the assignment-level regrade-request window 
 
 Course instructors and TAs may delete an uploaded-scan exam configuration through `DELETE .../exam-template/` only while it is unused. Deletion is refused when any scan batch exists or when submission work other than placeholder missing rows exists. Staff may first delete eligible scan batches under the existing batch-deletion rules, then delete the exam configuration. Deletion removes the exam template, versions, and immutable revision rows; it reverts ingestion mode to `lms_submissions` and leaves the shared outline/rubric draft on the assignment, mirroring PDF-assignment profile deletion.
 
-Later blank-template replacement, region/settings revision creation, template-version create/edit/question configuration, template renders used for markup, crop previews, exam duplication, post-grading identity correction, outline/rubric/setup publication, review approval, LMS export/reconciliation, staff administration, invites, and generic job management remain instructor-only or otherwise unchanged. Unrelated users remain unauthorized and receive the existing hidden-course response.
+Later blank-template replacement, region/settings revision creation, template-version create/edit/question configuration, template renders used for markup, crop previews, exam duplication target membership (instructor-only at the time of this decision; see partial supersession by ADR 0135), post-grading identity correction, outline/rubric/setup publication, review approval, LMS export/reconciliation, staff administration, invites, and generic job management remain instructor-only or otherwise unchanged. Unrelated users remain unauthorized and receive the existing hidden-course response.
 
 ## Rationale
 

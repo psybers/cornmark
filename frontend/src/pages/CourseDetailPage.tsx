@@ -5,6 +5,7 @@ import {
   createLocalAssignment,
   getCourse,
   listAllAssignments,
+  listAllCourses,
   type Assignment,
 } from "../api/client";
 import {
@@ -28,8 +29,10 @@ import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { DuplicateAction } from "../components/DuplicateAction";
 import { InlineRouterLink } from "../components/InlineLink";
 import { formatPoints } from "../lib/points";
+import { type DuplicationCourseRow } from "../lib/duplication";
 
 function isExamMapped(assignment: Assignment): boolean {
   return (
@@ -61,6 +64,7 @@ export function CourseDetailPage() {
   const { courseId } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
+  const [courses, setCourses] = useState<DuplicationCourseRow[] | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
   const [isStaff, setIsStaff] = useState(false);
   const [canCreateLocal, setCanCreateLocal] = useState(false);
@@ -72,11 +76,13 @@ export function CourseDetailPage() {
   const load = useCallback(async () => {
     if (!courseId) return;
     try {
-      const [course, a] = await Promise.all([
+      const [course, a, courseRows] = await Promise.all([
         getCourse(courseId),
         listAllAssignments(courseId),
+        listAllCourses(),
       ]);
       setAssignments(a);
+      setCourses(courseRows);
       setIsInstructor(course.role === "instructor");
       setIsStaff(course.role === "instructor" || course.role === "ta");
       setCanCreateLocal(
@@ -93,6 +99,8 @@ export function CourseDetailPage() {
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+
+  const canDuplicate = (courses ?? []).some((c) => c.role === "instructor");
 
   if (error && !assignments) {
     return (
@@ -123,13 +131,7 @@ export function CourseDetailPage() {
         actions={
           isStaff ? (
             <>
-              {isInstructor ? (
-                <Button variant="secondary" size="lg" className="border-sky-700 text-sky-700 hover:bg-sky-50"
-                  onClick={() => setShowDuplicate(true)}
-                >
-                  Duplicate
-                </Button>
-              ) : null}
+              <DuplicateAction enabled={canDuplicate} onClick={() => setShowDuplicate(true)} />
               {!showNewExam ? (
                 <Button variant="primary" size="lg"
                   onClick={() => setShowNewExam(true)}
@@ -145,6 +147,7 @@ export function CourseDetailPage() {
       {showDuplicate && courseId ? (
         <DuplicateExamDialog
           currentCourseId={courseId}
+          courses={courses ?? []}
           onCancel={() => setShowDuplicate(false)}
           onDuplicated={(result, targetCourseId) => {
             void navigate(

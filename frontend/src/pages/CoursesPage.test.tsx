@@ -820,15 +820,18 @@ describe("CourseExamsPage", () => {
     );
   });
 
-  it("shows the New exam action to TAs while hiding duplication", async () => {
+  it("shows the New exam action to a TA while disabling duplication with no instructor roles", async () => {
+    const taCourse = { ...COURSE, role: "ta" };
     stubApi({
-      "/api/v1/courses/c1/": { ...COURSE, role: "ta" },
+      "/api/v1/courses/c1/": taCourse,
+      "/api/v1/courses/": { count: 1, next: null, previous: null, results: [taCourse] },
     });
     renderApp("/courses/c1/exams");
 
     expect(await screen.findByRole("cell", { name: "Quiz 1 Open" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New exam" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Duplicate" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Duplicate" })).toBeDisabled();
+    expect(screen.getByText("Requires an instructor role in at least one course.")).toBeInTheDocument();
   });
 });
 

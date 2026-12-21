@@ -281,10 +281,10 @@ class ExamDuplicateResultSerializer(serializers.Serializer[Any]):
 class ExamDuplicateView(APIView):
     """POST copy another exam's outline + template onto this assignment.
 
-    The URL assignment is the *target*; ``source_assignment_id`` may
-    belong to any course where the requester is an instructor. The copy
-    is always an unpublished draft — no batches, packets, matches, or
-    grading state carry over.
+    The URL assignment is the *target* in a course where the requester is
+    staff; ``source_assignment_id`` may belong to any course where the
+    requester is an instructor. The copy is always an unpublished draft —
+    no batches, packets, matches, or grading state carry over.
     """
 
     @extend_schema(
@@ -292,7 +292,7 @@ class ExamDuplicateView(APIView):
         responses={201: ExamDuplicateResultSerializer},
     )
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
-        _course, target = _course_assignment_instructor(request, course_id, assignment_id)
+        _course, target = _course_assignment_staff(request, course_id, assignment_id)
         serializer = ExamDuplicateRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         source_id = cast(int, serializer.validated_data["source_assignment_id"])
@@ -301,7 +301,9 @@ class ExamDuplicateView(APIView):
         if membership is None:
             raise Http404
         if membership.role != CourseMember.Role.INSTRUCTOR:
-            raise exceptions.PermissionDenied("Only course instructors can duplicate exams.")
+            raise exceptions.PermissionDenied(
+                "Duplication sources require instructor membership in the source course."
+            )
         result = services.duplicate_exam(
             source_assignment=source, target_assignment=target, actor=request.user
         )
