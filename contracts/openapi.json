@@ -42467,6 +42467,9 @@
                     "demo_mode": {
                         "type": "boolean"
                     },
+                    "version": {
+                        "type": "string"
+                    },
                     "lms_providers": {
                         "type": "array",
                         "items": {
@@ -42476,7 +42479,8 @@
                 },
                 "required": [
                     "demo_mode",
-                    "lms_providers"
+                    "lms_providers",
+                    "version"
                 ]
             },
             "Approval": {

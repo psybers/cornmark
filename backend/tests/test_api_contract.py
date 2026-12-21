@@ -31,6 +31,10 @@ def test_config_endpoint_is_public_and_reports_demo_mode(api_client: Client) -> 
     assert response.status_code == 200
     body = response.json()
     assert body["demo_mode"] is False
+    # Version stamp (ADR 0134): non-empty in every environment; "dev" is
+    # the unstamped fallback, a git-describe string otherwise.
+    assert isinstance(body["version"], str)
+    assert body["version"]
     providers = {p["key"]: p for p in body["lms_providers"]}
     assert providers["canvas"]["credential"] == "token"
     assert providers["canvas"]["demo_allowed"] is False

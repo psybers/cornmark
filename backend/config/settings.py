@@ -599,6 +599,36 @@ DEFAULT_FROM_EMAIL = _env_str("DJANGO_DEFAULT_FROM_EMAIL", "CornMark <noreply@co
 # enabled where live LMS writes are possible.
 DEMO_MODE = _env_flag("CORNMARK_DEMO_MODE")
 
+
+def _version() -> str:
+    """Software version stamp surfaced by the config endpoint (ADR 0134).
+
+    Deployments stamp the image with CORNMARK_VERSION (see DEVELOPMENT.md);
+    in a source checkout fall back to `git describe` so dev/test runs still
+    report something meaningful. Never raises — "dev" is the last resort.
+    """
+    stamped = os.environ.get("CORNMARK_VERSION", "").strip()
+    if stamped:
+        return stamped
+    try:
+        import subprocess
+
+        result = subprocess.run(
+            ["git", "describe", "--tags", "--always", "--dirty"],
+            cwd=BASE_DIR.parent,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout.strip()
+    except Exception:
+        pass
+    return "dev"
+
+
+VERSION = _version()
+
 SECURE_SSL_REDIRECT = _env_flag("DJANGO_SECURE_SSL_REDIRECT", default=not DEBUG)
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

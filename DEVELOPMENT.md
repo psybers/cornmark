@@ -35,7 +35,7 @@ Backend and frontend commands are documented in the register below; the Compose 
 | Migrations | `uv run python manage.py makemigrations` / `migrate` (from `backend/`, with `DJANGO_DEBUG=1`); in Compose: `docker compose exec web python manage.py migrate` | Phase 0 |
 | First superadmin | `DJANGO_SUPERUSER_PASSWORD=... uv run python manage.py createsuperuser --noinput --email <email>` | Phase 0–1 |
 | Auth endpoints | `GET /api/v1/auth/csrf/` (bootstrap token+cookie), `POST /api/v1/auth/login/`, `POST /api/v1/auth/logout/`, `GET /api/v1/auth/me/`, `POST /api/v1/auth/password-reset/` and `POST /api/v1/auth/password-reset/confirm/` (enumeration-safe reset flow); M5: `POST /api/v1/registrations/` (student self-registration), `GET /api/v1/courses/<id>/registrations/` + `POST .../registrations/<id>/{approve,reject,revoke}/` (instructor workflow), `GET /api/v1/learner/enrollments/` (approved learner scope) | Phase 1; registrations Phase 14 |
-| App config | `GET /api/v1/config/` → `{demo_mode}` — public deployment flags the signed-out SPA needs (drives the demo-accounts note on the login page) | post-M8 |
+| App config | `GET /api/v1/config/` → `{demo_mode, version, lms_providers}` — public deployment flags the signed-out SPA needs (drives the demo-accounts note on the login page; `version` is the software version stamp, ADR 0134) | post-M8 |
 | Lint/format/typechecks | Ruff, mypy/django-stubs, ESLint, TypeScript, selected formatter | Backend: `cd backend && uv run ruff check . && uv run ruff format .` and `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` |
 | Backend/frontend tests | pytest/pytest-django, Vitest/React Testing Library | Backend: `cd backend && uv run pytest` |
 | Browser tests | Playwright (`frontend/playwright.config.ts`, `frontend/e2e/`, `pnpm test:e2e`) | Live specs need `reset_demo` + `--workers=1` (see test prerequisites). Requires `cd frontend && pnpm exec playwright install chromium` once |
@@ -197,6 +197,18 @@ Use Django migrations and PostgreSQL integration tests. Preserve data/history; d
 Use Decimal point storage and string API representations. Preserve immutable submission/configuration versions and audit entries. Do not move grades between students through generic admin edits; use the confirmed packet-correction workflow.
 
 Generate the OpenAPI schema and TypeScript types when API contracts change, review the artifacts, and run the drift check. Document pagination, decimal serialization, validation errors, revisions, and auth/CSRF errors. Do not manually patch generated types to conceal disagreement.
+
+## Versioning and releases (ADR 0134)
+
+Git tags are the authoritative software version. When a milestone or coherent change set lands on `main`, tag it: `git tag v0.x.y && git push origin v0.x.y` (pre-1.0 while phases complete; use a CHANGELOG or GitHub release notes to say what the tag means). Until the first tag exists the stamp is a short commit SHA, which is still unique and useful.
+
+The running deployment is stamped with `git describe --tags --always --dirty` output at image build time. Redeploy with the version arg set:
+
+```
+CORNMARK_VERSION=$(git describe --tags --always --dirty) docker compose up -d --build
+```
+
+Django exposes the stamp as `version` on `GET /api/v1/config/` and the SPA footer displays it. In a source checkout (local dev/tests) Django derives the stamp from `git describe` directly; `dev` is the last-resort fallback. The `version` fields in `backend/pyproject.toml`/`frontend/package.json` are decorative — the app is not a published package — and are not the runtime source of truth.
 
 ## Operational preparation
 

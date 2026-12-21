@@ -151,7 +151,8 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0131](0131-roster-edit-delete-and-staff-role-overrides.md) | Roster edit/delete and staff role overrides | Accepted |
 | [0132](0132-ta-exam-creation-settings-and-deletion.md) | TA exam creation, regrade-window settings, and deletion | Accepted |
 | [0133](0133-grading-setup-editing-policy.md) | Course and assignment grading-setup editing policy | Accepted |
-| [0134](0135-course-staff-action-policies.md) | Course staff-action policies | Accepted |
+| [0134](0134-software-version-stamping.md) | Software version stamping (git tags, image build arg, config endpoint) | Accepted |
+| [0135](0135-course-staff-action-policies.md) | Course staff-action policies | Accepted |
 
 ## Pending decisions
 
