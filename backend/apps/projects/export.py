@@ -26,6 +26,7 @@ from django.db.models import Count, F
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.courses.models import CourseMember
 from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import register_job_kind
 from apps.lms.models import Enrollment
@@ -930,6 +931,7 @@ register_job_kind(
     export_project_item,
     item_keys=_project_export_item_keys,
     on_abandoned=_export_items_abandoned,
+    member_roles=(CourseMember.Role.INSTRUCTOR, CourseMember.Role.TA),
 )
 
 

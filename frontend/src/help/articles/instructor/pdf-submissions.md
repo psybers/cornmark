@@ -11,7 +11,7 @@ Students upload a single PDF per attempt and can **resubmit as often as they lik
 
 - The newest attempt becomes active automatically — there is no acknowledgment step.
 - Grading is allowed after the due date; unsubmitted subjects appear as **missing** and excluded work is distinct from graded zero.
-- To give a student (or a whole submission group) more time, create an **assignment extension** on the course **Extensions** tab — it sets a later absolute deadline for that scope only; the upload window, page selections, and learner view all honor it. Extensions are instructor-only; TAs can view them.
+- To give a student (or a whole submission group) more time, create an **assignment extension** on the course **Extensions** tab — it sets a later absolute deadline for that scope only; the upload window, page selections, and learner view all honor it. Extension management follows the course extension-management policy: instructor-only by default, or all staff when an instructor changes the setting. TAs can always view them.
 - **Excluding or reinstating a submission** (with a required reason) is instructor-only.
 
 ![Assignment submissions](images/pdf-submissions.png)

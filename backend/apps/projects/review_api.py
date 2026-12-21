@@ -2,9 +2,8 @@
 
 Staff (instructors *and* TAs) read the best-attempt selection, release
 state, regrade progress, and export batch history, and TAs may trigger
-a manual regrade. Review approval and every export mutation are
-instructor-only — the deliberate M5 TA broadening covers project
-authoring/grading, never LMS export (PLAN.md §3, ADR 0038 scope).
+a manual regrade. Review approval remains instructor-only, while export
+mutations follow the course grade-export policy (ADR 0136).
 """
 
 from typing import Any, cast
@@ -16,6 +15,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.courses import permissions as course_permissions
 from apps.courses.models import CourseMember
 from apps.lms.models import Enrollment
 from apps.projects import export, regrade, selection, statistics
@@ -31,9 +31,7 @@ from apps.projects.models import (
 
 def _instructor_only(membership: CourseMember) -> None:
     if membership.role != CourseMember.Role.INSTRUCTOR:
-        raise exceptions.PermissionDenied(
-            "Only course instructors can approve reviews or export grades."
-        )
+        raise exceptions.PermissionDenied("Only course instructors can approve reviews.")
 
 
 # --- Serializers ---
@@ -301,8 +299,9 @@ class ProjectRegradeView(APIView):
 class ProjectExportListCreateView(APIView):
     """GET export batches / POST start an approved export.
 
-    Members read batch history; only instructors may start an export,
-    and only against a current review approval. The batch binds
+    Members read batch history; staff permitted by the course grade-export
+    policy may start an export, and only against a current review approval.
+    The batch binds
     ``results_revision``, version, destination, and immutable
     per-learner targets; the worker re-verifies all of it before each
     remote write.
@@ -321,8 +320,8 @@ class ProjectExportListCreateView(APIView):
         responses={202: ProjectExportBatchSerializer, 409: dict},
     )
     def post(self, request: Request, course_id: str, project_id: int) -> Response:
-        _course, project, membership = _project(request, course_id, project_id)
-        _instructor_only(membership)
+        course, project, membership = _project(request, course_id, project_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = export.start_export(project=project, actor=cast(User, request.user))
         payload = next(b for b in export.export_batches(project=project) if b["id"] == batch.pk)
         return Response(ProjectExportBatchSerializer(payload).data, status=status.HTTP_202_ACCEPTED)
@@ -331,7 +330,7 @@ class ProjectExportListCreateView(APIView):
 class ProjectExportReexportView(APIView):
     """POST start a targeted re-export of diverged learners (ADR 0072).
 
-    Instructor-only, same current-approval requirement as a full export.
+    Policy-gated, with the same current-approval requirement as a full export.
     Writes only the learners whose latest accepted export total differs
     from the approved snapshot total — never the full roster. Marked
     learners absent from the approved complete set stay flagged: the
@@ -345,8 +344,8 @@ class ProjectExportReexportView(APIView):
         responses={202: ProjectExportBatchSerializer, 409: dict},
     )
     def post(self, request: Request, course_id: str, project_id: int) -> Response:
-        _course, project, membership = _project(request, course_id, project_id)
-        _instructor_only(membership)
+        course, project, membership = _project(request, course_id, project_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = export.start_reexport(project=project, actor=cast(User, request.user))
         payload = next(b for b in export.export_batches(project=project) if b["id"] == batch.pk)
         return Response(ProjectExportBatchSerializer(payload).data, status=status.HTTP_202_ACCEPTED)
@@ -369,7 +368,7 @@ class ProjectExportDetailView(APIView):
 class ProjectExportReconcileView(APIView):
     """POST reconcile a batch's uncertain items via provider read-back.
 
-    Instructor-only. Reads the remote score back for each ``uncertain``
+    Policy-gated. Reads the remote score back for each ``uncertain``
     item and reclassifies it ``accepted``/``failed``; it never triggers
     a remote write (ADR 0035).
     """
@@ -381,8 +380,8 @@ class ProjectExportReconcileView(APIView):
         responses={200: ProjectExportBatchDetailSerializer, 404: dict},
     )
     def post(self, request: Request, course_id: str, project_id: int, batch_id: int) -> Response:
-        _course, project, membership = _project(request, course_id, project_id)
-        _instructor_only(membership)
+        course, project, membership = _project(request, course_id, project_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = export.reconcile_export(project=project, batch_id=batch_id)
         if batch is None:
             raise exceptions.NotFound()
@@ -394,7 +393,7 @@ class ProjectExportReconcileView(APIView):
 class ProjectExportRetryView(APIView):
     """POST retry a batch's definite-failure items.
 
-    Instructor-only. Resets ``failed`` items to pending and re-enqueues
+    Policy-gated. Resets ``failed`` items to pending and re-enqueues
     them on the course export job — accepted/sent outcomes are never
     repeated. ``uncertain`` items must be reconciled first; a stale
     approval, revision, destination, or active job returns 409.
@@ -407,8 +406,8 @@ class ProjectExportRetryView(APIView):
         responses={202: ProjectExportBatchSerializer, 404: dict, 409: dict},
     )
     def post(self, request: Request, course_id: str, project_id: int, batch_id: int) -> Response:
-        _course, project, membership = _project(request, course_id, project_id)
-        _instructor_only(membership)
+        course, project, membership = _project(request, course_id, project_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = export.retry_export(
             project=project, batch_id=batch_id, actor=cast(User, request.user)
         )

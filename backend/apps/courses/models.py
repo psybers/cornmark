@@ -29,6 +29,10 @@ class Course(models.Model):
         DEDUCTIVE = "deductive", _("Deductive")
         MANUAL = "manual", _("Manual")
 
+    class StaffActionPolicy(models.TextChoices):
+        INSTRUCTORS_ONLY = "instructors_only", _("Instructors only")
+        ALL_STAFF = "all_staff", _("All staff")
+
     name = models.CharField(max_length=255)
     # External provider identity and designated sync connection (PLAN.md §3).
     # Null for manually created courses; populated by LMS sync/demo seed.
@@ -99,6 +103,31 @@ class Course(models.Model):
             ("all_staff", _("All staff")),
         ),
         default="instructors_only",
+    )
+    # Course-wide staff-action policies (ADR 0136). Instructors always may
+    # act; ``all_staff`` also delegates the action to course TAs. Policy
+    # writes themselves remain instructor-only. Grade release/export and
+    # learner-roster updates default to all staff by product decision;
+    # extensions default to instructors only.
+    grade_release_policy = models.CharField(
+        max_length=20,
+        choices=StaffActionPolicy.choices,
+        default=StaffActionPolicy.ALL_STAFF,
+    )
+    grade_export_policy = models.CharField(
+        max_length=20,
+        choices=StaffActionPolicy.choices,
+        default=StaffActionPolicy.ALL_STAFF,
+    )
+    extension_management_policy = models.CharField(
+        max_length=20,
+        choices=StaffActionPolicy.choices,
+        default=StaffActionPolicy.INSTRUCTORS_ONLY,
+    )
+    roster_update_policy = models.CharField(
+        max_length=20,
+        choices=StaffActionPolicy.choices,
+        default=StaffActionPolicy.ALL_STAFF,
     )
     # Course-wide default window for learner regrade requests, counted in
     # whole days after grade release. ``0`` disables new requests;

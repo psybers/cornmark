@@ -47,6 +47,11 @@ def ta(db: None) -> User:
 
 
 @pytest.fixture
+def outsider(db: None) -> User:
+    return User.objects.create_user(email="outsider@example.com", password="pw")
+
+
+@pytest.fixture
 def members(course: Course, instructor: User, ta: User) -> None:
     CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
     CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
@@ -151,7 +156,7 @@ def test_duplicate_pdf_assignment_copies_settings_outline_rubric_and_template(
     assert default_store.open(copied_revision.object_key).read() == TEMPLATE_PDF
 
 
-def test_duplicate_pdf_assignment_api_instructor_only(
+def test_duplicate_pdf_assignment_api_requires_instructor_source(
     client: Client,
     course: Course,
     assignment: Assignment,
@@ -189,8 +194,59 @@ def test_duplicate_pdf_assignment_api_instructor_only(
     assert resp.status_code == 201, resp.content
 
 
+def test_duplicate_pdf_assignment_api_ta_target_can_copy_from_instructor_course(
+    client: Client,
+    course: Course,
+    ta: User,
+    members: None,
+) -> None:
+    """A TA in the target course can copy from a course they instruct."""
+    source_course = Course.objects.create(name="TA-led source")
+    CourseMember.objects.create(course=source_course, user=ta, role=CourseMember.Role.INSTRUCTOR)
+    source_assignment = Assignment.objects.create(
+        course=source_course,
+        external_assignment_id="ext-ta-source-pdf",
+        name="Source assignment",
+        points_possible=Decimal("10"),
+    )
+    source = services.create_pdf_assignment(course=source_course, assignment=source_assignment)
+    target = _target(course)
+    hidden_course = Course.objects.create(name="Hidden source")
+    hidden_assignment = Assignment.objects.create(
+        course=hidden_course,
+        external_assignment_id="ext-hidden-ta-source-pdf",
+        name="Hidden source assignment",
+        points_possible=Decimal("10"),
+    )
+    hidden_source = services.create_pdf_assignment(
+        course=hidden_course, assignment=hidden_assignment
+    )
+
+    client.force_login(ta)
+    resp = client.post(
+        _url(course),
+        {"source_pdf_assignment_id": hidden_source.pk, "assignment_id": target.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
+
+    resp = client.post(
+        _url(course),
+        {"source_pdf_assignment_id": source.pk, "assignment_id": target.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    assert resp.json()["assignment_id"] == target.pk
+    assert resp.json()["state"] == "draft"
+
+
 def test_duplicate_pdf_assignment_api_requires_source_instructor_and_clean_target(
-    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    outsider: User,
+    members: None,
 ) -> None:
     source = services.create_pdf_assignment(course=course, assignment=assignment)
     target_course = Course.objects.create(name="Target")
@@ -209,6 +265,14 @@ def test_duplicate_pdf_assignment_api_requires_source_instructor_and_clean_targe
     hidden_source = services.create_pdf_assignment(
         course=hidden_course, assignment=hidden_assignment
     )
+
+    client.force_login(outsider)
+    resp = client.post(
+        _url(target_course),
+        {"source_pdf_assignment_id": source.pk, "assignment_id": target.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
 
     client.force_login(instructor)
     resp = client.post(

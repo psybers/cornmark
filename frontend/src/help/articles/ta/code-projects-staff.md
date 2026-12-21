@@ -7,7 +7,7 @@ order: 20
 
 ## Creating and settings
 
-Staff — instructors and TAs — can create and edit code projects: language, schedule, attempt settings, required packages, group submissions, and whether students may add their own dependencies. The **Duplicate** button clones any project's settings and tests into a new draft on a chosen assignment in any course you belong to — submissions and history are never copied.
+Staff — instructors and TAs — can create and edit code projects: language, schedule, attempt settings, required packages, group submissions, and whether students may add their own dependencies. The **Duplicate** button clones a project's settings and tests into a new draft on a chosen assignment in any course where you are staff, but the source list is limited to courses where you are an instructor. You can therefore copy into a course you TA from another course you instruct; if you have no instructor role anywhere, duplication is disabled. Submissions and history are never copied. When the target is an LTI-linked or disconnected course you instruct, the target picker also offers **+ New CornMark assignment…**; otherwise choose an existing unmapped assignment.
 
 Publishing creates an immutable snapshot and automatically regrades retained attempts; manual scores carry forward for unchanged criteria. Publish and unpublish controls live on the **Settings** tab.
 
@@ -21,7 +21,7 @@ Manual rubric criteria are configured separately. The combined test + criteria t
 
 The **Submissions** tab tracks upload processing, attempt state, groups, and staff submissions on behalf of students. Submissions run through a sandboxed harness; per-test automated results honor visibility rules. Some infrastructure or dependency failures do not count against attempt limits. Open an attempt to inspect source files, test outcomes, released output, manual scores, comments, and annotations.
 
-When group submissions are enabled, students can form groups up to the configured size. Group members share submissions, attempt limits, cooldowns, and the exported grade. You can create or edit groups from the project's **Submissions** tab, including adding a student who is not in a group yet. The course **Extensions** tab controls extra attempts and later due dates — TAs can view extensions, but only instructors can create, edit, or delete them. See [Project submissions and groups](code-project-submissions.md).
+When group submissions are enabled, students can form groups up to the configured size. Group members share submissions, attempt limits, cooldowns, and the exported grade. You can create or edit groups from the project's **Submissions** tab, including adding a student who is not in a group yet. The course **Extensions** tab controls extra attempts and later due dates. TAs can always view extensions; they can create, edit, or delete them only when the course extension-management policy allows all staff (not the default). See [Project submissions and groups](code-project-submissions.md).
 
 ## Grading
 
@@ -33,7 +33,7 @@ Grade attempts with manual criterion scores and comments, and annotate source ra
 
 The **Review & export** tab shows completion counts, distributions, per-test and per-criterion statistics, and a total-score histogram. It is also where staff release results, resolve regrade requests, and re-evaluate selected attempts when tests change — see [Project grading, review, and export](code-project-grading.md#review-release-and-export).
 
-**Release grades to learners** publishes grades course-wide so students see outcomes, automated totals, and released feedback. The action requires inline confirmation. Release is permanent, idempotent, and available to course staff including TAs.
+**Release grades to learners** publishes grades course-wide so students see outcomes, automated totals, and released feedback. The action requires inline confirmation. Release is permanent, idempotent, and available to TAs when the course grade-release policy allows all staff (the default).
 
 Regrade requests appear after release:
 
@@ -44,8 +44,8 @@ Instructors can resolve any regrade request; TAs resolve the items described abo
 
 ## What you can't do
 
-- Approve project review totals or export grades to the LMS.
-- Create, edit, or delete extensions.
+- Approve project review totals — always instructor-only. LMS export and grade release are controlled separately by course policy.
+- Create, edit, or delete extensions unless the course extension-management policy allows all staff.
 - Manage course membership or settings.
 
 See [Coursework for students](code-projects-learner.md) for the student side.

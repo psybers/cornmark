@@ -21,6 +21,7 @@ const COURSE = {
   last_sync_error: "",
   last_roster_sync_at: "2026-01-01T00:00:00Z",
   sync_stale: false,
+  can_update_roster: true,
 };
 
 const ENROLLMENT = {
@@ -135,7 +136,11 @@ function stubApiWithReview(role: string = "instructor", postFails = false) {
     } else if (url.startsWith("/api/v1/courses/c1/registrations/")) {
       body = { count: 0, next: null, previous: null, results: [] };
     } else if (url === "/api/v1/courses/c1/") {
-      body = { ...COURSE, role };
+      body = {
+        ...COURSE,
+        role,
+        can_update_roster: role === "instructor",
+      };
     }
     const status =
       typeof body === "object" &&
@@ -239,7 +244,8 @@ function stubApiWithManualAdd(options: {
     } else if (url.startsWith("/api/v1/courses/c1/registrations/")) {
       body = paginated([]);
     } else if (url === "/api/v1/courses/c1/") {
-      body = { ...COURSE, role: options.role ?? "instructor" };
+      const role = options.role ?? "instructor";
+      body = { ...COURSE, role, can_update_roster: role === "instructor" };
     }
     return Promise.resolve(jsonResponse(body, status));
   });
@@ -712,7 +718,15 @@ describe("RosterPage", () => {
     expect(called.some((u) => u.includes("/registrations/"))).toBe(true);
     expect(called.some((u) => u.includes("/invite/"))).toBe(false);
     expect(screen.queryByText("Student join invite")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add person" })).not.toBeInTheDocument();
+    // The default all-staff roster policy lets TAs add learner rows, but the
+    // dialog still withholds course-staff roles because those create course access.
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Add person" }));
+    const dialog = screen.getByRole("dialog", { name: "Add person to roster" });
+    const roleSelect = within(dialog).getByLabelText(/^Role/);
+    expect(within(roleSelect).queryByRole("option", { name: "Student" })).not.toBeNull();
+    expect(within(roleSelect).queryByRole("option", { name: "Teaching assistant" })).toBeNull();
+    expect(within(roleSelect).queryByRole("option", { name: "Instructor" })).toBeNull();
   });
 
   it("lets an instructor clear a single review flag", async () => {

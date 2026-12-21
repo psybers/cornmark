@@ -11,14 +11,14 @@ Everything in CornMark happens inside a **course**. Staff see a list of their co
 
 Courses normally come from an LMS sync or an LTI launch, but instructors can also choose **New course** to create a CornMark-native course with no LMS connection. Disconnected courses support the same assignment types; learners join by invite code and LMS sync, submission import, and grade export stay unavailable unless the course is later linked to an LMS.
 
-Instructors edit course settings such as name/description/term/year, **anonymous grading**, default rubric scoring, and the **regrade-request window** — how many days after grade release learners may file regrade requests (default 14; 0 disables new requests). Individual assignments, quizzes, and projects can override the course default in their own settings. TAs cannot change the course default, but can edit assessment-level operational settings where that domain shares configuration with them.
+Instructors edit course settings such as name/description/term/year, **anonymous grading**, default rubric scoring, **staff-action permission policies** (grade release, LMS export, extensions, and learner-roster updates), and the **regrade-request window** — how many days after grade release learners may file regrade requests (default 14; 0 disables new requests). Individual assignments, quizzes, and projects can override the course default in their own settings. TAs cannot change the course default, but can edit assessment-level operational settings where that domain shares configuration with them.
 
 ![Course overview page](images/course-overview.png)
 
 ## Staff roles
 
 - **Instructor** — full control: course setup, membership, exam templates, grading setup, review approval, post-grading identity corrections, and grade export.
-- **TA** — shares much of the operational workflow: creating an exam for an existing assignment, editing exam regrade-window settings, deleting an unused exam configuration, uploading scan batches, matching packets, grading, reviewing, downloading review/gradebook-import CSV files, and approving/rejecting/revoking student join requests. Structural boundaries stay with instructors — later template revisions/versions, post-grading identity corrections, instructor/TA membership and invites, and review approval — while several other capabilities (roster updates, grade release and export, extensions, grading-setup editing) are configurable per course.
+- **TA** — shares much of the operational workflow: creating an exam for an existing assignment, editing exam regrade-window settings, deleting an unused exam configuration, uploading scan batches, matching packets, grading, reviewing, downloading review/gradebook-import CSV files, and approving/rejecting/revoking student join requests. Course settings control whether TAs may also release grades, export grades to the LMS, manage extensions, update learner roster rows, and edit grading setup. Structural boundaries stay with instructors — later template revisions/versions, post-grading identity corrections, instructor/TA membership and invites, review approval, and the permission settings themselves.
 
 See the [staff permissions matrix](staff-permissions.md) for the exact capability-by-capability breakdown, including which permissions instructors can delegate or restrict in course settings.
 

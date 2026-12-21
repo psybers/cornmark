@@ -135,6 +135,7 @@ export function RosterPage() {
   const [learnerRows, setLearnerRows] = useState<RosterEnrollment[] | null>(null);
   const [staffRows, setStaffRows] = useState<StaffRow[] | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
+  const [canUpdateRoster, setCanUpdateRoster] = useState(false);
   const [canManageStudentJoins, setCanManageStudentJoins] = useState(false);
   const [hasLms, setHasLms] = useState(true);
   const [timeZone, setTimeZone] = useState<string | null>(null);
@@ -161,6 +162,7 @@ export function RosterPage() {
       setLearnerRows(display.visibleEnrollments);
       setStaffRows(display.staffRows);
       setIsInstructor(course.role === "instructor");
+      setCanUpdateRoster(course.can_update_roster);
       setCanManageStudentJoins(course.role === "instructor" || course.role === "ta");
       setHasLms(course.has_lms);
       setTimeZone(course.lms_time_zone ?? null);
@@ -224,12 +226,12 @@ export function RosterPage() {
           </>
         }
         actions={
-          isInstructor && courseId ? (
+          (isInstructor || canUpdateRoster) && courseId ? (
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="primary" size="sm" onClick={() => setAddDialogOpen(true)}>
                 Add person
               </Button>
-              {needsReview.length > 0 ? (
+              {canUpdateRoster && needsReview.length > 0 ? (
                 <Button variant="secondary" size="sm"
                   disabled={reviewPending}
                   onClick={() => void acknowledge({ all_flagged: true })}
@@ -302,7 +304,7 @@ export function RosterPage() {
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
                   State
                 </th>
-                {isInstructor ? (
+                {isInstructor || canUpdateRoster ? (
                   <th scope="col" className="px-3 py-2 text-right font-semibold">
                     Actions
                   </th>
@@ -343,20 +345,22 @@ export function RosterPage() {
                       <span className="text-slate-600">—</span>
                     )}
                   </td>
-                  {isInstructor ? (
+                  {isInstructor || canUpdateRoster ? (
                     <td className="px-3 py-2">
-                      <div className="flex justify-end gap-1">
-                        <Button variant="secondary" size="xs" onClick={() => setEditingStaffRow(s)}>
-                          Edit
-                        </Button>
-                        <Button
-                          variant="danger"
-                          size="xs"
-                          onClick={() => setDeleteTarget({ kind: "staff", row: s })}
-                        >
-                          Delete
-                        </Button>
-                      </div>
+                      {isInstructor ? (
+                        <div className="flex justify-end gap-1">
+                          <Button variant="secondary" size="xs" onClick={() => setEditingStaffRow(s)}>
+                            Edit
+                          </Button>
+                          <Button
+                            variant="danger"
+                            size="xs"
+                            onClick={() => setDeleteTarget({ kind: "staff", row: s })}
+                          >
+                            Delete
+                          </Button>
+                        </div>
+                      ) : null}
                     </td>
                   ) : null}
                 </tr>
@@ -377,7 +381,7 @@ export function RosterPage() {
                           Manual
                         </span>
                       ) : null}
-                      {isInstructor && r.needs_review ? (
+                      {canUpdateRoster && r.needs_review ? (
                         <Button variant="secondary" size="xs" className="ml-2"
                           disabled={reviewPending}
                           onClick={() =>
@@ -420,10 +424,10 @@ export function RosterPage() {
                         </span>
                       ) : null}
                     </td>
-                    {isInstructor ? (
+                    {isInstructor || canUpdateRoster ? (
                       <td className="px-3 py-2">
                         <div className="flex justify-end gap-1">
-                          {r.manually_added ? (
+                          {canUpdateRoster && r.manually_added ? (
                             <Button
                               variant="secondary"
                               size="xs"
@@ -432,13 +436,15 @@ export function RosterPage() {
                               Edit
                             </Button>
                           ) : null}
-                          <Button
-                            variant="danger"
-                            size="xs"
-                            onClick={() => setDeleteTarget({ kind: "student", enrollment: r })}
-                          >
-                            Delete
-                          </Button>
+                          {canUpdateRoster ? (
+                            <Button
+                              variant="danger"
+                              size="xs"
+                              onClick={() => setDeleteTarget({ kind: "student", enrollment: r })}
+                            >
+                              Delete
+                            </Button>
+                          ) : null}
                         </div>
                       </td>
                     ) : null}
@@ -495,6 +501,7 @@ export function RosterPage() {
       {addDialogOpen && courseId ? (
         <ManualRosterAddDialog
           courseId={courseId}
+          canAddStaff={isInstructor}
           onCancel={() => setAddDialogOpen(false)}
           onAdded={(result: ManualRosterAddResponse) => {
             setAddDialogOpen(false);

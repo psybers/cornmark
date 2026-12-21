@@ -98,6 +98,26 @@ const COURSES = {
   next: null,
 };
 
+const OTHER_COURSE_QUIZZES = [
+  {
+    ...QUIZ_LIST_ITEM,
+    id: 70,
+    assignment_id: 20,
+    assignment_name: "Instructor quiz",
+  },
+];
+
+const OTHER_COURSE_ASSIGNMENTS = {
+  results: [
+    {
+      ...ASSIGNMENTS.results[0],
+      id: "20",
+      name: "Instructor quiz",
+    },
+  ],
+  next: null,
+};
+
 const SYNC_PROMPT = {
   id: 3,
   quiz_id: 7,
@@ -115,6 +135,7 @@ function stubFetch(
   quizzes: unknown[] = [QUIZ_LIST_ITEM],
   prompts: unknown[] = [],
   course: unknown = COURSE,
+  courseRows: unknown = COURSES,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const resolvedPromptIds = new Set<number>();
@@ -127,7 +148,13 @@ function stubFetch(
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
     if (url === "/api/v1/courses/" && method === "GET") {
-      return Promise.resolve(jsonResponse(COURSES));
+      return Promise.resolve(jsonResponse(courseRows));
+    }
+    if (url === "/api/v1/courses/2/quizzes/" && method === "GET") {
+      return Promise.resolve(jsonResponse(OTHER_COURSE_QUIZZES));
+    }
+    if (url === "/api/v1/courses/2/assignments/" && method === "GET") {
+      return Promise.resolve(jsonResponse(OTHER_COURSE_ASSIGNMENTS));
     }
     if (url === "/api/v1/courses/1/quizzes/duplicate/" && method === "POST") {
       return Promise.resolve(jsonResponse({ id: 11 }, 201));
@@ -338,11 +365,157 @@ describe("QuizzesPage", () => {
     expect(await screen.findByText("Quiz detail")).toBeInTheDocument();
   });
 
-  it("shows quiz duplication to TAs", async () => {
-    stubFetch(undefined, [QUIZ_LIST_ITEM], [], { ...COURSE, role: "ta" });
+  it("disables quiz duplication for a TA with no instructor roles", async () => {
+    stubFetch(undefined, [QUIZ_LIST_ITEM], [], { ...COURSE, role: "ta" }, {
+      results: [{ ...COURSE, id: "1", role: "ta" }],
+      next: null,
+    });
     renderPage();
     await screen.findByText("Chapter 3 quiz");
-    expect(screen.getByRole("button", { name: "Duplicate" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Duplicate" })).toBeDisabled();
+    expect(screen.getByText("Requires an instructor role in at least one course.")).toBeInTheDocument();
   });
 
+  it("lets a TA duplicate from another course they instruct", async () => {
+    const requests = stubFetch(undefined, [QUIZ_LIST_ITEM], [], { ...COURSE, role: "ta" }, {
+      results: [
+        { ...COURSE, id: "1", name: "Bio 101", role: "ta" },
+        { ...COURSE, id: "2", name: "Bio 102", role: "instructor" },
+      ],
+      next: null,
+    });
+    renderPage();
+    await screen.findByText("Chapter 3 quiz");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+
+    const sourceCourse = screen.getByLabelText("Source course") as HTMLSelectElement;
+    expect(sourceCourse.value).toBe("2");
+    expect(Array.from(sourceCourse.options).map((o) => o.value)).toEqual(["2"]);
+    const targetCourse = screen.getByLabelText("Target course") as HTMLSelectElement;
+    expect(targetCourse.value).toBe("1");
+
+    const sourceSelect = (await screen.findByLabelText(/Quiz to copy/)) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(sourceSelect.options).some((o) => o.value === "70")).toBe(true),
+    );
+    fireEvent.change(sourceSelect, { target: { value: "70" } });
+    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    fireEvent.change(targetSelect, { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate quiz" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/quizzes/duplicate/" &&
+            r.method === "POST" &&
+            (r.body as { source_quiz_id?: number }).source_quiz_id === 70,
+        ),
+      ).toBe(true),
+    );
+  });
+
+
+  it("duplicates a quiz into a new CornMark assignment on a disconnected course", async () => {
+    const disconnectedCourse = { ...COURSE, has_lms: false, lms_provider: null };
+    const requests = stubFetch(undefined, [QUIZ_LIST_ITEM], [], disconnectedCourse, {
+      results: [disconnectedCourse],
+      next: null,
+    });
+    renderPage();
+    await screen.findByText("Chapter 3 quiz");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+
+    const sourceSelect = (await screen.findByLabelText(/Quiz to copy/)) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(sourceSelect.options).some((o) => o.value === "7")).toBe(true),
+    );
+    fireEvent.change(sourceSelect, { target: { value: "7" } });
+
+    const targetSelect = screen.getByLabelText("Assignment") as HTMLSelectElement;
+    expect(screen.queryByLabelText("LMS assignment")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
+    );
+    expect(
+      Array.from(targetSelect.options).some((o) => o.textContent === "+ New CornMark assignment…"),
+    ).toBe(true);
+    expect(targetSelect.value).not.toBe("");
+    fireEvent.change(screen.getByLabelText("Assignment name"), {
+      target: { value: "Copied chapter quiz" },
+    });
+    fireEvent.change(screen.getByLabelText("Points possible"), {
+      target: { value: "30" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate quiz" }));
+
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/assignments/local/" &&
+            r.method === "POST" &&
+            (r.body as { name?: string }).name === "Copied chapter quiz" &&
+            (r.body as { points_possible?: string }).points_possible === "30",
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/quizzes/duplicate/" &&
+            r.method === "POST" &&
+            (r.body as { assignment_id?: number }).assignment_id === 42,
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("Quiz detail")).toBeInTheDocument();
+  });
+
+  it("does not offer inline assignment creation to a TA target on a disconnected course", async () => {
+    const disconnectedTaCourse = {
+      ...COURSE,
+      role: "ta",
+      has_lms: false,
+      lms_provider: null,
+    };
+    stubFetch(undefined, [QUIZ_LIST_ITEM], [], disconnectedTaCourse, {
+      results: [
+        disconnectedTaCourse,
+        { ...COURSE, id: "2", name: "Bio 102", role: "instructor" },
+      ],
+      next: null,
+    });
+    renderPage();
+    await screen.findByText("Chapter 3 quiz");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+
+    const targetSelect = (await screen.findByLabelText("Assignment")) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
+    );
+    expect(
+      Array.from(targetSelect.options).some((o) => o.textContent === "+ New CornMark assignment…"),
+    ).toBe(false);
+    expect(screen.queryByLabelText("Assignment name")).not.toBeInTheDocument();
+  });
+
+  it("offers inline assignment creation when duplicating into an LTI-linked course", async () => {
+    const ltiCourse = { ...COURSE, has_lms: true, lms_provider: "lti" };
+    stubFetch(undefined, [QUIZ_LIST_ITEM], [], ltiCourse, {
+      results: [ltiCourse],
+      next: null,
+    });
+    renderPage();
+    await screen.findByText("Chapter 3 quiz");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+
+    const targetSelect = (await screen.findByLabelText("LMS assignment")) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
+    );
+    expect(
+      Array.from(targetSelect.options).some((o) => o.textContent === "+ New CornMark assignment…"),
+    ).toBe(true);
+  });
 });

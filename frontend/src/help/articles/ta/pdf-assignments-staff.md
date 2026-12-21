@@ -13,6 +13,8 @@ TAs have the same assignment configuration rights as instructors on this domain.
 
 New assignments start as drafts hidden from students. You can publish and unpublish them, although unpublish is blocked once submissions exist. You can delete an assignment while it has no submission work.
 
+You can use **Duplicate** to copy an assignment's configuration, outline, rubrics, and fixed-length template chain into this course when the source belongs to another course where you are an instructor. Courses where you are only a TA do not appear as sources, and duplication is disabled if you have no instructor role anywhere. Submissions, groups, grades, and history never carry over. When the target is an LTI-linked or disconnected course you instruct, the target picker also offers **+ New CornMark assignment…**; otherwise choose an existing unmapped assignment.
+
 ## Outline and template
 
 Assignments reuse the exam outline and rubric machinery: a nested question tree down to leaf questions, each with points and a rubric. Publishing requires the leaf total to match the assignment maximum, and setup locks once grading begins. **Fixed-length** assignments use an instructor-supplied blank template PDF with marked answer regions; students must upload PDFs whose page count and page sizes match the template exactly. Fixed-length assignments do not use learner page selections and can use answer grouping like scanned exams. See [Assignment templates and outlines](pdf-template-outline.md).
@@ -33,13 +35,13 @@ For variable-length assignments, students pick which PDF pages belong to each le
 
 You can grade through the same matrix and workspace as exams — see [Grading and review](grading-review-export.md#grading-matrix-and-workspace). Results autosave with revision checks, and missing work is never silently converted to zero.
 
-On **Review & export** you can view review totals and statistics, download CSVs, release grades to learners, and resolve regrade requests on items you last graded. Release is permanent and course-wide; learners then see their scores and can file regrade requests. Fixed-length assignments also show learners their own cropped answer image beside each question's feedback.
+On **Review & export** you can view review totals and statistics, download CSVs, and resolve regrade requests on items you last graded. When the course grade-release policy allows all staff (the default), you can also release grades to learners. Release is permanent and course-wide; learners then see their scores and can file regrade requests. Fixed-length assignments also show learners their own cropped answer image beside each question's feedback.
 
 ## What you can't do
 
 - **Edit the outline or rubric** — instructor-only by default, unless the course or assignment grading-setup editing policy delegates it to all staff.
 - **Manage fixed-length templates** — uploading or replacing the template PDF and marking question regions is instructor-only.
-- **Approve review totals or export to the LMS** — both are instructor-only.
+- **Approve review totals** — always instructor-only. LMS export depends on the course grade-export policy.
 - **Exclude or reinstate submissions** — eligibility changes require an instructor.
 
 See [Assignments for students](pdf-assignments-learner.md) for the learner side.

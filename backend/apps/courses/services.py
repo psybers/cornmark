@@ -612,6 +612,14 @@ def update_course_settings(*, course: Course, data: dict[str, Any]) -> Course:
             locked.rubric_default_allow_over_max = bool(data["rubric_default_allow_over_max"])
         if "grading_setup_edit_policy" in data:
             locked.grading_setup_edit_policy = data["grading_setup_edit_policy"]
+        for field in (
+            "grade_release_policy",
+            "grade_export_policy",
+            "extension_management_policy",
+            "roster_update_policy",
+        ):
+            if field in data:
+                setattr(locked, field, data[field])
         if "regrade_request_window_days" in data:
             days = regrade_windows.validate_regrade_window_days(
                 data["regrade_request_window_days"], field="regrade_request_window_days"
@@ -628,14 +636,14 @@ def update_course_settings(*, course: Course, data: dict[str, Any]) -> Course:
 
 
 def acknowledge_roster_review(*, course: Course, enrollment_ids: list[int] | None = None) -> int:
-    """Clear ``needs_review`` flags after instructor review.
+    """Clear ``needs_review`` flags after staff review.
 
     ``enrollment_ids=None`` clears every flagged enrollment in the course;
     otherwise only the named rows are cleared. Ids outside the course are
     rejected before any write. Returns the number of flags cleared.
 
     Acknowledgment is not synchronized with an in-flight roster sync: a
-    sync committing between the instructor's review and this update can
+    sync committing between the reviewer's acknowledgment and this update can
     have its fresh flag cleared unseen — the window is one request and any
     later sync re-flags the change.
     """

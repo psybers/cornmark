@@ -2,14 +2,19 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import {
   ApiError,
+  createLocalAssignment,
   duplicatePdfAssignment,
   listAllAssignments,
-  listAllCourses,
   listPdfAssignments,
   type Assignment,
   type PdfAssignment,
   type PdfAssignmentListItem,
 } from "../api/client";
+import {
+  preferredSourceCourseId,
+  splitDuplicationCourses,
+  type DuplicationCourseRow,
+} from "../lib/duplication";
 import {
   FieldErrorSummary,
   FieldErrors,
@@ -20,13 +25,15 @@ import {
 } from "./formErrors";
 import { ModalDialog } from "./ModalDialog";
 import { Button } from "./Button";
-import { formatPoints } from "../lib/points";
-
-type CourseRow = {
-  id: string;
-  name: string;
-  role: string | null;
-};
+import {
+  DuplicateAssignmentTarget,
+  initialDuplicateAssignmentSelection,
+} from "./DuplicateAssignmentTarget";
+import {
+  isNewLocalAssignment,
+  localAssignmentFieldErrors,
+  localAssignmentPayload,
+} from "./LocalAssignmentFields";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -43,61 +50,53 @@ function errorDetail(e: unknown, fallback: string): string {
 
 const DUPLICATE_PDF_FIELD_TARGETS = {
   source_pdf_assignment_id: { id: "dup-pdf-source-assignment", label: "Assignment to copy" },
-  assignment_id: { id: "dup-target-assignment", label: "LMS assignment" },
+  assignment_id: { id: "dup-target-assignment", label: "Assignment" },
+  name: { id: "dup-pdf-new-assignment-name", label: "Assignment name" },
+  points_possible: { id: "dup-pdf-new-assignment-points", label: "Points possible" },
 } satisfies FieldErrorTargets;
 
 interface DuplicatePdfAssignmentDialogProps {
-  /** Course whose page the dialog was opened from; preselected as both
-   * the source and target course (the common same-course case). */
+  /** Course whose page the dialog was opened from; preselected as the target
+   * and as the source when it is an instructor-led source. */
   currentCourseId: string;
+  courses: DuplicationCourseRow[];
   onCancel: () => void;
   onDuplicated: (pdf: PdfAssignment, targetCourseId: string) => void;
 }
 
-/** Inline "Duplicate assignment" panel: pick any course → one of its
- * assignments → the target course → one of its LMS assignments. Only the
+/** Inline "Duplicate assignment" panel: pick an instructor-led source course → one of its
+ * assignments → the target course → one of its assignments. Only the
  * draft setup is copied; submissions and history never are. */
 export function DuplicatePdfAssignmentDialog({
   currentCourseId,
+  courses,
   onCancel,
   onDuplicated,
 }: DuplicatePdfAssignmentDialogProps) {
-  const [courses, setCourses] = useState<CourseRow[] | null>(null);
-  const [sourceCourseId, setSourceCourseId] = useState(currentCourseId);
+  const { sourceCourses, targetCourses } = splitDuplicationCourses(courses);
+  const [sourceCourseId, setSourceCourseId] = useState(() =>
+    preferredSourceCourseId(sourceCourses, currentCourseId),
+  );
   const [sourcePdfs, setSourcePdfs] = useState<PdfAssignmentListItem[] | null>(null);
   const [sourcePdfId, setSourcePdfId] = useState("");
   const [targetCourseId, setTargetCourseId] = useState(currentCourseId);
+  const targetCourse = targetCourses.find((c) => c.id === targetCourseId);
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
-  const [assignmentId, setAssignmentId] = useState("");
+  const [assignmentId, setAssignmentId] = useState(() =>
+    initialDuplicateAssignmentSelection(targetCourse),
+  );
+  const [newName, setNewName] = useState("");
+  const [newPoints, setNewPoints] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const {
     fieldErrors,
     formError,
     setFormError,
+    setFieldErrors,
     clearFieldError,
     clearErrors,
     applyApiError,
   } = useFormErrors("Failed to duplicate.");
-
-  useEffect(() => {
-    let cancelled = false;
-    listAllCourses()
-      .then((rows) => {
-        if (!cancelled) {
-          setCourses(
-            rows
-              .filter((c) => c.role === "instructor")
-              .map((c) => ({ id: String(c.id), name: c.name, role: c.role })),
-          );
-        }
-      })
-      .catch((e) => {
-        if (!cancelled) setFormError(errorDetail(e, "Failed to load courses."));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [setFormError]);
 
   useEffect(() => {
     if (!sourceCourseId) return;
@@ -135,9 +134,23 @@ export function DuplicatePdfAssignmentDialog({
     setSubmitting(true);
     clearErrors();
     try {
+      let resolvedAssignmentId = assignmentId;
+      if (isNewLocalAssignment(assignmentId)) {
+        const localErrors = localAssignmentFieldErrors(newName, newPoints);
+        if (Object.keys(localErrors).length > 0) {
+          setFieldErrors(localErrors);
+          setSubmitting(false);
+          return;
+        }
+        const created = await createLocalAssignment(
+          targetCourseId,
+          localAssignmentPayload(newName, newPoints),
+        );
+        resolvedAssignmentId = created.id;
+      }
       const pdf = await duplicatePdfAssignment(targetCourseId, {
         source_pdf_assignment_id: Number(sourcePdfId),
-        assignment_id: Number(assignmentId),
+        assignment_id: Number(resolvedAssignmentId),
       });
       onDuplicated(pdf, targetCourseId);
     } catch (e) {
@@ -169,6 +182,10 @@ export function DuplicatePdfAssignmentDialog({
           template (when present) into a new draft assignment. Submissions,
           grades, groups, and history are never copied.
         </p>
+        <p className="mt-1 text-sm text-slate-600">
+          Source courses are limited to courses where you are an instructor. The
+          target may be any course where you are staff.
+        </p>
       </div>
       <FieldErrorSummary errors={fieldErrors} targets={DUPLICATE_PDF_FIELD_TARGETS} />
       <FormError message={formError} className="text-sm text-red-700" />
@@ -190,7 +207,7 @@ export function DuplicatePdfAssignmentDialog({
             }}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
-            {(courses ?? []).map((c) => (
+            {sourceCourses.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -242,64 +259,64 @@ export function DuplicatePdfAssignmentDialog({
               if (value === targetCourseId) return;
               setTargetCourseId(value);
               setAssignments(null);
-              setAssignmentId("");
+              setAssignmentId(
+                initialDuplicateAssignmentSelection(
+                  targetCourses.find((c) => c.id === value),
+                ),
+              );
+              setNewName("");
+              setNewPoints("");
             }}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
-            {(courses ?? []).map((c) => (
+            {targetCourses.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
           </select>
         </div>
-        <div>
-          <label htmlFor="dup-target-assignment" className="block text-sm font-medium">
-            LMS assignment
-          </label>
-          <select
-            id="dup-target-assignment"
-            required
-            value={assignmentId}
-            onChange={(e) => {
-              setAssignmentId(e.target.value);
-              clearFieldError("assignment_id");
-            }}
-            {...fieldErrorProps("dup-target-assignment", fieldErrors.assignment_id)}
-            disabled={assignments === null}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50"
-          >
-            <option value="">
-              {assignments === null ? "Loading…" : "Select an assignment…"}
-            </option>
-            {(assignments ?? []).map((a) => {
-              const linked = a.has_pdf_assignment;
-              const project = a.has_code_project;
-              const exam = a.has_template;
-              const quiz = a.has_quiz;
-              const reason = linked
-                ? "already a direct-upload assignment"
-                : project
-                  ? "already a code project"
-                  : exam
-                    ? "already an exam"
-                    : quiz
-                      ? "already a quiz"
-                      : null;
-              return (
-                <option key={a.id} value={a.id} disabled={reason !== null}>
-                  {a.name} ({formatPoints(a.points_possible)}){reason ? ` — ${reason}` : ""}
-                </option>
-              );
-            })}
-          </select>
-          <FieldErrors id="dup-target-assignment" messages={fieldErrors.assignment_id} />
-          <p className="mt-1 text-xs text-slate-600">
-            The copied assignment links to an existing LMS assignment; CornMark never creates
-            LMS assignments. Copied outline points must be rebalanced to match the assignment before
-            publishing.
-          </p>
-        </div>
+        <DuplicateAssignmentTarget
+          selectId="dup-target-assignment"
+          targetCourse={targetCourse}
+          assignments={assignments}
+          value={assignmentId}
+          onValueChange={(value) => {
+            setAssignmentId(value);
+            clearFieldError("assignment_id");
+          }}
+          errorMessages={fieldErrors.assignment_id}
+          localFieldsIdPrefix="dup-pdf-new-assignment"
+          newName={newName}
+          newPoints={newPoints}
+          onNewNameChange={(value) => {
+            setNewName(value);
+            clearFieldError("name");
+          }}
+          onNewPointsChange={(value) => {
+            setNewPoints(value);
+            clearFieldError("points_possible");
+          }}
+          nameErrorMessages={fieldErrors.name}
+          pointsErrorMessages={fieldErrors.points_possible}
+          unavailableReason={(a) => {
+            const linked = a.has_pdf_assignment;
+            const project = a.has_code_project;
+            const exam = a.has_template;
+            const quiz = a.has_quiz;
+            return linked
+              ? "already a direct-upload assignment"
+              : project
+                ? "already a code project"
+                : exam
+                  ? "already an exam"
+                  : quiz
+                    ? "already a quiz"
+                    : null;
+          }}
+          linkSubject="The copied assignment"
+          additionalHelp="Copied outline points must be rebalanced to match the assignment before publishing."
+        />
       </div>
       <div className="flex gap-2">
         <Button

@@ -360,7 +360,7 @@ def test_api_duplicate_requires_login(
 
 
 @pytest.mark.django_db
-def test_api_duplicate_target_requires_instructor(
+def test_api_duplicate_rejects_ta_only_source(
     client: Client,
     ta: User,
     course: Course,
@@ -375,6 +375,58 @@ def test_api_duplicate_target_requires_instructor(
         content_type="application/json",
     )
     assert resp.status_code == 403
+
+
+@pytest.mark.django_db
+def test_api_duplicate_ta_target_can_copy_from_instructor_course(
+    client: Client,
+    private_root: Path,
+    ta: User,
+    course: Course,
+    target_assignment: Assignment,
+    connection: LmsConnection,
+) -> None:
+    """A TA in the target course can copy from a course they instruct."""
+    source_course = Course.objects.create(
+        name="TA-led source",
+        lms_connection=connection,
+        external_course_id="ta-source",
+        last_roster_sync_at=timezone.now(),
+    )
+    source_assignment = Assignment.objects.create(
+        course=source_course,
+        external_assignment_id="ext-ta-source-exam",
+        name="Source exam",
+        points_possible=Decimal("20"),
+    )
+    hidden_course = Course.objects.create(name="Hidden source")
+    hidden_source_assignment = Assignment.objects.create(
+        course=hidden_course,
+        external_assignment_id="ext-hidden-ta-source-exam",
+        name="Hidden source exam",
+        points_possible=Decimal("20"),
+    )
+    _member(course, ta, CourseMember.Role.TA)
+    _member(source_course, ta, CourseMember.Role.INSTRUCTOR)
+    _build_outline(source_assignment)
+    services.create_template(assignment=source_assignment, actor=ta, pdf_bytes=PDF_BYTES)
+
+    client.force_login(ta)
+    resp = client.post(
+        _url(course, target_assignment),
+        data=json.dumps({"source_assignment_id": hidden_source_assignment.pk}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
+
+    resp = client.post(
+        _url(course, target_assignment),
+        data=json.dumps({"source_assignment_id": source_assignment.pk}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    assert resp.json()["assignment_id"] == target_assignment.pk
+    assert resp.json()["template_copied"] is True
 
 
 @pytest.mark.django_db
@@ -406,8 +458,7 @@ def test_api_duplicate_source_ta_forbidden(
     other_target_assignment: Assignment,
 ) -> None:
     _member(course, ta, CourseMember.Role.TA)
-    # TA is an instructor on the target course but only a TA on the
-    # source course → duplicating exam setup is instructor-only.
+    # Instructor target access does not make a TA-only source lawful.
     _member(other_course, ta, CourseMember.Role.INSTRUCTOR)
     client.force_login(ta)
     resp = client.post(

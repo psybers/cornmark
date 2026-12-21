@@ -777,7 +777,7 @@ def test_anonymous_grading_keeps_real_name_in_export_snapshot(
     assert "Learner" not in json.dumps(doc["students"])
 
 
-def test_export_requires_instructor_and_current_approval(
+def test_restricted_export_denies_ta_and_requires_current_approval(
     client: Client,
     private_root: Path,
     course: Course,
@@ -792,7 +792,10 @@ def test_export_requires_instructor_and_current_approval(
     _graded_attempt(project, user, instructor, "all")
     base = f"{BASE.format(course=course.pk)}/{project.pk}"
 
-    # TA may read review state but cannot approve or export.
+    # Under the restrictive export policy a TA may read review state but
+    # cannot approve or export.
+    course.grade_export_policy = Course.StaffActionPolicy.INSTRUCTORS_ONLY
+    course.save(update_fields=["grade_export_policy"])
     client.force_login(ta)
     assert client.get(f"{base}/review/").status_code == 200
     assert client.post(f"{base}/review/approve/").status_code == 403
@@ -880,6 +883,37 @@ def test_export_item_writes_approved_total_once(
     assert call["user_id"] == "s1"
     assert call["grade"] == Decimal("20.00")
     assert call["comment"] is None  # total-only passback
+
+
+def test_ta_delegated_export_job_is_processed_by_worker(
+    private_root: Path,
+    project: CodeProject,
+    learner: Any,
+    instructor: User,
+    ta: User,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+    members: None,
+) -> None:
+    """ADR 0136: under the default all-staff grade-export policy a fresh
+    TA-requested export job must be processed by the worker, not revoked
+    by the requester-authorization check (no instructor-owned job is
+    involved)."""
+    _approved_complete_project(private_root, project, learner, instructor)
+    from apps.projects import export as export_mod
+
+    batch = export_mod.start_export(project=project, actor=ta)
+    assert batch.items.count() == 1
+    job = batch.job
+    assert job is not None
+    assert _run_job_body(job.pk) is True
+
+    job.refresh_from_db()
+    assert job.status == Job.Status.SUCCEEDED
+    item = batch.items.get()
+    item.refresh_from_db()
+    assert item.status == ProjectExportItem.Status.ACCEPTED
+    assert len(recorder.calls) == 1
 
 
 def test_export_item_recheck_blocks_write_after_revision_change(
@@ -1254,7 +1288,7 @@ def test_net_same_and_reconverged_resolutions_leave_no_mark(
     assert item.needs_reexport is False
 
 
-def test_reexport_endpoint_requires_instructor(
+def test_restricted_reexport_endpoint_denies_ta(
     client: Client,
     private_root: Path,
     course: Course,
@@ -1266,7 +1300,9 @@ def test_reexport_endpoint_requires_instructor(
     recorder: _Recorder,
     members: None,
 ) -> None:
-    """The reexport endpoint is instructor-only like every Canvas write."""
+    """The restrictive export policy denies TA reexport before review validation."""
+    course.grade_export_policy = Course.StaffActionPolicy.INSTRUCTORS_ONLY
+    course.save(update_fields=["grade_export_policy"])
     attempt, _doc = _approved_complete_project(private_root, project, learner, instructor)
     _export_accepted(project, instructor)
     _u, enrollment = learner

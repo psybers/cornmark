@@ -684,10 +684,10 @@ export interface paths {
         /**
          * @description POST copy another exam's outline + template onto this assignment.
          *
-         *     The URL assignment is the *target*; ``source_assignment_id`` may
-         *     belong to any course where the requester is an instructor. The copy
-         *     is always an unpublished draft — no batches, packets, matches, or
-         *     grading state carry over.
+         *     The URL assignment is the *target* in a course where the requester is
+         *     staff; ``source_assignment_id`` may belong to any course where the
+         *     requester is an instructor. The copy is always an unpublished draft —
+         *     no batches, packets, matches, or grading state carry over.
          */
         post: operations["courses_assignments_exam_duplicate_create"];
         delete?: never;
@@ -1148,8 +1148,9 @@ export interface paths {
         /**
          * @description GET export batches / POST start an approved export (P09-04).
          *
-         *     Members read batch history; only instructors may start an export,
-         *     and only against a current review approval with no blockers. The
+         *     Members read batch history; staff permitted by the course grade-export
+         *     policy may start an export, and only against a current review approval
+         *     with no blockers. The
          *     batch binds revision, destination, and immutable per-student
          *     targets; the Celery worker re-verifies all of it before each
          *     remote write.
@@ -1159,8 +1160,9 @@ export interface paths {
         /**
          * @description GET export batches / POST start an approved export (P09-04).
          *
-         *     Members read batch history; only instructors may start an export,
-         *     and only against a current review approval with no blockers. The
+         *     Members read batch history; staff permitted by the course grade-export
+         *     policy may start an export, and only against a current review approval
+         *     with no blockers. The
          *     batch binds revision, destination, and immutable per-student
          *     targets; the Celery worker re-verifies all of it before each
          *     remote write.
@@ -1201,7 +1203,7 @@ export interface paths {
         /**
          * @description POST reconcile a batch's uncertain items via provider read-back.
          *
-         *     Instructor-only. Reads the remote score back for each ``uncertain``
+         *     Policy-gated. Reads the remote score back for each ``uncertain``
          *     item and reclassifies it ``accepted``/``failed``; it never triggers
          *     a remote write, so it is safe while other export work runs (ADR
          *     0035 — reconciliation before any retry of an uncertain write).
@@ -1225,7 +1227,7 @@ export interface paths {
         /**
          * @description POST retry a batch's definite-failure items (P09-05).
          *
-         *     Instructor-only. Resets ``failed`` items to pending and re-enqueues
+         *     Policy-gated. Resets ``failed`` items to pending and re-enqueues
          *     them on the course export job — accepted/sent outcomes are never
          *     repeated. ``uncertain`` items must be reconciled first; a stale
          *     approval, revision, destination, or active job returns 409.
@@ -1249,7 +1251,7 @@ export interface paths {
         /**
          * @description POST start a targeted re-export of diverged students (ADR 0072).
          *
-         *     Instructor-only, same current-approval requirement as a full export.
+         *     Policy-gated, with the same current-approval requirement as a full export.
          *     Writes only the students whose latest accepted export total differs
          *     from the approved snapshot total — never the full roster. Students
          *     absent from the approved complete set stay marked: the divergence
@@ -1440,8 +1442,9 @@ export interface paths {
         /**
          * @description GET release state; POST permanently releases grades to learners.
          *
-         *     Any course member (instructor or TA) may release — same staff scope
-         *     as project release. Release is course-wide and permanent-open: it
+         *     Instructors may always release; TAs may release when the course
+         *     grade-release policy delegates the action to all staff (ADR 0136).
+         *     Release is course-wide and permanent-open: it
          *     exposes each approved learner's own per-question results, rubric
          *     selections, and feedback on the learner grade view, independent of
          *     LMS export. Exam-mapped and PDF-assignment-mapped assignments both
@@ -1454,8 +1457,9 @@ export interface paths {
         /**
          * @description GET release state; POST permanently releases grades to learners.
          *
-         *     Any course member (instructor or TA) may release — same staff scope
-         *     as project release. Release is course-wide and permanent-open: it
+         *     Instructors may always release; TAs may release when the course
+         *     grade-release policy delegates the action to all staff (ADR 0136).
+         *     Release is course-wide and permanent-open: it
          *     exposes each approved learner's own per-question results, rubric
          *     selections, and feedback on the learner grade view, independent of
          *     LMS export. Exam-mapped and PDF-assignment-mapped assignments both
@@ -1638,7 +1642,8 @@ export interface paths {
          *
          *     Carries real student names and identifiers for Canvas's gradebook
          *     importer. Downloading the file grants no LMS write access; starting
-         *     or reconciling an LMS grade export remains instructor-only.
+         *     or reconciling an LMS grade export follows the course grade-export
+         *     policy (ADR 0136).
          */
         get: operations["courses_assignments_grading_review_gradebook_export_retrieve"];
         put?: never;
@@ -2024,10 +2029,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description GET lists course extensions; POST creates one (instructor only). */
+        /** @description GET lists course extensions; POST creates one (policy-gated). */
         get: operations["courses_code_project_extensions_list"];
         put?: never;
-        /** @description GET lists course extensions; POST creates one (instructor only). */
+        /** @description GET lists course extensions; POST creates one (policy-gated). */
         post: operations["courses_code_project_extensions_create"];
         delete?: never;
         options?: never;
@@ -2042,15 +2047,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description PATCH/DELETE one course extension (instructor only). */
+        /** @description PATCH/DELETE one course extension (policy-gated). */
         get: operations["courses_code_project_extensions_retrieve"];
         put?: never;
         post?: never;
-        /** @description PATCH/DELETE one course extension (instructor only). */
+        /** @description PATCH/DELETE one course extension (policy-gated). */
         delete: operations["courses_code_project_extensions_destroy"];
         options?: never;
         head?: never;
-        /** @description PATCH/DELETE one course extension (instructor only). */
+        /** @description PATCH/DELETE one course extension (policy-gated). */
         patch: operations["courses_code_project_extensions_partial_update"];
         trace?: never;
     };
@@ -2461,8 +2466,9 @@ export interface paths {
         /**
          * @description GET export batches / POST start an approved export.
          *
-         *     Members read batch history; only instructors may start an export,
-         *     and only against a current review approval. The batch binds
+         *     Members read batch history; staff permitted by the course grade-export
+         *     policy may start an export, and only against a current review approval.
+         *     The batch binds
          *     ``results_revision``, version, destination, and immutable
          *     per-learner targets; the worker re-verifies all of it before each
          *     remote write.
@@ -2472,8 +2478,9 @@ export interface paths {
         /**
          * @description GET export batches / POST start an approved export.
          *
-         *     Members read batch history; only instructors may start an export,
-         *     and only against a current review approval. The batch binds
+         *     Members read batch history; staff permitted by the course grade-export
+         *     policy may start an export, and only against a current review approval.
+         *     The batch binds
          *     ``results_revision``, version, destination, and immutable
          *     per-learner targets; the worker re-verifies all of it before each
          *     remote write.
@@ -2514,7 +2521,7 @@ export interface paths {
         /**
          * @description POST reconcile a batch's uncertain items via provider read-back.
          *
-         *     Instructor-only. Reads the remote score back for each ``uncertain``
+         *     Policy-gated. Reads the remote score back for each ``uncertain``
          *     item and reclassifies it ``accepted``/``failed``; it never triggers
          *     a remote write (ADR 0035).
          */
@@ -2537,7 +2544,7 @@ export interface paths {
         /**
          * @description POST retry a batch's definite-failure items.
          *
-         *     Instructor-only. Resets ``failed`` items to pending and re-enqueues
+         *     Policy-gated. Resets ``failed`` items to pending and re-enqueues
          *     them on the course export job — accepted/sent outcomes are never
          *     repeated. ``uncertain`` items must be reconciled first; a stale
          *     approval, revision, destination, or active job returns 409.
@@ -2561,7 +2568,7 @@ export interface paths {
         /**
          * @description POST start a targeted re-export of diverged learners (ADR 0072).
          *
-         *     Instructor-only, same current-approval requirement as a full export.
+         *     Policy-gated, with the same current-approval requirement as a full export.
          *     Writes only the learners whose latest accepted export total differs
          *     from the approved snapshot total — never the full roster. Marked
          *     learners absent from the approved complete set stay flagged: the
@@ -2912,10 +2919,10 @@ export interface paths {
         /**
          * @description POST clones another project's settings/tests into this course.
          *
-         *     The requester must be a member of both the target course (the URL)
-         *     and the source project's course; non-membership on either side is a
-         *     404 like every other project endpoint. Only draft configuration is
-         *     copied — never versions, attempts, scores, or history.
+         *     The requester must be course staff on the target side and an instructor
+         *     in the source project's course; non-membership on either side is a 404
+         *     like every other project endpoint. Only draft configuration is copied —
+         *     never versions, attempts, scores, or history.
          */
         post: operations["courses_code_projects_duplicate_create"];
         delete?: never;
@@ -3074,10 +3081,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description GET lists course PDF extensions; POST creates one (instructor only). */
+        /** @description GET lists course PDF extensions; POST creates one (policy-gated). */
         get: operations["courses_pdf_assignment_extensions_list"];
         put?: never;
-        /** @description GET lists course PDF extensions; POST creates one (instructor only). */
+        /** @description GET lists course PDF extensions; POST creates one (policy-gated). */
         post: operations["courses_pdf_assignment_extensions_create"];
         delete?: never;
         options?: never;
@@ -3092,15 +3099,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description PATCH/DELETE one course PDF extension (instructor only). */
+        /** @description PATCH/DELETE one course PDF extension (policy-gated). */
         get: operations["courses_pdf_assignment_extensions_retrieve"];
         put?: never;
         post?: never;
-        /** @description PATCH/DELETE one course PDF extension (instructor only). */
+        /** @description PATCH/DELETE one course PDF extension (policy-gated). */
         delete: operations["courses_pdf_assignment_extensions_destroy"];
         options?: never;
         head?: never;
-        /** @description PATCH/DELETE one course PDF extension (instructor only). */
+        /** @description PATCH/DELETE one course PDF extension (policy-gated). */
         patch: operations["courses_pdf_assignment_extensions_partial_update"];
         trace?: never;
     };
@@ -3440,10 +3447,10 @@ export interface paths {
         /**
          * @description POST clones another PDF assignment's configuration into this course.
          *
-         *     Instructors only: duplication copies the instructor-owned outline/rubric
-         *     setup and, for fixed-length assignments, the instructor-owned template
-         *     chain. The requester must be an instructor in both the source and target
-         *     courses. No submissions, grades, or history are copied.
+         *     Duplication copies the instructor-owned outline/rubric setup and, for
+         *     fixed-length assignments, the instructor-owned template chain. The
+         *     requester must be course staff in the target course and an instructor in
+         *     the source course. No submissions, grades, or history are copied.
          */
         post: operations["courses_pdf_assignments_duplicate_create"];
         delete?: never;
@@ -3459,10 +3466,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description GET lists course quiz extensions; POST creates one (instructor only). */
+        /** @description GET lists course quiz extensions; POST creates one (policy-gated). */
         get: operations["courses_quiz_extensions_list"];
         put?: never;
-        /** @description GET lists course quiz extensions; POST creates one (instructor only). */
+        /** @description GET lists course quiz extensions; POST creates one (policy-gated). */
         post: operations["courses_quiz_extensions_create"];
         delete?: never;
         options?: never;
@@ -3477,15 +3484,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description PATCH/DELETE one course quiz extension (instructor only). */
+        /** @description PATCH/DELETE one course quiz extension (policy-gated). */
         get: operations["courses_quiz_extensions_retrieve"];
         put?: never;
         post?: never;
-        /** @description PATCH/DELETE one course quiz extension (instructor only). */
+        /** @description PATCH/DELETE one course quiz extension (policy-gated). */
         delete: operations["courses_quiz_extensions_destroy"];
         options?: never;
         head?: never;
-        /** @description PATCH/DELETE one course quiz extension (instructor only). */
+        /** @description PATCH/DELETE one course quiz extension (policy-gated). */
         patch: operations["courses_quiz_extensions_partial_update"];
         trace?: never;
     };
@@ -3641,7 +3648,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description GET export batches / POST start an export (instructor only).
+         * @description GET export batches / POST start an export (policy-gated).
          *
          *     The batch binds ``results_revision``, destination, and immutable
          *     per-learner targets captured from the released grading state; the
@@ -3650,7 +3657,7 @@ export interface paths {
         get: operations["courses_quizzes_exports_list"];
         put?: never;
         /**
-         * @description GET export batches / POST start an export (instructor only).
+         * @description GET export batches / POST start an export (policy-gated).
          *
          *     The batch binds ``results_revision``, destination, and immutable
          *     per-learner targets captured from the released grading state; the
@@ -3692,7 +3699,7 @@ export interface paths {
         /**
          * @description POST reconcile a batch's uncertain items via provider read-back.
          *
-         *     Instructor-only. Reads the remote score back for each ``uncertain``
+         *     Policy-gated. Reads the remote score back for each ``uncertain``
          *     item and reclassifies it ``accepted``/``failed``; it never triggers
          *     a remote write (ADR 0035).
          */
@@ -3715,7 +3722,7 @@ export interface paths {
         /**
          * @description POST retry a batch's definite-failure items.
          *
-         *     Instructor-only. Resets ``failed`` items to pending and re-enqueues
+         *     Policy-gated. Resets ``failed`` items to pending and re-enqueues
          *     them on the course export job — accepted/sent outcomes are never
          *     repeated. ``uncertain`` items must be reconciled first; a stale
          *     release, revision, destination, or active job returns 409.
@@ -3988,9 +3995,9 @@ export interface paths {
         /**
          * @description POST clones another quiz's settings and question tree into this course.
          *
-         *     The requester must be a course member on both sides (instructors and TAs
-         *     both hold quiz authoring rights). Only draft configuration is copied —
-         *     never attempts, responses, grades, releases, or history.
+         *     The requester must be course staff on the target side and an instructor
+         *     in the source quiz's course. Only draft configuration is copied — never
+         *     attempts, responses, grades, releases, or history.
          */
         post: operations["courses_quizzes_duplicate_create"];
         delete?: never;
@@ -4115,11 +4122,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Edit or locally delete a student roster enrollment (instructor only). */
+        /** @description Edit or locally delete a student roster enrollment (policy-gated). */
         delete: operations["courses_roster_enrollments_destroy"];
         options?: never;
         head?: never;
-        /** @description Edit or locally delete a student roster enrollment (instructor only). */
+        /** @description Edit or locally delete a student roster enrollment (policy-gated). */
         patch: operations["courses_roster_enrollments_partial_update"];
         trace?: never;
     };
@@ -4133,12 +4140,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Instructor-only manual addition of a student, TA, or instructor.
+         * @description Manual addition of a student (policy-gated) or staff member (instructor-only).
          *
          *     Student rows are CornMark-native roster records only (no login).
          *     Staff rows grant course membership and create a passwordless account
          *     plus a queued reset email when the email is not already registered
-         *     (ADR 0130).
+         *     (ADR 0130); learner-row writes are delegated by ADR 0136 policy.
          */
         post: operations["courses_roster_manual_create"];
         delete?: never;
@@ -4157,10 +4164,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Instructor acknowledgment of roster ``needs_review`` flags.
+         * @description Staff acknowledgment of roster ``needs_review`` flags (policy-gated).
          *
          *     Roster sync flags enrollments whose identity fields, state, or section
-         *     changed; the instructor reviews the row and clears the flag here.
+         *     changed; authorized staff review the row and clear the flag here.
          *     Scoped to the course — ids from other courses are rejected.
          */
         post: operations["courses_roster_review_create"];
@@ -5888,6 +5895,10 @@ export interface components {
             readonly sync_stale: boolean;
             readonly pending_sync_prompt_count: number;
             readonly sync_in_progress: boolean;
+            readonly can_release_grades: boolean;
+            readonly can_export_grades: boolean;
+            readonly can_manage_extensions: boolean;
+            readonly can_update_roster: boolean;
         };
         /** @description Create a CornMark-native course with no LMS/LTI connection. */
         CourseCreate: {
@@ -6042,6 +6053,30 @@ export interface components {
              * @enum {string}
              */
             grading_setup_edit_policy: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            grade_release_policy: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            grade_export_policy: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            extension_management_policy: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            roster_update_policy: "instructors_only" | "all_staff";
             readonly regrade_request_window_days: number;
             readonly regrade_request_window_unlimited: boolean;
         };
@@ -7138,7 +7173,7 @@ export interface components {
             readonly max_points: string;
             readonly position: number;
         };
-        /** @description Instructor-entered person to add to the course roster (ADR 0130). */
+        /** @description Staff-entered person to add to the course roster (ADR 0130/0136). */
         ManualRosterAdd: {
             name: string;
             /**
@@ -7567,6 +7602,30 @@ export interface components {
              * @enum {string}
              */
             grading_setup_edit_policy?: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            grade_release_policy?: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            grade_export_policy?: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            extension_management_policy?: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            roster_update_policy?: "instructors_only" | "all_staff";
             regrade_request_window_days?: number;
             regrade_request_window_unlimited?: boolean;
         };
@@ -8054,9 +8113,9 @@ export interface components {
         /**
          * @description Duplicate an existing project's settings into this course.
          *
-         *     ``source_project_id`` may belong to any course the requester is a
-         *     member of (including this one); ``assignment_id`` must be an
-         *     existing, unlinked assignment in the *target* course.
+         *     ``source_project_id`` may belong to any course the requester instructs
+         *     (including this one); ``assignment_id`` must be an existing, unlinked
+         *     assignment in the *target* course.
          */
         ProjectDuplicate: {
             source_project_id: number;

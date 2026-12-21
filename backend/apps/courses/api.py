@@ -29,6 +29,7 @@ from apps.accounts import services as registration_services
 from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
 from apps.assignments.models import Question
 from apps.courses import grading_setup, services
+from apps.courses import permissions as course_permissions
 from apps.courses.models import Course, CourseInvite, CourseMember
 from apps.exams import services as exam_services
 from apps.exams.models import (
@@ -99,6 +100,10 @@ class CourseSerializer(serializers.ModelSerializer[Course]):
             "sync_stale",
             "pending_sync_prompt_count",
             "sync_in_progress",
+            "can_release_grades",
+            "can_export_grades",
+            "can_manage_extensions",
+            "can_update_roster",
         ]
         read_only_fields: ClassVar[list[str]] = fields
 
@@ -107,6 +112,10 @@ class CourseSerializer(serializers.ModelSerializer[Course]):
     sync_stale = serializers.SerializerMethodField()
     pending_sync_prompt_count = serializers.SerializerMethodField()
     sync_in_progress = serializers.SerializerMethodField()
+    can_release_grades = serializers.SerializerMethodField()
+    can_export_grades = serializers.SerializerMethodField()
+    can_manage_extensions = serializers.SerializerMethodField()
+    can_update_roster = serializers.SerializerMethodField()
 
     def get_has_lms(self, obj: Course) -> bool:
         return obj.lms_connection_id is not None
@@ -146,12 +155,41 @@ class CourseSerializer(serializers.ModelSerializer[Course]):
             status__in=Job.ACTIVE_STATUSES,
         ).exists()
 
-    def get_role(self, obj: Course) -> str | None:
+    def _membership(self, obj: Course) -> CourseMember | None:
         membership = self.context.get("membership")
         if membership is None:
             mine = getattr(obj, "my_memberships", [])
             membership = mine[0] if mine else None
+        return membership
+
+    def get_role(self, obj: Course) -> str | None:
+        membership = self._membership(obj)
         return membership.role if membership else None
+
+    def get_can_release_grades(self, obj: Course) -> bool:
+        membership = self._membership(obj)
+        return bool(
+            membership and course_permissions.can_release_grades(course=obj, membership=membership)
+        )
+
+    def get_can_export_grades(self, obj: Course) -> bool:
+        membership = self._membership(obj)
+        return bool(
+            membership and course_permissions.can_export_grades(course=obj, membership=membership)
+        )
+
+    def get_can_manage_extensions(self, obj: Course) -> bool:
+        membership = self._membership(obj)
+        return bool(
+            membership
+            and course_permissions.can_manage_extensions(course=obj, membership=membership)
+        )
+
+    def get_can_update_roster(self, obj: Course) -> bool:
+        membership = self._membership(obj)
+        return bool(
+            membership and course_permissions.can_update_roster(course=obj, membership=membership)
+        )
 
 
 class MemberUserSerializer(serializers.ModelSerializer[User]):
@@ -194,7 +232,7 @@ class AddMemberSerializer(serializers.Serializer[Any]):
 
 
 class ManualRosterAddSerializer(serializers.Serializer[Any]):
-    """Instructor-entered person to add to the course roster (ADR 0130)."""
+    """Staff-entered person to add to the course roster (ADR 0130/0136)."""
 
     name = serializers.CharField(max_length=255)
     role = serializers.ChoiceField(choices=("student", "instructor", "ta"))
@@ -503,14 +541,14 @@ class CourseRosterStaffView(ListAPIView[StaffEnrollment]):
 
 
 class CourseRosterEnrollmentDetailView(APIView):
-    """Edit or locally delete a student roster enrollment (instructor only)."""
+    """Edit or locally delete a student roster enrollment (policy-gated)."""
 
     @extend_schema(request=UpdateRosterEnrollmentSerializer, responses=RosterEnrollmentSerializer)
     def patch(self, request: Request, course_id: str, enrollment_id: str) -> Response:
-        _course, membership, enrollment = _resolve_roster_enrollment(
+        course, membership, enrollment = _resolve_roster_enrollment(
             request, course_id, enrollment_id
         )
-        _require_instructor(membership, detail="Only course instructors can edit roster entries.")
+        course_permissions.require_roster_update(course=course, membership=membership)
         serializer = UpdateRosterEnrollmentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         updated = services.update_manual_student_enrollment(
@@ -520,10 +558,10 @@ class CourseRosterEnrollmentDetailView(APIView):
 
     @extend_schema(request=None, responses={200: RosterEnrollmentDeleteResponseSerializer})
     def delete(self, request: Request, course_id: str, enrollment_id: str) -> Response:
-        _course, membership, enrollment = _resolve_roster_enrollment(
+        course, membership, enrollment = _resolve_roster_enrollment(
             request, course_id, enrollment_id
         )
-        _require_instructor(membership, detail="Only course instructors can delete roster entries.")
+        course_permissions.require_roster_update(course=course, membership=membership)
         result = services.delete_roster_enrollment(enrollment=enrollment)
         payload = {
             "deleted": result.deleted,
@@ -595,10 +633,10 @@ class RosterReviewResultSerializer(serializers.Serializer[Any]):
 
 
 class CourseRosterReviewView(APIView):
-    """Instructor acknowledgment of roster ``needs_review`` flags.
+    """Staff acknowledgment of roster ``needs_review`` flags (policy-gated).
 
     Roster sync flags enrollments whose identity fields, state, or section
-    changed; the instructor reviews the row and clears the flag here.
+    changed; authorized staff review the row and clear the flag here.
     Scoped to the course — ids from other courses are rejected.
     """
 
@@ -607,7 +645,7 @@ class CourseRosterReviewView(APIView):
     )
     def post(self, request: Request, course_id: str) -> Response:
         course, membership = _course_and_member(request, course_id)
-        _require_instructor(membership, detail="Only course instructors can review roster changes.")
+        course_permissions.require_roster_update(course=course, membership=membership)
         serializer = RosterReviewRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -619,12 +657,12 @@ class CourseRosterReviewView(APIView):
 
 
 class CourseManualRosterAddView(APIView):
-    """Instructor-only manual addition of a student, TA, or instructor.
+    """Manual addition of a student (policy-gated) or staff member (instructor-only).
 
     Student rows are CornMark-native roster records only (no login).
     Staff rows grant course membership and create a passwordless account
     plus a queued reset email when the email is not already registered
-    (ADR 0130).
+    (ADR 0130); learner-row writes are delegated by ADR 0136 policy.
     """
 
     @extend_schema(
@@ -633,12 +671,17 @@ class CourseManualRosterAddView(APIView):
     )
     def post(self, request: Request, course_id: str) -> Response:
         course, membership = _course_and_member(request, course_id)
-        _require_instructor(
-            membership, detail="Only course instructors can manually add roster entries."
-        )
         serializer = ManualRosterAddSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        if data["role"] == "student":
+            course_permissions.require_roster_update(course=course, membership=membership)
+        else:
+            # Staff rows create login-backed course membership, which remains
+            # instructor-only even when TAs may update the learner roster (ADR 0136).
+            _require_instructor(
+                membership, detail="Only course instructors can manually add course staff."
+            )
         result = services.add_manual_roster_entry(
             course=course,
             name=data["name"],
@@ -1218,6 +1261,10 @@ class CourseSettingsSerializer(serializers.Serializer[Any]):
     rubric_default_allow_negative = serializers.BooleanField()
     rubric_default_allow_over_max = serializers.BooleanField()
     grading_setup_edit_policy = serializers.ChoiceField(choices=grading_setup.POLICY_CHOICES)
+    grade_release_policy = serializers.ChoiceField(choices=Course.StaffActionPolicy.choices)
+    grade_export_policy = serializers.ChoiceField(choices=Course.StaffActionPolicy.choices)
+    extension_management_policy = serializers.ChoiceField(choices=Course.StaffActionPolicy.choices)
+    roster_update_policy = serializers.ChoiceField(choices=Course.StaffActionPolicy.choices)
     regrade_request_window_days = serializers.IntegerField(read_only=True, min_value=0)
     regrade_request_window_unlimited = serializers.BooleanField(read_only=True)
 
@@ -1241,6 +1288,18 @@ class CourseSettingsUpdateSerializer(serializers.Serializer[Any]):
     grading_setup_edit_policy = serializers.ChoiceField(
         choices=grading_setup.POLICY_CHOICES, required=False
     )
+    grade_release_policy = serializers.ChoiceField(
+        choices=Course.StaffActionPolicy.choices, required=False
+    )
+    grade_export_policy = serializers.ChoiceField(
+        choices=Course.StaffActionPolicy.choices, required=False
+    )
+    extension_management_policy = serializers.ChoiceField(
+        choices=Course.StaffActionPolicy.choices, required=False
+    )
+    roster_update_policy = serializers.ChoiceField(
+        choices=Course.StaffActionPolicy.choices, required=False
+    )
     regrade_request_window_days = serializers.IntegerField(required=False, min_value=0)
     regrade_request_window_unlimited = serializers.BooleanField(required=False)
 
@@ -1260,6 +1319,10 @@ def _settings_data(course: Course) -> dict[str, Any]:
         "rubric_default_allow_negative": course.rubric_default_allow_negative,
         "rubric_default_allow_over_max": course.rubric_default_allow_over_max,
         "grading_setup_edit_policy": course.grading_setup_edit_policy,
+        "grade_release_policy": course.grade_release_policy,
+        "grade_export_policy": course.grade_export_policy,
+        "extension_management_policy": course.extension_management_policy,
+        "roster_update_policy": course.roster_update_policy,
         "regrade_request_window_days": course.regrade_request_window_days,
         "regrade_request_window_unlimited": course.regrade_request_window_unlimited,
     }

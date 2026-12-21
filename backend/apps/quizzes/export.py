@@ -1,7 +1,8 @@
 """LMS grade export and responses CSV for quizzes (P29-01, PLAN.md Phase 29).
 
 Mirrors the code-project export discipline (ADR 0035/0036) adapted to the
-quiz domain: an explicit instructor action creates a ``QuizExportBatch``
+quiz domain: an explicit action by staff permitted under the course
+grade-export policy (ADR 0136) creates a ``QuizExportBatch``
 bound to the quiz's ``results_revision``, LMS destination, and a
 per-enrollment ``snapshot`` accounting for every active roster learner
 (exported total / no submitted attempt / incomplete grading). The
@@ -31,6 +32,7 @@ from django.db.models import Count, F
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.courses.models import CourseMember
 from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import register_job_kind
 from apps.lms.models import Enrollment
@@ -964,6 +966,7 @@ register_job_kind(
     export_quiz_item,
     item_keys=_quiz_export_item_keys,
     on_abandoned=_export_items_abandoned,
+    member_roles=(CourseMember.Role.INSTRUCTOR, CourseMember.Role.TA),
 )
 
 

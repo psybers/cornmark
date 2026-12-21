@@ -5,11 +5,13 @@ category: Exam grading
 order: 10
 ---
 
-As a TA you work inside the same exam pipeline instructors use — **Outline → Template → Batches → Matches → Grading → Review**. You can create an exam for an existing assignment by uploading its initial blank PDF, edit its regrade-request window, delete the configuration while it has no scan batches or learner submission work, upload scan batches, inspect and correct packet/page order, review OCR suggestions, verify or override student matches, grade, review totals, and download CSVs. Later template replacement/region/version management, post-grading identity correction, review approval, and LMS export remain instructor-only.
+As a TA you work inside the same exam pipeline instructors use — **Outline → Template → Batches → Matches → Grading → Review**. You can create an exam for an existing assignment by uploading its initial blank PDF, edit its regrade-request window, delete the configuration while it has no scan batches or learner submission work, upload scan batches, inspect and correct packet/page order, review OCR suggestions, verify or override student matches, grade, review totals, and download CSVs. Later template replacement/region/version management, post-grading identity correction, and review approval remain instructor-only. LMS export depends on the course grade-export policy.
 
 ## Settings
 
 The **Settings** tab holds assignment-level exam settings, including the regrade-request window. Instructors and TAs can edit that window and delete an unused exam configuration after any scan batches have been removed; later structural/template changes remain instructor-only.
+
+You can also use **Duplicate** to copy an exam into this course when the source exam belongs to another course where you are an instructor. Courses where you are only a TA do not appear as sources, and duplication is disabled if you have no instructor role anywhere. The copy is an unpublished draft only: scan batches, packet matches, grades, and history never carry over. When the target is an LTI-linked or disconnected course you instruct, the target picker also offers **+ New CornMark assignment…**; otherwise choose an existing unmapped assignment.
 
 ## Scan batches and matching
 
@@ -25,9 +27,9 @@ Open submissions from the grading matrix and grade leaf-by-leaf in the workspace
 
 ## Review and learner release
 
-**Review & export** summarizes the current results revision — eligible submissions, per-question statistics, and downloadable review/gradebook-import CSV files. You can view it and download either CSV at any time, but only an instructor can approve a revision for export.
+**Review & export** summarizes the current results revision — eligible submissions, per-question statistics, and downloadable review/gradebook-import CSV files. You can view it and download either CSV at any time, but only an instructor can approve a revision for export. Starting or repairing the LMS export itself depends on the course grade-export policy.
 
-You can **release grades to learners**, which permanently exposes each learner's own per-question scores, rubric selections, and comments on their exam view. Release is a course-staff action and cannot be undone.
+When the course grade-release policy allows all staff (the default), you can **release grades to learners**, permanently exposing each learner's own per-question scores, rubric selections, and comments on their exam view. Release cannot be undone.
 
 ## Regrade requests
 
@@ -38,7 +40,7 @@ Once grades are released, learners can dispute a question. Disputes appear under
 - Edit course settings or non-exam assignment structure.
 - Edit the outline or rubric setup — by default; instructors can delegate grading-setup editing to all staff per course or per assignment (see the [staff permissions matrix](staff-permissions.md)).
 - Replace the blank template or edit template regions/revisions/versions after creation, or perform post-grading identity corrections.
-- Approve review results or export grades to the LMS.
+- Approve review results. LMS export and grade release are controlled by course policy.
 - Manage course membership or settings.
 
 Deeper dives: [Exam templates and outlines](exam-template-outline.md), [Scan batches and matching](scan-batches-matching.md).

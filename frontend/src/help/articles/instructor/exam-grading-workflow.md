@@ -7,7 +7,7 @@ order: 10
 
 Grading an uploaded exam in CornMark follows the assignment's section links: **Settings**, **Outline**, **Exam template**, **Scan batches**, **Verify matches**, **Grading**, and **Review & export**. The Exams tab lists assignments with exam grading setup or results, including LMS-imported submissions; instructors and TAs use **New exam** to choose an unmapped existing assignment and continue to setup. Instructors may alternatively create a new CornMark assignment inline on LTI-linked and disconnected courses. Later steps unlock as earlier requirements are met.
 
-The **Duplicate** button copies an existing exam's outline (questions, points, and rubrics) and its exam template — every version's current layout, marked regions, and applicable-question sets — onto an unmapped LMS assignment in any course you instruct, as an unpublished draft. Scan batches, packet matches, grades, and history are never copied; the target course's roster must already be synced, and the copy still needs publication and its own scan uploads.
+The **Duplicate** button copies an existing exam's outline (questions, points, and rubrics) and its exam template — every version's current layout, marked regions, and applicable-question sets — onto an unmapped assignment as an unpublished draft. Any course where you are an instructor or TA can be the target, but the source list is limited to courses where you are an instructor; if you have no instructor role in any course, duplication is disabled. Scan batches, packet matches, grades, and history are never copied; the target course's roster must already be synced, and the copy still needs publication and its own scan uploads. When the target is an LTI-linked or disconnected course you instruct, the target picker also offers **+ New CornMark assignment…**; otherwise choose an existing unmapped assignment.
 
 ## Settings
 
@@ -41,10 +41,10 @@ Open submissions from the grading matrix and grade leaf-by-leaf in the workspace
 
 **Review & export** summarizes the current results revision. An instructor approves that exact revision before LMS export; any later score or identity change invalidates the approval, and unresolved match issues block it.
 
-Separately, an instructor can **release grades to learners**, which permanently exposes each learner's own per-question scores, rubric selections, and comments. Learners can then dispute a released grade per question; disputes appear under **Regrade requests** for staff to resolve — upheld, denied, or adjusted.
+Separately, policy-authorized staff can **release grades to learners**, permanently exposing each learner's own per-question scores, rubric selections, and comments. Learners can then dispute a released grade per question; disputes appear under **Regrade requests** for staff to resolve — upheld, denied, or adjusted.
 
 ## 7. Export
 
-On explicit instructor action, approved totals are written to the selected existing LMS assignment through **Export grades to LMS** and its inline confirmation. Partial or uncertain outcomes are recorded, never silently retried. If approved totals change after an export (for example, a resolved regrade request), the review page offers a targeted re-export action that writes just the diverged students after confirmation.
+On explicit action by staff authorized under the course grade-export policy, approved totals are written to the selected existing LMS assignment through **Export grades to LMS** and its inline confirmation. Partial or uncertain outcomes are recorded, never silently retried. If approved totals change after an export (for example, a resolved regrade request), the review page offers a targeted re-export action that writes just the diverged students after confirmation.
 
 Deeper dives: [Exam templates and outlines](exam-template-outline.md), [Scan batches and matching](scan-batches-matching.md).

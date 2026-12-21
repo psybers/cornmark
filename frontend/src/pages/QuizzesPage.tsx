@@ -7,6 +7,7 @@ import {
   createQuiz,
   getCourse,
   listAllAssignments,
+  listAllCourses,
   listQuizSyncPrompts,
   listQuizzes,
   type Assignment,
@@ -40,7 +41,9 @@ import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { DuplicateQuizDialog } from "../components/DuplicateQuizDialog";
+import { DuplicateAction } from "../components/DuplicateAction";
 import { formatPoints } from "../lib/points";
+import { type DuplicationCourseRow } from "../lib/duplication";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -59,6 +62,7 @@ export function QuizzesPage() {
   const { courseId } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
   const [quizzes, setQuizzes] = useState<QuizListItem[] | null>(null);
+  const [courses, setCourses] = useState<DuplicationCourseRow[] | null>(null);
   const [lmsAssignments, setLmsAssignments] = useState<Assignment[]>([]);
   const [syncPrompts, setSyncPrompts] = useState<QuizSyncPrompt[]>([]);
   const [role, setRole] = useState<string | null>(null);
@@ -76,12 +80,14 @@ export function QuizzesPage() {
   const load = useCallback(async () => {
     if (!courseId) return;
     try {
-      const [course, quizList, a] = await Promise.all([
+      const [course, quizList, a, courseRows] = await Promise.all([
         getCourse(courseId),
         listQuizzes(courseId),
         listAllAssignments(courseId),
+        listAllCourses(),
       ]);
       setQuizzes(quizList);
+      setCourses(courseRows);
       setLmsAssignments(a);
       setRole(course.role);
       setLmsTimeZone(course.lms_time_zone ?? null);
@@ -109,6 +115,7 @@ export function QuizzesPage() {
   }, [load]);
 
   const isStaff = role === "instructor" || role === "ta";
+  const canDuplicate = (courses ?? []).some((c) => c.role === "instructor");
   const linkedAssignmentIds = new Set(quizzes?.map((q) => q.assignment_id) ?? []);
 
   if (error && !quizzes) {
@@ -134,11 +141,7 @@ export function QuizzesPage() {
         actions={
           isStaff && !showCreate && !showDuplicate ? (
             <>
-              <Button variant="secondary" size="lg" className="border-sky-700 text-sky-700 hover:bg-sky-50"
-                onClick={() => setShowDuplicate(true)}
-              >
-                Duplicate
-              </Button>
+              <DuplicateAction enabled={canDuplicate} onClick={() => setShowDuplicate(true)} />
               <Button variant="primary" size="lg"
                 onClick={() => setShowCreate(true)}
               >
@@ -183,6 +186,7 @@ export function QuizzesPage() {
       {showDuplicate && courseId ? (
         <DuplicateQuizDialog
           currentCourseId={courseId}
+          courses={courses ?? []}
           onCancel={() => setShowDuplicate(false)}
           onDuplicated={(quiz, targetCourseId) => {
             setShowDuplicate(false);

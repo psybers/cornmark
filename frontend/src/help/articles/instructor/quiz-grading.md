@@ -21,9 +21,9 @@ Selecting a question opens its **answer groups**: students with identical answer
 
 **Review & export** holds three controls:
 
-- **Release grades** (course staff — instructors and TAs) permanently publishes each learner's per-question scores, comments, and configured answer keys for auto-gradable questions. Until release, learners see no scores or keys anywhere. Release also closes quiz starts, answer edits, and submissions, leaving any unfinished attempt read-only. Release is permanent and idempotent.
+- **Release grades** (controlled by the course grade-release policy, all staff by default) permanently publishes each learner's per-question scores, comments, and configured answer keys for auto-gradable questions. Until release, learners see no scores or keys anywhere. Release also closes quiz starts, answer edits, and submissions, leaving any unfinished attempt read-only. Release is permanent and idempotent.
 - **Regrade requests** lists learner disputes filed after release; instructors can resolve any request as upheld, adjusted, or denied — an adjusted resolution re-saves the grade through the normal path. TAs can resolve only items where they saved the latest grade. New requests are accepted only within the regrade-request window set in the quiz's settings (inheriting the course default unless overridden).
-- **LMS export** is instructor-only: it writes each released, fully-graded learner total to the linked LMS assignment, with batch history, per-student outcomes, and reconcile/retry for partial or uncertain results. Export requires grades to be released first. **Download responses CSV** is available to all course staff.
+- **LMS export** follows the course grade-export policy (all staff by default): it writes each released, fully-graded learner total to the linked LMS assignment, with batch history, per-student outcomes, and reconcile/retry for partial or uncertain results. Export requires grades to be released first. **Download responses CSV** is available to all course staff.
 
 ![Quiz review and export](images/quiz-review.png)
 

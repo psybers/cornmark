@@ -44,6 +44,11 @@ def ta(db: None) -> User:
 
 
 @pytest.fixture
+def outsider(db: None) -> User:
+    return User.objects.create_user(email="outsider@example.com", password="pw")
+
+
+@pytest.fixture
 def members(course: Course, instructor: User, ta: User) -> None:
     CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
     CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
@@ -178,14 +183,30 @@ def test_duplicate_quiz_copies_settings_questions_and_images(
     ]
 
 
-def test_duplicate_quiz_api_ta_can_duplicate(
+def test_duplicate_quiz_api_ta_target_can_copy_from_instructor_course(
     client: Client,
     course: Course,
-    assignment: Assignment,
     ta: User,
     members: None,
 ) -> None:
-    source = services.create_quiz(course=course, assignment=assignment)
+    """A TA in the target course can copy from a course they instruct."""
+    source_course = Course.objects.create(name="TA-led source")
+    CourseMember.objects.create(course=source_course, user=ta, role=CourseMember.Role.INSTRUCTOR)
+    source_assignment = Assignment.objects.create(
+        course=source_course,
+        external_assignment_id="ext-ta-source-quiz",
+        name="Source quiz",
+        points_possible=Decimal("10"),
+    )
+    source = services.create_quiz(course=source_course, assignment=source_assignment)
+    hidden_course = Course.objects.create(name="Hidden source")
+    hidden_assignment = Assignment.objects.create(
+        course=hidden_course,
+        external_assignment_id="ext-hidden-ta-source-quiz",
+        name="Hidden source quiz",
+        points_possible=Decimal("10"),
+    )
+    hidden_source = services.create_quiz(course=hidden_course, assignment=hidden_assignment)
     services.create_question(
         quiz=source,
         title="Question",
@@ -195,6 +216,13 @@ def test_duplicate_quiz_api_ta_can_duplicate(
     target = _target(course)
 
     client.force_login(ta)
+    resp = client.post(
+        _url(course),
+        {"source_quiz_id": hidden_source.pk, "assignment_id": target.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
+
     resp = client.post(
         _url(course),
         {"source_quiz_id": source.pk, "assignment_id": target.pk},
@@ -207,8 +235,32 @@ def test_duplicate_quiz_api_ta_can_duplicate(
     assert copied.questions.count() == 1
 
 
+def test_duplicate_quiz_api_rejects_ta_only_source(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    ta: User,
+    members: None,
+) -> None:
+    source = services.create_quiz(course=course, assignment=assignment)
+    target = _target(course)
+
+    client.force_login(ta)
+    resp = client.post(
+        _url(course),
+        {"source_quiz_id": source.pk, "assignment_id": target.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 403
+
+
 def test_duplicate_quiz_api_requires_membership_and_clean_target(
-    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    outsider: User,
+    members: None,
 ) -> None:
     source = services.create_quiz(course=course, assignment=assignment)
     target_course = Course.objects.create(name="Target")
@@ -225,6 +277,14 @@ def test_duplicate_quiz_api_requires_membership_and_clean_target(
         points_possible=Decimal("10"),
     )
     hidden_source = services.create_quiz(course=hidden_course, assignment=hidden_assignment)
+
+    client.force_login(outsider)
+    resp = client.post(
+        _url(target_course),
+        {"source_quiz_id": source.pk, "assignment_id": target.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
 
     client.force_login(instructor)
     resp = client.post(

@@ -684,7 +684,7 @@ class QuizExtension(models.Model):
 
 
 class QuizExportBatch(models.Model):
-    """One explicit instructor-triggered LMS grade export (Phase 29).
+    """One explicit staff-triggered LMS grade export (Phase 29, policy-gated per ADR 0136).
 
     Mirrors ``ProjectExportBatch``/``ExportBatch``: created only while
     the quiz is released, bound to ``results_revision`` + LMS destination

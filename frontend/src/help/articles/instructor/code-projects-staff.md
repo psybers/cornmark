@@ -15,7 +15,7 @@ Instructors and TAs create code projects linked to a course assignment. On LMS-l
 
 Publishing creates an immutable project-version snapshot and automatically regrades retained attempts; manual scores carry forward for unchanged criteria. Publish and unpublish controls live on the **Settings** tab, matching quizzes and direct-upload assignments; the **Tests** tab focuses on test/criteria authoring and points readiness. Unpublishing keeps version history, and deletion is only available while the project has no retained submission history.
 
-The **Duplicate** button copies any existing project's settings — schedule, limits, packages, description, group rules, language, tests, and manual criteria — into a new draft project on an LMS assignment you choose, in any course you belong to. Submissions, grades, and version history are never copied; points may need rebalancing before the copy can publish.
+The **Duplicate** button copies an existing project's settings — schedule, limits, packages, description, group rules, language, tests, and manual criteria — into a new draft project on an assignment you choose. Any course where you are an instructor or TA can be the target, but the source list is limited to courses where you are an instructor; if you have no instructor role in any course, duplication is disabled. Submissions, grades, and version history are never copied; points may need rebalancing before the copy can publish. When the target is an LTI-linked or disconnected course you instruct, the target picker also offers **+ New CornMark assignment…**; otherwise choose an existing unmapped assignment.
 
 ![Code projects list](images/code-projects.png)
 
@@ -25,7 +25,7 @@ The **Tests** tab authors automated tests — unit-test source, CLI cases, and f
 
 ## Submissions
 
-The **Submissions** tab tracks upload processing, attempt state, and staff submissions on behalf of students; group submissions share attempts, limits, and the exported grade, and instructors can grant extra attempts or later due dates through course extensions. See [Project submissions and groups](code-project-submissions.md).
+The **Submissions** tab tracks upload processing, attempt state, and staff submissions on behalf of students; group submissions share attempts, limits, and the exported grade, and staff authorized by the course extension-management policy can grant extra attempts or later due dates through course extensions. See [Project submissions and groups](code-project-submissions.md).
 
 ## Grading
 
@@ -35,6 +35,6 @@ The **Grading** tab is a roster matrix of automated-test outcomes and manual-cri
 
 The **Review & export** tab shows score distributions and per-test statistics, and is where staff release results (permanent and course-wide), resolve regrade requests, re-evaluate attempts after test changes, approve revisions, and export approved totals to the LMS. See [Project grading, review, and export](code-project-grading.md#review-release-and-export).
 
-Review approval, LMS export, and extension management remain instructor-only. TAs can grade and release grades; for regrade requests, instructors can resolve any item, while TAs resolve criterion items they last graded and automated-test disputes by re-running or denying them as ineligible.
+Review approval remains instructor-only. Course policies control TA LMS export, grade release, and extension management. For regrade requests, instructors can resolve any item, while TAs resolve criterion items they last graded and automated-test disputes by re-running or denying them as ineligible.
 
 See [Code projects for students](code-projects-learner.md) for the student side.

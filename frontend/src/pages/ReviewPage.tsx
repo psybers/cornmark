@@ -91,7 +91,8 @@ export function ReviewPage() {
   const [approval, setApproval] = useState<ReviewApprovalState | null>(null);
   const [preview, setPreview] = useState<ExportPreview | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
-  const [isStaff, setIsStaff] = useState(false);
+  const [canReleaseGrades, setCanReleaseGrades] = useState(false);
+  const [canExportGrades, setCanExportGrades] = useState(false);
   const [timeZone, setTimeZone] = useState<string | null>(null);
   const [approveBusy, setApproveBusy] = useState(false);
   const [approveError, setApproveError] = useState<string | null>(null);
@@ -176,7 +177,8 @@ export function ReviewPage() {
         setApproval(a);
         setPreview(p);
         setIsInstructor(c.role === "instructor");
-        setIsStaff(c.role === "instructor" || c.role === "ta");
+        setCanReleaseGrades(c.can_release_grades);
+        setCanExportGrades(c.can_export_grades);
         setTimeZone(c.lms_time_zone ?? null);
         setRelease(r);
         setIsPdfAssignment(r.pdf_id != null);
@@ -335,7 +337,7 @@ export function ReviewPage() {
   const { counts, totals, per_question, histogram, students } = data;
   const maxBucket = histogram.reduce((m, b) => Math.max(m, b.count), 0);
   const canStartExport = Boolean(
-    isInstructor &&
+    canExportGrades &&
       approval?.approval_current &&
       approval.blockers.length === 0 &&
       preview?.destination &&
@@ -439,7 +441,7 @@ export function ReviewPage() {
                 applied rubric items, and comments visible on their coursework.
                 This does not send anything to the LMS and cannot be undone.
               </p>
-              {isStaff && (
+              {canReleaseGrades && (
                 <ConfirmAction
                   actionLabel="Release grades to learners"
                   confirmLabel="Yes, release grades"
@@ -561,8 +563,8 @@ export function ReviewPage() {
             </div>
           )}
 
-          {/* Controlled grade export (P09-04): explicit instructor
-              action bound to the current approval; per-student
+          {/* Controlled grade export (P09-04/ADR 0136): explicit
+              policy-authorized action bound to the current approval; per-student
               outcomes are persisted and polled while running. */}
           <div className="border-t border-slate-100 pt-3">
             <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-600">
@@ -578,7 +580,7 @@ export function ReviewPage() {
               . Requires a current approval; missing and incomplete work
               is never exported.
             </p>
-            {isInstructor && (
+            {canExportGrades && (
               <div className="mt-2">
                 <ConfirmAction
                   actionLabel="Export grades to LMS"
@@ -598,7 +600,7 @@ export function ReviewPage() {
                 />
               </div>
             )}
-            {isInstructor &&
+            {canExportGrades &&
               approval.approval_current &&
               approval.blockers.length === 0 &&
               preview?.destination &&
@@ -674,7 +676,7 @@ export function ReviewPage() {
                             ? ` · ${b.requested_by_email}`
                             : ""}
                         </span>
-                        {isInstructor &&
+                        {canExportGrades &&
                           Number(b.outcome_counts?.uncertain ?? 0) > 0 && (
                             <button
                               type="button"
@@ -687,7 +689,7 @@ export function ReviewPage() {
                                 : "Reconcile uncertain"}
                             </button>
                           )}
-                        {isInstructor &&
+                        {canExportGrades &&
                           Number(b.outcome_counts?.failed ?? 0) > 0 &&
                           b.status !== "pending" &&
                           b.status !== "running" && (

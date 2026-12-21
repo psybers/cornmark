@@ -17,6 +17,6 @@ Staff preview uses the same learner-safe presentation — including any paginati
 
 ## Extensions
 
-To give a learner more calendar time instead, create a **quiz extension** on the course **Extensions** tab — a later absolute due date for that learner only, which also feeds the timed-attempt deadline clamp. Quiz extensions are separate from the per-attempt extra-time grants above. Extensions are instructor-only; TAs can view them.
+To give a learner more calendar time instead, create a **quiz extension** on the course **Extensions** tab — a later absolute due date for that learner only, which also feeds the timed-attempt deadline clamp. Quiz extensions are separate from the per-attempt extra-time grants above. Extension management follows the course extension-management policy: instructor-only by default, or all staff when an instructor changes the setting. TAs can always view them.
 
 See [Quizzes for staff](quizzes-staff.md) for the overall quiz workflow, and [Grading quizzes, review, and export](quiz-grading.md) for what happens next.

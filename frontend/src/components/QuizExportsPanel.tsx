@@ -37,13 +37,13 @@ function ExportBatchRow({
   courseId,
   quizId,
   batch,
-  isInstructor,
+  canExport,
   onChanged,
 }: {
   courseId: string;
   quizId: number;
   batch: QuizExportBatch;
-  isInstructor: boolean;
+  canExport: boolean;
   onChanged: () => void;
 }) {
   const [detail, setDetail] = useState<QuizExportBatchDetail | null>(null);
@@ -132,7 +132,7 @@ function ExportBatchRow({
       ) : null}
       {open ? (
         <div className="mt-3 space-y-3">
-          {isInstructor && (hasRetryable || hasUncertain) ? (
+          {canExport && (hasRetryable || hasUncertain) ? (
             <div className="flex gap-2">
               {hasUncertain ? (
                 <Button
@@ -216,18 +216,19 @@ function ExportBatchRow({
  * Staff LMS export panel for a quiz (P29-01/P29-02).
  *
  * Export writes each released, fully-graded learner total to the linked
- * LMS assignment. Instructors trigger batches, reconcile uncertain
- * outcomes via provider read-back, and retry definite failures; TAs can
- * inspect batches and download the responses CSV.
+ * LMS assignment. Staff permitted by the course grade-export policy
+ * trigger batches, reconcile uncertain outcomes via provider read-back,
+ * and retry definite failures; other staff can inspect batches and
+ * download the responses CSV.
  */
 export function QuizExportsPanel({
   courseId,
   quiz,
-  isInstructor,
+  canExport,
 }: {
   courseId: string;
   quiz: Quiz;
-  isInstructor: boolean;
+  canExport: boolean;
 }) {
   const [batches, setBatches] = useState<QuizExportBatch[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -273,8 +274,8 @@ export function QuizExportsPanel({
   }
 
   const exportState = quiz.export;
-  const canExport =
-    isInstructor && exportState.released && exportState.destination !== null;
+  const canStartExport =
+    canExport && exportState.released && exportState.destination !== null;
   const exportDisabledReason = !exportState.destination
     ? "Link this quiz to an LMS gradebook item before exporting."
     : !exportState.released
@@ -304,7 +305,7 @@ export function QuizExportsPanel({
             </InlineLink>
           </p>
         </div>
-        {isInstructor ? (
+        {canExport ? (
           <ConfirmAction
             actionLabel="Export grades to LMS"
             confirmLabel="Yes, export grades"
@@ -316,7 +317,7 @@ export function QuizExportsPanel({
                 writes the current released results revision.
               </p>
             }
-            disabled={!canExport}
+            disabled={!canStartExport}
             disabledReason={exportDisabledReason}
             busy={busy}
             onConfirm={() => void onExport()}
@@ -338,7 +339,7 @@ export function QuizExportsPanel({
               courseId={courseId}
               quizId={quiz.id}
               batch={batch}
-              isInstructor={isInstructor}
+              canExport={canExport}
               onChanged={() => void load()}
             />
           ))}
