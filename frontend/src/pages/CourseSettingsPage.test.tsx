@@ -145,6 +145,57 @@ describe("CourseSettingsPage", () => {
     );
   });
 
+  it("hides LMS-specific settings and omits export policy writes for an unlinked course", async () => {
+    const fetchMock = stubApi({
+      "/api/v1/courses/c1/": { ...COURSE, has_lms: false },
+      "/api/v1/courses/c1/settings/": {
+        ...SETTINGS,
+        lms_name: "",
+        lms_description: "",
+        lms_term: null,
+        lms_year: null,
+      },
+    });
+    renderApp("/courses/c1/settings");
+
+    expect(await screen.findByLabelText("Course name")).toHaveValue("Bio 101");
+    expect(document.body.textContent).not.toMatch(/LMS/i);
+    expect(screen.getByRole("option", { name: "Not set" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reset to LMS defaults" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(/who can export grades/i),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(
+      screen.getByLabelText(/who can create and edit outlines and rubrics/i),
+      { target: { value: "all_staff" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save course permissions" }));
+
+    expect(await screen.findByText("Course permissions saved.")).toBeInTheDocument();
+    const patch = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(
+      ([, init]) => init?.method === "PATCH",
+    );
+    expect(JSON.parse(String(patch?.[1].body))).toEqual({
+      grading_setup_edit_policy: "all_staff",
+      grade_release_policy: "all_staff",
+      extension_management_policy: "instructors_only",
+      roster_update_policy: "all_staff",
+    });
+  });
+
+  it("hides LMS-specific read-only settings for an unlinked course", async () => {
+    stubApi({
+      "/api/v1/courses/c1/": { ...COURSE, has_lms: false, role: "ta" },
+    });
+    renderApp("/courses/c1/settings");
+
+    expect(await screen.findByText("Outline and rubric editing")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/LMS/i);
+  });
+
   it("lets an instructor save overrides", async () => {
     const fetchMock = stubApi();
     renderApp("/courses/c1/settings");

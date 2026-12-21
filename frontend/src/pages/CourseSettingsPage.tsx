@@ -353,6 +353,7 @@ export function CourseSettingsPage() {
   }
 
   const isInstructor = course.role === "instructor";
+  const hasLms = course.has_lms;
 
   async function handleSave(event: FormEvent) {
     event.preventDefault();
@@ -451,7 +452,7 @@ export function CourseSettingsPage() {
     const payload: CourseSettingsUpdate = {
       grading_setup_edit_policy: gradingSetupPolicy,
       grade_release_policy: gradeReleasePolicy,
-      grade_export_policy: gradeExportPolicy,
+      ...(hasLms ? { grade_export_policy: gradeExportPolicy } : {}),
       extension_management_policy: extensionManagementPolicy,
       roster_update_policy: rosterUpdatePolicy,
     };
@@ -567,10 +568,9 @@ export function CourseSettingsPage() {
             Course settings
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            These values are shown across CornMark. Fields default to what
-            the LMS provides; instructors can override any of them. Use
-            “Reset to LMS defaults” to return every field to the provider
-            value.
+            {hasLms
+              ? "These values are shown across CornMark. Fields default to what the LMS provides; instructors can override any of them. Use “Reset to LMS defaults” to return every field to the provider value."
+              : "These values are shown across CornMark. Instructors can change any of them."}
           </p>
         </div>
 
@@ -598,9 +598,11 @@ export function CourseSettingsPage() {
                 />
                 <FieldErrors id="course-settings-name" messages={detailFieldErrors.name} />
               </label>
-              <span className="mt-1 block text-xs text-slate-600">
-                {lmsHint("name", settings.lms_name)}
-              </span>
+              {hasLms ? (
+                <span className="mt-1 block text-xs text-slate-600">
+                  {lmsHint("name", settings.lms_name)}
+                </span>
+              ) : null}
             </div>
 
             <div>
@@ -619,9 +621,11 @@ export function CourseSettingsPage() {
                 />
                 <FieldErrors id="course-settings-description" messages={detailFieldErrors.description} />
               </label>
-              <span className="mt-1 block text-xs text-slate-600">
-                {lmsHint("description", settings.lms_description)}
-              </span>
+              {hasLms ? (
+                <span className="mt-1 block text-xs text-slate-600">
+                  {lmsHint("description", settings.lms_description)}
+                </span>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap gap-4">
@@ -639,7 +643,7 @@ export function CourseSettingsPage() {
                     className="rounded border border-slate-300 px-3 py-2"
                   >
                     <option value="">
-                      {settings.lms_term ? "LMS default" : "Not set"}
+                      {hasLms && settings.lms_term ? "LMS default" : "Not set"}
                     </option>
                     {TERMS.map((t) => (
                       <option key={t.value} value={t.value}>
@@ -649,9 +653,11 @@ export function CourseSettingsPage() {
                   </select>
                   <FieldErrors id="course-settings-term" messages={detailFieldErrors.term} />
                 </label>
-                <span className="mt-1 block text-xs text-slate-600">
-                  {lmsHint("term", settings.lms_term)}
-                </span>
+                {hasLms ? (
+                  <span className="mt-1 block text-xs text-slate-600">
+                    {lmsHint("term", settings.lms_term)}
+                  </span>
+                ) : null}
               </div>
 
               <div>
@@ -673,9 +679,11 @@ export function CourseSettingsPage() {
                   />
                   <FieldErrors id="course-settings-year" messages={detailFieldErrors.year} />
                 </label>
-                <span className="mt-1 block text-xs text-slate-600">
-                  {lmsHint("year", settings.lms_year)}
-                </span>
+                {hasLms ? (
+                  <span className="mt-1 block text-xs text-slate-600">
+                    {lmsHint("year", settings.lms_year)}
+                  </span>
+                ) : null}
               </div>
             </div>
 
@@ -688,36 +696,38 @@ export function CourseSettingsPage() {
               >
                 {saving ? "Saving…" : "Save settings"}
               </Button>
-              {confirmingReset ? (
-                <span className="flex items-center gap-2 text-sm">
-                  <span className="text-amber-700">Reset all overrides?</span>
-                  <button
+              {hasLms ? (
+                confirmingReset ? (
+                  <span className="flex items-center gap-2 text-sm">
+                    <span className="text-amber-700">Reset all overrides?</span>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleResetToLmsDefaults()}
+                      className="font-medium text-red-700 hover:underline disabled:opacity-50"
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingReset(false)}
+                      className="text-slate-600 hover:underline"
+                    >
+                      Keep
+                    </button>
+                  </span>
+                ) : (
+                  <Button
+                    variant="subtle"
+                    size="md"
                     type="button"
                     disabled={saving}
-                    onClick={() => void handleResetToLmsDefaults()}
-                    className="font-medium text-red-700 hover:underline disabled:opacity-50"
+                    onClick={() => setConfirmingReset(true)}
                   >
-                    Confirm
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmingReset(false)}
-                    className="text-slate-600 hover:underline"
-                  >
-                    Keep
-                  </button>
-                </span>
-              ) : (
-                <Button
-                  variant="subtle"
-                  size="md"
-                  type="button"
-                  disabled={saving}
-                  onClick={() => setConfirmingReset(true)}
-                >
-                  Reset to LMS defaults
-                </Button>
-              )}
+                    Reset to LMS defaults
+                  </Button>
+                )
+              ) : null}
               {detailSavedFeedback.saved ? (
                 <p role="status" className="text-sm font-medium text-emerald-700">
                   Settings saved.
@@ -828,17 +838,19 @@ export function CourseSettingsPage() {
                   clearPermissionFieldError("grade_release_policy");
                 }}
               />
-              <StaffActionPolicyField
-                id="course-grade-export-policy"
-                label="Who can export grades to the LMS"
-                description="Controls starting, re-exporting, reconciling, and retrying LMS grade export batches. Review approval itself remains instructor-only."
-                value={gradeExportPolicy}
-                error={permissionFieldErrors.grade_export_policy}
-                onChange={(value) => {
-                  setGradeExportPolicy(value);
-                  clearPermissionFieldError("grade_export_policy");
-                }}
-              />
+              {hasLms ? (
+                <StaffActionPolicyField
+                  id="course-grade-export-policy"
+                  label="Who can export grades to the LMS"
+                  description="Controls starting, re-exporting, reconciling, and retrying LMS grade export batches. Review approval itself remains instructor-only."
+                  value={gradeExportPolicy}
+                  error={permissionFieldErrors.grade_export_policy}
+                  onChange={(value) => {
+                    setGradeExportPolicy(value);
+                    clearPermissionFieldError("grade_export_policy");
+                  }}
+                />
+              ) : null}
               <StaffActionPolicyField
                 id="course-extension-management-policy"
                 label="Who can manage student extensions"
@@ -894,12 +906,14 @@ export function CourseSettingsPage() {
                 {staffActionPolicyLabel(settings.grade_release_policy)}
               </dd>
             </div>
-            <div>
-              <dt className="text-slate-600">LMS grade export</dt>
-              <dd className="font-medium">
-                {staffActionPolicyLabel(settings.grade_export_policy)}
-              </dd>
-            </div>
+            {hasLms ? (
+              <div>
+                <dt className="text-slate-600">LMS grade export</dt>
+                <dd className="font-medium">
+                  {staffActionPolicyLabel(settings.grade_export_policy)}
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt className="text-slate-600">Extension management</dt>
               <dd className="font-medium">
@@ -925,9 +939,9 @@ export function CourseSettingsPage() {
             Grading settings
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            These CornMark settings control how grading appears to staff and
-            how long learners can request regrades. They are not affected by
-            LMS defaults.
+            {hasLms
+              ? "These CornMark settings control how grading appears to staff and how long learners can request regrades. They are not affected by LMS defaults."
+              : "These CornMark settings control how grading appears to staff and how long learners can request regrades."}
           </p>
         </div>
 
