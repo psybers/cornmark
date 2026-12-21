@@ -269,7 +269,7 @@
    },
    "url": "/courses/{course.id}/code-projects",
    "waitFor": {
-    "text": "Code projects linked"
+    "selector": "table"
    },
    "file": "code-projects.png"
   },
