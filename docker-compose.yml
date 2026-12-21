@@ -133,6 +133,10 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      args:
+        # Software version stamp (ADR 0134). Redeploy with:
+        #   CORNMARK_VERSION=$(git describe --tags --always --dirty) docker compose up -d --build
+        CORNMARK_VERSION: ${CORNMARK_VERSION:-dev}
     command: ["python", "manage.py", "migrate", "--no-input"]
     environment: *backend-env
     depends_on:
@@ -143,6 +147,10 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      args:
+        # Software version stamp (ADR 0134). Redeploy with:
+        #   CORNMARK_VERSION=$(git describe --tags --always --dirty) docker compose up -d --build
+        CORNMARK_VERSION: ${CORNMARK_VERSION:-dev}
     environment: *backend-env
     volumes:
       - private-files:/data/private-files
@@ -160,6 +168,10 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      args:
+        # Software version stamp (ADR 0134). Redeploy with:
+        #   CORNMARK_VERSION=$(git describe --tags --always --dirty) docker compose up -d --build
+        CORNMARK_VERSION: ${CORNMARK_VERSION:-dev}
     command:
       [
         "celery",
@@ -189,6 +201,10 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      args:
+        # Software version stamp (ADR 0134). Redeploy with:
+        #   CORNMARK_VERSION=$(git describe --tags --always --dirty) docker compose up -d --build
+        CORNMARK_VERSION: ${CORNMARK_VERSION:-dev}
     command:
       [
         "celery",
@@ -215,6 +231,10 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      args:
+        # Software version stamp (ADR 0134). Redeploy with:
+        #   CORNMARK_VERSION=$(git describe --tags --always --dirty) docker compose up -d --build
+        CORNMARK_VERSION: ${CORNMARK_VERSION:-dev}
     command: ["celery", "-A", "config", "beat", "--loglevel=info"]
     environment: *backend-env
     depends_on:
@@ -364,6 +384,10 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      args:
+        # Software version stamp (ADR 0134). Redeploy with:
+        #   CORNMARK_VERSION=$(git describe --tags --always --dirty) docker compose up -d --build
+        CORNMARK_VERSION: ${CORNMARK_VERSION:-dev}
     command:
       [
         "celery",
