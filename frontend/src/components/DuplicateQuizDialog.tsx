@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import {
   ApiError,
+  createLocalAssignment,
   duplicateQuiz,
   listAllAssignments,
   listQuizzes,
@@ -24,7 +25,15 @@ import {
 } from "./formErrors";
 import { ModalDialog } from "./ModalDialog";
 import { Button } from "./Button";
-import { formatPoints } from "../lib/points";
+import {
+  DuplicateAssignmentTarget,
+  initialDuplicateAssignmentSelection,
+} from "./DuplicateAssignmentTarget";
+import {
+  isNewLocalAssignment,
+  localAssignmentFieldErrors,
+  localAssignmentPayload,
+} from "./LocalAssignmentFields";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -41,7 +50,9 @@ function errorDetail(e: unknown, fallback: string): string {
 
 const DUPLICATE_QUIZ_FIELD_TARGETS = {
   source_quiz_id: { id: "dup-quiz-source-quiz", label: "Quiz to copy" },
-  assignment_id: { id: "dup-target-assignment", label: "LMS assignment" },
+  assignment_id: { id: "dup-target-assignment", label: "Assignment" },
+  name: { id: "dup-quiz-new-assignment-name", label: "Assignment name" },
+  points_possible: { id: "dup-quiz-new-assignment-points", label: "Points possible" },
 } satisfies FieldErrorTargets;
 
 interface DuplicateQuizDialogProps {
@@ -54,7 +65,7 @@ interface DuplicateQuizDialogProps {
 }
 
 /** Inline "Duplicate quiz" panel: pick an instructor-led source course → one of its
- * quizzes → the target course → one of its LMS assignments. Only the
+ * quizzes → the target course → one of its assignments. Only the
  * draft setup is copied; attempts and history never are. */
 export function DuplicateQuizDialog({
   currentCourseId,
@@ -69,13 +80,19 @@ export function DuplicateQuizDialog({
   const [sourceQuizzes, setSourceQuizzes] = useState<QuizListItem[] | null>(null);
   const [sourceQuizId, setSourceQuizId] = useState("");
   const [targetCourseId, setTargetCourseId] = useState(currentCourseId);
+  const targetCourse = targetCourses.find((c) => c.id === targetCourseId);
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
-  const [assignmentId, setAssignmentId] = useState("");
+  const [assignmentId, setAssignmentId] = useState(() =>
+    initialDuplicateAssignmentSelection(targetCourse),
+  );
+  const [newName, setNewName] = useState("");
+  const [newPoints, setNewPoints] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const {
     fieldErrors,
     formError,
     setFormError,
+    setFieldErrors,
     clearFieldError,
     clearErrors,
     applyApiError,
@@ -117,9 +134,23 @@ export function DuplicateQuizDialog({
     setSubmitting(true);
     clearErrors();
     try {
+      let resolvedAssignmentId = assignmentId;
+      if (isNewLocalAssignment(assignmentId)) {
+        const localErrors = localAssignmentFieldErrors(newName, newPoints);
+        if (Object.keys(localErrors).length > 0) {
+          setFieldErrors(localErrors);
+          setSubmitting(false);
+          return;
+        }
+        const created = await createLocalAssignment(
+          targetCourseId,
+          localAssignmentPayload(newName, newPoints),
+        );
+        resolvedAssignmentId = created.id;
+      }
       const quiz = await duplicateQuiz(targetCourseId, {
         source_quiz_id: Number(sourceQuizId),
-        assignment_id: Number(assignmentId),
+        assignment_id: Number(resolvedAssignmentId),
       });
       onDuplicated(quiz, targetCourseId);
     } catch (e) {
@@ -228,7 +259,13 @@ export function DuplicateQuizDialog({
               if (value === targetCourseId) return;
               setTargetCourseId(value);
               setAssignments(null);
-              setAssignmentId("");
+              setAssignmentId(
+                initialDuplicateAssignmentSelection(
+                  targetCourses.find((c) => c.id === value),
+                ),
+              );
+              setNewName("");
+              setNewPoints("");
             }}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
@@ -239,53 +276,47 @@ export function DuplicateQuizDialog({
             ))}
           </select>
         </div>
-        <div>
-          <label htmlFor="dup-target-assignment" className="block text-sm font-medium">
-            LMS assignment
-          </label>
-          <select
-            id="dup-target-assignment"
-            required
-            value={assignmentId}
-            onChange={(e) => {
-              setAssignmentId(e.target.value);
-              clearFieldError("assignment_id");
-            }}
-            {...fieldErrorProps("dup-target-assignment", fieldErrors.assignment_id)}
-            disabled={assignments === null}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50"
-          >
-            <option value="">
-              {assignments === null ? "Loading…" : "Select an assignment…"}
-            </option>
-            {(assignments ?? []).map((a) => {
-              const linked = a.has_quiz;
-              const project = a.has_code_project;
-              const exam = a.has_template;
-              const pdf = a.has_pdf_assignment;
-              const reason = linked
-                ? "already a quiz"
-                : project
-                  ? "already a code project"
-                  : exam
-                    ? "already an exam"
-                    : pdf
-                      ? "already a direct-upload assignment"
-                      : null;
-              return (
-                <option key={a.id} value={a.id} disabled={reason !== null}>
-                  {a.name} ({formatPoints(a.points_possible)}){reason ? ` — ${reason}` : ""}
-                </option>
-              );
-            })}
-          </select>
-          <FieldErrors id="dup-target-assignment" messages={fieldErrors.assignment_id} />
-          <p className="mt-1 text-xs text-slate-600">
-            The new quiz links to an existing LMS assignment; CornMark never creates
-            assignments. Copied question points must be rebalanced to match the assignment before
-            publishing.
-          </p>
-        </div>
+        <DuplicateAssignmentTarget
+          selectId="dup-target-assignment"
+          targetCourse={targetCourse}
+          assignments={assignments}
+          value={assignmentId}
+          onValueChange={(value) => {
+            setAssignmentId(value);
+            clearFieldError("assignment_id");
+          }}
+          errorMessages={fieldErrors.assignment_id}
+          localFieldsIdPrefix="dup-quiz-new-assignment"
+          newName={newName}
+          newPoints={newPoints}
+          onNewNameChange={(value) => {
+            setNewName(value);
+            clearFieldError("name");
+          }}
+          onNewPointsChange={(value) => {
+            setNewPoints(value);
+            clearFieldError("points_possible");
+          }}
+          nameErrorMessages={fieldErrors.name}
+          pointsErrorMessages={fieldErrors.points_possible}
+          unavailableReason={(a) => {
+            const linked = a.has_quiz;
+            const project = a.has_code_project;
+            const exam = a.has_template;
+            const pdf = a.has_pdf_assignment;
+            return linked
+              ? "already a quiz"
+              : project
+                ? "already a code project"
+                : exam
+                  ? "already an exam"
+                  : pdf
+                    ? "already a direct-upload assignment"
+                    : null;
+          }}
+          linkSubject="The new quiz"
+          additionalHelp="Copied question points must be rebalanced to match the assignment before publishing."
+        />
       </div>
       <div className="flex gap-2">
         <Button

@@ -484,4 +484,56 @@ describe("PdfAssignmentsPage", () => {
     );
   });
 
+
+  it("duplicates an assignment into a new CornMark assignment on a disconnected course", async () => {
+    const disconnectedCourse = { ...COURSE, has_lms: false, lms_provider: null };
+    const requests = stubFetch(undefined, [PDF_LIST_ITEM], disconnectedCourse, {
+      results: [disconnectedCourse],
+      next: null,
+    });
+    renderPage();
+    await screen.findByText("Lab report");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+
+    const sourceSelect = (await screen.findByLabelText(/Assignment to copy/)) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(sourceSelect.options).some((o) => o.value === "7")).toBe(true),
+    );
+    fireEvent.change(sourceSelect, { target: { value: "7" } });
+
+    const targetSelect = screen.getByLabelText("Assignment") as HTMLSelectElement;
+    expect(screen.queryByLabelText("LMS assignment")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
+    );
+    fireEvent.change(screen.getByLabelText("Assignment name"), {
+      target: { value: "Copied lab report" },
+    });
+    fireEvent.change(screen.getByLabelText("Points possible"), {
+      target: { value: "40" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate assignment" }));
+
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/assignments/local/" &&
+            r.method === "POST" &&
+            (r.body as { name?: string }).name === "Copied lab report",
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/pdf-assignments/duplicate/" &&
+            r.method === "POST" &&
+            (r.body as { assignment_id?: number }).assignment_id === 42,
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("assignment detail")).toBeInTheDocument();
+  });
 });

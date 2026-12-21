@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import {
   ApiError,
+  createLocalAssignment,
   duplicateExam,
   listAllAssignments,
   type Assignment,
@@ -22,7 +23,15 @@ import {
 } from "./formErrors";
 import { ModalDialog } from "./ModalDialog";
 import { Button } from "./Button";
-import { formatPoints } from "../lib/points";
+import {
+  DuplicateAssignmentTarget,
+  initialDuplicateAssignmentSelection,
+} from "./DuplicateAssignmentTarget";
+import {
+  isNewLocalAssignment,
+  localAssignmentFieldErrors,
+  localAssignmentPayload,
+} from "./LocalAssignmentFields";
 
 function isExamMapped(assignment: Assignment): boolean {
   return (
@@ -49,7 +58,9 @@ function errorDetail(e: unknown, fallback: string): string {
 
 const DUPLICATE_EXAM_FIELD_TARGETS = {
   source_assignment_id: { id: "dup-exam-source", label: "Exam to copy" },
-  assignment_id: { id: "dup-exam-target", label: "LMS assignment" },
+  assignment_id: { id: "dup-exam-target", label: "Assignment" },
+  name: { id: "dup-exam-new-assignment-name", label: "Assignment name" },
+  points_possible: { id: "dup-exam-new-assignment-points", label: "Points possible" },
 } satisfies FieldErrorTargets;
 
 interface DuplicateExamDialogProps {
@@ -62,7 +73,7 @@ interface DuplicateExamDialogProps {
 }
 
 /** Inline "Duplicate exam" panel: pick an instructor-led source course → one of its exams →
- * the target course → one of its unmapped LMS assignments. Only the
+ * the target course → one of its unmapped assignments. Only the
  * outline and template setup are copied; batches, matches, grades, and
  * history never are. */
 export function DuplicateExamDialog({
@@ -78,13 +89,19 @@ export function DuplicateExamDialog({
   const [sourceAssignments, setSourceAssignments] = useState<Assignment[] | null>(null);
   const [sourceAssignmentId, setSourceAssignmentId] = useState("");
   const [targetCourseId, setTargetCourseId] = useState(currentCourseId);
+  const targetCourse = targetCourses.find((c) => c.id === targetCourseId);
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
-  const [assignmentId, setAssignmentId] = useState("");
+  const [assignmentId, setAssignmentId] = useState(() =>
+    initialDuplicateAssignmentSelection(targetCourse),
+  );
+  const [newName, setNewName] = useState("");
+  const [newPoints, setNewPoints] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const {
     fieldErrors,
     formError,
     setFormError,
+    setFieldErrors,
     clearFieldError,
     clearErrors,
     applyApiError,
@@ -130,7 +147,21 @@ export function DuplicateExamDialog({
     setSubmitting(true);
     clearErrors();
     try {
-      const result = await duplicateExam(targetCourseId, Number(assignmentId), {
+      let resolvedAssignmentId = assignmentId;
+      if (isNewLocalAssignment(assignmentId)) {
+        const localErrors = localAssignmentFieldErrors(newName, newPoints);
+        if (Object.keys(localErrors).length > 0) {
+          setFieldErrors(localErrors);
+          setSubmitting(false);
+          return;
+        }
+        const created = await createLocalAssignment(
+          targetCourseId,
+          localAssignmentPayload(newName, newPoints),
+        );
+        resolvedAssignmentId = created.id;
+      }
+      const result = await duplicateExam(targetCourseId, Number(resolvedAssignmentId), {
         source_assignment_id: Number(sourceAssignmentId),
       });
       onDuplicated(result, targetCourseId);
@@ -160,7 +191,7 @@ export function DuplicateExamDialog({
         </h2>
         <p className="mt-1 text-sm text-slate-600">
           Copies the exam's outline, rubrics, and template (including its
-          versions and marked regions) onto a new LMS assignment as an
+          versions and marked regions) onto a target assignment as an
           unpublished draft. Scan batches, matches, grades, and history are
           never copied.
         </p>
@@ -242,7 +273,13 @@ export function DuplicateExamDialog({
               if (value === targetCourseId) return;
               setTargetCourseId(value);
               setAssignments(null);
-              setAssignmentId("");
+              setAssignmentId(
+                initialDuplicateAssignmentSelection(
+                  targetCourses.find((c) => c.id === value),
+                ),
+              );
+              setNewName("");
+              setNewPoints("");
             }}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
@@ -253,52 +290,47 @@ export function DuplicateExamDialog({
             ))}
           </select>
         </div>
-        <div>
-          <label htmlFor="dup-exam-target" className="block text-sm font-medium">
-            LMS assignment
-          </label>
-          <select
-            id="dup-exam-target"
-            required
-            value={assignmentId}
-            onChange={(e) => {
-              setAssignmentId(e.target.value);
-              clearFieldError("assignment_id");
-            }}
-            {...fieldErrorProps("dup-exam-target", fieldErrors.assignment_id)}
-            disabled={assignments === null}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50"
-          >
-            <option value="">
-              {assignments === null ? "Loading…" : "Select an assignment…"}
-            </option>
-            {(assignments ?? []).map((a) => {
-              const mapped = isExamMapped(a);
-              const project = a.has_code_project;
-              const pdf = a.has_pdf_assignment;
-              const quiz = a.has_quiz;
-              const reason = mapped
-                ? "already an exam"
-                : project
-                  ? "already a project"
-                  : pdf
-                    ? "already a direct-upload assignment"
-                    : quiz
-                      ? "already a quiz"
-                      : null;
-              return (
-                <option key={a.id} value={a.id} disabled={reason !== null}>
-                  {a.name} ({formatPoints(a.points_possible)}){reason ? ` — ${reason}` : ""}
-                </option>
-              );
-            })}
-          </select>
-          <FieldErrors id="dup-exam-target" messages={fieldErrors.assignment_id} />
-          <p className="mt-1 text-xs text-slate-600">
-            The copy links to an existing LMS assignment; CornMark never creates
-            assignments. Only unmapped LMS assignments are listed.
-          </p>
-        </div>
+        <DuplicateAssignmentTarget
+          selectId="dup-exam-target"
+          targetCourse={targetCourse}
+          assignments={assignments}
+          value={assignmentId}
+          onValueChange={(value) => {
+            setAssignmentId(value);
+            clearFieldError("assignment_id");
+          }}
+          errorMessages={fieldErrors.assignment_id}
+          localFieldsIdPrefix="dup-exam-new-assignment"
+          newName={newName}
+          newPoints={newPoints}
+          onNewNameChange={(value) => {
+            setNewName(value);
+            clearFieldError("name");
+          }}
+          onNewPointsChange={(value) => {
+            setNewPoints(value);
+            clearFieldError("points_possible");
+          }}
+          nameErrorMessages={fieldErrors.name}
+          pointsErrorMessages={fieldErrors.points_possible}
+          unavailableReason={(a) => {
+            const mapped = isExamMapped(a);
+            const project = a.has_code_project;
+            const pdf = a.has_pdf_assignment;
+            const quiz = a.has_quiz;
+            return mapped
+              ? "already an exam"
+              : project
+                ? "already a project"
+                : pdf
+                  ? "already a direct-upload assignment"
+                  : quiz
+                    ? "already a quiz"
+                    : null;
+          }}
+          linkSubject="The copied exam"
+          additionalHelp="Only unmapped assignments can be selected."
+        />
       </div>
       <div className="flex gap-2">
         <Button
