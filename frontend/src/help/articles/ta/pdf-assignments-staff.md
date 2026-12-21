@@ -19,7 +19,7 @@ You can use **Duplicate** to copy an assignment's configuration, outline, rubric
 
 Assignments reuse the exam outline and rubric machinery: a nested question tree down to leaf questions, each with points and a rubric. Publishing requires the leaf total to match the assignment maximum, and setup locks once grading begins. **Fixed-length** assignments use an instructor-supplied blank template PDF with marked answer regions; students must upload PDFs whose page count and page sizes match the template exactly. Fixed-length assignments do not use learner page selections and can use answer grouping like scanned exams. See [Assignment templates and outlines](pdf-template-outline.md).
 
-Outline and rubric editing — and template upload and region marking — are instructor-only. TAs can read the published structure and fixed layout while grading.
+Template upload and region marking are instructor-only. Outline and rubric editing is instructor-only by default, but instructors can delegate grading-setup editing to all staff per course or per assignment (see the [staff permissions matrix](staff-permissions.md)). TAs can always read the published structure and fixed layout while grading.
 
 ## Submissions
 
@@ -39,7 +39,7 @@ On **Review & export** you can view review totals and statistics, download CSVs,
 
 ## What you can't do
 
-- **Edit the outline or rubric** — question structure and rubric configuration are instructor-only.
+- **Edit the outline or rubric** — instructor-only by default, unless the course or assignment grading-setup editing policy delegates it to all staff.
 - **Manage fixed-length templates** — uploading or replacing the template PDF and marking question regions is instructor-only.
 - **Approve review totals** — always instructor-only. LMS export depends on the course grade-export policy.
 - **Exclude or reinstate submissions** — eligibility changes require an instructor.

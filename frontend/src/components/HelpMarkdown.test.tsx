@@ -101,3 +101,44 @@ describe("HelpMarkdown images", () => {
     expect(img).toHaveAttribute("src", "https://cdn.example.com/course-overview.png");
   });
 });
+
+
+describe("HelpMarkdown tables", () => {
+  it("renders GFM pipe tables as accessible tables with column headers", () => {
+    renderMd(
+      "| Capability | Instructor | TA |\n| --- | --- | --- |\n| Grade | Yes | Yes |\n| Export | Yes | No |",
+    );
+    const table = screen.getByRole("table");
+    expect(table).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "Capability" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "TA" })).toBeInTheDocument();
+    expect(screen.getAllByRole("cell", { name: "Yes" })).toHaveLength(3);
+    expect(screen.getByRole("cell", { name: "No" })).toBeInTheDocument();
+  });
+
+  it("promotes first-column body cells to row headers", () => {
+    renderMd(
+      "| Capability | Instructor | TA |\n| --- | --- | --- |\n| Grade | Yes | Yes |\n| Export | Yes | No |",
+    );
+    const rowHeader = screen.getByRole("rowheader", { name: "Grade" });
+    expect(rowHeader).toBeInTheDocument();
+    expect(rowHeader).toHaveAttribute("scope", "row");
+    expect(screen.getByRole("rowheader", { name: "Export" })).toBeInTheDocument();
+    // Header-row cells keep their columnheader role rather than becoming row headers.
+    expect(screen.queryByRole("rowheader", { name: "Capability" })).not.toBeInTheDocument();
+  });
+
+  it("stamps explicit column scope on header cells", () => {
+    renderMd(
+      "| Capability | Instructor | TA |\n| --- | --- | --- |\n| Grade | Yes | Yes |",
+    );
+    for (const name of ["Capability", "Instructor", "TA"]) {
+      expect(screen.getByRole("columnheader", { name })).toHaveAttribute(
+        "scope",
+        "col",
+      );
+    }
+  });
+});
