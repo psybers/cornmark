@@ -232,7 +232,7 @@ class AddMemberSerializer(serializers.Serializer[Any]):
 
 
 class ManualRosterAddSerializer(serializers.Serializer[Any]):
-    """Staff-entered person to add to the course roster (ADR 0130/0134)."""
+    """Staff-entered person to add to the course roster (ADR 0130/0135)."""
 
     name = serializers.CharField(max_length=255)
     role = serializers.ChoiceField(choices=("student", "instructor", "ta"))

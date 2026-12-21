@@ -44,7 +44,7 @@ Instructors can resolve any regrade request; TAs resolve the items described abo
 
 ## What you can't do
 
-- Approve project review totals. LMS export and grade release are controlled by course policy.
+- Approve project review totals — always instructor-only. LMS export and grade release are controlled separately by course policy.
 - Create, edit, or delete extensions unless the course extension-management policy allows all staff.
 - Manage course membership or settings.
 

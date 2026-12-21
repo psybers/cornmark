@@ -5,7 +5,7 @@
 - Affected phases: course settings, exam/PDF-assignment review-release-export, code-project release/export/extensions, quiz release/export/extensions, roster management.
 - Supersedes: None.
 - Superseded by: None.
-- Amends: the previously uniform TA restrictions on LMS grade-export mutations and learner-roster writes, and makes the ADR 0069/0114 extension-management restriction configurable.
+- Amends: the extension-management restrictions in ADRs 0069/0114, the previously uniform TA restrictions on LMS grade-export mutations in ADRs 0072/0076/0126/0127/0129/0132, and the learner-roster write restrictions in ADRs 0130/0131.
 
 ## Context and problem
 

@@ -1148,8 +1148,9 @@ export interface paths {
         /**
          * @description GET export batches / POST start an approved export (P09-04).
          *
-         *     Members read batch history; only instructors may start an export,
-         *     and only against a current review approval with no blockers. The
+         *     Members read batch history; staff permitted by the course grade-export
+         *     policy may start an export, and only against a current review approval
+         *     with no blockers. The
          *     batch binds revision, destination, and immutable per-student
          *     targets; the Celery worker re-verifies all of it before each
          *     remote write.
@@ -1159,8 +1160,9 @@ export interface paths {
         /**
          * @description GET export batches / POST start an approved export (P09-04).
          *
-         *     Members read batch history; only instructors may start an export,
-         *     and only against a current review approval with no blockers. The
+         *     Members read batch history; staff permitted by the course grade-export
+         *     policy may start an export, and only against a current review approval
+         *     with no blockers. The
          *     batch binds revision, destination, and immutable per-student
          *     targets; the Celery worker re-verifies all of it before each
          *     remote write.
@@ -1201,7 +1203,7 @@ export interface paths {
         /**
          * @description POST reconcile a batch's uncertain items via provider read-back.
          *
-         *     Instructor-only. Reads the remote score back for each ``uncertain``
+         *     Policy-gated. Reads the remote score back for each ``uncertain``
          *     item and reclassifies it ``accepted``/``failed``; it never triggers
          *     a remote write, so it is safe while other export work runs (ADR
          *     0035 — reconciliation before any retry of an uncertain write).
@@ -1225,7 +1227,7 @@ export interface paths {
         /**
          * @description POST retry a batch's definite-failure items (P09-05).
          *
-         *     Instructor-only. Resets ``failed`` items to pending and re-enqueues
+         *     Policy-gated. Resets ``failed`` items to pending and re-enqueues
          *     them on the course export job — accepted/sent outcomes are never
          *     repeated. ``uncertain`` items must be reconciled first; a stale
          *     approval, revision, destination, or active job returns 409.
@@ -1249,7 +1251,7 @@ export interface paths {
         /**
          * @description POST start a targeted re-export of diverged students (ADR 0072).
          *
-         *     Instructor-only, same current-approval requirement as a full export.
+         *     Policy-gated, with the same current-approval requirement as a full export.
          *     Writes only the students whose latest accepted export total differs
          *     from the approved snapshot total — never the full roster. Students
          *     absent from the approved complete set stay marked: the divergence
@@ -1440,8 +1442,9 @@ export interface paths {
         /**
          * @description GET release state; POST permanently releases grades to learners.
          *
-         *     Any course member (instructor or TA) may release — same staff scope
-         *     as project release. Release is course-wide and permanent-open: it
+         *     Instructors may always release; TAs may release when the course
+         *     grade-release policy delegates the action to all staff (ADR 0135).
+         *     Release is course-wide and permanent-open: it
          *     exposes each approved learner's own per-question results, rubric
          *     selections, and feedback on the learner grade view, independent of
          *     LMS export. Exam-mapped and PDF-assignment-mapped assignments both
@@ -1454,8 +1457,9 @@ export interface paths {
         /**
          * @description GET release state; POST permanently releases grades to learners.
          *
-         *     Any course member (instructor or TA) may release — same staff scope
-         *     as project release. Release is course-wide and permanent-open: it
+         *     Instructors may always release; TAs may release when the course
+         *     grade-release policy delegates the action to all staff (ADR 0135).
+         *     Release is course-wide and permanent-open: it
          *     exposes each approved learner's own per-question results, rubric
          *     selections, and feedback on the learner grade view, independent of
          *     LMS export. Exam-mapped and PDF-assignment-mapped assignments both
@@ -1638,7 +1642,8 @@ export interface paths {
          *
          *     Carries real student names and identifiers for Canvas's gradebook
          *     importer. Downloading the file grants no LMS write access; starting
-         *     or reconciling an LMS grade export remains instructor-only.
+         *     or reconciling an LMS grade export follows the course grade-export
+         *     policy (ADR 0135).
          */
         get: operations["courses_assignments_grading_review_gradebook_export_retrieve"];
         put?: never;
@@ -2461,8 +2466,9 @@ export interface paths {
         /**
          * @description GET export batches / POST start an approved export.
          *
-         *     Members read batch history; only instructors may start an export,
-         *     and only against a current review approval. The batch binds
+         *     Members read batch history; staff permitted by the course grade-export
+         *     policy may start an export, and only against a current review approval.
+         *     The batch binds
          *     ``results_revision``, version, destination, and immutable
          *     per-learner targets; the worker re-verifies all of it before each
          *     remote write.
@@ -2472,8 +2478,9 @@ export interface paths {
         /**
          * @description GET export batches / POST start an approved export.
          *
-         *     Members read batch history; only instructors may start an export,
-         *     and only against a current review approval. The batch binds
+         *     Members read batch history; staff permitted by the course grade-export
+         *     policy may start an export, and only against a current review approval.
+         *     The batch binds
          *     ``results_revision``, version, destination, and immutable
          *     per-learner targets; the worker re-verifies all of it before each
          *     remote write.
@@ -2514,7 +2521,7 @@ export interface paths {
         /**
          * @description POST reconcile a batch's uncertain items via provider read-back.
          *
-         *     Instructor-only. Reads the remote score back for each ``uncertain``
+         *     Policy-gated. Reads the remote score back for each ``uncertain``
          *     item and reclassifies it ``accepted``/``failed``; it never triggers
          *     a remote write (ADR 0035).
          */
@@ -2537,7 +2544,7 @@ export interface paths {
         /**
          * @description POST retry a batch's definite-failure items.
          *
-         *     Instructor-only. Resets ``failed`` items to pending and re-enqueues
+         *     Policy-gated. Resets ``failed`` items to pending and re-enqueues
          *     them on the course export job — accepted/sent outcomes are never
          *     repeated. ``uncertain`` items must be reconciled first; a stale
          *     approval, revision, destination, or active job returns 409.
@@ -2561,7 +2568,7 @@ export interface paths {
         /**
          * @description POST start a targeted re-export of diverged learners (ADR 0072).
          *
-         *     Instructor-only, same current-approval requirement as a full export.
+         *     Policy-gated, with the same current-approval requirement as a full export.
          *     Writes only the learners whose latest accepted export total differs
          *     from the approved snapshot total — never the full roster. Marked
          *     learners absent from the approved complete set stay flagged: the
@@ -3641,7 +3648,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description GET export batches / POST start an export (instructor only).
+         * @description GET export batches / POST start an export (policy-gated).
          *
          *     The batch binds ``results_revision``, destination, and immutable
          *     per-learner targets captured from the released grading state; the
@@ -3650,7 +3657,7 @@ export interface paths {
         get: operations["courses_quizzes_exports_list"];
         put?: never;
         /**
-         * @description GET export batches / POST start an export (instructor only).
+         * @description GET export batches / POST start an export (policy-gated).
          *
          *     The batch binds ``results_revision``, destination, and immutable
          *     per-learner targets captured from the released grading state; the
@@ -3692,7 +3699,7 @@ export interface paths {
         /**
          * @description POST reconcile a batch's uncertain items via provider read-back.
          *
-         *     Instructor-only. Reads the remote score back for each ``uncertain``
+         *     Policy-gated. Reads the remote score back for each ``uncertain``
          *     item and reclassifies it ``accepted``/``failed``; it never triggers
          *     a remote write (ADR 0035).
          */
@@ -3715,7 +3722,7 @@ export interface paths {
         /**
          * @description POST retry a batch's definite-failure items.
          *
-         *     Instructor-only. Resets ``failed`` items to pending and re-enqueues
+         *     Policy-gated. Resets ``failed`` items to pending and re-enqueues
          *     them on the course export job — accepted/sent outcomes are never
          *     repeated. ``uncertain`` items must be reconciled first; a stale
          *     release, revision, destination, or active job returns 409.
@@ -7166,7 +7173,7 @@ export interface components {
             readonly max_points: string;
             readonly position: number;
         };
-        /** @description Staff-entered person to add to the course roster (ADR 0130/0134). */
+        /** @description Staff-entered person to add to the course roster (ADR 0130/0135). */
         ManualRosterAdd: {
             name: string;
             /**

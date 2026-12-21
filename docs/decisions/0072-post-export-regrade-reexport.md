@@ -5,6 +5,7 @@
 - Affected phases: Phase 19; interacts with Phase 9 (exam export) and Phase 17 (project export) item state machines.
 - Supersedes: None.
 - Superseded by: None.
+- Amended by: [ADR 0135](0135-course-staff-action-policies.md) — targeted re-export triggering follows the course grade-export policy rather than a uniform instructor-only rule.
 
 ## Context and problem
 

@@ -2,9 +2,8 @@
 
 Staff (instructors *and* TAs) read the best-attempt selection, release
 state, regrade progress, and export batch history, and TAs may trigger
-a manual regrade. Review approval and every export mutation are
-instructor-only — the deliberate M5 TA broadening covers project
-authoring/grading, never LMS export (PLAN.md §3, ADR 0038 scope).
+a manual regrade. Review approval remains instructor-only, while export
+mutations follow the course grade-export policy (ADR 0135).
 """
 
 from typing import Any, cast
@@ -302,8 +301,9 @@ class ProjectRegradeView(APIView):
 class ProjectExportListCreateView(APIView):
     """GET export batches / POST start an approved export.
 
-    Members read batch history; only instructors may start an export,
-    and only against a current review approval. The batch binds
+    Members read batch history; staff permitted by the course grade-export
+    policy may start an export, and only against a current review approval.
+    The batch binds
     ``results_revision``, version, destination, and immutable
     per-learner targets; the worker re-verifies all of it before each
     remote write.
@@ -332,7 +332,7 @@ class ProjectExportListCreateView(APIView):
 class ProjectExportReexportView(APIView):
     """POST start a targeted re-export of diverged learners (ADR 0072).
 
-    Instructor-only, same current-approval requirement as a full export.
+    Policy-gated, with the same current-approval requirement as a full export.
     Writes only the learners whose latest accepted export total differs
     from the approved snapshot total — never the full roster. Marked
     learners absent from the approved complete set stay flagged: the
@@ -370,7 +370,7 @@ class ProjectExportDetailView(APIView):
 class ProjectExportReconcileView(APIView):
     """POST reconcile a batch's uncertain items via provider read-back.
 
-    Instructor-only. Reads the remote score back for each ``uncertain``
+    Policy-gated. Reads the remote score back for each ``uncertain``
     item and reclassifies it ``accepted``/``failed``; it never triggers
     a remote write (ADR 0035).
     """
@@ -395,7 +395,7 @@ class ProjectExportReconcileView(APIView):
 class ProjectExportRetryView(APIView):
     """POST retry a batch's definite-failure items.
 
-    Instructor-only. Resets ``failed`` items to pending and re-enqueues
+    Policy-gated. Resets ``failed`` items to pending and re-enqueues
     them on the course export job — accepted/sent outcomes are never
     repeated. ``uncertain`` items must be reconciled first; a stale
     approval, revision, destination, or active job returns 409.

@@ -5,7 +5,7 @@
 - Affected phases: Phase 3 exam scan ingestion/matching, Phase 6 grading integration, and Phase 9 review/export interactions; no outline/rubric setup, later template-structure management, review-approval, LMS-export, or staff-administration permission is widened.
 - Supersedes: None.
 - Superseded by: None.
-- Amended by: [ADR 0132](0132-ta-exam-creation-settings-and-deletion.md) — TAs may create an exam through the initial blank-template upload, edit the assignment-level regrade window, and delete an unused exam configuration; later template-structure management remains instructor-only.
+- Amended by: [ADR 0132](0132-ta-exam-creation-settings-and-deletion.md) — TAs may create an exam through the initial blank-template upload, edit the assignment-level regrade window, and delete an unused exam configuration; later template-structure management remains instructor-only; [ADR 0135](0135-course-staff-action-policies.md) — LMS export/reconciliation mutations now follow the course grade-export policy rather than a uniform instructor-only rule.
 - Amends: [ADR 0007](0007-exam-processing.md), [ADR 0019](0019-local-ocr-engine-and-match-evidence.md), [ADR 0021](0021-scan-batch-packet-splitting.md), [ADR 0022](0022-packet-match-confirmation.md), [ADR 0023](0023-local-ocr-suggestions.md), and [ADR 0024](0024-match-integrity-and-reprocessing.md) by changing the human scan-ingestion/matching role from instructors only to course instructors and TAs.
 
 ## Context and problem

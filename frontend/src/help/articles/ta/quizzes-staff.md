@@ -1,6 +1,6 @@
 ---
 title: Quizzes as a TA
-description: What TAs can do on quizzes — authoring, grading, learner release, and regrade limits — and the instructor-only export.
+description: What TAs can do on quizzes — authoring, grading, learner release, and regrade limits — and the policy-controlled export.
 category: Quizzes
 order: 10
 ---
