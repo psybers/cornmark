@@ -282,6 +282,44 @@ export function ExtensionsPage() {
         <InlineError>{error}</InlineError>
       ) : null}
 
+      {/* --- assignments + quizzes (due-date only) --------------------- */}
+      <DueExtensionSection
+        courseId={courseId}
+        kind="pdf"
+        rows={pdfRows}
+        assignments={pdfAssignments.map((p) => ({ id: p.id, name: p.assignment_name }))}
+        roster={roster}
+        timeZone={timeZone}
+        canManageExtensions={canManageExtensions}
+        showCreate={showPdfCreate}
+        onToggleCreate={() => setShowPdfCreate((v) => !v)}
+        editingId={pdfEditingId}
+        setEditingId={setPdfEditingId}
+        confirmDeleteId={confirmDeleteId}
+        setConfirmDeleteId={setConfirmDeleteId}
+        busyId={busyId}
+        onDelete={(id) => void removeDue("pdf", id)}
+        onSaved={load}
+      />
+      <DueExtensionSection
+        courseId={courseId}
+        kind="quiz"
+        rows={quizRows}
+        assignments={quizzes.map((q) => ({ id: q.id, name: q.assignment_name }))}
+        roster={roster}
+        timeZone={timeZone}
+        canManageExtensions={canManageExtensions}
+        showCreate={showQuizCreate}
+        onToggleCreate={() => setShowQuizCreate((v) => !v)}
+        editingId={quizEditingId}
+        setEditingId={setQuizEditingId}
+        confirmDeleteId={confirmDeleteId}
+        setConfirmDeleteId={setConfirmDeleteId}
+        busyId={busyId}
+        onDelete={(id) => void removeDue("quiz", id)}
+        onSaved={load}
+      />
+
       {/* --- Code projects ------------------------------------------------ */}
       <section className="space-y-4" aria-labelledby="ext-projects-heading">
         <div className="flex items-center justify-between gap-3">
@@ -439,44 +477,6 @@ export function ExtensionsPage() {
           </div>
         )}
       </section>
-
-      {/* --- assignments + quizzes (due-date only) --------------------- */}
-      <DueExtensionSection
-        courseId={courseId}
-        kind="pdf"
-        rows={pdfRows}
-        assignments={pdfAssignments.map((p) => ({ id: p.id, name: p.assignment_name }))}
-        roster={roster}
-        timeZone={timeZone}
-        canManageExtensions={canManageExtensions}
-        showCreate={showPdfCreate}
-        onToggleCreate={() => setShowPdfCreate((v) => !v)}
-        editingId={pdfEditingId}
-        setEditingId={setPdfEditingId}
-        confirmDeleteId={confirmDeleteId}
-        setConfirmDeleteId={setConfirmDeleteId}
-        busyId={busyId}
-        onDelete={(id) => void removeDue("pdf", id)}
-        onSaved={load}
-      />
-      <DueExtensionSection
-        courseId={courseId}
-        kind="quiz"
-        rows={quizRows}
-        assignments={quizzes.map((q) => ({ id: q.id, name: q.assignment_name }))}
-        roster={roster}
-        timeZone={timeZone}
-        canManageExtensions={canManageExtensions}
-        showCreate={showQuizCreate}
-        onToggleCreate={() => setShowQuizCreate((v) => !v)}
-        editingId={quizEditingId}
-        setEditingId={setQuizEditingId}
-        confirmDeleteId={confirmDeleteId}
-        setConfirmDeleteId={setConfirmDeleteId}
-        busyId={busyId}
-        onDelete={(id) => void removeDue("quiz", id)}
-        onSaved={load}
-      />
     </div>
   );
 }

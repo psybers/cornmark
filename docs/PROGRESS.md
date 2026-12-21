@@ -2,6 +2,12 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Extensions page section order (branch `ext-section-order`, 2026-12-21)
+
+- **Change** — user-requested UI reorder: the extensions page now lists sections in top-nav order — Assignments, Quizzes, then Code projects last (previously code projects were first). Pure JSX reorder in `frontend/src/pages/ExtensionsPage.tsx`; no behavior change.
+- **Verification** — in `frontend`: `pnpm install` clean, `tsc --noEmit` clean, `vitest run src/pages/ExtensionsPage.test.tsx` passed (**6 tests**).
+- **Not run / limitations** — full frontend suite/lint/build and backend checks not run (cosmetic reorder of existing markup only; no backend/API change).
+
 ## Staff permissions matrix help article (branch `devin/staff-permissions-help`, 2026-12-21)
 
 - **Change** — user-requested help-center reference documenting the instructor/TA permission model as a capability matrix. New shared article ``all/staff-permissions.md`` covers every course-staff capability grouped by area (course administration/roster, exam pipeline, grading/review/export, grading setup/authoring, extensions/regrades, duplication, LMS connections) with a four-token legend distinguishing fixed rules (**Yes**/**No**) from instructor-configurable policies (**On** = shared by default, restrictable; **Off** = instructor-only by default, delegable). ``courses-and-roles.md`` now links to it and its roster/role wording reflects the policy-gated boundaries.
