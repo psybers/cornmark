@@ -2,7 +2,7 @@
 
 - Status: Accepted.
 - Source: User decision on 2026-12-20 — duplication should be available to any course staff member, but duplication sources must be limited to courses where that user is an instructor; users with no instructor role anywhere cannot duplicate.
-- Affected phases: Phase 3 exam setup, Phase 5 code projects, Phase 7 direct-upload PDF assignments, Phase 8/25 quizzes, and the staff-permission authorization boundary.
+- Affected phases: Phase 3 exam setup, Phases 14–18 code projects, Phases 20–24 direct-upload PDF assignments, Phases 25–29 quizzes, and the staff-permission authorization boundary.
 - Supersedes: None.
 - Superseded by: None.
 - Partially supersedes: [ADR 0129](0129-ta-exam-scan-ingestion-and-matching.md) and [ADR 0132](0132-ta-exam-creation-settings-and-deletion.md), only insofar as they preserved exam duplication as instructor-only on the target side.
