@@ -23,7 +23,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.assignments import services
 from apps.assignments.models import Question, RubricEntry
-from apps.courses import regrade_windows
+from apps.courses import grading_setup, regrade_windows
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment
@@ -135,8 +135,9 @@ class QuestionCreateView(APIView):
     @extend_schema(request=QuestionCreateSerializer, responses={201: OutlineSerializer})
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
         _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
-        if membership.role != CourseMember.Role.INSTRUCTOR:
-            raise exceptions.PermissionDenied("Only course instructors can edit the outline.")
+        grading_setup.require_grading_setup_editor(
+            membership=membership, course=_course, assignment=assignment
+        )
         serializer = QuestionCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = cast(dict[str, Any], serializer.validated_data)
@@ -161,8 +162,9 @@ class _QuestionScopedMixin:
         self, request: Request, course_id: str, assignment_id: int, question_id: int
     ) -> tuple[Assignment, Question]:
         _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
-        if membership.role != CourseMember.Role.INSTRUCTOR:
-            raise exceptions.PermissionDenied("Only course instructors can edit the outline.")
+        grading_setup.require_grading_setup_editor(
+            membership=membership, course=_course, assignment=assignment
+        )
         question = get_object_or_404(Question, pk=question_id, assignment=assignment)
         return assignment, question
 
@@ -231,7 +233,7 @@ class QuestionDetailView(_QuestionScopedMixin, APIView):
 
 
 class OutlinePublishView(APIView):
-    """POST publishes / DELETE unpublishes grading setup (instructor only).
+    """POST publishes / DELETE unpublishes grading setup (policy-gated staff).
 
     Publishing validates the whole assignment — leaf structure,
     per-leaf points, rubric/manual readiness on every leaf, and exact
@@ -245,8 +247,9 @@ class OutlinePublishView(APIView):
 
     def _assignment(self, request: Request, course_id: str, assignment_id: int) -> Assignment:
         _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
-        if membership.role != CourseMember.Role.INSTRUCTOR:
-            raise exceptions.PermissionDenied("Only course instructors can publish grading setup.")
+        grading_setup.require_grading_setup_editor(
+            membership=membership, course=_course, assignment=assignment
+        )
         return assignment
 
     @extend_schema(responses={200: OutlineSerializer})
@@ -331,6 +334,79 @@ class AssignmentRegradeWindowView(APIView):
         )
         assignment.refresh_from_db()
         return Response(_regrade_window_document(course, assignment))
+
+
+# --- Assignment grading-setup authoring policy ---
+
+
+class AssignmentGradingSetupPolicySerializer(serializers.Serializer[dict[str, Any]]):
+    """Assignment authoring-policy override, course default, and caller capability."""
+
+    grading_setup_edit_policy = serializers.ChoiceField(
+        choices=grading_setup.POLICY_CHOICES, allow_null=True, read_only=True
+    )
+    course_grading_setup_edit_policy = serializers.ChoiceField(
+        choices=grading_setup.POLICY_CHOICES, read_only=True
+    )
+    effective_grading_setup_edit_policy = serializers.ChoiceField(
+        choices=grading_setup.POLICY_CHOICES, read_only=True
+    )
+    can_edit_grading_setup = serializers.BooleanField(read_only=True)
+
+
+class AssignmentGradingSetupPolicyUpdateSerializer(serializers.Serializer[dict[str, Any]]):
+    """Instructor-only assignment override write; null restores inheritance."""
+
+    grading_setup_edit_policy = serializers.ChoiceField(
+        choices=grading_setup.POLICY_CHOICES, allow_null=True, required=False
+    )
+
+
+def _grading_setup_policy_document(
+    course: Course, assignment: Assignment, membership: CourseMember
+) -> dict[str, Any]:
+    return {
+        "grading_setup_edit_policy": assignment.grading_setup_edit_policy,
+        "course_grading_setup_edit_policy": course.grading_setup_edit_policy,
+        "effective_grading_setup_edit_policy": grading_setup.effective_policy(
+            course=course, assignment=assignment
+        ),
+        "can_edit_grading_setup": grading_setup.can_edit_grading_setup(
+            membership=membership, course=course, assignment=assignment
+        ),
+    }
+
+
+class AssignmentGradingSetupPolicyView(APIView):
+    """GET the effective authoring policy (any member); PATCH override (instructor only)."""
+
+    serializer_class = AssignmentGradingSetupPolicySerializer
+
+    @extend_schema(responses={200: AssignmentGradingSetupPolicySerializer})
+    def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        return Response(_grading_setup_policy_document(course, assignment, membership))
+
+    @extend_schema(
+        request=AssignmentGradingSetupPolicyUpdateSerializer,
+        responses={200: AssignmentGradingSetupPolicySerializer},
+    )
+    def patch(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        if membership.role != CourseMember.Role.INSTRUCTOR:
+            raise exceptions.PermissionDenied(
+                "Only course instructors can change the grading-setup editing policy."
+            )
+        serializer = AssignmentGradingSetupPolicyUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.update_assignment_grading_setup_edit_policy(
+            assignment=assignment,
+            policy=data.get("grading_setup_edit_policy"),
+            policy_set="grading_setup_edit_policy" in data,
+        )
+        assignment.refresh_from_db()
+        return Response(_grading_setup_policy_document(course, assignment, membership))
 
 
 # --- Rubric configuration API (P05-01) ---
@@ -434,8 +510,9 @@ class RubricView(APIView):
         _assignment, question, membership = _leaf_question(
             request, course_id, assignment_id, question_id
         )
-        if membership.role != CourseMember.Role.INSTRUCTOR:
-            raise exceptions.PermissionDenied("Only course instructors can edit rubrics.")
+        grading_setup.require_grading_setup_editor(
+            membership=membership, course=_assignment.course, assignment=_assignment
+        )
         serializer = RubricConfigUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         data = cast(dict[str, Any], serializer.validated_data)
@@ -465,8 +542,9 @@ class _RubricEntryScopedMixin:
         assignment, question, membership = _leaf_question(
             request, course_id, assignment_id, question_id
         )
-        if membership.role != CourseMember.Role.INSTRUCTOR:
-            raise exceptions.PermissionDenied("Only course instructors can edit rubrics.")
+        grading_setup.require_grading_setup_editor(
+            membership=membership, course=assignment.course, assignment=assignment
+        )
         entry = get_object_or_404(RubricEntry, pk=entry_id, question=question)
         return assignment, entry
 
@@ -483,8 +561,9 @@ class RubricEntryCreateView(APIView):
         _assignment, question, membership = _leaf_question(
             request, course_id, assignment_id, question_id
         )
-        if membership.role != CourseMember.Role.INSTRUCTOR:
-            raise exceptions.PermissionDenied("Only course instructors can edit rubrics.")
+        grading_setup.require_grading_setup_editor(
+            membership=membership, course=_assignment.course, assignment=_assignment
+        )
         serializer = RubricEntryCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = cast(dict[str, Any], serializer.validated_data)
@@ -577,8 +656,9 @@ class RubricCopyView(APIView):
         _assignment, target, membership = _leaf_question(
             request, course_id, assignment_id, question_id
         )
-        if membership.role != CourseMember.Role.INSTRUCTOR:
-            raise exceptions.PermissionDenied("Only course instructors can edit rubrics.")
+        grading_setup.require_grading_setup_editor(
+            membership=membership, course=_assignment.course, assignment=_assignment
+        )
         serializer = RubricCopySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = cast(dict[str, Any], serializer.validated_data)

@@ -57,6 +57,12 @@ function stubApi(overrides: Record<string, unknown> = {}) {
       results: [ASSIGNMENT],
     },
     "/api/v1/courses/c1/assignments/13/": ASSIGNMENT,
+    "/api/v1/courses/c1/assignments/13/grading-setup-edit-policy/": {
+      grading_setup_edit_policy: null,
+      course_grading_setup_edit_policy: "instructors_only",
+      effective_grading_setup_edit_policy: "instructors_only",
+      can_edit_grading_setup: true,
+    },
     "/api/v1/courses/c1/assignments/13/regrade-window/": {
       regrade_request_window_days: null,
       regrade_request_window_unlimited: false,

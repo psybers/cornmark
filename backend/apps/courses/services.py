@@ -610,6 +610,8 @@ def update_course_settings(*, course: Course, data: dict[str, Any]) -> Course:
             locked.rubric_default_allow_negative = bool(data["rubric_default_allow_negative"])
         if "rubric_default_allow_over_max" in data:
             locked.rubric_default_allow_over_max = bool(data["rubric_default_allow_over_max"])
+        if "grading_setup_edit_policy" in data:
+            locked.grading_setup_edit_policy = data["grading_setup_edit_policy"]
         if "regrade_request_window_days" in data:
             days = regrade_windows.validate_regrade_window_days(
                 data["regrade_request_window_days"], field="regrade_request_window_days"

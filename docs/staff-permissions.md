@@ -28,9 +28,16 @@ non-members receive 404.
   but not these later structural or post-grading identity-correction controls.
 
 ### Grading setup (exams)
-- **Edit the question outline** — create/edit/delete/reorder questions.
-- **Publish grading setup** — the publication step that locks configuration.
+- **Edit the question outline** — create/edit/delete/reorder questions. Instructor-only
+  by default; becomes shared with TAs when the effective grading-setup editing policy
+  is `all_staff` (ADR 0133).
+- **Publish grading setup** — the publication step that locks configuration. Same
+  policy-gated boundary as outline editing.
 - **Edit rubrics** — entries, point values, copying rubrics between questions/assignments.
+  Same policy-gated boundary as outline editing.
+- **Change the grading-setup editing policy** — the course-wide default (course settings)
+  and each assignment's override are always instructor-only writes, even when the
+  effective policy is `all_staff`; TAs can read both values (ADR 0133).
 - **Manage submission eligibility** — exclude/include submissions (graded-zero, missing,
   and excluded remain distinct).
 
@@ -66,6 +73,11 @@ non-members receive 404.
 
 ## What TAs *can* do (shared staff capabilities)
 - Grade confirmed submissions; view PDFs, review totals/statistics, and export previews.
+- **Author outlines/rubrics when the policy allows** — when the assignment's effective
+  grading-setup editing policy is `all_staff` (course default `all_staff` with no
+  assignment override, or an explicit assignment override), TAs share outline editing,
+  rubric editing/copying, and grading-setup publication for that assignment (ADR 0133).
+  TAs can never change the policy itself.
 - **Create and manage the exam operational lifecycle** — create an uploaded-scan exam
   for an existing LMS assignment by uploading the initial blank template, edit the
   assignment-level regrade-request window, and delete an unused exam configuration when
@@ -120,8 +132,9 @@ non-members receive 404.
   later exam structure/identity correction, `_course_assignment_staff` for shared
   initial creation, deletion, scan ingestion, matching, and duplication target access),
   with explicit instructor-source checks in the four duplication views,
-  `backend/apps/assignments/api.py` (outline/rubric/publish; assignment regrade-window
-  updates are shared with TAs),
+  `backend/apps/assignments/api.py` (outline/rubric/publish, gated by the effective
+  grading-setup editing policy per ADR 0133; assignment regrade-window updates are
+  shared with TAs; the policy override endpoint itself is instructor-only),
   `backend/apps/grading/api.py` (`_instructor_only` — eligibility and review approval),
   export APIs in `grading` / `projects/review_api.py` / `quizzes/export_api.py`,
   `backend/apps/jobs/api.py` (generic job creation/cancellation),
