@@ -972,10 +972,12 @@ def test_manual_add_member_duplicate_conflicts(
 
 
 @pytest.mark.django_db
-def test_manual_add_requires_instructor(
+def test_manual_add_denies_ta_when_restricted(
     csrf_client: Client, course: Course, ta: User, outsider: User
 ) -> None:
     CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    course.roster_update_policy = Course.StaffActionPolicy.INSTRUCTORS_ONLY
+    course.save(update_fields=["roster_update_policy"])
     payload = {"name": "Alex Doe", "role": "student", "email": "alex@example.com"}
     _login(csrf_client, "ta@example.com")
     assert _send(csrf_client, "POST", _manual_roster_url(course), payload).status_code == 403
@@ -1494,6 +1496,8 @@ def test_roster_enrollment_mutations_require_instructor(
 ) -> None:
     enrollment = _manual_student(course)
     CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    course.roster_update_policy = Course.StaffActionPolicy.INSTRUCTORS_ONLY
+    course.save(update_fields=["roster_update_policy"])
     payload = {"name": "Nope"}
     _login(csrf_client, "ta@example.com")
     assert (
@@ -2010,12 +2014,14 @@ def test_roster_review_unflagged_id_clears_nothing(
 
 
 @pytest.mark.django_db
-def test_roster_review_requires_instructor(
+def test_roster_review_denies_ta_when_restricted(
     csrf_client: Client, course: Course, instructor: User, ta: User, outsider: User
 ) -> None:
     connection = _lms_connection(instructor)
     enrollment = _flagged_enrollment(course, connection, "u1")
     CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    course.roster_update_policy = Course.StaffActionPolicy.INSTRUCTORS_ONLY
+    course.save(update_fields=["roster_update_policy"])
 
     # Unauthenticated → 401.
     response = csrf_client.post(

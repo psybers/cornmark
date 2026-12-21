@@ -777,7 +777,7 @@ def test_anonymous_grading_keeps_real_name_in_export_snapshot(
     assert "Learner" not in json.dumps(doc["students"])
 
 
-def test_export_requires_instructor_and_current_approval(
+def test_restricted_export_denies_ta_and_requires_current_approval(
     client: Client,
     private_root: Path,
     course: Course,
@@ -792,7 +792,10 @@ def test_export_requires_instructor_and_current_approval(
     _graded_attempt(project, user, instructor, "all")
     base = f"{BASE.format(course=course.pk)}/{project.pk}"
 
-    # TA may read review state but cannot approve or export.
+    # Under the restrictive export policy a TA may read review state but
+    # cannot approve or export.
+    course.grade_export_policy = Course.StaffActionPolicy.INSTRUCTORS_ONLY
+    course.save(update_fields=["grade_export_policy"])
     client.force_login(ta)
     assert client.get(f"{base}/review/").status_code == 200
     assert client.post(f"{base}/review/approve/").status_code == 403
@@ -1254,7 +1257,7 @@ def test_net_same_and_reconverged_resolutions_leave_no_mark(
     assert item.needs_reexport is False
 
 
-def test_reexport_endpoint_requires_instructor(
+def test_restricted_reexport_endpoint_denies_ta(
     client: Client,
     private_root: Path,
     course: Course,
@@ -1266,7 +1269,9 @@ def test_reexport_endpoint_requires_instructor(
     recorder: _Recorder,
     members: None,
 ) -> None:
-    """The reexport endpoint is instructor-only like every Canvas write."""
+    """The restrictive export policy denies TA reexport before review validation."""
+    course.grade_export_policy = Course.StaffActionPolicy.INSTRUCTORS_ONLY
+    course.save(update_fields=["grade_export_policy"])
     attempt, _doc = _approved_complete_project(private_root, project, learner, instructor)
     _export_accepted(project, instructor)
     _u, enrollment = learner

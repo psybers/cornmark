@@ -115,6 +115,10 @@ def test_settings_read_shows_lms_defaults_for_members(
         "rubric_default_allow_negative": False,
         "rubric_default_allow_over_max": False,
         "grading_setup_edit_policy": "instructors_only",
+        "grade_release_policy": "all_staff",
+        "grade_export_policy": "all_staff",
+        "extension_management_policy": "instructors_only",
+        "roster_update_policy": "all_staff",
     }
 
 
@@ -188,6 +192,50 @@ def test_instructor_updates_rubric_defaults(csrf_client: Client, course: Course)
     assert course.rubric_default_scoring_mode == "deductive"
     assert course.rubric_default_allow_negative is True
     assert course.rubric_default_allow_over_max is True
+
+
+@pytest.mark.django_db
+def test_instructor_updates_staff_action_policies(csrf_client: Client, course: Course) -> None:
+    _login(csrf_client, "instructor@example.com")
+    response = _send(
+        csrf_client,
+        "PATCH",
+        _settings_url(course),
+        {
+            "grade_release_policy": "instructors_only",
+            "grade_export_policy": "instructors_only",
+            "extension_management_policy": "all_staff",
+            "roster_update_policy": "instructors_only",
+        },
+    )
+    assert response.status_code == 200
+    body = _json(response)
+    assert body["grade_release_policy"] == "instructors_only"
+    assert body["grade_export_policy"] == "instructors_only"
+    assert body["extension_management_policy"] == "all_staff"
+    assert body["roster_update_policy"] == "instructors_only"
+
+    course.refresh_from_db()
+    assert course.grade_release_policy == "instructors_only"
+    assert course.grade_export_policy == "instructors_only"
+    assert course.extension_management_policy == "all_staff"
+    assert course.roster_update_policy == "instructors_only"
+
+
+@pytest.mark.django_db
+def test_staff_action_policy_validation_rejects_bad_values(
+    csrf_client: Client, course: Course
+) -> None:
+    _login(csrf_client, "instructor@example.com")
+    for field in (
+        "grade_release_policy",
+        "grade_export_policy",
+        "extension_management_policy",
+        "roster_update_policy",
+    ):
+        response = _send(csrf_client, "PATCH", _settings_url(course), {field: "students"})
+        assert response.status_code == 400, field
+        assert response.json()["code"] == "validation_error"
 
 
 @pytest.mark.django_db

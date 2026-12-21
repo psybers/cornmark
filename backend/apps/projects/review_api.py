@@ -16,6 +16,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.courses import permissions as course_permissions
 from apps.courses.models import CourseMember
 from apps.lms.models import Enrollment
 from apps.projects import export, regrade, selection, statistics
@@ -321,8 +322,8 @@ class ProjectExportListCreateView(APIView):
         responses={202: ProjectExportBatchSerializer, 409: dict},
     )
     def post(self, request: Request, course_id: str, project_id: int) -> Response:
-        _course, project, membership = _project(request, course_id, project_id)
-        _instructor_only(membership)
+        course, project, membership = _project(request, course_id, project_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = export.start_export(project=project, actor=cast(User, request.user))
         payload = next(b for b in export.export_batches(project=project) if b["id"] == batch.pk)
         return Response(ProjectExportBatchSerializer(payload).data, status=status.HTTP_202_ACCEPTED)
@@ -345,8 +346,8 @@ class ProjectExportReexportView(APIView):
         responses={202: ProjectExportBatchSerializer, 409: dict},
     )
     def post(self, request: Request, course_id: str, project_id: int) -> Response:
-        _course, project, membership = _project(request, course_id, project_id)
-        _instructor_only(membership)
+        course, project, membership = _project(request, course_id, project_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = export.start_reexport(project=project, actor=cast(User, request.user))
         payload = next(b for b in export.export_batches(project=project) if b["id"] == batch.pk)
         return Response(ProjectExportBatchSerializer(payload).data, status=status.HTTP_202_ACCEPTED)
@@ -381,8 +382,8 @@ class ProjectExportReconcileView(APIView):
         responses={200: ProjectExportBatchDetailSerializer, 404: dict},
     )
     def post(self, request: Request, course_id: str, project_id: int, batch_id: int) -> Response:
-        _course, project, membership = _project(request, course_id, project_id)
-        _instructor_only(membership)
+        course, project, membership = _project(request, course_id, project_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = export.reconcile_export(project=project, batch_id=batch_id)
         if batch is None:
             raise exceptions.NotFound()
@@ -407,8 +408,8 @@ class ProjectExportRetryView(APIView):
         responses={202: ProjectExportBatchSerializer, 404: dict, 409: dict},
     )
     def post(self, request: Request, course_id: str, project_id: int, batch_id: int) -> Response:
-        _course, project, membership = _project(request, course_id, project_id)
-        _instructor_only(membership)
+        course, project, membership = _project(request, course_id, project_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = export.retry_export(
             project=project, batch_id=batch_id, actor=cast(User, request.user)
         )

@@ -2024,10 +2024,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description GET lists course extensions; POST creates one (instructor only). */
+        /** @description GET lists course extensions; POST creates one (policy-gated). */
         get: operations["courses_code_project_extensions_list"];
         put?: never;
-        /** @description GET lists course extensions; POST creates one (instructor only). */
+        /** @description GET lists course extensions; POST creates one (policy-gated). */
         post: operations["courses_code_project_extensions_create"];
         delete?: never;
         options?: never;
@@ -2042,15 +2042,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description PATCH/DELETE one course extension (instructor only). */
+        /** @description PATCH/DELETE one course extension (policy-gated). */
         get: operations["courses_code_project_extensions_retrieve"];
         put?: never;
         post?: never;
-        /** @description PATCH/DELETE one course extension (instructor only). */
+        /** @description PATCH/DELETE one course extension (policy-gated). */
         delete: operations["courses_code_project_extensions_destroy"];
         options?: never;
         head?: never;
-        /** @description PATCH/DELETE one course extension (instructor only). */
+        /** @description PATCH/DELETE one course extension (policy-gated). */
         patch: operations["courses_code_project_extensions_partial_update"];
         trace?: never;
     };
@@ -3074,10 +3074,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description GET lists course PDF extensions; POST creates one (instructor only). */
+        /** @description GET lists course PDF extensions; POST creates one (policy-gated). */
         get: operations["courses_pdf_assignment_extensions_list"];
         put?: never;
-        /** @description GET lists course PDF extensions; POST creates one (instructor only). */
+        /** @description GET lists course PDF extensions; POST creates one (policy-gated). */
         post: operations["courses_pdf_assignment_extensions_create"];
         delete?: never;
         options?: never;
@@ -3092,15 +3092,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description PATCH/DELETE one course PDF extension (instructor only). */
+        /** @description PATCH/DELETE one course PDF extension (policy-gated). */
         get: operations["courses_pdf_assignment_extensions_retrieve"];
         put?: never;
         post?: never;
-        /** @description PATCH/DELETE one course PDF extension (instructor only). */
+        /** @description PATCH/DELETE one course PDF extension (policy-gated). */
         delete: operations["courses_pdf_assignment_extensions_destroy"];
         options?: never;
         head?: never;
-        /** @description PATCH/DELETE one course PDF extension (instructor only). */
+        /** @description PATCH/DELETE one course PDF extension (policy-gated). */
         patch: operations["courses_pdf_assignment_extensions_partial_update"];
         trace?: never;
     };
@@ -3459,10 +3459,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description GET lists course quiz extensions; POST creates one (instructor only). */
+        /** @description GET lists course quiz extensions; POST creates one (policy-gated). */
         get: operations["courses_quiz_extensions_list"];
         put?: never;
-        /** @description GET lists course quiz extensions; POST creates one (instructor only). */
+        /** @description GET lists course quiz extensions; POST creates one (policy-gated). */
         post: operations["courses_quiz_extensions_create"];
         delete?: never;
         options?: never;
@@ -3477,15 +3477,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description PATCH/DELETE one course quiz extension (instructor only). */
+        /** @description PATCH/DELETE one course quiz extension (policy-gated). */
         get: operations["courses_quiz_extensions_retrieve"];
         put?: never;
         post?: never;
-        /** @description PATCH/DELETE one course quiz extension (instructor only). */
+        /** @description PATCH/DELETE one course quiz extension (policy-gated). */
         delete: operations["courses_quiz_extensions_destroy"];
         options?: never;
         head?: never;
-        /** @description PATCH/DELETE one course quiz extension (instructor only). */
+        /** @description PATCH/DELETE one course quiz extension (policy-gated). */
         patch: operations["courses_quiz_extensions_partial_update"];
         trace?: never;
     };
@@ -4115,11 +4115,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Edit or locally delete a student roster enrollment (instructor only). */
+        /** @description Edit or locally delete a student roster enrollment (policy-gated). */
         delete: operations["courses_roster_enrollments_destroy"];
         options?: never;
         head?: never;
-        /** @description Edit or locally delete a student roster enrollment (instructor only). */
+        /** @description Edit or locally delete a student roster enrollment (policy-gated). */
         patch: operations["courses_roster_enrollments_partial_update"];
         trace?: never;
     };
@@ -4133,12 +4133,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Instructor-only manual addition of a student, TA, or instructor.
+         * @description Manual addition of a student (policy-gated) or staff member (instructor-only).
          *
          *     Student rows are CornMark-native roster records only (no login).
          *     Staff rows grant course membership and create a passwordless account
          *     plus a queued reset email when the email is not already registered
-         *     (ADR 0130).
+         *     (ADR 0130); learner-row writes are delegated by ADR 0135 policy.
          */
         post: operations["courses_roster_manual_create"];
         delete?: never;
@@ -4157,10 +4157,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Instructor acknowledgment of roster ``needs_review`` flags.
+         * @description Staff acknowledgment of roster ``needs_review`` flags (policy-gated).
          *
          *     Roster sync flags enrollments whose identity fields, state, or section
-         *     changed; the instructor reviews the row and clears the flag here.
+         *     changed; authorized staff review the row and clear the flag here.
          *     Scoped to the course — ids from other courses are rejected.
          */
         post: operations["courses_roster_review_create"];
@@ -5887,6 +5887,10 @@ export interface components {
             readonly sync_stale: boolean;
             readonly pending_sync_prompt_count: number;
             readonly sync_in_progress: boolean;
+            readonly can_release_grades: boolean;
+            readonly can_export_grades: boolean;
+            readonly can_manage_extensions: boolean;
+            readonly can_update_roster: boolean;
         };
         /** @description Create a CornMark-native course with no LMS/LTI connection. */
         CourseCreate: {
@@ -6041,6 +6045,30 @@ export interface components {
              * @enum {string}
              */
             grading_setup_edit_policy: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            grade_release_policy: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            grade_export_policy: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            extension_management_policy: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            roster_update_policy: "instructors_only" | "all_staff";
             readonly regrade_request_window_days: number;
             readonly regrade_request_window_unlimited: boolean;
         };
@@ -7137,7 +7165,7 @@ export interface components {
             readonly max_points: string;
             readonly position: number;
         };
-        /** @description Instructor-entered person to add to the course roster (ADR 0130). */
+        /** @description Staff-entered person to add to the course roster (ADR 0130/0134). */
         ManualRosterAdd: {
             name: string;
             /**
@@ -7566,6 +7594,30 @@ export interface components {
              * @enum {string}
              */
             grading_setup_edit_policy?: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            grade_release_policy?: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            grade_export_policy?: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            extension_management_policy?: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            roster_update_policy?: "instructors_only" | "all_staff";
             regrade_request_window_days?: number;
             regrade_request_window_unlimited?: boolean;
         };

@@ -23,6 +23,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.assignments.models import Question
+from apps.courses import permissions as course_permissions
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.grading import services
@@ -1276,7 +1277,8 @@ class GradeReleaseView(APIView):
 
     @extend_schema(responses={200: GradeReleaseSerializer})
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
-        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        course_permissions.require_grade_release(course=course, membership=membership)
         if not services.supports_grade_release(assignment=assignment):
             raise exceptions.ValidationError(
                 {"detail": "Grades can only be released for exam-mapped or PDF assignments."}
@@ -1345,8 +1347,8 @@ class GradeExportListCreateView(APIView):
         responses={202: ExportBatchSerializer, 409: ErrorEnvelopeSerializer},
     )
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
-        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
-        _instructor_only(membership)
+        course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = services.start_export(assignment=assignment, actor=cast(User, request.user))
         payload = next(
             b for b in services.export_batches(assignment=assignment) if b["id"] == batch.pk
@@ -1371,8 +1373,8 @@ class GradeExportReexportView(APIView):
         responses={202: ExportBatchSerializer, 409: ErrorEnvelopeSerializer},
     )
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
-        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
-        _instructor_only(membership)
+        course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = services.start_reexport(assignment=assignment, actor=cast(User, request.user))
         payload = next(
             b for b in services.export_batches(assignment=assignment) if b["id"] == batch.pk
@@ -1410,8 +1412,8 @@ class GradeExportReconcileView(APIView):
         responses={200: ExportBatchDetailSerializer, 404: ErrorEnvelopeSerializer},
     )
     def post(self, request: Request, course_id: str, assignment_id: int, batch_id: int) -> Response:
-        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
-        _instructor_only(membership)
+        course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = services.reconcile_export(assignment=assignment, batch_id=batch_id)
         if batch is None:
             raise Http404
@@ -1440,8 +1442,8 @@ class GradeExportRetryView(APIView):
         },
     )
     def post(self, request: Request, course_id: str, assignment_id: int, batch_id: int) -> Response:
-        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
-        _instructor_only(membership)
+        course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = services.retry_export(
             assignment=assignment, batch_id=batch_id, actor=cast(User, request.user)
         )

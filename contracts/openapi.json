@@ -14849,7 +14849,7 @@
         "/api/v1/courses/{course_id}/code-project-extensions/": {
             "get": {
                 "operationId": "courses_code_project_extensions_list",
-                "description": "GET lists course extensions; POST creates one (instructor only).",
+                "description": "GET lists course extensions; POST creates one (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -14936,7 +14936,7 @@
             },
             "post": {
                 "operationId": "courses_code_project_extensions_create",
-                "description": "GET lists course extensions; POST creates one (instructor only).",
+                "description": "GET lists course extensions; POST creates one (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -15072,7 +15072,7 @@
         "/api/v1/courses/{course_id}/code-project-extensions/{extension_id}/": {
             "get": {
                 "operationId": "courses_code_project_extensions_retrieve",
-                "description": "PATCH/DELETE one course extension (instructor only).",
+                "description": "PATCH/DELETE one course extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -15164,7 +15164,7 @@
             },
             "patch": {
                 "operationId": "courses_code_project_extensions_partial_update",
-                "description": "PATCH/DELETE one course extension (instructor only).",
+                "description": "PATCH/DELETE one course extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -15305,7 +15305,7 @@
             },
             "delete": {
                 "operationId": "courses_code_project_extensions_destroy",
-                "description": "PATCH/DELETE one course extension (instructor only).",
+                "description": "PATCH/DELETE one course extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -24186,7 +24186,7 @@
         "/api/v1/courses/{course_id}/pdf-assignment-extensions/": {
             "get": {
                 "operationId": "courses_pdf_assignment_extensions_list",
-                "description": "GET lists course PDF extensions; POST creates one (instructor only).",
+                "description": "GET lists course PDF extensions; POST creates one (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -24273,7 +24273,7 @@
             },
             "post": {
                 "operationId": "courses_pdf_assignment_extensions_create",
-                "description": "GET lists course PDF extensions; POST creates one (instructor only).",
+                "description": "GET lists course PDF extensions; POST creates one (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -24409,7 +24409,7 @@
         "/api/v1/courses/{course_id}/pdf-assignment-extensions/{extension_id}/": {
             "get": {
                 "operationId": "courses_pdf_assignment_extensions_retrieve",
-                "description": "PATCH/DELETE one course PDF extension (instructor only).",
+                "description": "PATCH/DELETE one course PDF extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -24501,7 +24501,7 @@
             },
             "patch": {
                 "operationId": "courses_pdf_assignment_extensions_partial_update",
-                "description": "PATCH/DELETE one course PDF extension (instructor only).",
+                "description": "PATCH/DELETE one course PDF extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -24642,7 +24642,7 @@
             },
             "delete": {
                 "operationId": "courses_pdf_assignment_extensions_destroy",
-                "description": "PATCH/DELETE one course PDF extension (instructor only).",
+                "description": "PATCH/DELETE one course PDF extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -27837,7 +27837,7 @@
         "/api/v1/courses/{course_id}/quiz-extensions/": {
             "get": {
                 "operationId": "courses_quiz_extensions_list",
-                "description": "GET lists course quiz extensions; POST creates one (instructor only).",
+                "description": "GET lists course quiz extensions; POST creates one (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -27924,7 +27924,7 @@
             },
             "post": {
                 "operationId": "courses_quiz_extensions_create",
-                "description": "GET lists course quiz extensions; POST creates one (instructor only).",
+                "description": "GET lists course quiz extensions; POST creates one (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -28060,7 +28060,7 @@
         "/api/v1/courses/{course_id}/quiz-extensions/{extension_id}/": {
             "get": {
                 "operationId": "courses_quiz_extensions_retrieve",
-                "description": "PATCH/DELETE one course quiz extension (instructor only).",
+                "description": "PATCH/DELETE one course quiz extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -28152,7 +28152,7 @@
             },
             "patch": {
                 "operationId": "courses_quiz_extensions_partial_update",
-                "description": "PATCH/DELETE one course quiz extension (instructor only).",
+                "description": "PATCH/DELETE one course quiz extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -28293,7 +28293,7 @@
             },
             "delete": {
                 "operationId": "courses_quiz_extensions_destroy",
-                "description": "PATCH/DELETE one course quiz extension (instructor only).",
+                "description": "PATCH/DELETE one course quiz extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -33344,7 +33344,7 @@
         "/api/v1/courses/{course_id}/roster/enrollments/{enrollment_id}/": {
             "patch": {
                 "operationId": "courses_roster_enrollments_partial_update",
-                "description": "Edit or locally delete a student roster enrollment (instructor only).",
+                "description": "Edit or locally delete a student roster enrollment (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -33485,7 +33485,7 @@
             },
             "delete": {
                 "operationId": "courses_roster_enrollments_destroy",
-                "description": "Edit or locally delete a student roster enrollment (instructor only).",
+                "description": "Edit or locally delete a student roster enrollment (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -33609,7 +33609,7 @@
         "/api/v1/courses/{course_id}/roster/manual/": {
             "post": {
                 "operationId": "courses_roster_manual_create",
-                "description": "Instructor-only manual addition of a student, TA, or instructor.\n\nStudent rows are CornMark-native roster records only (no login).\nStaff rows grant course membership and create a passwordless account\nplus a queued reset email when the email is not already registered\n(ADR 0130).",
+                "description": "Manual addition of a student (policy-gated) or staff member (instructor-only).\n\nStudent rows are CornMark-native roster records only (no login).\nStaff rows grant course membership and create a passwordless account\nplus a queued reset email when the email is not already registered\n(ADR 0130); learner-row writes are delegated by ADR 0135 policy.",
                 "parameters": [
                     {
                         "in": "path",
@@ -33745,7 +33745,7 @@
         "/api/v1/courses/{course_id}/roster/review/": {
             "post": {
                 "operationId": "courses_roster_review_create",
-                "description": "Instructor acknowledgment of roster ``needs_review`` flags.\n\nRoster sync flags enrollments whose identity fields, state, or section\nchanged; the instructor reviews the row and clears the flag here.\nScoped to the course — ids from other courses are rejected.",
+                "description": "Staff acknowledgment of roster ``needs_review`` flags (policy-gated).\n\nRoster sync flags enrollments whose identity fields, state, or section\nchanged; authorized staff review the row and clear the flag here.\nScoped to the course — ids from other courses are rejected.",
                 "parameters": [
                     {
                         "in": "path",
@@ -43293,9 +43293,29 @@
                     "sync_in_progress": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "can_release_grades": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "can_export_grades": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "can_manage_extensions": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "can_update_roster": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
+                    "can_export_grades",
+                    "can_manage_extensions",
+                    "can_release_grades",
+                    "can_update_roster",
                     "description",
                     "has_lms",
                     "id",
@@ -43647,6 +43667,42 @@
                         "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
                         "x-spec-enum-id": "6f4a18bc6d715b3c"
                     },
+                    "grade_release_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
+                    "grade_export_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
+                    "extension_management_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
+                    "roster_update_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
                     "regrade_request_window_days": {
                         "type": "integer",
                         "minimum": 0,
@@ -43660,6 +43716,9 @@
                 "required": [
                     "anonymous_grading",
                     "description",
+                    "extension_management_policy",
+                    "grade_export_policy",
+                    "grade_release_policy",
                     "grading_setup_edit_policy",
                     "lms_description",
                     "lms_name",
@@ -43668,6 +43727,7 @@
                     "name",
                     "regrade_request_window_days",
                     "regrade_request_window_unlimited",
+                    "roster_update_policy",
                     "rubric_default_allow_negative",
                     "rubric_default_allow_over_max",
                     "rubric_default_scoring_mode",
@@ -47703,7 +47763,7 @@
             },
             "ManualRosterAdd": {
                 "type": "object",
-                "description": "Instructor-entered person to add to the course roster (ADR 0130).",
+                "description": "Staff-entered person to add to the course roster (ADR 0130/0134).",
                 "properties": {
                     "name": {
                         "type": "string",
@@ -49016,6 +49076,42 @@
                         "type": "boolean"
                     },
                     "grading_setup_edit_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
+                    "grade_release_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
+                    "grade_export_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
+                    "extension_management_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
+                    "roster_update_policy": {
                         "enum": [
                             "instructors_only",
                             "all_staff"

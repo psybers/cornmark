@@ -17,6 +17,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.courses import permissions as course_permissions
 from apps.quizzes import grading
 from apps.quizzes.api import _quiz
 from apps.quizzes.models import Quiz, QuizAttempt, QuizQuestion
@@ -226,7 +227,8 @@ class QuizReleaseView(APIView):
 
     @extend_schema(request=None, responses={200: QuizReleaseStateSerializer})
     def post(self, request: Request, course_id: str, quiz_id: int) -> Response:
-        _course, quiz, _membership = _quiz(request, course_id, quiz_id)
+        course, quiz, membership = _quiz(request, course_id, quiz_id)
+        course_permissions.require_grade_release(course=course, membership=membership)
         grading.release_quiz(quiz=quiz, actor=request.user)  # type: ignore[arg-type]
         quiz.refresh_from_db()
         return Response(_release_document(quiz))

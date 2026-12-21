@@ -18,6 +18,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.courses import permissions as course_permissions
 from apps.courses.models import CourseMember
 from apps.quizzes import export
 from apps.quizzes.api import _quiz
@@ -80,8 +81,8 @@ class QuizExportListCreateView(APIView):
         responses={202: QuizExportBatchSerializer, 409: dict},
     )
     def post(self, request: Request, course_id: str, quiz_id: int) -> Response:
-        _course, quiz, membership = _quiz(request, course_id, quiz_id)
-        _instructor_only(membership)
+        course, quiz, membership = _quiz(request, course_id, quiz_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = export.start_export(quiz=quiz, actor=cast(User, request.user))
         payload = next(b for b in export.export_batches(quiz=quiz) if b["id"] == batch.pk)
         return Response(QuizExportBatchSerializer(payload).data, status=status.HTTP_202_ACCEPTED)
@@ -116,8 +117,8 @@ class QuizExportReconcileView(APIView):
         responses={200: QuizExportBatchDetailSerializer, 404: dict},
     )
     def post(self, request: Request, course_id: str, quiz_id: int, batch_id: int) -> Response:
-        _course, quiz, membership = _quiz(request, course_id, quiz_id)
-        _instructor_only(membership)
+        course, quiz, membership = _quiz(request, course_id, quiz_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = export.reconcile_export(quiz=quiz, batch_id=batch_id)
         if batch is None:
             raise exceptions.NotFound()
@@ -142,8 +143,8 @@ class QuizExportRetryView(APIView):
         responses={202: QuizExportBatchSerializer, 404: dict, 409: dict},
     )
     def post(self, request: Request, course_id: str, quiz_id: int, batch_id: int) -> Response:
-        _course, quiz, membership = _quiz(request, course_id, quiz_id)
-        _instructor_only(membership)
+        course, quiz, membership = _quiz(request, course_id, quiz_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = export.retry_export(quiz=quiz, batch_id=batch_id, actor=cast(User, request.user))
         if batch is None:
             raise exceptions.NotFound()

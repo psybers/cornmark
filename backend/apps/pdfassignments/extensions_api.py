@@ -1,31 +1,27 @@
 """Course-level PDF-assignment extension endpoints (ADR 0114).
 
-Staff (instructors and TAs) may list extensions; only instructors may
-create, edit, or delete them — same rule as code-project extensions
-(ADR 0069). The tab is course-scoped because an instructor typically
-reviews every assignment's accommodations together, but each grant
-remains pinned to one ``PdfAssignment`` submission scope.
+Staff (instructors and TAs) may list extensions; the course extension-management
+policy controls who may create, edit, or delete them (ADR 0135).
+The tab is course-scoped because staff typically review every
+assignment's accommodations together, but each grant remains
+pinned to one ``PdfAssignment`` submission scope.
 """
 
 from typing import Any, cast
 
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
-from rest_framework import exceptions, serializers, status
+from rest_framework import serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.courses import permissions as course_permissions
 from apps.courses.models import Course, CourseMember
 from apps.pdfassignments import extensions
 from apps.pdfassignments.api import _course_and_member
 from apps.pdfassignments.models import PdfAssignment, PdfAssignmentExtension
-
-
-def _instructor_only(membership: CourseMember) -> None:
-    if membership.role != CourseMember.Role.INSTRUCTOR:
-        raise exceptions.PermissionDenied("Only course instructors can manage extensions.")
 
 
 def _extension(
@@ -103,7 +99,7 @@ class PdfExtensionUpdateSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class CoursePdfExtensionListCreateView(APIView):
-    """GET lists course PDF extensions; POST creates one (instructor only)."""
+    """GET lists course PDF extensions; POST creates one (policy-gated)."""
 
     serializer_class = PdfExtensionDocumentSerializer
 
@@ -119,7 +115,7 @@ class CoursePdfExtensionListCreateView(APIView):
     )
     def post(self, request: Request, course_id: str) -> Response:
         course, membership = _course_and_member(request, course_id)
-        _instructor_only(membership)
+        course_permissions.require_extension_management(course=course, membership=membership)
         serializer = PdfExtensionCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = cast(dict[str, Any], serializer.validated_data)
@@ -149,7 +145,7 @@ class CoursePdfExtensionListCreateView(APIView):
 
 
 class CoursePdfExtensionDetailView(APIView):
-    """PATCH/DELETE one course PDF extension (instructor only)."""
+    """PATCH/DELETE one course PDF extension (policy-gated)."""
 
     serializer_class = PdfExtensionDocumentSerializer
 
@@ -162,8 +158,8 @@ class CoursePdfExtensionDetailView(APIView):
         request=PdfExtensionUpdateSerializer, responses={200: PdfExtensionDocumentSerializer}
     )
     def patch(self, request: Request, course_id: str, extension_id: int) -> Response:
-        _course, extension, membership = _extension(request, course_id, extension_id)
-        _instructor_only(membership)
+        course, extension, membership = _extension(request, course_id, extension_id)
+        course_permissions.require_extension_management(course=course, membership=membership)
         serializer = PdfExtensionUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         data = cast(dict[str, Any], serializer.validated_data)
@@ -176,7 +172,7 @@ class CoursePdfExtensionDetailView(APIView):
 
     @extend_schema(responses={204: None})
     def delete(self, request: Request, course_id: str, extension_id: int) -> Response:
-        _course, extension, membership = _extension(request, course_id, extension_id)
-        _instructor_only(membership)
+        course, extension, membership = _extension(request, course_id, extension_id)
+        course_permissions.require_extension_management(course=course, membership=membership)
         extensions.delete_extension(extension=extension)
         return Response(status=status.HTTP_204_NO_CONTENT)
