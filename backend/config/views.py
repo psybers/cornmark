@@ -51,6 +51,7 @@ class AppConfigSerializer(serializers.Serializer[Any]):
     """Public deployment flags the SPA needs before authentication."""
 
     demo_mode = serializers.BooleanField()
+    version = serializers.CharField()
     lms_providers = LmsProviderSerializer(many=True)
 
 
@@ -63,7 +64,13 @@ class AppConfigView(APIView):
     def get(self, request: Request) -> Response:
         from apps.lms.providers import provider_choices
 
-        return Response({"demo_mode": settings.DEMO_MODE, "lms_providers": provider_choices()})
+        return Response(
+            {
+                "demo_mode": settings.DEMO_MODE,
+                "version": settings.VERSION,
+                "lms_providers": provider_choices(),
+            }
+        )
 
 
 @require_GET

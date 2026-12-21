@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 
+import { getAppConfig } from "../api/client";
 import logoUrl from "../assets/logo.svg";
 import { AccountMenu } from "./AccountMenu";
 import { CourseContextChip } from "./CourseContextChip";
@@ -18,6 +19,22 @@ export function AppShell() {
   // iframe with a signed state token, not a session — there is no account
   // menu to show, and a "Log in" link would be misleading.
   const isLtiToolPage = location.pathname.startsWith("/lti/");
+  // Software version stamp (ADR 0134), reported by the backend config
+  // endpoint so the SPA and API can never disagree. Hidden on failure —
+  // the version is diagnostic, never essential content.
+  const [version, setVersion] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAppConfig()
+      .then((config) => {
+        if (!cancelled) setVersion(config.version);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Any API call that hits a 401 means the session is gone; send the
   // user to log in and return them here afterwards.
@@ -102,6 +119,7 @@ export function AppShell() {
         >
           GitHub
         </NewTabLink>
+        {version && <> · Version {version}</>}
       </footer>
     </div>
   );
