@@ -40,6 +40,16 @@ const TERMS = [
 
 type TermValue = (typeof TERMS)[number]["value"];
 type RubricScoringMode = CourseSettings["rubric_default_scoring_mode"];
+type GradingSetupPolicy = CourseSettings["grading_setup_edit_policy"];
+
+const GRADING_SETUP_POLICIES: { value: GradingSetupPolicy; label: string }[] = [
+  { value: "instructors_only", label: "Instructors only" },
+  { value: "all_staff", label: "All staff (instructors and TAs)" },
+];
+
+function gradingSetupPolicyLabel(policy: GradingSetupPolicy): string {
+  return GRADING_SETUP_POLICIES.find((p) => p.value === policy)?.label ?? policy;
+}
 
 const RUBRIC_SCORING_MODES: { value: RubricScoringMode; label: string }[] = [
   { value: "additive", label: "Additive" },
@@ -75,6 +85,10 @@ const GRADING_FIELD_TARGETS = {
     id: "course-regrade-window-mode",
     label: "Regrade request window",
   },
+  grading_setup_edit_policy: {
+    id: "course-grading-setup-edit-policy",
+    label: "Outline and rubric editing",
+  },
 } satisfies FieldErrorTargets;
 
 const RUBRIC_DEFAULT_FIELD_TARGETS = {
@@ -104,6 +118,8 @@ export function CourseSettingsPage() {
   const [term, setTerm] = useState<TermValue | "">("");
   const [year, setYear] = useState("");
   const [anonymousGrading, setAnonymousGrading] = useState(false);
+  const [gradingSetupPolicy, setGradingSetupPolicy] =
+    useState<GradingSetupPolicy>("instructors_only");
   const [regradeWindowMode, setRegradeWindowMode] =
     useState<RegradeWindowMode>("days");
   const [regradeWindowDays, setRegradeWindowDays] = useState("14");
@@ -139,7 +155,7 @@ export function CourseSettingsPage() {
   } = useFormErrors("Failed to save rubric defaults.");
   const detailValues = [name, description, term, year];
   const detailSavedFeedback = useSavedFeedback(detailValues);
-  const gradingValues = [anonymousGrading, regradeWindowMode, regradeWindowDays];
+  const gradingValues = [anonymousGrading, gradingSetupPolicy, regradeWindowMode, regradeWindowDays];
   const gradingSavedFeedback = useSavedFeedback(gradingValues);
   const rubricValues = [
     rubricScoringMode,
@@ -163,6 +179,7 @@ export function CourseSettingsPage() {
       setTerm((courseSettings.term as TermValue | null) ?? "");
       setYear(courseSettings.year === null ? "" : String(courseSettings.year));
       setAnonymousGrading(courseSettings.anonymous_grading);
+      setGradingSetupPolicy(courseSettings.grading_setup_edit_policy);
       setRegradeWindowMode(windowModeFromCourse(courseSettings.regrade_request_window_unlimited));
       setRegradeWindowDays(String(courseSettings.regrade_request_window_days));
       setRubricScoringMode(courseSettings.rubric_default_scoring_mode);
@@ -191,6 +208,7 @@ export function CourseSettingsPage() {
     setTerm("");
     setYear("");
     setAnonymousGrading(false);
+    setGradingSetupPolicy("instructors_only");
     setRegradeWindowMode("days");
     setRegradeWindowDays("14");
     setRubricScoringMode("additive");
@@ -296,6 +314,7 @@ export function CourseSettingsPage() {
     }
     const payload: CourseSettingsUpdate = {
       anonymous_grading: anonymousGrading,
+      grading_setup_edit_policy: gradingSetupPolicy,
       ...regradeWindow,
     };
     setSavingGrading(true);
@@ -303,10 +322,12 @@ export function CourseSettingsPage() {
       const updated = await updateCourseSettings(courseId, payload);
       setSettings(updated);
       setAnonymousGrading(updated.anonymous_grading);
+      setGradingSetupPolicy(updated.grading_setup_edit_policy);
       setRegradeWindowMode(windowModeFromCourse(updated.regrade_request_window_unlimited));
       setRegradeWindowDays(String(updated.regrade_request_window_days));
       gradingSavedFeedback.markSaved([
         updated.anonymous_grading,
+        updated.grading_setup_edit_policy,
         windowModeFromCourse(updated.regrade_request_window_unlimited),
         String(updated.regrade_request_window_days),
       ]);
@@ -660,6 +681,36 @@ export function CourseSettingsPage() {
               daysErrors={gradingFieldErrors.regrade_request_window_days}
             />
 
+            <div>
+              <label className="block text-sm">
+                <span className="mb-1 block text-slate-600">
+                  Who can create and edit outlines and rubrics
+                </span>
+                <select
+                  id="course-grading-setup-edit-policy"
+                  value={gradingSetupPolicy}
+                  onChange={(e) => {
+                    setGradingSetupPolicy(e.target.value as GradingSetupPolicy);
+                    clearGradingFieldError("grading_setup_edit_policy");
+                  }}
+                  {...fieldErrorProps("course-grading-setup-edit-policy", gradingFieldErrors.grading_setup_edit_policy)}
+                  className="rounded border border-slate-300 px-3 py-2"
+                >
+                  {GRADING_SETUP_POLICIES.map((policy) => (
+                    <option key={policy.value} value={policy.value}>
+                      {policy.label}
+                    </option>
+                  ))}
+                </select>
+                <FieldErrors id="course-grading-setup-edit-policy" messages={gradingFieldErrors.grading_setup_edit_policy} />
+              </label>
+              <span className="mt-1 block text-xs text-slate-600">
+                This is the course-wide default. Each assignment can override
+                it from its own settings; only instructors can change either
+                setting.
+              </span>
+            </div>
+
             <div className="flex items-center gap-3">
               <Button
                 variant="primary"
@@ -694,6 +745,12 @@ export function CourseSettingsPage() {
                     ? "Disabled"
                     : `${settings.regrade_request_window_days} day${settings.regrade_request_window_days === 1 ? "" : "s"}`}{" "}
                 after grade release
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-600">Outline and rubric editing</dt>
+              <dd className="font-medium">
+                {gradingSetupPolicyLabel(settings.grading_setup_edit_policy)}
               </dd>
             </div>
             <p className="text-xs text-slate-600">

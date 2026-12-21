@@ -76,6 +76,7 @@ interface RecordedCall {
 function stubApi(opts: {
   outline?: unknown;
   course?: unknown;
+  policy?: unknown;
   mutationResponse?: (call: RecordedCall) => unknown;
 } = {}) {
   const calls: RecordedCall[] = [];
@@ -108,6 +109,19 @@ function stubApi(opts: {
     if (url === "/api/v1/courses/c1/pdf-assignments/8/") {
       return Promise.resolve(
         jsonResponse({ id: 8, assignment_id: 7, assignment_name: "Lab report" }),
+      );
+    }
+    if (url === "/api/v1/courses/c1/assignments/7/grading-setup-edit-policy/") {
+      return Promise.resolve(
+        jsonResponse(
+          opts.policy ?? {
+            grading_setup_edit_policy: null,
+            course_grading_setup_edit_policy: "instructors_only",
+            effective_grading_setup_edit_policy: "instructors_only",
+            can_edit_grading_setup:
+              (course as { role?: string }).role === "instructor",
+          },
+        ),
       );
     }
     if (url === `${base}/` && method === "GET") {
@@ -278,6 +292,23 @@ describe("OutlinePage", () => {
     expect(screen.getByText(/read-only/)).toBeInTheDocument();
   });
 
+  it("lets a TA edit when the effective policy allows all staff", async () => {
+    stubApi({
+      course: TA_COURSE,
+      policy: {
+        grading_setup_edit_policy: null,
+        course_grading_setup_edit_policy: "all_staff",
+        effective_grading_setup_edit_policy: "all_staff",
+        can_edit_grading_setup: true,
+      },
+    });
+    renderApp();
+    await screen.findByText("Section A");
+    expect(screen.getByRole("button", { name: "+ Add question" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Edit" }).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/read-only/)).not.toBeInTheDocument();
+  });
+
   it("surfaces API errors without losing the outline", async () => {
     const failing = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -303,6 +334,15 @@ describe("OutlinePage", () => {
         return Promise.resolve(jsonResponse({ id: "7" }));
       if (url === "/api/v1/courses/c1/assignments/7/outline/")
         return Promise.resolve(jsonResponse(OUTLINE));
+      if (url === "/api/v1/courses/c1/assignments/7/grading-setup-edit-policy/")
+        return Promise.resolve(
+          jsonResponse({
+            grading_setup_edit_policy: null,
+            course_grading_setup_edit_policy: "instructors_only",
+            effective_grading_setup_edit_policy: "instructors_only",
+            can_edit_grading_setup: true,
+          }),
+        );
       return Promise.resolve(
         jsonResponse({ detail: "not found", code: "not_found", request_id: "t" }, 404),
       );

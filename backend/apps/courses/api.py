@@ -28,7 +28,7 @@ from rest_framework.views import APIView
 from apps.accounts import services as registration_services
 from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
 from apps.assignments.models import Question
-from apps.courses import services
+from apps.courses import grading_setup, services
 from apps.courses.models import Course, CourseInvite, CourseMember
 from apps.exams import services as exam_services
 from apps.exams.models import (
@@ -1217,6 +1217,7 @@ class CourseSettingsSerializer(serializers.Serializer[Any]):
     )
     rubric_default_allow_negative = serializers.BooleanField()
     rubric_default_allow_over_max = serializers.BooleanField()
+    grading_setup_edit_policy = serializers.ChoiceField(choices=grading_setup.POLICY_CHOICES)
     regrade_request_window_days = serializers.IntegerField(read_only=True, min_value=0)
     regrade_request_window_unlimited = serializers.BooleanField(read_only=True)
 
@@ -1237,6 +1238,9 @@ class CourseSettingsUpdateSerializer(serializers.Serializer[Any]):
     )
     rubric_default_allow_negative = serializers.BooleanField(required=False)
     rubric_default_allow_over_max = serializers.BooleanField(required=False)
+    grading_setup_edit_policy = serializers.ChoiceField(
+        choices=grading_setup.POLICY_CHOICES, required=False
+    )
     regrade_request_window_days = serializers.IntegerField(required=False, min_value=0)
     regrade_request_window_unlimited = serializers.BooleanField(required=False)
 
@@ -1255,6 +1259,7 @@ def _settings_data(course: Course) -> dict[str, Any]:
         "rubric_default_scoring_mode": course.rubric_default_scoring_mode,
         "rubric_default_allow_negative": course.rubric_default_allow_negative,
         "rubric_default_allow_over_max": course.rubric_default_allow_over_max,
+        "grading_setup_edit_policy": course.grading_setup_edit_policy,
         "regrade_request_window_days": course.regrade_request_window_days,
         "regrade_request_window_unlimited": course.regrade_request_window_unlimited,
     }

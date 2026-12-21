@@ -40,6 +40,7 @@ const SETTINGS = {
   rubric_default_scoring_mode: "deductive",
   rubric_default_allow_negative: true,
   rubric_default_allow_over_max: false,
+  grading_setup_edit_policy: "instructors_only",
 };
 
 function stubApi(overrides: Record<string, unknown> = {}) {
@@ -180,6 +181,27 @@ describe("CourseSettingsPage", () => {
     expect(screen.queryByText("Grading settings saved.")).not.toBeInTheDocument();
   });
 
+  it("lets an instructor change the outline/rubric editing policy", async () => {
+    const fetchMock = stubApi();
+    renderApp("/courses/c1/settings");
+    const select = await screen.findByLabelText(
+      /who can create and edit outlines and rubrics/i,
+    );
+    expect(select).toHaveValue("instructors_only");
+    fireEvent.change(select, { target: { value: "all_staff" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save grading settings" }),
+    );
+
+    expect(await screen.findByText("Grading settings saved.")).toBeInTheDocument();
+    const patch = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(
+      ([, init]) => init?.method === "PATCH",
+    );
+    expect(JSON.parse(String(patch?.[1].body))).toMatchObject({
+      grading_setup_edit_policy: "all_staff",
+    });
+  });
+
   it("lets an instructor save rubric defaults", async () => {
     const fetchMock = stubApi();
     renderApp("/courses/c1/settings");
@@ -251,6 +273,12 @@ describe("CourseSettingsPage", () => {
     expect(screen.getByText("Deductive")).toBeInTheDocument();
     expect(screen.queryByLabelText("Course name")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Scoring method")).not.toBeInTheDocument();
+    // TAs can see the editing policy but not change it.
+    expect(screen.getByText("Outline and rubric editing")).toBeInTheDocument();
+    expect(screen.getByText("Instructors only")).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(/who can create and edit outlines and rubrics/i),
+    ).not.toBeInTheDocument();
     expect(
       screen.getAllByText("Only course instructors can change these settings."),
     ).toHaveLength(3);

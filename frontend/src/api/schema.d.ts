@@ -1120,6 +1120,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading-setup-edit-policy/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET the effective authoring policy (any member); PATCH override (instructor only). */
+        get: operations["courses_assignments_grading_setup_edit_policy_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description GET the effective authoring policy (any member); PATCH override (instructor only). */
+        patch: operations["courses_assignments_grading_setup_edit_policy_partial_update"];
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/export/": {
         parameters: {
             query?: never;
@@ -5675,6 +5693,28 @@ export interface components {
             readonly has_pdf_assignment: boolean;
             readonly has_quiz: boolean;
         };
+        /** @description Assignment authoring-policy override, course default, and caller capability. */
+        AssignmentGradingSetupPolicy: {
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string|null}
+             */
+            readonly grading_setup_edit_policy: "instructors_only" | "all_staff" | null;
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            readonly course_grading_setup_edit_policy: "instructors_only" | "all_staff";
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            readonly effective_grading_setup_edit_policy: "instructors_only" | "all_staff";
+            readonly can_edit_grading_setup: boolean;
+        };
         /** @description Assignment-level regrade window override plus the live course default. */
         AssignmentRegradeWindow: {
             readonly regrade_request_window_days: number | null;
@@ -5995,6 +6035,12 @@ export interface components {
             rubric_default_scoring_mode: "additive" | "deductive" | "manual";
             rubric_default_allow_negative: boolean;
             rubric_default_allow_over_max: boolean;
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            grading_setup_edit_policy: "instructors_only" | "all_staff";
             readonly regrade_request_window_days: number;
             readonly regrade_request_window_unlimited: boolean;
         };
@@ -7460,6 +7506,15 @@ export interface components {
             label?: string;
             finalized?: boolean;
         };
+        /** @description Instructor-only assignment override write; null restores inheritance. */
+        PatchedAssignmentGradingSetupPolicyUpdate: {
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string|null}
+             */
+            grading_setup_edit_policy?: "instructors_only" | "all_staff" | null;
+        };
         PatchedAssignmentRegradeWindowUpdate: {
             regrade_request_window_days?: number | null;
             regrade_request_window_unlimited?: boolean;
@@ -7505,6 +7560,12 @@ export interface components {
             rubric_default_scoring_mode?: "additive" | "deductive" | "manual";
             rubric_default_allow_negative?: boolean;
             rubric_default_allow_over_max?: boolean;
+            /**
+             * @description * `instructors_only` - Instructors only
+             *     * `all_staff` - All staff
+             * @enum {string}
+             */
+            grading_setup_edit_policy?: "instructors_only" | "all_staff";
             regrade_request_window_days?: number;
             regrade_request_window_unlimited?: boolean;
         };
@@ -15536,6 +15597,173 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_grading_setup_edit_policy_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentGradingSetupPolicy"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_grading_setup_edit_policy_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedAssignmentGradingSetupPolicyUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedAssignmentGradingSetupPolicyUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedAssignmentGradingSetupPolicyUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentGradingSetupPolicy"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

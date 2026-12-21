@@ -33,6 +33,7 @@ import {
   createOutlineQuestion,
   deleteOutlineQuestion,
   getCourse,
+  getAssignmentGradingSetupPolicy,
   getOutline,
   publishOutline,
   unpublishOutline,
@@ -536,6 +537,7 @@ export function OutlinePage({
 
   const [outline, setOutline] = useState<Outline | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
+  const [canAuthorSetup, setCanAuthorSetup] = useState(false);
   const [timeZone, setTimeZone] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -549,9 +551,14 @@ export function OutlinePage({
     setLoading(true);
     setError(null);
     try {
-      const [doc, course] = await Promise.all([getOutline(courseId, aid), getCourse(courseId)]);
+      const [doc, course, policy] = await Promise.all([
+        getOutline(courseId, aid),
+        getCourse(courseId),
+        getAssignmentGradingSetupPolicy(courseId, aid),
+      ]);
       setOutline(doc);
       setIsInstructor(course.role === "instructor");
+      setCanAuthorSetup(policy.can_edit_grading_setup);
       setTimeZone(course.lms_time_zone ?? null);
     } catch (e) {
       setError(errorMessage(e, "Failed to load the outline."));
@@ -717,8 +724,8 @@ export function OutlinePage({
 
   const published = outline.published_at != null;
   const gradingStarted = outline.grading_started === true;
-  const canEdit = isInstructor && !published;
-  const canAmendRubrics = isInstructor && published && gradingStarted;
+  const canEdit = canAuthorSetup && !published;
+  const canAmendRubrics = canAuthorSetup && published && gradingStarted;
   const s = outline.summary;
   const missingPoints = outline.questions.filter(
     (q) => q.descendant_count === 0 && q.points === null,
@@ -797,7 +804,7 @@ export function OutlinePage({
         <InlineError panel>{actionError}</InlineError>
       ) : null}
 
-      {isInstructor ? (
+      {canAuthorSetup ? (
         <div className="flex flex-wrap items-center gap-2">
           {canEdit ? (
             <Button
@@ -845,7 +852,7 @@ export function OutlinePage({
         <EmptyState
           title="No outline yet"
           description={
-            isInstructor
+            canAuthorSetup
               ? "Add questions to build the assignment outline."
               : "An instructor has not built an outline for this assignment."
           }

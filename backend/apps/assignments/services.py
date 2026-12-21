@@ -99,6 +99,24 @@ def update_assignment_regrade_window(
         return locked
 
 
+def update_assignment_grading_setup_edit_policy(
+    *, assignment: Assignment, policy: str | None, policy_set: bool
+) -> Assignment:
+    """Apply the assignment grading-setup authoring override.
+
+    ``None`` clears the override so the assignment inherits the course
+    policy live. Validation of the choice belongs to the API serializer;
+    the service only owns the row-locking write.
+    """
+    if not policy_set:
+        return assignment
+    with transaction.atomic():
+        locked = Assignment.objects.select_for_update().get(pk=assignment.pk)
+        locked.grading_setup_edit_policy = policy
+        locked.save(update_fields=["grading_setup_edit_policy"])
+        return locked
+
+
 def _ensure_unpublished(assignment: Assignment) -> None:
     """Reject draft edits while grading setup is published.
 

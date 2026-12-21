@@ -114,6 +114,7 @@ def test_settings_read_shows_lms_defaults_for_members(
         "rubric_default_scoring_mode": "additive",
         "rubric_default_allow_negative": False,
         "rubric_default_allow_over_max": False,
+        "grading_setup_edit_policy": "instructors_only",
     }
 
 

@@ -281,6 +281,18 @@ class Assignment(models.Model):
     # does not set them.
     unlock_at = models.DateTimeField(null=True, blank=True)
     due_at = models.DateTimeField(null=True, blank=True)
+    # Grading-setup authoring override: null inherits the course policy
+    # live. When set, instructors_only restricts outline/rubric-style
+    # authoring to instructors; all_staff includes TAs.
+    grading_setup_edit_policy = models.CharField(
+        max_length=20,
+        choices=(
+            ("instructors_only", _("Instructors only")),
+            ("all_staff", _("All staff")),
+        ),
+        null=True,
+        blank=True,
+    )
     # Exam/assignment regrade-request window override: null days inherits
     # the course default live; ``unlimited`` removes the deadline and
     # ``0`` days disables new requests. PDF/quiz/project profiles carry
