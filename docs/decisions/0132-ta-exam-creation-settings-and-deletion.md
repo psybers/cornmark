@@ -5,7 +5,7 @@
 - Affected phases: Phase 3 exam setup/scan ingestion, Phase 19 regrade requests, and Phase 6/9 data-integrity interactions; no review-approval, LMS-export, staff-administration, template-revision, or post-grading identity-correction permission is widened.
 - Supersedes: None.
 - Superseded by: None.
-- Amended by: [ADR 0135](0135-course-staff-action-policies.md) — LMS export/reconciliation mutations now follow the course grade-export policy rather than a uniform instructor-only rule.
+- Amended by: [ADR 0136](0136-course-staff-action-policies.md) — LMS export/reconciliation mutations now follow the course grade-export policy rather than a uniform instructor-only rule.
 - Amends: [ADR 0129](0129-ta-exam-scan-ingestion-and-matching.md) by moving initial exam creation, assignment-level regrade-window edits, and guarded exam deletion into the shared instructor/TA boundary while leaving subsequent template-structure management instructor-only.
 
 ## Context and problem

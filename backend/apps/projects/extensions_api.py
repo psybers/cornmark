@@ -1,7 +1,7 @@
 """Course-level code-project extension endpoints (ADR 0069).
 
 Staff (instructors and TAs) may list extensions; the course extension-management
-policy controls who may create, edit, or delete them (ADR 0135). The tab is course-scoped because an
+policy controls who may create, edit, or delete them (ADR 0136). The tab is course-scoped because an
 instructor typically reviews every project's accommodations together,
 but each grant remains pinned to one ``CodeProject`` submission scope.
 """

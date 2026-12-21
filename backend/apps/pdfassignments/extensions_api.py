@@ -1,7 +1,7 @@
 """Course-level PDF-assignment extension endpoints (ADR 0114).
 
 Staff (instructors and TAs) may list extensions; the course extension-management
-policy controls who may create, edit, or delete them (ADR 0135).
+policy controls who may create, edit, or delete them (ADR 0136).
 The tab is course-scoped because staff typically review every
 assignment's accommodations together, but each grant remains
 pinned to one ``PdfAssignment`` submission scope.

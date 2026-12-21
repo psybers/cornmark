@@ -104,7 +104,7 @@ class Course(models.Model):
         ),
         default="instructors_only",
     )
-    # Course-wide staff-action policies (ADR 0135). Instructors always may
+    # Course-wide staff-action policies (ADR 0136). Instructors always may
     # act; ``all_staff`` also delegates the action to course TAs. Policy
     # writes themselves remain instructor-only. Grade release/export and
     # learner-roster updates default to all staff by product decision;

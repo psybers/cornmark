@@ -3,7 +3,7 @@
 Staff (instructors *and* TAs) read the best-attempt selection, release
 state, regrade progress, and export batch history, and TAs may trigger
 a manual regrade. Review approval remains instructor-only, while export
-mutations follow the course grade-export policy (ADR 0135).
+mutations follow the course grade-export policy (ADR 0136).
 """
 
 from typing import Any, cast

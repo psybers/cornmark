@@ -1,4 +1,4 @@
-"""Shared evaluation of course-scoped staff-action policies (ADR 0135)."""
+"""Shared evaluation of course-scoped staff-action policies (ADR 0136)."""
 
 from rest_framework import exceptions
 

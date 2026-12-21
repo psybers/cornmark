@@ -2,7 +2,7 @@
 
 Staff routes under ``courses/<id>/quizzes/<id>/...``: members read export
 batch history and details; starting, reconciling, and retrying an export
-follow the course grade-export policy (ADR 0135). The responses CSV is
+follow the course grade-export policy (ADR 0136). The responses CSV is
 available to all course staff (instructors and TAs) since it carries the
 same grade data the attempts panel already shows them.
 """

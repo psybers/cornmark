@@ -18,7 +18,7 @@ restrictive course-policy state. Non-members receive 404.
   approval mode.
 - **Change staff-action policies** — grade release, LMS grade export, extension
   management, and learner-roster update policy writes are always instructor-only
-  (ADR 0135), even when set to `all_staff`.
+  (ADR 0136), even when set to `all_staff`.
 
 ### Exam pipeline
 - **Manage later exam-template structure** — upload replacement template PDFs, create
@@ -51,7 +51,7 @@ restrictive course-policy state. Non-members receive 404.
   changes, retry and reconcile uncertain outcomes. This is instructor-only only when
   the course grade-export policy is `instructors_only`; under the default `all_staff`
   policy TAs share these mutations. Applies to exams, code projects, PDF assignments,
-  and quizzes alike (ADR 0135). Review approval remains uniformly instructor-only.
+  and quizzes alike (ADR 0136). Review approval remains uniformly instructor-only.
 
 ### LMS connections and sync
 - **Own and manage LMS connections** — a connection belongs to one instructor-owner;
@@ -69,7 +69,7 @@ restrictive course-policy state. Non-members receive 404.
 ### Miscellaneous
 - **Manage extensions when restricted** — for PDF assignments, code projects, and
   quizzes. Instructor-only by default; TAs share create/edit/delete when the course
-  extension-management policy is `all_staff` (ADR 0135).
+  extension-management policy is `all_staff` (ADR 0136).
 - **Manage PDF-assignment templates** (M9 fixed-template chain) — the M7 TA broadening
   explicitly does not extend to template management (ADR 0119).
 
@@ -108,7 +108,7 @@ restrictive course-policy state. Non-members receive 404.
   or TA memberships and cannot manage the invite code or approval mode.
 - **Release grades/feedback course-wide** — shared under the default `all_staff`
   grade-release policy; restricted to instructors only when the course chooses
-  `instructors_only` (ADR 0135).
+  `instructors_only` (ADR 0136).
 - Create and configure PDF assignments, code projects, and quizzes; author
   tests/criteria; publish projects/quizzes (the M5/M7/M8 broadening, ADR 0073).
 - Start, cancel, retry, and view answer-grouping analysis runs; edit groups and use
@@ -120,13 +120,13 @@ restrictive course-policy state. Non-members receive 404.
   enrollment edit/delete, and roster-review acknowledgment are shared under the
   default `all_staff` roster policy. Staff membership, provider-staff rows, manual
   staff additions, and invitations remain instructor-only regardless of policy
-  (ADR 0135).
+  (ADR 0136).
 - Read-only access to roster, jobs, and export batch history.
 
 ## Notes
 - TA authority is now partly data-dependent. Grading-setup authoring follows ADR 0133;
   grade release, LMS export mutations, extension management, and learner-roster writes
-  follow the ADR 0135 course policies. Later exam-template structure management,
+  follow the ADR 0136 course policies. Later exam-template structure management,
   post-grading identity correction, eligibility overrides, invite management,
   staff-membership management, review approval, and staff-action policy writes remain
   instructor-only. Student join-request decisions are deliberately shared under ADR 0128,
@@ -143,7 +143,7 @@ restrictive course-policy state. Non-members receive 404.
   shared with TAs; the policy override endpoint itself is instructor-only),
   `backend/apps/grading/api.py` (`_instructor_only` — eligibility and review approval),
   `backend/apps/courses/permissions.py` plus release/export/extension/roster API
-  call sites for ADR 0135 policy enforcement,
+  call sites for ADR 0136 policy enforcement,
   `backend/apps/jobs/api.py` (generic job creation/cancellation),
   `backend/apps/lms/` (connection ownership), and the per-domain `extensions_api.py` /
   `templates_api.py` modules. `backend/apps/grouping/api.py` enforces the shared

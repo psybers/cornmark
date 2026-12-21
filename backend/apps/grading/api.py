@@ -1110,7 +1110,7 @@ class GradebookExportView(APIView):
     Carries real student names and identifiers for Canvas's gradebook
     importer. Downloading the file grants no LMS write access; starting
     or reconciling an LMS grade export follows the course grade-export
-    policy (ADR 0135).
+    policy (ADR 0136).
     """
 
     @extend_schema(responses={(200, "text/csv"): OpenApiTypes.BINARY})
@@ -1258,7 +1258,7 @@ class GradeReleaseView(APIView):
     """GET release state; POST permanently releases grades to learners.
 
     Instructors may always release; TAs may release when the course
-    grade-release policy delegates the action to all staff (ADR 0135).
+    grade-release policy delegates the action to all staff (ADR 0136).
     Release is course-wide and permanent-open: it
     exposes each approved learner's own per-question results, rubric
     selections, and feedback on the learner grade view, independent of

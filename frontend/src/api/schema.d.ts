@@ -1443,7 +1443,7 @@ export interface paths {
          * @description GET release state; POST permanently releases grades to learners.
          *
          *     Instructors may always release; TAs may release when the course
-         *     grade-release policy delegates the action to all staff (ADR 0135).
+         *     grade-release policy delegates the action to all staff (ADR 0136).
          *     Release is course-wide and permanent-open: it
          *     exposes each approved learner's own per-question results, rubric
          *     selections, and feedback on the learner grade view, independent of
@@ -1458,7 +1458,7 @@ export interface paths {
          * @description GET release state; POST permanently releases grades to learners.
          *
          *     Instructors may always release; TAs may release when the course
-         *     grade-release policy delegates the action to all staff (ADR 0135).
+         *     grade-release policy delegates the action to all staff (ADR 0136).
          *     Release is course-wide and permanent-open: it
          *     exposes each approved learner's own per-question results, rubric
          *     selections, and feedback on the learner grade view, independent of
@@ -1643,7 +1643,7 @@ export interface paths {
          *     Carries real student names and identifiers for Canvas's gradebook
          *     importer. Downloading the file grants no LMS write access; starting
          *     or reconciling an LMS grade export follows the course grade-export
-         *     policy (ADR 0135).
+         *     policy (ADR 0136).
          */
         get: operations["courses_assignments_grading_review_gradebook_export_retrieve"];
         put?: never;
@@ -4145,7 +4145,7 @@ export interface paths {
          *     Student rows are CornMark-native roster records only (no login).
          *     Staff rows grant course membership and create a passwordless account
          *     plus a queued reset email when the email is not already registered
-         *     (ADR 0130); learner-row writes are delegated by ADR 0135 policy.
+         *     (ADR 0130); learner-row writes are delegated by ADR 0136 policy.
          */
         post: operations["courses_roster_manual_create"];
         delete?: never;
@@ -7173,7 +7173,7 @@ export interface components {
             readonly max_points: string;
             readonly position: number;
         };
-        /** @description Staff-entered person to add to the course roster (ADR 0130/0135). */
+        /** @description Staff-entered person to add to the course roster (ADR 0130/0136). */
         ManualRosterAdd: {
             name: string;
             /**

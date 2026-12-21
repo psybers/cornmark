@@ -10330,7 +10330,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/release/": {
             "get": {
                 "operationId": "courses_assignments_grading_release_retrieve",
-                "description": "GET release state; POST permanently releases grades to learners.\n\nInstructors may always release; TAs may release when the course\ngrade-release policy delegates the action to all staff (ADR 0135).\nRelease is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner grade view, independent of\nLMS export. Exam-mapped and PDF-assignment-mapped assignments both\nsupport release (ADR 0115); the document's ``pdf_id`` identifies the\nPDF profile when present. There is no unrelease path; POST is\nidempotent.",
+                "description": "GET release state; POST permanently releases grades to learners.\n\nInstructors may always release; TAs may release when the course\ngrade-release policy delegates the action to all staff (ADR 0136).\nRelease is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner grade view, independent of\nLMS export. Exam-mapped and PDF-assignment-mapped assignments both\nsupport release (ADR 0115); the document's ``pdf_id`` identifies the\nPDF profile when present. There is no unrelease path; POST is\nidempotent.",
                 "parameters": [
                     {
                         "in": "path",
@@ -10422,7 +10422,7 @@
             },
             "post": {
                 "operationId": "courses_assignments_grading_release_create",
-                "description": "GET release state; POST permanently releases grades to learners.\n\nInstructors may always release; TAs may release when the course\ngrade-release policy delegates the action to all staff (ADR 0135).\nRelease is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner grade view, independent of\nLMS export. Exam-mapped and PDF-assignment-mapped assignments both\nsupport release (ADR 0115); the document's ``pdf_id`` identifies the\nPDF profile when present. There is no unrelease path; POST is\nidempotent.",
+                "description": "GET release state; POST permanently releases grades to learners.\n\nInstructors may always release; TAs may release when the course\ngrade-release policy delegates the action to all staff (ADR 0136).\nRelease is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner grade view, independent of\nLMS export. Exam-mapped and PDF-assignment-mapped assignments both\nsupport release (ADR 0115); the document's ``pdf_id`` identifies the\nPDF profile when present. There is no unrelease path; POST is\nidempotent.",
                 "parameters": [
                     {
                         "in": "path",
@@ -11467,7 +11467,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/gradebook-export/": {
             "get": {
                 "operationId": "courses_assignments_grading_review_gradebook_export_retrieve",
-                "description": "GET the Canvas gradebook-import CSV (course members read).\n\nCarries real student names and identifiers for Canvas's gradebook\nimporter. Downloading the file grants no LMS write access; starting\nor reconciling an LMS grade export follows the course grade-export\npolicy (ADR 0135).",
+                "description": "GET the Canvas gradebook-import CSV (course members read).\n\nCarries real student names and identifiers for Canvas's gradebook\nimporter. Downloading the file grants no LMS write access; starting\nor reconciling an LMS grade export follows the course grade-export\npolicy (ADR 0136).",
                 "parameters": [
                     {
                         "in": "path",
@@ -33609,7 +33609,7 @@
         "/api/v1/courses/{course_id}/roster/manual/": {
             "post": {
                 "operationId": "courses_roster_manual_create",
-                "description": "Manual addition of a student (policy-gated) or staff member (instructor-only).\n\nStudent rows are CornMark-native roster records only (no login).\nStaff rows grant course membership and create a passwordless account\nplus a queued reset email when the email is not already registered\n(ADR 0130); learner-row writes are delegated by ADR 0135 policy.",
+                "description": "Manual addition of a student (policy-gated) or staff member (instructor-only).\n\nStudent rows are CornMark-native roster records only (no login).\nStaff rows grant course membership and create a passwordless account\nplus a queued reset email when the email is not already registered\n(ADR 0130); learner-row writes are delegated by ADR 0136 policy.",
                 "parameters": [
                     {
                         "in": "path",
@@ -47767,7 +47767,7 @@
             },
             "ManualRosterAdd": {
                 "type": "object",
-                "description": "Staff-entered person to add to the course roster (ADR 0130/0135).",
+                "description": "Staff-entered person to add to the course roster (ADR 0130/0136).",
                 "properties": {
                     "name": {
                         "type": "string",

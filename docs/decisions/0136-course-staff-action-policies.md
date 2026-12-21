@@ -1,4 +1,4 @@
-# ADR 0135: Course staff-action policies
+# ADR 0136: Course staff-action policies
 
 - Status: Accepted.
 - Source: User decision on 2026-12-21 — courses need instructor-controlled settings for who may release grades, export grades to the LMS, manage student extensions, and update the learner roster; each setting chooses `all_staff` or `instructors_only`. The approved defaults are all staff for grade release, grade export, and learner-roster updates, and instructors only for extensions.

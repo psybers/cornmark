@@ -1,7 +1,7 @@
 """Course-level quiz extension endpoints (ADR 0114).
 
 Staff (instructors and TAs) may list extensions; the course extension-management
-policy controls who may create, edit, or delete them (ADR 0135). Quizzes have no group
+policy controls who may create, edit, or delete them (ADR 0136). Quizzes have no group
 submissions, so every grant targets one roster ``Enrollment``.
 """
 

@@ -1,4 +1,4 @@
-"""Course staff-action policy enforcement tests (ADR 0135)."""
+"""Course staff-action policy enforcement tests (ADR 0136)."""
 
 import json
 from datetime import timedelta

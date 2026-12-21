@@ -5,7 +5,7 @@
 - Affected phases: Phase 1 authorization/account model; Phase 2 roster surfaces; downstream phases whose submissions, grading, groups, join requests, or audit history reference roster enrollments.
 - Supersedes: None.
 - Superseded by: None.
-- Amended by: [ADR 0135](0135-course-staff-action-policies.md) — learner enrollment edit/delete follows the course learner-roster update policy; staff/provider-staff administration remains instructor-only.
+- Amended by: [ADR 0136](0136-course-staff-action-policies.md) — learner enrollment edit/delete follows the course learner-roster update policy; staff/provider-staff administration remains instructor-only.
 
 ## Context and problem
 

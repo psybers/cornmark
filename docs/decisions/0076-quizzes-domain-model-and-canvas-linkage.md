@@ -5,7 +5,7 @@
 - Affected phases: 25–29 (M8 acceptance gates).
 - Supersedes: None.
 - Superseded by: None.
-- Amended by: [ADR 0135](0135-course-staff-action-policies.md) — quiz LMS export mutations follow the course grade-export policy rather than a uniform instructor-only rule; review approval remains instructor-only.
+- Amended by: [ADR 0136](0136-course-staff-action-policies.md) — quiz LMS export mutations follow the course grade-export policy rather than a uniform instructor-only rule; review approval remains instructor-only.
 
 ## Context and problem
 

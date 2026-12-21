@@ -232,7 +232,7 @@ class AddMemberSerializer(serializers.Serializer[Any]):
 
 
 class ManualRosterAddSerializer(serializers.Serializer[Any]):
-    """Staff-entered person to add to the course roster (ADR 0130/0135)."""
+    """Staff-entered person to add to the course roster (ADR 0130/0136)."""
 
     name = serializers.CharField(max_length=255)
     role = serializers.ChoiceField(choices=("student", "instructor", "ta"))
@@ -662,7 +662,7 @@ class CourseManualRosterAddView(APIView):
     Student rows are CornMark-native roster records only (no login).
     Staff rows grant course membership and create a passwordless account
     plus a queued reset email when the email is not already registered
-    (ADR 0130); learner-row writes are delegated by ADR 0135 policy.
+    (ADR 0130); learner-row writes are delegated by ADR 0136 policy.
     """
 
     @extend_schema(
@@ -678,7 +678,7 @@ class CourseManualRosterAddView(APIView):
             course_permissions.require_roster_update(course=course, membership=membership)
         else:
             # Staff rows create login-backed course membership, which remains
-            # instructor-only even when TAs may update the learner roster (ADR 0135).
+            # instructor-only even when TAs may update the learner roster (ADR 0136).
             _require_instructor(
                 membership, detail="Only course instructors can manually add course staff."
             )

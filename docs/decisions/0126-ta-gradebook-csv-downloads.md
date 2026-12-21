@@ -5,7 +5,7 @@
 - Affected phases: Phase 9 review/statistics/export authorization; no dependent phase gate is widened.
 - Supersedes: None.
 - Superseded by: None.
-- Amended by: [ADR 0135](0135-course-staff-action-policies.md) — LMS export mutations now follow the course grade-export policy. This decision still distinguishes those mutations from member-readable CSV downloads.
+- Amended by: [ADR 0136](0136-course-staff-action-policies.md) — LMS export mutations now follow the course grade-export policy. This decision still distinguishes those mutations from member-readable CSV downloads.
 
 ## Context and problem
 

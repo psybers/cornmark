@@ -5,7 +5,7 @@
 - Affected phases: PDF-assignment submission window (P22+), quiz attempt window (P25+), course Extensions surface.
 - Supersedes: None.
 - Superseded by: None.
-- Amended by: [ADR 0135](0135-course-staff-action-policies.md) — extension create/edit/delete is controlled by the course extension-management policy; `instructors_only` remains the default.
+- Amended by: [ADR 0136](0136-course-staff-action-policies.md) — extension create/edit/delete is controlled by the course extension-management policy; `instructors_only` remains the default.
 
 ## Context and problem
 

@@ -563,7 +563,7 @@ export function ReviewPage() {
             </div>
           )}
 
-          {/* Controlled grade export (P09-04/ADR 0135): explicit
+          {/* Controlled grade export (P09-04/ADR 0136): explicit
               policy-authorized action bound to the current approval; per-student
               outcomes are persisted and polled while running. */}
           <div className="border-t border-slate-100 pt-3">
