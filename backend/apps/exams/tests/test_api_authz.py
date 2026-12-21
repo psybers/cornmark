@@ -3,7 +3,7 @@
 Every route in ``apps/exams/api_urls.py`` is hidden from non-members
 (404). Scan ingestion, packet matching, OCR, and private packet evidence
 and duplication target access are shared with course TAs (ADRs 0129
-and 0133); template/structure management and post-grading identity
+and 0135); template/structure management and post-grading identity
 correction remain instructor-only. Auth runs before object resolution, so arbitrary numeric IDs
 are sufficient; the sweep pins the status for the whole surface so a new route
 cannot silently skip the role check.
