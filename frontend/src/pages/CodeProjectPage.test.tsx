@@ -170,7 +170,7 @@ describe("CodeProjectPage", () => {
       screen.getByRole("link", {
         name: /Help: creating and configuring code projects/,
       }),
-    ).toHaveAttribute("href", "/help/code-projects-staff#projects");
+    ).toHaveAttribute("href", "/help/code-projects-staff#creating-and-settings");
     const publish = screen.getByRole("button", { name: /Publish version 2/ });
     expect(publish).toBeEnabled();
     // Draft state shown; version list rendered.

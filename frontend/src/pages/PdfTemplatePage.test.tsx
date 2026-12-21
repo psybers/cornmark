@@ -156,7 +156,7 @@ describe("PdfTemplatePage", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Help: fixed-length assignment templates/ }),
-    ).toHaveAttribute("href", "/help/pdf-assignments-staff#fixed-length-assignments");
+    ).toHaveAttribute("href", "/help/pdf-template-outline#fixed-length-templates");
     const input = screen.getByLabelText("Blank template PDF");
     await userEvent.upload(
       input,

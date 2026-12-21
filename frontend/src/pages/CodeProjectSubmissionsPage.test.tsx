@@ -89,7 +89,7 @@ describe("CodeProjectSubmissionsPage", () => {
     expect(await screen.findByRole("heading", { name: "Submissions" })).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Help: project submissions and groups/ }),
-    ).toHaveAttribute("href", "/help/code-projects-staff#submissions");
+    ).toHaveAttribute("href", "/help/code-project-submissions");
     const attemptLink = screen.getByRole("link", { name: "Attempt 2 for Ada Learner" });
     expect(attemptLink).toHaveAttribute("href", "/courses/1/code-projects/2/submissions/7");
     expect(screen.getByText("Ada Learner")).toBeInTheDocument();

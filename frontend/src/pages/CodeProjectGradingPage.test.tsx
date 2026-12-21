@@ -214,7 +214,7 @@ describe("CodeProjectGradingPage", () => {
     expect(await screen.findByRole("heading", { name: "Grading" })).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Help: grading code projects/ }),
-    ).toHaveAttribute("href", "/help/code-projects-staff#grading");
+    ).toHaveAttribute("href", "/help/code-project-grading");
     expect(screen.getByText("test_parse")).toBeInTheDocument();
     expect(screen.getByText("Style")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Style graded progress" })).toBeInTheDocument();

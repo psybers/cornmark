@@ -13,17 +13,11 @@ TAs have the same assignment configuration rights as instructors on this domain.
 
 New assignments start as drafts hidden from students. You can publish and unpublish them, although unpublish is blocked once submissions exist. You can delete an assignment while it has no submission work.
 
-## Fixed-length assignments
+## Outline and template
 
-Fixed-length assignments use an instructor-supplied blank template PDF with marked answer regions. Students must upload PDFs whose page count and page sizes match the template exactly; fixed-length assignments do not use learner page selections and can use answer grouping like scanned exams.
+Assignments reuse the exam outline and rubric machinery: a nested question tree down to leaf questions, each with points and a rubric. Publishing requires the leaf total to match the assignment maximum, and setup locks once grading begins. **Fixed-length** assignments use an instructor-supplied blank template PDF with marked answer regions; students must upload PDFs whose page count and page sizes match the template exactly. Fixed-length assignments do not use learner page selections and can use answer grouping like scanned exams. See [Assignment templates and outlines](pdf-template-outline.md).
 
-Uploading or replacing the template PDF and marking question regions is instructor-only. TAs can read the resulting fixed layout while grading.
-
-## Outline and rubric
-
-Assignments reuse the exam outline and rubric machinery: a nested question tree down to leaf questions, each with points and a rubric. Publishing requires the leaf total to match the assignment maximum, and setup locks once grading begins.
-
-Outline and rubric editing is instructor-only. TAs can read the published structure for grading.
+Outline and rubric editing — and template upload and region marking — are instructor-only. TAs can read the published structure and fixed layout while grading.
 
 ## Submissions
 
@@ -31,11 +25,9 @@ Students upload a single PDF per attempt and can resubmit until the deadline or 
 
 When group submissions are enabled, you can manage groups from this page — create groups, replace member rosters, delete groups with no submission work, and add students who are not in a group yet. Unsubmitted subjects appear as missing after the due date, and excluded work is distinct from graded zero.
 
+For variable-length assignments, students pick which PDF pages belong to each leaf question. You can view and override those selections; staff overrides are audited. Selections are navigation metadata only — they never affect scoring, review totals, or export. See [Assignment submissions and page selections](pdf-submissions.md).
+
 ![Assignment submissions](images/pdf-submissions.png)
-
-## Question page selections
-
-For variable-length assignments, students pick which PDF pages belong to each leaf question. You can view and override those selections; staff overrides are audited. Selections are navigation metadata only — they never affect scoring, review totals, or export. Fixed-length assignments do not use them because the template fixes each answer's location.
 
 ## Grading, review, and export
 

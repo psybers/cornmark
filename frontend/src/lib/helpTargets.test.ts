@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { HELP_ARTICLES, resolveHelpArticle } from "./help";
 import { helpHeadingIds } from "./helpHeadings";
-import { STAFF_HELP } from "./helpTargets";
+import { type ContextualHelpTarget, STAFF_HELP } from "./helpTargets";
 
 describe("staff contextual help targets", () => {
   it("uses deep links that resolve in both instructor and TA article variants", () => {
-    for (const [name, target] of Object.entries(STAFF_HELP)) {
+    for (const [name, target] of Object.entries<ContextualHelpTarget>(STAFF_HELP)) {
       for (const role of ["instructor", "ta"] as const) {
         const article = resolveHelpArticle(target.slug, role);
         expect(article, `${name} / ${role} article`).toBeDefined();

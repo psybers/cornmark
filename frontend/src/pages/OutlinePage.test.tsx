@@ -165,7 +165,7 @@ describe("OutlinePage", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Help: assignment outlines and rubrics/ }),
-    ).toHaveAttribute("href", "/help/pdf-assignments-staff#outline-and-rubric");
+    ).toHaveAttribute("href", "/help/pdf-template-outline#outline-and-rubric");
   });
 
   it("renders the hierarchy, running totals, and completion status", async () => {

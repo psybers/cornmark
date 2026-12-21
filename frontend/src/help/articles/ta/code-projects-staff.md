@@ -1,11 +1,11 @@
 ---
 title: Grading code projects as a TA
-description: Reviewing attempts, releasing results, and handling regrade requests — without setup or export controls.
+description: What TAs can do on code projects — setup, grading, release, and regrade requests — and the instructor-only steps.
 category: Code projects
 order: 20
 ---
 
-## Projects
+## Creating and settings
 
 Staff — instructors and TAs — can create and edit code projects: language, schedule, attempt settings, required packages, group submissions, and whether students may add their own dependencies. The **Duplicate** button clones any project's settings and tests into a new draft on a chosen assignment in any course you belong to — submissions and history are never copied.
 
@@ -15,17 +15,13 @@ Publishing creates an immutable snapshot and automatically regrades retained att
 
 The **Tests** tab authors automated tests and manual criteria. Tests support unit-test source, CLI cases, and function cases depending on the language; each has points, visibility, timeout, and student-output controls. Hidden tests and their details are never exposed to students — before or after release; the server enforces this on every endpoint.
 
-Manual rubric criteria are configured separately. The combined test + criteria total must match the assignment maximum before publishing.
-
-## Groups and extensions
-
-When group submissions are enabled, students can form groups up to the configured size. Group members share submissions, attempt limits, cooldowns, and the exported grade. You can create or edit groups from the project's **Submissions** tab, including adding a student who is not in a group yet.
-
-The course **Extensions** tab controls extra attempts and later due dates. TAs can view extensions, but only instructors can create, edit, or delete them.
+Manual rubric criteria are configured separately. The combined test + criteria total must match the assignment maximum before publishing. See [Project tests and criteria](code-project-tests.md).
 
 ## Submissions
 
 The **Submissions** tab tracks upload processing, attempt state, groups, and staff submissions on behalf of students. Submissions run through a sandboxed harness; per-test automated results honor visibility rules. Some infrastructure or dependency failures do not count against attempt limits. Open an attempt to inspect source files, test outcomes, released output, manual scores, comments, and annotations.
+
+When group submissions are enabled, students can form groups up to the configured size. Group members share submissions, attempt limits, cooldowns, and the exported grade. You can create or edit groups from the project's **Submissions** tab, including adding a student who is not in a group yet. The course **Extensions** tab controls extra attempts and later due dates — TAs can view extensions, but only instructors can create, edit, or delete them. See [Project submissions and groups](code-project-submissions.md).
 
 ## Grading
 
@@ -35,7 +31,7 @@ Grade attempts with manual criterion scores and comments, and annotate source ra
 
 ## Review, release, and export
 
-The **Review & export** tab shows completion counts, distributions, per-test and per-criterion statistics, and a total-score histogram. It is also where staff release results, resolve regrade requests, and re-evaluate selected attempts when tests change.
+The **Review & export** tab shows completion counts, distributions, per-test and per-criterion statistics, and a total-score histogram. It is also where staff release results, resolve regrade requests, and re-evaluate selected attempts when tests change — see [Project grading, review, and export](code-project-grading.md#review-release-and-export).
 
 **Release grades to learners** publishes grades course-wide so students see outcomes, automated totals, and released feedback. The action requires inline confirmation. Release is permanent, idempotent, and available to course staff including TAs.
 
