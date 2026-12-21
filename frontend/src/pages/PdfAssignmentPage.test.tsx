@@ -96,6 +96,16 @@ function stubFetch(
     if (url === "/api/v1/courses/1/pdf-assignments/" && method === "GET") {
       return Promise.resolve(jsonResponse([{ id: 7, assignment_id: 5 }]));
     }
+    if (url === "/api/v1/courses/1/assignments/5/grading-setup-edit-policy/") {
+      return Promise.resolve(
+        jsonResponse({
+          grading_setup_edit_policy: null,
+          course_grading_setup_edit_policy: "instructors_only",
+          effective_grading_setup_edit_policy: "instructors_only",
+          can_edit_grading_setup: true,
+        }),
+      );
+    }
     if (url === "/api/v1/courses/1/pdf-assignments/7/" && method === "GET") {
       return Promise.resolve(
         jsonResponse(unpublishFailed ? (opts.refreshedPdf ?? pdf) : pdf),

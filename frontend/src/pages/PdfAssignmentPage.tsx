@@ -41,6 +41,7 @@ import {
 import { StatusBadge } from "../components/StatusBadge";
 import { StatusText } from "../components/StatusText";
 import { HelpLink } from "../components/HelpLink";
+import { GradingSetupPolicySection } from "../components/GradingSetupPolicySection";
 import { ErrorState, InlineError, InlineLoading, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { STAFF_HELP } from "../lib/helpTargets";
@@ -210,6 +211,14 @@ export function PdfAssignmentPage() {
       ) : (
         <p className="text-sm text-slate-600">{pdf.description}</p>
       )}
+
+      {isStaff ? (
+        <GradingSetupPolicySection
+          courseId={courseId}
+          assignmentId={pdf.assignment_id}
+          isInstructor={isInstructor}
+        />
+      ) : null}
 
       {isInstructor && pdf.submission_format === "fixed" ? (
         <FixedTemplateSection courseId={courseId} pdfId={pdf.id} assignmentId={pdf.assignment_id} />

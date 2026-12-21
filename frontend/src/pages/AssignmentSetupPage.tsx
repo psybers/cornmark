@@ -26,6 +26,7 @@ import {
   useFormErrors,
   type FieldErrorTargets,
 } from "../components/formErrors";
+import { GradingSetupPolicySection } from "../components/GradingSetupPolicySection";
 import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { STAFF_HELP } from "../lib/helpTargets";
@@ -339,6 +340,14 @@ export function AssignmentSetupPage({
             </form>
           ) : null}
         </section>
+      ) : null}
+
+      {(isStaff || variant === "settings") ? (
+        <GradingSetupPolicySection
+          courseId={courseId!}
+          assignmentId={Number(assignment.id)}
+          isInstructor={isInstructor}
+        />
       ) : null}
 
       {variant === "setup" ? (

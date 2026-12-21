@@ -363,6 +363,35 @@ export function updateAssignmentRegradeWindow(
   );
 }
 
+export type AssignmentGradingSetupPolicy =
+  components["schemas"]["AssignmentGradingSetupPolicy"];
+export type AssignmentGradingSetupPolicyUpdate =
+  components["schemas"]["PatchedAssignmentGradingSetupPolicyUpdate"];
+
+function assignmentGradingSetupPolicyBase(courseId: string, assignmentId: number): string {
+  return `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading-setup-edit-policy/`;
+}
+
+export function getAssignmentGradingSetupPolicy(
+  courseId: string,
+  assignmentId: number,
+): Promise<AssignmentGradingSetupPolicy> {
+  return apiFetch<AssignmentGradingSetupPolicy>(
+    assignmentGradingSetupPolicyBase(courseId, assignmentId),
+  );
+}
+
+export function updateAssignmentGradingSetupPolicy(
+  courseId: string,
+  assignmentId: number,
+  body: AssignmentGradingSetupPolicyUpdate,
+): Promise<AssignmentGradingSetupPolicy> {
+  return apiFetch<AssignmentGradingSetupPolicy>(
+    assignmentGradingSetupPolicyBase(courseId, assignmentId),
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+}
+
 /** Create a CornMark-native assignment with no LMS counterpart yet
  * (LTI-linked courses and disconnected courses; ADRs 0101/0109). */
 export function createLocalAssignment(

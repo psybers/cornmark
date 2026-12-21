@@ -3,6 +3,7 @@
 from django.urls import path
 
 from apps.assignments.api import (
+    AssignmentGradingSetupPolicyView,
     AssignmentRegradeWindowView,
     OutlinePublishView,
     OutlineView,
@@ -24,6 +25,11 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/regrade-window/",
         AssignmentRegradeWindowView.as_view(),
         name="assignment-regrade-window",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading-setup-edit-policy/",
+        AssignmentGradingSetupPolicyView.as_view(),
+        name="assignment-grading-setup-edit-policy",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/outline/publish/",

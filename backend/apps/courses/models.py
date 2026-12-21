@@ -89,6 +89,17 @@ class Course(models.Model):
     )
     rubric_default_allow_negative = models.BooleanField(default=False)
     rubric_default_allow_over_max = models.BooleanField(default=False)
+    # Course-wide default for who may author grading setup (outlines and
+    # rubrics). Assignments inherit this value unless they set their own
+    # override.
+    grading_setup_edit_policy = models.CharField(
+        max_length=20,
+        choices=(
+            ("instructors_only", _("Instructors only")),
+            ("all_staff", _("All staff")),
+        ),
+        default="instructors_only",
+    )
     # Course-wide default window for learner regrade requests, counted in
     # whole days after grade release. ``0`` disables new requests;
     # ``regrade_request_window_unlimited`` removes the deadline. Per-

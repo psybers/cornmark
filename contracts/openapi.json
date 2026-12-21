@@ -8236,6 +8236,241 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading-setup-edit-policy/": {
+            "get": {
+                "operationId": "courses_assignments_grading_setup_edit_policy_retrieve",
+                "description": "GET the effective authoring policy (any member); PATCH override (instructor only).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AssignmentGradingSetupPolicy"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "courses_assignments_grading_setup_edit_policy_partial_update",
+                "description": "GET the effective authoring policy (any member); PATCH override (instructor only).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedAssignmentGradingSetupPolicyUpdate"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedAssignmentGradingSetupPolicyUpdate"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedAssignmentGradingSetupPolicyUpdate"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AssignmentGradingSetupPolicy"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/export/": {
             "get": {
                 "operationId": "courses_assignments_grading_export_list",
@@ -12209,7 +12444,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/outline/publish/": {
             "post": {
                 "operationId": "courses_assignments_outline_publish_create",
-                "description": "POST publishes / DELETE unpublishes grading setup (instructor only).\n\nPublishing validates the whole assignment — leaf structure,\nper-leaf points, rubric/manual readiness on every leaf, and exact\nLMS-total agreement — then appends an immutable configuration\nrevision (P05-03, ADR 0029). While published, outline mutations are\nlocked until unpublish; unpublish is refused once grading exists\n(P06-02 wires the check).",
+                "description": "POST publishes / DELETE unpublishes grading setup (policy-gated staff).\n\nPublishing validates the whole assignment — leaf structure,\nper-leaf points, rubric/manual readiness on every leaf, and exact\nLMS-total agreement — then appends an immutable configuration\nrevision (P05-03, ADR 0029). While published, outline mutations are\nlocked until unpublish; unpublish is refused once grading exists\n(P06-02 wires the check).",
                 "parameters": [
                     {
                         "in": "path",
@@ -12350,7 +12585,7 @@
             },
             "delete": {
                 "operationId": "courses_assignments_outline_publish_destroy",
-                "description": "POST publishes / DELETE unpublishes grading setup (instructor only).\n\nPublishing validates the whole assignment — leaf structure,\nper-leaf points, rubric/manual readiness on every leaf, and exact\nLMS-total agreement — then appends an immutable configuration\nrevision (P05-03, ADR 0029). While published, outline mutations are\nlocked until unpublish; unpublish is refused once grading exists\n(P06-02 wires the check).",
+                "description": "POST publishes / DELETE unpublishes grading setup (policy-gated staff).\n\nPublishing validates the whole assignment — leaf structure,\nper-leaf points, rubric/manual readiness on every leaf, and exact\nLMS-total agreement — then appends an immutable configuration\nrevision (P05-03, ADR 0029). While published, outline mutations are\nlocked until unpublish; unpublish is refused once grading exists\n(P06-02 wires the check).",
                 "parameters": [
                     {
                         "in": "path",
@@ -42382,6 +42617,54 @@
                     "unlock_at"
                 ]
             },
+            "AssignmentGradingSetupPolicy": {
+                "type": "object",
+                "description": "Assignment authoring-policy override, course default, and caller capability.",
+                "properties": {
+                    "grading_setup_edit_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff",
+                            null
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "course_grading_setup_edit_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c",
+                        "readOnly": true
+                    },
+                    "effective_grading_setup_edit_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c",
+                        "readOnly": true
+                    },
+                    "can_edit_grading_setup": {
+                        "type": "boolean",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "can_edit_grading_setup",
+                    "course_grading_setup_edit_policy",
+                    "effective_grading_setup_edit_policy",
+                    "grading_setup_edit_policy"
+                ]
+            },
             "AssignmentRegradeWindow": {
                 "type": "object",
                 "description": "Assignment-level regrade window override plus the live course default.",
@@ -43355,6 +43638,15 @@
                     "rubric_default_allow_over_max": {
                         "type": "boolean"
                     },
+                    "grading_setup_edit_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
                     "regrade_request_window_days": {
                         "type": "integer",
                         "minimum": 0,
@@ -43368,6 +43660,7 @@
                 "required": [
                     "anonymous_grading",
                     "description",
+                    "grading_setup_edit_policy",
                     "lms_description",
                     "lms_name",
                     "lms_term",
@@ -48612,6 +48905,23 @@
                     }
                 }
             },
+            "PatchedAssignmentGradingSetupPolicyUpdate": {
+                "type": "object",
+                "description": "Instructor-only assignment override write; null restores inheritance.",
+                "properties": {
+                    "grading_setup_edit_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff",
+                            null
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c",
+                        "nullable": true
+                    }
+                }
+            },
             "PatchedAssignmentRegradeWindowUpdate": {
                 "type": "object",
                 "properties": {
@@ -48704,6 +49014,15 @@
                     },
                     "rubric_default_allow_over_max": {
                         "type": "boolean"
+                    },
+                    "grading_setup_edit_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
                     },
                     "regrade_request_window_days": {
                         "type": "integer",
