@@ -5141,7 +5141,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-duplicate/": {
             "post": {
                 "operationId": "courses_assignments_exam_duplicate_create",
-                "description": "POST copy another exam's outline + template onto this assignment.\n\nThe URL assignment is the *target*; ``source_assignment_id`` may\nbelong to any course where the requester is an instructor. The copy\nis always an unpublished draft — no batches, packets, matches, or\ngrading state carry over.",
+                "description": "POST copy another exam's outline + template onto this assignment.\n\nThe URL assignment is the *target* in a course where the requester is\nstaff; ``source_assignment_id`` may belong to any course where the\nrequester is an instructor. The copy is always an unpublished draft —\nno batches, packets, matches, or grading state carry over.",
                 "parameters": [
                     {
                         "in": "path",
@@ -22180,7 +22180,7 @@
         "/api/v1/courses/{course_id}/code-projects/duplicate/": {
             "post": {
                 "operationId": "courses_code_projects_duplicate_create",
-                "description": "POST clones another project's settings/tests into this course.\n\nThe requester must be a member of both the target course (the URL)\nand the source project's course; non-membership on either side is a\n404 like every other project endpoint. Only draft configuration is\ncopied — never versions, attempts, scores, or history.",
+                "description": "POST clones another project's settings/tests into this course.\n\nThe requester must be course staff on the target side and an instructor\nin the source project's course; non-membership on either side is a 404\nlike every other project endpoint. Only draft configuration is copied —\nnever versions, attempts, scores, or history.",
                 "parameters": [
                     {
                         "in": "path",
@@ -27466,7 +27466,7 @@
         "/api/v1/courses/{course_id}/pdf-assignments/duplicate/": {
             "post": {
                 "operationId": "courses_pdf_assignments_duplicate_create",
-                "description": "POST clones another PDF assignment's configuration into this course.\n\nInstructors only: duplication copies the instructor-owned outline/rubric\nsetup and, for fixed-length assignments, the instructor-owned template\nchain. The requester must be an instructor in both the source and target\ncourses. No submissions, grades, or history are copied.",
+                "description": "POST clones another PDF assignment's configuration into this course.\n\nDuplication copies the instructor-owned outline/rubric setup and, for\nfixed-length assignments, the instructor-owned template chain. The\nrequester must be course staff in the target course and an instructor in\nthe source course. No submissions, grades, or history are copied.",
                 "parameters": [
                     {
                         "in": "path",
@@ -32392,7 +32392,7 @@
         "/api/v1/courses/{course_id}/quizzes/duplicate/": {
             "post": {
                 "operationId": "courses_quizzes_duplicate_create",
-                "description": "POST clones another quiz's settings and question tree into this course.\n\nThe requester must be a course member on both sides (instructors and TAs\nboth hold quiz authoring rights). Only draft configuration is copied —\nnever attempts, responses, grades, releases, or history.",
+                "description": "POST clones another quiz's settings and question tree into this course.\n\nThe requester must be course staff on the target side and an instructor\nin the source quiz's course. Only draft configuration is copied — never\nattempts, responses, grades, releases, or history.",
                 "parameters": [
                     {
                         "in": "path",
@@ -50186,7 +50186,7 @@
             },
             "ProjectDuplicate": {
                 "type": "object",
-                "description": "Duplicate an existing project's settings into this course.\n\n``source_project_id`` may belong to any course the requester is a\nmember of (including this one); ``assignment_id`` must be an\nexisting, unlinked assignment in the *target* course.",
+                "description": "Duplicate an existing project's settings into this course.\n\n``source_project_id`` may belong to any course the requester instructs\n(including this one); ``assignment_id`` must be an existing, unlinked\nassignment in the *target* course.",
                 "properties": {
                     "source_project_id": {
                         "type": "integer",

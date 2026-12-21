@@ -7,6 +7,7 @@ import {
   createLocalAssignment,
   getCourse,
   listAllAssignments,
+  listAllCourses,
   listCodeLanguages,
   listCodeProjectSyncPrompts,
   listCodeProjects,
@@ -26,6 +27,7 @@ import { InlineRouterLink } from "../components/InlineLink";
 import { PageHeader, PageState } from "../components/PageHeader";
 import { PhaseLink } from "../components/PhaseLink";
 import { DuplicateProjectDialog } from "../components/DuplicateProjectDialog";
+import { DuplicateAction } from "../components/DuplicateAction";
 import { StatusBadge } from "../components/StatusBadge";
 import { SubmissionProgress } from "../components/SubmissionProgress";
 import { SyncPromptsPanel } from "../components/SyncPromptsPanel";
@@ -44,6 +46,7 @@ import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
+import { type DuplicationCourseRow } from "../lib/duplication";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -79,6 +82,7 @@ export function CodeProjectsPage() {
   const { courseId } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
   const [projects, setProjects] = useState<CodeProjectListItem[] | null>(null);
+  const [courses, setCourses] = useState<DuplicationCourseRow[] | null>(null);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [syncPrompts, setSyncPrompts] = useState<SyncPrompt[]>([]);
   const [role, setRole] = useState<string | null>(null);
@@ -97,14 +101,16 @@ export function CodeProjectsPage() {
   const load = useCallback(async () => {
     if (!courseId) return;
     try {
-      const [course, p, a, langs, prompts] = await Promise.all([
+      const [course, p, a, langs, prompts, courseRows] = await Promise.all([
         getCourse(courseId),
         listCodeProjects(courseId),
         listAllAssignments(courseId),
         listCodeLanguages(courseId),
         listCodeProjectSyncPrompts(courseId),
+        listAllCourses(),
       ]);
       setProjects(p);
+      setCourses(courseRows);
       setAssignments(a);
       setLanguages(langs);
       setSyncPrompts(prompts);
@@ -126,6 +132,7 @@ export function CodeProjectsPage() {
   }, [load]);
 
   const isStaff = role === "instructor" || role === "ta";
+  const canDuplicate = (courses ?? []).some((c) => c.role === "instructor");
   const linkedAssignmentIds = new Set(projects?.map((p) => p.assignment_id) ?? []);
 
   if (error && !projects) {
@@ -151,11 +158,7 @@ export function CodeProjectsPage() {
         actions={
           isStaff && !showCreate && !showDuplicate ? (
             <>
-              <Button variant="secondary" size="lg" className="border-sky-700 text-sky-700 hover:bg-sky-50"
-                onClick={() => setShowDuplicate(true)}
-              >
-                Duplicate
-              </Button>
+              <DuplicateAction enabled={canDuplicate} onClick={() => setShowDuplicate(true)} />
               <Button variant="primary" size="lg"
                 onClick={() => setShowCreate(true)}
               >
@@ -205,6 +208,7 @@ export function CodeProjectsPage() {
       {showDuplicate && courseId ? (
         <DuplicateProjectDialog
           currentCourseId={courseId}
+          courses={courses ?? []}
           onCancel={() => setShowDuplicate(false)}
           onDuplicated={(project, targetCourseId) => {
             setShowDuplicate(false);

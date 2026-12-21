@@ -2071,11 +2071,27 @@ def test_duplicate_project_requires_membership_on_both_sides(
     assert resp.status_code == 404
 
 
-def test_duplicate_project_ta_can_duplicate(
-    client: Client, course: Course, assignment: Assignment, ta: User, members: None
+def test_duplicate_project_ta_target_can_copy_from_instructor_course(
+    client: Client, course: Course, ta: User, members: None
 ) -> None:
-    """TAs hold full project-config rights in this domain, duplication included."""
-    project = services.create_project(course=course, assignment=assignment)
+    """A TA in the target course can copy from a course they instruct."""
+    source_course = Course.objects.create(name="TA-led source")
+    CourseMember.objects.create(course=source_course, user=ta, role=CourseMember.Role.INSTRUCTOR)
+    source_assignment = Assignment.objects.create(
+        course=source_course,
+        external_assignment_id="ext-ta-source-project",
+        name="Source project",
+        points_possible=Decimal("10"),
+    )
+    project = services.create_project(course=source_course, assignment=source_assignment)
+    hidden_course = Course.objects.create(name="Hidden source")
+    hidden_assignment = Assignment.objects.create(
+        course=hidden_course,
+        external_assignment_id="ext-hidden-ta-source-project",
+        name="Hidden source project",
+        points_possible=Decimal("10"),
+    )
+    hidden_project = services.create_project(course=hidden_course, assignment=hidden_assignment)
     services.create_test(
         project=project,
         name="unit",
@@ -2092,11 +2108,37 @@ def test_duplicate_project_ta_can_duplicate(
     client.force_login(ta)
     resp = client.post(
         _duplicate_url(course),
+        data=json.dumps({"source_project_id": hidden_project.id, "assignment_id": second.id}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
+
+    resp = client.post(
+        _duplicate_url(course),
         data=json.dumps({"source_project_id": project.id, "assignment_id": second.id}),
         content_type="application/json",
     )
     assert resp.status_code == 201, resp.content
     assert [t["name"] for t in resp.json()["tests"]] == ["unit"]
+
+
+def test_duplicate_project_rejects_ta_only_source(
+    client: Client, course: Course, assignment: Assignment, ta: User, members: None
+) -> None:
+    project = services.create_project(course=course, assignment=assignment)
+    second = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-p2",
+        name="Project 2",
+        points_possible=Decimal("10"),
+    )
+    client.force_login(ta)
+    resp = client.post(
+        _duplicate_url(course),
+        data=json.dumps({"source_project_id": project.id, "assignment_id": second.id}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 403
 
 
 def test_duplicate_project_rejects_linked_assignment(

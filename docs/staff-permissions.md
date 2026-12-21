@@ -21,7 +21,6 @@ non-members receive 404.
 - **Manage later exam-template structure** — upload replacement template PDFs, create
   versions/revisions, render revision/crop previews, and mark or change name/ID/answer
   regions after initial setup.
-- **Duplicate exams** into another course where the requester is an instructor.
 - **Correct packet identity after grading** — preview/apply the audited post-grading
   identity correction that moves existing scores and invalidates review/export.
 - TAs share initial exam creation, assignment-level settings, deletion of unused exam
@@ -90,6 +89,13 @@ non-members receive 404.
 - **Release grades/feedback course-wide** — deliberately shared, not instructor-only.
 - Create and configure PDF assignments, code projects, and quizzes; author
   tests/criteria; publish projects/quizzes (the M5/M7/M8 broadening, ADR 0073).
+- **Duplicate assessment configuration** for uploaded-scan exams, direct-upload
+  PDF assignments, quizzes, and code projects into any course where they are staff.
+  The source assessment must come from a course where the requester is an
+  instructor; TA-only source courses are forbidden, non-membership remains hidden,
+  and the duplication action is disabled for users with no instructor role in any
+  course (ADR 0134). Copying produces inactive/draft configuration only — never
+  submissions, attempts, grades, scan/match state, review/export state, or history.
 - Start, cancel, retry, and view answer-grouping analysis runs; edit groups and use
   group grading. This lifecycle sharing is feature-specific (ADR 0127); generic course
   job creation/cancellation remains instructor-only. TAs can also annotate code
@@ -105,13 +111,15 @@ non-members receive 404.
   staff-membership management, and review approval are also instructor-only. Student
   join-request decisions are deliberately shared with TAs under ADR 0128, and operational
   exam scan ingestion/matching is deliberately shared under ADR 0129, and initial exam
-  creation/settings/unused deletion are deliberately shared under ADR 0132.
+  creation/settings/unused deletion are deliberately shared under ADR 0132, and
+  duplication uses shared target-staff/instructor-source scoping under ADR 0134.
 - Enforcement sites: `backend/apps/courses/api.py` (`_require_instructor` for
   instructor-only staff administration, `_course_and_student_join_manager` for the
   shared student join-request boundary),
   `backend/apps/exams/api.py` (`_course_assignment_instructor` for instructor-only
   later exam structure/identity correction, `_course_assignment_staff` for shared
-  initial creation, deletion, scan ingestion, and matching),
+  initial creation, deletion, scan ingestion, matching, and duplication target access),
+  with explicit instructor-source checks in the four duplication views,
   `backend/apps/assignments/api.py` (outline/rubric/publish; assignment regrade-window
   updates are shared with TAs),
   `backend/apps/grading/api.py` (`_instructor_only` — eligibility and review approval),

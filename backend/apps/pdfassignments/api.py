@@ -316,10 +316,10 @@ class PdfAssignmentListCreateView(APIView):
 class PdfAssignmentDuplicateView(APIView):
     """POST clones another PDF assignment's configuration into this course.
 
-    Instructors only: duplication copies the instructor-owned outline/rubric
-    setup and, for fixed-length assignments, the instructor-owned template
-    chain. The requester must be an instructor in both the source and target
-    courses. No submissions, grades, or history are copied.
+    Duplication copies the instructor-owned outline/rubric setup and, for
+    fixed-length assignments, the instructor-owned template chain. The
+    requester must be course staff in the target course and an instructor in
+    the source course. No submissions, grades, or history are copied.
     """
 
     serializer_class = PdfAssignmentSerializer
@@ -328,11 +328,7 @@ class PdfAssignmentDuplicateView(APIView):
         request=PdfAssignmentDuplicateSerializer, responses={201: PdfAssignmentSerializer}
     )
     def post(self, request: Request, course_id: str) -> Response:
-        course, membership = _course_and_member(request, course_id)
-        if membership.role != CourseMember.Role.INSTRUCTOR:
-            raise exceptions.PermissionDenied(
-                "Only course instructors can duplicate PDF assignments."
-            )
+        course, _membership = _course_and_member(request, course_id)
         serializer = PdfAssignmentDuplicateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = cast(dict[str, Any], serializer.validated_data)
@@ -345,7 +341,7 @@ class PdfAssignmentDuplicateView(APIView):
             raise Http404
         if source_membership.role != CourseMember.Role.INSTRUCTOR:
             raise exceptions.PermissionDenied(
-                "Only course instructors can duplicate PDF assignments."
+                "Duplication sources require instructor membership in the source course."
             )
         assignment = get_object_or_404(Assignment, pk=data["assignment_id"], course=course)
         pdf = services.duplicate_pdf_assignment(

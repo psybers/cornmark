@@ -130,10 +130,32 @@ const COURSES = {
   next: null,
 };
 
+const OTHER_COURSE_PDFS = [
+  {
+    ...PDF_LIST_ITEM,
+    id: 70,
+    assignment_id: 20,
+    assignment_name: "Instructor assignment",
+  },
+];
+
+const OTHER_COURSE_ASSIGNMENTS = {
+  results: [
+    {
+      ...ASSIGNMENTS.results[0],
+      id: "20",
+      name: "Instructor assignment",
+      has_pdf_assignment: true,
+    },
+  ],
+  next: null,
+};
+
 function stubFetch(
   onPost?: (body: unknown) => Response,
   pdfs: unknown[] = [PDF_LIST_ITEM],
   course: unknown = COURSE,
+  courseRows: unknown = COURSES,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -145,10 +167,16 @@ function stubFetch(
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
     if (url === "/api/v1/courses/" && method === "GET") {
-      return Promise.resolve(jsonResponse(COURSES));
+      return Promise.resolve(jsonResponse(courseRows));
     }
     if (url === "/api/v1/courses/1/" && method === "GET") {
       return Promise.resolve(jsonResponse(course));
+    }
+    if (url === "/api/v1/courses/2/pdf-assignments/" && method === "GET") {
+      return Promise.resolve(jsonResponse(OTHER_COURSE_PDFS));
+    }
+    if (url === "/api/v1/courses/2/assignments/" && method === "GET") {
+      return Promise.resolve(jsonResponse(OTHER_COURSE_ASSIGNMENTS));
     }
     if (url === "/api/v1/courses/1/assignments/local/" && method === "POST") {
       return Promise.resolve(jsonResponse({ id: "42", name: "New PDF" }, 201));
@@ -407,11 +435,53 @@ describe("PdfAssignmentsPage", () => {
     expect(await screen.findByText("assignment detail")).toBeInTheDocument();
   });
 
-  it("hides assignment duplication from TAs", async () => {
-    stubFetch(undefined, [PDF_LIST_ITEM], { ...COURSE, role: "ta" });
+  it("disables assignment duplication for a TA with no instructor roles", async () => {
+    stubFetch(undefined, [PDF_LIST_ITEM], { ...COURSE, role: "ta" }, {
+      results: [{ ...COURSE, id: "1", role: "ta" }],
+      next: null,
+    });
     renderPage();
     await screen.findByText("Lab report");
-    expect(screen.queryByRole("button", { name: "Duplicate" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Duplicate" })).toBeDisabled();
+    expect(screen.getByText("Requires an instructor role in at least one course.")).toBeInTheDocument();
+  });
+
+  it("lets a TA duplicate from another course they instruct", async () => {
+    const requests = stubFetch(undefined, [PDF_LIST_ITEM], { ...COURSE, role: "ta" }, {
+      results: [
+        { ...COURSE, id: "1", name: "Bio 101", role: "ta" },
+        { ...COURSE, id: "2", name: "Bio 102", role: "instructor" },
+      ],
+      next: null,
+    });
+    renderPage();
+    await screen.findByText("Lab report");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+
+    const sourceCourse = screen.getByLabelText("Source course") as HTMLSelectElement;
+    expect(sourceCourse.value).toBe("2");
+    expect(Array.from(sourceCourse.options).map((o) => o.value)).toEqual(["2"]);
+    const targetCourse = screen.getByLabelText("Target course") as HTMLSelectElement;
+    expect(targetCourse.value).toBe("1");
+
+    const sourceSelect = (await screen.findByLabelText(/Assignment to copy/)) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(sourceSelect.options).some((o) => o.value === "70")).toBe(true),
+    );
+    fireEvent.change(sourceSelect, { target: { value: "70" } });
+    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    fireEvent.change(targetSelect, { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate assignment" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/pdf-assignments/duplicate/" &&
+            r.method === "POST" &&
+            (r.body as { source_pdf_assignment_id?: number }).source_pdf_assignment_id === 70,
+        ),
+      ).toBe(true),
+    );
   });
 
 });

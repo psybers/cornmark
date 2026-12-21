@@ -4,7 +4,7 @@
 - Source: User decision on 2026-12-13 — for exams, TAs should have capabilities analogous to their assignment workflow: upload scans, match packets to students, grade, review totals/statistics, preview exports, and download CSVs.
 - Affected phases: Phase 3 exam scan ingestion/matching, Phase 6 grading integration, and Phase 9 review/export interactions; no outline/rubric setup, later template-structure management, review-approval, LMS-export, or staff-administration permission is widened.
 - Supersedes: None.
-- Superseded by: None.
+- Superseded by: Partially superseded by [ADR 0134](0134-duplication-target-staff-and-instructor-sources.md) for exam-duplication target membership only.
 - Amended by: [ADR 0132](0132-ta-exam-creation-settings-and-deletion.md) — TAs may create an exam through the initial blank-template upload, edit the assignment-level regrade window, and delete an unused exam configuration; later template-structure management remains instructor-only.
 - Amends: [ADR 0007](0007-exam-processing.md), [ADR 0019](0019-local-ocr-engine-and-match-evidence.md), [ADR 0021](0021-scan-batch-packet-splitting.md), [ADR 0022](0022-packet-match-confirmation.md), [ADR 0023](0023-local-ocr-suggestions.md), and [ADR 0024](0024-match-integrity-and-reprocessing.md) by changing the human scan-ingestion/matching role from instructors only to course instructors and TAs.
 
@@ -26,7 +26,7 @@ Grading, review totals/statistics, export preview, and CSV download access were 
 
 Course instructors and TAs may use the scan-ingestion and packet-matching workflow for courses where they are members. This includes listing and uploading scan batches, inspecting batch/packet pages and private packet evidence, correcting batch/packet page order, detecting or setting the batch version, deleting batches when the existing service invariants permit deletion, running OCR match suggestions, viewing verification state, confirming/unconfirming/overriding matches, using bulk confirmation, and reading template/version metadata needed by the scan UI.
 
-Course TAs must not gain authority over exam structure or post-grading identity correction. Exam duplication, blank-template replacement/revisions/renders/crop previews, template-version create/detail/question configuration, outline/rubric/setup publication, post-grading identity-correction preview/apply, review approval, LMS export/reconciliation, staff membership/invites, and generic job management remain under their existing instructor-only rules. Unrelated users remain unauthorized and receive the existing hidden-course response.
+Course TAs must not gain authority over exam structure or post-grading identity correction. Exam duplication (target-side instructor-only at the time of this decision; see partial supersession by ADR 0134), blank-template replacement/revisions/renders/crop previews, template-version create/detail/question configuration, outline/rubric/setup publication, post-grading identity-correction preview/apply, review approval, LMS export/reconciliation, staff membership/invites, and generic job management remain under their existing instructor-only rules. Unrelated users remain unauthorized and receive the existing hidden-course response.
 
 OCR remains advisory only: it never confirms identity by itself. Confirmed matches remain transactional, revision-checked enrollment links; unconfirmed packets remain outside grading/review/export eligibility as before.
 

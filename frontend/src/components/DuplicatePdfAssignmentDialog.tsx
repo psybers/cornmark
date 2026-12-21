@@ -4,12 +4,16 @@ import {
   ApiError,
   duplicatePdfAssignment,
   listAllAssignments,
-  listAllCourses,
   listPdfAssignments,
   type Assignment,
   type PdfAssignment,
   type PdfAssignmentListItem,
 } from "../api/client";
+import {
+  preferredSourceCourseId,
+  splitDuplicationCourses,
+  type DuplicationCourseRow,
+} from "../lib/duplication";
 import {
   FieldErrorSummary,
   FieldErrors,
@@ -21,12 +25,6 @@ import {
 import { ModalDialog } from "./ModalDialog";
 import { Button } from "./Button";
 import { formatPoints } from "../lib/points";
-
-type CourseRow = {
-  id: string;
-  name: string;
-  role: string | null;
-};
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -47,23 +45,27 @@ const DUPLICATE_PDF_FIELD_TARGETS = {
 } satisfies FieldErrorTargets;
 
 interface DuplicatePdfAssignmentDialogProps {
-  /** Course whose page the dialog was opened from; preselected as both
-   * the source and target course (the common same-course case). */
+  /** Course whose page the dialog was opened from; preselected as the target
+   * and as the source when it is an instructor-led source. */
   currentCourseId: string;
+  courses: DuplicationCourseRow[];
   onCancel: () => void;
   onDuplicated: (pdf: PdfAssignment, targetCourseId: string) => void;
 }
 
-/** Inline "Duplicate assignment" panel: pick any course → one of its
+/** Inline "Duplicate assignment" panel: pick an instructor-led source course → one of its
  * assignments → the target course → one of its LMS assignments. Only the
  * draft setup is copied; submissions and history never are. */
 export function DuplicatePdfAssignmentDialog({
   currentCourseId,
+  courses,
   onCancel,
   onDuplicated,
 }: DuplicatePdfAssignmentDialogProps) {
-  const [courses, setCourses] = useState<CourseRow[] | null>(null);
-  const [sourceCourseId, setSourceCourseId] = useState(currentCourseId);
+  const { sourceCourses, targetCourses } = splitDuplicationCourses(courses);
+  const [sourceCourseId, setSourceCourseId] = useState(() =>
+    preferredSourceCourseId(sourceCourses, currentCourseId),
+  );
   const [sourcePdfs, setSourcePdfs] = useState<PdfAssignmentListItem[] | null>(null);
   const [sourcePdfId, setSourcePdfId] = useState("");
   const [targetCourseId, setTargetCourseId] = useState(currentCourseId);
@@ -78,26 +80,6 @@ export function DuplicatePdfAssignmentDialog({
     clearErrors,
     applyApiError,
   } = useFormErrors("Failed to duplicate.");
-
-  useEffect(() => {
-    let cancelled = false;
-    listAllCourses()
-      .then((rows) => {
-        if (!cancelled) {
-          setCourses(
-            rows
-              .filter((c) => c.role === "instructor")
-              .map((c) => ({ id: String(c.id), name: c.name, role: c.role })),
-          );
-        }
-      })
-      .catch((e) => {
-        if (!cancelled) setFormError(errorDetail(e, "Failed to load courses."));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [setFormError]);
 
   useEffect(() => {
     if (!sourceCourseId) return;
@@ -169,6 +151,10 @@ export function DuplicatePdfAssignmentDialog({
           template (when present) into a new draft assignment. Submissions,
           grades, groups, and history are never copied.
         </p>
+        <p className="mt-1 text-sm text-slate-600">
+          Source courses are limited to courses where you are an instructor. The
+          target may be any course where you are staff.
+        </p>
       </div>
       <FieldErrorSummary errors={fieldErrors} targets={DUPLICATE_PDF_FIELD_TARGETS} />
       <FormError message={formError} className="text-sm text-red-700" />
@@ -190,7 +176,7 @@ export function DuplicatePdfAssignmentDialog({
             }}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
-            {(courses ?? []).map((c) => (
+            {sourceCourses.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -246,7 +232,7 @@ export function DuplicatePdfAssignmentDialog({
             }}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
-            {(courses ?? []).map((c) => (
+            {targetCourses.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
