@@ -147,6 +147,7 @@ const ROSTER = {
 
 function stubFetch({
   role = "instructor",
+  canManageExtensions,
   extensions = [EXTENSION],
   pdfExtensions = [] as unknown[],
   quizExtensions = [] as unknown[],
@@ -155,6 +156,7 @@ function stubFetch({
   onPost,
 }: {
   role?: string;
+  canManageExtensions?: boolean;
   extensions?: unknown[];
   pdfExtensions?: unknown[];
   quizExtensions?: unknown[];
@@ -171,7 +173,11 @@ function stubFetch({
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
     if (url === "/api/v1/courses/1/" && method === "GET") {
-      return Promise.resolve(jsonResponse({ ...COURSE, role }));
+      return Promise.resolve(jsonResponse({
+          ...COURSE,
+          role,
+          can_manage_extensions: canManageExtensions ?? role === "instructor",
+        }));
     }
     if (url === "/api/v1/courses/1/code-project-extensions/" && method === "GET") {
       return Promise.resolve(jsonResponse(extensions));
@@ -282,6 +288,17 @@ describe("ExtensionsPage", () => {
     expect(screen.queryByRole("button", { name: "New quiz extension" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+
+  it("shows mutation controls to a TA when the course delegates extension management", async () => {
+    stubFetch({ role: "ta", canManageExtensions: true });
+    renderPage();
+    expect(await screen.findByText("Ada")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New project extension" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New assignment extension" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New quiz extension" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
   });
 
   it("lists and creates PDF-assignment extensions", async () => {

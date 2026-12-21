@@ -41,6 +41,10 @@ const SETTINGS = {
   rubric_default_allow_negative: true,
   rubric_default_allow_over_max: false,
   grading_setup_edit_policy: "instructors_only",
+  grade_release_policy: "all_staff",
+  grade_export_policy: "all_staff",
+  extension_management_policy: "instructors_only",
+  roster_update_policy: "all_staff",
 };
 
 function stubApi(overrides: Record<string, unknown> = {}) {
@@ -202,6 +206,36 @@ describe("CourseSettingsPage", () => {
     });
   });
 
+  it("lets an instructor change staff-action policies", async () => {
+    const fetchMock = stubApi();
+    renderApp("/courses/c1/settings");
+
+    fireEvent.change(await screen.findByLabelText(/who can release grades to learners/i), {
+      target: { value: "instructors_only" },
+    });
+    fireEvent.change(screen.getByLabelText(/who can export grades to the lms/i), {
+      target: { value: "instructors_only" },
+    });
+    fireEvent.change(screen.getByLabelText(/who can manage student extensions/i), {
+      target: { value: "all_staff" },
+    });
+    fireEvent.change(screen.getByLabelText(/who can update the learner roster/i), {
+      target: { value: "instructors_only" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save grading settings" }));
+
+    expect(await screen.findByText("Grading settings saved.")).toBeInTheDocument();
+    const patch = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(
+      ([, init]) => init?.method === "PATCH",
+    );
+    expect(JSON.parse(String(patch?.[1].body))).toMatchObject({
+      grade_release_policy: "instructors_only",
+      grade_export_policy: "instructors_only",
+      extension_management_policy: "all_staff",
+      roster_update_policy: "instructors_only",
+    });
+  });
+
   it("lets an instructor save rubric defaults", async () => {
     const fetchMock = stubApi();
     renderApp("/courses/c1/settings");
@@ -275,7 +309,7 @@ describe("CourseSettingsPage", () => {
     expect(screen.queryByLabelText("Scoring method")).not.toBeInTheDocument();
     // TAs can see the editing policy but not change it.
     expect(screen.getByText("Outline and rubric editing")).toBeInTheDocument();
-    expect(screen.getByText("Instructors only")).toBeInTheDocument();
+    expect(screen.getAllByText("Instructors only").length).toBeGreaterThan(0);
     expect(
       screen.queryByLabelText(/who can create and edit outlines and rubrics/i),
     ).not.toBeInTheDocument();

@@ -150,7 +150,7 @@ const DUE_KIND_CONFIG: Record<
 export function ExtensionsPage() {
   usePageTitle("Extensions");
   const { courseId } = useParams<{ courseId: string }>();
-  const [role, setRole] = useState<string | null>(null);
+  const [canManageExtensions, setCanManageExtensions] = useState(false);
   const [timeZone, setTimeZone] = useState<string | null>(null);
   const [extensions, setExtensions] = useState<ProjectExtension[] | null>(null);
   const [pdfExtensions, setPdfExtensions] = useState<PdfAssignmentExtension[]>([]);
@@ -183,7 +183,7 @@ export function ExtensionsPage() {
         listQuizzes(courseId),
         listAllRoster(courseId),
       ]);
-      setRole(course.role);
+      setCanManageExtensions(course.can_manage_extensions);
       setTimeZone(course.lms_time_zone ?? null);
       setExtensions(ext);
       setPdfExtensions(pext);
@@ -261,7 +261,6 @@ export function ExtensionsPage() {
     );
   }
 
-  const isInstructor = role === "instructor";
   const pdfAssignmentIds = new Map(pdfAssignments.map((p) => [p.id, p.assignment_id]));
   const pdfRows = toDueRows("pdf", pdfExtensions).map((row) => ({
     ...row,
@@ -273,7 +272,7 @@ export function ExtensionsPage() {
     <div className="space-y-8">
       <PageHeader
         title="Extensions"
-        description="Grant per-student or per-group accommodations: extra attempts and/or a later deadline on code projects, and a later due date on assignments and quizzes. For grouped work the extension applies to the whole group; otherwise just that student. Instructors manage extensions; TAs can view them."
+        description="Grant per-student or per-group accommodations: extra attempts and/or a later deadline on code projects, and a later due date on assignments and quizzes. For grouped work the extension applies to the whole group; otherwise just that student. Course settings control whether TAs can manage extensions or only view them."
       />
 
       {actionError ? (
@@ -289,7 +288,7 @@ export function ExtensionsPage() {
           <h2 id="ext-projects-heading" className="text-lg font-semibold">
             Code projects
           </h2>
-          {isInstructor && !showCreate ? (
+          {canManageExtensions && !showCreate ? (
             <Button variant="primary" size="lg"
               onClick={() => setShowCreate(true)}
             >
@@ -316,7 +315,7 @@ export function ExtensionsPage() {
           <EmptyState
             title="No project extensions yet"
             description={
-              isInstructor
+              canManageExtensions
                 ? "Create an extension to grant extra attempts or more time to a student or group."
                 : "No code-project extensions have been created for this course."
             }
@@ -341,7 +340,7 @@ export function ExtensionsPage() {
                   <th scope="col" className="px-3 py-2 text-left font-semibold">
                     Created
                   </th>
-                  {isInstructor ? (
+                  {canManageExtensions ? (
                     <th scope="col" className="px-3 py-2 text-left font-semibold">
                       Actions
                     </th>
@@ -375,7 +374,7 @@ export function ExtensionsPage() {
                         {formatDateTimeInTimeZone(extension.created_at, timeZone)}
                       </span>
                     </td>
-                    {isInstructor ? (
+                    {canManageExtensions ? (
                       <td className="px-3 py-2">
                         {editingId === extension.id ? (
                           <ExtensionEditForm
@@ -449,7 +448,7 @@ export function ExtensionsPage() {
         assignments={pdfAssignments.map((p) => ({ id: p.id, name: p.assignment_name }))}
         roster={roster}
         timeZone={timeZone}
-        isInstructor={isInstructor}
+        canManageExtensions={canManageExtensions}
         showCreate={showPdfCreate}
         onToggleCreate={() => setShowPdfCreate((v) => !v)}
         editingId={pdfEditingId}
@@ -467,7 +466,7 @@ export function ExtensionsPage() {
         assignments={quizzes.map((q) => ({ id: q.id, name: q.assignment_name }))}
         roster={roster}
         timeZone={timeZone}
-        isInstructor={isInstructor}
+        canManageExtensions={canManageExtensions}
         showCreate={showQuizCreate}
         onToggleCreate={() => setShowQuizCreate((v) => !v)}
         editingId={quizEditingId}
@@ -489,7 +488,7 @@ interface DueExtensionSectionProps {
   assignments: { id: number; name: string }[];
   roster: RosterEnrollment[];
   timeZone: string | null;
-  isInstructor: boolean;
+  canManageExtensions: boolean;
   showCreate: boolean;
   onToggleCreate: () => void;
   editingId: number | null;
@@ -508,7 +507,7 @@ function DueExtensionSection({
   assignments,
   roster,
   timeZone,
-  isInstructor,
+  canManageExtensions,
   showCreate,
   onToggleCreate,
   editingId,
@@ -527,7 +526,7 @@ function DueExtensionSection({
         <h2 id={`ext-${kind}-heading`} className="text-lg font-semibold">
           {config.sectionTitle}
         </h2>
-        {isInstructor && !showCreate ? (
+        {canManageExtensions && !showCreate ? (
           <Button
             variant="primary"
             size="lg"
@@ -558,7 +557,7 @@ function DueExtensionSection({
         <EmptyState
           title={`No ${config.sectionTitle.toLowerCase()} extensions yet`}
           description={
-            isInstructor
+            canManageExtensions
               ? config.emptyHint
               : `No ${config.sectionTitle.toLowerCase()} extensions have been created for this course.`
           }
@@ -583,7 +582,7 @@ function DueExtensionSection({
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Created
                 </th>
-                {isInstructor ? (
+                {canManageExtensions ? (
                   <th scope="col" className="px-3 py-2 text-left font-semibold">
                     Actions
                   </th>
@@ -615,7 +614,7 @@ function DueExtensionSection({
                       {formatDateTimeInTimeZone(row.createdAt, timeZone)}
                     </span>
                   </td>
-                  {isInstructor ? (
+                  {canManageExtensions ? (
                     <td className="px-3 py-2">
                       {editingId === row.id ? (
                         <DueExtensionEditForm

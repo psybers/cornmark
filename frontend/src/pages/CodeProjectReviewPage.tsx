@@ -138,7 +138,8 @@ export function CodeProjectReviewPage() {
   const [exports_, setExports] = useState<ProjectExportBatch[]>([]);
   const [release, setRelease] = useState<ReleaseState | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
-  const [isStaff, setIsStaff] = useState(false);
+  const [canReleaseGrades, setCanReleaseGrades] = useState(false);
+  const [canExportGrades, setCanExportGrades] = useState(false);
   const [timeZone, setTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -155,7 +156,8 @@ export function CodeProjectReviewPage() {
       setReview(r);
       setExports(ex);
       setIsInstructor(course.role === "instructor");
-      setIsStaff(course.role === "instructor" || course.role === "ta");
+      setCanReleaseGrades(course.can_release_grades);
+      setCanExportGrades(course.can_export_grades);
       setTimeZone(course.lms_time_zone ?? null);
       try {
         setRelease(await getProjectRelease(courseId, pid));
@@ -205,7 +207,7 @@ export function CodeProjectReviewPage() {
     isInstructor &&
     Number(counts.complete ?? 0) === review.students.length &&
     !regradeActive;
-  const canExport = isInstructor && approvalCurrent && !exportActive && !regradeActive;
+  const canExport = canExportGrades && approvalCurrent && !exportActive && !regradeActive;
   const exportDisabledReason = review.destination === null
     ? "Link this project to an LMS gradebook item before exporting."
     : !approvalCurrent
@@ -257,7 +259,7 @@ export function CodeProjectReviewPage() {
               feedback, and annotations visible. This does not send anything
               to the LMS and cannot be undone.
             </p>
-            {isStaff ? (
+            {canReleaseGrades ? (
               <div className="mt-2">
                 <ConfirmAction
                   actionLabel="Release grades to learners"
@@ -428,7 +430,7 @@ export function CodeProjectReviewPage() {
                 : ""}
             </p>
           </div>
-          {isInstructor ? (
+          {canExportGrades ? (
             <div className="flex flex-wrap gap-2">
               <ConfirmAction
                 actionLabel="Export grades to LMS"
@@ -471,7 +473,7 @@ export function CodeProjectReviewPage() {
           courseId={courseId}
           projectId={pid}
           batches={exports_}
-          isInstructor={isInstructor}
+          canExport={canExportGrades}
           onChanged={() => void load()}
         />
       </section>

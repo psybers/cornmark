@@ -129,7 +129,13 @@ const PREVIEW = {
   needs_reexport: 0,
 };
 
-const COURSE = { id: "c1", name: "Bio 101", role: "instructor" };
+const COURSE = {
+  id: "c1",
+  name: "Bio 101",
+  role: "instructor",
+  can_release_grades: true,
+  can_export_grades: true,
+};
 
 const RELEASE_STATE = {
   released: false,
@@ -458,7 +464,7 @@ describe("ReviewPage", () => {
           },
         ],
       },
-      { ...COURSE, role: "ta" },
+      { ...COURSE, role: "ta", can_export_grades: false },
     );
     renderApp();
 
@@ -559,7 +565,7 @@ describe("ReviewPage", () => {
       REVIEW,
       CURRENT_APPROVAL,
       PREVIEW,
-      { ...COURSE, role: "ta" },
+      { ...COURSE, role: "ta", can_export_grades: false },
       [EXPORT_BATCH],
     );
     renderApp();
@@ -745,7 +751,7 @@ describe("ReviewPage", () => {
   });
 
   it("hides reconcile/retry controls from TAs", async () => {
-    stubApi(REVIEW, CURRENT_APPROVAL, PREVIEW, { ...COURSE, role: "ta" }, [
+    stubApi(REVIEW, CURRENT_APPROVAL, PREVIEW, { ...COURSE, role: "ta", can_export_grades: false }, [
       RETRYABLE_BATCH,
     ]);
     renderApp();
@@ -794,7 +800,7 @@ describe("ReviewPage", () => {
   });
 
   it("hides the re-export action without changed scores or from TAs", async () => {
-    stubApi(REVIEW, CURRENT_APPROVAL, PREVIEW, { ...COURSE, role: "ta" }, [
+    stubApi(REVIEW, CURRENT_APPROVAL, PREVIEW, { ...COURSE, role: "ta", can_export_grades: false }, [
       EXPORT_BATCH,
     ]);
     renderApp();

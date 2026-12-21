@@ -26,17 +26,21 @@ const FIELD_TARGETS = {
 
 interface ManualRosterAddDialogProps {
   courseId: string;
+  /** Whether staff roles may be offered; learner-only roster editors cannot create course access. */
+  canAddStaff: boolean;
   onCancel: () => void;
   onAdded: (result: ManualRosterAddResponse) => void;
 }
 
 /**
- * Instructor-only manual roster addition (ADR 0130). Students become
- * CornMark-native roster rows only; staff become course members backed by
- * an existing or newly created passwordless login account.
+ * Manual roster addition (ADR 0130/0134). Students become CornMark-native
+ * roster rows only; staff become course members backed by an existing or
+ * newly created passwordless login account. Staff-role choices are shown
+ * only to instructors because staff access remains instructor-managed.
  */
 export function ManualRosterAddDialog({
   courseId,
+  canAddStaff,
   onCancel,
   onAdded,
 }: ManualRosterAddDialogProps) {
@@ -122,24 +126,36 @@ export function ManualRosterAddDialog({
           <label htmlFor="manual-roster-role" className="block text-sm font-medium">
             Role
           </label>
-          <select
-            id="manual-roster-role"
-            required
-            value={role}
-            onChange={(event) => {
-              setRole(event.target.value as ManualRole);
-              clearFieldError("role");
-            }}
-            {...fieldErrorProps("manual-roster-role", fieldErrors.role)}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          >
-            <option value="student">Student</option>
-            <option value="ta">Teaching assistant</option>
-            <option value="instructor">Instructor</option>
-          </select>
+          {canAddStaff ? (
+            <select
+              id="manual-roster-role"
+              required
+              value={role}
+              onChange={(event) => {
+                setRole(event.target.value as ManualRole);
+                clearFieldError("role");
+              }}
+              {...fieldErrorProps("manual-roster-role", fieldErrors.role)}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            >
+              <option value="student">Student</option>
+              <option value="ta">Teaching assistant</option>
+              <option value="instructor">Instructor</option>
+            </select>
+          ) : (
+            <select
+              id="manual-roster-role"
+              disabled
+              value="student"
+              onChange={() => undefined}
+              className="mt-1 w-full rounded border border-slate-300 bg-slate-50 px-2 py-1.5 text-sm text-slate-600"
+            >
+              <option value="student">Student</option>
+            </select>
+          )}
           <FieldErrors id="manual-roster-role" messages={fieldErrors.role} />
           <p className="mt-1 text-xs text-slate-600">
-            {staffRole
+            {canAddStaff && staffRole
               ? "Staff get course access. If the email has no account yet, CornMark creates one without a password and emails a reset link; existing accounts keep their current profile name. Learner-account emails cannot be added as staff."
               : "Students are added as roster records only. No login account is created; a student who later registers still needs an approved, explicit roster link. Their scores are not written to the LMS because no LMS person exists for the row."}
           </p>
