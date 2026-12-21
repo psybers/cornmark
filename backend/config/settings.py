@@ -611,6 +611,7 @@ def _version() -> str:
     if stamped:
         return stamped
     try:
+        import re
         import subprocess
 
         result = subprocess.run(
@@ -621,7 +622,10 @@ def _version() -> str:
             timeout=5,
         )
         if result.returncode == 0 and result.stdout.strip():
-            return result.stdout.strip()
+            # Drop the commit hash like scripts/version.sh — the
+            # commits-since-tag count pins the commit on linear main.
+            described = result.stdout.strip()
+            return re.sub(r"-g[0-9a-f]+(-dirty)?$", lambda m: m.group(1) or "", described)
     except Exception:
         pass
     return "dev"

@@ -202,10 +202,10 @@ Generate the OpenAPI schema and TypeScript types when API contracts change, revi
 
 Git tags are the authoritative software version. When a milestone or coherent change set lands on `main`, tag it: `git tag v0.x.y && git push origin v0.x.y` (pre-1.0 while phases complete; use a CHANGELOG or GitHub release notes to say what the tag means). Until the first tag exists the stamp is a short commit SHA, which is still unique and useful.
 
-The running deployment is stamped with `git describe --tags --always --dirty` output at image build time. Redeploy with the version arg set:
+The running deployment is stamped at image build time with the canonical stamp from `scripts/version.sh` — `git describe --tags --always --dirty` with the commit hash dropped (the commits-since-tag count pins the commit on linear main), e.g. `v0.4.0-16`. Redeploy with the version arg set:
 
 ```
-CORNMARK_VERSION=$(git describe --tags --always --dirty) docker compose up -d --build
+CORNMARK_VERSION=$(./scripts/version.sh) docker compose up -d --build
 ```
 
 Django exposes the stamp as `version` on `GET /api/v1/config/` and the SPA footer displays it. In a source checkout (local dev/tests) Django derives the stamp from `git describe` directly; `dev` is the last-resort fallback. The `version` fields in `backend/pyproject.toml`/`frontend/package.json` are decorative — the app is not a published package — and are not the runtime source of truth.

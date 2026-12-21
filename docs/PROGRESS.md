@@ -2,6 +2,12 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Version stamp format: drop the commit hash (branch `feat/version-format`, 2026-12-21)
+
+- **Change** — user-requested follow-up to ADR 0134: the commit hash is dropped from the version stamp because the commits-since-tag count already pins the commit on linear main (`v0.4.0-16` instead of `v0.4.0-16-g91075176`). New `scripts/version.sh` is the canonical formatter (`git describe --tags --always --dirty` with `-g<hex>` stripped, `-dirty` preserved); the Django source-checkout fallback applies the same transformation; documented deploy commands in DEVELOPMENT.md, docs/operations.md, AGENTS.md, and the worktree-setup skill now use `CORNMARK_VERSION=$(./scripts/version.sh)`. ADR 0134 decision text carries the clarification.
+- **Verification** — sed transformation verified against all four `git describe` output shapes (post-tag clean/dirty, exact-tag dirty, no-tags fallback). `settings.VERSION` in the worktree resolves to `v0.4.0-16-dirty` as expected; `ruff check`/`ruff format --check` clean on the edited file. Backend/frontend test suites not re-run: the only code change is string post-processing in the settings fallback, the contract test asserts only a non-empty string, and no API/schema/frontend behavior changed. API artifacts unchanged (the `version` field shape did not change).
+- **Production note** — boa-head `pull.sh` was updated to stamp builds with `./scripts/version.sh` and the stack redeployed; the live config endpoint reports the hashless stamp.
+
 ## Extensions page section order (branch `ext-section-order`, 2026-12-21)
 
 - **Change** — user-requested UI reorder: the extensions page now lists sections in top-nav order — Assignments, Quizzes, then Code projects last (previously code projects were first). Pure JSX reorder in `frontend/src/pages/ExtensionsPage.tsx`; no behavior change.
