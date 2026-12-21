@@ -207,6 +207,8 @@
   margin: 0.5rem 0;
   border-collapse: collapse;
   font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
 }
 .help-body th,
 .help-body td {

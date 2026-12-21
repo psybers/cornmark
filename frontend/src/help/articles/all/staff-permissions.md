@@ -27,7 +27,7 @@ Instructors can always do everything listed below, so the matrix focuses on what
 | Grading setup editing | Off | Editing exam/PDF-assignment outlines and rubrics, copying rubrics, and publishing grading setup. Has a per-assignment override. |
 | Grade release | On | Releasing grades and feedback course-wide. |
 | LMS grade export | On | Starting exports to the LMS, re-exporting, retrying, and reconciling uncertain outcomes. |
-| Extension management | Off | Creating, editing, and deleting due-date extensions. |
+| Extension management | Off | Creating, editing, and deleting extensions — later due dates or, for code projects, extra attempts. |
 | Learner roster updates | On | Editing or deleting student roster rows, marking roster changes reviewed, and manually adding students. |
 
 ## Course administration and roster
@@ -82,7 +82,7 @@ Review approval stays instructor-only even where export is open to all staff: th
 | --- | --- | --- |
 | Edit exam/PDF-assignment outlines | Yes | Off |
 | Edit or copy rubrics | Yes | Off |
-| Publish grading setup | Yes | Off |
+| Publish or unpublish grading setup | Yes | Off |
 | Manage PDF-assignment fixed templates | Yes | No |
 | Create and configure PDF assignments, projects, quizzes | Yes | Yes |
 | Author project tests/criteria and quiz questions | Yes | Yes |
@@ -94,7 +94,7 @@ The grading-setup setting covers the shared outline/rubric pipeline used by scan
 
 | Capability | Instructor | TA |
 | --- | --- | --- |
-| Create, edit, or delete due-date extensions | Yes | Off |
+| Create, edit, or delete extensions — later deadlines or extra attempts | Yes | Off |
 | Resolve any regrade request | Yes | No |
 | Resolve a regrade request on work they graded themselves | Yes | Yes |
 | Re-run automated tests to resolve a test dispute | Yes | Yes |
@@ -103,12 +103,14 @@ Regrade resolution is deliberately asymmetric and not configurable: a TA can onl
 
 ## Duplicating assessments
 
+The two rows are the two sides of one copy operation, and the roles are read per course — the role you hold in the target course governs the first row, the role you hold in the source course governs the second.
+
 | Capability | Instructor | TA |
 | --- | --- | --- |
-| Duplicate an assessment into a course they staff | Yes | Yes |
-| Use a course as the duplication source | Yes | Only courses they instruct |
+| Duplicate into a course (target side) | Yes | Yes |
+| Copy out of a course (source side) | Yes | No |
 
-Duplication covers exams, PDF assignments, quizzes, and code projects, and it only ever copies inactive draft configuration — never submissions, grades, scan state, or history. Any staff member can duplicate **into** a course where they are an instructor or TA, but the **source** assessment must come from a course where they are an instructor. A consequence: a user who is a TA everywhere and an instructor nowhere cannot duplicate at all, and the dialogs explain this instead of offering empty choices.
+Duplication covers exams, PDF assignments, quizzes, and code projects, and it only ever copies inactive draft configuration — never submissions, grades, scan state, or history. Combining the two sides: a TA can copy an assessment from a course they instruct elsewhere into a course where they TA, but cannot copy material out of a course where they are only a TA. A user who is a TA in every course and an instructor in none therefore has no lawful source and cannot duplicate at all — the duplication controls explain this instead of offering empty choices.
 
 ## LMS connections and sync
 

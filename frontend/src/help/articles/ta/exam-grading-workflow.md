@@ -35,7 +35,8 @@ Once grades are released, learners can dispute a question. Disputes appear under
 
 ## What you can't do
 
-- Edit the outline, rubric setup, course settings, or non-exam assignment structure.
+- Edit course settings or non-exam assignment structure.
+- Edit the outline or rubric setup — by default; instructors can delegate grading-setup editing to all staff per course or per assignment (see the [staff permissions matrix](staff-permissions.md)).
 - Replace the blank template or edit template regions/revisions/versions after creation, or perform post-grading identity corrections.
 - Approve review results or export grades to the LMS.
 - Manage course membership or settings.

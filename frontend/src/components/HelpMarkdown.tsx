@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { isValidElement } from "react";
+import type { Element, Root, RootContent } from "hast";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Link } from "react-router";
@@ -51,11 +52,56 @@ const components = {
   h6: createHelpHeading("h6"),
 };
 
+/**
+ * Article tables are capability/reference matrices whose first column is
+ * the row's subject (a capability, a marker, a setting). Promote the first
+ * body cell of every row to a row header (th with scope row) so screen
+ * readers announce the row label when navigating cells, and stamp explicit
+ * column scope on header cells, matching the app-wide table semantics
+ * standard. Header rows are unaffected by the row promotion because their
+ * cells are already th elements.
+ */
+function rehypeTableHeaderScope() {
+  return (tree: Root) => {
+    const visit = (node: Root | Element) => {
+      if (node.type === "element" && node.tagName === "thead") {
+        for (const row of node.children) {
+          if (row.type !== "element" || row.tagName !== "tr") continue;
+          for (const cell of row.children) {
+            if (cell.type === "element" && cell.tagName === "th") {
+              cell.properties = { ...cell.properties, scope: "col" };
+            }
+          }
+        }
+      }
+      if (node.type === "element" && node.tagName === "tr") {
+        const firstCell = node.children.find(
+          (child): child is Element =>
+            child.type === "element" &&
+            (child.tagName === "td" || child.tagName === "th"),
+        );
+        if (firstCell && firstCell.tagName === "td") {
+          firstCell.tagName = "th";
+          firstCell.properties = { ...firstCell.properties, scope: "row" };
+        }
+      }
+      for (const child of node.children as RootContent[]) {
+        if (child.type === "element") visit(child);
+      }
+    };
+    visit(tree);
+  };
+}
+
 /** Render help-article Markdown. Internal `/…` links use SPA navigation. */
 export function HelpMarkdown({ text }: { text: string }) {
   return (
     <div className="help-body">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={[rehypeTableHeaderScope]}
+        components={components}
+      >
         {text}
       </ReactMarkdown>
     </div>
