@@ -13,21 +13,15 @@ On the course **Quizzes** tab, **New quiz** links an unmapped assignment. You ca
 
 When LMS assignment metadata changes, review prompts on the quizzes page let you adopt the LMS value, keep an override, or dismiss the prompt.
 
-## Questions (the Outline page)
+## Questions
 
-The Outline page authors groups and leaf questions in all eight types: short answer, essay, numeric, file upload, multiple choice, ordering, matching, and true/false. Leaves carry expected-answer configuration where the type supports one, points, Markdown bodies, and private images. File-upload questions can restrict accepted file types to a subset of the supported set via removable chips — learners only see and can upload those types.
+The **Outline** page authors groups and leaf questions in all eight types: short answer, essay, numeric, file upload, multiple choice, ordering, matching, and true/false. Leaves carry expected-answer configuration where the type supports one, points, Markdown bodies, and private images. Publishing requires the leaf total to match the LMS maximum; the tree locks while published and permanently once attempts exist. See [Quiz questions and the outline](quiz-questions.md).
 
-Publishing requires the leaf total to match the LMS maximum. The tree locks while published and permanently once attempts exist.
+## Attempts and submissions
 
-## Taking the quiz (what learners do)
+Learners get one autosaving attempt per quiz; timed attempts auto-submit at their deadline. **Submissions** lists every attempt with per-question responses, including file uploads. On timed quizzes you can **grant extra time** per attempt: it extends that learner's deadline (possibly past the due date) and re-opens a submitted attempt — the clock starts when they reopen it, with the granted minutes only. Enter a negative number to **revoke** minutes; revoking the whole grant on a re-opened attempt closes it again.
 
-Learners get one attempt per quiz. Answers autosave as they work, timed attempts auto-submit at their deadline, and explicit submission makes answers read-only. Staff preview uses the same learner-safe presentation but does not create an attempt.
-
-## Submissions
-
-**Submissions** lists every learner attempt with per-question responses, including file uploads. On timed quizzes you can **grant extra time** per attempt: it extends that learner's deadline (possibly past the due date) and re-opens a submitted attempt — the clock starts when they reopen it, with the granted minutes only. Enter a negative number to **revoke** minutes; revoking the whole grant on a re-opened attempt closes it again.
-
-To give a learner more calendar time instead, an instructor can create a **quiz extension** on the course **Extensions** tab. TAs can view extensions but cannot manage them.
+To give a learner more calendar time instead, an instructor can create a **quiz extension** on the course **Extensions** tab. TAs can view extensions but cannot manage them. See [Quiz attempts and submissions](quiz-submissions.md).
 
 ## Grading
 
@@ -39,7 +33,7 @@ Per attempt and question, staff set manual scores, comments, and exclusions thro
 
 ## Review, release, and export
 
-**Review & export** is where you inspect review outcomes, release grades, and handle regrade requests:
+**Review & export** is where you inspect review outcomes, release grades, and handle regrade requests — see [Quiz grading, review, and export](quiz-grading.md#review-release-and-export):
 
 - **Release grades to learners** — a course-staff action that permanently shows learners their per-question scores, comments, and released answer keys. Release also closes quiz starts, answer edits, and submissions.
 - **Regrade requests** — instructors can resolve any dispute; as a TA you can resolve only items where you saved the latest grade.

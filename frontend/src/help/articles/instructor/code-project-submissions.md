@@ -1,0 +1,24 @@
+---
+title: Project submissions and groups
+description: Upload intake and attempt state, inspecting attempts, submission groups, and project extensions.
+category: Code projects
+order: 22
+---
+
+## Submissions
+
+The **Submissions** tab tracks upload processing, attempt state, groups, and staff submissions on behalf of students. Upload intake stores a canonical archive: wrapper folders are normalized and language-specific disposable noise (OS metadata, caches, virtual environments, dependency directories, and build artifacts) is omitted. Submissions run through a sandboxed harness; per-test automated results honor visibility rules. Some infrastructure or dependency failures do not count against attempt limits.
+
+![Project submissions](images/code-project-submissions.png)
+
+## Inspecting an attempt
+
+Open an attempt to inspect source files in the read-only viewer, per-test outcomes, released output, manual scores, comments, and source-range annotations. Staff can also submit on behalf of students from the **Submissions** tab when needed.
+
+## Groups and extensions
+
+When **Group submissions** is enabled, students can form groups up to the configured size. Group members share submissions, attempt limits, cooldowns, and the exported grade; staff can also create or edit groups from the project's **Submissions** tab — including a **Not in a group** list that adds a missing student to an existing group in one step. Membership changes invalidate review approval and exports.
+
+The course **Extensions** tab lets instructors grant accommodations on one assignment: extra attempts and/or a later absolute due date on a code project, and a later due date on a direct-upload assignment or quiz. Extra attempts add to the project limit, and due overrides can only move the deadline later. Assignment and quiz extensions target a single student (or an assignment submission group, which applies to the whole group); quiz extensions are enrollment-only. If that student is in a project group, the extension applies to the whole group; otherwise it applies to that student's individual scope. TAs can view extensions but cannot create, edit, or delete them.
+
+See [Code projects for staff](code-projects-staff.md) for the overall project workflow.

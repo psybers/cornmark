@@ -326,7 +326,7 @@ describe("PdfAssignmentSubmissionsPage", () => {
     expect(await screen.findByText("Alex Doe")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Help: assignment submissions and groups/ }),
-    ).toHaveAttribute("href", "/help/pdf-assignments-staff#submissions");
+    ).toHaveAttribute("href", "/help/pdf-submissions");
     const heading = screen.getByRole("heading", {
       level: 1,
       name: "Submissions",
@@ -452,7 +452,7 @@ describe("PdfAssignmentSubmissionPage", () => {
     expect(await screen.findByText("Alex Doe")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Help: question page selections/ }),
-    ).toHaveAttribute("href", "/help/pdf-assignments-staff#question-page-selections");
+    ).toHaveAttribute("href", "/help/pdf-submissions#question-page-selections");
     expect(screen.getByText("Attempt 2")).toBeInTheDocument();
     expect(screen.getByText("Attempt 1")).toBeInTheDocument();
     expect(screen.getByText("Selected for grade")).toBeInTheDocument();

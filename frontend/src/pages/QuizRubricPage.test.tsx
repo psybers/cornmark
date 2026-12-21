@@ -86,7 +86,7 @@ describe("QuizRubricPage", () => {
     await screen.findByRole("heading", { name: "Outline" });
     expect(
       screen.getByRole("link", { name: /Help: authoring quiz questions/ }),
-    ).toHaveAttribute("href", "/help/quizzes-staff#questions-the-outline-page");
+    ).toHaveAttribute("href", "/help/quiz-questions");
     expect(screen.getByRole("link", { name: /Preview as student/ })).toHaveAttribute(
       "href",
       "/courses/1/quizzes/7/preview",

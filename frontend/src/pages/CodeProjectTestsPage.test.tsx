@@ -152,7 +152,7 @@ describe("CodeProjectTestsPage", () => {
       screen.getByRole("link", {
         name: /Help: project tests and manual criteria/,
       }),
-    ).toHaveAttribute("href", "/help/code-projects-staff#tests-and-criteria");
+    ).toHaveAttribute("href", "/help/code-project-tests");
     expect(screen.getByText("Publication is managed on the Settings tab.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Publish version/ })).not.toBeInTheDocument();
   });
