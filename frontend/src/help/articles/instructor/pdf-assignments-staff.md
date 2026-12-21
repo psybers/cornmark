@@ -18,6 +18,8 @@ On the course **Assignments** tab, **New assignment** (or the **Assignment** car
 - Write a Markdown **description** shown to students.
 - Choose a **submission length** — variable (the default) or fixed — which cannot change later.
 
+The **Duplicate** button copies an assignment's configuration, outline, rubrics, and — for fixed-length assignments — template chain into a new draft on an unmapped assignment. Any course where you are an instructor or TA can be the target, but the source list is limited to courses where you are an instructor; if you have no instructor role in any course, duplication is disabled. Submissions, groups, grades, and history are never copied.
+
 New assignments start as **draft** — hidden from students until you **Publish assignment** on the settings page. Publishing uses the same inline confirmation pattern as quizzes and code projects (the outline has its own publish flow); **Unpublish** returns it to draft but is blocked — and the button hidden — once any learner submission exists. The effective open/due window still controls when uploads are accepted after publishing.
 
 The assignment page shows the effective window. Settings can be edited any time; **Delete assignment** is only available while the assignment has no submission work, and removes its outline, groups, and submissions.

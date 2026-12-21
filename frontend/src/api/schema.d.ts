@@ -684,10 +684,10 @@ export interface paths {
         /**
          * @description POST copy another exam's outline + template onto this assignment.
          *
-         *     The URL assignment is the *target*; ``source_assignment_id`` may
-         *     belong to any course where the requester is an instructor. The copy
-         *     is always an unpublished draft — no batches, packets, matches, or
-         *     grading state carry over.
+         *     The URL assignment is the *target* in a course where the requester is
+         *     staff; ``source_assignment_id`` may belong to any course where the
+         *     requester is an instructor. The copy is always an unpublished draft —
+         *     no batches, packets, matches, or grading state carry over.
          */
         post: operations["courses_assignments_exam_duplicate_create"];
         delete?: never;
@@ -2919,10 +2919,10 @@ export interface paths {
         /**
          * @description POST clones another project's settings/tests into this course.
          *
-         *     The requester must be a member of both the target course (the URL)
-         *     and the source project's course; non-membership on either side is a
-         *     404 like every other project endpoint. Only draft configuration is
-         *     copied — never versions, attempts, scores, or history.
+         *     The requester must be course staff on the target side and an instructor
+         *     in the source project's course; non-membership on either side is a 404
+         *     like every other project endpoint. Only draft configuration is copied —
+         *     never versions, attempts, scores, or history.
          */
         post: operations["courses_code_projects_duplicate_create"];
         delete?: never;
@@ -3447,10 +3447,10 @@ export interface paths {
         /**
          * @description POST clones another PDF assignment's configuration into this course.
          *
-         *     Instructors only: duplication copies the instructor-owned outline/rubric
-         *     setup and, for fixed-length assignments, the instructor-owned template
-         *     chain. The requester must be an instructor in both the source and target
-         *     courses. No submissions, grades, or history are copied.
+         *     Duplication copies the instructor-owned outline/rubric setup and, for
+         *     fixed-length assignments, the instructor-owned template chain. The
+         *     requester must be course staff in the target course and an instructor in
+         *     the source course. No submissions, grades, or history are copied.
          */
         post: operations["courses_pdf_assignments_duplicate_create"];
         delete?: never;
@@ -3995,9 +3995,9 @@ export interface paths {
         /**
          * @description POST clones another quiz's settings and question tree into this course.
          *
-         *     The requester must be a course member on both sides (instructors and TAs
-         *     both hold quiz authoring rights). Only draft configuration is copied —
-         *     never attempts, responses, grades, releases, or history.
+         *     The requester must be course staff on the target side and an instructor
+         *     in the source quiz's course. Only draft configuration is copied — never
+         *     attempts, responses, grades, releases, or history.
          */
         post: operations["courses_quizzes_duplicate_create"];
         delete?: never;
@@ -8113,9 +8113,9 @@ export interface components {
         /**
          * @description Duplicate an existing project's settings into this course.
          *
-         *     ``source_project_id`` may belong to any course the requester is a
-         *     member of (including this one); ``assignment_id`` must be an
-         *     existing, unlinked assignment in the *target* course.
+         *     ``source_project_id`` may belong to any course the requester instructs
+         *     (including this one); ``assignment_id`` must be an existing, unlinked
+         *     assignment in the *target* course.
          */
         ProjectDuplicate: {
             source_project_id: number;

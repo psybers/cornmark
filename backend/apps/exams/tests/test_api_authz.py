@@ -2,9 +2,9 @@
 
 Every route in ``apps/exams/api_urls.py`` is hidden from non-members
 (404). Scan ingestion, packet matching, OCR, and private packet evidence
-are shared with course TAs (ADR 0129); template/structure management,
-exam duplication, and post-grading identity correction remain
-instructor-only. Auth runs before object resolution, so arbitrary numeric IDs
+and duplication target access are shared with course TAs (ADRs 0129
+and 0135); template/structure management and post-grading identity
+correction remain instructor-only. Auth runs before object resolution, so arbitrary numeric IDs
 are sufficient; the sweep pins the status for the whole surface so a new route
 cannot silently skip the role check.
 """
@@ -63,6 +63,7 @@ ROUTES = [
 # complement stays instructor-only even when it shares a URL or helper
 # with a shared route (for example GET vs POST exam-template versions).
 TA_SHARED_ROUTES = {
+    ("post", "exam-duplicate/"),
     ("get", "exam-template/"),
     ("post", "exam-template/"),
     ("delete", "exam-template/"),
@@ -157,8 +158,8 @@ def test_ta_gets_403_on_instructor_only_exam_routes(
     method: str,
     path: str,
 ) -> None:
-    """Template/structure management, duplication, and post-grading
-    identity correction remain instructor-only."""
+    """Template/structure management and post-grading identity correction
+    remain instructor-only."""
     CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
     client.force_login(ta)
     url = f"{BASE.format(course=course.pk, assignment=assignment.pk)}/{path}"

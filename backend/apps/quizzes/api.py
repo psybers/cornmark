@@ -18,7 +18,7 @@ from django.db.models import Count
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
-from rest_framework import serializers, status
+from rest_framework import exceptions, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -275,9 +275,9 @@ class QuizListCreateView(APIView):
 class QuizDuplicateView(APIView):
     """POST clones another quiz's settings and question tree into this course.
 
-    The requester must be a course member on both sides (instructors and TAs
-    both hold quiz authoring rights). Only draft configuration is copied —
-    never attempts, responses, grades, releases, or history.
+    The requester must be course staff on the target side and an instructor
+    in the source quiz's course. Only draft configuration is copied — never
+    attempts, responses, grades, releases, or history.
     """
 
     serializer_class = QuizSerializer
@@ -292,8 +292,13 @@ class QuizDuplicateView(APIView):
             Quiz.objects.select_related("course", "assignment"),
             pk=data["source_quiz_id"],
         )
-        if course_services.membership_for(cast(User, request.user), source.course) is None:
+        source_membership = course_services.membership_for(cast(User, request.user), source.course)
+        if source_membership is None:
             raise Http404
+        if source_membership.role != CourseMember.Role.INSTRUCTOR:
+            raise exceptions.PermissionDenied(
+                "Duplication sources require instructor membership in the source course."
+            )
         assignment = get_object_or_404(Assignment, pk=data["assignment_id"], course=course)
         quiz = services.duplicate_quiz(
             source=source, course=course, assignment=assignment, actor=request.user

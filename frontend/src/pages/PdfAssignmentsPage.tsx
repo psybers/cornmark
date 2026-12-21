@@ -7,6 +7,7 @@ import {
   createPdfAssignment,
   getCourse,
   listAllAssignments,
+  listAllCourses,
   listPdfAssignments,
   type Assignment,
   type PdfAssignment,
@@ -38,7 +39,9 @@ import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { DuplicatePdfAssignmentDialog } from "../components/DuplicatePdfAssignmentDialog";
+import { DuplicateAction } from "../components/DuplicateAction";
 import { formatPoints } from "../lib/points";
+import { type DuplicationCourseRow } from "../lib/duplication";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -57,6 +60,7 @@ export function PdfAssignmentsPage() {
   const { courseId } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
   const [assignments, setAssignments] = useState<PdfAssignmentListItem[] | null>(null);
+  const [courses, setCourses] = useState<DuplicationCourseRow[] | null>(null);
   const [lmsAssignments, setLmsAssignments] = useState<Assignment[]>([]);
   const [role, setRole] = useState<string | null>(null);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
@@ -73,12 +77,14 @@ export function PdfAssignmentsPage() {
   const load = useCallback(async () => {
     if (!courseId) return;
     try {
-      const [course, pdfs, a] = await Promise.all([
+      const [course, pdfs, a, courseRows] = await Promise.all([
         getCourse(courseId),
         listPdfAssignments(courseId),
         listAllAssignments(courseId),
+        listAllCourses(),
       ]);
       setAssignments(pdfs);
+      setCourses(courseRows);
       setLmsAssignments(a);
       setRole(course.role);
       setLmsTimeZone(course.lms_time_zone ?? null);
@@ -98,6 +104,7 @@ export function PdfAssignmentsPage() {
   }, [load]);
 
   const isStaff = role === "instructor" || role === "ta";
+  const canDuplicate = (courses ?? []).some((c) => c.role === "instructor");
   const linkedAssignmentIds = new Set(assignments?.map((p) => p.assignment_id) ?? []);
   const assignmentById = new Map(lmsAssignments.map((a) => [Number(a.id), a]));
 
@@ -124,13 +131,7 @@ export function PdfAssignmentsPage() {
         actions={
           isStaff && !showCreate && !showDuplicate ? (
             <>
-              {role === "instructor" ? (
-                <Button variant="secondary" size="lg" className="border-sky-700 text-sky-700 hover:bg-sky-50"
-                  onClick={() => setShowDuplicate(true)}
-                >
-                  Duplicate
-                </Button>
-              ) : null}
+              <DuplicateAction enabled={canDuplicate} onClick={() => setShowDuplicate(true)} />
               <Button variant="primary" size="lg"
                 onClick={() => setShowCreate(true)}
               >
@@ -165,6 +166,7 @@ export function PdfAssignmentsPage() {
       {showDuplicate && courseId ? (
         <DuplicatePdfAssignmentDialog
           currentCourseId={courseId}
+          courses={courses ?? []}
           onCancel={() => setShowDuplicate(false)}
           onDuplicated={(pdf, targetCourseId) => {
             setShowDuplicate(false);

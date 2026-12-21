@@ -11,6 +11,8 @@ As a TA you work inside the same exam pipeline instructors use — **Outline →
 
 The **Settings** tab holds assignment-level exam settings, including the regrade-request window. Instructors and TAs can edit that window and delete an unused exam configuration after any scan batches have been removed; later structural/template changes remain instructor-only.
 
+You can also use **Duplicate** to copy an exam into this course when the source exam belongs to another course where you are an instructor. Courses where you are only a TA do not appear as sources, and duplication is disabled if you have no instructor role anywhere. The copy is an unpublished draft only: scan batches, packet matches, grades, and history never carry over.
+
 ## Scan batches and matching
 
 Upload scanned exam PDFs from **Batches**. If a batch is held for a version choice, select the matching template version; before packets exist the version can be changed. You can inspect rendered batch and packet pages, correct page order, and delete a batch when CornMark permits it — deletion is refused while processing or once confirmed grading provenance exists. OCR runs automatically after a batch splits.
