@@ -5,6 +5,7 @@
 - Affected phases: Phase 15–18 code-project surfaces (post-gate accommodation management).
 - Supersedes: None.
 - Superseded by: None.
+- Amended by: [ADR 0136](0136-course-staff-action-policies.md) — extension create/edit/delete is controlled by the course extension-management policy; `instructors_only` remains the default.
 
 ## Context and problem
 

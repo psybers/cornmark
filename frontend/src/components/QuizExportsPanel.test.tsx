@@ -102,7 +102,7 @@ describe("QuizExportsPanel", () => {
     stubFetch({
       "/api/v1/courses/1/quizzes/7/exports/": { body: [] },
     });
-    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor />);
+    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport />);
     expect(await screen.findByText(/Writes released totals to Quiz 1/)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Download responses CSV" }),
@@ -120,7 +120,7 @@ describe("QuizExportsPanel", () => {
     const quiz = makeQuiz({
       export: { released: false, results_revision: 0, destination: null },
     });
-    render(<QuizExportsPanel courseId="1" quiz={quiz} isInstructor />);
+    render(<QuizExportsPanel courseId="1" quiz={quiz} canExport />);
     expect(
       await screen.findByText(/linked gradebook item/),
     ).toBeInTheDocument();
@@ -136,7 +136,7 @@ describe("QuizExportsPanel", () => {
     const requests = stubFetch({
       "/api/v1/courses/1/quizzes/7/exports/": { body: [BATCH] },
     });
-    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor />);
+    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport />);
     const button = await screen.findByRole("button", {
       name: "Export grades to LMS",
     });
@@ -160,7 +160,7 @@ describe("QuizExportsPanel", () => {
       "/api/v1/courses/1/quizzes/7/exports/": { body: [BATCH] },
       "/api/v1/courses/1/quizzes/7/exports/11/": { body: BATCH_DETAIL },
     });
-    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor />);
+    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport />);
     await userEvent.click(await screen.findByText(/Batch #11/));
     expect(await screen.findByText("Learner One")).toBeInTheDocument();
     expect(screen.getByText("10.00 pts")).toBeInTheDocument();
@@ -178,7 +178,7 @@ describe("QuizExportsPanel", () => {
       "/api/v1/courses/1/quizzes/7/exports/": { body: [batch] },
       "/api/v1/courses/1/quizzes/7/exports/11/": { body: detail },
     });
-    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor />);
+    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport />);
     expect(await screen.findByText(/1 need re-export/)).toBeInTheDocument();
     await userEvent.click(screen.getByText(/Batch #11/));
     expect(await screen.findByText("stale")).toBeInTheDocument();
@@ -205,7 +205,7 @@ describe("QuizExportsPanel", () => {
       "/api/v1/courses/1/quizzes/7/exports/11/reconcile/": { body: detail },
       "/api/v1/courses/1/quizzes/7/exports/11/retry/": { body: BATCH },
     });
-    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor />);
+    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport />);
     await userEvent.click(await screen.findByText(/Batch #11/));
     expect(
       await screen.findByRole("button", { name: "Reconcile uncertain" }),
@@ -236,7 +236,7 @@ describe("QuizExportsPanel", () => {
       "/api/v1/courses/1/quizzes/7/exports/": { body: [BATCH] },
       "/api/v1/courses/1/quizzes/7/exports/11/": { body: detail },
     });
-    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor />);
+    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport />);
     await userEvent.click(await screen.findByText(/Batch #11/));
     expect(await screen.findByText("Learner One")).toBeInTheDocument();
     expect(
@@ -256,7 +256,7 @@ describe("QuizExportsPanel", () => {
       "/api/v1/courses/1/quizzes/7/exports/": { body: [BATCH] },
       "/api/v1/courses/1/quizzes/7/exports/11/": { body: detail },
     });
-    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} isInstructor={false} />);
+    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport={false} />);
     expect(
       screen.queryByRole("button", { name: "Export grades to LMS" }),
     ).not.toBeInTheDocument();

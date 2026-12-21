@@ -31,13 +31,13 @@ function ExportBatchRow({
   courseId,
   projectId,
   batch,
-  isInstructor,
+  canExport,
   onChanged,
 }: {
   courseId: string;
   projectId: number;
   batch: ProjectExportBatch;
-  isInstructor: boolean;
+  canExport: boolean;
   onChanged: () => void;
 }) {
   const [detail, setDetail] = useState<ProjectExportBatchDetail | null>(null);
@@ -127,7 +127,7 @@ function ExportBatchRow({
       ) : null}
       {open ? (
         <div className="mt-3 space-y-3">
-          {isInstructor && (hasRetryable || hasUncertain) ? (
+          {canExport && (hasRetryable || hasUncertain) ? (
             <div className="flex gap-2">
               {hasUncertain ? (
                 <Button
@@ -209,13 +209,13 @@ export function ProjectExportBatchList({
   courseId,
   projectId,
   batches,
-  isInstructor,
+  canExport,
   onChanged,
 }: {
   courseId: string;
   projectId: number;
   batches: ProjectExportBatch[];
-  isInstructor: boolean;
+  canExport: boolean;
   onChanged: () => void;
 }) {
   if (batches.length === 0) {
@@ -234,7 +234,7 @@ export function ProjectExportBatchList({
           courseId={courseId}
           projectId={projectId}
           batch={batch}
-          isInstructor={isInstructor}
+          canExport={canExport}
           onChanged={onChanged}
         />
       ))}

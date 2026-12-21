@@ -40,7 +40,8 @@ export function QuizReviewPage() {
 
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [isStaff, setIsStaff] = useState(false);
-  const [isInstructor, setIsInstructor] = useState(false);
+  const [canReleaseGrades, setCanReleaseGrades] = useState(false);
+  const [canExportGrades, setCanExportGrades] = useState(false);
   const [timeZone, setTimeZone] = useState<string | null>(null);
   const [release, setRelease] = useState<QuizReleaseState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +56,8 @@ export function QuizReviewPage() {
       ]);
       setQuiz(q);
       setIsStaff(c.role === "instructor" || c.role === "ta");
-      setIsInstructor(c.role === "instructor");
+      setCanReleaseGrades(c.can_release_grades);
+      setCanExportGrades(c.can_export_grades);
       setTimeZone(c.lms_time_zone ?? null);
       setRelease(rel);
       setError(null);
@@ -97,7 +99,7 @@ export function QuizReviewPage() {
         <h2 id="quiz-release-heading" className="text-lg font-semibold">
           Learner grade release
         </h2>
-        {isStaff ? (
+        {canReleaseGrades ? (
           <QuizReleaseControl
             courseId={courseId}
             quizId={quiz.id}
@@ -127,7 +129,7 @@ export function QuizReviewPage() {
       ) : null}
 
       {isStaff ? (
-        <QuizExportsPanel courseId={courseId} quiz={quiz} isInstructor={isInstructor} />
+        <QuizExportsPanel courseId={courseId} quiz={quiz} canExport={canExportGrades} />
       ) : null}
     </div>
   );

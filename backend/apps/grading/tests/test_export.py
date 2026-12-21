@@ -2,8 +2,8 @@
 
 Covers the Phase 9 gate criteria for export: approved immutable
 targets, per-write rechecks (ADR 0036), persisted per-student
-outcomes, definite vs ambiguous provider failures (ADR 0035), no TA
-export, and never zeroing missing/incomplete work.
+outcomes, definite vs ambiguous provider failures (ADR 0035), course-policy
+export authorization, and never zeroing missing/incomplete work.
 """
 
 from decimal import Decimal
@@ -269,7 +269,7 @@ def _run_batch(batch: ExportBatch) -> None:
 
 
 @pytest.mark.django_db
-def test_ta_cannot_export_outsider_gets_404(
+def test_restricted_export_denies_ta_and_outsider_gets_404(
     client: Client,
     course: Course,
     assignment: Assignment,
@@ -277,6 +277,8 @@ def test_ta_cannot_export_outsider_gets_404(
     outsider: User,
     members: None,
 ) -> None:
+    course.grade_export_policy = Course.StaffActionPolicy.INSTRUCTORS_ONLY
+    course.save(update_fields=["grade_export_policy"])
     client.force_login(ta)
     assert client.post(_export_url(course, assignment)).status_code == 403
     assert client.get(_export_url(course, assignment)).status_code == 200
@@ -408,6 +410,42 @@ def test_export_writes_approved_totals_only(
     assert detail["status"] == "succeeded"
     assert detail["items"][0]["status"] == "accepted"
     assert detail["outcome_counts"]["accepted"] == 1
+
+
+@pytest.mark.django_db
+def test_ta_delegated_export_job_is_processed_by_worker(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    ta: User,
+    members: None,
+    published: None,
+    recorder: _Recorder,
+) -> None:
+    """ADR 0136: under the default all-staff grade-export policy a fresh
+    TA-requested export job must be processed by the worker, not revoked
+    by the requester-authorization check (no instructor-owned job is
+    involved)."""
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf, instructor, "8.00")
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+
+    client.force_login(ta)
+    resp = client.post(_export_url(course, assignment))
+    assert resp.status_code == 202, resp.content
+    batch = ExportBatch.objects.get(pk=resp.json()["id"])
+
+    _run_batch(batch)
+
+    batch.refresh_from_db()
+    assert batch.job is not None
+    assert batch.job.status == Job.Status.SUCCEEDED
+    item = batch.items.get()
+    assert item.status == ExportItem.Status.ACCEPTED
+    assert len(recorder.calls) == 1
 
 
 @pytest.mark.django_db
@@ -884,7 +922,7 @@ def test_retry_resends_only_failed_items(
 
 
 @pytest.mark.django_db
-def test_retry_rejects_ta_and_stale_state(
+def test_restricted_retry_rejects_ta_and_stale_state(
     client: Client,
     course: Course,
     assignment: Assignment,
@@ -895,7 +933,7 @@ def test_retry_rejects_ta_and_stale_state(
     published: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Retry is instructor-only and requires the bound approval state."""
+    """Restricted retry is instructor-only and requires the bound approval state."""
     _s1, v1 = _submission(assignment, course, instructor, name="Amy")
     _grade(v1, leaf, instructor, "8.00")
 
@@ -913,6 +951,8 @@ def test_retry_rejects_ta_and_stale_state(
     item = batch.items.get()
     assert item.status == ExportItem.Status.FAILED
 
+    course.grade_export_policy = Course.StaffActionPolicy.INSTRUCTORS_ONLY
+    course.save(update_fields=["grade_export_policy"])
     client.force_login(ta)
     assert client.post(_retry_url(course, assignment, batch.pk)).status_code == 403
     assert client.post(_reconcile_url(course, assignment, batch.pk)).status_code == 403
@@ -1483,7 +1523,7 @@ def test_net_same_and_reconverged_resolutions_leave_no_mark(
 
 
 @pytest.mark.django_db
-def test_reexport_is_instructor_only_and_scoped_to_marked_students(
+def test_restricted_reexport_denies_ta_and_is_scoped_to_marked_students(
     client: Client,
     course: Course,
     assignment: Assignment,
@@ -1494,8 +1534,10 @@ def test_reexport_is_instructor_only_and_scoped_to_marked_students(
     published: None,
     recorder: _Recorder,
 ) -> None:
-    """Only instructors trigger re-export; the batch contains exactly
-    the marked students and overwrites via update_grade."""
+    """Under the restrictive export policy only instructors trigger re-export;
+    the batch contains exactly the marked students and overwrites via update_grade."""
+    course.grade_export_policy = Course.StaffActionPolicy.INSTRUCTORS_ONLY
+    course.save(update_fields=["grade_export_policy"])
     sub_amy, v_amy = _submission(assignment, course, instructor, name="Amy")
     _grade(v_amy, leaf, instructor, "8.00")
     _sub_bob, v_bob = _submission(assignment, course, instructor, name="Bob")

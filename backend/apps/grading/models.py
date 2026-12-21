@@ -251,7 +251,7 @@ class ReviewApproval(models.Model):
 
 
 class ExportBatch(models.Model):
-    """One explicit instructor-approved grade export run (P09-04).
+    """One explicit staff-approved grade export run (P09-04, policy-gated per ADR 0136).
 
     Created only by instructor action against a *current* review
     approval; binds the ``grading_revision``, LMS destination, and

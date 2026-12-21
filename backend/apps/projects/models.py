@@ -996,7 +996,7 @@ class ProjectReviewApproval(models.Model):
 
 
 class ProjectExportBatch(models.Model):
-    """One explicit instructor-approved code-project export run (P17-02).
+    """One explicit staff-approved code-project export run (P17-02, policy-gated per ADR 0136).
 
     Created only by instructor action against a *current* review
     approval; binds ``results_revision``, the published ``version``, LMS

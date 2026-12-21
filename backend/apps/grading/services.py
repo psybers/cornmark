@@ -31,6 +31,7 @@ from apps.assignments.services import (
     leaf_questions_in_outline_order,
 )
 from apps.courses import regrade_windows
+from apps.courses.models import CourseMember
 from apps.exams import services as exam_services
 from apps.grading.models import (
     ExamGradeRelease,
@@ -1871,7 +1872,8 @@ def export_preview(*, assignment: Assignment) -> dict[str, Any]:
 # Policies: ADR 0035 (per-student outcomes, uncertain reconciliation,
 # corrective repair) and ADR 0036 (per-write rechecks, stop-on-
 # invalidation, no rollback of accepted writes). Export is always an
-# explicit instructor action bound to a *current* review approval;
+# explicit action by staff permitted under the course grade-export
+# policy (ADR 0136) bound to a *current* review approval;
 # nothing exports automatically, missing/incomplete work is never
 # zeroed, and no comments are sent (PLAN.md §3/Phase 9).
 
@@ -2626,6 +2628,7 @@ register_job_kind(
     export_grade_item,
     item_keys=_export_item_keys,
     on_abandoned=_export_items_abandoned,
+    member_roles=(CourseMember.Role.INSTRUCTOR, CourseMember.Role.TA),
 )
 
 

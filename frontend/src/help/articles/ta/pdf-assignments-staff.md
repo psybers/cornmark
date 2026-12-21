@@ -35,13 +35,13 @@ For variable-length assignments, students pick which PDF pages belong to each le
 
 You can grade through the same matrix and workspace as exams — see [Grading and review](grading-review-export.md#grading-matrix-and-workspace). Results autosave with revision checks, and missing work is never silently converted to zero.
 
-On **Review & export** you can view review totals and statistics, download CSVs, release grades to learners, and resolve regrade requests on items you last graded. Release is permanent and course-wide; learners then see their scores and can file regrade requests. Fixed-length assignments also show learners their own cropped answer image beside each question's feedback.
+On **Review & export** you can view review totals and statistics, download CSVs, and resolve regrade requests on items you last graded. When the course grade-release policy allows all staff (the default), you can also release grades to learners. Release is permanent and course-wide; learners then see their scores and can file regrade requests. Fixed-length assignments also show learners their own cropped answer image beside each question's feedback.
 
 ## What you can't do
 
 - **Edit the outline or rubric** — question structure and rubric configuration are instructor-only.
 - **Manage fixed-length templates** — uploading or replacing the template PDF and marking question regions is instructor-only.
-- **Approve review totals or export to the LMS** — both are instructor-only.
+- **Approve review totals** — always instructor-only. LMS export depends on the course grade-export policy.
 - **Exclude or reinstate submissions** — eligibility changes require an instructor.
 
 See [Assignments for students](pdf-assignments-learner.md) for the learner side.

@@ -130,7 +130,13 @@ function stubFetch({
     const method = init?.method ?? "GET";
     requests.push({ url, method });
     if (url === "/api/v1/courses/1/") {
-      return Promise.resolve(jsonResponse({ id: "1", name: "Bio 101", role }));
+      return Promise.resolve(jsonResponse({
+          id: "1",
+          name: "Bio 101",
+          role,
+          can_release_grades: true,
+          can_export_grades: role === "instructor",
+        }));
     }
     if (url === "/api/v1/courses/1/code-projects/2/") {
       return Promise.resolve(jsonResponse({ id: 2, assignment_name: "Build a parser" }));

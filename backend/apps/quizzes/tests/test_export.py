@@ -1,6 +1,6 @@
 """P29-01 quiz Canvas export + responses CSV tests.
 
-Covers: instructor-only export against a released quiz, per-enrollment
+Covers: course-policy export authorization against a released quiz, per-enrollment
 snapshot accounting (no silent zero for missing work), submitted-but-
 incomplete blocking, per-write rechecks (revision/destination/membership/
 target), the SENT→UNCERTAIN→reconcile outcome taxonomy, definite-failure
@@ -19,7 +19,7 @@ from django.test import Client
 from apps.accounts.models import User
 from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
-from apps.jobs.models import JobItem
+from apps.jobs.models import Job, JobItem
 from apps.jobs.tasks import _run_job_body
 from apps.lms.adapter import LMSAmbiguousError, ProviderPage, ProviderSubmission
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
@@ -272,7 +272,7 @@ def test_export_requires_release(
         export_mod.start_export(quiz=quiz, actor=instructor)
 
 
-def test_export_requires_instructor(
+def test_restricted_export_denies_ta_and_learners(
     client: Client,
     course: Course,
     quiz: Quiz,
@@ -284,6 +284,8 @@ def test_export_requires_instructor(
 ) -> None:
     _released_quiz(quiz, instructor, [learner])
     url = _exports_url(course, quiz)
+    course.grade_export_policy = Course.StaffActionPolicy.INSTRUCTORS_ONLY
+    course.save(update_fields=["grade_export_policy"])
 
     client.force_login(ta)
     assert client.get(url).status_code == 200
@@ -366,6 +368,34 @@ def test_export_writes_approved_totals_once(
     assert call["comment"] is None  # total-only passback
     assert {c["user_id"] for c in recorder.calls} == {"s1", "s2"}
     assert all(c["grade"] == Decimal("10.00") for c in recorder.calls)
+
+
+def test_ta_delegated_export_job_is_processed_by_worker(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    ta: User,
+    members: None,
+    learner: Any,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+) -> None:
+    """ADR 0136: under the default all-staff grade-export policy a fresh
+    TA-requested export job must be processed by the worker, not revoked
+    by the requester-authorization check (no instructor-owned job is
+    involved)."""
+    _released_quiz(quiz, instructor, [learner])
+    batch = export_mod.start_export(quiz=quiz, actor=ta)
+    assert batch.job is not None
+
+    assert _run_job_body(batch.job.pk) is True
+
+    batch.job.refresh_from_db()
+    assert batch.job.status == Job.Status.SUCCEEDED
+    item = batch.items.get()
+    item.refresh_from_db()
+    assert item.status == QuizExportItem.Status.ACCEPTED
+    assert len(recorder.calls) == 1
 
 
 def test_manual_roster_export_item_is_not_sent_to_lms(
@@ -758,11 +788,11 @@ def test_export_api_list_detail_and_csv(
     assert payload["items"][0]["intended_total"] == "10.00"
     assert payload["snapshot_counts"] == {"exported": 1}
 
-    # TA reads batches + CSV but cannot POST a new export.
+    # TA reads batches + CSV and may export under the default all-staff policy.
     client.force_login(ta)
     assert client.get(base).status_code == 200
     assert client.get(f"{base}{batch.pk}/").status_code == 200
-    assert client.post(base).status_code == 403
+    assert client.post(base).status_code == 202
 
     csv_resp = client.get(f"{BASE.format(course=course.pk)}/{quiz.pk}/responses.csv")
     assert csv_resp.status_code == 200
@@ -808,7 +838,7 @@ def test_csv_covers_in_progress_attempts(
     assert essay_row[14] == "ungraded"
 
 
-def test_reconcile_retry_are_instructor_only(
+def test_restricted_reconcile_retry_deny_ta(
     client: Client,
     course: Course,
     quiz: Quiz,
@@ -822,6 +852,8 @@ def test_reconcile_retry_are_instructor_only(
     _released_quiz(quiz, instructor, [learner])
     batch = export_mod.start_export(quiz=quiz, actor=instructor)
     base = _exports_url(course, quiz)
+    course.grade_export_policy = Course.StaffActionPolicy.INSTRUCTORS_ONLY
+    course.save(update_fields=["grade_export_policy"])
     client.force_login(ta)
     assert client.post(f"{base}{batch.pk}/reconcile/").status_code == 403
     assert client.post(f"{base}{batch.pk}/retry/").status_code == 403

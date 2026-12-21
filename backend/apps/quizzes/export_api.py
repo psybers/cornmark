@@ -1,10 +1,10 @@
 """Quiz LMS export + responses CSV API (P29-01, PLAN.md Phase 29).
 
 Staff routes under ``courses/<id>/quizzes/<id>/...``: members read export
-batch history and details; only instructors may start/reconcile/retry an
-export (PLAN.md: TAs cannot export). The responses CSV is available to
-all course staff (instructors and TAs) since it carries the same grade
-data the attempts panel already shows them.
+batch history and details; starting, reconciling, and retrying an export
+follow the course grade-export policy (ADR 0136). The responses CSV is
+available to all course staff (instructors and TAs) since it carries the
+same grade data the attempts panel already shows them.
 """
 
 from typing import Any, cast
@@ -18,14 +18,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
-from apps.courses.models import CourseMember
+from apps.courses import permissions as course_permissions
 from apps.quizzes import export
 from apps.quizzes.api import _quiz
-
-
-def _instructor_only(membership: CourseMember) -> None:
-    if membership.role != CourseMember.Role.INSTRUCTOR:
-        raise exceptions.PermissionDenied("Only instructors may export grades.")
 
 
 class QuizExportItemSerializer(serializers.Serializer[dict[str, Any]]):
@@ -61,7 +56,7 @@ class QuizExportBatchDetailSerializer(QuizExportBatchSerializer):
 
 
 class QuizExportListCreateView(APIView):
-    """GET export batches / POST start an export (instructor only).
+    """GET export batches / POST start an export (policy-gated).
 
     The batch binds ``results_revision``, destination, and immutable
     per-learner targets captured from the released grading state; the
@@ -80,8 +75,8 @@ class QuizExportListCreateView(APIView):
         responses={202: QuizExportBatchSerializer, 409: dict},
     )
     def post(self, request: Request, course_id: str, quiz_id: int) -> Response:
-        _course, quiz, membership = _quiz(request, course_id, quiz_id)
-        _instructor_only(membership)
+        course, quiz, membership = _quiz(request, course_id, quiz_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = export.start_export(quiz=quiz, actor=cast(User, request.user))
         payload = next(b for b in export.export_batches(quiz=quiz) if b["id"] == batch.pk)
         return Response(QuizExportBatchSerializer(payload).data, status=status.HTTP_202_ACCEPTED)
@@ -104,7 +99,7 @@ class QuizExportDetailView(APIView):
 class QuizExportReconcileView(APIView):
     """POST reconcile a batch's uncertain items via provider read-back.
 
-    Instructor-only. Reads the remote score back for each ``uncertain``
+    Policy-gated. Reads the remote score back for each ``uncertain``
     item and reclassifies it ``accepted``/``failed``; it never triggers
     a remote write (ADR 0035).
     """
@@ -116,8 +111,8 @@ class QuizExportReconcileView(APIView):
         responses={200: QuizExportBatchDetailSerializer, 404: dict},
     )
     def post(self, request: Request, course_id: str, quiz_id: int, batch_id: int) -> Response:
-        _course, quiz, membership = _quiz(request, course_id, quiz_id)
-        _instructor_only(membership)
+        course, quiz, membership = _quiz(request, course_id, quiz_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = export.reconcile_export(quiz=quiz, batch_id=batch_id)
         if batch is None:
             raise exceptions.NotFound()
@@ -129,7 +124,7 @@ class QuizExportReconcileView(APIView):
 class QuizExportRetryView(APIView):
     """POST retry a batch's definite-failure items.
 
-    Instructor-only. Resets ``failed`` items to pending and re-enqueues
+    Policy-gated. Resets ``failed`` items to pending and re-enqueues
     them on the course export job — accepted/sent outcomes are never
     repeated. ``uncertain`` items must be reconciled first; a stale
     release, revision, destination, or active job returns 409.
@@ -142,8 +137,8 @@ class QuizExportRetryView(APIView):
         responses={202: QuizExportBatchSerializer, 404: dict, 409: dict},
     )
     def post(self, request: Request, course_id: str, quiz_id: int, batch_id: int) -> Response:
-        _course, quiz, membership = _quiz(request, course_id, quiz_id)
-        _instructor_only(membership)
+        course, quiz, membership = _quiz(request, course_id, quiz_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = export.retry_export(quiz=quiz, batch_id=batch_id, actor=cast(User, request.user))
         if batch is None:
             raise exceptions.NotFound()

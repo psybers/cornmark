@@ -22,6 +22,8 @@ const COURSE = {
   last_sync_error: "",
   last_roster_sync_at: null,
   sync_stale: false,
+  can_release_grades: true,
+  can_export_grades: true,
 };
 
 const QUIZ = {
@@ -64,7 +66,7 @@ function stubFetch(role: string = "instructor", quiz: unknown = QUIZ) {
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
     if (url === "/api/v1/courses/1/") {
-      return Promise.resolve(jsonResponse({ ...COURSE, role }));
+      return Promise.resolve(jsonResponse({ ...COURSE, role, can_export_grades: role === "instructor" }));
     }
     if (url === "/api/v1/courses/1/quizzes/7/") {
       return Promise.resolve(jsonResponse(quiz));

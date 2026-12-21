@@ -8474,7 +8474,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/export/": {
             "get": {
                 "operationId": "courses_assignments_grading_export_list",
-                "description": "GET export batches / POST start an approved export (P09-04).\n\nMembers read batch history; only instructors may start an export,\nand only against a current review approval with no blockers. The\nbatch binds revision, destination, and immutable per-student\ntargets; the Celery worker re-verifies all of it before each\nremote write.",
+                "description": "GET export batches / POST start an approved export (P09-04).\n\nMembers read batch history; staff permitted by the course grade-export\npolicy may start an export, and only against a current review approval\nwith no blockers. The\nbatch binds revision, destination, and immutable per-student\ntargets; the Celery worker re-verifies all of it before each\nremote write.",
                 "parameters": [
                     {
                         "in": "path",
@@ -8569,7 +8569,7 @@
             },
             "post": {
                 "operationId": "courses_assignments_grading_export_create",
-                "description": "GET export batches / POST start an approved export (P09-04).\n\nMembers read batch history; only instructors may start an export,\nand only against a current review approval with no blockers. The\nbatch binds revision, destination, and immutable per-student\ntargets; the Celery worker re-verifies all of it before each\nremote write.",
+                "description": "GET export batches / POST start an approved export (P09-04).\n\nMembers read batch history; staff permitted by the course grade-export\npolicy may start an export, and only against a current review approval\nwith no blockers. The\nbatch binds revision, destination, and immutable per-student\ntargets; the Celery worker re-verifies all of it before each\nremote write.",
                 "parameters": [
                     {
                         "in": "path",
@@ -8795,7 +8795,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/export/{batch_id}/reconcile/": {
             "post": {
                 "operationId": "courses_assignments_grading_export_reconcile_create",
-                "description": "POST reconcile a batch's uncertain items via provider read-back.\n\nInstructor-only. Reads the remote score back for each ``uncertain``\nitem and reclassifies it ``accepted``/``failed``; it never triggers\na remote write, so it is safe while other export work runs (ADR\n0035 — reconciliation before any retry of an uncertain write).",
+                "description": "POST reconcile a batch's uncertain items via provider read-back.\n\nPolicy-gated. Reads the remote score back for each ``uncertain``\nitem and reclassifies it ``accepted``/``failed``; it never triggers\na remote write, so it is safe while other export work runs (ADR\n0035 — reconciliation before any retry of an uncertain write).",
                 "parameters": [
                     {
                         "in": "path",
@@ -8927,7 +8927,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/export/{batch_id}/retry/": {
             "post": {
                 "operationId": "courses_assignments_grading_export_retry_create",
-                "description": "POST retry a batch's definite-failure items (P09-05).\n\nInstructor-only. Resets ``failed`` items to pending and re-enqueues\nthem on the course export job — accepted/sent outcomes are never\nrepeated. ``uncertain`` items must be reconciled first; a stale\napproval, revision, destination, or active job returns 409.",
+                "description": "POST retry a batch's definite-failure items (P09-05).\n\nPolicy-gated. Resets ``failed`` items to pending and re-enqueues\nthem on the course export job — accepted/sent outcomes are never\nrepeated. ``uncertain`` items must be reconciled first; a stale\napproval, revision, destination, or active job returns 409.",
                 "parameters": [
                     {
                         "in": "path",
@@ -9059,7 +9059,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/export/reexport/": {
             "post": {
                 "operationId": "courses_assignments_grading_export_reexport_create",
-                "description": "POST start a targeted re-export of diverged students (ADR 0072).\n\nInstructor-only, same current-approval requirement as a full export.\nWrites only the students whose latest accepted export total differs\nfrom the approved snapshot total — never the full roster. Students\nabsent from the approved complete set stay marked: the divergence\nremains explicit, never silent.",
+                "description": "POST start a targeted re-export of diverged students (ADR 0072).\n\nPolicy-gated, with the same current-approval requirement as a full export.\nWrites only the students whose latest accepted export total differs\nfrom the approved snapshot total — never the full roster. Students\nabsent from the approved complete set stay marked: the divergence\nremains explicit, never silent.",
                 "parameters": [
                     {
                         "in": "path",
@@ -10330,7 +10330,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/release/": {
             "get": {
                 "operationId": "courses_assignments_grading_release_retrieve",
-                "description": "GET release state; POST permanently releases grades to learners.\n\nAny course member (instructor or TA) may release — same staff scope\nas project release. Release is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner grade view, independent of\nLMS export. Exam-mapped and PDF-assignment-mapped assignments both\nsupport release (ADR 0115); the document's ``pdf_id`` identifies the\nPDF profile when present. There is no unrelease path; POST is\nidempotent.",
+                "description": "GET release state; POST permanently releases grades to learners.\n\nInstructors may always release; TAs may release when the course\ngrade-release policy delegates the action to all staff (ADR 0136).\nRelease is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner grade view, independent of\nLMS export. Exam-mapped and PDF-assignment-mapped assignments both\nsupport release (ADR 0115); the document's ``pdf_id`` identifies the\nPDF profile when present. There is no unrelease path; POST is\nidempotent.",
                 "parameters": [
                     {
                         "in": "path",
@@ -10422,7 +10422,7 @@
             },
             "post": {
                 "operationId": "courses_assignments_grading_release_create",
-                "description": "GET release state; POST permanently releases grades to learners.\n\nAny course member (instructor or TA) may release — same staff scope\nas project release. Release is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner grade view, independent of\nLMS export. Exam-mapped and PDF-assignment-mapped assignments both\nsupport release (ADR 0115); the document's ``pdf_id`` identifies the\nPDF profile when present. There is no unrelease path; POST is\nidempotent.",
+                "description": "GET release state; POST permanently releases grades to learners.\n\nInstructors may always release; TAs may release when the course\ngrade-release policy delegates the action to all staff (ADR 0136).\nRelease is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner grade view, independent of\nLMS export. Exam-mapped and PDF-assignment-mapped assignments both\nsupport release (ADR 0115); the document's ``pdf_id`` identifies the\nPDF profile when present. There is no unrelease path; POST is\nidempotent.",
                 "parameters": [
                     {
                         "in": "path",
@@ -11467,7 +11467,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/gradebook-export/": {
             "get": {
                 "operationId": "courses_assignments_grading_review_gradebook_export_retrieve",
-                "description": "GET the Canvas gradebook-import CSV (course members read).\n\nCarries real student names and identifiers for Canvas's gradebook\nimporter. Downloading the file grants no LMS write access; starting\nor reconciling an LMS grade export remains instructor-only.",
+                "description": "GET the Canvas gradebook-import CSV (course members read).\n\nCarries real student names and identifiers for Canvas's gradebook\nimporter. Downloading the file grants no LMS write access; starting\nor reconciling an LMS grade export follows the course grade-export\npolicy (ADR 0136).",
                 "parameters": [
                     {
                         "in": "path",
@@ -14849,7 +14849,7 @@
         "/api/v1/courses/{course_id}/code-project-extensions/": {
             "get": {
                 "operationId": "courses_code_project_extensions_list",
-                "description": "GET lists course extensions; POST creates one (instructor only).",
+                "description": "GET lists course extensions; POST creates one (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -14936,7 +14936,7 @@
             },
             "post": {
                 "operationId": "courses_code_project_extensions_create",
-                "description": "GET lists course extensions; POST creates one (instructor only).",
+                "description": "GET lists course extensions; POST creates one (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -15072,7 +15072,7 @@
         "/api/v1/courses/{course_id}/code-project-extensions/{extension_id}/": {
             "get": {
                 "operationId": "courses_code_project_extensions_retrieve",
-                "description": "PATCH/DELETE one course extension (instructor only).",
+                "description": "PATCH/DELETE one course extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -15164,7 +15164,7 @@
             },
             "patch": {
                 "operationId": "courses_code_project_extensions_partial_update",
-                "description": "PATCH/DELETE one course extension (instructor only).",
+                "description": "PATCH/DELETE one course extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -15305,7 +15305,7 @@
             },
             "delete": {
                 "operationId": "courses_code_project_extensions_destroy",
-                "description": "PATCH/DELETE one course extension (instructor only).",
+                "description": "PATCH/DELETE one course extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -18929,7 +18929,7 @@
         "/api/v1/courses/{course_id}/code-projects/{project_id}/exports/": {
             "get": {
                 "operationId": "courses_code_projects_exports_list",
-                "description": "GET export batches / POST start an approved export.\n\nMembers read batch history; only instructors may start an export,\nand only against a current review approval. The batch binds\n``results_revision``, version, destination, and immutable\nper-learner targets; the worker re-verifies all of it before each\nremote write.",
+                "description": "GET export batches / POST start an approved export.\n\nMembers read batch history; staff permitted by the course grade-export\npolicy may start an export, and only against a current review approval.\nThe batch binds\n``results_revision``, version, destination, and immutable\nper-learner targets; the worker re-verifies all of it before each\nremote write.",
                 "parameters": [
                     {
                         "in": "path",
@@ -19024,7 +19024,7 @@
             },
             "post": {
                 "operationId": "courses_code_projects_exports_create",
-                "description": "GET export batches / POST start an approved export.\n\nMembers read batch history; only instructors may start an export,\nand only against a current review approval. The batch binds\n``results_revision``, version, destination, and immutable\nper-learner targets; the worker re-verifies all of it before each\nremote write.",
+                "description": "GET export batches / POST start an approved export.\n\nMembers read batch history; staff permitted by the course grade-export\npolicy may start an export, and only against a current review approval.\nThe batch binds\n``results_revision``, version, destination, and immutable\nper-learner targets; the worker re-verifies all of it before each\nremote write.",
                 "parameters": [
                     {
                         "in": "path",
@@ -19252,7 +19252,7 @@
         "/api/v1/courses/{course_id}/code-projects/{project_id}/exports/{batch_id}/reconcile/": {
             "post": {
                 "operationId": "courses_code_projects_exports_reconcile_create",
-                "description": "POST reconcile a batch's uncertain items via provider read-back.\n\nInstructor-only. Reads the remote score back for each ``uncertain``\nitem and reclassifies it ``accepted``/``failed``; it never triggers\na remote write (ADR 0035).",
+                "description": "POST reconcile a batch's uncertain items via provider read-back.\n\nPolicy-gated. Reads the remote score back for each ``uncertain``\nitem and reclassifies it ``accepted``/``failed``; it never triggers\na remote write (ADR 0035).",
                 "parameters": [
                     {
                         "in": "path",
@@ -19385,7 +19385,7 @@
         "/api/v1/courses/{course_id}/code-projects/{project_id}/exports/{batch_id}/retry/": {
             "post": {
                 "operationId": "courses_code_projects_exports_retry_create",
-                "description": "POST retry a batch's definite-failure items.\n\nInstructor-only. Resets ``failed`` items to pending and re-enqueues\nthem on the course export job — accepted/sent outcomes are never\nrepeated. ``uncertain`` items must be reconciled first; a stale\napproval, revision, destination, or active job returns 409.",
+                "description": "POST retry a batch's definite-failure items.\n\nPolicy-gated. Resets ``failed`` items to pending and re-enqueues\nthem on the course export job — accepted/sent outcomes are never\nrepeated. ``uncertain`` items must be reconciled first; a stale\napproval, revision, destination, or active job returns 409.",
                 "parameters": [
                     {
                         "in": "path",
@@ -19519,7 +19519,7 @@
         "/api/v1/courses/{course_id}/code-projects/{project_id}/exports/reexport/": {
             "post": {
                 "operationId": "courses_code_projects_exports_reexport_create",
-                "description": "POST start a targeted re-export of diverged learners (ADR 0072).\n\nInstructor-only, same current-approval requirement as a full export.\nWrites only the learners whose latest accepted export total differs\nfrom the approved snapshot total — never the full roster. Marked\nlearners absent from the approved complete set stay flagged: the\ndivergence remains explicit, never silent.",
+                "description": "POST start a targeted re-export of diverged learners (ADR 0072).\n\nPolicy-gated, with the same current-approval requirement as a full export.\nWrites only the learners whose latest accepted export total differs\nfrom the approved snapshot total — never the full roster. Marked\nlearners absent from the approved complete set stay flagged: the\ndivergence remains explicit, never silent.",
                 "parameters": [
                     {
                         "in": "path",
@@ -24186,7 +24186,7 @@
         "/api/v1/courses/{course_id}/pdf-assignment-extensions/": {
             "get": {
                 "operationId": "courses_pdf_assignment_extensions_list",
-                "description": "GET lists course PDF extensions; POST creates one (instructor only).",
+                "description": "GET lists course PDF extensions; POST creates one (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -24273,7 +24273,7 @@
             },
             "post": {
                 "operationId": "courses_pdf_assignment_extensions_create",
-                "description": "GET lists course PDF extensions; POST creates one (instructor only).",
+                "description": "GET lists course PDF extensions; POST creates one (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -24409,7 +24409,7 @@
         "/api/v1/courses/{course_id}/pdf-assignment-extensions/{extension_id}/": {
             "get": {
                 "operationId": "courses_pdf_assignment_extensions_retrieve",
-                "description": "PATCH/DELETE one course PDF extension (instructor only).",
+                "description": "PATCH/DELETE one course PDF extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -24501,7 +24501,7 @@
             },
             "patch": {
                 "operationId": "courses_pdf_assignment_extensions_partial_update",
-                "description": "PATCH/DELETE one course PDF extension (instructor only).",
+                "description": "PATCH/DELETE one course PDF extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -24642,7 +24642,7 @@
             },
             "delete": {
                 "operationId": "courses_pdf_assignment_extensions_destroy",
-                "description": "PATCH/DELETE one course PDF extension (instructor only).",
+                "description": "PATCH/DELETE one course PDF extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -27837,7 +27837,7 @@
         "/api/v1/courses/{course_id}/quiz-extensions/": {
             "get": {
                 "operationId": "courses_quiz_extensions_list",
-                "description": "GET lists course quiz extensions; POST creates one (instructor only).",
+                "description": "GET lists course quiz extensions; POST creates one (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -27924,7 +27924,7 @@
             },
             "post": {
                 "operationId": "courses_quiz_extensions_create",
-                "description": "GET lists course quiz extensions; POST creates one (instructor only).",
+                "description": "GET lists course quiz extensions; POST creates one (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -28060,7 +28060,7 @@
         "/api/v1/courses/{course_id}/quiz-extensions/{extension_id}/": {
             "get": {
                 "operationId": "courses_quiz_extensions_retrieve",
-                "description": "PATCH/DELETE one course quiz extension (instructor only).",
+                "description": "PATCH/DELETE one course quiz extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -28152,7 +28152,7 @@
             },
             "patch": {
                 "operationId": "courses_quiz_extensions_partial_update",
-                "description": "PATCH/DELETE one course quiz extension (instructor only).",
+                "description": "PATCH/DELETE one course quiz extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -28293,7 +28293,7 @@
             },
             "delete": {
                 "operationId": "courses_quiz_extensions_destroy",
-                "description": "PATCH/DELETE one course quiz extension (instructor only).",
+                "description": "PATCH/DELETE one course quiz extension (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -29732,7 +29732,7 @@
         "/api/v1/courses/{course_id}/quizzes/{quiz_id}/exports/": {
             "get": {
                 "operationId": "courses_quizzes_exports_list",
-                "description": "GET export batches / POST start an export (instructor only).\n\nThe batch binds ``results_revision``, destination, and immutable\nper-learner targets captured from the released grading state; the\nworker re-verifies all of it before each remote write.",
+                "description": "GET export batches / POST start an export (policy-gated).\n\nThe batch binds ``results_revision``, destination, and immutable\nper-learner targets captured from the released grading state; the\nworker re-verifies all of it before each remote write.",
                 "parameters": [
                     {
                         "in": "path",
@@ -29827,7 +29827,7 @@
             },
             "post": {
                 "operationId": "courses_quizzes_exports_create",
-                "description": "GET export batches / POST start an export (instructor only).\n\nThe batch binds ``results_revision``, destination, and immutable\nper-learner targets captured from the released grading state; the\nworker re-verifies all of it before each remote write.",
+                "description": "GET export batches / POST start an export (policy-gated).\n\nThe batch binds ``results_revision``, destination, and immutable\nper-learner targets captured from the released grading state; the\nworker re-verifies all of it before each remote write.",
                 "parameters": [
                     {
                         "in": "path",
@@ -30055,7 +30055,7 @@
         "/api/v1/courses/{course_id}/quizzes/{quiz_id}/exports/{batch_id}/reconcile/": {
             "post": {
                 "operationId": "courses_quizzes_exports_reconcile_create",
-                "description": "POST reconcile a batch's uncertain items via provider read-back.\n\nInstructor-only. Reads the remote score back for each ``uncertain``\nitem and reclassifies it ``accepted``/``failed``; it never triggers\na remote write (ADR 0035).",
+                "description": "POST reconcile a batch's uncertain items via provider read-back.\n\nPolicy-gated. Reads the remote score back for each ``uncertain``\nitem and reclassifies it ``accepted``/``failed``; it never triggers\na remote write (ADR 0035).",
                 "parameters": [
                     {
                         "in": "path",
@@ -30188,7 +30188,7 @@
         "/api/v1/courses/{course_id}/quizzes/{quiz_id}/exports/{batch_id}/retry/": {
             "post": {
                 "operationId": "courses_quizzes_exports_retry_create",
-                "description": "POST retry a batch's definite-failure items.\n\nInstructor-only. Resets ``failed`` items to pending and re-enqueues\nthem on the course export job — accepted/sent outcomes are never\nrepeated. ``uncertain`` items must be reconciled first; a stale\nrelease, revision, destination, or active job returns 409.",
+                "description": "POST retry a batch's definite-failure items.\n\nPolicy-gated. Resets ``failed`` items to pending and re-enqueues\nthem on the course export job — accepted/sent outcomes are never\nrepeated. ``uncertain`` items must be reconciled first; a stale\nrelease, revision, destination, or active job returns 409.",
                 "parameters": [
                     {
                         "in": "path",
@@ -33344,7 +33344,7 @@
         "/api/v1/courses/{course_id}/roster/enrollments/{enrollment_id}/": {
             "patch": {
                 "operationId": "courses_roster_enrollments_partial_update",
-                "description": "Edit or locally delete a student roster enrollment (instructor only).",
+                "description": "Edit or locally delete a student roster enrollment (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -33485,7 +33485,7 @@
             },
             "delete": {
                 "operationId": "courses_roster_enrollments_destroy",
-                "description": "Edit or locally delete a student roster enrollment (instructor only).",
+                "description": "Edit or locally delete a student roster enrollment (policy-gated).",
                 "parameters": [
                     {
                         "in": "path",
@@ -33609,7 +33609,7 @@
         "/api/v1/courses/{course_id}/roster/manual/": {
             "post": {
                 "operationId": "courses_roster_manual_create",
-                "description": "Instructor-only manual addition of a student, TA, or instructor.\n\nStudent rows are CornMark-native roster records only (no login).\nStaff rows grant course membership and create a passwordless account\nplus a queued reset email when the email is not already registered\n(ADR 0130).",
+                "description": "Manual addition of a student (policy-gated) or staff member (instructor-only).\n\nStudent rows are CornMark-native roster records only (no login).\nStaff rows grant course membership and create a passwordless account\nplus a queued reset email when the email is not already registered\n(ADR 0130); learner-row writes are delegated by ADR 0136 policy.",
                 "parameters": [
                     {
                         "in": "path",
@@ -33745,7 +33745,7 @@
         "/api/v1/courses/{course_id}/roster/review/": {
             "post": {
                 "operationId": "courses_roster_review_create",
-                "description": "Instructor acknowledgment of roster ``needs_review`` flags.\n\nRoster sync flags enrollments whose identity fields, state, or section\nchanged; the instructor reviews the row and clears the flag here.\nScoped to the course — ids from other courses are rejected.",
+                "description": "Staff acknowledgment of roster ``needs_review`` flags (policy-gated).\n\nRoster sync flags enrollments whose identity fields, state, or section\nchanged; authorized staff review the row and clear the flag here.\nScoped to the course — ids from other courses are rejected.",
                 "parameters": [
                     {
                         "in": "path",
@@ -43297,9 +43297,29 @@
                     "sync_in_progress": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "can_release_grades": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "can_export_grades": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "can_manage_extensions": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "can_update_roster": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
+                    "can_export_grades",
+                    "can_manage_extensions",
+                    "can_release_grades",
+                    "can_update_roster",
                     "description",
                     "has_lms",
                     "id",
@@ -43651,6 +43671,42 @@
                         "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
                         "x-spec-enum-id": "6f4a18bc6d715b3c"
                     },
+                    "grade_release_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
+                    "grade_export_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
+                    "extension_management_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
+                    "roster_update_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
                     "regrade_request_window_days": {
                         "type": "integer",
                         "minimum": 0,
@@ -43664,6 +43720,9 @@
                 "required": [
                     "anonymous_grading",
                     "description",
+                    "extension_management_policy",
+                    "grade_export_policy",
+                    "grade_release_policy",
                     "grading_setup_edit_policy",
                     "lms_description",
                     "lms_name",
@@ -43672,6 +43731,7 @@
                     "name",
                     "regrade_request_window_days",
                     "regrade_request_window_unlimited",
+                    "roster_update_policy",
                     "rubric_default_allow_negative",
                     "rubric_default_allow_over_max",
                     "rubric_default_scoring_mode",
@@ -47707,7 +47767,7 @@
             },
             "ManualRosterAdd": {
                 "type": "object",
-                "description": "Instructor-entered person to add to the course roster (ADR 0130).",
+                "description": "Staff-entered person to add to the course roster (ADR 0130/0136).",
                 "properties": {
                     "name": {
                         "type": "string",
@@ -49020,6 +49080,42 @@
                         "type": "boolean"
                     },
                     "grading_setup_edit_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
+                    "grade_release_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
+                    "grade_export_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
+                    "extension_management_policy": {
+                        "enum": [
+                            "instructors_only",
+                            "all_staff"
+                        ],
+                        "type": "string",
+                        "description": "* `instructors_only` - Instructors only\n* `all_staff` - All staff",
+                        "x-spec-enum-id": "6f4a18bc6d715b3c"
+                    },
+                    "roster_update_policy": {
                         "enum": [
                             "instructors_only",
                             "all_staff"

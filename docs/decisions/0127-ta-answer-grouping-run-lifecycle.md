@@ -5,6 +5,7 @@
 - Affected phases: Phases 11–13 similar-answer grouping authorization and run lifecycle; no LMS export, setup, membership, or ingestion/matching permission is widened.
 - Supersedes: None.
 - Superseded by: None.
+- Amended by: [ADR 0136](0136-course-staff-action-policies.md) — LMS export mutations now follow the course grade-export policy; this answer-grouping lifecycle decision does not itself govern export.
 
 ## Context and problem
 

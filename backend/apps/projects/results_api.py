@@ -24,6 +24,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.courses import permissions as course_permissions
 from apps.courses.models import Course
 from apps.projects import results, submissions
 from apps.projects.api import RevisionOnlySerializer, _project
@@ -310,7 +311,8 @@ class ProjectReleaseView(APIView):
 
     @extend_schema(responses={200: ReleaseStateSerializer})
     def post(self, request: Request, course_id: str, project_id: int) -> Response:
-        _course, project, _membership = _project(request, course_id, project_id)
+        course, project, membership = _project(request, course_id, project_id)
+        course_permissions.require_grade_release(course=course, membership=membership)
         results.release_project(project=project, actor=cast(User, request.user))
         project.refresh_from_db()
         return Response(results.release_state_document(project))

@@ -23,6 +23,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.assignments.models import Question
+from apps.courses import permissions as course_permissions
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.grading import services
@@ -1108,7 +1109,8 @@ class GradebookExportView(APIView):
 
     Carries real student names and identifiers for Canvas's gradebook
     importer. Downloading the file grants no LMS write access; starting
-    or reconciling an LMS grade export remains instructor-only.
+    or reconciling an LMS grade export follows the course grade-export
+    policy (ADR 0136).
     """
 
     @extend_schema(responses={(200, "text/csv"): OpenApiTypes.BINARY})
@@ -1255,8 +1257,9 @@ class GradeReleaseSerializer(serializers.Serializer[Any]):
 class GradeReleaseView(APIView):
     """GET release state; POST permanently releases grades to learners.
 
-    Any course member (instructor or TA) may release — same staff scope
-    as project release. Release is course-wide and permanent-open: it
+    Instructors may always release; TAs may release when the course
+    grade-release policy delegates the action to all staff (ADR 0136).
+    Release is course-wide and permanent-open: it
     exposes each approved learner's own per-question results, rubric
     selections, and feedback on the learner grade view, independent of
     LMS export. Exam-mapped and PDF-assignment-mapped assignments both
@@ -1276,7 +1279,8 @@ class GradeReleaseView(APIView):
 
     @extend_schema(responses={200: GradeReleaseSerializer})
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
-        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        course_permissions.require_grade_release(course=course, membership=membership)
         if not services.supports_grade_release(assignment=assignment):
             raise exceptions.ValidationError(
                 {"detail": "Grades can only be released for exam-mapped or PDF assignments."}
@@ -1325,8 +1329,9 @@ class ExportBatchDetailSerializer(ExportBatchSerializer):
 class GradeExportListCreateView(APIView):
     """GET export batches / POST start an approved export (P09-04).
 
-    Members read batch history; only instructors may start an export,
-    and only against a current review approval with no blockers. The
+    Members read batch history; staff permitted by the course grade-export
+    policy may start an export, and only against a current review approval
+    with no blockers. The
     batch binds revision, destination, and immutable per-student
     targets; the Celery worker re-verifies all of it before each
     remote write.
@@ -1345,8 +1350,8 @@ class GradeExportListCreateView(APIView):
         responses={202: ExportBatchSerializer, 409: ErrorEnvelopeSerializer},
     )
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
-        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
-        _instructor_only(membership)
+        course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = services.start_export(assignment=assignment, actor=cast(User, request.user))
         payload = next(
             b for b in services.export_batches(assignment=assignment) if b["id"] == batch.pk
@@ -1357,7 +1362,7 @@ class GradeExportListCreateView(APIView):
 class GradeExportReexportView(APIView):
     """POST start a targeted re-export of diverged students (ADR 0072).
 
-    Instructor-only, same current-approval requirement as a full export.
+    Policy-gated, with the same current-approval requirement as a full export.
     Writes only the students whose latest accepted export total differs
     from the approved snapshot total — never the full roster. Students
     absent from the approved complete set stay marked: the divergence
@@ -1371,8 +1376,8 @@ class GradeExportReexportView(APIView):
         responses={202: ExportBatchSerializer, 409: ErrorEnvelopeSerializer},
     )
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
-        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
-        _instructor_only(membership)
+        course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = services.start_reexport(assignment=assignment, actor=cast(User, request.user))
         payload = next(
             b for b in services.export_batches(assignment=assignment) if b["id"] == batch.pk
@@ -1397,7 +1402,7 @@ class GradeExportDetailView(APIView):
 class GradeExportReconcileView(APIView):
     """POST reconcile a batch's uncertain items via provider read-back.
 
-    Instructor-only. Reads the remote score back for each ``uncertain``
+    Policy-gated. Reads the remote score back for each ``uncertain``
     item and reclassifies it ``accepted``/``failed``; it never triggers
     a remote write, so it is safe while other export work runs (ADR
     0035 — reconciliation before any retry of an uncertain write).
@@ -1410,8 +1415,8 @@ class GradeExportReconcileView(APIView):
         responses={200: ExportBatchDetailSerializer, 404: ErrorEnvelopeSerializer},
     )
     def post(self, request: Request, course_id: str, assignment_id: int, batch_id: int) -> Response:
-        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
-        _instructor_only(membership)
+        course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = services.reconcile_export(assignment=assignment, batch_id=batch_id)
         if batch is None:
             raise Http404
@@ -1423,7 +1428,7 @@ class GradeExportReconcileView(APIView):
 class GradeExportRetryView(APIView):
     """POST retry a batch's definite-failure items (P09-05).
 
-    Instructor-only. Resets ``failed`` items to pending and re-enqueues
+    Policy-gated. Resets ``failed`` items to pending and re-enqueues
     them on the course export job — accepted/sent outcomes are never
     repeated. ``uncertain`` items must be reconciled first; a stale
     approval, revision, destination, or active job returns 409.
@@ -1440,8 +1445,8 @@ class GradeExportRetryView(APIView):
         },
     )
     def post(self, request: Request, course_id: str, assignment_id: int, batch_id: int) -> Response:
-        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
-        _instructor_only(membership)
+        course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        course_permissions.require_grade_export(course=course, membership=membership)
         batch = services.retry_export(
             assignment=assignment, batch_id=batch_id, actor=cast(User, request.user)
         )
