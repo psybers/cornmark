@@ -41,10 +41,10 @@ Open submissions from the grading matrix and grade leaf-by-leaf in the workspace
 
 **Review & export** summarizes the current results revision. An instructor approves that exact revision before LMS export; any later score or identity change invalidates the approval, and unresolved match issues block it.
 
-Separately, an instructor can **release grades to learners**, which permanently exposes each learner's own per-question scores, rubric selections, and comments. Learners can then dispute a released grade per question; disputes appear under **Regrade requests** for staff to resolve — upheld, denied, or adjusted.
+Separately, policy-authorized staff can **release grades to learners**, permanently exposing each learner's own per-question scores, rubric selections, and comments. Learners can then dispute a released grade per question; disputes appear under **Regrade requests** for staff to resolve — upheld, denied, or adjusted.
 
 ## 7. Export
 
-On explicit instructor action, approved totals are written to the selected existing LMS assignment through **Export grades to LMS** and its inline confirmation. Partial or uncertain outcomes are recorded, never silently retried. If approved totals change after an export (for example, a resolved regrade request), the review page offers a targeted re-export action that writes just the diverged students after confirmation.
+On explicit action by staff authorized under the course grade-export policy, approved totals are written to the selected existing LMS assignment through **Export grades to LMS** and its inline confirmation. Partial or uncertain outcomes are recorded, never silently retried. If approved totals change after an export (for example, a resolved regrade request), the review page offers a targeted re-export action that writes just the diverged students after confirmation.
 
 Deeper dives: [Exam templates and outlines](exam-template-outline.md), [Scan batches and matching](scan-batches-matching.md).

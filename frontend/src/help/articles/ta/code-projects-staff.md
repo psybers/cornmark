@@ -21,7 +21,7 @@ Manual rubric criteria are configured separately. The combined test + criteria t
 
 The **Submissions** tab tracks upload processing, attempt state, groups, and staff submissions on behalf of students. Submissions run through a sandboxed harness; per-test automated results honor visibility rules. Some infrastructure or dependency failures do not count against attempt limits. Open an attempt to inspect source files, test outcomes, released output, manual scores, comments, and annotations.
 
-When group submissions are enabled, students can form groups up to the configured size. Group members share submissions, attempt limits, cooldowns, and the exported grade. You can create or edit groups from the project's **Submissions** tab, including adding a student who is not in a group yet. The course **Extensions** tab controls extra attempts and later due dates — TAs can view extensions, but only instructors can create, edit, or delete them. See [Project submissions and groups](code-project-submissions.md).
+When group submissions are enabled, students can form groups up to the configured size. Group members share submissions, attempt limits, cooldowns, and the exported grade. You can create or edit groups from the project's **Submissions** tab, including adding a student who is not in a group yet. The course **Extensions** tab controls extra attempts and later due dates. TAs can always view extensions; they can create, edit, or delete them only when the course extension-management policy allows all staff (not the default). See [Project submissions and groups](code-project-submissions.md).
 
 ## Grading
 
@@ -33,7 +33,7 @@ Grade attempts with manual criterion scores and comments, and annotate source ra
 
 The **Review & export** tab shows completion counts, distributions, per-test and per-criterion statistics, and a total-score histogram. It is also where staff release results, resolve regrade requests, and re-evaluate selected attempts when tests change — see [Project grading, review, and export](code-project-grading.md#review-release-and-export).
 
-**Release grades to learners** publishes grades course-wide so students see outcomes, automated totals, and released feedback. The action requires inline confirmation. Release is permanent, idempotent, and available to course staff including TAs.
+**Release grades to learners** publishes grades course-wide so students see outcomes, automated totals, and released feedback. The action requires inline confirmation. Release is permanent, idempotent, and available to TAs when the course grade-release policy allows all staff (the default).
 
 Regrade requests appear after release:
 
@@ -44,8 +44,8 @@ Instructors can resolve any regrade request; TAs resolve the items described abo
 
 ## What you can't do
 
-- Approve project review totals or export grades to the LMS.
-- Create, edit, or delete extensions.
+- Approve project review totals. LMS export and grade release are controlled by course policy.
+- Create, edit, or delete extensions unless the course extension-management policy allows all staff.
 - Manage course membership or settings.
 
 See [Coursework for students](code-projects-learner.md) for the student side.

@@ -31,6 +31,6 @@ Learners get one autosaving attempt per quiz inside the open window; timed attem
 
 ## Review, release, and export
 
-**Review & export** releases grades to learners (permanent and course-wide), handles regrade requests filed after release, and — for instructors — exports released totals to the LMS. Release also closes quiz starts, edits, and submissions. See [Quiz grading, review, and export](quiz-grading.md#review-release-and-export).
+**Review & export** releases grades to learners (permanent and course-wide, subject to the course grade-release policy), handles regrade requests filed after release, and exports released totals to the LMS subject to the course grade-export policy. Release also closes quiz starts, edits, and submissions. See [Quiz grading, review, and export](quiz-grading.md#review-release-and-export).
 
 See [Quizzes for students](quizzes-learner.md) for the learner side.

@@ -25,7 +25,7 @@ The **Tests** tab authors automated tests — unit-test source, CLI cases, and f
 
 ## Submissions
 
-The **Submissions** tab tracks upload processing, attempt state, and staff submissions on behalf of students; group submissions share attempts, limits, and the exported grade, and instructors can grant extra attempts or later due dates through course extensions. See [Project submissions and groups](code-project-submissions.md).
+The **Submissions** tab tracks upload processing, attempt state, and staff submissions on behalf of students; group submissions share attempts, limits, and the exported grade, and staff authorized by the course extension-management policy can grant extra attempts or later due dates through course extensions. See [Project submissions and groups](code-project-submissions.md).
 
 ## Grading
 
@@ -35,6 +35,6 @@ The **Grading** tab is a roster matrix of automated-test outcomes and manual-cri
 
 The **Review & export** tab shows score distributions and per-test statistics, and is where staff release results (permanent and course-wide), resolve regrade requests, re-evaluate attempts after test changes, approve revisions, and export approved totals to the LMS. See [Project grading, review, and export](code-project-grading.md#review-release-and-export).
 
-Review approval, LMS export, and extension management remain instructor-only. TAs can grade and release grades; for regrade requests, instructors can resolve any item, while TAs resolve criterion items they last graded and automated-test disputes by re-running or denying them as ineligible.
+Review approval remains instructor-only. Course policies control TA LMS export, grade release, and extension management. For regrade requests, instructors can resolve any item, while TAs resolve criterion items they last graded and automated-test disputes by re-running or denying them as ineligible.
 
 See [Code projects for students](code-projects-learner.md) for the student side.

@@ -11,14 +11,14 @@ Everything in CornMark happens inside a **course**. Staff see a list of their co
 
 Courses normally come from an LMS sync or an LTI launch, but instructors can also choose **New course** to create a CornMark-native course with no LMS connection. Disconnected courses support the same assignment types; learners join by invite code and LMS sync, submission import, and grade export stay unavailable unless the course is later linked to an LMS.
 
-Instructors edit course settings such as name/description/term/year, **anonymous grading**, default rubric scoring, and the **regrade-request window** — how many days after grade release learners may file regrade requests (default 14; 0 disables new requests). Individual assignments, quizzes, and projects can override the course default in their own settings. TAs cannot change the course default, but can edit assessment-level operational settings where that domain shares configuration with them.
+Instructors edit course settings such as name/description/term/year, **anonymous grading**, default rubric scoring, **staff-action permission policies** (grade release, LMS export, extensions, and learner-roster updates), and the **regrade-request window** — how many days after grade release learners may file regrade requests (default 14; 0 disables new requests). Individual assignments, quizzes, and projects can override the course default in their own settings. TAs cannot change the course default, but can edit assessment-level operational settings where that domain shares configuration with them.
 
 ![Course overview page](images/course-overview.png)
 
 ## Staff roles
 
 - **Instructor** — full control: course setup, membership, exam templates, grading setup, review approval, post-grading identity corrections, and grade export.
-- **TA** — can create an exam for an existing assignment, edit exam regrade-window settings, delete an unused exam configuration, upload scan batches, match packets, grade, review, download review/gradebook-import CSV files, and approve/reject/revoke student join requests, but cannot edit structural setup or later template revisions/versions, perform post-grading identity corrections, manage instructor/TA membership or invites, approve review for export, or export grades to the LMS.
+- **TA** — can create an exam for an existing assignment, edit exam regrade-window settings, delete an unused exam configuration, upload scan batches, match packets, grade, review, download review/gradebook-import CSV files, and approve/reject/revoke student join requests. Course settings control whether TAs may also release grades, export grades to the LMS, manage extensions, and update learner roster rows. TAs cannot edit structural setup or later template revisions/versions, perform post-grading identity corrections, manage instructor/TA membership or invites, approve review for export, or change course permission settings.
 
 Staff accounts are administered by a superadmin. Instructors can add existing users to a course or use **Add person** on the roster to add an instructor/TA; when that email has no account, CornMark creates one without a password and emails a reset link. An email already used for a learner account cannot be added as staff through this form. A staff flag alone does not grant access to any course.
 

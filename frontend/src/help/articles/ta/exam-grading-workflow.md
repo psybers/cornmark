@@ -5,7 +5,7 @@ category: Exam grading
 order: 10
 ---
 
-As a TA you work inside the same exam pipeline instructors use — **Outline → Template → Batches → Matches → Grading → Review**. You can create an exam for an existing assignment by uploading its initial blank PDF, edit its regrade-request window, delete the configuration while it has no scan batches or learner submission work, upload scan batches, inspect and correct packet/page order, review OCR suggestions, verify or override student matches, grade, review totals, and download CSVs. Later template replacement/region/version management, post-grading identity correction, review approval, and LMS export remain instructor-only.
+As a TA you work inside the same exam pipeline instructors use — **Outline → Template → Batches → Matches → Grading → Review**. You can create an exam for an existing assignment by uploading its initial blank PDF, edit its regrade-request window, delete the configuration while it has no scan batches or learner submission work, upload scan batches, inspect and correct packet/page order, review OCR suggestions, verify or override student matches, grade, review totals, and download CSVs. Later template replacement/region/version management, post-grading identity correction, and review approval remain instructor-only. LMS export depends on the course grade-export policy.
 
 ## Settings
 
@@ -25,9 +25,9 @@ Open submissions from the grading matrix and grade leaf-by-leaf in the workspace
 
 ## Review and learner release
 
-**Review & export** summarizes the current results revision — eligible submissions, per-question statistics, and downloadable review/gradebook-import CSV files. You can view it and download either CSV at any time, but only an instructor can approve a revision for export.
+**Review & export** summarizes the current results revision — eligible submissions, per-question statistics, and downloadable review/gradebook-import CSV files. You can view it and download either CSV at any time, but only an instructor can approve a revision for export. Starting or repairing the LMS export itself depends on the course grade-export policy.
 
-You can **release grades to learners**, which permanently exposes each learner's own per-question scores, rubric selections, and comments on their exam view. Release is a course-staff action and cannot be undone.
+When the course grade-release policy allows all staff (the default), you can **release grades to learners**, permanently exposing each learner's own per-question scores, rubric selections, and comments on their exam view. Release cannot be undone.
 
 ## Regrade requests
 
@@ -37,7 +37,7 @@ Once grades are released, learners can dispute a question. Disputes appear under
 
 - Edit the outline, rubric setup, course settings, or non-exam assignment structure.
 - Replace the blank template or edit template regions/revisions/versions after creation, or perform post-grading identity corrections.
-- Approve review results or export grades to the LMS.
+- Approve review results. LMS export and grade release are controlled by course policy.
 - Manage course membership or settings.
 
 Deeper dives: [Exam templates and outlines](exam-template-outline.md), [Scan batches and matching](scan-batches-matching.md).
