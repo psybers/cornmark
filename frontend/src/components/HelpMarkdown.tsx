@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { isValidElement } from "react";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { Link } from "react-router";
 
 import { HELP_IMAGES } from "../lib/help";
@@ -54,7 +55,9 @@ const components = {
 export function HelpMarkdown({ text }: { text: string }) {
   return (
     <div className="help-body">
-      <ReactMarkdown components={components}>{text}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+        {text}
+      </ReactMarkdown>
     </div>
   );
 }

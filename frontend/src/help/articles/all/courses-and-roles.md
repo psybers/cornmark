@@ -18,7 +18,9 @@ Instructors edit course settings such as name/description/term/year, **anonymous
 ## Staff roles
 
 - **Instructor** — full control: course setup, membership, exam templates, grading setup, review approval, post-grading identity corrections, and grade export.
-- **TA** — can create an exam for an existing assignment, edit exam regrade-window settings, delete an unused exam configuration, upload scan batches, match packets, grade, review, download review/gradebook-import CSV files, and approve/reject/revoke student join requests, but cannot edit structural setup or later template revisions/versions, perform post-grading identity corrections, manage instructor/TA membership or invites, approve review for export, or export grades to the LMS.
+- **TA** — shares much of the operational workflow: creating an exam for an existing assignment, editing exam regrade-window settings, deleting an unused exam configuration, uploading scan batches, matching packets, grading, reviewing, downloading review/gradebook-import CSV files, and approving/rejecting/revoking student join requests. Structural boundaries stay with instructors — later template revisions/versions, post-grading identity corrections, instructor/TA membership and invites, and review approval — while several other capabilities (roster updates, grade release and export, extensions, grading-setup editing) are configurable per course.
+
+See the [staff permissions matrix](staff-permissions.md) for the exact capability-by-capability breakdown, including which permissions instructors can delegate or restrict in course settings.
 
 Staff accounts are administered by a superadmin. Instructors can add existing users to a course or use **Add person** on the roster to add an instructor/TA; when that email has no account, CornMark creates one without a password and emails a reset link. An email already used for a learner account cannot be added as staff through this form. A staff flag alone does not grant access to any course.
 
@@ -26,9 +28,9 @@ Staff accounts are administered by a superadmin. Instructors can add existing us
 
 The course **roster** is the list of students synced from the institution's LMS, manually added by an instructor, or — for a disconnected course — added through approved join requests. Student roster entries are not login accounts — they are the identities that scanned exam packets are matched against. Manually added rows show a **Manual** badge and are not changed by LMS roster sync. They can be graded in CornMark, but they are not LMS people: grade export does not write their scores to the LMS, and gradebook-import CSV output omits their local generated IDs.
 
-Instructors can use each row's actions to correct or remove people. Manual students allow name, email/login ID, and SIS ID edits. LMS-synced student identity fields stay locked because the LMS owns them. Staff can be switched between instructor and TA, but students cannot be converted into staff from the roster. Deleting an unused student removes the local row; deleting one referenced by grading or workflow history marks it inactive instead so the history remains intact. LMS-backed rows may reappear or regain provider-owned values on the next roster sync.
+Course staff can use each row's actions to correct or remove people (unless the course restricts roster updates to instructors only — see the [staff permissions matrix](staff-permissions.md)). Manual students allow name, email/login ID, and SIS ID edits. LMS-synced student identity fields stay locked because the LMS owns them. Staff can be switched between instructor and TA, but students cannot be converted into staff from the roster. Deleting an unused student removes the local row; deleting one referenced by grading or workflow history marks it inactive instead so the history remains intact. LMS-backed rows may reappear or regain provider-owned values on the next roster sync.
 
-When a roster sync detects a changed name, institutional ID, enrollment state, or section, the row shows a **Changed — review** badge. Instructors check the row and clear the flag with **Mark reviewed** (or **Mark all reviewed** for the whole list); the flag stays until then.
+When a roster sync detects a changed name, institutional ID, enrollment state, or section, the row shows a **Changed — review** badge. Staff check the row and clear the flag with **Mark reviewed** (or **Mark all reviewed** for the whole list); the flag stays until then.
 
 ![Course roster page](images/course-roster.png)
 
