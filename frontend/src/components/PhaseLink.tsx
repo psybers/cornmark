@@ -13,13 +13,15 @@ export function PhaseLink({
   children: ReactNode;
 }) {
   if (!enabled) {
+    // The reason must be persistent visible page content: keyboard, touch,
+    // and screen-reader users cannot rely on a `title` tooltip on an
+    // unfocusable element (A11Y-25).
     return (
-      <span
-        className="cursor-not-allowed text-slate-600"
-        title={hint}
-        aria-disabled="true"
-      >
+      <span className="cursor-not-allowed text-slate-600" aria-disabled="true">
         {children}
+        {hint ? (
+          <span className="ml-1 text-xs text-slate-600">({hint})</span>
+        ) : null}
       </span>
     );
   }

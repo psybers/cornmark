@@ -342,7 +342,6 @@ export function CodeProjectPage() {
               size="md"
               className="cursor-not-allowed border-red-300 text-red-300"
               disabled
-              title={project.delete_blocker ?? undefined}
             >
               Delete project
             </Button>

@@ -318,11 +318,6 @@ export function VerifyMatchesPage() {
             <span>{selectedPackets.length} selected</span>
             <Button variant="success" size="sm"
               disabled={bulkBusy || suggestedPicks.length === 0}
-              title={
-                suggestedPicks.length === 0
-                  ? "No selected packet has an OCR suggestion to confirm."
-                  : undefined
-              }
               onClick={() => {
                 void runBulk(
                   suggestedPicks.map((p) => ({
@@ -337,6 +332,11 @@ export function VerifyMatchesPage() {
               Confirm {suggestedPicks.length} suggestion
               {suggestedPicks.length === 1 ? "" : "s"}
             </Button>
+            {suggestedPicks.length === 0 ? (
+              <span className="text-xs text-slate-600">
+                No selected packet has an OCR suggestion to confirm.
+              </span>
+            ) : null}
             <Button variant="primary" size="sm"
               onClick={() => {
                 setBulkMode("confirm");

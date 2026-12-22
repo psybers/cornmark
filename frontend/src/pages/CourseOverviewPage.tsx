@@ -190,13 +190,19 @@ function SyncPanel({
           </StatusText>
         </div>
         {canSync ? (
-          <Button variant="primary" size="lg"
-            disabled={!lmsLinked || activeJob}
-            title={lmsLinked ? undefined : "Course is not linked to an LMS"}
-            onClick={() => void onSync()}
-          >
-            {activeJob ? "Syncing…" : actionLabel}
-          </Button>
+          <div className="flex flex-col items-end gap-1">
+            <Button variant="primary" size="lg"
+              disabled={!lmsLinked || activeJob}
+              onClick={() => void onSync()}
+            >
+              {activeJob ? "Syncing…" : actionLabel}
+            </Button>
+            {!lmsLinked ? (
+              <span className="text-xs text-slate-600">
+                Course is not linked to an LMS
+              </span>
+            ) : null}
+          </div>
         ) : null}
       </div>
       <div className="mt-2 space-y-1 text-sm">
