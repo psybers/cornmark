@@ -48701,7 +48701,7 @@
                     "email": {
                         "type": "string",
                         "format": "email",
-                        "maxLength": 255
+                        "maxLength": 254
                     },
                     "enrollment_ids": {
                         "type": "array",
