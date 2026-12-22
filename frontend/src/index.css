@@ -70,7 +70,12 @@
   outline-offset: 1px;
 }
 
-/* Compact Markdown styling for annotation bodies. */
+/* Compact Markdown styling for annotation bodies. User-authored content
+   may contain long paths or tokens; wrapping it prevents narrow-viewport
+   overflow while pre blocks remain independently scrollable. */
+.annotation-body {
+  overflow-wrap: anywhere;
+}
 .annotation-body > :first-child {
   margin-top: 0;
 }

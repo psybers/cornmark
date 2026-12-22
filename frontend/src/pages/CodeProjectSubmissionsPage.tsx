@@ -20,6 +20,7 @@ import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
 import { Button } from "../components/Button";
+import { ScrollRegion } from "../components/ScrollRegion";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -186,7 +187,7 @@ export function CodeProjectSubmissionsPage() {
             />
           </div>
         ) : (
-          <div className="mt-3 overflow-x-auto">
+          <ScrollRegion label="Submissions table" className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-sm tabular-nums">
               <thead className="border-b border-slate-200 bg-slate-50">
                 <tr>
@@ -237,7 +238,7 @@ export function CodeProjectSubmissionsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
         )}
       </section>
 

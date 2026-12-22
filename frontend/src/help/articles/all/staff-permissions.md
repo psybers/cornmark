@@ -27,7 +27,7 @@ Instructors can always do everything listed below, so the matrix focuses on what
 | Grading setup editing | Off | Editing exam/PDF-assignment outlines and rubrics, copying rubrics, and publishing grading setup. Has a per-assignment override. |
 | Grade release | On | Releasing grades and feedback course-wide. |
 | LMS grade export | On | Starting exports to the LMS, re-exporting, retrying, and reconciling uncertain outcomes. |
-| Extension management | Off | Creating, editing, and deleting extensions — later due dates or, for code projects, extra attempts. |
+| Extension management | Off | Creating, editing, and deleting extensions — later due dates, extra timed-attempt minutes on quizzes, or extra attempts on code projects. |
 | Learner roster updates | On | Editing or deleting student roster rows, marking roster changes reviewed, and manually adding students. |
 
 ## Course administration and roster
@@ -95,7 +95,7 @@ The grading-setup setting covers the shared outline/rubric pipeline used by scan
 
 | Capability | Instructor | TA |
 | --- | --- | --- |
-| Create, edit, or delete extensions — later deadlines or extra attempts | Yes | Off |
+| Create, edit, or delete extensions — later deadlines, quiz extra time, or project extra attempts | Yes | Off |
 | Resolve any regrade request | Yes | No |
 | Resolve a regrade request on work they graded themselves | Yes | Yes |
 | Re-run automated tests to resolve a test dispute | Yes | Yes |

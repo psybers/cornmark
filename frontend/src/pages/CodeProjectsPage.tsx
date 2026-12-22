@@ -45,8 +45,10 @@ import { getLanguageUi } from "../lib/languages";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { ModalDialog } from "../components/ModalDialog";
 import { formatPoints } from "../lib/points";
 import { type DuplicationCourseRow } from "../lib/duplication";
+import { ScrollRegion } from "../components/ScrollRegion";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -156,7 +158,7 @@ export function CodeProjectsPage() {
         title="Code projects"
         description="Instructors and TAs can configure tests, criteria, and publishing."
         actions={
-          isStaff && !showCreate && !showDuplicate ? (
+          isStaff ? (
             <>
               <DuplicateAction enabled={canDuplicate} onClick={() => setShowDuplicate(true)} />
               <Button variant="primary" size="lg"
@@ -227,7 +229,7 @@ export function CodeProjectsPage() {
           }
         />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <ScrollRegion label="Code projects table" className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
@@ -291,7 +293,7 @@ export function CodeProjectsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       )}
     </div>
   );
@@ -435,259 +437,264 @@ function CreateProjectForm({
   }
 
   return (
-    <form
-      onSubmit={(e) => void handleSubmit(e)}
-      className="space-y-4 rounded-lg border border-slate-200 bg-white p-6"
-      aria-label="New code project"
+    <ModalDialog
+      ariaLabelledBy="create-project-title"
+      className="w-full max-w-3xl"
+      onClose={onCancel}
     >
-      <h2 className="text-lg font-semibold">New code project</h2>
-      <FieldErrorSummary errors={fieldErrors} targets={CREATE_PROJECT_FIELD_TARGETS} />
-      <FormError message={formError} className="text-sm text-red-700" />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="cp-language" className="block text-sm font-medium">
-            Language
-          </label>
-          <select
-            id="cp-language"
-            required
-            value={language}
-            onChange={(e) => {
-              setLanguage(e.target.value);
-              clearFieldError("language");
-            }}
-            {...fieldErrorProps("cp-language", fieldErrors.language)}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          >
-            <option value="" disabled>
-              Select a language…
-            </option>
-            {languages.map((l) => (
-              <option key={l.name} value={l.name}>
-                {l.label}
-              </option>
-            ))}
-          </select>
-          <FieldErrors id="cp-language" messages={fieldErrors.language} />
-          <p className="mt-1 text-xs text-slate-600">
-            Can be changed later until the project has submissions.
-          </p>
-          {languages.length === 0 ? (
-            <InlineError size="xs" className="mt-1">
-              No code-project languages are currently enabled.
-            </InlineError>
-          ) : null}
-        </div>
-        <div>
-          <label htmlFor="cp-assignment" className="block text-sm font-medium">
-            {hasLms ? "LMS assignment" : "Assignment"}
-          </label>
-          <select
-            id="cp-assignment"
-            required
-            value={assignmentId}
-            onChange={(e) => {
-              setAssignmentId(e.target.value);
-              clearFieldError("assignment_id");
-              const selected = assignments.find((a) => a.id === e.target.value);
-              // Prefill the project window from the LMS assignment's
-              // availability dates, shown in the course timezone like
-              // LMS; leave fields untouched when unset.
-              if (selected?.unlock_at) setOpenAt(formatInTimeZone(selected.unlock_at, timeZone));
-              if (selected?.due_at) setDueAt(formatInTimeZone(selected.due_at, timeZone));
-            }}
-            {...fieldErrorProps("cp-assignment", fieldErrors.assignment_id)}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          >
-            <option value="">Select an assignment…</option>
-            {canCreateLocal ? (
-              <option value={NEW_LOCAL_ASSIGNMENT}>
-                + New CornMark assignment…
-              </option>
-            ) : null}
-            {assignments.map((a) => {
-              const linked = linkedAssignmentIds.has(Number(a.id));
-              const exam = a.has_template;
-              const pdf = a.has_pdf_assignment;
-              const quiz = a.has_quiz;
-              const reason = linked
-                ? "already a project"
-                : exam
-                  ? "already an exam"
-                  : pdf
-                    ? "already a direct-upload assignment"
-                    : quiz
-                      ? "already a quiz"
-                      : null;
-              return (
-                <option key={a.id} value={a.id} disabled={reason !== null}>
-                  {a.name} ({formatPoints(a.points_possible)}){reason ? ` — ${reason}` : ""}
-                </option>
-              );
-            })}
-          </select>
-          <FieldErrors id="cp-assignment" messages={fieldErrors.assignment_id} />
-          <p className="mt-1 text-xs text-slate-600">
-            {hasLms
-              ? canCreateLocal
-                ? "Projects link to an existing LMS assignment or a new CornMark assignment. An assignment worth 0 points cannot be published with scored tests. LMS dates are shown in the course timezone."
-                : "Projects link to an existing LMS assignment; CornMark never creates assignments. An assignment worth 0 points cannot be published with scored tests. LMS dates are shown in the course timezone."
-              : "Projects link to a CornMark assignment. An assignment worth 0 points cannot be published with scored tests. Dates are shown in the course timezone."}
-          </p>
-          {isNewLocalAssignment(assignmentId) ? (
-            <div className="mt-3">
-              <LocalAssignmentFields
-                idPrefix="cp-new-assignment"
-                name={newName}
-                points={newPoints}
-                onNameChange={(value) => {
-                  setNewName(value);
-                  clearFieldError("name");
-                }}
-                onPointsChange={(value) => {
-                  setNewPoints(value);
-                  clearFieldError("points_possible");
-                }}
-                nameErrors={fieldErrors.name}
-                pointsErrors={fieldErrors.points_possible}
-              />
-            </div>
-          ) : null}
-        </div>
-        <div>
-          <label htmlFor="cp-open-at" className="block text-sm font-medium">
-            Opens at (optional)
-          </label>
-          <input
-            id="cp-open-at"
-            type="datetime-local"
-            value={openAt}
-            onChange={(e) => {
-              setOpenAt(e.target.value);
-              clearFieldError("open_at");
-            }}
-            {...fieldErrorProps("cp-open-at", fieldErrors.open_at)}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          />
-          <FieldErrors id="cp-open-at" messages={fieldErrors.open_at} />
-        </div>
-        <div>
-          <label htmlFor="cp-due-at" className="block text-sm font-medium">
-            Due at (optional)
-          </label>
-          <input
-            id="cp-due-at"
-            type="datetime-local"
-            value={dueAt}
-            onChange={(e) => {
-              setDueAt(e.target.value);
-              clearFieldError("due_at");
-            }}
-            {...fieldErrorProps("cp-due-at", fieldErrors.due_at)}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          />
-          <FieldErrors id="cp-due-at" messages={fieldErrors.due_at} />
-        </div>
-        <div>
-          <label htmlFor="cp-attempt-limit" className="block text-sm font-medium">
-            Attempt limit
-          </label>
-          <input
-            id="cp-attempt-limit"
-            type="number"
-            min={1}
-            step={1}
-            value={attemptLimit}
-            onChange={(e) => {
-              setAttemptLimit(e.target.value);
-              clearFieldError("attempt_limit");
-            }}
-            {...fieldErrorProps("cp-attempt-limit", fieldErrors.attempt_limit)}
-            placeholder="Unlimited"
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          />
-          <FieldErrors id="cp-attempt-limit" messages={fieldErrors.attempt_limit} />
-        </div>
-        <div>
-          <label htmlFor="cp-cooldown" className="block text-sm font-medium">
-            Cooldown between attempts (seconds, optional)
-          </label>
-          <input
-            id="cp-cooldown"
-            type="number"
-            min={1}
-            step={1}
-            value={cooldownSeconds}
-            onChange={(e) => {
-              setCooldownSeconds(e.target.value);
-              clearFieldError("cooldown");
-            }}
-            {...fieldErrorProps("cp-cooldown", fieldErrors.cooldown)}
-            placeholder="None"
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          />
-          <FieldErrors id="cp-cooldown" messages={fieldErrors.cooldown} />
-        </div>
-        {supportsDependencies ? (
-          <div className="space-y-2">
-            <div>
-              <label htmlFor="cp-packages" className="block text-sm font-medium">
-                Required packages (one per line, optional)
-              </label>
-              <textarea
-                id="cp-packages"
-                value={packages}
-                onChange={(e) => {
-                  setPackages(e.target.value);
-                  clearFieldError("required_packages");
-                }}
-                {...fieldErrorProps("cp-packages", fieldErrors.required_packages)}
-                rows={3}
-                placeholder={packagesPlaceholder}
-                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 font-mono text-sm"
-              />
-              <FieldErrors id="cp-packages" messages={fieldErrors.required_packages} />
-              <p className="mt-1 text-xs text-slate-600">
-                Instructor-mandated packages every submission must satisfy; student requirements may
-                only add to these.
-              </p>
-            </div>
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input
-                id="cp-allow-student-dependencies"
-                type="checkbox"
-                checked={allowStudentDeps}
-                onChange={(e) => {
-                  setAllowStudentDeps(e.target.checked);
-                  clearFieldError("allow_student_dependencies");
-                }}
-                {...fieldErrorProps("cp-allow-student-dependencies", fieldErrors.allow_student_dependencies)}
-              />
-              Allow students to add dependencies
+      <form
+        onSubmit={(e) => void handleSubmit(e)}
+        className="space-y-4"
+      >
+        <h2 id="create-project-title" className="text-lg font-semibold">New code project</h2>
+        <FieldErrorSummary errors={fieldErrors} targets={CREATE_PROJECT_FIELD_TARGETS} />
+        <FormError message={formError} className="text-sm text-red-700" />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="cp-language" className="block text-sm font-medium">
+              Language
             </label>
-            <FieldErrors id="cp-allow-student-dependencies" messages={fieldErrors.allow_student_dependencies} />
+            <select
+              id="cp-language"
+              required
+              value={language}
+              onChange={(e) => {
+                setLanguage(e.target.value);
+                clearFieldError("language");
+              }}
+              {...fieldErrorProps("cp-language", fieldErrors.language)}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            >
+              <option value="" disabled>
+                Select a language…
+              </option>
+              {languages.map((l) => (
+                <option key={l.name} value={l.name}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+            <FieldErrors id="cp-language" messages={fieldErrors.language} />
+            <p className="mt-1 text-xs text-slate-600">
+              Can be changed later until the project has submissions.
+            </p>
+            {languages.length === 0 ? (
+              <InlineError size="xs" className="mt-1">
+                No code-project languages are currently enabled.
+              </InlineError>
+            ) : null}
           </div>
-        ) : null}
-      </div>
-      <div className="flex gap-2">
-        <Button
-          variant="primary"
-          size="lg"
-          type="submit"
-          disabled={submitting || !language || !assignmentId || languages.length === 0}
-        >
-          {submitting ? "Creating…" : "Create project"}
-        </Button>
-        <Button
-          variant="secondary"
-          size="lg"
-          type="button"
-          onClick={onCancel}
-        >
-          Cancel
-        </Button>
-      </div>
-    </form>
+          <div>
+            <label htmlFor="cp-assignment" className="block text-sm font-medium">
+              {hasLms ? "LMS assignment" : "Assignment"}
+            </label>
+            <select
+              id="cp-assignment"
+              required
+              value={assignmentId}
+              onChange={(e) => {
+                setAssignmentId(e.target.value);
+                clearFieldError("assignment_id");
+                const selected = assignments.find((a) => a.id === e.target.value);
+                // Prefill the project window from the LMS assignment's
+                // availability dates, shown in the course timezone like
+                // LMS; leave fields untouched when unset.
+                if (selected?.unlock_at) setOpenAt(formatInTimeZone(selected.unlock_at, timeZone));
+                if (selected?.due_at) setDueAt(formatInTimeZone(selected.due_at, timeZone));
+              }}
+              {...fieldErrorProps("cp-assignment", fieldErrors.assignment_id)}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            >
+              <option value="">Select an assignment…</option>
+              {canCreateLocal ? (
+                <option value={NEW_LOCAL_ASSIGNMENT}>
+                  + New CornMark assignment…
+                </option>
+              ) : null}
+              {assignments.map((a) => {
+                const linked = linkedAssignmentIds.has(Number(a.id));
+                const exam = a.has_template;
+                const pdf = a.has_pdf_assignment;
+                const quiz = a.has_quiz;
+                const reason = linked
+                  ? "already a project"
+                  : exam
+                    ? "already an exam"
+                    : pdf
+                      ? "already a direct-upload assignment"
+                      : quiz
+                        ? "already a quiz"
+                        : null;
+                return (
+                  <option key={a.id} value={a.id} disabled={reason !== null}>
+                    {a.name} ({formatPoints(a.points_possible)}){reason ? ` — ${reason}` : ""}
+                  </option>
+                );
+              })}
+            </select>
+            <FieldErrors id="cp-assignment" messages={fieldErrors.assignment_id} />
+            <p className="mt-1 text-xs text-slate-600">
+              {hasLms
+                ? canCreateLocal
+                  ? "Projects link to an existing LMS assignment or a new CornMark assignment. An assignment worth 0 points cannot be published with scored tests. LMS dates are shown in the course timezone."
+                  : "Projects link to an existing LMS assignment; CornMark never creates assignments. An assignment worth 0 points cannot be published with scored tests. LMS dates are shown in the course timezone."
+                : "Projects link to a CornMark assignment. An assignment worth 0 points cannot be published with scored tests. Dates are shown in the course timezone."}
+            </p>
+            {isNewLocalAssignment(assignmentId) ? (
+              <div className="mt-3">
+                <LocalAssignmentFields
+                  idPrefix="cp-new-assignment"
+                  name={newName}
+                  points={newPoints}
+                  onNameChange={(value) => {
+                    setNewName(value);
+                    clearFieldError("name");
+                  }}
+                  onPointsChange={(value) => {
+                    setNewPoints(value);
+                    clearFieldError("points_possible");
+                  }}
+                  nameErrors={fieldErrors.name}
+                  pointsErrors={fieldErrors.points_possible}
+                />
+              </div>
+            ) : null}
+          </div>
+          <div>
+            <label htmlFor="cp-open-at" className="block text-sm font-medium">
+              Opens at (optional)
+            </label>
+            <input
+              id="cp-open-at"
+              type="datetime-local"
+              value={openAt}
+              onChange={(e) => {
+                setOpenAt(e.target.value);
+                clearFieldError("open_at");
+              }}
+              {...fieldErrorProps("cp-open-at", fieldErrors.open_at)}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <FieldErrors id="cp-open-at" messages={fieldErrors.open_at} />
+          </div>
+          <div>
+            <label htmlFor="cp-due-at" className="block text-sm font-medium">
+              Due at (optional)
+            </label>
+            <input
+              id="cp-due-at"
+              type="datetime-local"
+              value={dueAt}
+              onChange={(e) => {
+                setDueAt(e.target.value);
+                clearFieldError("due_at");
+              }}
+              {...fieldErrorProps("cp-due-at", fieldErrors.due_at)}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <FieldErrors id="cp-due-at" messages={fieldErrors.due_at} />
+          </div>
+          <div>
+            <label htmlFor="cp-attempt-limit" className="block text-sm font-medium">
+              Attempt limit
+            </label>
+            <input
+              id="cp-attempt-limit"
+              type="number"
+              min={1}
+              step={1}
+              value={attemptLimit}
+              onChange={(e) => {
+                setAttemptLimit(e.target.value);
+                clearFieldError("attempt_limit");
+              }}
+              {...fieldErrorProps("cp-attempt-limit", fieldErrors.attempt_limit)}
+              placeholder="Unlimited"
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <FieldErrors id="cp-attempt-limit" messages={fieldErrors.attempt_limit} />
+          </div>
+          <div>
+            <label htmlFor="cp-cooldown" className="block text-sm font-medium">
+              Cooldown between attempts (seconds, optional)
+            </label>
+            <input
+              id="cp-cooldown"
+              type="number"
+              min={1}
+              step={1}
+              value={cooldownSeconds}
+              onChange={(e) => {
+                setCooldownSeconds(e.target.value);
+                clearFieldError("cooldown");
+              }}
+              {...fieldErrorProps("cp-cooldown", fieldErrors.cooldown)}
+              placeholder="None"
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <FieldErrors id="cp-cooldown" messages={fieldErrors.cooldown} />
+          </div>
+          {supportsDependencies ? (
+            <div className="space-y-2">
+              <div>
+                <label htmlFor="cp-packages" className="block text-sm font-medium">
+                  Required packages (one per line, optional)
+                </label>
+                <textarea
+                  id="cp-packages"
+                  value={packages}
+                  onChange={(e) => {
+                    setPackages(e.target.value);
+                    clearFieldError("required_packages");
+                  }}
+                  {...fieldErrorProps("cp-packages", fieldErrors.required_packages)}
+                  rows={3}
+                  placeholder={packagesPlaceholder}
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 font-mono text-sm"
+                />
+                <FieldErrors id="cp-packages" messages={fieldErrors.required_packages} />
+                <p className="mt-1 text-xs text-slate-600">
+                  Instructor-mandated packages every submission must satisfy; student requirements may
+                  only add to these.
+                </p>
+              </div>
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input
+                  id="cp-allow-student-dependencies"
+                  type="checkbox"
+                  checked={allowStudentDeps}
+                  onChange={(e) => {
+                    setAllowStudentDeps(e.target.checked);
+                    clearFieldError("allow_student_dependencies");
+                  }}
+                  {...fieldErrorProps("cp-allow-student-dependencies", fieldErrors.allow_student_dependencies)}
+                />
+                Allow students to add dependencies
+              </label>
+              <FieldErrors id="cp-allow-student-dependencies" messages={fieldErrors.allow_student_dependencies} />
+            </div>
+          ) : null}
+        </div>
+        <div className="flex gap-2">
+          <Button
+            variant="primary"
+            size="lg"
+            type="submit"
+            disabled={submitting || !language || !assignmentId || languages.length === 0}
+          >
+            {submitting ? "Creating…" : "Create project"}
+          </Button>
+          <Button
+            variant="secondary"
+            size="lg"
+            type="button"
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </ModalDialog>
   );
 }
 

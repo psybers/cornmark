@@ -61,6 +61,7 @@ import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
+import { isInsideScrollRegion, ScrollablePre, ScrollRegion, useScrollableFocus } from "../components/ScrollRegion";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -135,8 +136,8 @@ function ManualScoreRow({
   }
 
   return (
-    <tr className="border-t border-slate-100 align-top">
-      <th scope="row" className="px-3 py-2 text-left font-normal">
+    <tr className="border-t border-slate-100 align-top max-sm:block max-sm:space-y-2 max-sm:px-2 max-sm:py-3">
+      <th scope="row" className="px-3 py-2 text-left font-normal max-sm:block max-sm:p-0">
         <div className="font-medium">{criterion.name}</div>
         <div className="text-xs text-slate-600">
           max {formatPoints(criterion.max_points)}
@@ -164,31 +165,45 @@ function ManualScoreRow({
           <StatusText className="mt-1 text-xs text-emerald-700">Saved.</StatusText>
         ) : null}
       </th>
-      <td className="px-3 py-2">
+      <td className="px-3 py-2 max-sm:block max-sm:p-0">
+        <label
+          htmlFor={`score-${criterion.stable_key}`}
+          className="mb-1 block text-xs font-semibold text-slate-600 sm:hidden"
+        >
+          Manual score
+        </label>
         <input
+          id={`score-${criterion.stable_key}`}
           type="text"
           inputMode="decimal"
           value={score}
           onChange={(e) => setScore(e.target.value)}
           placeholder="score"
-          aria-label={`Score for ${criterion.name}`}
-          className="w-24 rounded border border-slate-300 px-2 py-1 text-sm"
+          aria-label={`Manual score for ${criterion.name}`}
+          className="w-20 rounded border border-slate-300 px-2 py-1 text-sm sm:w-24"
         />
       </td>
-      <td className="px-3 py-2">
+      <td className="px-3 py-2 max-sm:block max-sm:p-0">
+        <label
+          htmlFor={`comment-${criterion.stable_key}`}
+          className="mb-1 block text-xs font-semibold text-slate-600 sm:hidden"
+        >
+          Manual comment
+        </label>
         <input
+          id={`comment-${criterion.stable_key}`}
           type="text"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           placeholder="comment"
-          aria-label={`Comment for ${criterion.name}`}
-          className="w-full min-w-48 rounded border border-slate-300 px-2 py-1 text-sm"
+          aria-label={`Manual comment for ${criterion.name}`}
+          className="w-full min-w-0 rounded border border-slate-300 px-2 py-1 text-sm"
         />
       </td>
-      <td className="px-3 py-2">
+      <td className="px-3 py-2 max-sm:block max-sm:p-0">
         <Button
           variant="primary"
-          size="md"
+          size="sm"
           type="button"
           disabled={busy}
           onClick={() => void save()}
@@ -247,6 +262,13 @@ const RANGE_FIELDS: readonly RangeField[] = [
   "endLine",
   "endCol",
 ];
+
+const EMPTY_RANGE_FIELDS: Record<RangeField, string> = {
+  startLine: "",
+  startCol: "",
+  endLine: "",
+  endCol: "",
+};
 
 function positiveIntegerInput(value: string): number | null {
   if (!/^\d+$/.test(value)) return null;
@@ -342,6 +364,20 @@ function mergeIntervals(intervals: [number, number][]): [number, number][] {
     else merged.push([s, e]);
   }
   return merged;
+}
+
+/** See the matching AnnotatedSourceView helper: newline-only range prefixes
+ * do not render mark fragments, so the first visible fragment may begin
+ * after the raw merged-range start. */
+function isFirstVisibleRangeFragment(
+  text: string,
+  rangeStart: number,
+  fragmentStart: number,
+): boolean {
+  for (let offset = rangeStart; offset < fragmentStart; offset++) {
+    if (text[offset] !== "\n") return false;
+  }
+  return true;
 }
 
 /** File offset of the first text position inside (or at) `target`. */
@@ -449,6 +485,10 @@ function SourceFileView({
   onJumpComplete: () => void;
 }) {
   const preRef = useRef<HTMLPreElement>(null);
+  // A11Y-20: dynamic overflow-dependent keyboard focus for the source
+  // viewer, composing the existing preRef used for annotation geometry.
+  const { ref: preScrollRef, scrollable: preScrollable } =
+    useScrollableFocus<HTMLPreElement>([preRef]);
   const boxRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -461,19 +501,28 @@ function SourceFileView({
   const rangeErrorId = useId();
   const [activeIds, setActiveIds] = useState<ReadonlySet<number>>(new Set());
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
+  const [selection, setSelection] = useState<{
+    filePath: string;
+    start: number;
+    end: number;
+  } | null>(null);
   const [anchor, setAnchor] = useState<EditorAnchor | null>(null);
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [actionStatus, setActionStatus] = useState("");
   const [editing, setEditing] = useState<Annotation | null>(null);
   const [busy, setBusy] = useState(false);
-  const [rangeFields, setRangeFields] = useState({
-    startLine: "",
-    startCol: "",
-    endLine: "",
-    endCol: "",
-  });
+  const [rangeFieldDraft, setRangeFieldDraft] = useState<{
+    filePath: string;
+    values: Record<RangeField, string>;
+  }>({ filePath, values: EMPTY_RANGE_FIELDS });
+  // Like the floating editor, exact-range input is bound to its originating
+  // file. A mismatched render immediately sees empty values rather than
+  // offering stale line numbers for submission against the newly shown file.
+  const rangeFields =
+    rangeFieldDraft.filePath === filePath
+      ? rangeFieldDraft.values
+      : EMPTY_RANGE_FIELDS;
   const [rangeError, setRangeError] = useState<string | null>(null);
   const [rangeInvalidFields, setRangeInvalidFields] = useState<ReadonlySet<RangeField>>(
     new Set(),
@@ -519,10 +568,15 @@ function SourceFileView({
   );
   const {
     tip,
+    onPreMouseDown,
+    onPreMouseMove,
     onMouseOver,
     onMouseOut,
     onFocusIn,
     onFocusOut,
+    handleScroll: handleTipScroll,
+    tipHandlers,
+    tooltipElementRef,
     dismiss: dismissTip,
   } = useMarkHoverTip(preRef, wrapRef, fileAnnotations);
 
@@ -542,9 +596,16 @@ function SourceFileView({
         : null,
     [selectedAnnotation, filePath],
   );
+  // A draft belongs to the file where it was created. File-tree keyboard
+  // activation does not emit the outside-mousedown cancellation path, so
+  // never let offsets captured in one file become submittable in another.
+  const activeSelection = selection?.filePath === filePath ? selection : null;
   const draftRange = useMemo(
-    () => (selection ? ([selection.start, selection.end] as [number, number]) : null),
-    [selection],
+    () =>
+      activeSelection
+        ? ([activeSelection.start, activeSelection.end] as [number, number])
+        : null,
+    [activeSelection],
   );
 
   // `deleted` records only remain visible while their delete animation
@@ -651,7 +712,9 @@ function SourceFileView({
           ([rangeStart, rangeEnd]) => rangeStart <= mid && mid < rangeEnd,
         );
         const isRangeStart =
-          !inDraft && containingRange !== undefined && containingRange[0] === start + ls;
+          !inDraft &&
+          containingRange !== undefined &&
+          isFirstVisibleRangeFragment(text, containingRange[0], start + ls);
         nodes.push(
           marked ? (
             <mark
@@ -663,8 +726,8 @@ function SourceFileView({
                     ? "cursor-pointer bg-violet-300"
                     : "cursor-pointer bg-amber-200"
               }
-              data-s={start + ls}
-              data-e={start + le}
+              data-s={containingRange?.[0] ?? start + ls}
+              data-e={containingRange?.[1] ?? start + le}
               tabIndex={isRangeStart ? 0 : undefined}
               aria-describedby={isRangeStart ? tipId : undefined}
             >
@@ -766,7 +829,11 @@ function SourceFileView({
     rememberEditorInvoker();
     setEditing(null);
     setBody("");
-    setSelection({ start: Math.min(start, end), end: Math.max(start, end) });
+    setSelection({
+      filePath,
+      start: Math.min(start, end),
+      end: Math.max(start, end),
+    });
     setAnchor(nextAnchor);
   }
 
@@ -783,9 +850,9 @@ function SourceFileView({
 
   // Keep the floating box glued to its anchor while the code scrolls.
   function handlePreScroll() {
-    dismissTip();
-    const offset = selection
-      ? selection.start
+    handleTipScroll();
+    const offset = activeSelection
+      ? activeSelection.start
       : editing && editing.file_path === filePath
         ? editing.start_offset
         : null;
@@ -870,7 +937,10 @@ function SourceFileView({
   }, [jumpOffset, text, onJumpComplete]);
 
   function updateRangeField(field: RangeField, value: string) {
-    setRangeFields((fields) => ({ ...fields, [field]: value }));
+    setRangeFieldDraft({
+      filePath,
+      values: { ...rangeFields, [field]: value },
+    });
     setRangeError(null);
     setRangeInvalidFields(new Set());
   }
@@ -900,7 +970,7 @@ function SourceFileView({
     rememberEditorInvoker();
     setEditing(null);
     setBody("");
-    setSelection({ start: result.start, end: result.end });
+    setSelection({ filePath, start: result.start, end: result.end });
     setAnchor(null);
     const line = offsetToLineCol(text, result.start).line;
     preRef.current
@@ -929,6 +999,49 @@ function SourceFileView({
     [focusEditorInvoker],
   );
 
+  // Cancel file-bound editor state when the displayed file changes. Pointer
+  // dismissal already cancels before a file-tree click, but keyboard file
+  // activation emits click without mousedown; this effect is the reliable
+  // cancellation path. Focus deliberately remains on the file-tree control
+  // (or other invoking control), while the status region explains the loss
+  // of transient state. Cross-file edit jumps are allowed because the edit
+  // target matches the newly displayed file.
+  const previousFilePathRef = useRef(filePath);
+  useEffect(() => {
+    if (previousFilePathRef.current === filePath) return;
+    previousFilePathRef.current = filePath;
+    const hadOpenDraft = selection !== null;
+    const hadRangeInput =
+      Object.values(rangeFieldDraft.values).some((value) => value !== "") ||
+      rangeError !== null ||
+      rangeInvalidFields.size > 0;
+    const editIsElsewhere = editing !== null && editing.file_path !== filePath;
+    if (!hadOpenDraft && !hadRangeInput && !editIsElsewhere) return;
+
+    // Deferred a microtask so the state update does not run synchronously
+    // in the effect body (react-hooks/set-state-in-effect). Rendering already
+    // hides mismatched drafts immediately, so submission cannot race this.
+    void Promise.resolve().then(() => {
+      setSelection(null);
+      if (editIsElsewhere) setEditing(null);
+      setAnchor(null);
+      setBody("");
+      editorInvokerRef.current = null;
+      if (hadRangeInput) {
+        setRangeFieldDraft({ filePath, values: EMPTY_RANGE_FIELDS });
+        setRangeError(null);
+        setRangeInvalidFields(new Set());
+      }
+      setActionStatus(
+        editIsElsewhere
+          ? "Annotation edit canceled because the file changed."
+          : hadOpenDraft
+            ? "Annotation draft canceled because the file changed."
+            : "Exact-range input cleared because the file changed.",
+      );
+    });
+  }, [filePath, selection, editing, rangeFieldDraft, rangeError, rangeInvalidFields]);
+
   // Deselect the list-selected annotation on outside mousedown or Escape;
   // j/k and arrow keys move the selection through the annotation list.
   useEffect(() => {
@@ -954,6 +1067,12 @@ function SourceFileView({
           "input, textarea, select, [contenteditable=true]",
         )
       ) {
+        return;
+      }
+      // A11Y-20: arrow keys inside a keyboard-focused scroll region must
+      // scroll the region — never move the annotation selection (the
+      // preventDefault here would defeat the region's keyboard scrolling).
+      if (isInsideScrollRegion(e.target)) {
         return;
       }
       const dir =
@@ -996,15 +1115,16 @@ function SourceFileView({
   }, [selection, editing, cancelAnnotation, cancelEdit]);
 
   async function addAnnotation() {
-    if (!selection || !body.trim()) return;
+    const draft = activeSelection;
+    if (!draft || !body.trim()) return;
     setBusy(true);
     setError(null);
     setActionStatus("");
     try {
       const created = await createAttemptAnnotation(courseId, projectId, attemptId, {
-        file_path: filePath,
-        start_offset: selection.start,
-        end_offset: selection.end,
+        file_path: draft.filePath,
+        start_offset: draft.start,
+        end_offset: draft.end,
         body: body.trim(),
       });
       setBody("");
@@ -1092,8 +1212,8 @@ function SourceFileView({
       })()
     : null;
   const editingText = editing ? fileTexts[editing.file_path] : null;
-  const editorSourceContext = selection
-    ? sourceContextExcerpt(text, selection.start, selection.end)
+  const editorSourceContext = activeSelection
+    ? sourceContextExcerpt(text, activeSelection.start, activeSelection.end)
     : editing && editingText != null
       ? sourceContextExcerpt(editingText, editing.start_offset, editing.end_offset)
       : undefined;
@@ -1101,7 +1221,9 @@ function SourceFileView({
     <div className="space-y-3">
       <div ref={wrapRef} className="relative">
         <pre
-          ref={preRef}
+          ref={preScrollRef}
+          onMouseDown={onPreMouseDown}
+          onMouseMove={onPreMouseMove}
           onMouseUp={captureSelection}
           onClick={handleCodeClick}
           onMouseOver={onMouseOver}
@@ -1115,24 +1237,25 @@ function SourceFileView({
             }
           }}
           onScroll={handlePreScroll}
-          tabIndex={0}
+          tabIndex={preScrollable ? 0 : undefined}
           role="region"
           aria-label={`Source code: ${filePath}`}
           aria-describedby={sourceHelpId}
+          data-scroll-region=""
           className="source-viewer max-h-96 overflow-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-5"
         >
           {sourceContent}
         </pre>
-        {anchor && (selection || (editing && editing.file_path === filePath)) ? (
+        {anchor && (activeSelection || (editing && editing.file_path === filePath)) ? (
           <MarkdownEditor
             boxRef={boxRef}
             anchor={anchor}
             title={
-              selection ? (
+              activeSelection ? (
                 <>
                   Annotating{" "}
-                  {describeCharRange(text, selection.start, selection.end)} of{" "}
-                  {filePath}
+                  {describeCharRange(text, activeSelection.start, activeSelection.end)} of{" "}
+                  {activeSelection.filePath}
                 </>
               ) : (
                 <>Editing annotation · {editLocation}</>
@@ -1142,18 +1265,20 @@ function SourceFileView({
             value={body}
             onChange={setBody}
             busy={busy}
-            submitLabel={selection ? "Add annotation" : "Save"}
+            submitLabel={activeSelection ? "Add annotation" : "Save"}
             onSubmit={() => {
-              if (selection) void addAnnotation();
+              if (activeSelection) void addAnnotation();
               else if (editing) void saveEdit(editing);
             }}
-            onCancel={selection ? cancelAnnotation : cancelEdit}
+            onCancel={activeSelection ? cancelAnnotation : cancelEdit}
           />
         ) : null}
         <AnnotationHoverTip
           tip={tip}
           authorOf={(a) => a.author_name ?? a.author_email}
           id={tipId}
+          tooltipElementRef={tooltipElementRef}
+          {...tipHandlers}
         />
       </div>
       <p id={sourceHelpId} className="text-xs text-slate-600">
@@ -1168,7 +1293,8 @@ function SourceFileView({
         <form className="mt-3 space-y-3" onSubmit={beginRangeAnnotation} noValidate>
           <p id={rangeHintId} className="text-xs text-slate-600">
             This range applies to {filePath}. Line and character numbers are 1-based;
-            the end character is included in the annotation.
+            the end character is included in the annotation. Changing files clears
+            unfinished input and cancels an open annotation draft or edit.
           </p>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {(
@@ -1274,9 +1400,9 @@ function SourceFileView({
                       <AnnotationMarkdown text={a.body} />
                     </div>
                   ) : (
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-mono text-xs text-slate-600">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words font-mono text-xs text-slate-600">
                           <button
                             type="button"
                             data-annotation-jump={a.id}
@@ -1285,7 +1411,7 @@ function SourceFileView({
                               e.stopPropagation();
                               selectAndJump();
                             }}
-                            className="rounded text-left font-mono text-xs text-slate-600 hover:bg-slate-100"
+                            className="break-words rounded text-left font-mono text-xs text-slate-600 hover:bg-slate-100"
                           >
                             <span className="sr-only">Show annotation at</span>{" "}
                             {a.file_path} · {location}
@@ -1535,14 +1661,14 @@ export function CodeProjectAttemptPage() {
     <div className="space-y-8">
       <div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-bold">
+              <h1 className="break-words text-2xl font-bold">
                 {attempt.student_name} — attempt {attempt.attempt_number}
               </h1>
               <HelpLink {...STAFF_HELP.projectAttempt} />
             </div>
-            <p className="text-sm text-slate-600">
+            <p className="break-words text-sm text-slate-600">
               {projectName ? `${projectName} · ` : ""}
               <StatusText
                 as="span"
@@ -1653,7 +1779,7 @@ export function CodeProjectAttemptPage() {
 
       <section
         aria-labelledby="results-heading"
-        className="rounded-lg border border-slate-200 bg-white p-6"
+        className="rounded-lg border border-slate-200 bg-white p-3 sm:p-6"
       >
         <h2 id="results-heading" className="text-lg font-semibold">
           Automated results
@@ -1688,7 +1814,7 @@ export function CodeProjectAttemptPage() {
                     className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-sm"
                     aria-expanded={expanded}
                   >
-                    <span className="font-medium">
+                    <span className="min-w-0 break-words font-medium">
                       {run.name}
                       {disputed ? (
                         <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800">
@@ -1696,7 +1822,7 @@ export function CodeProjectAttemptPage() {
                         </span>
                       ) : null}
                     </span>
-                    <span className="text-xs text-slate-600">
+                    <span className="min-w-0 break-words text-xs text-slate-600">
                       <span
                         className={`mr-2 rounded px-1.5 py-0.5 font-medium ${
                           run.status === "passed"
@@ -1722,17 +1848,23 @@ export function CodeProjectAttemptPage() {
                           <p className="font-semibold text-slate-600">
                             stdout{details.truncated ? " (truncated)" : ""}
                           </p>
-                          <pre className="mt-1 max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap">
+                          <ScrollablePre
+                            label="Standard output"
+                            className="mt-1 max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap"
+                          >
                             {details.stdout}
-                          </pre>
+                          </ScrollablePre>
                         </div>
                       ) : null}
                       {details.stderr ? (
                         <div className="mt-2">
                           <p className="font-semibold text-slate-600">stderr</p>
-                          <pre className="mt-1 max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap">
+                          <ScrollablePre
+                            label="Standard error"
+                            className="mt-1 max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap"
+                          >
                             {details.stderr}
-                          </pre>
+                          </ScrollablePre>
                         </div>
                       ) : null}
                       {details.cases && details.cases.length > 0 ? (
@@ -1778,9 +1910,12 @@ export function CodeProjectAttemptPage() {
                                       : ""}
                                   </span>
                                   {Object.keys(rest).length > 0 ? (
-                                    <pre className="mt-1 max-h-32 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap">
+                                    <ScrollablePre
+                                      label="Test case details"
+                                      className="mt-1 max-h-32 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap"
+                                    >
                                       {JSON.stringify(rest, null, 2)}
-                                    </pre>
+                                    </ScrollablePre>
                                   ) : null}
                                 </li>
                               );
@@ -1790,9 +1925,12 @@ export function CodeProjectAttemptPage() {
                       ) : null}
                       {!details.stdout && !details.stderr &&
                       !(details.cases && details.cases.length > 0) ? (
-                        <pre className="max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap">
+                        <ScrollablePre
+                          label="Run details"
+                          className="max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap"
+                        >
                           {JSON.stringify(run.details, null, 2)}
-                        </pre>
+                        </ScrollablePre>
                       ) : null}
                     </div>
                   ) : null}
@@ -1805,7 +1943,7 @@ export function CodeProjectAttemptPage() {
 
       <section
         aria-labelledby="manual-heading"
-        className="rounded-lg border border-slate-200 bg-white p-6"
+        className="rounded-lg border border-slate-200 bg-white p-3 sm:p-6"
       >
         <h2 id="manual-heading" className="text-lg font-semibold">
           Manual criteria
@@ -1815,9 +1953,9 @@ export function CodeProjectAttemptPage() {
             No manual criteria configured for this project version.
           </p>
         ) : (
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-left text-sm tabular-nums">
-              <thead className="border-b border-slate-200 bg-slate-50">
+          <ScrollRegion label="Manual criteria table" className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-sm tabular-nums max-sm:block">
+              <thead className="border-b border-slate-200 bg-slate-50 max-sm:hidden">
                 <tr>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">Criterion</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">Score</th>
@@ -1827,7 +1965,7 @@ export function CodeProjectAttemptPage() {
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="max-sm:block">
                 {scores.map((criterion) => (
                   <ManualScoreRow
                     // Remount when the persisted score revision changes so
@@ -1850,13 +1988,13 @@ export function CodeProjectAttemptPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
         )}
       </section>
 
       <section
         aria-labelledby="source-heading"
-        className="rounded-lg border border-slate-200 bg-white p-6"
+        className="rounded-lg border border-slate-200 bg-white p-3 sm:p-6"
       >
         <h2 id="source-heading" className="text-lg font-semibold">
           Source &amp; annotations
@@ -1866,9 +2004,9 @@ export function CodeProjectAttemptPage() {
             No source files available for this attempt.
           </p>
         ) : (
-          <div className="mt-3 grid gap-4 md:grid-cols-[16rem_1fr]">
+          <div className="mt-3 grid gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
             <FileTree
-              className="max-h-96 overflow-auto rounded border border-slate-200 p-2"
+              className="max-h-96 min-w-0 overflow-auto rounded border border-slate-200 p-2"
               items={files.files.map((f) => ({
                 path: f.path,
                 selected: currentFile?.path === f.path,
@@ -1876,7 +2014,7 @@ export function CodeProjectAttemptPage() {
               }))}
               onSelect={setSelectedFile}
             />
-            <div>
+            <div className="min-w-0">
               {currentFile ? (
                 currentFile.text === null ? (
                   <p className="text-sm text-slate-600">
@@ -1909,9 +2047,12 @@ export function CodeProjectAttemptPage() {
         {attempt.requirements_text ? (
           <details className="mt-4 text-sm">
             <summary className="cursor-pointer text-sky-700">Requirements text</summary>
-            <pre className="mt-2 max-h-48 overflow-auto rounded bg-slate-50 p-3 text-xs">
+            <ScrollablePre
+              label="Requirements text"
+              className="mt-2 max-h-48 overflow-auto rounded bg-slate-50 p-3 text-xs"
+            >
               {attempt.requirements_text}
-            </pre>
+            </ScrollablePre>
           </details>
         ) : null}
       </section>

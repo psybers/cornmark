@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -297,6 +297,83 @@ describe("PdfPane", () => {
     expect(link).toHaveAttribute("href", "/file.pdf");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
+  });
+
+  it("sizes pan-pad controls above the 24px target minimum with solid full-contrast colors", async () => {
+    renderPane();
+    await screen.findByTestId("pdf-document");
+    for (const name of ["Pan up", "Pan down", "Pan left", "Pan right"]) {
+      const button = screen.getByRole("button", { name });
+      // WCAG 2.5.8: fixed 28×28px targets (h-7/w-7), above the 24px
+      // minimum for these repetitive precision controls.
+      expect(button.className).toContain("h-7");
+      expect(button.className).toContain("w-7");
+      // Solid, contrasting surface in all states — no opacity or
+      // translucent background utilities, dark glyph on solid white.
+      expect(button.className).toContain("bg-white");
+      expect(button.className).not.toContain("bg-white/90");
+      // (disabled:opacity-50 is the shared Button disabled treatment;
+      // the failure mode here was resting-state/hover-dependent dimming)
+      expect(button.className).not.toMatch(
+        /(?:^|\s)(?:hover:|focus-within:|focus:)?opacity-(?:[0-9]+)(?:\s|$)/,
+      );
+      expect(button.className).toContain("text-slate-900");
+    }
+    // The pad container must not dim the cluster until hover/focus.
+    const pad = screen.getByRole("button", { name: "Pan up" }).parentElement;
+    expect(pad?.className ?? "").not.toMatch(
+      /(?:hover:|focus-within:|focus:)?opacity-(?:[0-9]+)/,
+    );
+  });
+
+  it("shows the viewer hint as readable solid-contrast text", async () => {
+    renderPane();
+    await screen.findByTestId("pdf-document");
+    const hint = screen.getByText(/Focus viewer, then arrows pan/);
+    // At least 12px (text-xs), full opacity, solid background, and a
+    // slate-700 foreground that passes 4.5:1 on white.
+    expect(hint.className).toContain("text-xs");
+    expect(hint.className).not.toMatch(/text-\[10px\]/);
+    expect(hint.className).not.toMatch(
+      /(?:hover:|focus-within:|focus:)?opacity-(?:[0-9]+)/,
+    );
+    expect(hint.className).toContain("bg-white");
+    expect(hint.className).toContain("text-slate-700");
+  });
+
+  it("exposes full keyboard instructions through a visible Keyboard help disclosure", async () => {
+    renderPane();
+    await screen.findByTestId("pdf-document");
+    const user = userEvent.setup();
+    const toggle = screen.getByRole("button", { name: "Keyboard help" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    // Full instructions are not visible to sighted users before opening
+    // (the screen-reader copy is sr-only, so the visible panel is keyed
+    // by its id rather than by text queries).
+    expect(document.getElementById("pdf-pane-keyboard-help")).toBeNull();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const panel = document.getElementById("pdf-pane-keyboard-help");
+    expect(panel).not.toBeNull();
+    expect(toggle).toHaveAttribute("aria-controls", "pdf-pane-keyboard-help");
+    // The panel is visible (not sr-only) and covers the complete model.
+    expect(panel?.className ?? "").not.toContain("sr-only");
+    const visible = within(panel as HTMLElement);
+    expect(visible.getByText(/Arrow keys pan the page/)).toBeInTheDocument();
+    expect(visible.getByText(/Page Up and Page Down move vertically/)).toBeInTheDocument();
+    expect(visible.getByText(/Home resets the view/)).toBeInTheDocument();
+    expect(visible.getByText(/Plus and minus zoom/)).toBeInTheDocument();
+    await user.click(toggle);
+    expect(document.getElementById("pdf-pane-keyboard-help")).toBeNull();
+  });
+
+  it("keeps the full keyboard instructions available to screen readers even when the panel is closed", async () => {
+    renderPane();
+    await screen.findByTestId("pdf-document");
+    const srHint = screen.getByText(
+      /Keyboard: arrow keys pan the page, Shift plus arrow keys pan/,
+    );
+    expect(srHint.className).toContain("sr-only");
   });
 
   it("does not start a pan drag from the text layer so text stays selectable", async () => {

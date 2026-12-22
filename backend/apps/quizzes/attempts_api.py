@@ -475,15 +475,6 @@ class QuizPreviewView(APIView):
         return Response(_learner_detail_document(quiz))
 
 
-class QuizExtraTimeGrantSerializer(serializers.Serializer[dict[str, Any]]):
-    # Signed adjustment: positive grants, negative revokes (the service
-    # rejects zero, non-integers, and revokes beyond the granted total).
-    minutes = serializers.IntegerField(
-        min_value=-attempts.MAX_EXTRA_TIME_MINUTES,
-        max_value=attempts.MAX_EXTRA_TIME_MINUTES,
-    )
-
-
 class StaffAttemptListView(APIView):
     """GET all attempts for a quiz (staff; no scores pre-release)."""
 
@@ -496,39 +487,22 @@ class StaffAttemptListView(APIView):
             .prefetch_related("responses__question", "grades__question")
         )
         feedback_questions = grading.leaf_questions(quiz)
+        attempt_rows = list(attempts_qs)
+        extension_map = quiz_extensions.extensions_by_enrollment_ids(
+            quiz, [attempt.enrollment_id for attempt in attempt_rows]
+        )
         return Response(
             {
                 "attempts": [
-                    attempts.staff_attempt_document(a, feedback_questions=feedback_questions)
-                    for a in attempts_qs
+                    attempts.staff_attempt_document(
+                        a,
+                        feedback_questions=feedback_questions,
+                        extension_map=extension_map,
+                    )
+                    for a in attempt_rows
                 ]
             }
         )
-
-
-class StaffAttemptExtraTimeView(APIView):
-    """POST grants extra minutes on a timed quiz attempt (staff, ADR 0113).
-
-    Accumulates on the attempt; granting to a submitted attempt re-opens
-    it with extension-minutes-only from the reopen instant.
-    """
-
-    @extend_schema(
-        request=QuizExtraTimeGrantSerializer, responses={200: QuizStaffAttemptSerializer}
-    )
-    def post(self, request: Request, course_id: str, quiz_id: int, attempt_id: int) -> Response:
-        _course, quiz, _membership = _staff_quiz(request, course_id, quiz_id)
-        attempt = get_object_or_404(QuizAttempt, pk=attempt_id, quiz=quiz)
-        serializer = QuizExtraTimeGrantSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        attempts.adjust_extra_time(
-            quiz=quiz,
-            attempt=attempt,
-            minutes=serializer.validated_data["minutes"],
-            actor=request.user,  # type: ignore[arg-type]
-        )
-        attempt.refresh_from_db()
-        return Response(attempts.staff_attempt_document(attempt))
 
 
 class StaffAttemptFileView(APIView):
