@@ -2,6 +2,13 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Creation forms use modal dialogs (branch `devin/dialog-create-forms`, 2026-12-22)
+
+- **Change** — user-requested UI consistency: **New exam**, **New quiz**, **New code project**, **New assignment**, and the three **New … extension** actions now open their creation forms in the shared `ModalDialog` rather than as inline page panels. Form fields, validation, submission payloads, query-string creation entry points, and post-create navigation are unchanged. Visible titles label the dialogs; the shared primitive supplies `aria-modal`, initial focus in the first control, Tab trapping, Escape/backdrop cancellation, and focus restoration. Invoking buttons now remain mounted underneath an open creation dialog so focus can return to the real opener; the assessment-list header controls likewise remain mounted while a duplicate dialog is open.
+- **Tests** — page regression coverage asserts the accessible dialog name and `aria-modal` semantics for all seven creation flows. New page-integration coverage verifies that Escape closes project-extension and quiz creation, focus starts in the first form control, and focus returns to the invoking button.
+- **Verification** — in `frontend`: `pnpm typecheck` clean; `pnpm lint` clean; focused `pnpm exec vitest run src/pages/ExtensionsPage.test.tsx src/pages/QuizzesPage.test.tsx src/pages/PdfAssignmentsPage.test.tsx src/pages/CodeProjectsPage.test.tsx src/pages/CourseDetailPage.test.tsx src/pages/CoursesPage.test.tsx` passed (**6 files / 92 tests**); full `pnpm test` passed (**123 files / 1174 tests**); `pnpm build` succeeded with only the existing large-chunk warning; `git diff --check` clean.
+- **Not run / limitations** — backend checks and API drift not applicable: frontend-only presentation/focus-management changes with no backend, API, contract, dependency, or submission-behavior change. Live browser workflow specs not run locally because they reset shared demo state; keyboard focus and dialog semantics are covered by component integration tests plus the shared modal primitive suite.
+
 ## Extension form row layout (branch `devin/extensions-layout`, 2026-12-22)
 
 - **Change** — user-requested minor layout adjustment for the shared assignment/quiz extension creation form in `frontend/src/pages/ExtensionsPage.tsx`: the assignment/quiz selector and student selector now form the first two-column row on wide viewports, with the extended due date/time control wrapping to the second row below them. Field order, labels, validation, error associations, keyboard behavior, and submission logic are unchanged.
