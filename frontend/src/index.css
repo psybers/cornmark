@@ -60,6 +60,16 @@
   background-color: rgb(14 165 233 / 0.4);
 }
 
+.source-viewer:focus,
+.source-viewer mark:focus {
+  outline: 2px solid #0369a1;
+  outline-offset: 2px;
+}
+.source-viewer mark:focus {
+  border-radius: 0.125rem;
+  outline-offset: 1px;
+}
+
 /* Compact Markdown styling for annotation bodies. */
 .annotation-body > :first-child {
   margin-top: 0;
